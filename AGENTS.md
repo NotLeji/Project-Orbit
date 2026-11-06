@@ -105,3 +105,4 @@ Strict adherence to `CONTRIBUTING.md` is mandatory:
 7. **No Chinese Language Output**: NEVER respond using Chinese or any language other than English and Indonesian. Keep responses in English as the user is more familiar with English than Chinese.
 8. **Looping / User Frustration**: If a bug persists, enters a loop, or the user shows frustration, ask the user directly for diagnosis and clarification.
 9. **Codebase Memory MCP**: Codebase-memory-mcp server is mandatory. If the MCP server is not present in the harness, ask the user to install it.
+10. **Clean AI Commit Policy**: Never commit files associated with AI development, vibe coding, or agent scratchpads (e.g., `progress.db`, `libs/`, local tool dumps, agent databases, etc.) so the GitHub repository remains slim and clean. `AGENTS.md` is the only permitted AI guideline document to commit.
