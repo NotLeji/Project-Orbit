@@ -242,25 +242,39 @@ public class LookAtHelper
 
 
     /**
+     * Clears all look keyframes on the specified keyframes instance.
+     */
+    public static void resetLook(ReplayKeyframes keyframes)
+    {
+        if (keyframes == null)
+        {
+            return;
+        }
+
+        KeyframeChannel<Double> yawCh = LookTrack.getOrCreateLookYaw(keyframes);
+
+        if (yawCh != null)
+        {
+            yawCh.removeAll();
+        }
+
+        KeyframeChannel<Double> pitchCh = LookTrack.getOrCreateLookPitch(keyframes);
+
+        if (pitchCh != null)
+        {
+            pitchCh.removeAll();
+        }
+    }
+
+
+    /**
      * Clears all look keyframes on the specified replay, leaving base rotation keyframes untouched.
      */
     public static void resetLook(UIFilmPanel panel, Replay replay)
     {
         if (replay != null && replay.keyframes != null)
         {
-            KeyframeChannel<Double> yawCh = LookTrack.getOrCreateLookYaw(replay.keyframes);
-
-            if (yawCh != null)
-            {
-                yawCh.getKeyframes().clear();
-            }
-
-            KeyframeChannel<Double> pitchCh = LookTrack.getOrCreateLookPitch(replay.keyframes);
-
-            if (pitchCh != null)
-            {
-                pitchCh.getKeyframes().clear();
-            }
+            resetLook(replay.keyframes);
         }
         else if (panel != null && panel.getData() != null)
         {
@@ -311,14 +325,14 @@ public class LookAtHelper
 
             if (yawCh != null)
             {
-                yawCh.getKeyframes().clear();
+                yawCh.removeAll();
             }
 
             KeyframeChannel<Double> pitchCh = LookTrack.getOrCreateLookPitch(replay.keyframes);
 
             if (pitchCh != null)
             {
-                pitchCh.getKeyframes().clear();
+                pitchCh.removeAll();
             }
         }
 

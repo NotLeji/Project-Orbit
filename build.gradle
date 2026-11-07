@@ -113,8 +113,16 @@ tasks.register('anchorInterpolationTest', JavaExec) {
 	args 'client'
 }
 
+tasks.register('lookTrackTest', JavaExec) {
+	group = 'verification'
+	description = 'Checks dedicated look channels and look-at baking math without starting Minecraft.'
+	dependsOn tasks.named('testClasses'), tasks.named('clientClasses')
+	classpath = sourceSets.test.runtimeClasspath + sourceSets.client.runtimeClasspath
+	mainClass = 'mchorse.bbs_mod.film.replays.LookTrackTest'
+}
+
 tasks.named('check') {
-	dependsOn tasks.named('migrationTest'), tasks.named('anchorInterpolationTest')
+	dependsOn tasks.named('migrationTest'), tasks.named('anchorInterpolationTest'), tasks.named('lookTrackTest')
 }
 
 java {
