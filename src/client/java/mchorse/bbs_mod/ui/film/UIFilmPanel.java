@@ -21,6 +21,7 @@ import mchorse.bbs_mod.film.FrozenFilmController;
 import mchorse.bbs_mod.film.markers.FilmMarker;
 import mchorse.bbs_mod.film.Recorder;
 import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.ui.film.replays.LookAtHelper;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.graphics.window.Window;
@@ -188,6 +189,8 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         this.cameraEditor.clips.context((menu) ->
         {
             UIAudioRecorder.addOption(this, menu);
+            menu.action(Icons.CLOSE, UIKeys.FILM_RESET_LOOK_AT, () -> LookAtHelper.resetLook(this, this.getReplay()));
+            menu.action(Icons.REFRESH, UIKeys.FILM_RESET_REPLAY, () -> LookAtHelper.resetReplay(this));
         });
 
         this.replayEditor = new UIReplaysEditor(this);
@@ -730,6 +733,12 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
 
         return new Vector3d(px - first.x, py - first.y, pz - first.z);
     }
+
+    public Replay getReplay()
+    {
+        return this.replayEditor != null ? this.replayEditor.getReplay() : null;
+    }
+
 
     private Vector3d getFirstReplayPosition()
     {

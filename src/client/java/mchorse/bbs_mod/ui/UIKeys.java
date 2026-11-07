@@ -274,6 +274,9 @@ public class UIKeys
     public static final IKey FILM_BACKUPS_RESTORE = L10n.lang("bbs.ui.film.backups.restore");
     public static final IKey FILM_BACKUPS_DESCRIPTION = L10n.lang("bbs.ui.film.backups.description");
     public static final IKey FILM_BACKUPS_EXISTS = L10n.lang("bbs.ui.film.backups.exists");
+    public static final IKey FILM_BAKING_PROGRESS = L10n.lang("bbs.ui.replays.baking_progress");
+    public static final IKey FILM_RESET_LOOK_AT = L10n.lang("bbs.ui.replays.reset_look");
+    public static final IKey FILM_RESET_REPLAY = L10n.lang("bbs.ui.replays.reset_replay");
 
     public static final IKey FILM_CONTROLLER_CONTROL_MODE_TOOLTIP = L10n.lang("bbs.ui.film.controller.control_mode-tooltip");
     public static final IKey FILM_CONTROLLER_FREE_LOOK_TOOLTIP = L10n.lang("bbs.ui.film.controller.free_look-tooltip");
