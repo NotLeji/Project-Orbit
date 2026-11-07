@@ -1,5 +1,7 @@
 package mchorse.bbs_mod.film.replays;
 
+import mchorse.bbs_mod.data.types.BaseType;
+import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.data.types.ListType;
 import mchorse.bbs_mod.forms.entities.EntityState;
 import mchorse.bbs_mod.forms.entities.IEntity;
@@ -186,6 +188,9 @@ public class ReplayKeyframes extends ValueGroup
         this.add(this.armorLegs);
         this.add(this.armorFeet);
         this.add(this.selectedSlot);
+
+        LookTrack.getOrCreateLookYaw(this);
+        LookTrack.getOrCreateLookPitch(this);
     }
 
     /** The channel a state is recorded into, created on first ask. */
@@ -576,6 +581,7 @@ public class ReplayKeyframes extends ValueGroup
         }
 
         this.applyEquipment(tick, entity);
+        LookTrack.applyLookDelta(this, tick, entity, groups);
     }
 
     /**
@@ -613,5 +619,27 @@ public class ReplayKeyframes extends ValueGroup
         }
 
         return new Vector2d(interpolated == null ? prev : interpolated, prev);
+    }
+
+
+    @Override
+    public void fromData(BaseType data)
+    {
+        if (data.isMap())
+        {
+            MapType map = data.asMap();
+
+            if (map.has(LookTrack.LEGACY_LOOK_YAW) && !map.has(LookTrack.TRACK_LOOK_YAW))
+            {
+                map.put(LookTrack.TRACK_LOOK_YAW, map.get(LookTrack.LEGACY_LOOK_YAW));
+            }
+
+            if (map.has(LookTrack.LEGACY_LOOK_PITCH) && !map.has(LookTrack.TRACK_LOOK_PITCH))
+            {
+                map.put(LookTrack.TRACK_LOOK_PITCH, map.get(LookTrack.LEGACY_LOOK_PITCH));
+            }
+        }
+
+        super.fromData(data);
     }
 }
