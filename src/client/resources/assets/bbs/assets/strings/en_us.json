@@ -2690,5 +2690,7 @@
 	"bbslezy.ui.audio.keyframes": "Volume Keyframes",
 	"bbslezy.ui.audio.keyframes.tooltip": "Open dope sheet track editor to animate audio volume over time",
 	"bbslezy.config.general.vfx_quality": "VFX Preview Quality",
-	"bbslezy.config.general.vfx_quality-comment": "Quality preset for real-time VFX rendering in editor preview. Auto dynamically scales shader steps and particle density based on live FPS. High, Medium, and Low lock to fixed fidelity tiers. Video exports always render at maximum quality (High) regardless of this setting."
+	"bbslezy.config.general.vfx_quality-comment": "Quality preset for real-time VFX rendering in editor preview. Auto dynamically scales shader steps and particle density based on live FPS. High, Medium, and Low lock to fixed fidelity tiers. Video exports always render at maximum quality (High) regardless of this setting.",
+	"bbs.config.lighting.tooltip": "Lighting and night vision fullbright options",
+	"bbs.config.vfx.tooltip": "Real-time visual effects quality and shader options"
 }

@@ -15,6 +15,7 @@ public class PreviewSnapTest
         testSnapshotCoordinates();
         testInteractionSuppression();
         testPlayerEntityIdentification();
+        testSnapshotDoesNotOverwriteOnReactivation();
         testLifecycleReset();
 
         if (failures > 0)
@@ -43,7 +44,7 @@ public class PreviewSnapTest
 
         check(Math.abs(PreviewSnap.getSnapshotCoordinate(0, fallback) - fallback) < 0.001D, "Null snapshot returns fallback coordinate");
 
-        PreviewSnap.snapshot = new double[] {100.0D, 64.0D, 100.0D, 45.0D, -10.0D};
+        PreviewSnap.snapshot = new double[] {100.0D, 64.0D, 100.0D, 45.0D, -10.0D, 44.0D, 46.0D};
         PreviewSnap.active = true;
 
         check(Math.abs(PreviewSnap.getSnapshotCoordinate(0, fallback) - 100.0D) < 0.001D, "Snapshot X is 100.0");
@@ -51,6 +52,8 @@ public class PreviewSnapTest
         check(Math.abs(PreviewSnap.getSnapshotCoordinate(2, fallback) - 100.0D) < 0.001D, "Snapshot Z is 100.0");
         check(Math.abs(PreviewSnap.getSnapshotCoordinate(3, fallback) - 45.0D) < 0.001D, "Snapshot Yaw is 45.0");
         check(Math.abs(PreviewSnap.getSnapshotCoordinate(4, fallback) - -10.0D) < 0.001D, "Snapshot Pitch is -10.0");
+        check(Math.abs(PreviewSnap.getSnapshotCoordinate(5, fallback) - 44.0D) < 0.001D, "Snapshot HeadYaw is 44.0");
+        check(Math.abs(PreviewSnap.getSnapshotCoordinate(6, fallback) - 46.0D) < 0.001D, "Snapshot BodyYaw is 46.0");
         check(Math.abs(PreviewSnap.getSnapshotCoordinate(99, fallback) - fallback) < 0.001D, "Out of bounds coordinate returns fallback");
     }
 
@@ -70,6 +73,20 @@ public class PreviewSnapTest
     private static void testPlayerEntityIdentification()
     {
         check(!PreviewSnap.isPlayerEntity(null, null, null), "Null entity is not player");
+    }
+
+
+    private static void testSnapshotDoesNotOverwriteOnReactivation()
+    {
+        PreviewSnap.snapshot = new double[] {100.0D, 64.0D, 100.0D, 45.0D, 0.0D, 40.0D, 42.0D};
+        PreviewSnap.active = true;
+
+        /* Simulate onEnter with dummy panel: if snapshot already exists, it must preserve original values */
+        PreviewSnap.onEnter(null);
+
+        check(Math.abs(PreviewSnap.snapshot[0] - 100.0D) < 0.001D, "Snapshot X preserved across onEnter reactivation");
+        check(Math.abs(PreviewSnap.snapshot[5] - 40.0D) < 0.001D, "Snapshot HeadYaw preserved across onEnter reactivation");
+        check(Math.abs(PreviewSnap.snapshot[6] - 42.0D) < 0.001D, "Snapshot BodyYaw preserved across onEnter reactivation");
     }
 
 

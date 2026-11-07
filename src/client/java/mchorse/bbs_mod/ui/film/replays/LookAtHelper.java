@@ -159,49 +159,42 @@ public class LookAtHelper
             progressPanel.updateProgress(0.05F, "Calculating orientation vectors...");
         }
 
-        ForkJoinPool.commonPool().execute(() ->
+        List<BakedReplay> bakedList = new ArrayList<>();
+
+        for (Replay replay : replays)
         {
-            List<BakedReplay> bakedList = new ArrayList<>();
-
-            for (Replay replay : replays)
+            if (replay == null || replay.keyframes == null || replay == target)
             {
-                if (replay == null || replay.keyframes == null || replay == target)
-                {
-                    continue;
-                }
-
-                BakedReplay baked = new BakedReplay();
-                KeyframeChannel<Double> lookYawChannel = LookTrack.getOrCreateLookYaw(replay.keyframes);
-                KeyframeChannel<Double> lookPitchChannel = LookTrack.getOrCreateLookPitch(replay.keyframes);
-
-                for (int t = startTick; t <= endTick; t += Math.max(1, step))
-                {
-                    float tick = (float) t;
-                    double targetYaw = computeAngle(tick, replay.keyframes, target.keyframes, false);
-                    double targetPitch = computeAngle(tick, replay.keyframes, target.keyframes, true);
-
-                    double baseYaw = replay.keyframes.yaw.interpolate(tick);
-                    double basePitch = replay.keyframes.pitch.interpolate(tick);
-
-                    double deltaYaw = LookTrack.normalizeDelta(targetYaw - baseYaw);
-                    double deltaPitch = targetPitch - basePitch;
-
-                    double unwrappedYaw = unwrap(lookYawChannel, tick, deltaYaw);
-
-                    baked.channels.add(new BakedChannel(lookYawChannel, tick, unwrappedYaw));
-                    baked.channels.add(new BakedChannel(lookPitchChannel, tick, deltaPitch));
-                }
-
-                bakedList.add(baked);
+                continue;
             }
 
-            MinecraftClient.getInstance().execute(() ->
-            {
-                applyBatch(panel, bakedList, 0, batchSize, progressPanel);
-            });
-        });
-    }
+            BakedReplay baked = new BakedReplay();
+            KeyframeChannel<Double> lookYawChannel = LookTrack.getOrCreateLookYaw(replay.keyframes);
+            KeyframeChannel<Double> lookPitchChannel = LookTrack.getOrCreateLookPitch(replay.keyframes);
 
+            for (int t = startTick; t <= endTick; t += Math.max(1, step))
+            {
+                float tick = (float) t;
+                double targetYaw = computeAngle(tick, replay.keyframes, target.keyframes, false);
+                double targetPitch = computeAngle(tick, replay.keyframes, target.keyframes, true);
+
+                double baseYaw = replay.keyframes.yaw.interpolate(tick);
+                double basePitch = replay.keyframes.pitch.interpolate(tick);
+
+                double deltaYaw = LookTrack.normalizeDelta(targetYaw - baseYaw);
+                double deltaPitch = targetPitch - basePitch;
+
+                double unwrappedYaw = unwrap(lookYawChannel, tick, deltaYaw);
+
+                baked.channels.add(new BakedChannel(lookYawChannel, tick, unwrappedYaw));
+                baked.channels.add(new BakedChannel(lookPitchChannel, tick, deltaPitch));
+            }
+
+            bakedList.add(baked);
+        }
+
+        applyBatch(panel, bakedList, 0, batchSize, progressPanel);
+    }
 
     private static void applyBatch(UIFilmPanel panel, List<BakedReplay> bakedList, int index, int batchSize, UIBakingProgressOverlayPanel progressPanel)
     {

@@ -115,7 +115,9 @@ public class PreviewSnap
             camera.position.y,
             camera.position.z,
             (double) (MathUtils.toDeg(camera.rotation.y) - 180.0F),
-            (double) MathUtils.toDeg(camera.rotation.x)
+            (double) MathUtils.toDeg(camera.rotation.x),
+            (double) (MathUtils.toDeg(camera.rotation.y) - 180.0F),
+            (double) (MathUtils.toDeg(camera.rotation.y) - 180.0F)
         };
 
         active = true;
@@ -157,13 +159,18 @@ public class PreviewSnap
 
             ClientPlayerEntity player = mc.player;
 
-            snapshot = new double[] {
-                player.getX(),
-                player.getY(),
-                player.getZ(),
-                (double) player.getYaw(),
-                (double) player.getPitch()
-            };
+            if (snapshot == null)
+            {
+                snapshot = new double[] {
+                    player.getX(),
+                    player.getY(),
+                    player.getZ(),
+                    (double) player.getYaw(),
+                    (double) player.getPitch(),
+                    (double) player.getHeadYaw(),
+                    (double) player.getBodyYaw()
+                };
+            }
 
             lastSnapX = Double.NaN;
             lastSnapY = Double.NaN;
@@ -251,6 +258,7 @@ public class PreviewSnap
                         snapshot[1],
                         snapshot[2],
                         (float) snapshot[3],
+                        (float) (snapshot.length > 6 ? snapshot[6] : snapshot[3]),
                         (float) snapshot[4]
                     );
                 }

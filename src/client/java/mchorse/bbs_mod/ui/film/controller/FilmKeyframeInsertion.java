@@ -140,8 +140,8 @@ public class FilmKeyframeInsertion
         double z = PreviewSnap.active && PreviewSnap.snapshot != null ? PreviewSnap.snapshot[2] : player.getZ();
         double yaw = PreviewSnap.active && PreviewSnap.snapshot != null ? PreviewSnap.snapshot[3] : (double) player.getYaw();
         double pitch = PreviewSnap.active && PreviewSnap.snapshot != null ? PreviewSnap.snapshot[4] : (double) player.getPitch();
-        double headYaw = PreviewSnap.active && PreviewSnap.snapshot != null ? PreviewSnap.snapshot[3] : (double) player.getHeadYaw();
-        double bodyYaw = PreviewSnap.active && PreviewSnap.snapshot != null ? PreviewSnap.snapshot[3] : (double) player.getBodyYaw();
+        double headYaw = PreviewSnap.active && PreviewSnap.snapshot != null && PreviewSnap.snapshot.length > 5 ? PreviewSnap.snapshot[5] : (double) player.getHeadYaw();
+        double bodyYaw = PreviewSnap.active && PreviewSnap.snapshot != null && PreviewSnap.snapshot.length > 6 ? PreviewSnap.snapshot[6] : (double) player.getBodyYaw();
 
         BaseValue.edit(replay.keyframes, (keyframes) ->
         {
