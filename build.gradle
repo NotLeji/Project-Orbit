@@ -121,8 +121,16 @@ tasks.register('lookTrackTest', JavaExec) {
 	mainClass = 'mchorse.bbs_mod.film.replays.LookTrackTest'
 }
 
+tasks.register('previewSnapTest', JavaExec) {
+	group = 'verification'
+	description = 'Checks PreviewSnap state machine lifecycle without starting Minecraft.'
+	dependsOn tasks.named('testClasses'), tasks.named('clientClasses')
+	classpath = sourceSets.test.runtimeClasspath + sourceSets.client.runtimeClasspath
+	mainClass = 'mchorse.bbs_mod.client.PreviewSnapTest'
+}
+
 tasks.named('check') {
-	dependsOn tasks.named('migrationTest'), tasks.named('anchorInterpolationTest'), tasks.named('lookTrackTest')
+	dependsOn tasks.named('migrationTest'), tasks.named('anchorInterpolationTest'), tasks.named('lookTrackTest'), tasks.named('previewSnapTest')
 }
 
 java {
