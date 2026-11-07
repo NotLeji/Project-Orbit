@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.ui.film.controller;
 
+import mchorse.bbs_mod.client.PreviewSnap;
 import mchorse.bbs_mod.api.client.editor.TrackCategory;
 
 import mchorse.bbs_mod.film.replays.Replay;
@@ -134,16 +135,24 @@ public class FilmKeyframeInsertion
         IEntity player = morph.entity;
         int tick = this.controller.getTick();
 
+        double x = PreviewSnap.active && PreviewSnap.snapshot != null ? PreviewSnap.snapshot[0] : player.getX();
+        double y = PreviewSnap.active && PreviewSnap.snapshot != null ? PreviewSnap.snapshot[1] : player.getY();
+        double z = PreviewSnap.active && PreviewSnap.snapshot != null ? PreviewSnap.snapshot[2] : player.getZ();
+        double yaw = PreviewSnap.active && PreviewSnap.snapshot != null ? PreviewSnap.snapshot[3] : (double) player.getYaw();
+        double pitch = PreviewSnap.active && PreviewSnap.snapshot != null ? PreviewSnap.snapshot[4] : (double) player.getPitch();
+        double headYaw = PreviewSnap.active && PreviewSnap.snapshot != null ? PreviewSnap.snapshot[3] : (double) player.getHeadYaw();
+        double bodyYaw = PreviewSnap.active && PreviewSnap.snapshot != null ? PreviewSnap.snapshot[3] : (double) player.getBodyYaw();
+
         BaseValue.edit(replay.keyframes, (keyframes) ->
         {
-            keyframes.x.insert(tick, player.getX());
-            keyframes.y.insert(tick, player.getY());
-            keyframes.z.insert(tick, player.getZ());
+            keyframes.x.insert(tick, x);
+            keyframes.y.insert(tick, y);
+            keyframes.z.insert(tick, z);
 
-            keyframes.yaw.insert(tick, (double) player.getYaw());
-            keyframes.pitch.insert(tick, (double) player.getPitch());
-            keyframes.headYaw.insert(tick, (double) player.getHeadYaw());
-            keyframes.bodyYaw.insert(tick, (double) player.getBodyYaw());
+            keyframes.yaw.insert(tick, yaw);
+            keyframes.pitch.insert(tick, pitch);
+            keyframes.headYaw.insert(tick, headYaw);
+            keyframes.bodyYaw.insert(tick, bodyYaw);
         });
 
         UIUtils.playClick();
