@@ -13,6 +13,7 @@ import mchorse.bbs_mod.camera.controller.CameraController;
 import mchorse.bbs_mod.camera.controller.RunnerCameraController;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.client.PreviewSnap;
 import mchorse.bbs_mod.client.renderer.MorphRenderer;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
@@ -1304,6 +1305,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         /* The server drives the film - actors, actions, damage control - only while the editor is the
          * panel on screen, so this is where playback is picked up and disappear() is where it is let go. */
         this.notifyServer(ActionState.RESTART);
+        PreviewSnap.onEnter(this);
     }
 
     /**
@@ -1367,6 +1369,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         this.secretPlay.removeFromParent();
 
         this.notifyServer(ActionState.STOP);
+        PreviewSnap.onLeave(this);
     }
 
     private void disableContext()
@@ -1622,9 +1625,14 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         this.controller.update();
         this.updateRestartOnSeek();
 
-        if (this.playerToCamera && this.data != null && !this.controller.isControlling())
+        if (this.data != null)
         {
-            this.teleportToCamera();
+            PreviewSnap.onUpdate(this, this.getCamera());
+
+            if (this.playerToCamera && !this.controller.isControlling())
+            {
+                this.teleportToCamera();
+            }
         }
 
         super.update();
@@ -2051,6 +2059,8 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         double z = cameraPos.z;
 
         PlayerUtils.teleport(x, y, z, MathUtils.toDeg(camera.rotation.y) - 180F, MathUtils.toDeg(camera.rotation.x));
+
+        PreviewSnap.onManualTeleport(this);
     }
 
     public void setPlayerToCamera(boolean value)
