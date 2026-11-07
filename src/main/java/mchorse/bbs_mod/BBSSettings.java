@@ -12,6 +12,7 @@ import mchorse.bbs_mod.settings.values.core.ValueLinkList;
 import mchorse.bbs_mod.settings.values.core.ValueRecentData;
 import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
+import mchorse.bbs_mod.settings.values.numeric.ValueDouble;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.settings.values.ui.ValueColors;
@@ -237,6 +238,40 @@ public class BBSSettings {
 
 	public static ValueString cdnUrl;
 	public static ValueString cdnToken;
+
+	public static ValueBoolean lodEnabled;
+	public static ValueInt lodRenderLimit;
+	public static ValueDouble lodFocusDistance;
+
+	public static ValueBoolean perfEnabled;
+	public static ValueDouble perfThrottleDistance;
+	public static ValueDouble perfSkipDistance;
+	public static ValueInt perfThrottleTicks;
+
+	public static ValueBoolean snapPlayerToPreview;
+
+	public static ValueBoolean editorNightVision;
+
+	public static ValueBoolean guidesActionSafe;
+	public static ValueBoolean guidesTitleSafe;
+	public static ValueBoolean guidesVertical;
+	public static ValueBoolean guidesCinematic;
+	public static ValueInt guidesColor;
+	public static ValueBoolean guidesShowLabels;
+
+	public static ValueBoolean uiAsyncKeys;
+	public static ValueBoolean uiAsyncFilmLoad;
+	public static ValueBoolean uiWorldSkip;
+
+	public static ValueBoolean separateAudioTracks;
+	public static ValueBoolean openFolderOnImport;
+	public static ValueInt bakingBatchPercent;
+	public static ValueInt videoCqp;
+	public static ValueString videoCodec;
+	public static ValueBoolean hardwareAcceleration;
+	public static ValueString gpuVendor;
+
+	public static ValueInt vfxQuality;
 
 	private static final int DEFAULT_PRIMARY_COLOR = 0xff3242;
 	private static final float DEFAULT_OVERLAY_BACKGROUND_OPACITY = 0.5F;
@@ -877,6 +912,13 @@ public class BBSSettings {
 		videoArguments = builder.getString("arguments", DEFAULT_FFMPEG_ARGUMENTS);
 		videoArgumentsAudio = builder.getString("arguments_audio", DEFAULT_AUDIO_FFMPEG_ARGUMENTS);
 		videoArgumentsMux = builder.getString("arguments_mux", DEFAULT_MUX_FFMPEG_ARGUMENTS);
+		separateAudioTracks = builder.getBoolean("separate_audio_tracks", false);
+		openFolderOnImport = builder.getBoolean("open_folder_on_import", true);
+		bakingBatchPercent = builder.getInt("baking_batch_percent", 5, 1, 100);
+		videoCqp = builder.getInt("video_cqp", 18, 0, 51).slider();
+		videoCodec = builder.getString("video_codec", "auto");
+		hardwareAcceleration = builder.getBoolean("hardware_acceleration", true);
+		gpuVendor = builder.getString("gpu_vendor", "auto");
 
 		builder.category("audio", Icons.SOUND);
 		audioWaveformVisibleInPreview = builder.getBoolean("waveform_visible_preview", true);
@@ -903,5 +945,51 @@ public class BBSSettings {
 		damageControl = builder.getBoolean("damage_control", true);
 		shaderCurvesEnabled = builder.getBoolean("shader_curves", true);
 		entitySelectorsPropertyWhitelist = builder.getString("entity_selectors_whitelist", "CustomName,Name");
+
+		registerLodAndFeatureSettings(builder);
+	}
+
+
+	private static void registerLodAndFeatureSettings(SettingsBuilder builder)
+	{
+		/* LOD & Distance Culling */
+		builder.category("lod", Icons.PROCESSOR);
+		lodEnabled = builder.getBoolean("enabled", true);
+		lodRenderLimit = builder.getInt("render_limit", 100, 10, 1000);
+		lodFocusDistance = builder.getDouble("focus_distance", 16.0D, 0.0D, 128.0D);
+
+		/* Replay Performance Budgeting */
+		builder.category("perf", Icons.PROCESSOR);
+		perfEnabled = builder.getBoolean("enabled", true);
+		perfThrottleDistance = builder.getDouble("throttle_distance", 32.0D);
+		perfSkipDistance = builder.getDouble("skip_distance", 96.0D);
+		perfThrottleTicks = builder.getInt("throttle_ticks", 4, 1, 20);
+
+		/* F6 Camera Snap */
+		builder.category("snap", Icons.CAMERA);
+		snapPlayerToPreview = builder.getBoolean("player_to_preview", false);
+
+		/* Lighting */
+		builder.category("lighting", Icons.SUN);
+		editorNightVision = builder.getBoolean("night_vision", false);
+
+		/* Framing Guides */
+		builder.category("guides", Icons.FRUSTUM);
+		guidesActionSafe = builder.getBoolean("action_safe", false);
+		guidesTitleSafe = builder.getBoolean("title_safe", false);
+		guidesVertical = builder.getBoolean("vertical", false);
+		guidesCinematic = builder.getBoolean("cinematic", false);
+		guidesColor = builder.getInt("color", 0x80FFFFFF).colorAlpha();
+		guidesShowLabels = builder.getBoolean("show_labels", true);
+
+		/* UI Performance */
+		builder.category("ui_perf", Icons.FOLDER);
+		uiAsyncKeys = builder.getBoolean("async_keys", true);
+		uiAsyncFilmLoad = builder.getBoolean("async_film_load", true);
+		uiWorldSkip = builder.getBoolean("world_skip", false);
+
+		/* VFX */
+		builder.category("vfx", Icons.FIVE_STAR);
+		vfxQuality = builder.getInt("quality", 2, 0, 3);
 	}
 }
