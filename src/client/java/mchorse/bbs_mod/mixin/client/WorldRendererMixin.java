@@ -3,6 +3,7 @@ package mchorse.bbs_mod.mixin.client;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.client.PreviewSnap;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
 import mchorse.bbs_mod.forms.renderers.utils.FramebufferDebug;
 import mchorse.bbs_mod.utils.colors.Color;
@@ -115,5 +116,14 @@ public class WorldRendererMixin
     private void onSetupFrustum(Vec3d pos, Matrix4f positionMatrix, Matrix4f projectionMatrix, CallbackInfo info)
     {
         BBSRendering.camera.set(positionMatrix);
+    }
+
+    @Inject(method = "drawBlockOutline", at = @At("HEAD"), cancellable = true)
+    private void bbs$cancelBlockOutlineOnSnap(CallbackInfo ci)
+    {
+        if (PreviewSnap.blocksInteractions())
+        {
+            ci.cancel();
+        }
     }
 }

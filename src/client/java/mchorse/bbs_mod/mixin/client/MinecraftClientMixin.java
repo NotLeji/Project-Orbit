@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.mixin.client;
 
+import mchorse.bbs_mod.client.PreviewSnap;
 import mchorse.bbs_mod.forms.structure.StructureWand;
 import net.minecraft.client.MinecraftClient;
 import org.spongepowered.asm.mixin.Mixin;
@@ -19,7 +20,7 @@ public class MinecraftClientMixin
     @Inject(method = "doAttack", at = @At("HEAD"), cancellable = true)
     public void wandAttack(CallbackInfoReturnable<Boolean> cir)
     {
-        if (StructureWand.onAttack())
+        if (PreviewSnap.blocksInteractions() || StructureWand.onAttack())
         {
             cir.setReturnValue(false);
         }
@@ -28,7 +29,7 @@ public class MinecraftClientMixin
     @Inject(method = "doItemUse", at = @At("HEAD"), cancellable = true)
     public void wandUse(CallbackInfo ci)
     {
-        if (StructureWand.onUse())
+        if (PreviewSnap.blocksInteractions() || StructureWand.onUse())
         {
             ci.cancel();
         }

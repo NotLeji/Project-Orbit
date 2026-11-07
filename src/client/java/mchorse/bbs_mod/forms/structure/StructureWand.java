@@ -4,6 +4,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
+import mchorse.bbs_mod.client.PreviewSnap;
 import mchorse.bbs_mod.forms.forms.StructureForm;
 import mchorse.bbs_mod.graphics.Draw;
 import mchorse.bbs_mod.graphics.window.Window;
@@ -214,7 +215,7 @@ public class StructureWand
     /** Whether the wand is in the player's hands with the world in front of them, not a screen. */
     private static boolean isActive(MinecraftClient mc)
     {
-        return mc.player != null && mc.currentScreen == null && isHolding(mc.player);
+        return !PreviewSnap.blocksInteractions() && mc.player != null && mc.currentScreen == null && isHolding(mc.player);
     }
 
     /**
