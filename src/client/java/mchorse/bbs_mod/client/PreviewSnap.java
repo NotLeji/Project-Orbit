@@ -1,0 +1,316 @@
+package mchorse.bbs_mod.client;
+
+import mchorse.bbs_mod.BBSSettings;
+import mchorse.bbs_mod.camera.Camera;
+import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.utils.MathUtils;
+import mchorse.bbs_mod.utils.PlayerUtils;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.entity.Entity;
+import org.joml.Vector3d;
+
+/**
+ * State machine managing F6 camera snap, preview coordinates snapshotting,
+ * deadband network throttling, and player coordinate restoration upon exit.
+ */
+public class PreviewSnap
+{
+    public static double[] snapshot = null;
+    public static boolean active = false;
+
+    private static double lastSnapX = Double.NaN;
+    private static double lastSnapY = Double.NaN;
+    private static double lastSnapZ = Double.NaN;
+    private static float lastSnapYaw = Float.NaN;
+    private static float lastSnapPitch = Float.NaN;
+
+
+    /**
+     * Evaluates whether preview snapping conditions are satisfied.
+     */
+    public static boolean shouldSnap(boolean setting, boolean hasContext, boolean controlling)
+    {
+        return setting && hasContext && !controlling;
+    }
+
+
+    /**
+     * Checks if player interactions should be suppressed while snapping is active.
+     */
+    public static boolean blocksInteractions()
+    {
+        return active;
+    }
+
+
+    /**
+     * Checks if the entity is the local player and should be hidden from camera preview.
+     */
+    public static boolean shouldHidePlayer(Entity entity)
+    {
+        if (!active || entity == null)
+        {
+            return false;
+        }
+
+        MinecraftClient mc = MinecraftClient.getInstance();
+
+        return mc != null && isPlayerEntity(entity, mc.player, mc.cameraEntity);
+    }
+
+
+    /**
+     * Checks if given entity is the player, camera entity, or a vehicle ridden by the player.
+     */
+    public static boolean isPlayerEntity(Entity entity, Entity player, Entity cameraEntity)
+    {
+        if (entity == null)
+        {
+            return false;
+        }
+
+        if (entity == player || (cameraEntity != null && entity == cameraEntity))
+        {
+            return true;
+        }
+
+        return player != null && (entity == player.getVehicle() || entity.hasPassengerDeep(player));
+    }
+
+
+    /**
+     * Safely returns coordinate from active snapshot or fallback if absent.
+     */
+    public static double getSnapshotCoordinate(int index, double fallback)
+    {
+        if (snapshot != null && index >= 0 && index < snapshot.length)
+        {
+            return snapshot[index];
+        }
+
+        return fallback;
+    }
+
+
+    /**
+     * Updates snapshot coordinates when manual teleport occurs from film panel.
+     */
+    public static void onManualTeleport(UIFilmPanel panel)
+    {
+        if (panel == null)
+        {
+            return;
+        }
+
+        Camera camera = panel.getCamera();
+
+        if (camera == null || camera.position == null)
+        {
+            return;
+        }
+
+        snapshot = new double[] {
+            camera.position.x,
+            camera.position.y,
+            camera.position.z,
+            (double) (MathUtils.toDeg(camera.rotation.y) - 180.0F),
+            (double) MathUtils.toDeg(camera.rotation.x)
+        };
+
+        active = true;
+    }
+
+
+    /**
+     * Signals manual teleport activation.
+     */
+    public static void onManualTeleport()
+    {
+        active = true;
+    }
+
+
+    /**
+     * Captures player coordinates upon opening the film editor.
+     */
+    public static void onEnter(UIFilmPanel panel)
+    {
+        try
+        {
+            if (BBSSettings.snapPlayerToPreview == null || !BBSSettings.snapPlayerToPreview.get())
+            {
+                return;
+            }
+
+            if (panel == null || panel.getContext() == null)
+            {
+                return;
+            }
+
+            MinecraftClient mc = MinecraftClient.getInstance();
+
+            if (mc == null || mc.player == null)
+            {
+                return;
+            }
+
+            ClientPlayerEntity player = mc.player;
+
+            snapshot = new double[] {
+                player.getX(),
+                player.getY(),
+                player.getZ(),
+                (double) player.getYaw(),
+                (double) player.getPitch()
+            };
+
+            lastSnapX = Double.NaN;
+            lastSnapY = Double.NaN;
+            lastSnapZ = Double.NaN;
+            lastSnapYaw = Float.NaN;
+            lastSnapPitch = Float.NaN;
+
+            active = true;
+
+            teleportToCamera(panel, panel.getCamera());
+        }
+        catch (Throwable ignored)
+        {}
+    }
+
+
+    /**
+     * Updates player position towards preview camera using deadband network throttling.
+     */
+    public static void onUpdate(UIFilmPanel panel, Camera camera)
+    {
+        try
+        {
+            if (BBSSettings.snapPlayerToPreview == null || !BBSSettings.snapPlayerToPreview.get())
+            {
+                if (active)
+                {
+                    onLeave(panel);
+                }
+
+                return;
+            }
+
+            if (!active)
+            {
+                onEnter(panel);
+
+                return;
+            }
+
+            if (panel == null || panel.getContext() == null)
+            {
+                return;
+            }
+
+            if (panel.getController() != null && panel.getController().isControlling())
+            {
+                return;
+            }
+
+            MinecraftClient mc = MinecraftClient.getInstance();
+
+            if (mc == null || mc.player == null)
+            {
+                return;
+            }
+
+            teleportToCamera(panel, camera);
+        }
+        catch (Throwable ignored)
+        {}
+    }
+
+
+    /**
+     * Restores original player coordinates when exiting film editor.
+     */
+    public static void onLeave(UIFilmPanel panel)
+    {
+        try
+        {
+            if (panel != null && panel.playerToCamera)
+            {
+                return;
+            }
+
+            if (active && snapshot != null)
+            {
+                MinecraftClient mc = MinecraftClient.getInstance();
+
+                if (mc != null && mc.player != null)
+                {
+                    PlayerUtils.teleport(
+                        snapshot[0],
+                        snapshot[1],
+                        snapshot[2],
+                        (float) snapshot[3],
+                        (float) snapshot[4]
+                    );
+                }
+            }
+        }
+        catch (Throwable ignored)
+        {}
+        finally
+        {
+            active = false;
+            snapshot = null;
+            lastSnapX = Double.NaN;
+            lastSnapY = Double.NaN;
+            lastSnapZ = Double.NaN;
+            lastSnapYaw = Float.NaN;
+            lastSnapPitch = Float.NaN;
+        }
+    }
+
+
+    /**
+     * Sends teleport packet only when camera exceeds deadband threshold.
+     */
+    public static void teleportToCamera(UIFilmPanel panel, Camera camera)
+    {
+        if (camera == null)
+        {
+            camera = panel != null ? panel.getCamera() : null;
+        }
+
+        if (camera == null || camera.position == null)
+        {
+            return;
+        }
+
+        Vector3d cameraPos = camera.position;
+        float targetYaw = MathUtils.toDeg(camera.rotation.y) - 180.0F;
+        float targetPitch = MathUtils.toDeg(camera.rotation.x);
+
+        /* Deadband: avoid sending network packets if camera has not moved significantly */
+        if (!Double.isNaN(lastSnapX))
+        {
+            double dx = cameraPos.x - lastSnapX;
+            double dy = cameraPos.y - lastSnapY;
+            double dz = cameraPos.z - lastSnapZ;
+            float dyaw = Math.abs(targetYaw - lastSnapYaw);
+            float dpitch = Math.abs(targetPitch - lastSnapPitch);
+
+            if (dx * dx + dy * dy + dz * dz < 0.0025D && dyaw < 0.5F && dpitch < 0.5F)
+            {
+                return;
+            }
+        }
+
+        lastSnapX = cameraPos.x;
+        lastSnapY = cameraPos.y;
+        lastSnapZ = cameraPos.z;
+        lastSnapYaw = targetYaw;
+        lastSnapPitch = targetPitch;
+
+        PlayerUtils.teleport(cameraPos.x, cameraPos.y, cameraPos.z, targetYaw, targetPitch);
+    }
+}
