@@ -8,6 +8,7 @@ import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.ui.utils.icons.Icon;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.StringUtils;
+import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.utils.colors.Colors;
 
 import java.util.HashMap;
@@ -62,6 +63,9 @@ public class TrackStyle
     {
         setupColors();
         setupIcons();
+
+        registerLabel("illusion", UIKeys.FORMS_EDITORS_ILLUSION_TITLE);
+        registerLabel("illusion_transform", UIKeys.FORMS_EDITORS_ILLUSION_SECTION_TRANSFORM);
     }
 
     /**
@@ -98,6 +102,8 @@ public class TrackStyle
         putColors(0xd9b23f, "smoothness", "metallic", "sss", "pixel_emission", "relief");
         COLORS.put("shape_keys", Colors.PINK);
         COLORS.put("model", MODEL_TRACK);
+        COLORS.put("illusion", Colors.DEEP_PINK);
+        COLORS.put("illusion_transform", 0xdd66ff);
     }
 
     /**
@@ -243,6 +249,8 @@ public class TrackStyle
         ICONS.put("count", Icons.BUCKET);
         ICONS.put("settings", Icons.GEAR);
         ICONS.put("physics_targets", Icons.PHYSICS);
+        ICONS.put("illusion", Icons.POSE);
+        ICONS.put("illusion_transform", Icons.ALL_DIRECTIONS);
     }
 
     private static void setupItemIcons()

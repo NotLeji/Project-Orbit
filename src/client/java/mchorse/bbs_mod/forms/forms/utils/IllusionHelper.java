@@ -7,6 +7,7 @@ import mchorse.bbs_mod.film.FilmControllerContext;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.tracks.TrackId;
 import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.settings.values.core.ValueTransform;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
@@ -90,18 +91,13 @@ public final class IllusionHelper
      */
     public static Illusion resolveIllusion(Form form)
     {
-        Illusion illusion = getIllusion(form);
-
-        if (illusion != null && illusion.count > 0)
-        {
-            return illusion;
-        }
-
         Replay currentReplay = getCurrentReplay();
 
         if (currentReplay != null)
         {
-            KeyframeChannel<?> channel = currentReplay.properties.get(TrackId.property("", ILLUSION_ID));
+            String path = form != null ? FormUtils.getPath(form) : "";
+
+            KeyframeChannel<?> channel = currentReplay.properties.get(TrackId.property(path, ILLUSION_ID));
 
             if (channel != null && !channel.isEmpty())
             {
@@ -139,7 +135,7 @@ public final class IllusionHelper
             }
         }
 
-        return illusion;
+        return getIllusion(form);
     }
 
 
@@ -163,18 +159,13 @@ public final class IllusionHelper
 
     public static Transform getIllusionTransform(Form form)
     {
-        ValueTransform value = getIllusionTransformValue(form);
-
-        if (value != null && !value.get().isDefault())
-        {
-            return value.get();
-        }
-
         Replay currentReplay = getCurrentReplay();
 
         if (currentReplay != null)
         {
-            KeyframeChannel<?> channel = currentReplay.properties.get(TrackId.property("", ILLUSION_TRANSFORM_ID));
+            String path = form != null ? FormUtils.getPath(form) : "";
+
+            KeyframeChannel<?> channel = currentReplay.properties.get(TrackId.property(path, ILLUSION_TRANSFORM_ID));
 
             if (channel != null && !channel.isEmpty())
             {
@@ -199,6 +190,8 @@ public final class IllusionHelper
                 return getIllusionTransform(replayForm);
             }
         }
+
+        ValueTransform value = getIllusionTransformValue(form);
 
         return value != null ? value.get() : null;
     }

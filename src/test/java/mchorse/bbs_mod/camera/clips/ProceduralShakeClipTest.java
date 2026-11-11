@@ -10,6 +10,8 @@ import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import mchorse.bbs_mod.ui.framework.elements.input.items.FoldState;
 import mchorse.bbs_mod.forms.forms.utils.Illusion;
 import mchorse.bbs_mod.forms.renderers.FormIllusionRenderer;
+import mchorse.bbs_mod.forms.forms.Form;
+import net.minecraft.client.util.math.MatrixStack;
 import mchorse.bbs_mod.utils.interps.Interpolations;
 import mchorse.bbs_mod.utils.keyframes.factories.IllusionKeyframeFactory;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
@@ -271,6 +273,14 @@ public class ProceduralShakeClipTest
 
         ctx.camera.position.set(0, 0, 10);
         check(Math.abs(FormIllusionRenderer.getCameraDistance(ctx) - 10D) < 1e-4D, "Camera distance is 10");
+
+        ctx.stack = new MatrixStack();
+        ctx.stack.translate(0F, 3F, 4F);
+        check(Math.abs(FormIllusionRenderer.getCameraDistance(ctx) - 5D) < 1e-4D, "Matrix camera distance is 5");
+
+        Form form = new Form() {};
+        check(form.illusion.isVisible(), "Form illusion is visible for TrackCatalog");
+        check(form.illusionTransform.isVisible(), "Form illusionTransform is visible for TrackCatalog");
     }
 
 

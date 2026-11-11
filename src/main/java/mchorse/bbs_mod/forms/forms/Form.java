@@ -146,8 +146,6 @@ public abstract class Form extends ValueGroup
         this.uiScale.invisible();
         this.shaderShadow.invisible();
         this.additiveColor.invisible();
-        this.illusion.invisible();
-        this.illusionTransform.invisible();
 
         /* Not animated: one-off authoring switches, like the hitbox or the hotkey. */
         this.pickable.invisible();

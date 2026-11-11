@@ -256,6 +256,10 @@ public class TrackCatalog
             {
                 track = track.under(TrackId.property(path, "transform"));
             }
+            else if ("illusion_transform".equals(name))
+            {
+                track = track.under(TrackId.property(path, "illusion"));
+            }
 
             if (TrackId.MATERIAL_PROP_OVERLAY.equals(name))
             {

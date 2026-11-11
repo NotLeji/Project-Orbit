@@ -60,12 +60,6 @@ public final class FormIllusionRenderer
             return;
         }
 
-        if (Boolean.TRUE.equals(BBSSettings.lodEnabled.get()) && BBSSettings.lodRenderLimit.get() <= 0)
-        {
-            return;
-        }
-
-
         Illusion illusion = IllusionHelper.resolveIllusion(form);
 
         if (illusion == null || !illusion.enabled || illusion.count <= 0)
@@ -140,7 +134,7 @@ public final class FormIllusionRenderer
         float strength = Math.max(illusion.opacity, 0F);
         int count = illusion.count;
 
-        if (Boolean.TRUE.equals(BBSSettings.lodEnabled.get()))
+        if (Boolean.TRUE.equals(BBSSettings.lodEnabled.get()) && !formContext.ui)
         {
             int limit = BBSSettings.lodRenderLimit.get();
 
@@ -157,11 +151,6 @@ public final class FormIllusionRenderer
 
                 if (dist > focus)
                 {
-                    if (dist >= focus * 3D)
-                    {
-                        return;
-                    }
-
                     count = Math.max(1, Math.round(count * (float) (focus / dist)));
                 }
             }
@@ -258,7 +247,21 @@ public final class FormIllusionRenderer
 
     public static double getCameraDistance(FormRenderingContext context)
     {
-        if (context == null || context.camera == null)
+        if (context == null)
+        {
+            return 0D;
+        }
+
+        if (context.stack != null)
+        {
+            Vector3f pos = new Vector3f();
+
+            context.stack.peek().getPositionMatrix().transformPosition(pos);
+
+            return pos.length();
+        }
+
+        if (context.camera == null)
         {
             return 0D;
         }

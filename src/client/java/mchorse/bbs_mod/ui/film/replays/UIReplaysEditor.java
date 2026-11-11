@@ -15,6 +15,8 @@ import mchorse.bbs_mod.cubic.ModelInstance;
 import mchorse.bbs_mod.cubic.ik.ModelIKRuntime;
 import mchorse.bbs_mod.data.DataStorageUtils;
 import mchorse.bbs_mod.data.types.MapType;
+import mchorse.bbs_mod.data.types.BaseType;
+import mchorse.bbs_mod.data.types.ListType;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.IKBake;
 import mchorse.bbs_mod.film.replays.tracks.TrackCatalog;
@@ -1273,11 +1275,51 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
         List<Integer> selection = DataStorageUtils.intListFromData(data.getList("selection"));
         List<Integer> currentIndices = this.replaysList.replays.getCurrentIndices();
 
+        if (data.has("all_mode"))
+        {
+            this.allMode = data.getBool("all_mode");
+        }
+
+        if (data.has("actions_mode"))
+        {
+            this.actionsMode = data.getBool("actions_mode");
+        }
+
+        if (data.has("category"))
+        {
+            String catId = data.getString("category");
+
+            for (TrackCategory c : TrackCategories.values())
+            {
+                if (c.id.equals(catId))
+                {
+                    this.category = c;
+                    break;
+                }
+            }
+        }
+
         Replay replay = CollectionUtils.getSafe(this.film.replays.getList(), data.getInt("replay"));
 
         if (replay != null)
         {
             this.selectedPartsByReplay.put(replay.getId(), data.getString("body_part"));
+
+            if (data.has("expanded_tracks"))
+            {
+                FoldState<String> folds = this.expandedTracksByReplay.computeIfAbsent(replay.getId(), (k) -> new FoldState<>());
+
+                folds.clear();
+                folds.setDefaultExpanded(data.getBool("expanded_tracks_default"));
+
+                for (BaseType base : data.getList("expanded_tracks"))
+                {
+                    if (base.isString())
+                    {
+                        folds.addException(base.asString());
+                    }
+                }
+            }
         }
 
         this.setReplay(replay, true, OrbitReaction.KEEP);
@@ -1286,6 +1328,7 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
         currentIndices.addAll(selection);
         this.replaysList.replays.update();
     }
+
 
     @Override
     public void collectUndoData(MapType data)
@@ -1297,7 +1340,26 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
         data.putInt("replay", index);
         data.putString("body_part", this.selectedPart);
         data.put("selection", DataStorageUtils.intListToData(this.replaysList.replays.getCurrentIndices()));
+        data.putBool("all_mode", this.allMode);
+        data.putBool("actions_mode", this.actionsMode);
+
+        if (this.category != null)
+        {
+            data.putString("category", this.category.id);
+        }
+
+        FoldState<String> folds = this.getExpandedTracks();
+        ListType foldsList = new ListType();
+
+        for (String key : folds.getExceptions())
+        {
+            foldsList.addString(key);
+        }
+
+        data.put("expanded_tracks", foldsList);
+        data.putBool("expanded_tracks_default", folds.isDefaultExpanded());
     }
+
 
     /**
      * How the orbit camera should react when the selected replay is set.

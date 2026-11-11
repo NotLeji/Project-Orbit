@@ -549,9 +549,10 @@ public class UIAnimationStateEditor extends UIElement
                 }
             }
         }
-
+        this.root = this.editor.form;
         this.setState(this.state);
     }
+
 
     public boolean clickViewport(UIContext context, StencilFormFramebuffer stencil)
     {
