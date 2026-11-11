@@ -3,6 +3,8 @@ package mchorse.bbs_mod.ui.forms.editors.states.keyframes;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.cubic.ModelInstance;
 import mchorse.bbs_mod.data.types.MapType;
+import mchorse.bbs_mod.data.types.BaseType;
+import mchorse.bbs_mod.data.types.ListType;
 import mchorse.bbs_mod.film.replays.tracks.TrackCatalog;
 import mchorse.bbs_mod.film.replays.tracks.TrackDescriptor;
 import mchorse.bbs_mod.forms.FormUtils;
@@ -94,7 +96,8 @@ public class UIAnimationStateEditor extends UIElement
     private final List<TrackCategory> visibleCategories = new ArrayList<>();
     private TrackCategory category = TrackCategory.FORM;
     private boolean allMode = true;
-    private final UISection bodyPartsSection = new UISection(L10n.lang("bbs.ui.film.replays.body_parts"));
+    private static final Map<String, Boolean> stateFolds = new HashMap<>();
+    private final UISection bodyPartsSection = new UISection(L10n.lang("bbs.ui.film.replays.body_parts")).remember(stateFolds, "state.body_parts", true);
     private Form root;
     private String selectedPart = "";
 
@@ -489,13 +492,64 @@ public class UIAnimationStateEditor extends UIElement
     {
         super.collectUndoData(data);
         data.putString("body_part", this.selectedPart);
+        data.putBool("all_mode", this.allMode);
+
+        if (this.category != null)
+        {
+            data.putString("category", this.category.id);
+        }
+
+        ListType foldsList = new ListType();
+
+        for (String key : this.expandedTabs.getExceptions())
+        {
+            foldsList.addString(key);
+        }
+
+        data.put("expanded_tabs", foldsList);
+        data.putBool("expanded_default", this.expandedTabs.isDefaultExpanded());
     }
+
 
     @Override
     public void applyUndoData(MapType data)
     {
         super.applyUndoData(data);
         this.selectedPart = data.getString("body_part");
+
+        if (data.has("all_mode"))
+        {
+            this.allMode = data.getBool("all_mode");
+        }
+
+        if (data.has("category"))
+        {
+            String catId = data.getString("category");
+
+            for (TrackCategory c : TrackCategories.values())
+            {
+                if (c.id.equals(catId))
+                {
+                    this.category = c;
+                    break;
+                }
+            }
+        }
+
+        if (data.has("expanded_tabs"))
+        {
+            this.expandedTabs.clear();
+            this.expandedTabs.setDefaultExpanded(data.getBool("expanded_default"));
+
+            for (BaseType base : data.getList("expanded_tabs"))
+            {
+                if (base.isString())
+                {
+                    this.expandedTabs.addException(base.asString());
+                }
+            }
+        }
+
         this.setState(this.state);
     }
 

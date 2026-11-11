@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.ui.framework.elements.input.items;
 
+import java.util.Collections;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.Set;
@@ -87,5 +88,52 @@ public class FoldState<K>
             this.exceptions.clear();
             this.changed();
         }
+    }
+
+
+    public boolean isDefaultExpanded()
+    {
+        return this.defaultExpanded;
+    }
+
+
+    public void setDefaultExpanded(boolean defaultExpanded)
+    {
+        this.defaultExpanded = defaultExpanded;
+        this.changed();
+    }
+
+
+    public Set<K> getExceptions()
+    {
+        return Collections.unmodifiableSet(this.exceptions);
+    }
+
+
+    public void clear()
+    {
+        this.exceptions.clear();
+        this.changed();
+    }
+
+
+    public void addException(K key)
+    {
+        this.exceptions.add(key);
+        this.changed();
+    }
+
+
+    public void copy(FoldState<K> other)
+    {
+        if (other == null)
+        {
+            return;
+        }
+
+        this.defaultExpanded = other.defaultExpanded;
+        this.exceptions.clear();
+        this.exceptions.addAll(other.exceptions);
+        this.changed();
     }
 }

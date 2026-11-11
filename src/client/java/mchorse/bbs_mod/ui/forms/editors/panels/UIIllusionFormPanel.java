@@ -113,7 +113,7 @@ public class UIIllusionFormPanel <T extends Form> extends UIFormPanel<T>
         this.gradualInvert = new UIToggle(UIKeys.FORMS_EDITORS_ILLUSION_GRADUAL_INVERT, (b) -> this.editIllusion((il) -> il.gradualInvert = b.getValue()));
         this.gradualInvert.tooltip(UIKeys.FORMS_EDITORS_ILLUSION_GRADUAL_INVERT_TOOLTIP);
 
-        UISection general = new UISection(UIKeys.FORMS_EDITORS_ILLUSION_SECTION_GENERAL);
+        UISection general = this.section(UIKeys.FORMS_EDITORS_ILLUSION_SECTION_GENERAL, "illusion.general", true);
 
         general.fields.add(
             this.enabled,
@@ -128,7 +128,7 @@ public class UIIllusionFormPanel <T extends Form> extends UIFormPanel<T>
             this.real
         );
 
-        UISection appearance = new UISection(UIKeys.FORMS_EDITORS_ILLUSION_SECTION_APPEARANCE);
+        UISection appearance = this.section(UIKeys.FORMS_EDITORS_ILLUSION_SECTION_APPEARANCE, "illusion.appearance", true);
 
         appearance.fields.add(
             UI.labelRow(UIKeys.FORMS_EDITORS_ILLUSION_OPACITY, this.opacity),
@@ -138,7 +138,7 @@ public class UIIllusionFormPanel <T extends Form> extends UIFormPanel<T>
             UI.row(this.distortUniform, this.distortInvert)
         );
 
-        UISection transformSection = new UISection(UIKeys.FORMS_EDITORS_ILLUSION_SECTION_TRANSFORM);
+        UISection transformSection = this.section(UIKeys.FORMS_EDITORS_ILLUSION_SECTION_TRANSFORM, "illusion.transform", true);
 
         transformSection.fields.add(
             this.illusionTransform,

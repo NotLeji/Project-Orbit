@@ -1,5 +1,7 @@
 package mchorse.bbs_mod.forms.renderers;
 
+import mchorse.bbs_mod.BBSSettings;
+import mchorse.bbs_mod.film.lod.LodEngine;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
 import mchorse.bbs_mod.forms.FormUtilsClient;
@@ -52,6 +54,17 @@ public final class FormIllusionRenderer
         {
             return;
         }
+
+        if (!form.visible.get() || LodEngine.getCulledForms().contains(form))
+        {
+            return;
+        }
+
+        if (Boolean.TRUE.equals(BBSSettings.lodEnabled.get()) && BBSSettings.lodRenderLimit.get() <= 0)
+        {
+            return;
+        }
+
 
         Illusion illusion = IllusionHelper.resolveIllusion(form);
 
@@ -126,6 +139,33 @@ public final class FormIllusionRenderer
         List<Vector3f> directions = getIllusionDirections(illusion.directions);
         float strength = Math.max(illusion.opacity, 0F);
         int count = illusion.count;
+
+        if (Boolean.TRUE.equals(BBSSettings.lodEnabled.get()))
+        {
+            int limit = BBSSettings.lodRenderLimit.get();
+
+            if (limit > 0)
+            {
+                count = Math.min(count, limit);
+            }
+
+            double focus = BBSSettings.lodFocusDistance.get();
+
+            if (focus > 0D)
+            {
+                double dist = getCameraDistance(formContext);
+
+                if (dist > focus)
+                {
+                    if (dist >= focus * 3D)
+                    {
+                        return;
+                    }
+
+                    count = Math.max(1, Math.round(count * (float) (focus / dist)));
+                }
+            }
+        }
         int dirCount = directions.size();
         int maxRank = (count + dirCount - 1) / dirCount;
 
@@ -213,6 +253,30 @@ public final class FormIllusionRenderer
                 renderIllusionStreaks(form, formContext, stack, x, y, z, partial, (a << 24) | (baseColor & Colors.RGB), distortFactor, i, height);
             }
         }
+    }
+
+
+    public static double getCameraDistance(FormRenderingContext context)
+    {
+        if (context == null || context.camera == null)
+        {
+            return 0D;
+        }
+
+        double cx = context.camera.position.x;
+        double cy = context.camera.position.y;
+        double cz = context.camera.position.z;
+
+        if (context.entity != null)
+        {
+            double dx = context.entity.getX() - cx;
+            double dy = context.entity.getY() - cy;
+            double dz = context.entity.getZ() - cz;
+
+            return Math.sqrt(dx * dx + dy * dy + dz * dz);
+        }
+
+        return Math.sqrt(cx * cx + cy * cy + cz * cz);
     }
 
 

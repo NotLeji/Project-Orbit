@@ -4,6 +4,8 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.camera.utils.TimeUtils;
 import mchorse.bbs_mod.data.types.MapType;
+import mchorse.bbs_mod.data.types.BaseType;
+import mchorse.bbs_mod.data.types.ListType;
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.framework.UIContext;
@@ -1587,12 +1589,39 @@ public class UIKeyframeDopeSheet implements IUIKeyframeGraph
     {
         extra.putDouble("track_height", this.trackHeight);
         extra.putDouble("scroll", this.dopeSheet.getScroll());
+
+        ListType foldsList = new ListType();
+
+        for (String key : this.folds.getExceptions())
+        {
+            foldsList.addString(key);
+        }
+
+        extra.put("folds", foldsList);
+        extra.putBool("folds_default", this.folds.isDefaultExpanded());
     }
+
 
     @Override
     public void restoreState(MapType extra)
     {
         this.setTrackHeight(extra.getDouble("track_height"));
         this.dopeSheet.setScroll(extra.getDouble("scroll"));
+
+        if (extra.has("folds"))
+        {
+            this.folds.clear();
+            this.folds.setDefaultExpanded(extra.getBool("folds_default"));
+
+            for (BaseType base : extra.getList("folds"))
+            {
+                if (base.isString())
+                {
+                    this.folds.addException(base.asString());
+                }
+            }
+
+            this.updateScrollSize();
+        }
     }
 }

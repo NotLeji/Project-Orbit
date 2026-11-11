@@ -33,6 +33,7 @@ import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.ui.Keys;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.ICursor;
+import mchorse.bbs_mod.ui.film.lod.UILodContextMenu;
 import mchorse.bbs_mod.ui.film.replays.UIReplaysEditorUtils;
 import mchorse.bbs_mod.ui.forms.IUIFormList;
 import mchorse.bbs_mod.ui.forms.UIFormList;
@@ -134,6 +135,7 @@ public class UIFormEditor extends UIElement implements IUIFormList, ICursor, IBo
     /* Sidebar icons */
     public UIElement icons;
     public UIIcon finish;
+    public UIIcon lod;
     public UIIcon openStateEditor;
     public UIIcon openSkinSearch;
 
@@ -386,7 +388,10 @@ public class UIFormEditor extends UIElement implements IUIFormList, ICursor, IBo
         this.openStateEditor.tooltip(UIKeys.FORMS_EDITOR_STATES_TOGGLE, Direction.LEFT);
         this.openSkinSearch = new UIIcon(Icons.SEARCH, (b) -> UIOverlay.addOverlay(this.getContext(), new SkinSearchByNickPanel(this, null), 320, 265));
         this.openSkinSearch.tooltip(UIKeys.SKIN_BY_NICKNAME);
-        this.icons = UI.column(this.openStateEditor, this.openSkinSearch, this.finish);
+        this.lod = new UIIcon(Icons.PROCESSOR, (b) -> this.openLodSettings());
+        this.lod.highlight(BBSSettings.lodEnabled::get, Direction.LEFT);
+        this.lod.tooltip(UIKeys.LOD_TOOLTIP, Direction.LEFT);
+        this.icons = UI.column(this.lod, this.openStateEditor, this.openSkinSearch, this.finish);
         this.icons.relative(this).x(1F, -20).y(1F).w(20).anchorY(1F);
 
         UIRenderable background = new UIRenderable((context) ->
@@ -723,6 +728,13 @@ public class UIFormEditor extends UIElement implements IUIFormList, ICursor, IBo
         this.formEditor.toggleVisible();
         this.statesEditor.toggleVisible();
     }
+
+
+    public void openLodSettings()
+    {
+        this.getContext().replaceContextMenu(new UILodContextMenu());
+    }
+
 
     /**
      * Put the view back onto the middle of what is being edited, wherever it has been dragged

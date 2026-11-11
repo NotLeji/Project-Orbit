@@ -101,7 +101,7 @@ public class UIGeneralFormPanel extends UIFormPanel
         this.stepHeight = UIValues.trackpad(() -> this.form.stepHeight);
         this.stepHeight.limit(0F);
 
-        UISection display = new UISection(UIKeys.FORMS_EDITORS_GENERAL_SECTION_DISPLAY);
+        UISection display = this.section(UIKeys.FORMS_EDITORS_GENERAL_SECTION_DISPLAY, "general.display", true);
 
         display.fields.add(
             UI.labelRow(UIKeys.FORMS_EDITORS_GENERAL_DISPLAY, this.name),
@@ -109,15 +109,15 @@ public class UIGeneralFormPanel extends UIFormPanel
             UI.labelRow(UIKeys.FORMS_EDITORS_GENERAL_UI_SCALE, this.uiScale)
         );
 
-        UISection tracks = new UISection(UIKeys.FORMS_EDITORS_GENERAL_SECTION_TRACKS);
+        UISection tracks = this.section(UIKeys.FORMS_EDITORS_GENERAL_SECTION_TRACKS, "general.tracks", true);
 
         tracks.fields.add(this.filterTracks, this.boneTracks, this.trackName);
 
-        UISection transform = new UISection(UIKeys.FORMS_EDITORS_GENERAL_SECTION_TRANSFORM);
+        UISection transform = this.section(UIKeys.FORMS_EDITORS_GENERAL_SECTION_TRANSFORM, "general.transform", true);
 
         transform.fields.add(this.transform);
 
-        UISection hitbox = new UISection(UIKeys.FORMS_EDITORS_GENERAL_HITBOX);
+        UISection hitbox = this.section(UIKeys.FORMS_EDITORS_GENERAL_HITBOX, "general.hitbox", false);
 
         hitbox.fields.add(
             this.hitbox,
@@ -126,7 +126,7 @@ public class UIGeneralFormPanel extends UIFormPanel
             UI.labelRow(UIKeys.FORMS_EDITORS_GENERAL_HITBOX_EYE_HEIGHT, this.hitboxEyeHeight)
         );
 
-        UISection movement = new UISection(UIKeys.FORMS_EDITORS_GENERAL_SECTION_MOVEMENT);
+        UISection movement = this.section(UIKeys.FORMS_EDITORS_GENERAL_SECTION_MOVEMENT, "general.movement", false);
 
         movement.fields.add(
             UI.labelRow(UIKeys.FORMS_EDITORS_GENERAL_HP, this.hp),

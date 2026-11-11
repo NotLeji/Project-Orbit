@@ -6,6 +6,8 @@ import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.data.DataStorageUtils;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
+import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
+import mchorse.bbs_mod.ui.framework.elements.input.items.FoldState;
 import mchorse.bbs_mod.forms.forms.utils.Illusion;
 import mchorse.bbs_mod.forms.renderers.FormIllusionRenderer;
 import mchorse.bbs_mod.utils.interps.Interpolations;
@@ -249,6 +251,26 @@ public class ProceduralShakeClipTest
         List<Vector3f> fallback = FormIllusionRenderer.getIllusionDirections(0);
 
         check(fallback.size() == 4, "Fallback has 4 directions");
+
+        /* Test FoldState */
+        FoldState<String> folds = new FoldState<>(false);
+
+        folds.set("category/pose", true);
+        folds.set("category/form", true);
+        check(folds.isExpanded("category/pose"), "Pose is expanded");
+        check(!folds.isExpanded("category/vfx"), "VFX is collapsed");
+
+        FoldState<String> copy = new FoldState<>();
+
+        copy.copy(folds);
+        check(copy.isExpanded("category/pose"), "Copy preserves expanded");
+        check(!copy.isExpanded("category/vfx"), "Copy preserves collapsed");
+
+        /* Test getCameraDistance */
+        FormRenderingContext ctx = new FormRenderingContext();
+
+        ctx.camera.position.set(0, 0, 10);
+        check(Math.abs(FormIllusionRenderer.getCameraDistance(ctx) - 10D) < 1e-4D, "Camera distance is 10");
     }
 
 
