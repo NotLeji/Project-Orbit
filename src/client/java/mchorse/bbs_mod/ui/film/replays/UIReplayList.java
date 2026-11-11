@@ -514,6 +514,32 @@ public class UIReplayList extends UIList<ReplayListEntry>
         }
     }
 
+    /**
+     * Pick the replay's row when it is already on screen. A row inside a folded folder is not
+     * built at all, so the folder stays folded and the pick simply doesn't happen — which is what
+     * opening a film wants, as opposed to {@link #scrollToReplay(Replay)} and its unfolding.
+     */
+    public void selectIfVisible(Replay replay)
+    {
+        if (replay == null)
+        {
+            return;
+        }
+
+        for (int i = 0; i < this.list.size(); i++)
+        {
+            ReplayListEntry e = this.list.get(i);
+
+            if (e.isReplay() && e.replay == replay)
+            {
+                this.pick(i);
+                this.scroll.setScroll(i * this.scroll.scrollItemSize);
+
+                return;
+            }
+        }
+    }
+
     /** The picked replays, in the order they were picked. */
     public List<Replay> getSelectedReplays()
     {

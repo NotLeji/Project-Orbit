@@ -433,7 +433,11 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
             }
 
             this.replaysList.replays.refreshReplayList();
-            this.setReplay(replays.isEmpty() ? null : replays.get(index), true, OrbitReaction.SWITCH);
+            /* The restored replay is picked only if its row is already on screen: selecting it
+             * through scrollToReplay() would open the folder it lives in, and a film must open
+             * with its folders as folded as they were left. */
+            this.setReplay(replays.isEmpty() ? null : replays.get(index), false, OrbitReaction.SWITCH);
+            this.replaysList.replays.selectIfVisible(this.replay);
         }
         else
         {
