@@ -21,6 +21,7 @@ import mchorse.bbs_mod.fonts.FontManager;
 import mchorse.bbs_mod.video.VideoManager;
 import mchorse.bbs_mod.camera.controller.CameraController;
 import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.client.NightVision;
 import mchorse.bbs_mod.client.renderer.LivePlayerItemUse;
 import mchorse.bbs_mod.client.renderer.ModelBlockEntityRenderer;
 import mchorse.bbs_mod.client.renderer.ThirdPersonItemUse;
@@ -181,6 +182,7 @@ public class BBSModClient implements ClientModInitializer
     private static KeyBinding keyOpenMorphing;
     private static KeyBinding keyDemorph;
     private static KeyBinding keyTeleport;
+    private static KeyBinding keyNightVision;
     private static KeyBinding keyZoom;
 
     private static UIDashboard dashboard;
@@ -742,6 +744,7 @@ public class BBSModClient implements ClientModInitializer
         keyOpenMorphing = this.createKey("open_morphing", GLFW.GLFW_KEY_B);
         keyDemorph = this.createKey("demorph", GLFW.GLFW_KEY_PERIOD);
         keyTeleport = this.createKey("teleport", GLFW.GLFW_KEY_Y);
+        keyNightVision = this.createKey("night_vision", GLFW.GLFW_KEY_H);
         keyZoom = this.createKeyMouse("zoom", 2);
 
         StructureWand.register();
@@ -919,6 +922,7 @@ public class BBSModClient implements ClientModInitializer
             }
             while (keyDemorph.wasPressed()) ClientNetwork.sendPlayerForm(null);
             while (keyTeleport.wasPressed()) this.keyTeleport();
+            while (keyNightVision.wasPressed()) NightVision.toggle();
 
             if (mc.player != null)
             {

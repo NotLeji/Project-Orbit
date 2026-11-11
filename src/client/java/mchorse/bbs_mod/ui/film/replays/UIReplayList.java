@@ -409,9 +409,6 @@ public class UIReplayList extends UIList<ReplayListEntry>
             return;
         }
 
-        /* The copies were filed into a folder that may have been closed; its row is what the
-         * scroll and the pick below need to find. */
-        this.expandTo(Replay.normalizeCategory(last.category.get()));
         this.showNewReplay(last);
     }
 
@@ -1887,6 +1884,9 @@ public class UIReplayList extends UIList<ReplayListEntry>
     /** The tail every way of adding a replay shares: rebuild the rows, focus the newcomer. */
     private void showNewReplay(Replay replay)
     {
+        /* Folders start closed, so the one the newcomer was filed into has to be opened or the
+         * scroll below would look for a row that is not there. */
+        this.expandTo(Replay.normalizeCategory(replay.category.get()));
         this.refreshReplayList();
         this.update();
         this.panel.replayEditor.setReplay(replay);

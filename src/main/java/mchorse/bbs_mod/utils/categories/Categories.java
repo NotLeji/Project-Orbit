@@ -139,12 +139,15 @@ public class Categories extends ValueStableList<Category>
         return category;
     }
 
-    /** Whether a folder is open; one nobody has folded yet is. */
+    /**
+     * Whether a folder is open. A folder nobody has opened yet is closed: the list should open on
+     * its shape, not unfurled over everything it holds, and the replays of the root still show.
+     */
     public boolean isExpanded(String path)
     {
         Category category = this.getByPath(path);
 
-        return category == null || category.expanded.get();
+        return category != null && category.expanded.get();
     }
 
     public void setExpanded(String path, boolean expanded)

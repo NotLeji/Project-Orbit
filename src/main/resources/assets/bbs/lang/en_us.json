@@ -27,6 +27,7 @@
     "key.bbs.play_film_and_record": "Play film and record",
     "key.bbs.teleport": "Teleport to current replay",
     "key.bbs.zoom": "Zoom (BBS gun)",
+    "key.bbs.night_vision": "Toggle night vision / fullbright",
     "category.bbs.main": "BBS mod",
 
     "gamerule.bbsEditing": "BBS mod's editing permission"

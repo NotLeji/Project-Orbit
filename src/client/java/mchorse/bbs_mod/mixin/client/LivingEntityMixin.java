@@ -56,8 +56,8 @@ public abstract class LivingEntityMixin extends Entity implements ISelectorOwner
     }
 
     /**
-     * Darkness is what the darkness fog and the lightmap fade are drawn from; the editor's
-     * fullbright has no darkness to render, so the query answers nothing.
+     * Darkness is what the darkness fog and the lightmap fade are drawn from; a fullbright scene
+     * has no darkness to render, so the query answers nothing.
      */
     @Inject(method = "getStatusEffect", at = @At("HEAD"), cancellable = true)
     private void bbs$getNightVision(RegistryEntry<StatusEffect> effect, CallbackInfoReturnable<StatusEffectInstance> cir)

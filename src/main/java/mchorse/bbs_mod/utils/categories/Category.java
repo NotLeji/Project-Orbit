@@ -12,12 +12,12 @@ import mchorse.bbs_mod.settings.values.numeric.ValueInt;
  * store that same path — see {@link CategoryPath}. The record holds what a bare name cannot: the
  * order folders are shown in (the order of the records themselves), whether the folder is open and
  * the colour it marks its items with. A folder that only some item mentions needs no record at
- * all — it is shown all the same, after the recorded ones and open.</p>
+ * all — it is shown all the same, after the recorded ones and closed like any other.</p>
  */
 public class Category extends ValueGroup
 {
     public final ValueString path = new ValueString("path", "");
-    public final ValueBoolean expanded = new ValueBoolean("expanded", true);
+    public final ValueBoolean expanded = new ValueBoolean("expanded", false);
     /**
      * The stripe its items wear down the left of the list, RGB without alpha like every other
      * authored colour in the tree. Zero is no colour, which is what a folder starts with — and
