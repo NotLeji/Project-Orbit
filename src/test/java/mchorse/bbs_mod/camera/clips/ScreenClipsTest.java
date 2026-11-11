@@ -3,6 +3,7 @@ package mchorse.bbs_mod.camera.clips;
 import mchorse.bbs_mod.camera.clips.misc.ImageOverlay;
 import mchorse.bbs_mod.camera.clips.misc.Subtitle;
 import mchorse.bbs_mod.camera.clips.screen.AspectRatioPreset;
+import mchorse.bbs_mod.camera.clips.screen.CinematicClip;
 import mchorse.bbs_mod.camera.clips.screen.ColorClip;
 import mchorse.bbs_mod.camera.clips.screen.ColorEffect;
 import mchorse.bbs_mod.camera.clips.screen.GrainEffect;
@@ -11,6 +12,8 @@ import mchorse.bbs_mod.camera.clips.screen.HalftoneClip;
 import mchorse.bbs_mod.camera.clips.screen.LayeredEffect;
 import mchorse.bbs_mod.camera.clips.screen.LetterboxEffect;
 import mchorse.bbs_mod.camera.clips.screen.TintClip;
+import mchorse.bbs_mod.camera.clips.screen.LensDistortionOverscan;
+import mchorse.bbs_mod.camera.clips.screen.LensRadiusSettings;
 import mchorse.bbs_mod.camera.clips.screen.LetterboxClip;
 import mchorse.bbs_mod.camera.clips.screen.TintEffect;
 import mchorse.bbs_mod.camera.data.Position;
@@ -23,10 +26,14 @@ import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.settings.values.core.ValueColor;
 import mchorse.bbs_mod.settings.values.core.ValueGroup;
 import mchorse.bbs_mod.settings.values.numeric.ValueDouble;
+import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.clips.ClipContext;
 
 import java.util.ArrayList;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
+import mchorse.bbs_mod.utils.interps.Interpolations;
+import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
+import mchorse.bbs_mod.utils.keyframes.factories.LensRadiusSettingsKeyframeFactory;
 import java.util.Arrays;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -46,6 +53,8 @@ public class ScreenClipsTest
     {
         checks = 0;
         failures = 0;
+        KeyframeFactories.setup();
+
 
         testLayeredEffectSorting();
         testTintClipContextCarrier();
@@ -54,6 +63,9 @@ public class ScreenClipsTest
         testVignetteClip();
         testHalftoneClip();
         testLayerAndTrackCollection();
+        testCinematicClip();
+        testLensRadiusAndOverscan();
+        testAllFiveClipsSerializationRoundTrip();
 
         if (failures > 0)
         {
@@ -298,6 +310,211 @@ public class ScreenClipsTest
         effects.clear();
         clip.apply(context, new Position());
         check(effects.size() == 1 && effects.get(0).mode == HalftoneEffect.MODE_COLOR && Math.abs(effects.get(0).cells - 200F) < 1e-4F, "Halftone keyframes override defaults");
+    }
+
+
+    private static void testCinematicClip()
+    {
+        CinematicClip clip = new CinematicClip();
+
+        check(clip.copy() instanceof CinematicClip, "CinematicClip.copy returns CinematicClip");
+        check(clip.channels.length == 28, "CinematicClip declares 28 channels");
+        check("chromatic_aberration".equals(clip.chromaticAberration.getId()), "chromaticAberration channel id");
+        check("motion_blur".equals(clip.motionBlur.getId()), "motionBlur channel id");
+        check("motion_trail".equals(clip.motionTrail.getId()), "motionTrail channel id");
+
+        clip.grainStrength.insert(0F, 2D);
+        clip.grainSize.insert(0F, 8D);
+        clip.chromaticAberration.insert(0F, -1D);
+        clip.chromaticAberrationCenterX.insert(0F, 1.5D);
+        clip.lensSharpen.insert(0F, -1D);
+        clip.lensCenterX.insert(0F, 0.8D);
+        clip.pixelation.insert(0F, 2D);
+        clip.motionBlur.insert(0F, 5D);
+        clip.motionTrail.insert(0F, 3D);
+        clip.layer.set(3);
+
+        ClipContext<Clip, Position> context = dummyContext(10, 0.5F);
+
+        context.count = 4;
+        clip.apply(context, new Position());
+
+        List<GrainEffect> grains = CinematicClip.getGrainEffects(context);
+        List<ColorEffect> effects = ColorClip.getEffects(context);
+
+        check(grains.size() == 1 && Math.abs(grains.get(0).strength - 0.06F) < 1e-4F, "CinematicClip emits scaled GrainEffect");
+        check(grains.size() == 1 && grains.get(0).layer() == 3 && grains.get(0).renderOrder() == 4, "GrainEffect carries layer and renderOrder");
+        check(effects.size() == 1 && effects.get(0).hasCinematic, "CinematicClip emits cinematic ColorEffect");
+
+        if (effects.size() == 1)
+        {
+            ColorEffect e = effects.get(0);
+
+            check(Math.abs(e.chromaticAberration - (-0.05F)) < 1e-4F, "Signed chromaticAberration scales by 0.05");
+            check(Math.abs(e.lensSharpen - (-0.20F)) < 1e-4F, "Signed lensSharpen scales by 0.20");
+            check(Math.abs(e.chromaticAberrationCenterX - 1.5F) < 1e-4F, "Centers accept offscreen coordinates");
+            check(Math.abs(e.lensCenterX - 0.8F) < 1e-4F, "lensCenterX propagates");
+            check(Math.abs(e.pixelation - 2F) < 1e-4F, "pixelation propagates");
+            check(Math.abs(e.motionBlur - 0.50F) < 1e-4F, "motionBlur scales by 0.10");
+            check(Math.abs(e.motionTrail - 0.30F) < 1e-4F, "motionTrail scales by 0.10");
+            check(Math.abs(e.time - (10.5F / 20.0F)) < 1e-4F, "Deterministic cinematic time equals (tick + transition) / 20");
+        }
+
+        CinematicClip defaultsClip = new CinematicClip();
+
+        defaultsClip.chromaticAberration.insert(0F, 1D);
+
+        ClipContext<Clip, Position> defCtx = dummyContext(0, 0F);
+
+        defaultsClip.apply(defCtx, new Position());
+
+        List<ColorEffect> defEffects = ColorClip.getEffects(defCtx);
+
+        check(defEffects.size() == 1
+            && Math.abs(defEffects.get(0).lensCenterX - 0.5F) < 1e-4F
+            && Math.abs(defEffects.get(0).radialBlurCenterY - 0.5F) < 1e-4F
+            && Math.abs(defEffects.get(0).lightLeakCenterY - 0.4F) < 1e-4F,
+            "CinematicClip preserves legacy default center coordinates");
+
+        CinematicClip legacySource = new CinematicClip();
+
+        legacySource.chromaticAberration.insert(10F, 0.75D);
+        legacySource.chromaticAberrationCenterX.insert(15F, 0.25D);
+
+        MapType data = (MapType) legacySource.toData();
+
+        data.put("aberration", data.get("chromatic_aberration"));
+        data.remove("chromatic_aberration");
+        data.put("aberration_center_x", data.get("chromatic_aberration_center_x"));
+        data.remove("chromatic_aberration_center_x");
+
+        MapType legacyRadius = new MapType();
+        MapType legacyRadiusEntry = new MapType();
+        ListType legacyRadiusList = new ListType();
+
+        legacyRadiusEntry.putFloat("tick", 5F);
+        legacyRadiusEntry.putDouble("value", 1.75D);
+        legacyRadiusList.add(legacyRadiusEntry);
+        legacyRadius.putString("type", "double");
+        legacyRadius.put("keyframes", legacyRadiusList);
+        data.put("lens_radius", legacyRadius);
+
+        CinematicClip restored = new CinematicClip();
+
+        restored.fromData(data);
+        check(restored.chromaticAberration.getKeyframes().size() == 1
+            && Math.abs(restored.chromaticAberration.get(0).getValue() - 0.75D) < 1e-4D,
+            "CinematicClip migrates legacy aberration keys");
+        check(restored.lensRadius.getFactory() == LensRadiusSettingsKeyframeFactory.INSTANCE
+            && restored.lensRadius.getKeyframes().size() == 1
+            && Math.abs(restored.lensRadius.get(0).getValue().x - 1.75F) < 1e-4F
+            && Math.abs(restored.lensRadius.get(0).getValue().y - 1.75F) < 1e-4F,
+            "CinematicClip migrates legacy numeric lens_radius to LensRadiusSettings");
+    }
+
+
+    private static void testLensRadiusAndOverscan()
+    {
+        LensRadiusSettings a = new LensRadiusSettings(1F, 1F);
+        LensRadiusSettings b = new LensRadiusSettings(3F, 5F);
+        LensRadiusSettings interpolated = LensRadiusSettingsKeyframeFactory.INSTANCE.interpolate(a, a, b, b, Interpolations.LINEAR, 0.5F);
+
+        check(Math.abs(interpolated.x - 2F) < 1e-4F && Math.abs(interpolated.y - 3F) < 1e-4F, "LensRadiusSettings interpolates X and Y linearly");
+
+        float fitScale = LensDistortionOverscan.positiveFitScale(1.0F, 1F, 1F, 1F);
+        float distOffset = LensDistortionOverscan.framingDistanceOffset(1.0F, 1F, 1F, 1F);
+        float widenedFov = LensDistortionOverscan.adjustFovDegrees(70F, 1.0F);
+
+        check(fitScale > 1F, "Positive lens distortion increases fit scale");
+        check(distOffset < 0F, "Positive framing distance offset pulls camera closer/adjusts framing");
+        check(widenedFov > 70F, "Positive lens distortion widens overscan FOV");
+    }
+
+
+    private static void testAllFiveClipsSerializationRoundTrip()
+    {
+        ColorClip color = new ColorClip();
+
+        color.layer.set(1);
+        color.overlayColor.set(0x88336699);
+        color.brightness.insert(0F, 0.5D);
+        color.liftR.insert(0F, -0.2D);
+
+        ColorClip colorRound = new ColorClip();
+
+        colorRound.fromData(color.toData());
+        check(colorRound.layer.get() == 1
+            && colorRound.overlayColor.get() == 0x88336699
+            && Math.abs(colorRound.brightness.interpolate(0F) - 0.5D) < 1e-4D
+            && Math.abs(colorRound.liftR.interpolate(0F) - (-0.2D)) < 1e-4D,
+            "ColorClip round-trips via toData/fromData");
+
+        LetterboxClip letterbox = new LetterboxClip();
+
+        letterbox.aspectPreset.set(AspectRatioPreset.SHORTS_916.ordinal());
+        letterbox.color.set(Color.rgba(0xFF010203));
+        letterbox.heightChannel.insert(0F, 0.25D);
+
+        LetterboxClip letterboxRound = new LetterboxClip();
+
+        letterboxRound.fromData(letterbox.toData());
+        check(letterboxRound.aspectPreset.get() == AspectRatioPreset.SHORTS_916.ordinal()
+            && letterboxRound.color.get().getARGBColor() == 0xFF010203
+            && Math.abs(letterboxRound.heightChannel.interpolate(0F) - 0.25D) < 1e-4D,
+            "LetterboxClip round-trips via toData/fromData");
+
+        VignetteClip vignette = new VignetteClip();
+
+        vignette.color.set(0xFF445566);
+        vignette.strength.insert(0F, 1.5D);
+        vignette.smoothness.insert(0F, 2.0D);
+
+        VignetteClip vignetteRound = new VignetteClip();
+
+        vignetteRound.fromData(vignette.toData());
+        check(vignetteRound.color.get() == 0xFF445566
+            && Math.abs(vignetteRound.strength.interpolate(0F) - 1.5D) < 1e-4D
+            && Math.abs(vignetteRound.smoothness.interpolate(0F) - 2.0D) < 1e-4D,
+            "VignetteClip round-trips via toData/fromData");
+
+        HalftoneClip halftone = new HalftoneClip();
+
+        halftone.mode.set(HalftoneEffect.MODE_COLOR);
+        halftone.inkColor.set(0xFF102030);
+        halftone.cells.insert(0F, 180D);
+        halftone.angle.insert(0F, 22.5D);
+
+        HalftoneClip halftoneRound = new HalftoneClip();
+
+        halftoneRound.fromData(halftone.toData());
+        check(halftoneRound.mode.get() == HalftoneEffect.MODE_COLOR
+            && halftoneRound.inkColor.get() == 0xFF102030
+            && Math.abs(halftoneRound.cells.interpolate(0F) - 180D) < 1e-4D
+            && Math.abs(halftoneRound.angle.interpolate(0F) - 22.5D) < 1e-4D,
+            "HalftoneClip round-trips via toData/fromData");
+
+        CinematicClip cinematic = new CinematicClip();
+
+        cinematic.vintage.insert(0F, 0.8D);
+        cinematic.vhs.insert(0F, 0.4D);
+        cinematic.lensDistortion.insert(0F, 1.2D);
+        cinematic.lensRadius.insert(0F, new LensRadiusSettings(2.5F, 1.5F));
+        cinematic.heatStrength.insert(0F, 0.6D);
+        cinematic.motionBlur.insert(0F, 1.1D);
+        cinematic.motionTrail.insert(0F, 0.9D);
+
+        CinematicClip cinematicRound = new CinematicClip();
+
+        cinematicRound.fromData(cinematic.toData());
+        check(Math.abs(cinematicRound.vintage.interpolate(0F) - 0.8D) < 1e-4D
+            && Math.abs(cinematicRound.vhs.interpolate(0F) - 0.4D) < 1e-4D
+            && Math.abs(cinematicRound.lensDistortion.interpolate(0F) - 1.2D) < 1e-4D
+            && Math.abs(cinematicRound.lensRadius.interpolate(0F).x - 2.5F) < 1e-4F
+            && Math.abs(cinematicRound.lensRadius.interpolate(0F).y - 1.5F) < 1e-4F
+            && Math.abs(cinematicRound.heatStrength.interpolate(0F) - 0.6D) < 1e-4D
+            && Math.abs(cinematicRound.motionBlur.interpolate(0F) - 1.1D) < 1e-4D
+            && Math.abs(cinematicRound.motionTrail.interpolate(0F) - 0.9D) < 1e-4D,
+            "CinematicClip round-trips all parameters including LensRadiusSettings");
     }
 
     @SuppressWarnings("unchecked")
