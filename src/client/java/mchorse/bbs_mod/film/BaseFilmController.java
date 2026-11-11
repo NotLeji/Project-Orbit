@@ -28,6 +28,7 @@ import mchorse.bbs_mod.forms.entities.StubEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.utils.Anchor;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
+import mchorse.bbs_mod.film.perf.PerfPolicy;
 import mchorse.bbs_mod.mixin.EntityInvoker;
 import mchorse.bbs_mod.mixin.LivingEntityRollAccessor;
 import mchorse.bbs_mod.mixin.client.ClientPlayerEntityAccessor;
@@ -167,6 +168,13 @@ public abstract class BaseFilmController
                 /* Replay-local: a looping replay wraps the film tick to its own window, and that must not
                  * carry over to the next replay in the loop (which would then wrap an already wrapped tick). */
                 int replayTicks = replay.getTick(ticks);
+
+                if (PerfPolicy.shouldSkipTick(this, replay, entity, replayTicks))
+                {
+                    PerfPolicy.holdPose(entity);
+
+                    continue;
+                }
 
                 this.updateEntityAndForm(entity, replayTicks);
                 this.applyReplay(replay, replayTicks, entity);
@@ -367,6 +375,11 @@ public abstract class BaseFilmController
             float delta = this.getTransition(entity, transition);
             int tick = replay.getTick(this.getTick());
 
+            if (PerfPolicy.shouldSkipFrame(this, replay, entity, tick))
+            {
+                continue;
+            }
+
             /* Apply property */
             Form form1 = entity.getForm();
 
@@ -494,6 +507,16 @@ public abstract class BaseFilmController
         }
 
         return i != this.exception;
+    }
+
+    /**
+     * Whether this replay must keep its full evaluation budget: a scene can drive a replay from
+     * something other than its keyframes (the editor's controlled actor, a live recording), and a
+     * skipped tick would drop that input instead of merely freezing a distant pose.
+     */
+    public boolean protectsFromEvaluationBudget(Replay replay, IEntity entity)
+    {
+        return false;
     }
 
     /**

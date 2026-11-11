@@ -7,6 +7,7 @@ import mchorse.bbs_mod.data.migration.SaveVersion;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.settings.values.core.ValueGroup;
 import mchorse.bbs_mod.utils.StringUtils;
+import mchorse.bbs_mod.utils.async.DataKeysCache;
 import mchorse.bbs_mod.utils.manager.storage.IDataStorage;
 import mchorse.bbs_mod.utils.manager.storage.JSONLikeStorage;
 import org.slf4j.Logger;
@@ -196,6 +197,7 @@ public abstract class BaseManager <T extends ValueGroup> extends FolderManager<T
         try
         {
             this.storage.save(file, data);
+            DataKeysCache.invalidate(this);
 
             return true;
         }

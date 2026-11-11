@@ -1,5 +1,7 @@
 package mchorse.bbs_mod.mixin.client;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.systems.VertexSorter;
 import mchorse.bbs_mod.BBSModClient;
@@ -9,9 +11,19 @@ import mchorse.bbs_mod.camera.controller.PlayCameraController;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.PixelArt;
 import mchorse.bbs_mod.client.PreviewSnap;
+import mchorse.bbs_mod.BBSSettings;
+import mchorse.bbs_mod.ui.dashboard.UIDashboard;
+import mchorse.bbs_mod.ui.dashboard.panels.UIDashboardPanel;
+import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.framework.UIScreen;
+import mchorse.bbs_mod.ui.perf.UIWorldSkip;
+import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.items.GunZoom;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.ShaderProgram;
+import net.minecraft.client.render.Camera;
+import net.minecraft.client.render.LightmapTextureManager;
+import net.minecraft.client.render.WorldRenderer;
 import net.minecraft.client.render.GameRenderer;
 import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.client.util.math.MatrixStack;
@@ -145,30 +157,71 @@ public class GameRendererMixin
         return BBSRendering.getOrthoProjection((GameRenderer) (Object) this, projection, 20F);
     }
 
-    @ModifyArg(
-        method = "renderWorld",
-        at = @At(
-            value = "INVOKE",
-            target = "Lnet/minecraft/client/render/WorldRenderer;render(Lnet/minecraft/client/render/RenderTickCounter;ZLnet/minecraft/client/render/Camera;Lnet/minecraft/client/render/GameRenderer;Lnet/minecraft/client/render/LightmapTextureManager;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;)V"
-        ),
-        index = 6
-    )
-    private Matrix4f onRenderProjection(Matrix4f projection)
-    {
-        Matrix4f ortho = BBSRendering.getOrthoProjection((GameRenderer) (Object) this, projection, 0F);
-
-        if (ortho != projection)
-        {
-            RenderSystem.setProjectionMatrix(ortho, VertexSorter.BY_Z);
-        }
-
-        return ortho;
-    }
 
     @Inject(at = @At("RETURN"), method = "renderWorld")
     private void onWorldRenderEnd(CallbackInfo callbackInfo)
     {
         BBSRendering.onWorldRenderEnd();
+    }
+
+    /**
+     * Leaves the world render out while the dashboard hides it behind an opaque panel. The call is
+     * skipped rather than the whole {@code renderWorld}, so the frame bookkeeping around it (the
+     * profiler's frame boundary, the film's frame pass, the custom framebuffer) stays balanced.
+     */
+    @WrapOperation(
+        method = "renderWorld",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/render/WorldRenderer;render(Lnet/minecraft/client/render/RenderTickCounter;ZLnet/minecraft/client/render/Camera;Lnet/minecraft/client/render/GameRenderer;Lnet/minecraft/client/render/LightmapTextureManager;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;)V"
+        )
+    )
+    private void bbs$skipWorldBehindOpaqueDashboard(WorldRenderer renderer, RenderTickCounter counter, boolean renderBlockOutline, Camera camera, GameRenderer gameRenderer, LightmapTextureManager lightmap, Matrix4f positionMatrix, Matrix4f projectionMatrix, Operation<Void> original)
+    {
+        try
+        {
+            if (bbs$skipWorld())
+            {
+                return;
+            }
+        }
+        catch (Throwable t)
+        {
+            t.printStackTrace(); /* fail open: the world stays rendered */
+        }
+
+        Matrix4f projection = BBSRendering.getOrthoProjection((GameRenderer) (Object) this, projectionMatrix, 0F);
+
+        if (projection != projectionMatrix)
+        {
+            RenderSystem.setProjectionMatrix(projection, VertexSorter.BY_Z);
+        }
+
+        original.call(renderer, counter, renderBlockOutline, camera, gameRenderer, lightmap, positionMatrix, projection);
+    }
+
+    private static boolean bbs$skipWorld()
+    {
+        if (!Boolean.TRUE.equals(BBSSettings.uiWorldSkip.get()) || !(UIScreen.getCurrentMenu() instanceof UIDashboard dashboard))
+        {
+            return false;
+        }
+
+        /* F1 hides the dashboard so the world can be looked at; nothing covers it then. */
+        if (!dashboard.main.isVisible())
+        {
+            return false;
+        }
+
+        UIDashboardPanel panel = dashboard.getPanels().panel;
+
+        /* The film editor draws the world inside its own preview block. */
+        if (panel instanceof UIFilmPanel || BBSSettings.backgroundImage.get() != null)
+        {
+            return false;
+        }
+
+        return UIWorldSkip.shouldSkip(true, true, panel != null && panel.needsBackground(), Colors.getA(BBSSettings.backgroundColor.get()));
     }
 
     @Inject(method = "render", at = @At(value = "FIELD", target = "Lnet/minecraft/client/option/GameOptions;hudHidden:Z", opcode = Opcodes.GETFIELD, ordinal = 0), require = 0)

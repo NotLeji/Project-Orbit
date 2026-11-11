@@ -20,6 +20,7 @@ import mchorse.bbs_mod.settings.ui.UISettingsOverlayPanel;
 import mchorse.bbs_mod.ui.Keys;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.controller.UIMotionPathContextMenu;
+import mchorse.bbs_mod.ui.film.lod.UILodContextMenu;
 import mchorse.bbs_mod.ui.film.controller.UIOnionSkinContextMenu;
 import mchorse.bbs_mod.ui.film.controller.OrbitViewGizmo;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
@@ -75,6 +76,7 @@ public class UIFilmPreview extends UIElement
 
     public UIIcon onionSkin;
     public UIIcon motionPath;
+    public UIIcon lod;
     public UIIcon plause;
     public UIIcon teleport;
     public UIIcon flight;
@@ -111,6 +113,9 @@ public class UIFilmPreview extends UIElement
         this.motionPath = new UIIcon(Icons.CURVES, (b) -> this.openMotionPath());
         this.motionPath.highlight(() -> this.panel.getController().getMotionPath().enabled.get(), Direction.BOTTOM);
         this.motionPath.tooltip(UIKeys.FILM_CONTROLLER_MOTION_PATH_TITLE);
+        this.lod = new UIIcon(Icons.PROCESSOR, (b) -> this.openLodSettings());
+        this.lod.highlight(BBSSettings.lodEnabled::get, Direction.BOTTOM);
+        this.lod.tooltip(UIKeys.LOD_TOOLTIP);
         this.plause = new UIIcon(() -> this.panel.isRunning() ? Icons.PAUSE : Icons.PLAY, (b) -> this.panel.togglePlayback());
         this.plause.tooltip(UIKeys.CAMERA_EDITOR_KEYS_EDITOR_PLAUSE);
         this.plause.context((menu) ->
@@ -262,6 +267,8 @@ public class UIFilmPreview extends UIElement
         });
 
         this.icons.add(this.onionSkin, this.motionPath, this.teleport, this.flight, this.plause, this.control, this.perspective, this.recordReplay, this.recordVideo);
+
+        this.icons.add(this.lod);
         this.add(this.icons);
 
         for (Function<UIFilmPreview, UIElement> factory : OVERLAYS)
@@ -295,6 +302,11 @@ public class UIFilmPreview extends UIElement
     public void openMotionPath()
     {
         this.getContext().replaceContextMenu(new UIMotionPathContextMenu(this.panel, this.panel.getController().getMotionPath()));
+    }
+
+    public void openLodSettings()
+    {
+        this.getContext().replaceContextMenu(new UILodContextMenu());
     }
 
     private void exportQueueFromTabs()

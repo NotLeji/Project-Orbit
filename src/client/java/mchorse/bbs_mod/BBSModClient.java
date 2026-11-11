@@ -61,6 +61,9 @@ import mchorse.bbs_mod.film.Films;
 import mchorse.bbs_mod.film.Recorder;
 import mchorse.bbs_mod.film.WorldVideoExportSession;
 import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.lod.LodEngine;
+import mchorse.bbs_mod.film.perf.PerfPolicy;
+import mchorse.bbs_mod.utils.async.DataKeysCache;
 import mchorse.bbs_mod.forms.FormCategories;
 import mchorse.bbs_mod.forms.categories.UserFormCategory;
 import mchorse.bbs_mod.forms.forms.Form;
@@ -275,6 +278,15 @@ public class BBSModClient implements ClientModInitializer
     public static VideoRecorder getVideoRecorder()
     {
         return videoRecorder;
+    }
+
+    /**
+     * Whether frames are being captured right now (a video export or a manual recording). Every
+     * frame is a deliverable then, so scene performance shortcuts must stand down.
+     */
+    public static boolean isCapturingFrames()
+    {
+        return (videoRecorder != null && videoRecorder.isRecording()) || isVideoExportDelayPending();
     }
 
     public static MinecraftSoundCapture getMinecraftSoundCapture()
@@ -733,6 +745,11 @@ public class BBSModClient implements ClientModInitializer
         keyZoom = this.createKeyMouse("zoom", 2);
 
         StructureWand.register();
+
+        /* Film scene performance: actor LOD capping and the replay evaluation budget. */
+        LodEngine.register();
+        PerfPolicy.register();
+        DataKeysCache.setMainExecutor((task) -> MinecraftClient.getInstance().execute(task));
 
         WorldRenderEvents.BEFORE_ENTITIES.register((context) -> BBSRendering.beginEntityPass());
 

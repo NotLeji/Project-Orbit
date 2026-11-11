@@ -186,6 +186,14 @@ public class FilmEditorController extends BaseFilmController
     }
 
     @Override
+    public boolean protectsFromEvaluationBudget(Replay replay, IEntity entity)
+    {
+        /* The controlled actor is driven by the player and, while recording, by the recorder's
+         * keyframe sampling - a skipped tick there loses input rather than freezing a pose. */
+        return this.controller.isRecording() || entity == this.controller.getControlled();
+    }
+
+    @Override
     protected void renderEntity(WorldRenderContext context, Replay replay, IEntity entity)
     {
         boolean current = this.isCurrent(entity);

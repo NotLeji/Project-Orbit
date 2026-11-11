@@ -1,9 +1,11 @@
 package mchorse.bbs_mod.utils.repos;
 
 import mchorse.bbs_mod.data.types.MapType;
+import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.settings.values.core.ValueGroup;
 import mchorse.bbs_mod.utils.manager.FolderManager;
 import mchorse.bbs_mod.utils.manager.BaseManager;
+import mchorse.bbs_mod.utils.async.DataKeysCache;
 import java.util.List;
 
 import java.io.File;
@@ -28,6 +30,9 @@ public class FolderManagerRepository <T extends ValueGroup> implements IReposito
     @Override
     public void load(String id, Consumer<T> callback)
     {
+        /* Deliberately synchronous: loaders build whole form and replay trees on this thread,
+         * and callers such as the play-and-record path read the film back on the same tick. */
+
         T load = this.manager.load(id);
 
         if (callback != null)
@@ -57,10 +62,19 @@ public class FolderManagerRepository <T extends ValueGroup> implements IReposito
     @Override
     public void requestKeys(Consumer<Collection<String>> callback)
     {
-        if (callback != null)
+        if (callback == null)
         {
-            callback.accept(this.manager.getKeys());
+            return;
         }
+
+        if (Boolean.TRUE.equals(BBSSettings.uiAsyncKeys.get()))
+        {
+            DataKeysCache.requestKeys(this.manager, callback);
+
+            return;
+        }
+
+        callback.accept(this.manager.getKeys());
     }
 
     @Override

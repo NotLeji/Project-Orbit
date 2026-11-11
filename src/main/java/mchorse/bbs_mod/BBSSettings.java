@@ -260,7 +260,6 @@ public class BBSSettings {
 	public static ValueBoolean guidesShowLabels;
 
 	public static ValueBoolean uiAsyncKeys;
-	public static ValueBoolean uiAsyncFilmLoad;
 	public static ValueBoolean uiWorldSkip;
 
 	public static ValueBoolean separateAudioTracks;
@@ -955,7 +954,7 @@ public class BBSSettings {
 		/* LOD & Distance Culling */
 		builder.category("lod", Icons.PROCESSOR);
 		lodEnabled = builder.getBoolean("enabled", true);
-		lodRenderLimit = builder.getInt("render_limit", 100, 10, 1000);
+		lodRenderLimit = builder.getInt("render_limit", 100, 0, 1000);
 		lodFocusDistance = builder.getDouble("focus_distance", 16.0D, 0.0D, 128.0D);
 
 		/* Replay Performance Budgeting */
@@ -963,7 +962,7 @@ public class BBSSettings {
 		perfEnabled = builder.getBoolean("enabled", true);
 		perfThrottleDistance = builder.getDouble("throttle_distance", 32.0D);
 		perfSkipDistance = builder.getDouble("skip_distance", 96.0D);
-		perfThrottleTicks = builder.getInt("throttle_ticks", 4, 1, 20);
+		perfThrottleTicks = builder.getInt("throttle_ticks", 4, 0, 20);
 
 		/* F6 Camera Snap */
 		builder.category("snap", Icons.CAMERA);
@@ -985,7 +984,6 @@ public class BBSSettings {
 		/* UI Performance */
 		builder.category("ui_perf", Icons.FOLDER);
 		uiAsyncKeys = builder.getBoolean("async_keys", true);
-		uiAsyncFilmLoad = builder.getBoolean("async_film_load", true);
 		uiWorldSkip = builder.getBoolean("world_skip", false);
 
 		/* VFX */

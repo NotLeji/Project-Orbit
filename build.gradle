@@ -129,8 +129,16 @@ tasks.register('previewSnapTest', JavaExec) {
 	mainClass = 'mchorse.bbs_mod.client.PreviewSnapTest'
 }
 
+tasks.register('perfTest', JavaExec) {
+	group = 'verification'
+	description = 'Checks LOD ranking and replay evaluation budget math without starting Minecraft.'
+	dependsOn tasks.named('testClasses'), tasks.named('clientClasses')
+	classpath = sourceSets.test.runtimeClasspath + sourceSets.client.runtimeClasspath
+	mainClass = 'mchorse.bbs_mod.film.perf.PerfTest'
+}
+
 tasks.named('check') {
-	dependsOn tasks.named('migrationTest'), tasks.named('anchorInterpolationTest'), tasks.named('lookTrackTest'), tasks.named('previewSnapTest')
+	dependsOn tasks.named('migrationTest'), tasks.named('anchorInterpolationTest'), tasks.named('lookTrackTest'), tasks.named('previewSnapTest'), tasks.named('perfTest')
 }
 
 java {

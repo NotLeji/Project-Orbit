@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.utils.manager;
 
 import mchorse.bbs_mod.settings.values.core.ValueGroup;
+import mchorse.bbs_mod.utils.async.DataKeysCache;
 
 import java.io.File;
 import java.util.Collection;
@@ -47,6 +48,8 @@ public abstract class FolderManager <T extends ValueGroup> implements IManager<T
         {
             if (file.renameTo(this.getFile(to)))
             {
+                DataKeysCache.invalidate(this);
+
                 return true;
             }
         }
@@ -58,8 +61,14 @@ public abstract class FolderManager <T extends ValueGroup> implements IManager<T
     public boolean delete(String name)
     {
         File file = this.getFile(name);
+        boolean deleted = file != null && file.delete();
 
-        return file != null && file.delete();
+        if (deleted)
+        {
+            DataKeysCache.invalidate(this);
+        }
+
+        return deleted;
     }
 
     /**
@@ -74,7 +83,14 @@ public abstract class FolderManager <T extends ValueGroup> implements IManager<T
             return false;
         }
 
-        return folder.mkdirs();
+        boolean created = folder.mkdirs();
+
+        if (created)
+        {
+            DataKeysCache.invalidate(this);
+        }
+
+        return created;
     }
 
     /**
@@ -91,6 +107,8 @@ public abstract class FolderManager <T extends ValueGroup> implements IManager<T
         {
             if (folder.renameTo(this.getFolder(to)))
             {
+                DataKeysCache.invalidate(this);
+
                 return true;
             }
         }
@@ -109,6 +127,8 @@ public abstract class FolderManager <T extends ValueGroup> implements IManager<T
         {
             if (folder.delete())
             {
+                DataKeysCache.invalidate(this);
+
                 return true;
             }
         }

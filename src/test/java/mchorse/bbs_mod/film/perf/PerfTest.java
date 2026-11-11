@@ -1,0 +1,227 @@
+package mchorse.bbs_mod.film.perf;
+
+import mchorse.bbs_mod.film.lod.LodEngine;
+import mchorse.bbs_mod.ui.perf.UIWorldSkip;
+import mchorse.bbs_mod.utils.async.KeyCache;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * Headless verification of the performance paths: the replay evaluation budget's distance bands,
+ * the LOD ranking score, the opaque-dashboard skip predicate, and the async key cache.
+ */
+public class PerfTest
+{
+    private static int failures;
+
+
+    public static void main(String[] args)
+    {
+        testNearBand();
+        testThrottleBand();
+        testSkipBand();
+        testProtections();
+        testFrustum();
+        testDisabledThrottle();
+        testFramePath();
+        testScore();
+        testWorldSkip();
+        testKeyCacheFreshness();
+        testKeyCacheInvalidation();
+        testKeyCacheInvalidationDuringWalk();
+
+        if (failures > 0)
+        {
+            throw new AssertionError(failures + " performance checks failed");
+        }
+
+        System.out.println("PerfTest: all checks passed!");
+    }
+
+
+    private static PerfDecision.Inputs inputs(double distSq)
+    {
+        return new PerfDecision.Inputs(distSq, true, false, false, false, false, 4L, 4, 32D * 32D, 96D * 96D);
+    }
+
+
+    private static void testNearBand()
+    {
+        check(PerfDecision.evaluate(inputs(16D * 16D)) == PerfDecision.Verdict.FULL, "Near actor evaluates in full");
+        check(PerfDecision.evaluate(inputs(32D * 32D)) == PerfDecision.Verdict.FULL, "Actor on the throttle boundary still runs in full");
+    }
+
+
+    private static void testThrottleBand()
+    {
+        PerfDecision.Inputs in = inputs(64D * 64D);
+
+        check(PerfDecision.evaluate(in) == PerfDecision.Verdict.THROTTLE, "Throttled actor evaluates on the phase tick");
+        check(PerfDecision.evaluate(in.withReplayTicks(5L)) == PerfDecision.Verdict.SKIP, "Throttled actor is left alone off the phase tick");
+        check(PerfDecision.evaluate(in.withThrottleEvery(1)) == PerfDecision.Verdict.THROTTLE, "A throttle interval of one tick always evaluates");
+    }
+
+
+    private static void testSkipBand()
+    {
+        check(PerfDecision.evaluate(inputs(96D * 96D)) == PerfDecision.Verdict.SKIP, "Actor on the skip boundary is skipped");
+        check(PerfDecision.evaluate(inputs(200D * 200D)) == PerfDecision.Verdict.SKIP, "Distant actor is skipped");
+    }
+
+
+    private static void testProtections()
+    {
+        PerfDecision.Inputs far = inputs(200D * 200D);
+
+        check(PerfDecision.evaluate(far.withShellActor(true)) == PerfDecision.Verdict.FULL, "A shell actor always evaluates");
+        check(PerfDecision.evaluate(far.withAnchoredByOther(true)) == PerfDecision.Verdict.FULL, "An anchored target always evaluates");
+        check(PerfDecision.evaluate(far.withCameraLocked(true)) == PerfDecision.Verdict.FULL, "A camera locked form always evaluates");
+        check(PerfDecision.evaluate(far.withException(true)) == PerfDecision.Verdict.FULL, "A recording exception always evaluates");
+    }
+
+
+    private static void testFrustum()
+    {
+        check(PerfDecision.evaluate(inputs(1D).withFrustum(false)) == PerfDecision.Verdict.SKIP, "An actor outside the frustum is skipped");
+        check(PerfDecision.evaluateFrame(inputs(1D).withFrustum(false)) == PerfDecision.Verdict.SKIP, "The frame path also drops actors outside the frustum");
+    }
+
+
+    private static void testDisabledThrottle()
+    {
+        check(PerfDecision.evaluate(inputs(64D * 64D).withThrottleEvery(0)) == PerfDecision.Verdict.FULL, "A zero throttle interval disables throttling");
+    }
+
+
+    private static void testFramePath()
+    {
+        check(PerfDecision.evaluateFrame(inputs(64D * 64D)) == PerfDecision.Verdict.FULL, "The frame path keeps a throttled actor's interpolation");
+        check(PerfDecision.evaluateFrame(inputs(120D * 120D)) == PerfDecision.Verdict.SKIP, "The frame path drops a distant actor");
+    }
+
+
+    private static void testScore()
+    {
+        check(LodEngine.score(16D, 1D, 16D) < LodEngine.score(32D, 1D, 16D), "The focus shell outranks an actor twice as far");
+        check(LodEngine.score(16D, -1D, 16D) > LodEngine.score(16D, 1D, 16D), "An actor behind the camera ranks below one in view");
+        check(LodEngine.score(120D, 1D, 0D) < LodEngine.score(120D, -1D, 0D), "Without a focus shell the nearest in-view actor wins");
+    }
+
+
+    private static void testWorldSkip()
+    {
+        check(UIWorldSkip.shouldSkip(true, true, true, 1F), "An opaque full screen panel skips the world");
+        check(!UIWorldSkip.shouldSkip(true, true, true, 0.99F), "A translucent tint keeps the world rendered");
+        check(!UIWorldSkip.shouldSkip(true, true, false, 1F), "A panel that shows through keeps the world rendered");
+        check(!UIWorldSkip.shouldSkip(false, true, true, 1F), "No dashboard screen keeps the world rendered");
+        check(!UIWorldSkip.shouldSkip(true, false, true, 1F), "No dashboard menu keeps the world rendered");
+    }
+
+
+    private static void testKeyCacheFreshness()
+    {
+        AtomicLong clock = new AtomicLong();
+        AtomicInteger walks = new AtomicInteger();
+        List<String> delivered = new ArrayList<>();
+        KeyCache cache = new KeyCache(clock::get, Runnable::run, Runnable::run);
+
+        cache.requestKeys("k", () -> walk(walks, "a"), (keys) -> delivered.addAll(keys));
+
+        check(walks.get() == 1, "First request walks the folder once");
+        check(delivered.contains("a"), "First request delivers the walked keys");
+
+        delivered.clear();
+        cache.requestKeys("k", () -> walk(walks, "a"), (keys) -> delivered.addAll(keys));
+
+        check(walks.get() == 1, "A request inside the TTL serves the cache without walking");
+        check(delivered.contains("a"), "Cached request delivers the cached keys");
+
+        clock.addAndGet(5000L);
+        delivered.clear();
+        cache.requestKeys("k", () -> walk(walks, "b"), (keys) -> delivered.addAll(keys));
+
+        check(delivered.contains("a"), "An expired entry serves the stale keys immediately");
+        check(walks.get() == 2, "An expired entry re-walks on the worker");
+
+        delivered.clear();
+        cache.requestKeys("k", () -> walk(walks, "b"), (keys) -> delivered.addAll(keys));
+
+        check(delivered.contains("b"), "The refreshed keys are served after the re-walk");
+    }
+
+
+    private static void testKeyCacheInvalidation()
+    {
+        AtomicLong clock = new AtomicLong();
+        AtomicInteger walks = new AtomicInteger();
+        List<String> delivered = new ArrayList<>();
+        KeyCache cache = new KeyCache(clock::get, Runnable::run, Runnable::run);
+
+        cache.requestKeys("k", () -> walk(walks, "a"), (keys) -> delivered.addAll(keys));
+        cache.invalidate("k");
+        delivered.clear();
+        cache.requestKeys("k", () -> walk(walks, "b"), (keys) -> delivered.addAll(keys));
+
+        check(walks.get() == 2, "An invalidated entry walks again");
+        check(delivered.contains("a"), "The invalidated entry still serves the stale keys first");
+
+        delivered.clear();
+        cache.requestKeys("k", () -> walk(walks, "b"), (keys) -> delivered.addAll(keys));
+
+        check(delivered.contains("b"), "The keys after invalidation are the new ones");
+    }
+
+
+    private static void testKeyCacheInvalidationDuringWalk()
+    {
+        AtomicLong clock = new AtomicLong();
+        AtomicInteger walks = new AtomicInteger();
+        List<Runnable> queued = new ArrayList<>();
+        List<String> delivered = new ArrayList<>();
+        KeyCache cache = new KeyCache(clock::get, queued::add, Runnable::run);
+
+        cache.requestKeys("k", () -> walk(walks, "a"), (keys) -> delivered.addAll(keys));
+
+        check(queued.size() == 1, "A cold entry queues one walk");
+
+        /* The mutation lands while the walk is already in flight */
+        cache.invalidate("k");
+        queued.get(0).run();
+
+        check(walks.get() == 1, "The pre-invalidation result is not published");
+        check(queued.size() == 2, "A newer walk is queued after the invalidation");
+
+        queued.get(1).run();
+
+        check(walks.get() == 2, "The queued caller is served by the post-invalidation walk");
+        check(!delivered.isEmpty(), "The queued caller receives the walked keys");
+        check(queued.size() == 2, "No further walk is queued once the fresh result lands");
+    }
+
+
+    private static Collection<String> walk(AtomicInteger walks, String key)
+    {
+        walks.incrementAndGet();
+
+        return new ArrayList<>(Collections.singletonList(key));
+    }
+
+
+    private static void check(boolean condition, String description)
+    {
+        if (!condition)
+        {
+            failures += 1;
+            System.err.println("FAIL: " + description);
+        }
+        else
+        {
+            System.out.println("PASS: " + description);
+        }
+    }
+}

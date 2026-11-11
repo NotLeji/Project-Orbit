@@ -316,6 +316,12 @@ public class UIKeys
     public static final IKey FILM_CONTROLLER_MOTION_PATH_CURRENT = L10n.lang("bbs.ui.film.controller.motion_path.current");
     public static final IKey FILM_CONTROLLER_MOTION_PATH_RANGE = L10n.lang("bbs.ui.film.controller.motion_path.range");
     public static final IKey FILM_CONTROLLER_RECORD_DESCRIPTION = L10n.lang("bbs.ui.film.controller.record-description");
+    public static final IKey LOD_TOOLTIP = L10n.lang("bbs.ui.lod.tooltip");
+    public static final IKey LOD_ENABLED = L10n.lang("bbs.ui.lod.enabled");
+    public static final IKey LOD_RENDER_LIMIT = L10n.lang("bbs.ui.lod.render_limit");
+    public static final IKey LOD_RENDER_LIMIT_TOOLTIP = L10n.lang("bbs.config.lod.render_limit-comment");
+    public static final IKey LOD_FOCUS_DISTANCE = L10n.lang("bbs.ui.lod.focus_distance");
+    public static final IKey LOD_FOCUS_DISTANCE_TOOLTIP = L10n.lang("bbs.config.lod.focus_distance-comment");
     public static final IKey FILM_CONTROLLER_RECORD_TITLE = L10n.lang("bbs.ui.film.controller.record-title");
     public static final IKey FILM_CONTROLLER_SERVER_WARNING = L10n.lang("bbs.ui.film.controller.server_warning");
     public static final IKey FILM_CONTROLLER_SPEED = L10n.lang("bbs.ui.film.controller.speed");
