@@ -66,6 +66,9 @@ public class Categories extends ValueStableList<Category>
 
             if (!category.path.get().isEmpty() && this.getByPath(category.path.get()) == null)
             {
+                /* Whether a folder was open is view state, not film content: a film opens on its
+                 * shape, however it was left, so the tree never greets anyone unfurled. */
+                category.expanded.set(false);
                 this.add(category);
             }
         }
