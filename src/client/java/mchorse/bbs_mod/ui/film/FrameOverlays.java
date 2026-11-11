@@ -5,10 +5,13 @@ import mchorse.bbs_mod.camera.clips.misc.ImageClip;
 import mchorse.bbs_mod.camera.clips.misc.ImageOverlay;
 import mchorse.bbs_mod.camera.clips.misc.Subtitle;
 import mchorse.bbs_mod.camera.clips.misc.SubtitleClip;
+import mchorse.bbs_mod.camera.clips.screen.ColorClip;
 import mchorse.bbs_mod.camera.clips.screen.ColorEffect;
 import mchorse.bbs_mod.camera.clips.screen.GrainEffect;
 import mchorse.bbs_mod.camera.clips.screen.HalftoneEffect;
+import mchorse.bbs_mod.camera.clips.screen.HalftoneClip;
 import mchorse.bbs_mod.camera.clips.screen.LetterboxEffect;
+import mchorse.bbs_mod.camera.clips.screen.LetterboxClip;
 import mchorse.bbs_mod.camera.clips.screen.TintClip;
 import mchorse.bbs_mod.camera.clips.screen.TintEffect;
 import mchorse.bbs_mod.graphics.screen.ScreenEffectRenderer;
@@ -57,10 +60,10 @@ public class FrameOverlays
             return;
         }
 
-        List<ColorEffect> colorEffects = Collections.emptyList();
-        List<LetterboxEffect> letterboxEffects = Collections.emptyList();
+        List<ColorEffect> colorEffects = ColorClip.getEffects(context);
+        List<LetterboxEffect> letterboxEffects = LetterboxClip.getEffects(context);
         List<GrainEffect> grainEffects = Collections.emptyList();
-        List<HalftoneEffect> halftoneEffects = Collections.emptyList();
+        List<HalftoneEffect> halftoneEffects = HalftoneClip.getEffects(context);
         List<TintEffect> tintEffects = TintClip.getTints(context);
         List<ImageOverlay> images = ImageClip.getImages(context);
         List<Subtitle> subtitles = SubtitleClip.getSubtitles(context);
@@ -95,6 +98,9 @@ public class FrameOverlays
                 UISubtitleRenderer.renderSubtitles(stack, batcher, atLayer(subtitles, subtitleLayers, track));
                 batcher.flush();
             }
+            colorEffects.clear();
+            letterboxEffects.clear();
+            halftoneEffects.clear();
 
             tintEffects.clear();
             GL11.glViewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
