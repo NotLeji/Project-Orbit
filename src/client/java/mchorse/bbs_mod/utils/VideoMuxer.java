@@ -9,13 +9,17 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Second ffmpeg pass that merges an audio track into an already recorded video.
+ * Second ffmpeg pass that merges audio tracks into an already recorded video.
  * Used by the Minecraft sounds export: the captured sounds are only known once
  * the recording ends, so the audio can't be handed to the recording ffmpeg
  * process upfront like the plain film audio track is.
  */
 public class VideoMuxer
 {
+    /** The stream titles a two-track export writes, so a player shows which track is which. */
+    public static final String FILM_TRACK_TITLE = "BBS Film Audio";
+    public static final String GAME_TRACK_TITLE = "Minecraft World SFX";
+
     /**
      * Merge {@code audio} into {@code video}, replacing it: the merged file takes the
      * video's base name with the extension produced by the mux arguments, the original
@@ -24,31 +28,69 @@ public class VideoMuxer
      */
     public static File mux(File video, File audio, String movieName)
     {
+        List<String> args = new ArrayList<>();
+
+        for (String arg : BBSSettings.videoArgumentsMux.get().split(" "))
+        {
+            if (arg.isEmpty())
+            {
+                continue;
+            }
+
+            args.add(arg.replace("%VIDEO%", video.getName()).replace("%AUDIO_TRACK%", audio.getName()));
+        }
+
+        return run(video, movieName, args);
+    }
+
+    /**
+     * Merge a film track and a captured game-sounds track as two independent audio
+     * streams, the video copied as it is. Returns null when the merge failed.
+     */
+    public static File muxDual(File video, File film, File game, String movieName)
+    {
+        List<String> args = new ArrayList<>();
+
+        args.add(FFMpegUtils.getFFMPEG());
+        args.add("-y");
+        args.add("-i");
+        args.add(video.getName());
+        args.add("-i");
+        args.add(film.getName());
+        args.add("-i");
+        args.add(game.getName());
+        args.add("-map");
+        args.add("0:v:0");
+        args.add("-map");
+        args.add("1:a:0");
+        args.add("-map");
+        args.add("2:a:0");
+        args.add("-metadata:s:a:0");
+        args.add("title=" + FILM_TRACK_TITLE);
+        args.add("-metadata:s:a:1");
+        args.add("title=" + GAME_TRACK_TITLE);
+        args.add("-c:v");
+        args.add("copy");
+        args.add("-c:a");
+        args.add("aac");
+        args.add("-b:a");
+        args.add("192k");
+        args.add("-shortest");
+
+        return run(video, movieName, args);
+    }
+
+    private static File run(File video, String movieName, List<String> args)
+    {
         File folder = video.getParentFile();
         String tempName = movieName + ".tmp";
 
         try
         {
-            List<String> args = new ArrayList<>();
-
-            args.add(FFMpegUtils.getFFMPEG());
-
-            /* Tokens are substituted after splitting, so file names with spaces stay
-             * single arguments. ProcessBuilder passes quote characters literally, so
-             * they must not be added around paths. Both files sit in the working
-             * directory, plain names keep the arguments path-free. */
-            for (String arg : BBSSettings.videoArgumentsMux.get().split(" "))
+            /* The output name is the one token every mux argument list shares. */
+            for (int i = 0; i < args.size(); i++)
             {
-                if (arg.isEmpty())
-                {
-                    continue;
-                }
-
-                arg = arg.replace("%VIDEO%", video.getName());
-                arg = arg.replace("%AUDIO_TRACK%", audio.getName());
-                arg = arg.replace("%NAME%", tempName);
-
-                args.add(arg);
+                args.set(i, args.get(i).replace("%NAME%", tempName));
             }
 
             System.out.println("Muxing audio with following arguments: " + args);

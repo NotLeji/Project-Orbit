@@ -316,14 +316,34 @@ public abstract class VideoExportSession
             }
 
             File folder = BBSRendering.getVideoFolder();
+            File video = this.findRecordedVideo(folder);
+
+            /* Two independent tracks when asked for and both exist: the film's own audio, and
+             * what the world sounded like. A track with nothing in it falls back to the mix. */
+            if (BBSSettings.separateAudioTracks.get() && deferred != null)
+            {
+                File game = new File(folder, this.movieName + ".game.wav");
+
+                if (MinecraftSoundMixer.mixToFile(game, capture.getSounds(), capture.getFrames(), null, 48000, this.recordingFrameRate, recordedFrames))
+                {
+                    if (video != null && VideoMuxer.muxDual(video, deferred, game, this.movieName) != null)
+                    {
+                        /* Only a successful merge makes the deferred film track redundant */
+                        deferred.delete();
+                    }
+
+                    game.delete();
+
+                    return;
+                }
+            }
+
             File audio = new File(folder, this.movieName + ".wav");
 
             if (!MinecraftSoundMixer.mixToFile(audio, capture.getSounds(), capture.getFrames(), readWave(deferred), 48000, this.recordingFrameRate, recordedFrames))
             {
                 return;
             }
-
-            File video = this.findRecordedVideo(folder);
 
             if (video != null && VideoMuxer.mux(video, audio, this.movieName) != null && deferred != null)
             {
