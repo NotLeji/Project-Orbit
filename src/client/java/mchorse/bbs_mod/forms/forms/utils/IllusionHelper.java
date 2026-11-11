@@ -1,4 +1,7 @@
 package mchorse.bbs_mod.forms.forms.utils;
+import java.util.List;
+import mchorse.bbs_mod.BBSModClient;
+import mchorse.bbs_mod.film.BaseFilmController;
 
 import mchorse.bbs_mod.film.FilmControllerContext;
 import mchorse.bbs_mod.film.replays.Replay;
@@ -59,6 +62,26 @@ public final class IllusionHelper
     }
 
 
+    private static float getCurrentReplayTick(Replay replay)
+    {
+        try
+        {
+            List<BaseFilmController> controllers = BBSModClient.getFilms().getControllers();
+
+            if (!controllers.isEmpty())
+            {
+                return replay.getTick(controllers.get(0).getTick());
+            }
+        }
+        catch (Throwable ignored)
+        {}
+
+        return replay.keyframes.x.isEmpty() ? 0F : replay.getTick(0);
+    }
+
+
+
+
     /**
      * Resolves illusion from form. On a replay actor, checks:
      * 1. Direct runtime value / property on the form (e.g. keyframe applied).
@@ -84,7 +107,7 @@ public final class IllusionHelper
             {
                 try
                 {
-                    float tick = currentReplay.keyframes.x.isEmpty() ? 0F : currentReplay.getTick(0);
+                    float tick = getCurrentReplayTick(currentReplay);
                     KeyframeSegment<?> segment = channel.find(tick);
 
                     if (segment != null && segment.createInterpolated() instanceof Illusion interpolated)
@@ -157,7 +180,7 @@ public final class IllusionHelper
             {
                 try
                 {
-                    float tick = currentReplay.keyframes.x.isEmpty() ? 0F : currentReplay.getTick(0);
+                    float tick = getCurrentReplayTick(currentReplay);
                     KeyframeSegment<?> segment = channel.find(tick);
 
                     if (segment != null && segment.createInterpolated() instanceof Transform interpolated)

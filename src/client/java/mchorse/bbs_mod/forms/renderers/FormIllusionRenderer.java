@@ -391,7 +391,7 @@ public final class FormIllusionRenderer
         double z = Lerps.lerp(entity.getPrevZ(), entity.getZ(), transition) + lx * Math.sin(yaw) + lz * Math.cos(yaw);
         float target = getIllusionGroundDelta(world, x, y, z);
 
-        long key = ((long) System.identityHashCode(entity) << 20) | (index & 0xFFFFF);
+        long key = (((long) System.identityHashCode(entity)) & 0xFFFFFFFFL) << 20 | (index & 0xFFFFF);
         long now = System.currentTimeMillis();
         IllusionLift lift = ILLUSION_LIFTS.get(key);
 
