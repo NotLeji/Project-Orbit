@@ -5,6 +5,7 @@ import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.video.VideoSettingsHelper;
 import mchorse.bbs_mod.ui.utils.UIUtils;
 import net.minecraft.client.MinecraftClient;
 import org.lwjgl.opengl.GL11;
@@ -97,9 +98,9 @@ public class VideoRecorder
                 movieName = StringUtils.createTimestampFilename();
             }
 
-            String params = audioFile == null
+            String params = VideoSettingsHelper.apply(audioFile == null
                 ? BBSSettings.videoArguments.get()
-                : BBSSettings.videoArgumentsAudio.get();
+                : BBSSettings.videoArgumentsAudio.get());
             StringBuilder filters = new StringBuilder("vflip");
             float frameRate = (float) BBSRendering.getVideoFrameRate();
 

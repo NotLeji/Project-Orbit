@@ -32,6 +32,8 @@ import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIMessageFolderOverlayPanel;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIMessageOverlayPanel;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
+import mchorse.bbs_mod.ui.video.UIGpuCodecWarningOverlayPanel;
+import mchorse.bbs_mod.video.VideoSettingsHelper;
 import mchorse.bbs_mod.ui.utils.Area;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.UIUtils;
@@ -57,6 +59,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.function.Consumer;
 
 public class UIFilmPreview extends UIElement
 {
@@ -219,6 +222,8 @@ public class UIFilmPreview extends UIElement
                 this.panel.recorder.startRecording(duration, BBSRendering.getTexture().id, BBSRendering.getVideoWidth(), BBSRendering.getVideoHeight());
             });
         });
+
+        this.wrapRecordVideoWithFallback();
         this.recordVideo.tooltip(UIKeys.CAMERA_TOOLTIPS_RECORD);
         this.recordVideo.context((menu) ->
         {
@@ -307,6 +312,37 @@ public class UIFilmPreview extends UIElement
     public void openLodSettings()
     {
         this.getContext().replaceContextMenu(new UILodContextMenu());
+    }
+
+    /**
+     * Asks before an export that is about to pick a hardware encoder this host does not have:
+     * rendering it with the CPU is the one answer that produces a file.
+     */
+    private void wrapRecordVideoWithFallback()
+    {
+        Consumer<UIIcon> recordVideo = this.recordVideo.callback;
+
+        this.recordVideo.callback = (b) ->
+        {
+            if (VideoSettingsHelper.isHwAccelUnsupported())
+            {
+                UIGpuCodecWarningOverlayPanel panel = new UIGpuCodecWarningOverlayPanel(
+                    VideoSettingsHelper.getGpuName(),
+                    VideoSettingsHelper.getCodecName(),
+                    () ->
+                    {
+                        VideoSettingsHelper.forceCpuOnce = true;
+                        recordVideo.accept(b);
+                    }
+                );
+
+                UIOverlay.addOverlay(b.getContext(), panel);
+
+                return;
+            }
+
+            recordVideo.accept(b);
+        };
     }
 
     private void exportQueueFromTabs()

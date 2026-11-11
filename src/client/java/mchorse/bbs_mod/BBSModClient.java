@@ -19,6 +19,7 @@ import mchorse.bbs_mod.camera.clips.misc.TrackerClientClip;
 import mchorse.bbs_mod.camera.clips.misc.VideoClientClip;
 import mchorse.bbs_mod.fonts.FontManager;
 import mchorse.bbs_mod.video.VideoManager;
+import mchorse.bbs_mod.video.EncoderProbe;
 import mchorse.bbs_mod.camera.controller.CameraController;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.NightVision;
@@ -753,6 +754,9 @@ public class BBSModClient implements ClientModInitializer
         LodEngine.register();
         PerfPolicy.register();
         DataKeysCache.setMainExecutor((task) -> MinecraftClient.getInstance().execute(task));
+
+        /* Asks the host's ffmpeg what it can encode with, off the render thread. */
+        EncoderProbe.startAsync();
 
         WorldRenderEvents.BEFORE_ENTITIES.register((context) -> BBSRendering.beginEntityPass());
 
