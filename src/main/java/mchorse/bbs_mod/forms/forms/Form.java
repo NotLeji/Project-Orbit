@@ -20,6 +20,8 @@ import mchorse.bbs_mod.forms.states.AnimationStates;
 import mchorse.bbs_mod.forms.states.StatePlayer;
 import mchorse.bbs_mod.forms.values.ValueAnchor;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
+import mchorse.bbs_mod.forms.forms.utils.Illusion;
+import mchorse.bbs_mod.forms.forms.utils.ValueIllusion;
 import mchorse.bbs_mod.settings.values.base.BaseValueBasic;
 import mchorse.bbs_mod.settings.values.base.BaseValueGroup;
 import mchorse.bbs_mod.settings.values.core.StableIds;
@@ -78,6 +80,8 @@ public abstract class Form extends ValueGroup
     public final ValueAnchor anchor = new ValueAnchor("anchor", new Anchor());
     public final ValueBoolean shaderShadow = new ValueBoolean("shaderShadow", true);
     public final ValueBoolean additiveColor = new ValueBoolean("additive_color", false);
+    public final ValueIllusion illusion = new ValueIllusion("illusion", new Illusion());
+    public final ValueTransform illusionTransform = new ValueTransform("illusion_transform", new Transform());
 
     public final List<ValueTransform> additionalTransforms = new ArrayList<>();
     public final List<ValuePose> additionalOverlays = new ArrayList<>();
@@ -142,6 +146,8 @@ public abstract class Form extends ValueGroup
         this.uiScale.invisible();
         this.shaderShadow.invisible();
         this.additiveColor.invisible();
+        this.illusion.invisible();
+        this.illusionTransform.invisible();
 
         /* Not animated: one-off authoring switches, like the hitbox or the hotkey. */
         this.pickable.invisible();
@@ -166,6 +172,8 @@ public abstract class Form extends ValueGroup
         this.add(this.anchor);
         this.add(this.shaderShadow);
         this.add(this.additiveColor);
+        this.add(this.illusion);
+        this.add(this.illusionTransform);
 
         this.hitbox.invisible();
         this.hitboxWidth.invisible();

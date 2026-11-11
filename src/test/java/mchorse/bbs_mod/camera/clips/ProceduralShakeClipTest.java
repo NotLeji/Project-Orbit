@@ -1,10 +1,14 @@
 package mchorse.bbs_mod.camera.clips;
 
+import java.util.List;
 import mchorse.bbs_mod.camera.clips.modifiers.ProceduralShakeClip;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.data.types.MapType;
+import mchorse.bbs_mod.forms.forms.utils.Illusion;
+import mchorse.bbs_mod.forms.renderers.FormIllusionRenderer;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 import mchorse.bbs_mod.utils.math.ProceduralNoise;
+import org.joml.Vector3f;
 
 public class ProceduralShakeClipTest
 {
@@ -18,6 +22,7 @@ public class ProceduralShakeClipTest
         testPresetsAndDeterminism();
         testPreventRunawayDrift();
         testSerializationRoundtrip();
+        testIllusion();
 
         System.out.println("ProceduralShakeClipTest: " + checks + " checks, " + failures + " failures");
 
@@ -135,6 +140,66 @@ public class ProceduralShakeClipTest
         check(target.seed.get() == 777, "Seed roundtrip mismatch");
         check(target.preset.get() == ProceduralShakeClip.PRESET_EARTHQUAKE, "Preset roundtrip mismatch");
         check(target.active.get() == source.active.get(), "Active flags roundtrip mismatch");
+    }
+
+
+    private static void testIllusion()
+    {
+        /* Test Illusion serialization roundtrip */
+        Illusion illusion = new Illusion();
+
+        illusion.count = 5;
+        illusion.spread = 2.5F;
+        illusion.directions = Illusion.FRONT | Illusion.BACK;
+        illusion.offset = 0.5F;
+        illusion.opacity = 0.8F;
+        illusion.opacityUniform = true;
+        illusion.uniform = true;
+        illusion.spacing = 1.2F;
+        illusion.delay = 3F;
+        illusion.distort = 0.4F;
+        illusion.glow = 0.5F;
+        illusion.transform.translate.set(1F, 2F, 3F);
+
+        MapType data = new MapType();
+
+        illusion.toData(data);
+
+        Illusion restored = new Illusion();
+
+        restored.fromData(data);
+
+        check(restored.equals(illusion), "Restored illusion must equal source");
+        check(restored.count == 5, "Count must match");
+        check(restored.spread == 2.5F, "Spread must match");
+        check(restored.transform.translate.x == 1F, "Transform translate.x must match");
+
+        /* Test FormIllusionRenderer distance math */
+        Illusion distTest = new Illusion();
+
+        distTest.uniform = true;
+        distTest.spread = 2F;
+        distTest.spacing = 1.5F;
+        check(Math.abs(FormIllusionRenderer.getIllusionDistance(distTest, 1, 4) - 1.5F) < 1e-4F, "Spacing when set (rank 1)");
+        check(Math.abs(FormIllusionRenderer.getIllusionDistance(distTest, 3, 4) - 4.5F) < 1e-4F, "Spacing when set (rank 3)");
+
+        distTest.spacing = 0F;
+        check(Math.abs(FormIllusionRenderer.getIllusionDistance(distTest, 1, 4) - 0.5F) < 1e-4F, "Uniform fallback (rank 1)");
+        check(Math.abs(FormIllusionRenderer.getIllusionDistance(distTest, 4, 4) - 2.0F) < 1e-4F, "Uniform fallback (rank 4)");
+
+        distTest.uniform = false;
+        distTest.spread = 2F;
+        check(Math.abs(FormIllusionRenderer.getIllusionDistance(distTest, 1, 4) - 2.0F) < 1e-4F, "Decay mode (rank 1)");
+        check(Math.abs(FormIllusionRenderer.getIllusionDistance(distTest, 4, 4) - 5.0F) < 1e-4F, "Decay mode (rank 4)");
+
+        /* Test directions */
+        List<Vector3f> dirs = FormIllusionRenderer.getIllusionDirections(Illusion.FRONT | Illusion.BACK);
+
+        check(dirs.size() == 2, "Two directions in mask");
+
+        List<Vector3f> fallback = FormIllusionRenderer.getIllusionDirections(0);
+
+        check(fallback.size() == 4, "Fallback has 4 directions");
     }
 
 

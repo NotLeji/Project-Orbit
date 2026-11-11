@@ -196,6 +196,8 @@ public abstract class FormRenderer <T extends Form>
         context.light = light;
 
         this.form.unapplyStates();
+
+        FormIllusionRenderer.render(this.form, context);
     }
 
     protected void applyTransforms(MatrixStack stack, boolean origin, float transition)
