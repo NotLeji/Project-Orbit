@@ -47,29 +47,43 @@ public class IllusionKeyframeFactory implements IKeyframeFactory<Illusion>
     @Override
     public Illusion interpolate(Illusion preA, Illusion a, Illusion b, Illusion postB, IInterp interpolation, float x)
     {
-        Illusion illusion = (x < 1F ? a : b).copy();
-
-        if (a.hasSameShape(b))
+        if (a == null && b == null)
         {
-            illusion.count = Math.round(interpolation.interpolate(a.count, b.count, x));
-            illusion.spread = interpolation.interpolate(a.spread, b.spread, x);
-            illusion.offset = interpolation.interpolate(a.offset, b.offset, x);
-            illusion.opacity = interpolation.interpolate(a.opacity, b.opacity, x);
-            illusion.spacing = interpolation.interpolate(a.spacing, b.spacing, x);
-            illusion.delay = interpolation.interpolate(a.delay, b.delay, x);
-            illusion.distort = interpolation.interpolate(a.distort, b.distort, x);
-            illusion.glow = interpolation.interpolate(a.glow, b.glow, x);
-            illusion.distortUniform = a.distortUniform;
-            illusion.distortInvert = a.distortInvert;
-            illusion.opacityUniform = a.opacityUniform;
-            illusion.glowUniform = a.glowUniform;
-            illusion.glowInvert = a.glowInvert;
-            illusion.gradual = a.gradual;
-            illusion.gradualInvert = a.gradualInvert;
-            illusion.distributeParticles = a.distributeParticles;
-            illusion.independentParticles = a.independentParticles;
-            illusion.transform.lerp(a.transform, a.transform, b.transform, b.transform, interpolation, x);
+            return new Illusion();
         }
+
+        if (a == null)
+        {
+            return b.copy();
+        }
+
+        if (b == null)
+        {
+            return a.copy();
+        }
+
+        Illusion illusion = (x < 0.5F ? a : b).copy();
+
+        illusion.count = Math.max(0, Math.round(interpolation.interpolate(a.count, b.count, x)));
+        illusion.spread = interpolation.interpolate(a.spread, b.spread, x);
+        illusion.offset = interpolation.interpolate(a.offset, b.offset, x);
+        illusion.opacity = Math.max(0F, interpolation.interpolate(a.opacity, b.opacity, x));
+        illusion.spacing = interpolation.interpolate(a.spacing, b.spacing, x);
+        illusion.delay = interpolation.interpolate(a.delay, b.delay, x);
+        illusion.distort = interpolation.interpolate(a.distort, b.distort, x);
+        illusion.glow = interpolation.interpolate(a.glow, b.glow, x);
+
+        if (a.enabled && b.enabled)
+        {
+            illusion.enabled = true;
+        }
+        else
+        {
+            illusion.enabled = (a.enabled || b.enabled) ? illusion.count > 0 : false;
+        }
+
+        illusion.transform.copy(x < 1F ? a.transform : b.transform);
+        illusion.transform.lerp(a.transform, a.transform, b.transform, b.transform, interpolation, x);
 
         return illusion;
     }

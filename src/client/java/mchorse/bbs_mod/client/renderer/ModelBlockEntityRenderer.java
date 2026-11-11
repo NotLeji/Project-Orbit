@@ -110,6 +110,13 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
     @Override
     public boolean rendersOutsideBoundingBox(ModelBlockEntity blockEntity)
     {
+        Form form = blockEntity.getProperties().getForm();
+
+        if (form != null && form.illusion.get().enabled && form.illusion.get().count > 0)
+        {
+            return true;
+        }
+
         return blockEntity.getProperties().isGlobal();
     }
 

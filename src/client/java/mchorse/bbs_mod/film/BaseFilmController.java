@@ -585,10 +585,16 @@ public abstract class BaseFilmController
         double x = entity.getX();
         double y = entity.getY();
         double z = entity.getZ();
+        double radius = CULL_RADIUS;
+
+        if (form.illusion.get().enabled && form.illusion.get().count > 0)
+        {
+            radius = Math.max(radius, form.illusion.get().spread + 8D);
+        }
 
         return !frustum.isVisible(new Box(
-            x - CULL_RADIUS, y - CULL_RADIUS, z - CULL_RADIUS,
-            x + CULL_RADIUS, y + CULL_RADIUS, z + CULL_RADIUS
+            x - radius, y - radius, z - radius,
+            x + radius, y + radius, z + radius
         ));
     }
 

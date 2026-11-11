@@ -227,6 +227,27 @@ public class ProceduralShakeClipTest
         check(Math.abs(mid.spread - 3.0F) < 1e-4F, "Interpolated spread is 3.0F");
         check(Math.abs(mid.opacity - 0.5F) < 1e-4F, "Interpolated opacity is 0.5F");
 
+        /* Test interpolation when boolean flags differ */
+        Illusion flagA = new Illusion();
+
+        flagA.enabled = false;
+        flagA.count = 0;
+        flagA.spread = 1F;
+        flagA.uniform = false;
+
+        Illusion flagB = new Illusion();
+
+        flagB.enabled = true;
+        flagB.count = 4;
+        flagB.spread = 5F;
+        flagB.uniform = true;
+
+        Illusion flagMid = IllusionKeyframeFactory.INSTANCE.interpolate(flagA, flagA, flagB, flagB, Interpolations.LINEAR, 0.5F);
+
+        check(flagMid.count == 2, "Interpolates count even when flags differ");
+        check(Math.abs(flagMid.spread - 3.0F) < 1e-4F, "Interpolates spread even when flags differ");
+        check(flagMid.enabled, "Enabled becomes true when count > 0");
+
         /* Test FormIllusionRenderer distance math */
         Illusion distTest = new Illusion();
 

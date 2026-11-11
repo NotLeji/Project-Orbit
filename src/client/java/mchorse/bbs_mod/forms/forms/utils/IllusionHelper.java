@@ -91,50 +91,6 @@ public final class IllusionHelper
      */
     public static Illusion resolveIllusion(Form form)
     {
-        Replay currentReplay = getCurrentReplay();
-
-        if (currentReplay != null)
-        {
-            String path = form != null ? FormUtils.getPath(form) : "";
-
-            KeyframeChannel<?> channel = currentReplay.properties.get(TrackId.property(path, ILLUSION_ID));
-
-            if (channel != null && !channel.isEmpty())
-            {
-                try
-                {
-                    float tick = getCurrentReplayTick(currentReplay);
-                    KeyframeSegment<?> segment = channel.find(tick);
-
-                    if (segment != null && segment.createInterpolated() instanceof Illusion interpolated)
-                    {
-                        if (interpolated.count > 0)
-                        {
-                            setIllusion(form, interpolated);
-
-                            return interpolated;
-                        }
-                    }
-                }
-                catch (Throwable ignored)
-                {}
-            }
-
-            Form replayForm = currentReplay.form.get();
-
-            if (replayForm != null && replayForm != form)
-            {
-                Illusion fromReplay = getIllusion(replayForm);
-
-                if (fromReplay != null && fromReplay.count > 0)
-                {
-                    syncIllusion(replayForm, form);
-
-                    return fromReplay;
-                }
-            }
-        }
-
         return getIllusion(form);
     }
 
@@ -159,38 +115,6 @@ public final class IllusionHelper
 
     public static Transform getIllusionTransform(Form form)
     {
-        Replay currentReplay = getCurrentReplay();
-
-        if (currentReplay != null)
-        {
-            String path = form != null ? FormUtils.getPath(form) : "";
-
-            KeyframeChannel<?> channel = currentReplay.properties.get(TrackId.property(path, ILLUSION_TRANSFORM_ID));
-
-            if (channel != null && !channel.isEmpty())
-            {
-                try
-                {
-                    float tick = getCurrentReplayTick(currentReplay);
-                    KeyframeSegment<?> segment = channel.find(tick);
-
-                    if (segment != null && segment.createInterpolated() instanceof Transform interpolated)
-                    {
-                        return interpolated;
-                    }
-                }
-                catch (Throwable ignored)
-                {}
-            }
-
-            Form replayForm = currentReplay.form.get();
-
-            if (replayForm != null && replayForm != form)
-            {
-                return getIllusionTransform(replayForm);
-            }
-        }
-
         ValueTransform value = getIllusionTransformValue(form);
 
         return value != null ? value.get() : null;

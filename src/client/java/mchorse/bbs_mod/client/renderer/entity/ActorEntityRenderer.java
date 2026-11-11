@@ -8,8 +8,10 @@ import mchorse.bbs_mod.entity.ActorEntity;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.renderers.FormRenderType;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
+import mchorse.bbs_mod.forms.forms.Form;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.VertexConsumerProvider;
+import net.minecraft.client.render.Frustum;
 import net.minecraft.client.render.entity.EntityRenderer;
 import net.minecraft.client.render.entity.EntityRendererFactory;
 import net.minecraft.client.render.entity.LivingEntityRenderer;
@@ -19,6 +21,7 @@ import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.EntityPose;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.RotationAxis;
 
 public class ActorEntityRenderer extends EntityRenderer<ActorEntity>
@@ -39,6 +42,22 @@ public class ActorEntityRenderer extends EntityRenderer<ActorEntity>
         /* The film draws an actor's shadow itself, sized and offset by the replay. A vanilla shadow
          * underneath would be a second one, at a fixed size nobody asked for. */
         this.shadowRadius = 0F;
+    }
+
+    @Override
+    public boolean shouldRender(ActorEntity entity, Frustum frustum, double x, double y, double z)
+    {
+        Form form = entity.getForm();
+
+        if (form != null && form.illusion.get().enabled && form.illusion.get().count > 0)
+        {
+            float spread = form.illusion.get().spread + 4F;
+            Box box = entity.getBoundingBox().expand(spread, spread, spread);
+
+            return frustum.isVisible(box);
+        }
+
+        return super.shouldRender(entity, frustum, x, y, z);
     }
 
     @Override

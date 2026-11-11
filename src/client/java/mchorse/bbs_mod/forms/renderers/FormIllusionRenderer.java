@@ -6,6 +6,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.IEntity;
+import mchorse.bbs_mod.forms.entities.StubEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.utils.Illusion;
 import mchorse.bbs_mod.forms.forms.utils.IllusionHelper;
@@ -16,6 +17,8 @@ import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.interps.Lerps;
 import mchorse.bbs_mod.utils.pose.Transform;
 import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.entity.EquipmentSlot;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.shape.VoxelShape;
@@ -225,8 +228,14 @@ public final class FormIllusionRenderer
                         MatrixStackUtils.multiply(stack, partial.createMatrix());
                     }
 
-                    formContext.color((a << 24) | (baseColor & Colors.RGB));
-                    FormUtilsClient.render(form, formContext);
+                    IEntity cloneEntity = createCloneEntity(formContext.entity, form, x, y, z, formContext.transition);
+                    FormRenderingContext cloneContext = new FormRenderingContext()
+                        .set(formContext.type, cloneEntity, stack, baseLight, formContext.overlay, formContext.transition)
+                        .camera(formContext.camera)
+                        .stencilMap(formContext.stencilMap)
+                        .color((a << 24) | (baseColor & Colors.RGB));
+
+                    FormUtilsClient.render(form, cloneContext);
                 }
                 finally
                 {
@@ -243,6 +252,73 @@ public final class FormIllusionRenderer
             }
         }
     }
+
+
+    private static IEntity createCloneEntity(IEntity parent, Form form, float x, float y, float z, float transition)
+    {
+        if (parent == null)
+        {
+            StubEntity stub = new StubEntity();
+
+            stub.setForm(form);
+
+            return stub;
+        }
+
+        StubEntity clone = new StubEntity(parent.getWorld());
+
+        clone.setForm(form);
+
+        double yaw = MathUtils.toRad(Lerps.lerp(parent.getPrevBodyYaw(), parent.getBodyYaw(), transition));
+        double worldX = Lerps.lerp(parent.getPrevX(), parent.getX(), transition) + x * Math.cos(yaw) - z * Math.sin(yaw);
+        double worldY = Lerps.lerp(parent.getPrevY(), parent.getY(), transition) + y;
+        double worldZ = Lerps.lerp(parent.getPrevZ(), parent.getZ(), transition) + x * Math.sin(yaw) + z * Math.cos(yaw);
+
+        clone.setPosition(worldX, worldY, worldZ);
+        clone.setPrevX(worldX);
+        clone.setPrevY(worldY);
+        clone.setPrevZ(worldZ);
+
+        clone.setYaw(parent.getYaw());
+        clone.setPrevYaw(parent.getPrevYaw());
+        clone.setPitch(parent.getPitch());
+        clone.setPrevPitch(parent.getPrevPitch());
+        clone.setHeadYaw(parent.getHeadYaw());
+        clone.setPrevHeadYaw(parent.getPrevHeadYaw());
+        clone.setBodyYaw(parent.getBodyYaw());
+        clone.setPrevBodyYaw(parent.getPrevBodyYaw());
+
+        clone.setSneaking(parent.isSneaking());
+        clone.setSprinting(parent.isSprinting());
+        clone.setSwimming(parent.isSwimming());
+        clone.setFlying(parent.isFlying());
+        clone.setFallFlying(parent.isFallFlying());
+        clone.setOnGround(parent.isOnGround());
+
+        for (EquipmentSlot slot : EquipmentSlot.values())
+        {
+            ItemStack item = parent.getEquipmentStack(slot);
+
+            if (item != null && !item.isEmpty())
+            {
+                clone.setEquipmentStack(slot, item);
+            }
+        }
+
+        for (int s = 0; s < 9; s++)
+        {
+            ItemStack item = parent.getHotbarStack(s);
+
+            if (item != null && !item.isEmpty())
+            {
+                clone.setHotbarStack(s, item);
+            }
+        }
+
+        return clone;
+    }
+
+
 
 
     public static double getCameraDistance(FormRenderingContext context)
@@ -388,7 +464,15 @@ public final class FormIllusionRenderer
                 }
 
                 stack.scale(stretch, squash, stretch);
-                FormUtilsClient.render(form, formContext);
+
+                IEntity cloneEntity = createCloneEntity(formContext.entity, form, x + jx, y + yPos * (1F - squash), z + jz, formContext.transition);
+                FormRenderingContext cloneContext = new FormRenderingContext()
+                    .set(formContext.type, cloneEntity, stack, formContext.light, formContext.overlay, formContext.transition)
+                    .camera(formContext.camera)
+                    .stencilMap(formContext.stencilMap)
+                    .color(argb);
+
+                FormUtilsClient.render(form, cloneContext);
             }
             finally
             {
