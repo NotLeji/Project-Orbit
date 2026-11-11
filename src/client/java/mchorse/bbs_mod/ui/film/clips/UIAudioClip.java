@@ -11,6 +11,7 @@ import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
 import mchorse.bbs_mod.ui.framework.elements.input.UISliderTrackpad;
+import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UISoundOverlayPanel;
@@ -28,6 +29,7 @@ public class UIAudioClip <T extends AudioClip> extends UIClip<T>
     public UIIcon extendDuration;
     public UITrackpad offset;
     public UISliderTrackpad volume;
+    public UIToggle reverse;
 
     public UIAudioClip(T clip, IUIClipsDelegate editor)
     {
@@ -72,6 +74,9 @@ public class UIAudioClip <T extends AudioClip> extends UIClip<T>
 
         this.volume = this.bind(new UISliderTrackpad((v) -> this.clip.volume.set(v.floatValue())), () -> this.volume.setValue(this.clip.volume.get()));
         this.volume.limit(this.clip.volume).values(0.05F, 0.01F, 0.2F).increment(0.1F).tooltip(UIKeys.CAMERA_PANELS_AUDIO_VOLUME);
+
+        this.reverse = this.toggle(UIKeys.CAMERA_PANELS_AUDIO_REVERSE, this.clip.reverse);
+        this.reverse.tooltip(UIKeys.CAMERA_PANELS_AUDIO_REVERSE_TOOLTIP);
     }
 
     /** Stretch the clip to the end of its media, counted from the offset it starts playing at. */
@@ -108,7 +113,8 @@ public class UIAudioClip <T extends AudioClip> extends UIClip<T>
         this.panels.add(this.section(this.getMediaTitle(),
             UI.row(this.pickAudio, this.extendDuration, this.openFolder),
             UI.labelRow(UIKeys.CAMERA_PANELS_AUDIO_OFFSET, this.offset).marginTop(UIConstants.SECTION_GAP),
-            UI.labelRow(UIKeys.CAMERA_PANELS_AUDIO_VOLUME, this.volume)
+            UI.labelRow(UIKeys.CAMERA_PANELS_AUDIO_VOLUME, this.volume),
+            this.reverse
         ));
     }
 }

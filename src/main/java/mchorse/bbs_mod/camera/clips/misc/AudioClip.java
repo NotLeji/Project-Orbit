@@ -3,6 +3,7 @@ package mchorse.bbs_mod.camera.clips.misc;
 import mchorse.bbs_mod.camera.clips.CameraClip;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
+import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.settings.values.core.ValueLink;
 import mchorse.bbs_mod.utils.clips.Clip;
@@ -18,6 +19,9 @@ public class AudioClip extends CameraClip
     public ValueInt offset = new ValueInt("offset", 0, Integer.MIN_VALUE, Integer.MAX_VALUE);
     public ValueFloat volume = new ValueFloat("volume", 1F, 0F, 2F);
 
+    /** Plays the media backwards from the end, with the clip's length and volume curve kept. */
+    public ValueBoolean reverse = new ValueBoolean("reverse", false);
+
     public AudioClip()
     {
         super();
@@ -25,6 +29,7 @@ public class AudioClip extends CameraClip
         this.add(this.audio);
         this.add(this.offset);
         this.add(this.volume);
+        this.add(this.reverse);
     }
 
     @Override

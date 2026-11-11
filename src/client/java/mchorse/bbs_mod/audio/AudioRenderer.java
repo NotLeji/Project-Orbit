@@ -310,12 +310,26 @@ public class AudioRenderer
 
                 if (wave != null)
                 {
-                    finalWave.add(buffer, wave,
-                        TimeUtils.toSeconds(clip.tick.get()),
-                        TimeUtils.toSeconds(clip.offset.get()),
-                        TimeUtils.toSeconds(clip.duration.get()),
-                        clip.volume.get()
-                    );
+                    float offset = TimeUtils.toSeconds(clip.tick.get());
+                    float shift = TimeUtils.toSeconds(clip.offset.get());
+                    float duration = TimeUtils.toSeconds(clip.duration.get());
+                    float gain = clip.volume.get();
+                    Wave work = wave;
+
+                    /* The curve is drawn into the samples, so the mix itself runs flat. */
+                    if (clip.envelope.enabled.get())
+                    {
+                        work = AudioReverse.withVolumeCurve(work, clip);
+                        gain = 1F;
+                    }
+
+                    if (clip.reverse.get())
+                    {
+                        work = AudioReverse.reversed(work);
+                        shift = work.getDuration() - shift - duration;
+                    }
+
+                    finalWave.add(buffer, work, offset, shift, duration, gain);
                 }
             }
             catch (Exception e)

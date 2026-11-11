@@ -571,6 +571,8 @@
 	"bbs.ui.camera.panels.audio.offset": "Audio offset",
 	"bbs.ui.camera.panels.audio.volume": "Volume",
 	"bbs.ui.camera.panels.audio.pick_audio": "Pick audio...",
+	"bbs.ui.camera.panels.audio.reverse": "Play backwards",
+	"bbs.ui.camera.panels.audio.reverse-tooltip": "Plays this clip's audio from its end backwards, keeping the clip's length, offset and envelope.",
 	"bbs.ui.camera.panels.block": "Block coordinates",
 	"bbs.ui.camera.panels.context.copy_angle": "Copy angles",
 	"bbs.ui.camera.panels.context.copy_point": "Copy point",
