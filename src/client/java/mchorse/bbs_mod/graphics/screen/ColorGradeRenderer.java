@@ -589,6 +589,7 @@ public class ColorGradeRenderer
     private static float prevYaw;
     private static float prevPitch;
     private static boolean prevAnglesValid;
+    private static boolean trailValid;
 
     private static int uSampler;
     private static int uVigStr;
@@ -682,7 +683,7 @@ public class ColorGradeRenderer
         uploadBasicUniforms(effects, halftoneEffects);
         uploadGrainAndOpticsUniforms(effects, grainEffects);
         uploadAtmosphereAndVintageUniforms(effects);
-        uploadZeroedMotionUniforms();
+        float motionTrail = uploadMotionUniforms(mc, effects);
 
         GL13.glActiveTexture(GL13.GL_TEXTURE1);
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, trailTex.id);
@@ -695,6 +696,19 @@ public class ColorGradeRenderer
 
         GL20.glUseProgram(0);
         tempTex.unbind();
+
+        if (Math.abs(motionTrail) > 0.001F && trailFbo != 0)
+        {
+            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, fb.fbo);
+            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, trailFbo);
+            GL30.glBlitFramebuffer(0, 0, fbW, fbH, 0, 0, fbW, fbH, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_LINEAR);
+            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, 0);
+            trailValid = true;
+        }
+        else
+        {
+            trailValid = false;
+        }
 
         GL13.glActiveTexture(GL13.GL_TEXTURE1);
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
@@ -1047,11 +1061,62 @@ public class ColorGradeRenderer
     }
 
 
-    private static void uploadZeroedMotionUniforms()
+    private static float uploadMotionUniforms(MinecraftClient mc, List<ColorEffect> effects)
     {
-        GL20.glUniform1f(uMotionBlur, 0F);
-        GL20.glUniform1f(uMotionTrail, 0F);
-        GL20.glUniform2f(uMotionVelocity, 0F, 0F);
+        float motionBlur = 0F;
+        float motionTrail = 0F;
+
+        for (ColorEffect e : effects)
+        {
+            if (!e.hasCinematic)
+            {
+                continue;
+            }
+
+            if (Math.abs(e.motionBlur) > Math.abs(motionBlur))
+            {
+                motionBlur = e.motionBlur;
+            }
+
+            if (Math.abs(e.motionTrail) > Math.abs(motionTrail))
+            {
+                motionTrail = e.motionTrail;
+            }
+        }
+
+        float curYaw = mc.gameRenderer.getCamera().getYaw();
+        float curPitch = mc.gameRenderer.getCamera().getPitch();
+        float velX = 0F;
+        float velY = 0F;
+
+        if (prevAnglesValid)
+        {
+            float dYaw = curYaw - prevYaw;
+            float dPitch = curPitch - prevPitch;
+
+            while (dYaw > 180F)
+            {
+                dYaw -= 360F;
+            }
+
+            while (dYaw < -180F)
+            {
+                dYaw += 360F;
+            }
+
+            velX = -dYaw * 0.02F;
+            velY = dPitch * 0.02F;
+        }
+
+        prevYaw = curYaw;
+        prevPitch = curPitch;
+        prevAnglesValid = true;
+
+        GL20.glUniform1f(uMotionBlur, motionBlur);
+        GL20.glUniform1f(uMotionTrail, trailValid ? motionTrail : 0F);
+        GL20.glUniform2f(uMotionVelocity, velX, velY);
+
+        return motionTrail;
     }
 
 
@@ -1253,6 +1318,7 @@ public class ColorGradeRenderer
         if (trailFbo == 0 || trailW != w || trailH != h)
         {
             trailW = w;
+            trailValid = false;
             trailH = h;
             trailTex.bind();
             trailTex.setSize(w, h);
@@ -1276,6 +1342,7 @@ public class ColorGradeRenderer
     public static void clearTrail()
     {
         prevAnglesValid = false;
+        trailValid = false;
 
         if (trailFbo != 0)
         {

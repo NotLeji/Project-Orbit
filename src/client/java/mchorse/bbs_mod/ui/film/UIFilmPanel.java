@@ -25,6 +25,7 @@ import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.ui.film.replays.LookAtHelper;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.graphics.texture.Texture;
+import mchorse.bbs_mod.graphics.screen.ColorGradeRenderer;
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.l10n.L10n;
 import mchorse.bbs_mod.l10n.keys.IKey;
@@ -1902,14 +1903,20 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
     @Override
     public void setCursor(float value)
     {
-        int ticks = (int) Math.max(0F, value);
+        float clamped = Math.max(0F, value);
+        int ticks = (int) clamped;
         boolean moved = ticks != this.runner.ticks;
+        boolean jumped = moved || Math.abs(clamped - this.runner.getCursor(0F)) > 1.0e-4F;
 
         this.flightEditTime.mark();
         this.lastPosition.set(Position.ZERO);
 
         this.runner.setCursor(value);
 
+        if (jumped)
+        {
+            ColorGradeRenderer.clearTrail();
+        }
         this.notifyServer(ActionState.SEEK);
 
         if (moved && BBSSettings.editorRestartOnSeek.get())
