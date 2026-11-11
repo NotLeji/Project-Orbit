@@ -193,6 +193,46 @@ public class PlayerSkins
         return file.isFile() ? file : null;
     }
 
+    /**
+     * Whether a skin PNG uses the 4px-arm Alex layout. The slim arms are transparent in the
+     * classic arm slots and opaque in the slim ones, so an empty classic arm slot means Alex.
+     */
+    public static boolean isSlim(File png)
+    {
+        if (png == null || !png.isFile())
+        {
+            return false;
+        }
+
+        try
+        {
+            BufferedImage image = ImageIO.read(png);
+
+            if (image == null || image.getHeight() < 64)
+            {
+                return false;
+            }
+
+            int scale = image.getWidth() / 64;
+
+            return alpha(image, 54 * scale, 20 * scale) == 0 && alpha(image, 46 * scale, 52 * scale) == 0;
+        }
+        catch (Exception e)
+        {
+            return false;
+        }
+    }
+
+    private static int alpha(BufferedImage image, int x, int y)
+    {
+        if (x < 0 || y < 0 || x >= image.getWidth() || y >= image.getHeight())
+        {
+            return -1;
+        }
+
+        return (image.getRGB(x, y) >> 24) & 0xFF;
+    }
+
     private static boolean isStale(String nickname)
     {
         Entry entry = cache.get(nickname.toLowerCase());

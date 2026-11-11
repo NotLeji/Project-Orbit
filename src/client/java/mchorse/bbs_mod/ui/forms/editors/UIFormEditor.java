@@ -76,6 +76,7 @@ import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.UIUtils;
 import mchorse.bbs_mod.ui.utils.context.ContextMenuManager;
 import mchorse.bbs_mod.ui.utils.context.MenuVerb;
+import mchorse.bbs_mod.ui.skin.SkinSearchByNickPanel;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.ui.utils.presets.UICopyPasteController;
 import mchorse.bbs_mod.utils.CollectionUtils;
@@ -134,6 +135,7 @@ public class UIFormEditor extends UIElement implements IUIFormList, ICursor, IBo
     public UIElement icons;
     public UIIcon finish;
     public UIIcon openStateEditor;
+    public UIIcon openSkinSearch;
 
     public Form form;
 
@@ -382,7 +384,9 @@ public class UIFormEditor extends UIElement implements IUIFormList, ICursor, IBo
             }
         };
         this.openStateEditor.tooltip(UIKeys.FORMS_EDITOR_STATES_TOGGLE, Direction.LEFT);
-        this.icons = UI.column(this.openStateEditor, this.finish);
+        this.openSkinSearch = new UIIcon(Icons.SEARCH, (b) -> UIOverlay.addOverlay(this.getContext(), new SkinSearchByNickPanel(this, null), 320, 265));
+        this.openSkinSearch.tooltip(UIKeys.SKIN_BY_NICKNAME);
+        this.icons = UI.column(this.openStateEditor, this.openSkinSearch, this.finish);
         this.icons.relative(this).x(1F, -20).y(1F).w(20).anchorY(1F);
 
         UIRenderable background = new UIRenderable((context) ->

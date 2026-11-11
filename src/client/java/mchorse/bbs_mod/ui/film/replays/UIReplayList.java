@@ -14,6 +14,7 @@ import mchorse.bbs_mod.film.replays.Replays;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.math.IExpression;
@@ -67,11 +68,14 @@ import net.minecraft.world.World;
 import org.joml.Vector3d;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * This GUI is responsible for drawing replays available in the director thing
@@ -162,10 +166,17 @@ public class UIReplayList extends UIList<ReplayListEntry>
 
             menu.action(Icons.BLOCK, UIKeys.SCENE_REPLAYS_CONTEXT_FROM_MODEL_BLOCK, this::fromModelBlock);
 
+            if (film != null)
+            {
+                menu.action(Icons.ALL_DIRECTIONS, UIKeys.SCENE_REPLAYS_CONTEXT_SELECT_ALL, this::selectAllReplays);
+            }
+
             if (this.hasReplaySelection())
             {
                 boolean shift = Window.isShiftPressed();
                 MapType data = Window.getClipboardMap("_CopyKeyframes");
+
+                menu.action(Icons.MATERIAL, UIKeys.SCENE_REPLAYS_CONTEXT_SELECT_SAME_MODEL, this::selectSameModel);
 
                 if (film != null)
                 {
@@ -206,6 +217,27 @@ public class UIReplayList extends UIList<ReplayListEntry>
 
                         UIOverlay.addOverlay(this.getContext(), numberPanel);
                     }
+                });
+
+                menu.action(Icons.VISIBLE, UIKeys.SCENE_REPLAYS_CONTEXT_ENABLE_SELECTED, () -> this.setSelectedEnabled(true));
+                menu.action(Icons.INVISIBLE, UIKeys.SCENE_REPLAYS_CONTEXT_DISABLE_SELECTED, () -> this.setSelectedEnabled(false));
+
+                menu.action(Icons.DUPE, UIKeys.SCENE_REPLAYS_CONTEXT_DUPLICATE_TOTAL, () ->
+                {
+                    UINumberOverlayPanel numberPanel = new UINumberOverlayPanel(
+                        UIKeys.SCENE_REPLAYS_CONTEXT_DUPLICATE_TOTAL,
+                        UIKeys.SCENE_REPLAYS_CONTEXT_DUPLICATE_TOTAL_DESCRIPTION,
+                        (n) -> this.duplicateToTotal((int) (double) n)
+                    );
+
+                    /* The target counts the whole selection, so it has to ask for more than the
+                     * replays already picked or confirming would change nothing. */
+                    int picked = this.getSelectedReplays().size();
+
+                    numberPanel.value.limit(picked + 1).integer();
+                    numberPanel.value.setValue(picked + 1D);
+
+                    UIOverlay.addOverlay(this.getContext(), numberPanel);
                 });
             }
         });
@@ -274,18 +306,113 @@ public class UIReplayList extends UIList<ReplayListEntry>
             return;
         }
 
-        List<ReplayListEntry> replays = new ArrayList<>();
+        this.selectReplays(this.replaysMatching((replay) -> true));
+    }
 
-        for (ReplayListEntry e : this.list)
+    /**
+     * Everything that shares a model with the picked replays: the point is a duplicate farm, where
+     * the copies are the ones the user wants as a set. Non-model forms fall back to the whole form
+     * data, so two replays of the same billboard count as the same thing.
+     */
+    public void selectSameModel()
+    {
+        Set<String> wanted = new HashSet<>();
+
+        for (Replay replay : this.getSelectedReplays())
         {
-            if (e.isReplay())
+            String identity = this.identityOf(replay.form.get());
+
+            if (identity != null)
             {
-                replays.add(e);
+                wanted.add(identity);
             }
         }
 
-        this.selection.setAll(replays);
-        this.fireSelectionCallback();
+        if (wanted.isEmpty())
+        {
+            return;
+        }
+
+        this.selectReplays(this.replaysMatching((replay) -> wanted.contains(this.identityOf(replay.form.get()))));
+    }
+
+    /**
+     * Every replay matching the predicate, as replays: the folders they live in are opened first,
+     * because a row inside a closed folder does not exist and would be silently left out of the
+     * pick.
+     */
+    private List<Replay> replaysMatching(Predicate<Replay> predicate)
+    {
+        Film film = this.panel.getData();
+        List<Replay> matches = new ArrayList<>();
+
+        if (film == null)
+        {
+            return matches;
+        }
+
+        for (Replay replay : film.replays.getList())
+        {
+            if (predicate.test(replay))
+            {
+                matches.add(replay);
+                this.expandTo(Replay.normalizeCategory(replay.category.get()));
+            }
+        }
+
+        this.refreshReplayList();
+
+        return matches;
+    }
+
+    private String identityOf(Form form)
+    {
+        if (form instanceof ModelForm model)
+        {
+            String modelId = model.model.get();
+
+            return modelId.isEmpty() ? null : modelId;
+        }
+
+        return form == null ? null : form.toData().toString();
+    }
+
+    /** Turns the picked replays on or off in one step, holding off the entity rebuild to the end. */
+    public void setSelectedEnabled(boolean enabled)
+    {
+        List<Replay> replays = this.getSelectedReplays();
+
+        if (replays.isEmpty())
+        {
+            return;
+        }
+
+        for (Replay replay : replays)
+        {
+            replay.enabled.set(enabled);
+        }
+
+        this.updateFilmEditor();
+    }
+
+    /**
+     * Grows the picked replays to {@code total} replays between them; see
+     * {@link ReplayActions#duplicateToTotal(Film, List, int)}.
+     */
+    public void duplicateToTotal(int total)
+    {
+        Film film = this.panel.getData();
+        Replay last = ReplayActions.duplicateToTotal(film, this.getSelectedReplays(), total);
+
+        if (last == null)
+        {
+            return;
+        }
+
+        /* The copies were filed into a folder that may have been closed; its row is what the
+         * scroll and the pick below need to find. */
+        this.expandTo(Replay.normalizeCategory(last.category.get()));
+        this.showNewReplay(last);
     }
 
     @Override

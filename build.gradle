@@ -137,8 +137,16 @@ tasks.register('perfTest', JavaExec) {
 	mainClass = 'mchorse.bbs_mod.film.perf.PerfTest'
 }
 
+tasks.register('editorToolsTest', JavaExec) {
+	group = 'verification'
+	description = 'Checks the damage clip defaults, the duplicate-to-total split and skin layout detection without starting Minecraft.'
+	dependsOn tasks.named('testClasses'), tasks.named('clientClasses')
+	classpath = sourceSets.test.runtimeClasspath + sourceSets.client.runtimeClasspath
+	mainClass = 'mchorse.bbs_mod.editor.EditorToolsTest'
+}
+
 tasks.named('check') {
-	dependsOn tasks.named('migrationTest'), tasks.named('anchorInterpolationTest'), tasks.named('lookTrackTest'), tasks.named('previewSnapTest'), tasks.named('perfTest')
+	dependsOn tasks.named('migrationTest'), tasks.named('anchorInterpolationTest'), tasks.named('lookTrackTest'), tasks.named('previewSnapTest'), tasks.named('perfTest'), tasks.named('editorToolsTest')
 }
 
 java {

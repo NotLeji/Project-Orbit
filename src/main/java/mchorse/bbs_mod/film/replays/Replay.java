@@ -49,6 +49,12 @@ public class Replay extends ValueGroup
     public final ValuePoint shadowOffset = new ValuePoint("shadow_offset", new Point(0, 0, 0));
     public final ValueInt looping = new ValueInt("looping", 0);
 
+    /* What the last client action pass ran for. The editor calls this every tick even while the
+     * cursor stands still, and replaying the same tick's actions 20 times a second (a hurt sound,
+     * a hurt flash) is not what an action means. Runtime only, never saved. */
+    private transient int lastClientActionTick = Integer.MIN_VALUE;
+    private transient IEntity lastClientActionEntity;
+
     public final ValueBoolean actor = new ValueBoolean("actor", false);
     /** Whether the actor's body sweeps up items it walks over. What it takes is given back when the film stops. */
     public final ValueBoolean actorPickup = new ValueBoolean("actor_pickup", true);
@@ -192,6 +198,14 @@ public class Replay extends ValueGroup
     public void applyClientActions(int tick, IEntity entity, Film film)
     {
         tick = this.getTick(tick);
+
+        if (tick == this.lastClientActionTick && entity == this.lastClientActionEntity)
+        {
+            return;
+        }
+
+        this.lastClientActionTick = tick;
+        this.lastClientActionEntity = entity;
 
         List<Clip> clips = this.actions.getClips(tick);
 

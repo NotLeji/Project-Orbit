@@ -18,6 +18,7 @@ import mchorse.bbs_mod.ui.framework.elements.input.text.UITextbox;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIConfirmOverlayPanel;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIPromptOverlayPanel;
+import mchorse.bbs_mod.ui.skin.SkinSearchByNickPanel;
 import mchorse.bbs_mod.ui.framework.elements.utils.Batcher2D;
 import mchorse.bbs_mod.ui.framework.elements.utils.FontRenderer;
 import mchorse.bbs_mod.ui.framework.elements.utils.UISplitter;
@@ -1402,15 +1403,15 @@ public class UITextureBrowser extends UIElement implements IFolderTreeHost
         }
     }
 
-    /** Asks for a nickname and fetches that player's skin into the <code>player:</code> source. */
+    /**
+     * Asks for a nickname and fetches that player's skin into the <code>player:</code> source: the
+     * search panel previews it on a 3D player model and the chosen skin is selected here.
+     */
     private void promptPlayerSkin()
     {
-        UIPromptOverlayPanel panel = new UIPromptOverlayPanel(UIKeys.TEXTURES_PLAYER_SKIN_TITLE, UIKeys.TEXTURES_PLAYER_SKIN_DESCRIPTION, (nickname) ->
-        {
-            this.fetchPlayerSkin(nickname.trim(), false);
-        });
+        SkinSearchByNickPanel panel = new SkinSearchByNickPanel(null, this.picker::selectCurrent);
 
-        UIOverlay.addOverlay(this.getContext(), panel);
+        UIOverlay.addOverlay(this.getContext(), panel, 320, 265);
     }
 
     private void fetchPlayerSkin(String nickname, boolean refetch)
