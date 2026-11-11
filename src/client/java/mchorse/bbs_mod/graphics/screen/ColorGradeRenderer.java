@@ -1,0 +1,1150 @@
+package mchorse.bbs_mod.graphics.screen;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import mchorse.bbs_mod.camera.clips.screen.ColorEffect;
+import mchorse.bbs_mod.camera.clips.screen.GrainEffect;
+import mchorse.bbs_mod.camera.clips.screen.HalftoneEffect;
+import mchorse.bbs_mod.graphics.texture.Texture;
+import mchorse.bbs_mod.graphics.texture.TextureFormat;
+import mchorse.bbs_mod.ui.framework.elements.utils.Batcher2D;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gl.Framebuffer;
+import net.minecraft.client.texture.AbstractTexture;
+import net.minecraft.util.Identifier;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
+import org.lwjgl.opengl.GL13;
+import org.lwjgl.opengl.GL15;
+import org.lwjgl.opengl.GL20;
+import org.lwjgl.opengl.GL30;
+import org.lwjgl.system.MemoryUtil;
+
+import java.nio.ByteBuffer;
+import java.nio.FloatBuffer;
+import java.util.List;
+
+/**
+ * Raw OpenGL fullscreen post-processing pipeline for color grading, vignette, halftone,
+ * and cinematic effects with ping-pong framebuffer copy and motion trail accumulation.
+ */
+public class ColorGradeRenderer
+{
+    private static final String VERT = """
+            #version 150
+
+            in vec2 a_pos;
+            in vec2 a_uv;
+            out vec2 v_uv;
+
+            void main()
+            {
+                v_uv = a_uv;
+                gl_Position = vec4(a_pos, 0.0, 1.0);
+            }
+            """;
+
+    private static final String FRAG = """
+            #version 150
+
+            in vec2 v_uv;
+            out vec4 fragColor;
+
+            uniform sampler2D u_sampler;
+
+            /* Vignette */
+            uniform float u_vigStr;
+            uniform float u_vigSmooth;
+            uniform vec3 u_vigColor;
+
+            /* Color grade */
+            uniform float u_brightness;
+            uniform float u_contrast;
+            uniform float u_saturation;
+            uniform float u_hue;
+            uniform vec3 u_lift;
+            uniform vec3 u_gamma;
+            uniform vec3 u_gain;
+
+            /* Film grain */
+            uniform float u_grainStr;
+            uniform float u_grainSize;
+            uniform float u_grainSeed;
+
+            /* UV distortion */
+            uniform vec2 u_distort;
+
+            /* Cinematic effects */
+            uniform float u_chromatic;
+            uniform vec2 u_chromaticCenter;
+            uniform float u_vhs;
+            uniform float u_lensDistortion;
+            uniform float u_lensRadiusX;
+            uniform float u_lensRadiusY;
+            uniform float u_lensHardness;
+            uniform float u_lensSharpen;
+            uniform float u_vintage;
+            uniform float u_radialBlur;
+            uniform float u_rain;
+            uniform float u_dust;
+            uniform float u_lightLeak;
+            uniform float u_heatStrength;
+            uniform float u_heatSpeed;
+            uniform float u_heatScale;
+            uniform float u_time;
+            uniform vec2 u_lensCenter;
+            uniform vec2 u_radialBlurCenter;
+            uniform vec2 u_lightLeakCenter;
+            uniform float u_pixelation;
+
+            /* Motion Blur & Trail */
+            uniform float u_motionBlur;
+            uniform float u_motionTrail;
+            uniform vec2 u_motionVelocity;
+            uniform sampler2D u_trailTex;
+
+            /* Halftone */
+            uniform int u_halftoneEnabled;
+            uniform int u_halftoneMode;
+            uniform vec3 u_halftoneInk;
+            uniform float u_halftoneCells;
+            uniform float u_halftoneHighlightThresh;
+            uniform float u_halftoneDotSoftness;
+            uniform float u_halftoneAngle;
+
+            /* --- HSL helpers --- */
+
+            vec3 rgb2hsl(vec3 c)
+            {
+                float maxC = max(c.r, max(c.g, c.b));
+                float minC = min(c.r, min(c.g, c.b));
+                float delta = maxC - minC;
+                float l = (maxC + minC) * 0.5;
+                float s = delta < 1e-5 ? 0.0 : delta / (1.0 - abs(2.0 * l - 1.0));
+                float h = 0.0;
+                if (delta > 1e-5)
+                {
+                    if      (maxC == c.r) h = mod((c.g - c.b) / delta, 6.0) / 6.0;
+                    else if (maxC == c.g) h = ((c.b - c.r) / delta + 2.0) / 6.0;
+                    else                  h = ((c.r - c.g) / delta + 4.0) / 6.0;
+                }
+                return vec3(h, s, l);
+            }
+
+            vec3 hsl2rgb(vec3 c)
+            {
+                float h = c.x, s = c.y, l = c.z;
+                float C = (1.0 - abs(2.0 * l - 1.0)) * s;
+                float X = C * (1.0 - abs(mod(h * 6.0, 2.0) - 1.0));
+                float m = l - C * 0.5;
+                vec3 rgb;
+                if      (h < 1.0 / 6.0) rgb = vec3(C, X, 0.0);
+                else if (h < 2.0 / 6.0) rgb = vec3(X, C, 0.0);
+                else if (h < 3.0 / 6.0) rgb = vec3(0.0, C, X);
+                else if (h < 4.0 / 6.0) rgb = vec3(0.0, X, C);
+                else if (h < 5.0 / 6.0) rgb = vec3(X, 0.0, C);
+                else                     rgb = vec3(C, 0.0, X);
+                return rgb + m;
+            }
+
+            float hash(vec2 p)
+            {
+                return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+            }
+
+            float heatNoise(vec2 p)
+            {
+                vec2 i = floor(p);
+                vec2 f = fract(p);
+                f = f * f * (3.0 - 2.0 * f);
+
+                float a = hash(i);
+                float b = hash(i + vec2(1.0, 0.0));
+                float c = hash(i + vec2(0.0, 1.0));
+                float d = hash(i + vec2(1.0, 1.0));
+
+                return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+            }
+
+            float heatFbm(vec2 p)
+            {
+                float value = 0.0;
+                float amplitude = 0.5;
+                float frequency = 1.0;
+
+                for (int i = 0; i < 4; i++)
+                {
+                    value += amplitude * heatNoise(p * frequency);
+                    frequency *= 2.0;
+                    amplitude *= 0.5;
+                }
+
+                return value;
+            }
+
+            void main()
+            {
+                /* Fisheye on the copied native-FOV frame. Radius/hardness define a
+                 * local lens mask; the warp is fit in UV space so it never stretches
+                 * framebuffer edges into the rim. */
+                vec2 distortedUV = v_uv;
+                float lensMask = 0.0;
+                if (abs(u_lensDistortion) > 0.001 && (u_lensRadiusX > 0.001 || u_lensRadiusY > 0.001))
+                {
+                    vec2 uvOffset = v_uv - u_lensCenter;
+                    float k = u_lensDistortion;
+                    float cornerRadius = 0.70710678;
+                    float radiusX = max(u_lensRadiusX * cornerRadius, 1.0e-6);
+                    float radiusY = max(u_lensRadiusY * cornerRadius, 1.0e-6);
+                    vec2 scaled = uvOffset / vec2(radiusX, radiusY);
+                    float rNorm = length(scaled);
+                    float localR2 = min(0.5, 0.5 * dot(scaled, scaled));
+                    float hardness = clamp(u_lensHardness, 0.0, 1.0);
+                    /* Relative feather so circular X=Y matches the previous radius behavior. */
+                    float feather = (1.0 - hardness) * 0.75;
+
+                    if (feather < 0.0001)
+                    {
+                        lensMask = step(rNorm, 1.0);
+                    }
+                    else
+                    {
+                        lensMask = 1.0 - smoothstep(max(0.0, 1.0 - feather), 1.0 + feather, rNorm);
+                    }
+
+                    vec2 passthroughUV = v_uv;
+                    vec2 warpedUV = v_uv;
+
+                    if (k > 0.0)
+                    {
+                        /* Isotropic fit (one scale for X and Y) so the warp keeps its
+                         * radial direction - per-axis squash breaks the radius look.
+                         * extent caps at the screen half-edge so radius>1 (common when
+                         * unlocking X/Y) still keeps samples inside [0,1]. */
+                        float extent = min(0.5, max(radiusX, radiusY) * (1.0 + feather));
+                        float fitScale = max(1.0, extent * (1.0 + k * 0.5) / 0.5);
+                        vec2 raw = uvOffset * (1.0 + k * localR2) / fitScale;
+                        /* Safety: shrink isotropically if anything still exceeds the
+                         * UV square (feather / extreme ellipses). Preserves angle. */
+                        float box = max(abs(raw.x), abs(raw.y));
+
+                        if (box > 0.5)
+                        {
+                            raw *= 0.5 / box;
+                        }
+
+                        warpedUV = raw + u_lensCenter;
+                    }
+                    else
+                    {
+                        /* Negative intensity: use 1/(1+|k|*r^2) instead of 1+k*r^2.
+                         * The reciprocal keeps zooming in smoothly for arbitrarily strong negatives. */
+                        float scale = 1.0 / max(1.0 - k * localR2, 0.001);
+                        vec2 raw = uvOffset * scale;
+                        float box = max(abs(raw.x), abs(raw.y));
+
+                        if (box > 0.5)
+                        {
+                            raw *= 0.5 / box;
+                        }
+
+                        warpedUV = raw + u_lensCenter;
+                    }
+
+                    distortedUV = mix(passthroughUV, warpedUV, clamp(lensMask, 0.0, 1.0));
+                }
+
+                vec2 sampleUV = distortedUV + u_distort;
+
+                /* VHS Horizontal Glitch displacement before sampling */
+                if (abs(u_vhs) > 0.001)
+                {
+                    float glitchNoise = hash(vec2(floor(sampleUV.y * 80.0), floor(u_time * 12.0)));
+                    if (glitchNoise > 0.95 - (u_vhs * 0.05))
+                    {
+                        sampleUV.x += sin(sampleUV.y * 30.0 + u_time * 10.0) * 0.02 * u_vhs;
+                    }
+                }
+
+                distortedUV = sampleUV;
+
+                /* Lens Dirt & Rain Overlay (Procedural raindrops and static spots refraction) */
+                if (abs(u_rain) > 0.001)
+                {
+                    /* Falling rain droplets grid */
+                    vec2 rainUV = distortedUV * vec2(8.0, 4.5);
+                    rainUV.y += u_time * 1.2;
+                    vec2 cell = fract(rainUV) - vec2(0.5);
+                    vec2 id = floor(rainUV);
+                    float dropSeed = hash(id);
+                    if (dropSeed > 0.45)
+                    {
+                        float size = 0.22 * (0.4 + 0.6 * sin(u_time * 1.5 + dropSeed * 6.28));
+                        float d = length(cell);
+                        if (d < size)
+                        {
+                            vec2 refractOffset = cell * (size - d) * 1.5;
+                            distortedUV += refractOffset * u_rain;
+                        }
+                    }
+
+                    /* Static lens dirt / condensation drops */
+                    vec2 dirtUV = distortedUV * vec2(12.0, 9.0);
+                    vec2 dirtCell = fract(dirtUV) - vec2(0.5);
+                    vec2 dirtId = floor(dirtUV);
+                    float dirtSeed = hash(dirtId);
+                    if (dirtSeed > 0.72)
+                    {
+                        float d = length(dirtCell);
+                        float size = 0.12 * dirtSeed;
+                        if (d < size)
+                        {
+                            distortedUV += dirtCell * (size - d) * 0.4 * u_rain;
+                        }
+                    }
+                }
+
+                /* Heat distortion waves */
+                if (abs(u_heatStrength) > 0.001)
+                {
+                    float heatTime = u_time * u_heatSpeed;
+                    vec2 distortCoord = distortedUV * u_heatScale + vec2(0.0, heatTime * 0.1);
+                    float noiseX = heatFbm(distortCoord + vec2(heatTime * 0.3, 0.0));
+                    float noiseY = heatFbm(distortCoord + vec2(0.0, heatTime * 0.2));
+                    vec2 heatOffset = (vec2(noiseX, noiseY) * 2.0 - 1.0) * u_heatStrength;
+                    distortedUV = clamp(distortedUV + heatOffset, 0.0, 1.0);
+                }
+
+                /* Pixelation */
+                if (u_pixelation > 0.5)
+                {
+                    vec2 texSize = vec2(textureSize(u_sampler, 0));
+                    vec2 cells = texSize / vec2(u_pixelation);
+                    distortedUV = floor(distortedUV * cells) / cells;
+                }
+
+                /* Chromatic Aberration splitting */
+                vec2 uvRed = distortedUV;
+                vec2 uvGreen = distortedUV;
+                vec2 uvBlue = distortedUV;
+                if (abs(u_chromatic) > 0.001)
+                {
+                    vec2 delta = distortedUV - u_chromaticCenter;
+                    float dist = length(delta);
+                    vec2 dir = dist > 1.0e-6 ? delta / dist : vec2(1.0, 0.0);
+                    float amount = dist * u_chromatic;
+                    uvRed  = clamp(distortedUV + dir * amount, 0.0, 1.0);
+                    uvBlue = clamp(distortedUV - dir * amount, 0.0, 1.0);
+                }
+
+                float r = texture(u_sampler, uvRed).r;
+                float g = texture(u_sampler, uvGreen).g;
+                float b = texture(u_sampler, uvBlue).b;
+                vec3 rgb = vec3(r, g, b);
+
+                /* Radial center sharpen for positive fisheye (soft center from FOV-widen). */
+                if (abs(u_lensSharpen) > 0.001 && abs(u_lensDistortion) > 0.001)
+                {
+                    vec2 texel = 1.0 / vec2(textureSize(u_sampler, 0));
+                    vec3 blur = texture(u_sampler, clamp(distortedUV + vec2(texel.x, 0.0), 0.0, 1.0)).rgb
+                        + texture(u_sampler, clamp(distortedUV - vec2(texel.x, 0.0), 0.0, 1.0)).rgb
+                        + texture(u_sampler, clamp(distortedUV + vec2(0.0, texel.y), 0.0, 1.0)).rgb
+                        + texture(u_sampler, clamp(distortedUV - vec2(0.0, texel.y), 0.0, 1.0)).rgb;
+                    blur *= 0.25;
+                    vec3 sharp = rgb + (rgb - blur) * u_lensSharpen;
+                    float centerW = 1.0 - smoothstep(0.0, 0.85, length(v_uv - u_lensCenter) / 0.70710678);
+                    float sharpenW = clamp(abs(u_lensSharpen), 0.0, 2.0) * centerW * max(lensMask, 0.0);
+                    rgb = mix(rgb, sharp, clamp(sharpenW, 0.0, 1.0));
+                }
+
+                /* Radial Action Blur */
+                if (abs(u_radialBlur) > 0.001)
+                {
+                    vec2 blurDir = (distortedUV - u_radialBlurCenter) * u_radialBlur * 0.12;
+                    vec3 blurRGB = vec3(0.0);
+                    blurRGB += texture(u_sampler, clamp(distortedUV - blurDir * 2.0, 0.0, 1.0)).rgb;
+                    blurRGB += texture(u_sampler, clamp(distortedUV - blurDir, 0.0, 1.0)).rgb;
+                    blurRGB += rgb;
+                    blurRGB += texture(u_sampler, clamp(distortedUV + blurDir, 0.0, 1.0)).rgb;
+                    blurRGB += texture(u_sampler, clamp(distortedUV + blurDir * 2.0, 0.0, 1.0)).rgb;
+                    rgb = blurRGB / 5.0;
+                }
+
+                /* Motion Blur (Camera Velocity Directional Blur) */
+                if (abs(u_motionBlur) > 0.001 && length(u_motionVelocity) > 1.0e-5)
+                {
+                    vec2 vel = u_motionVelocity * u_motionBlur * 0.15;
+                    vec3 blur = rgb;
+                    const float SAMPLES[7] = float[7](-0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75);
+                    for (int i = 0; i < 7; i++)
+                    {
+                        blur += texture(u_sampler, clamp(distortedUV + vel * SAMPLES[i], 0.0, 1.0)).rgb;
+                    }
+                    rgb = blur / 8.0;
+                }
+
+                /* Motion Trail (Accumulation Buffer) */
+                if (abs(u_motionTrail) > 0.001)
+                {
+                    vec3 trail = texture(u_trailTex, v_uv).rgb;
+                    rgb = mix(rgb, trail, clamp(abs(u_motionTrail) * 0.85, 0.0, 0.90));
+                }
+
+                /* 1 - Lift / Gamma / Gain */
+                rgb = rgb * (vec3(1.0) + u_gain);
+                rgb = sign(rgb) * pow(max(abs(rgb), vec3(1e-4)), max(vec3(1e-4), vec3(1.0) / (vec3(1.0) + u_gamma)));
+                rgb = rgb + u_lift;
+
+                /* 2 - Brightness and contrast */
+                rgb = rgb + u_brightness;
+                rgb = vec3(0.5) + (1.0 + u_contrast) * (rgb - vec3(0.5));
+
+                /* 3 - Saturation */
+                float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+                rgb = mix(vec3(luma), rgb, 1.0 + u_saturation);
+
+                /* 4 - Hue rotation */
+                if (abs(u_hue) > 0.01)
+                {
+                    vec3 hsl = rgb2hsl(rgb);
+                    hsl.x = fract(hsl.x + u_hue / 360.0);
+                    rgb = hsl2rgb(hsl);
+                }
+
+                /* Halftone (Screen-tone) */
+                if (u_halftoneEnabled == 1 && u_halftoneCells > 0.0)
+                {
+                    vec2 texSize = vec2(textureSize(u_sampler, 0));
+                    float invAspect = texSize.y / texSize.x;
+                    vec2 centered = distortedUV - 0.5;
+                    vec2 aspectPos = vec2(centered.x, centered.y * invAspect);
+
+                    float rad = radians(u_halftoneAngle);
+                    float cosA = cos(rad);
+                    float sinA = sin(rad);
+                    vec2 rotPos = vec2(aspectPos.x * cosA - aspectPos.y * sinA, aspectPos.x * sinA + aspectPos.y * cosA);
+
+                    vec2 grid = rotPos * u_halftoneCells;
+                    vec2 cellIndex = floor(grid);
+                    vec2 local = fract(grid);
+
+                    vec2 cellCenterRot = (cellIndex + 0.5) / u_halftoneCells;
+                    vec2 unrotAspect = vec2(cellCenterRot.x * cosA + cellCenterRot.y * sinA, -cellCenterRot.x * sinA + cellCenterRot.y * cosA);
+                    vec2 sampleUV = clamp(vec2(unrotAspect.x, unrotAspect.y / invAspect) + 0.5, 0.0, 1.0);
+
+                    vec3 cellSample = texture(u_sampler, sampleUV).rgb;
+                    float lum = dot(cellSample, vec3(0.2126, 0.7152, 0.0722));
+
+                    float hThresh = max(0.01, u_halftoneHighlightThresh);
+                    float darkness = clamp((hThresh - lum) / hThresh, 0.0, 1.0);
+
+                    float r = 0.71 * sqrt(darkness);
+                    float dist = length(local - vec2(0.5));
+                    float softness = max(0.001, u_halftoneDotSoftness);
+                    float mask = smoothstep(r + softness, r - softness, dist);
+
+                    if (darkness <= 0.0001)
+                    {
+                        mask = 0.0;
+                    }
+
+                    vec3 paper = vec3(1.0);
+                    vec3 ink = (u_halftoneMode == 1) ? rgb : u_halftoneInk;
+                    rgb = mix(paper, ink, mask);
+                }
+
+                /* 5 - Vignette (radial, smooth) */
+                if (u_vigStr > 0.001)
+                {
+                    vec2 uv = v_uv - vec2(0.5);
+                    float dist = length(uv) * 2.0 / sqrt(2.0);
+                    float inner = max(0.0, 1.0 - u_vigSmooth);
+                    float alpha = smoothstep(inner, 1.0, dist) * u_vigStr;
+                    rgb = mix(rgb, u_vigColor, clamp(alpha, 0.0, 1.0));
+                }
+
+                /* 6 - Film grain */
+                if (abs(u_grainStr) > 0.001)
+                {
+                    vec2 texSize = vec2(textureSize(u_sampler, 0));
+                    vec2 grainUV = floor(v_uv * texSize / max(1.0, u_grainSize));
+                    float noise = hash(grainUV + vec2(u_grainSeed));
+                    rgb += (noise - 0.5) * u_grainStr * 2.0;
+                }
+
+                /* Vintage Film Flicker & Scratches */
+                if (abs(u_vintage) > 0.001)
+                {
+                    float flicker = sin(u_time * 73.0) * cos(u_time * 59.0) * 0.07 * u_vintage;
+                    rgb += vec3(flicker);
+
+                    float scratchX = hash(vec2(floor(distortedUV.x * 250.0), floor(u_time * 16.0)));
+                    if (scratchX > 0.993)
+                    {
+                        rgb *= mix(1.0, 0.45, clamp(u_vintage, -1.0, 1.0));
+                    }
+                }
+
+                /* 7 - VHS Scanlines and Static noise */
+                if (abs(u_vhs) > 0.001)
+                {
+                    float scanline = sin(distortedUV.y * 300.0 - u_time * 15.0) * 0.08 * u_vhs;
+                    rgb -= vec3(scanline);
+
+                    float vhsNoise = hash(distortedUV + vec2(u_time * 0.01));
+                    rgb = mix(rgb, vec3(vhsNoise), 0.03 * u_vhs);
+                }
+
+                /* 8 - Cinematic Light Leak Flare */
+                if (abs(u_lightLeak) > 0.001)
+                {
+                    float leakGrad = smoothstep(1.2, 0.0, length(distortedUV - u_lightLeakCenter));
+                    float leakPulse = 0.65 + 0.35 * sin(u_time * 1.8 + cos(u_time * 1.2));
+                    vec3 leakColor = vec3(0.95, 0.48, 0.12) * leakGrad * leakPulse * u_lightLeak;
+
+                    float blueGrad = smoothstep(1.5, 0.0, length(distortedUV - (u_lightLeakCenter + vec2(1.0, 0.3))));
+                    vec3 blueColor = vec3(0.12, 0.35, 0.95) * blueGrad * (0.8 + 0.2 * cos(u_time * 0.9)) * u_lightLeak * 0.45;
+
+                    rgb += leakColor + blueColor;
+                }
+
+                /* 9 - Projector Dust & Specks */
+                if (abs(u_dust) > 0.001)
+                {
+                    float dustTime = floor(u_time * 12.0);
+
+                    for (int i = 0; i < 3; i++)
+                    {
+                        vec2 randPos = vec2(
+                            hash(vec2(dustTime, float(i) * 15.3)),
+                            hash(vec2(dustTime, float(i) * 31.7))
+                        );
+
+                        float spawnProb = hash(vec2(dustTime, float(i) * 7.9));
+                        if (spawnProb < abs(u_dust))
+                        {
+                            vec2 diff = distortedUV - randPos;
+                            diff.x *= 1.77;
+
+                            float rotAngle = hash(vec2(dustTime, float(i) * 19.3)) * 6.28318;
+                            float cosA = cos(rotAngle);
+                            float sinA = sin(rotAngle);
+                            vec2 rotatedDiff = vec2(
+                                diff.x * cosA - diff.y * sinA,
+                                diff.x * sinA + diff.y * cosA
+                            );
+
+                            float typeDecider = hash(vec2(dustTime, float(i) * 88.1));
+
+                            if (typeDecider < 0.33)
+                            {
+                                float angle = atan(rotatedDiff.y, rotatedDiff.x);
+                                float deform = 1.0 + 0.4 * sin(angle * 4.0) + 0.3 * cos(angle * 7.0 + 0.8);
+                                float rLimit = 0.008 * abs(u_dust) * deform;
+                                if (length(rotatedDiff) < rLimit)
+                                {
+                                    rgb = mix(rgb, vec3(1.0), 0.95);
+                                }
+                            }
+                            else if (typeDecider < 0.66)
+                            {
+                                float hairLength = 0.022 * abs(u_dust);
+                                float hairThickness = 0.0010 * abs(u_dust);
+                                float bend = sin(rotatedDiff.x * 180.0) * 0.005;
+                                if (abs(rotatedDiff.x) < hairLength && abs(rotatedDiff.y - bend) < hairThickness)
+                                {
+                                    rgb = mix(rgb, vec3(1.0), 0.95);
+                                }
+                            }
+                            else
+                            {
+                                vec2 stretched = vec2(rotatedDiff.x * 2.8, rotatedDiff.y);
+                                float angle = atan(stretched.y, stretched.x);
+                                float deform = 1.0 + 0.35 * sin(angle * 3.0);
+                                float rLimit = 0.012 * abs(u_dust) * deform;
+                                if (length(stretched) < rLimit)
+                                {
+                                    rgb = mix(rgb, vec3(1.0), 0.95);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                fragColor = vec4(clamp(rgb, 0.0, 1.0), texture(u_sampler, distortedUV).a);
+            }
+            """;
+
+    private static final int SHADER_VERSION = 28;
+    private static int loadedShaderVersion;
+    private static boolean initialized;
+    private static boolean failed;
+    private static int program;
+    private static int vao;
+    private static int vbo;
+    private static Texture tempTex;
+    private static Texture trailTex;
+    private static int trailFbo;
+    private static int trailW;
+    private static int trailH;
+    private static float prevYaw;
+    private static float prevPitch;
+    private static boolean prevAnglesValid;
+
+    private static int uSampler;
+    private static int uVigStr;
+    private static int uVigSmooth;
+    private static int uVigColor;
+    private static int uBrightness;
+    private static int uContrast;
+    private static int uSaturation;
+    private static int uHue;
+    private static int uLift;
+    private static int uGamma;
+    private static int uGain;
+    private static int uGrainStr;
+    private static int uGrainSize;
+    private static int uGrainSeed;
+    private static int uDistort;
+    private static int uChromatic;
+    private static int uChromaticCenter;
+    private static int uVHS;
+    private static int uLensDistortion;
+    private static int uLensRadiusX;
+    private static int uLensRadiusY;
+    private static int uLensHardness;
+    private static int uLensSharpen;
+    private static int uLensCenter;
+    private static int uVintage;
+    private static int uRadialBlur;
+    private static int uRadialBlurCenter;
+    private static int uRain;
+    private static int uDust;
+    private static int uLightLeak;
+    private static int uLightLeakCenter;
+    private static int uHeatStrength;
+    private static int uHeatSpeed;
+    private static int uHeatScale;
+    private static int uTime;
+    private static int uPixelation;
+    private static int uMotionBlur;
+    private static int uMotionTrail;
+    private static int uMotionVelocity;
+    private static int uTrailTex;
+    private static int uHalftoneEnabled;
+    private static int uHalftoneMode;
+    private static int uHalftoneInk;
+    private static int uHalftoneCells;
+    private static int uHalftoneHighlightThresh;
+    private static int uHalftoneDotSoftness;
+    private static int uHalftoneAngle;
+
+
+    public static void apply(List<ColorEffect> effects, List<GrainEffect> grainEffects)
+    {
+        apply(effects, grainEffects, List.of());
+    }
+
+
+    public static void apply(List<ColorEffect> effects, List<GrainEffect> grainEffects, List<HalftoneEffect> halftoneEffects)
+    {
+        if (!hasActivePass(effects, grainEffects, halftoneEffects) || !ensureProgramReady())
+        {
+            return;
+        }
+
+        MinecraftClient mc = MinecraftClient.getInstance();
+        Framebuffer fb = mc.getFramebuffer();
+        int fbW = fb.textureWidth;
+        int fbH = fb.textureHeight;
+
+        if (fbW <= 0 || fbH <= 0)
+        {
+            return;
+        }
+
+        copyFramebufferToTemp(fb, fbW, fbH);
+        setupTrailBuffer(fbW, fbH);
+
+        int[] prevViewport = new int[4];
+        GL11.glGetIntegerv(GL11.GL_VIEWPORT, prevViewport);
+
+        fb.beginWrite(false);
+        GL11.glViewport(0, 0, fbW, fbH);
+        RenderSystem.disableDepthTest();
+        RenderSystem.disableBlend();
+
+        GL20.glUseProgram(program);
+
+        GL13.glActiveTexture(GL13.GL_TEXTURE0);
+        tempTex.bind();
+        GL20.glUniform1i(uSampler, 0);
+
+        uploadBasicUniforms(effects, halftoneEffects);
+        uploadZeroedCinematicUniforms();
+
+        GL13.glActiveTexture(GL13.GL_TEXTURE1);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, trailTex.id);
+        GL20.glUniform1i(uTrailTex, 1);
+        GL13.glActiveTexture(GL13.GL_TEXTURE0);
+
+        GL30.glBindVertexArray(vao);
+        GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 6);
+        GL30.glBindVertexArray(0);
+
+        GL20.glUseProgram(0);
+        tempTex.unbind();
+
+        GL13.glActiveTexture(GL13.GL_TEXTURE1);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+        GL13.glActiveTexture(GL13.GL_TEXTURE0);
+
+        RenderSystem.enableBlend();
+        GL11.glViewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
+        fb.beginWrite(false);
+    }
+
+
+    private static boolean hasActivePass(List<ColorEffect> effects, List<GrainEffect> grainEffects, List<HalftoneEffect> halftoneEffects)
+    {
+        for (ColorEffect e : effects)
+        {
+            if (e.hasVignette || e.hasGrade || e.hasDistort || e.hasCinematic)
+            {
+                return true;
+            }
+        }
+
+        for (GrainEffect e : grainEffects)
+        {
+            if (e.strength > 0F)
+            {
+                return true;
+            }
+        }
+
+        return !halftoneEffects.isEmpty();
+    }
+
+
+    private static boolean ensureProgramReady()
+    {
+        if (!initialized || loadedShaderVersion != SHADER_VERSION)
+        {
+            if (program != 0)
+            {
+                GL20.glDeleteProgram(program);
+                program = 0;
+            }
+
+            failed = false;
+            init();
+            loadedShaderVersion = SHADER_VERSION;
+        }
+
+        return !failed;
+    }
+
+
+    private static void copyFramebufferToTemp(Framebuffer fb, int fbW, int fbH)
+    {
+        if (tempTex == null)
+        {
+            tempTex = new Texture();
+            tempTex.setFormat(TextureFormat.RGB_U8);
+            tempTex.setFilter(GL11.GL_LINEAR);
+            /* Prevent fisheye UVs that slightly leave [0,1] from tiling the scene. */
+            tempTex.setWrap(GL12.GL_CLAMP_TO_EDGE);
+        }
+
+        GL13.glActiveTexture(GL13.GL_TEXTURE0);
+        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, fb.fbo);
+        tempTex.bind();
+
+        if (tempTex.width != fbW || tempTex.height != fbH)
+        {
+            tempTex.setSize(fbW, fbH);
+        }
+
+        GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, fbW, fbH);
+        tempTex.unbind();
+    }
+
+
+    private static void uploadBasicUniforms(List<ColorEffect> effects, List<HalftoneEffect> halftoneEffects)
+    {
+        float vigStr = 0F;
+        float vigSmooth = 0.5F;
+        float vigR = 0F;
+        float vigG = 0F;
+        float vigB = 0F;
+        float brightness = 0F;
+        float contrast = 0F;
+        float saturation = 0F;
+        float hue = 0F;
+        float liftR = 0F;
+        float liftG = 0F;
+        float liftB = 0F;
+        float gammaR = 0F;
+        float gammaG = 0F;
+        float gammaB = 0F;
+        float gainR = 0F;
+        float gainG = 0F;
+        float gainB = 0F;
+        float distortX = 0F;
+        float distortY = 0F;
+
+        for (ColorEffect e : effects)
+        {
+            if (e.hasVignette)
+            {
+                vigStr = Math.max(vigStr, e.vignetteStrength);
+                vigSmooth = e.vignetteSmoothness;
+                vigR = ((e.vignetteColor >> 16) & 0xFF) / 255.0F;
+                vigG = ((e.vignetteColor >> 8) & 0xFF) / 255.0F;
+                vigB = (e.vignetteColor & 0xFF) / 255.0F;
+            }
+
+            if (e.hasGrade)
+            {
+                brightness += e.brightness;
+                contrast += e.contrast;
+                saturation += e.saturation;
+                hue += e.hue;
+                liftR += e.liftR;
+                liftG += e.liftG;
+                liftB += e.liftB;
+                gammaR += e.gammaR;
+                gammaG += e.gammaG;
+                gammaB += e.gammaB;
+                gainR += e.gainR;
+                gainG += e.gainG;
+                gainB += e.gainB;
+            }
+
+            if (e.hasDistort)
+            {
+                distortX += e.distortX;
+                distortY += e.distortY;
+            }
+        }
+
+        GL20.glUniform1f(uVigStr, vigStr);
+        GL20.glUniform1f(uVigSmooth, vigSmooth);
+        GL20.glUniform3f(uVigColor, vigR, vigG, vigB);
+        GL20.glUniform1f(uBrightness, brightness);
+        GL20.glUniform1f(uContrast, contrast);
+        GL20.glUniform1f(uSaturation, saturation);
+        GL20.glUniform1f(uHue, hue);
+        GL20.glUniform3f(uLift, liftR, liftG, liftB);
+        GL20.glUniform3f(uGamma, gammaR, gammaG, gammaB);
+        GL20.glUniform3f(uGain, gainR, gainG, gainB);
+        GL20.glUniform2f(uDistort, distortX, distortY);
+
+        boolean needHalftone = false;
+        int halftoneMode = HalftoneEffect.MODE_BW;
+        int halftoneInk = 0xFF000000;
+        float halftoneCells = 130F;
+        float halftoneHighlightThresh = 0.85F;
+        float halftoneDotSoftness = 0.05F;
+        float halftoneAngle = 45F;
+
+        for (HalftoneEffect h : halftoneEffects)
+        {
+            needHalftone = true;
+            halftoneMode = h.mode;
+            halftoneInk = h.inkColor;
+            halftoneCells = h.cells;
+            halftoneHighlightThresh = h.highlightThreshold;
+            halftoneDotSoftness = h.dotSoftness;
+            halftoneAngle = h.angle;
+        }
+
+        GL20.glUniform1i(uHalftoneEnabled, needHalftone ? 1 : 0);
+
+        if (needHalftone)
+        {
+            GL20.glUniform1i(uHalftoneMode, halftoneMode);
+            GL20.glUniform3f(
+                uHalftoneInk,
+                ((halftoneInk >> 16) & 0xFF) / 255.0F,
+                ((halftoneInk >> 8) & 0xFF) / 255.0F,
+                (halftoneInk & 0xFF) / 255.0F
+            );
+            GL20.glUniform1f(uHalftoneCells, halftoneCells);
+            GL20.glUniform1f(uHalftoneHighlightThresh, halftoneHighlightThresh);
+            GL20.glUniform1f(uHalftoneDotSoftness, halftoneDotSoftness);
+            GL20.glUniform1f(uHalftoneAngle, halftoneAngle);
+        }
+    }
+
+
+    private static void uploadZeroedCinematicUniforms()
+    {
+        GL20.glUniform1f(uGrainStr, 0F);
+        GL20.glUniform1f(uGrainSize, 1F);
+        GL20.glUniform1f(uGrainSeed, 0F);
+        GL20.glUniform1f(uChromatic, 0F);
+        GL20.glUniform2f(uChromaticCenter, 0.5F, 0.5F);
+        GL20.glUniform1f(uVHS, 0F);
+        GL20.glUniform1f(uLensDistortion, 0F);
+        GL20.glUniform1f(uLensRadiusX, 1F);
+        GL20.glUniform1f(uLensRadiusY, 1F);
+        GL20.glUniform1f(uLensHardness, 1F);
+        GL20.glUniform1f(uLensSharpen, 0F);
+        GL20.glUniform2f(uLensCenter, 0.5F, 0.5F);
+        GL20.glUniform1f(uVintage, 0F);
+        GL20.glUniform1f(uRadialBlur, 0F);
+        GL20.glUniform2f(uRadialBlurCenter, 0.5F, 0.5F);
+        GL20.glUniform1f(uRain, 0F);
+        GL20.glUniform1f(uDust, 0F);
+        GL20.glUniform1f(uLightLeak, 0F);
+        GL20.glUniform2f(uLightLeakCenter, 0F, 0.4F);
+        GL20.glUniform1f(uHeatStrength, 0F);
+        GL20.glUniform1f(uHeatSpeed, 0.5F);
+        GL20.glUniform1f(uHeatScale, 2F);
+        GL20.glUniform1f(uTime, 0F);
+        GL20.glUniform1f(uPixelation, 0F);
+        GL20.glUniform1f(uMotionBlur, 0F);
+        GL20.glUniform1f(uMotionTrail, 0F);
+        GL20.glUniform2f(uMotionVelocity, 0F, 0F);
+    }
+
+
+    /**
+     * Re-syncs Minecraft's RenderSystem state trackers after raw OpenGL post-processing draws.
+     */
+    public static void resyncMinecraftState(Batcher2D batcher)
+    {
+        if (batcher == null)
+        {
+            return;
+        }
+
+        MinecraftClient mc = MinecraftClient.getInstance();
+
+        mc.getFramebuffer().beginWrite(false);
+
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.depthFunc(GL11.GL_ALWAYS);
+        RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
+        RenderSystem.setShaderTexture(0, 0);
+
+        AbstractTexture atlas = mc.getTextureManager().getTexture(Identifier.of("minecraft", "textures/atlas/blocks.png"));
+        int textureId = atlas == null ? 0 : atlas.getGlId();
+
+        if (textureId != 0)
+        {
+            /* Fully transparent 1x1 forces drawWithGlobalProgram so RenderSystem re-binds program, VAO, and sampler0. */
+            batcher.texturedBox(textureId, 0x00000000, 0, 0, 1, 1, 0, 0, 1, 1, 1, 1);
+            batcher.flush();
+        }
+    }
+
+
+    private static void init()
+    {
+        initialized = true;
+
+        int vert = compileShader(GL20.GL_VERTEX_SHADER, VERT, "Vertex");
+
+        if (vert == 0)
+        {
+            failed = true;
+
+            return;
+        }
+
+        int frag = compileShader(GL20.GL_FRAGMENT_SHADER, FRAG, "Fragment");
+
+        if (frag == 0)
+        {
+            GL20.glDeleteShader(vert);
+            failed = true;
+
+            return;
+        }
+
+        program = GL20.glCreateProgram();
+        GL20.glAttachShader(program, vert);
+        GL20.glAttachShader(program, frag);
+        GL20.glBindAttribLocation(program, 0, "a_pos");
+        GL20.glBindAttribLocation(program, 1, "a_uv");
+        GL20.glLinkProgram(program);
+        GL20.glDeleteShader(vert);
+        GL20.glDeleteShader(frag);
+
+        if (GL20.glGetProgrami(program, GL20.GL_LINK_STATUS) == GL11.GL_FALSE)
+        {
+            System.err.println("[ColorGradeRenderer] Link failed:\n" + GL20.glGetProgramInfoLog(program));
+            GL20.glDeleteProgram(program);
+            program = 0;
+            failed = true;
+
+            return;
+        }
+
+        bindUniformLocations();
+        initFullscreenQuad();
+    }
+
+
+    private static int compileShader(int type, String source, String label)
+    {
+        int shader = GL20.glCreateShader(type);
+
+        GL20.glShaderSource(shader, source);
+        GL20.glCompileShader(shader);
+
+        if (GL20.glGetShaderi(shader, GL20.GL_COMPILE_STATUS) == GL11.GL_FALSE)
+        {
+            System.err.println("[ColorGradeRenderer] " + label + " shader failed:\n" + GL20.glGetShaderInfoLog(shader));
+            GL20.glDeleteShader(shader);
+
+            return 0;
+        }
+
+        return shader;
+    }
+
+
+    private static void bindUniformLocations()
+    {
+        uSampler = GL20.glGetUniformLocation(program, "u_sampler");
+        uVigStr = GL20.glGetUniformLocation(program, "u_vigStr");
+        uVigSmooth = GL20.glGetUniformLocation(program, "u_vigSmooth");
+        uVigColor = GL20.glGetUniformLocation(program, "u_vigColor");
+        uBrightness = GL20.glGetUniformLocation(program, "u_brightness");
+        uContrast = GL20.glGetUniformLocation(program, "u_contrast");
+        uSaturation = GL20.glGetUniformLocation(program, "u_saturation");
+        uHue = GL20.glGetUniformLocation(program, "u_hue");
+        uLift = GL20.glGetUniformLocation(program, "u_lift");
+        uGamma = GL20.glGetUniformLocation(program, "u_gamma");
+        uGain = GL20.glGetUniformLocation(program, "u_gain");
+        uGrainStr = GL20.glGetUniformLocation(program, "u_grainStr");
+        uGrainSize = GL20.glGetUniformLocation(program, "u_grainSize");
+        uGrainSeed = GL20.glGetUniformLocation(program, "u_grainSeed");
+        uDistort = GL20.glGetUniformLocation(program, "u_distort");
+        uChromatic = GL20.glGetUniformLocation(program, "u_chromatic");
+        uChromaticCenter = GL20.glGetUniformLocation(program, "u_chromaticCenter");
+        uVHS = GL20.glGetUniformLocation(program, "u_vhs");
+        uLensDistortion = GL20.glGetUniformLocation(program, "u_lensDistortion");
+        uLensRadiusX = GL20.glGetUniformLocation(program, "u_lensRadiusX");
+        uLensRadiusY = GL20.glGetUniformLocation(program, "u_lensRadiusY");
+        uLensHardness = GL20.glGetUniformLocation(program, "u_lensHardness");
+        uLensSharpen = GL20.glGetUniformLocation(program, "u_lensSharpen");
+        uLensCenter = GL20.glGetUniformLocation(program, "u_lensCenter");
+        uVintage = GL20.glGetUniformLocation(program, "u_vintage");
+        uRadialBlur = GL20.glGetUniformLocation(program, "u_radialBlur");
+        uRadialBlurCenter = GL20.glGetUniformLocation(program, "u_radialBlurCenter");
+        uRain = GL20.glGetUniformLocation(program, "u_rain");
+        uDust = GL20.glGetUniformLocation(program, "u_dust");
+        uLightLeak = GL20.glGetUniformLocation(program, "u_lightLeak");
+        uLightLeakCenter = GL20.glGetUniformLocation(program, "u_lightLeakCenter");
+        uHeatStrength = GL20.glGetUniformLocation(program, "u_heatStrength");
+        uHeatSpeed = GL20.glGetUniformLocation(program, "u_heatSpeed");
+        uHeatScale = GL20.glGetUniformLocation(program, "u_heatScale");
+        uTime = GL20.glGetUniformLocation(program, "u_time");
+        uPixelation = GL20.glGetUniformLocation(program, "u_pixelation");
+        uMotionBlur = GL20.glGetUniformLocation(program, "u_motionBlur");
+        uMotionTrail = GL20.glGetUniformLocation(program, "u_motionTrail");
+        uMotionVelocity = GL20.glGetUniformLocation(program, "u_motionVelocity");
+        uTrailTex = GL20.glGetUniformLocation(program, "u_trailTex");
+        uHalftoneEnabled = GL20.glGetUniformLocation(program, "u_halftoneEnabled");
+        uHalftoneMode = GL20.glGetUniformLocation(program, "u_halftoneMode");
+        uHalftoneInk = GL20.glGetUniformLocation(program, "u_halftoneInk");
+        uHalftoneCells = GL20.glGetUniformLocation(program, "u_halftoneCells");
+        uHalftoneHighlightThresh = GL20.glGetUniformLocation(program, "u_halftoneHighlightThresh");
+        uHalftoneDotSoftness = GL20.glGetUniformLocation(program, "u_halftoneDotSoftness");
+        uHalftoneAngle = GL20.glGetUniformLocation(program, "u_halftoneAngle");
+    }
+
+
+    private static void initFullscreenQuad()
+    {
+        vao = GL30.glGenVertexArrays();
+        vbo = GL15.glGenBuffers();
+
+        GL30.glBindVertexArray(vao);
+        GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, vbo);
+
+        FloatBuffer buf = MemoryUtil.memAllocFloat(24);
+
+        buf.put(new float[]
+        {
+            -1F, -1F, 0F, 0F,
+            1F, -1F, 1F, 0F,
+            1F, 1F, 1F, 1F,
+            -1F, -1F, 0F, 0F,
+            1F, 1F, 1F, 1F,
+            -1F, 1F, 0F, 1F
+        }).flip();
+
+        GL15.glBufferData(GL15.GL_ARRAY_BUFFER, buf, GL15.GL_STATIC_DRAW);
+        MemoryUtil.memFree(buf);
+
+        int stride = 4 * Float.BYTES;
+
+        GL20.glEnableVertexAttribArray(0);
+        GL20.glVertexAttribPointer(0, 2, GL11.GL_FLOAT, false, stride, 0L);
+        GL20.glEnableVertexAttribArray(1);
+        GL20.glVertexAttribPointer(1, 2, GL11.GL_FLOAT, false, stride, 2L * Float.BYTES);
+
+        GL30.glBindVertexArray(0);
+        GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
+    }
+
+
+    private static void setupTrailBuffer(int w, int h)
+    {
+        if (trailTex == null)
+        {
+            trailTex = new Texture();
+            trailTex.setFormat(TextureFormat.RGB_U8);
+            trailTex.setFilter(GL11.GL_LINEAR);
+            trailTex.setWrap(GL12.GL_CLAMP_TO_EDGE);
+        }
+
+        if (trailFbo == 0 || trailW != w || trailH != h)
+        {
+            trailW = w;
+            trailH = h;
+            trailTex.bind();
+            trailTex.setSize(w, h);
+            GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGB8, w, h, 0, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, (ByteBuffer) null);
+            trailTex.unbind();
+
+            if (trailFbo == 0)
+            {
+                trailFbo = GL30.glGenFramebuffers();
+            }
+
+            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, trailFbo);
+            GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, trailTex.id, 0);
+            GL11.glClearColor(0F, 0F, 0F, 1F);
+            GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
+            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, 0);
+        }
+    }
+
+
+    public static void clearTrail()
+    {
+        prevAnglesValid = false;
+
+        if (trailFbo != 0)
+        {
+            GL30.glDeleteFramebuffers(trailFbo);
+            trailFbo = 0;
+        }
+
+        if (trailTex != null)
+        {
+            trailTex.delete();
+            trailTex = null;
+        }
+
+        trailW = 0;
+        trailH = 0;
+    }
+}

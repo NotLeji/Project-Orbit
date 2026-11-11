@@ -1,53 +1,182 @@
 package mchorse.bbs_mod.ui.film;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.camera.clips.misc.ImageClip;
+import mchorse.bbs_mod.camera.clips.misc.ImageOverlay;
+import mchorse.bbs_mod.camera.clips.misc.Subtitle;
 import mchorse.bbs_mod.camera.clips.misc.SubtitleClip;
+import mchorse.bbs_mod.camera.clips.screen.ColorEffect;
+import mchorse.bbs_mod.camera.clips.screen.GrainEffect;
+import mchorse.bbs_mod.camera.clips.screen.HalftoneEffect;
+import mchorse.bbs_mod.camera.clips.screen.LetterboxEffect;
+import mchorse.bbs_mod.camera.clips.screen.TintClip;
+import mchorse.bbs_mod.camera.clips.screen.TintEffect;
+import mchorse.bbs_mod.graphics.screen.ScreenEffectRenderer;
 import mchorse.bbs_mod.ui.framework.elements.utils.Batcher2D;
+import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.ClipContext;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.util.math.MatrixStack;
+import org.lwjgl.opengl.GL11;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeSet;
 
 /**
- * What gets drawn over the finished frame: the images, the subtitles, and whatever an addon adds.
- *
- * <p>Every overlay family used to be a named call, written twice — once for the game and once for
- * the preview inside the editor — so adding a third meant finding both copies, and an addon could
- * add none. Now both callers ask this, and the list is the only thing that knows what families
- * there are.</p>
- *
- * <p>Note that an addon usually does not need one of these: a clip can push its overlay into an
- * existing family from {@code applyClip} — {@link ImageClip#getImages} and
- * {@link SubtitleClip#getSubtitles} hand out the lists — and be drawn by the family's renderer.
- * A renderer of its own is for something neither of them can draw.</p>
+ * Draws every overlay of the finished frame in ascending timeline track order: screen post-processing
+ * effects, images, and subtitles per track, followed by any addon-registered overlay renderers.
  */
 public class FrameOverlays
 {
     private static final List<IFrameOverlayRenderer> RENDERERS = new ArrayList<>();
 
+
     /**
-     * Fills the registry. Called by BBS while it initialises, and followed by the event that lets
-     * addons add to it.
+     * Clears or initializes the addon overlay registry before {@code RegisterFrameOverlaysEvent}.
      */
     public static void setup()
     {
-        register((stack, batcher, context) -> UIImageRenderer.renderImages(stack, batcher, ImageClip.getImages(context)));
-        register((stack, batcher, context) -> UISubtitleRenderer.renderSubtitles(stack, batcher, SubtitleClip.getSubtitles(context)));
+        RENDERERS.clear();
     }
+
 
     public static void register(IFrameOverlayRenderer renderer)
     {
         RENDERERS.add(renderer);
     }
 
+
     public static void render(MatrixStack stack, Batcher2D batcher, ClipContext context)
     {
+        if (context == null)
+        {
+            return;
+        }
+
+        List<ColorEffect> colorEffects = Collections.emptyList();
+        List<LetterboxEffect> letterboxEffects = Collections.emptyList();
+        List<GrainEffect> grainEffects = Collections.emptyList();
+        List<HalftoneEffect> halftoneEffects = Collections.emptyList();
+        List<TintEffect> tintEffects = TintClip.getTints(context);
+        List<ImageOverlay> images = ImageClip.getImages(context);
+        List<Subtitle> subtitles = SubtitleClip.getSubtitles(context);
+
+        boolean hasLayered = !colorEffects.isEmpty() || !letterboxEffects.isEmpty()
+            || !grainEffects.isEmpty() || !halftoneEffects.isEmpty()
+            || !tintEffects.isEmpty() || !images.isEmpty() || !subtitles.isEmpty();
+
+        if (!hasLayered && RENDERERS.isEmpty())
+        {
+            return;
+        }
+
+        if (hasLayered)
+        {
+            MinecraftClient mc = MinecraftClient.getInstance();
+            int screenW = Math.max(1, mc.getWindow().getScaledWidth());
+            int screenH = Math.max(1, mc.getWindow().getScaledHeight());
+            int[] prevViewport = new int[4];
+
+            GL11.glGetIntegerv(GL11.GL_VIEWPORT, prevViewport);
+            RenderSystem.disableDepthTest();
+
+            Map<Object, Integer> overlayLayers = trackOfOverlays(context);
+            Map<ImageOverlay, Integer> imageLayers = mapByLayer(images, overlayLayers);
+            Map<Subtitle, Integer> subtitleLayers = mapByLayer(subtitles, overlayLayers);
+
+            for (int track : collectTracks(colorEffects, letterboxEffects, grainEffects, halftoneEffects, tintEffects, imageLayers, subtitleLayers))
+            {
+                ScreenEffectRenderer.renderLayer(batcher, track, screenW, screenH, colorEffects, letterboxEffects, grainEffects, halftoneEffects, tintEffects);
+                UIImageRenderer.renderImages(stack, batcher, atLayer(images, imageLayers, track));
+                UISubtitleRenderer.renderSubtitles(stack, batcher, atLayer(subtitles, subtitleLayers, track));
+                batcher.flush();
+            }
+
+            tintEffects.clear();
+            GL11.glViewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
+            RenderSystem.enableDepthTest();
+        }
+
         for (IFrameOverlayRenderer renderer : RENDERERS)
         {
             renderer.render(stack, batcher, context);
         }
     }
+
+
+    /**
+     * Returns all tracks that carry at least one effect or overlay, sorted ascending.
+     */
+    public static TreeSet<Integer> collectTracks(List<ColorEffect> effects, List<LetterboxEffect> letterboxEffects,
+        List<GrainEffect> grainEffects, List<HalftoneEffect> halftoneEffects, List<TintEffect> tintEffects,
+        Map<ImageOverlay, Integer> imageLayers, Map<Subtitle, Integer> subtitleLayers)
+    {
+        TreeSet<Integer> tracks = new TreeSet<>(ScreenEffectRenderer.collectLayers(effects, letterboxEffects, grainEffects, halftoneEffects, tintEffects));
+
+        tracks.addAll(imageLayers.values());
+        tracks.addAll(subtitleLayers.values());
+
+        return tracks;
+    }
+
+
+    private static Map<Object, Integer> trackOfOverlays(ClipContext context)
+    {
+        Map<Object, Integer> layers = new IdentityHashMap<>();
+
+        if (context.clips == null)
+        {
+            return layers;
+        }
+
+        for (Clip clip : context.clips.get())
+        {
+            if (clip instanceof ImageClip image)
+            {
+                layers.put(image.getOverlay(), image.layer.get());
+            }
+            else if (clip instanceof SubtitleClip subtitle)
+            {
+                layers.put(subtitle.getSubtitle(), subtitle.layer.get());
+            }
+        }
+
+        return layers;
+    }
+
+
+    private static <T> Map<T, Integer> mapByLayer(List<T> overlays, Map<Object, Integer> layers)
+    {
+        Map<T, Integer> byLayer = new IdentityHashMap<>(overlays.size());
+
+        for (T overlay : overlays)
+        {
+            byLayer.put(overlay, layers.getOrDefault(overlay, 0));
+        }
+
+        return byLayer;
+    }
+
+
+    private static <T> List<T> atLayer(List<T> overlays, Map<T, Integer> layers, int track)
+    {
+        List<T> here = new ArrayList<>();
+
+        for (T overlay : overlays)
+        {
+            if (layers.get(overlay) == track)
+            {
+                here.add(overlay);
+            }
+        }
+
+        return here;
+    }
+
 
     public static interface IFrameOverlayRenderer
     {
