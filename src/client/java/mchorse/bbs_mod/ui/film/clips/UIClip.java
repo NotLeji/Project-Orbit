@@ -38,6 +38,7 @@ import mchorse.bbs_mod.camera.clips.overwrite.DollyClip;
 import mchorse.bbs_mod.camera.clips.overwrite.IdleClip;
 import mchorse.bbs_mod.camera.clips.overwrite.KeyframeClip;
 import mchorse.bbs_mod.camera.clips.overwrite.PathClip;
+import mchorse.bbs_mod.camera.clips.screen.CinematicClip;
 import mchorse.bbs_mod.camera.clips.screen.ColorClip;
 import mchorse.bbs_mod.camera.clips.screen.HalftoneClip;
 import mchorse.bbs_mod.camera.clips.screen.LetterboxClip;
@@ -71,6 +72,7 @@ import mchorse.bbs_mod.ui.film.clips.actions.UIReleaseUseItemActionClip;
 import mchorse.bbs_mod.ui.film.clips.actions.UISwipeActionClip;
 import mchorse.bbs_mod.ui.film.clips.actions.UIUseBlockItemActionClip;
 import mchorse.bbs_mod.ui.film.clips.actions.UIUseItemActionClip;
+import mchorse.bbs_mod.ui.film.clips.screen.UICinematicClip;
 import mchorse.bbs_mod.ui.film.clips.screen.UIColorClip;
 import mchorse.bbs_mod.ui.film.clips.screen.UIHalftoneClip;
 import mchorse.bbs_mod.ui.film.clips.screen.UILetterboxClip;
@@ -148,6 +150,7 @@ public abstract class UIClip <T extends Clip> extends UIElement
         register(LetterboxClip.class, UILetterboxClip::new);
         register(VignetteClip.class, UIVignetteClip::new);
         register(HalftoneClip.class, UIHalftoneClip::new);
+        register(CinematicClip.class, UICinematicClip::new);
 
         register(ChatActionClip.class, UIChatActionClip::new);
         register(CommandActionClip.class, UICommandActionClip::new);

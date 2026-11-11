@@ -5,6 +5,7 @@ import mchorse.bbs_mod.camera.clips.misc.ImageClip;
 import mchorse.bbs_mod.camera.clips.misc.ImageOverlay;
 import mchorse.bbs_mod.camera.clips.misc.Subtitle;
 import mchorse.bbs_mod.camera.clips.misc.SubtitleClip;
+import mchorse.bbs_mod.camera.clips.screen.CinematicClip;
 import mchorse.bbs_mod.camera.clips.screen.ColorClip;
 import mchorse.bbs_mod.camera.clips.screen.ColorEffect;
 import mchorse.bbs_mod.camera.clips.screen.GrainEffect;
@@ -23,7 +24,6 @@ import net.minecraft.client.util.math.MatrixStack;
 import org.lwjgl.opengl.GL11;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -62,7 +62,7 @@ public class FrameOverlays
 
         List<ColorEffect> colorEffects = ColorClip.getEffects(context);
         List<LetterboxEffect> letterboxEffects = LetterboxClip.getEffects(context);
-        List<GrainEffect> grainEffects = Collections.emptyList();
+        List<GrainEffect> grainEffects = CinematicClip.getGrainEffects(context);
         List<HalftoneEffect> halftoneEffects = HalftoneClip.getEffects(context);
         List<TintEffect> tintEffects = TintClip.getTints(context);
         List<ImageOverlay> images = ImageClip.getImages(context);
@@ -100,6 +100,7 @@ public class FrameOverlays
             }
             colorEffects.clear();
             letterboxEffects.clear();
+            grainEffects.clear();
             halftoneEffects.clear();
 
             tintEffects.clear();

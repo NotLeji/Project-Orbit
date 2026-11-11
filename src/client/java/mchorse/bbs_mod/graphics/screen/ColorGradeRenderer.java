@@ -680,7 +680,8 @@ public class ColorGradeRenderer
         GL20.glUniform1i(uSampler, 0);
 
         uploadBasicUniforms(effects, halftoneEffects);
-        uploadZeroedCinematicUniforms();
+        uploadGrainAndOpticsUniforms(effects, grainEffects);
+        uploadZeroedAtmosphereAndMotionUniforms();
 
         GL13.glActiveTexture(GL13.GL_TEXTURE1);
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, trailTex.id);
@@ -878,23 +879,98 @@ public class ColorGradeRenderer
     }
 
 
-    private static void uploadZeroedCinematicUniforms()
+    private static void uploadGrainAndOpticsUniforms(List<ColorEffect> effects, List<GrainEffect> grainEffects)
     {
-        GL20.glUniform1f(uGrainStr, 0F);
-        GL20.glUniform1f(uGrainSize, 1F);
-        GL20.glUniform1f(uGrainSeed, 0F);
-        GL20.glUniform1f(uChromatic, 0F);
-        GL20.glUniform2f(uChromaticCenter, 0.5F, 0.5F);
+        float grainStr = 0F;
+        float grainSize = 1F;
+
+        for (GrainEffect e : grainEffects)
+        {
+            grainStr += e.strength;
+            grainSize = e.size;
+        }
+
+        float grainSeed = (System.nanoTime() & 0xFFFFL) / 65536.0F;
+
+        float chromatic = 0F;
+        float chromaticCenterX = 0.5F;
+        float chromaticCenterY = 0.5F;
+        float lensDistortion = 0F;
+        float lensRadiusX = 1F;
+        float lensRadiusY = 1F;
+        float lensHardness = 1F;
+        float lensSharpen = 0F;
+        float lensCenterX = 0.5F;
+        float lensCenterY = 0.5F;
+        float radialBlur = 0F;
+        float radialBlurCenterX = 0.5F;
+        float radialBlurCenterY = 0.5F;
+        float pixelation = 0F;
+
+        for (ColorEffect e : effects)
+        {
+            if (!e.hasCinematic)
+            {
+                continue;
+            }
+
+            if (Math.abs(e.chromaticAberration) > Math.abs(chromatic))
+            {
+                chromatic = e.chromaticAberration;
+                chromaticCenterX = e.chromaticAberrationCenterX;
+                chromaticCenterY = e.chromaticAberrationCenterY;
+            }
+
+            lensDistortion += e.lensDistortion;
+
+            if (Math.abs(e.lensDistortion) > 1.0e-6F)
+            {
+                lensRadiusX = e.lensRadiusX;
+                lensRadiusY = e.lensRadiusY;
+                lensHardness = e.lensHardness;
+                lensCenterX = e.lensCenterX;
+                lensCenterY = e.lensCenterY;
+
+                if (Math.abs(e.lensSharpen) > Math.abs(lensSharpen))
+                {
+                    lensSharpen = e.lensSharpen;
+                }
+            }
+
+            if (Math.abs(e.radialBlur) > Math.abs(radialBlur))
+            {
+                radialBlur = e.radialBlur;
+                radialBlurCenterX = e.radialBlurCenterX;
+                radialBlurCenterY = e.radialBlurCenterY;
+            }
+
+            if (Math.abs(e.pixelation) > Math.abs(pixelation))
+            {
+                pixelation = e.pixelation;
+            }
+        }
+
+        GL20.glUniform1f(uGrainStr, grainStr);
+        GL20.glUniform1f(uGrainSize, grainSize);
+        GL20.glUniform1f(uGrainSeed, grainSeed);
+        GL20.glUniform1f(uChromatic, chromatic);
+        GL20.glUniform2f(uChromaticCenter, chromaticCenterX, chromaticCenterY);
+        GL20.glUniform1f(uLensDistortion, lensDistortion);
+        GL20.glUniform1f(uLensRadiusX, Math.max(0F, lensRadiusX));
+        GL20.glUniform1f(uLensRadiusY, Math.max(0F, lensRadiusY));
+        GL20.glUniform1f(uLensHardness, Math.max(0F, Math.min(1F, lensHardness)));
+        GL20.glUniform1f(uLensSharpen, lensSharpen);
+        GL20.glUniform2f(uLensCenter, lensCenterX, lensCenterY);
+        GL20.glUniform1f(uRadialBlur, radialBlur);
+        GL20.glUniform2f(uRadialBlurCenter, radialBlurCenterX, radialBlurCenterY);
+        GL20.glUniform1f(uPixelation, Math.max(0F, pixelation * 16F));
+    }
+
+
+    private static void uploadZeroedAtmosphereAndMotionUniforms()
+    {
         GL20.glUniform1f(uVHS, 0F);
-        GL20.glUniform1f(uLensDistortion, 0F);
-        GL20.glUniform1f(uLensRadiusX, 1F);
-        GL20.glUniform1f(uLensRadiusY, 1F);
-        GL20.glUniform1f(uLensHardness, 1F);
-        GL20.glUniform1f(uLensSharpen, 0F);
-        GL20.glUniform2f(uLensCenter, 0.5F, 0.5F);
         GL20.glUniform1f(uVintage, 0F);
-        GL20.glUniform1f(uRadialBlur, 0F);
-        GL20.glUniform2f(uRadialBlurCenter, 0.5F, 0.5F);
         GL20.glUniform1f(uRain, 0F);
         GL20.glUniform1f(uDust, 0F);
         GL20.glUniform1f(uLightLeak, 0F);
@@ -903,7 +979,6 @@ public class ColorGradeRenderer
         GL20.glUniform1f(uHeatSpeed, 0.5F);
         GL20.glUniform1f(uHeatScale, 2F);
         GL20.glUniform1f(uTime, 0F);
-        GL20.glUniform1f(uPixelation, 0F);
         GL20.glUniform1f(uMotionBlur, 0F);
         GL20.glUniform1f(uMotionTrail, 0F);
         GL20.glUniform2f(uMotionVelocity, 0F, 0F);
