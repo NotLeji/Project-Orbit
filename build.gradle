@@ -145,8 +145,16 @@ tasks.register('editorToolsTest', JavaExec) {
 	mainClass = 'mchorse.bbs_mod.editor.EditorToolsTest'
 }
 
+tasks.register('videoEncoderTest', JavaExec) {
+	group = 'verification'
+	description = 'Checks the ffmpeg encoder argument rewriting across the video settings without starting Minecraft.'
+	dependsOn tasks.named('testClasses'), tasks.named('clientClasses')
+	classpath = sourceSets.test.runtimeClasspath + sourceSets.client.runtimeClasspath
+	mainClass = 'mchorse.bbs_mod.video.VideoEncoderTest'
+}
+
 tasks.named('check') {
-	dependsOn tasks.named('migrationTest'), tasks.named('anchorInterpolationTest'), tasks.named('lookTrackTest'), tasks.named('previewSnapTest'), tasks.named('perfTest'), tasks.named('editorToolsTest')
+	dependsOn tasks.named('migrationTest'), tasks.named('anchorInterpolationTest'), tasks.named('lookTrackTest'), tasks.named('previewSnapTest'), tasks.named('perfTest'), tasks.named('editorToolsTest'), tasks.named('videoEncoderTest')
 }
 
 java {
