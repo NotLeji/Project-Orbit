@@ -681,7 +681,8 @@ public class ColorGradeRenderer
 
         uploadBasicUniforms(effects, halftoneEffects);
         uploadGrainAndOpticsUniforms(effects, grainEffects);
-        uploadZeroedAtmosphereAndMotionUniforms();
+        uploadAtmosphereAndVintageUniforms(effects);
+        uploadZeroedMotionUniforms();
 
         GL13.glActiveTexture(GL13.GL_TEXTURE1);
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, trailTex.id);
@@ -967,18 +968,87 @@ public class ColorGradeRenderer
     }
 
 
-    private static void uploadZeroedAtmosphereAndMotionUniforms()
+    private static void uploadAtmosphereAndVintageUniforms(List<ColorEffect> effects)
     {
-        GL20.glUniform1f(uVHS, 0F);
-        GL20.glUniform1f(uVintage, 0F);
-        GL20.glUniform1f(uRain, 0F);
-        GL20.glUniform1f(uDust, 0F);
-        GL20.glUniform1f(uLightLeak, 0F);
-        GL20.glUniform2f(uLightLeakCenter, 0F, 0.4F);
-        GL20.glUniform1f(uHeatStrength, 0F);
-        GL20.glUniform1f(uHeatSpeed, 0.5F);
-        GL20.glUniform1f(uHeatScale, 2F);
-        GL20.glUniform1f(uTime, 0F);
+        float vhs = 0F;
+        float vintage = 0F;
+        float rain = 0F;
+        float dust = 0F;
+        float lightLeak = 0F;
+        float lightLeakCenterX = 0.0F;
+        float lightLeakCenterY = 0.4F;
+        float heatStrength = 0F;
+        float heatSpeed = 0F;
+        float heatScale = 0F;
+        float time = 0F;
+
+        for (ColorEffect e : effects)
+        {
+            if (!e.hasCinematic)
+            {
+                continue;
+            }
+
+            if (Math.abs(e.vhs) > Math.abs(vhs))
+            {
+                vhs = e.vhs;
+            }
+
+            if (Math.abs(e.vintage) > Math.abs(vintage))
+            {
+                vintage = e.vintage;
+            }
+
+            if (Math.abs(e.rain) > Math.abs(rain))
+            {
+                rain = e.rain;
+            }
+
+            if (Math.abs(e.dust) > Math.abs(dust))
+            {
+                dust = e.dust;
+            }
+
+            if (Math.abs(e.lightLeak) > Math.abs(lightLeak))
+            {
+                lightLeak = e.lightLeak;
+                lightLeakCenterX = e.lightLeakCenterX;
+                lightLeakCenterY = e.lightLeakCenterY;
+            }
+
+            if (Math.abs(e.heatStrength) > Math.abs(heatStrength))
+            {
+                heatStrength = e.heatStrength;
+            }
+
+            if (Math.abs(e.heatSpeed) > Math.abs(heatSpeed))
+            {
+                heatSpeed = e.heatSpeed;
+            }
+
+            if (Math.abs(e.heatScale) > Math.abs(heatScale))
+            {
+                heatScale = e.heatScale;
+            }
+
+            time = e.time;
+        }
+
+        GL20.glUniform1f(uVHS, vhs);
+        GL20.glUniform1f(uVintage, vintage);
+        GL20.glUniform1f(uRain, rain);
+        GL20.glUniform1f(uDust, dust);
+        GL20.glUniform1f(uLightLeak, lightLeak);
+        GL20.glUniform2f(uLightLeakCenter, lightLeakCenterX, lightLeakCenterY);
+        GL20.glUniform1f(uHeatStrength, heatStrength * 0.006F);
+        GL20.glUniform1f(uHeatSpeed, 0.5F + heatSpeed * 2.0F);
+        GL20.glUniform1f(uHeatScale, 2.0F + heatScale * 35.0F);
+        GL20.glUniform1f(uTime, time);
+    }
+
+
+    private static void uploadZeroedMotionUniforms()
+    {
         GL20.glUniform1f(uMotionBlur, 0F);
         GL20.glUniform1f(uMotionTrail, 0F);
         GL20.glUniform2f(uMotionVelocity, 0F, 0F);
