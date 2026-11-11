@@ -19,6 +19,8 @@ import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.settings.ui.UISettingsOverlayPanel;
 import mchorse.bbs_mod.ui.Keys;
 import mchorse.bbs_mod.ui.UIKeys;
+import mchorse.bbs_mod.ui.film.overlays.UIFrameOverlays;
+import mchorse.bbs_mod.ui.utils.context.ContextMenuManager;
 import mchorse.bbs_mod.ui.film.controller.UIMotionPathContextMenu;
 import mchorse.bbs_mod.ui.film.lod.UILodContextMenu;
 import mchorse.bbs_mod.ui.film.controller.UIOnionSkinContextMenu;
@@ -80,6 +82,14 @@ public class UIFilmPreview extends UIElement
     public UIIcon onionSkin;
     public UIIcon motionPath;
     public UIIcon lod;
+    public UIIcon framingGuides;
+    private boolean savedActionSafe;
+    private boolean savedTitleSafe;
+    private boolean savedVertical;
+    private boolean savedCinematic;
+    private boolean savedCenterLines;
+    private boolean savedCrosshair;
+    private boolean savedRuleOfThirds;
     public UIIcon plause;
     public UIIcon teleport;
     public UIIcon flight;
@@ -119,6 +129,10 @@ public class UIFilmPreview extends UIElement
         this.lod = new UIIcon(Icons.PROCESSOR, (b) -> this.openLodSettings());
         this.lod.highlight(BBSSettings.lodEnabled::get, Direction.BOTTOM);
         this.lod.tooltip(UIKeys.LOD_TOOLTIP);
+        this.framingGuides = new UIIcon(Icons.CROPS, (b) -> this.toggleFramingGuides());
+        this.framingGuides.context(this::createFramingGuidesMenu);
+        this.framingGuides.tooltip(UIKeys.FILM_FRAMING_GUIDES_TOOLTIP, Direction.BOTTOM);
+        this.framingGuides.highlight(this::hasAnyActiveGuide, Direction.BOTTOM);
         this.plause = new UIIcon(() -> this.panel.isRunning() ? Icons.PAUSE : Icons.PLAY, (b) -> this.panel.togglePlayback());
         this.plause.tooltip(UIKeys.CAMERA_EDITOR_KEYS_EDITOR_PLAUSE);
         this.plause.context((menu) ->
@@ -274,6 +288,7 @@ public class UIFilmPreview extends UIElement
         this.icons.add(this.onionSkin, this.motionPath, this.teleport, this.flight, this.plause, this.control, this.perspective, this.recordReplay, this.recordVideo);
 
         this.icons.add(this.lod);
+        this.icons.add(this.framingGuides);
         this.add(this.icons);
 
         for (Function<UIFilmPreview, UIElement> factory : OVERLAYS)
@@ -312,6 +327,94 @@ public class UIFilmPreview extends UIElement
     public void openLodSettings()
     {
         this.getContext().replaceContextMenu(new UILodContextMenu());
+    }
+
+
+    public boolean hasAnyActiveGuide()
+    {
+        return BBSSettings.guidesActionSafe.get()
+            || BBSSettings.guidesTitleSafe.get()
+            || BBSSettings.guidesVertical.get()
+            || BBSSettings.guidesCinematic.get()
+            || BBSSettings.editorCenterLines.get()
+            || BBSSettings.editorCrosshair.get()
+            || BBSSettings.editorRuleOfThirds.get();
+    }
+
+
+    private void toggleFramingGuides()
+    {
+        if (this.hasAnyActiveGuide())
+        {
+            this.savedActionSafe = BBSSettings.guidesActionSafe.get();
+            this.savedTitleSafe = BBSSettings.guidesTitleSafe.get();
+            this.savedVertical = BBSSettings.guidesVertical.get();
+            this.savedCinematic = BBSSettings.guidesCinematic.get();
+            this.savedCenterLines = BBSSettings.editorCenterLines.get();
+            this.savedCrosshair = BBSSettings.editorCrosshair.get();
+            this.savedRuleOfThirds = BBSSettings.editorRuleOfThirds.get();
+
+            BBSSettings.guidesActionSafe.set(false);
+            BBSSettings.guidesTitleSafe.set(false);
+            BBSSettings.guidesVertical.set(false);
+            BBSSettings.guidesCinematic.set(false);
+            BBSSettings.editorCenterLines.set(false);
+            BBSSettings.editorCrosshair.set(false);
+            BBSSettings.editorRuleOfThirds.set(false);
+        }
+        else
+        {
+            boolean anySaved = this.savedActionSafe || this.savedTitleSafe || this.savedVertical
+                || this.savedCinematic || this.savedCenterLines || this.savedCrosshair || this.savedRuleOfThirds;
+
+            if (anySaved)
+            {
+                BBSSettings.guidesActionSafe.set(this.savedActionSafe);
+                BBSSettings.guidesTitleSafe.set(this.savedTitleSafe);
+                BBSSettings.guidesVertical.set(this.savedVertical);
+                BBSSettings.guidesCinematic.set(this.savedCinematic);
+                BBSSettings.editorCenterLines.set(this.savedCenterLines);
+                BBSSettings.editorCrosshair.set(this.savedCrosshair);
+                BBSSettings.editorRuleOfThirds.set(this.savedRuleOfThirds);
+            }
+            else
+            {
+                BBSSettings.editorCenterLines.set(true);
+            }
+        }
+    }
+
+
+    private void createFramingGuidesMenu(ContextMenuManager menu)
+    {
+        menu.action(Icons.CROPS, UIKeys.FILM_FRAMING_GUIDES_CENTER_LINES, BBSSettings.editorCenterLines.get(), () ->
+        {
+            BBSSettings.editorCenterLines.set(!BBSSettings.editorCenterLines.get());
+        });
+        menu.action(Icons.CROPS, UIKeys.FILM_FRAMING_GUIDES_CROSSHAIR, BBSSettings.editorCrosshair.get(), () ->
+        {
+            BBSSettings.editorCrosshair.set(!BBSSettings.editorCrosshair.get());
+        });
+        menu.action(Icons.CROPS, UIKeys.FILM_FRAMING_GUIDES_RULE_OF_THIRDS, BBSSettings.editorRuleOfThirds.get(), () ->
+        {
+            BBSSettings.editorRuleOfThirds.set(!BBSSettings.editorRuleOfThirds.get());
+        });
+        menu.action(Icons.CROPS, UIKeys.FILM_FRAMING_GUIDES_ACTION_SAFE, BBSSettings.guidesActionSafe.get(), () ->
+        {
+            BBSSettings.guidesActionSafe.set(!BBSSettings.guidesActionSafe.get());
+        });
+        menu.action(Icons.CROPS, UIKeys.FILM_FRAMING_GUIDES_TITLE_SAFE, BBSSettings.guidesTitleSafe.get(), () ->
+        {
+            BBSSettings.guidesTitleSafe.set(!BBSSettings.guidesTitleSafe.get());
+        });
+        menu.action(Icons.CROPS, UIKeys.FILM_FRAMING_GUIDES_VERTICAL, BBSSettings.guidesVertical.get(), () ->
+        {
+            BBSSettings.guidesVertical.set(!BBSSettings.guidesVertical.get());
+        });
+        menu.action(Icons.CROPS, UIKeys.FILM_FRAMING_GUIDES_CINEMATIC, BBSSettings.guidesCinematic.get(), () ->
+        {
+            BBSSettings.guidesCinematic.set(!BBSSettings.guidesCinematic.get());
+        });
     }
 
     /**
@@ -563,6 +666,8 @@ public class UIFilmPreview extends UIElement
                 context.batcher.box(x - 1, y - 4, x, y + 3, Colors.setA(Colors.WHITE, 0.5F));
             }
         }
+
+        UIFrameOverlays.renderOverlays(context.batcher, area);
 
         this.placementGizmo.render(context, area);
 

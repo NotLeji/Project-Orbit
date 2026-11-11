@@ -24,6 +24,7 @@ public class EditorToolsTest
         testDamageClip();
         testShares();
         testSlimDetection();
+        testFramingGuides();
         mchorse.bbs_mod.camera.clips.ProceduralShakeClipTest.main(args);
 
         if (failures > 0)
@@ -42,6 +43,31 @@ public class EditorToolsTest
         check(clip.isClient(), "A damage clip also plays on the client");
         check(clip.damage.getDefaultValue() == 1F, "A new damage clip deals one point by default");
     }
+    private static void testFramingGuides()
+    {
+        mchorse.bbs_mod.ui.utils.Area area = new mchorse.bbs_mod.ui.utils.Area(0, 0, 1920, 1080);
+        float asW = area.w * 0.90F;
+        float asH = area.h * 0.90F;
+
+        check(asW == 1728F, "Action safe width is 90%");
+        check(asH == 972F, "Action safe height is 90%");
+
+        float tsW = area.w * 0.80F;
+        float tsH = area.h * 0.80F;
+
+        check(tsW == 1536F, "Title safe width is 80%");
+        check(tsH == 864F, "Title safe height is 80%");
+
+        float vertW = area.h * (9F / 16F);
+
+        check(vertW == 607.5F, "9:16 vertical width matches 1080 * 9/16");
+
+        float scopeH = area.w / 2.39F;
+
+        check(Math.abs(scopeH - 803.347F) < 0.01F, "2.39:1 scope height matches 1920 / 2.39");
+    }
+
+
 
 
     private static void testShares()

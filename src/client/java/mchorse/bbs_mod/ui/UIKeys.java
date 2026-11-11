@@ -324,6 +324,14 @@ public class UIKeys
     public static final IKey LOD_RENDER_LIMIT_TOOLTIP = L10n.lang("bbs.config.lod.render_limit-comment");
     public static final IKey LOD_FOCUS_DISTANCE = L10n.lang("bbs.ui.lod.focus_distance");
     public static final IKey LOD_FOCUS_DISTANCE_TOOLTIP = L10n.lang("bbs.config.lod.focus_distance-comment");
+    public static final IKey FILM_FRAMING_GUIDES_TOOLTIP = L10n.lang("bbs.ui.film.framing_guides_tooltip");
+    public static final IKey FILM_FRAMING_GUIDES_CENTER_LINES = L10n.lang("bbs.ui.film.framing_guides.center_lines");
+    public static final IKey FILM_FRAMING_GUIDES_CROSSHAIR = L10n.lang("bbs.ui.film.framing_guides.crosshair");
+    public static final IKey FILM_FRAMING_GUIDES_RULE_OF_THIRDS = L10n.lang("bbs.ui.film.framing_guides.rule_of_thirds");
+    public static final IKey FILM_FRAMING_GUIDES_ACTION_SAFE = L10n.lang("bbs.ui.film.framing_guides.action_safe");
+    public static final IKey FILM_FRAMING_GUIDES_TITLE_SAFE = L10n.lang("bbs.ui.film.framing_guides.title_safe");
+    public static final IKey FILM_FRAMING_GUIDES_VERTICAL = L10n.lang("bbs.ui.film.framing_guides.vertical");
+    public static final IKey FILM_FRAMING_GUIDES_CINEMATIC = L10n.lang("bbs.ui.film.framing_guides.cinematic");
     public static final IKey FILM_CONTROLLER_RECORD_TITLE = L10n.lang("bbs.ui.film.controller.record-title");
     public static final IKey FILM_CONTROLLER_SERVER_WARNING = L10n.lang("bbs.ui.film.controller.server_warning");
     public static final IKey FILM_CONTROLLER_SPEED = L10n.lang("bbs.ui.film.controller.speed");
