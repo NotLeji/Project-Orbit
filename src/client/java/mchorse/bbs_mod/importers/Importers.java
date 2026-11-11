@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.importers;
 
 import mchorse.bbs_mod.importers.types.GIFImporter;
+import mchorse.bbs_mod.importers.types.CopyAudioImporter;
 import mchorse.bbs_mod.importers.types.IImporter;
 import mchorse.bbs_mod.importers.types.OldSkinImporter;
 import mchorse.bbs_mod.importers.types.PNGImporter;
@@ -38,6 +39,8 @@ public class Importers
     {
         importers.add(new ToPNGImporter(UIKeys.IMPORTER_JPEG, ".jpg", ".jpeg"));
         importers.add(new ToPNGImporter(UIKeys.IMPORTER_WEBP, ".webp"));
+        /* Before the transcoders: audio the game reads as-is is copied, never re-encoded. */
+        importers.add(new CopyAudioImporter());
         importers.add(new ToWAVImporter(UIKeys.IMPORTER_MPEG, ".mp3", ".mp4"));
         importers.add(new ToWAVImporter(UIKeys.IMPORTER_FLAC, ".flac"));
         importers.add(new ToWAVImporter(UIKeys.IMPORTER_AIFF, ".aiff"));

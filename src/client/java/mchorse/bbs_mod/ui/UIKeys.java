@@ -959,6 +959,7 @@ public class UIKeys
     public static final IKey GUN_ZOOM_ON = L10n.lang("bbs.ui.gun.zoom.on");
     public static final IKey GUN_ZOOM_TITLE = L10n.lang("bbs.ui.gun.zoom.title");
     public static final IKey IMPORTER_AIFF = L10n.lang("bbs.ui.importer.aiff");
+    public static final IKey IMPORTER_COPY_AUDIO = L10n.lang("bbs.ui.importer.copy_audio");
     public static final IKey IMPORTER_FFMPEG_NOTIFICATION = L10n.lang("bbs.ui.importer.ffmpeg-notification");
     public static final IKey IMPORTER_FLAC = L10n.lang("bbs.ui.importer.flac");
     public static final IKey IMPORTER_GIF = L10n.lang("bbs.ui.importer.gif");

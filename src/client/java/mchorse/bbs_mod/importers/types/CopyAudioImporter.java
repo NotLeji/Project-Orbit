@@ -1,0 +1,61 @@
+package mchorse.bbs_mod.importers.types;
+
+import mchorse.bbs_mod.BBSMod;
+import mchorse.bbs_mod.importers.ImporterContext;
+import mchorse.bbs_mod.importers.ImporterUtils;
+import mchorse.bbs_mod.l10n.keys.IKey;
+import mchorse.bbs_mod.ui.UIKeys;
+
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+
+/**
+ * Audio the game can already read is copied into the assets folder as it is: no ffmpeg run, no
+ * re-encode, and the original samples survive untouched. Everything else still goes through the
+ * transcoders.
+ */
+public class CopyAudioImporter implements IImporter
+{
+    @Override
+    public IKey getName()
+    {
+        return UIKeys.IMPORTER_COPY_AUDIO;
+    }
+
+    @Override
+    public File getDefaultFolder()
+    {
+        return BBSMod.getAudioFolder();
+    }
+
+    @Override
+    public boolean canImport(ImporterContext context)
+    {
+        return ImporterUtils.checkFileExtension(context.files, ".wav", ".ogg");
+    }
+
+    @Override
+    public void importFiles(ImporterContext context)
+    {
+        for (File file : context.files)
+        {
+            try
+            {
+                File destination = context.getDestination(this);
+                File target = new File(destination, ImporterUtils.getName(destination, file.getName()));
+
+                if (target.isFile() && target.getCanonicalPath().equals(file.getCanonicalPath()))
+                {
+                    continue;
+                }
+
+                Files.copy(file.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
+            catch (Exception e)
+            {
+                e.printStackTrace();
+            }
+        }
+    }
+}
