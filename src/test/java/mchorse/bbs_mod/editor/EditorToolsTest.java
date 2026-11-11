@@ -24,6 +24,7 @@ public class EditorToolsTest
         testDamageClip();
         testShares();
         testSlimDetection();
+        mchorse.bbs_mod.camera.clips.ProceduralShakeClipTest.main(args);
 
         if (failures > 0)
         {

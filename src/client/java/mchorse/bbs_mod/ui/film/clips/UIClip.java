@@ -31,6 +31,7 @@ import mchorse.bbs_mod.camera.clips.modifiers.LookClip;
 import mchorse.bbs_mod.camera.clips.modifiers.MathClip;
 import mchorse.bbs_mod.camera.clips.modifiers.OrbitClip;
 import mchorse.bbs_mod.camera.clips.modifiers.RemapperClip;
+import mchorse.bbs_mod.camera.clips.modifiers.ProceduralShakeClip;
 import mchorse.bbs_mod.camera.clips.modifiers.ShakeClip;
 import mchorse.bbs_mod.camera.clips.modifiers.TranslateClip;
 import mchorse.bbs_mod.camera.clips.overwrite.DollyClip;
@@ -123,6 +124,7 @@ public abstract class UIClip <T extends Clip> extends UIElement
         register(AngleClip.class, UIAngleClip::new);
         register(DragClip.class, UIDragClip::new);
         register(ShakeClip.class, UIShakeClip::new);
+        register(ProceduralShakeClip.class, UIProceduralShakeClip::new);
         register(MathClip.class, UIMathClip::new);
         register(LookClip.class, UILookClip::new);
         register(TrackerClientClip.class, UITrackerClip::new);
