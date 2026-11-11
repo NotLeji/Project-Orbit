@@ -3,9 +3,13 @@ package mchorse.bbs_mod.camera.clips;
 import java.util.List;
 import mchorse.bbs_mod.camera.clips.modifiers.ProceduralShakeClip;
 import mchorse.bbs_mod.camera.data.Position;
+import mchorse.bbs_mod.data.DataStorageUtils;
+import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.forms.forms.utils.Illusion;
 import mchorse.bbs_mod.forms.renderers.FormIllusionRenderer;
+import mchorse.bbs_mod.utils.interps.Interpolations;
+import mchorse.bbs_mod.utils.keyframes.factories.IllusionKeyframeFactory;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 import mchorse.bbs_mod.utils.math.ProceduralNoise;
 import org.joml.Vector3f;
@@ -36,16 +40,30 @@ public class ProceduralShakeClipTest
     private static void testNoise()
     {
         /* Test noise boundary limits: output in [-1, 1] */
-        for (int i = 0; i < 1000; i++)
+        double sum = 0D;
+        double sumSq = 0D;
+        int n = 1000;
+
+        for (int i = 0; i < n; i++)
         {
             double v = ProceduralNoise.noise(i * 0.13D, 42);
 
             check(v >= -1.0001D && v <= 1.0001D, "Noise out of [-1, 1] range: " + v);
 
+            sum += v;
+            sumSq += v * v;
+
             double f = ProceduralNoise.fbm(i * 0.13D, 42, 3, 0.5D);
 
             check(f >= -1.0001D && f <= 1.0001D, "fBm out of [-1, 1] range: " + f);
         }
+
+        /* Test noise statistical variance */
+        double mean = sum / n;
+        double variance = (sumSq / n) - (mean * mean);
+
+        check(Math.abs(mean) < 0.2D, "Noise mean centered near 0: " + mean);
+        check(variance > 0.05D, "Noise has non-zero sample variance: " + variance);
 
         /* Test noise determinism */
         double v1 = ProceduralNoise.noise(12.345D, 99);
@@ -132,9 +150,15 @@ public class ProceduralShakeClipTest
 
         MapType data = (MapType) source.toData();
 
+        /* Binary byte array roundtrip */
+        byte[] bytes = DataStorageUtils.writeToBytes(data);
+        BaseType readBack = DataStorageUtils.readFromBytes(bytes);
+
+        check(readBack.isMap(), "Serialized bytes must read back as MapType");
+
         ProceduralShakeClip target = new ProceduralShakeClip();
 
-        target.fromData(data);
+        target.fromData(readBack.asMap());
 
         check(Math.abs(target.frequency.get() - 1.23F) < 1e-5F, "Frequency roundtrip mismatch");
         check(target.seed.get() == 777, "Seed roundtrip mismatch");
@@ -165,14 +189,39 @@ public class ProceduralShakeClipTest
 
         illusion.toData(data);
 
+        /* Binary byte consistency check */
+        byte[] bytes = DataStorageUtils.writeToBytes(data);
+        BaseType binaryData = DataStorageUtils.readFromBytes(bytes);
+
+        check(binaryData.isMap(), "Binary illusion data must be MapType");
+
         Illusion restored = new Illusion();
 
-        restored.fromData(data);
+        restored.fromData(binaryData.asMap());
 
-        check(restored.equals(illusion), "Restored illusion must equal source");
+        check(restored.equals(illusion), "Binary restored illusion must equal source");
         check(restored.count == 5, "Count must match");
         check(restored.spread == 2.5F, "Spread must match");
         check(restored.transform.translate.x == 1F, "Transform translate.x must match");
+
+        /* Test IllusionKeyframeFactory interpolation */
+        Illusion a = new Illusion();
+
+        a.count = 2;
+        a.spread = 1F;
+        a.opacity = 0.2F;
+
+        Illusion b = new Illusion();
+
+        b.count = 6;
+        b.spread = 5F;
+        b.opacity = 0.8F;
+
+        Illusion mid = IllusionKeyframeFactory.INSTANCE.interpolate(a, a, b, b, Interpolations.LINEAR, 0.5F);
+
+        check(mid.count == 4, "Interpolated count is 4");
+        check(Math.abs(mid.spread - 3.0F) < 1e-4F, "Interpolated spread is 3.0F");
+        check(Math.abs(mid.opacity - 0.5F) < 1e-4F, "Interpolated opacity is 0.5F");
 
         /* Test FormIllusionRenderer distance math */
         Illusion distTest = new Illusion();
