@@ -252,12 +252,6 @@ public class UIScreen extends Screen implements IFileDropListener
     {
         if (this.menu != null)
         {
-            if (!FFMpegUtils.checkFFMPEG())
-            {
-                this.menu.context.notifyError(UIKeys.IMPORTER_FFMPEG_NOTIFICATION);
-
-                return;
-            }
 
             File directory = null;
             boolean open = true;
@@ -286,23 +280,35 @@ public class UIScreen extends Screen implements IFileDropListener
                 }
             }
 
+            boolean ffmpeg = FFMpegUtils.checkFFMPEG();
             ImporterContext context = new ImporterContext(files, directory);
 
             for (IImporter importer : Importers.getImporters())
             {
-                if (importer.canImport(context))
+                if (!importer.canImport(context))
                 {
-                    importer.importFiles(context);
+                    continue;
+                }
 
-                    if (open)
-                    {
-                        UIUtils.openFolder(context.getDestination(importer));
-                    }
-
-                    this.menu.context.notifySuccess(UIKeys.IMPORTER_SUCCESS_NOTIFICATION.format(importer.getName()));
+                /* A copy needs no encoder: only the importers that really run ffmpeg are held
+                 * back by a missing or misconfigured one. */
+                if (importer.needsFFMpeg() && !ffmpeg)
+                {
+                    this.menu.context.notifyError(UIKeys.IMPORTER_FFMPEG_NOTIFICATION);
 
                     return;
                 }
+
+                importer.importFiles(context);
+
+                if (open)
+                {
+                    UIUtils.openFolder(context.getDestination(importer));
+                }
+
+                this.menu.context.notifySuccess(UIKeys.IMPORTER_SUCCESS_NOTIFICATION.format(importer.getName()));
+
+                return;
             }
         }
     }

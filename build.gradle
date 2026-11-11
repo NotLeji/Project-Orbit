@@ -153,8 +153,16 @@ tasks.register('videoEncoderTest', JavaExec) {
 	mainClass = 'mchorse.bbs_mod.video.VideoEncoderTest'
 }
 
+tasks.register('audioImportTest', JavaExec) {
+	group = 'verification'
+	description = 'Checks which importer claims each dropped audio format without starting Minecraft.'
+	dependsOn tasks.named('testClasses'), tasks.named('clientClasses')
+	classpath = sourceSets.test.runtimeClasspath + sourceSets.client.runtimeClasspath
+	mainClass = 'mchorse.bbs_mod.importers.AudioImportTest'
+}
+
 tasks.named('check') {
-	dependsOn tasks.named('migrationTest'), tasks.named('anchorInterpolationTest'), tasks.named('lookTrackTest'), tasks.named('previewSnapTest'), tasks.named('perfTest'), tasks.named('editorToolsTest'), tasks.named('videoEncoderTest')
+	dependsOn tasks.named('migrationTest'), tasks.named('anchorInterpolationTest'), tasks.named('lookTrackTest'), tasks.named('previewSnapTest'), tasks.named('perfTest'), tasks.named('editorToolsTest'), tasks.named('videoEncoderTest'), tasks.named('audioImportTest')
 }
 
 java {

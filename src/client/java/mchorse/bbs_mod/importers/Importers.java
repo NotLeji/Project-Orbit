@@ -32,6 +32,14 @@ public class Importers
     private final static List<IImporter> importers = new ArrayList<>();
 
     /**
+     * The audio formats the importers claim. Kept here rather than inline so the list is one
+     * place to read and to test: a format nobody claims is a file the player cannot import.
+     */
+    public static final String[] MPEG_AUDIO = {".mp3", ".mp4", ".m4a", ".aac", ".opus", ".wma"};
+    public static final String[] FLAC_AUDIO = {".flac"};
+    public static final String[] AIFF_AUDIO = {".aiff"};
+
+    /**
      * Fills the registry. Called by BBS while it initialises, and followed by the event that
      * lets addons add to it.
      */
@@ -41,10 +49,9 @@ public class Importers
         importers.add(new ToPNGImporter(UIKeys.IMPORTER_WEBP, ".webp"));
         /* Before the transcoders: audio the game reads as-is is copied, never re-encoded. */
         importers.add(new CopyAudioImporter());
-        importers.add(new ToWAVImporter(UIKeys.IMPORTER_MPEG, ".mp3", ".mp4"));
-        importers.add(new ToWAVImporter(UIKeys.IMPORTER_FLAC, ".flac"));
-        importers.add(new ToWAVImporter(UIKeys.IMPORTER_AIFF, ".aiff"));
-        importers.add(new ToWAVImporter(UIKeys.IMPORTER_OGG, ".ogg"));
+        importers.add(new ToWAVImporter(UIKeys.IMPORTER_MPEG, MPEG_AUDIO));
+        importers.add(new ToWAVImporter(UIKeys.IMPORTER_FLAC, FLAC_AUDIO));
+        importers.add(new ToWAVImporter(UIKeys.IMPORTER_AIFF, AIFF_AUDIO));
         importers.add(new GIFImporter());
         importers.add(new OldSkinImporter());
         importers.add(new PNGImporter());

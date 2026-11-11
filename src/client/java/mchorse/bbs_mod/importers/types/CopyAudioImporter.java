@@ -17,6 +17,9 @@ import java.nio.file.StandardCopyOption;
  */
 public class CopyAudioImporter implements IImporter
 {
+    /** What the game's own readers take as they are. */
+    public static final String[] EXTENSIONS = {".wav", ".ogg", ".oga"};
+
     @Override
     public IKey getName()
     {
@@ -32,7 +35,13 @@ public class CopyAudioImporter implements IImporter
     @Override
     public boolean canImport(ImporterContext context)
     {
-        return ImporterUtils.checkFileExtension(context.files, ".wav", ".ogg");
+        return ImporterUtils.checkFileExtension(context.files, EXTENSIONS);
+    }
+
+    @Override
+    public boolean needsFFMpeg()
+    {
+        return false;
     }
 
     @Override

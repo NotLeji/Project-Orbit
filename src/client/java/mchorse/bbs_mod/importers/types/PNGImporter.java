@@ -24,6 +24,12 @@ public class PNGImporter implements IImporter
     }
 
     @Override
+    public boolean needsFFMpeg()
+    {
+        return false;
+    }
+
+    @Override
     public void importFiles(ImporterContext context)
     {
         for (File file : context.files)

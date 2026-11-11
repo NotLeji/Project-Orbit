@@ -17,5 +17,14 @@ public interface IImporter
 
     public boolean canImport(ImporterContext context);
 
+    /**
+     * Whether importing runs ffmpeg. A missing encoder must not block the importers that only
+     * copy or rewrite a file — they work without one.
+     */
+    public default boolean needsFFMpeg()
+    {
+        return true;
+    }
+
     public void importFiles(ImporterContext context);
 }

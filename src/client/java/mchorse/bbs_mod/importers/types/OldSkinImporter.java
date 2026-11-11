@@ -74,6 +74,12 @@ public class OldSkinImporter implements IImporter
         return true;
     }
 
+    @Override
+    public boolean needsFFMpeg()
+    {
+        return false;
+    }
+
     private boolean isOldSkin(File file)
     {
         Vector2i vector2i = PNGEncoder.readSize(file);
