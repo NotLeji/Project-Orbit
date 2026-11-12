@@ -11,7 +11,7 @@ import mchorse.bbs_mod.ui.framework.elements.utils.FontRenderer;
 import mchorse.bbs_mod.ui.utils.Area;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.colors.Colors;
-
+import net.minecraft.client.MinecraftClient;
 /**
  * A numeric field for a value with both ends: instead of a relative drag it
  * lays the value out along a track, so where you are within the range is
@@ -71,7 +71,8 @@ public class UISliderTrackpad extends UINumericInput<UISliderTrackpad>
     protected boolean wasInside;
     protected boolean dragging;
     protected int initialX;
-
+    protected long lastWarp;
+    protected boolean holdingCursor;
     /** The value the gesture began with, restored when it gets cancelled. */
     protected double startValue;
 
@@ -357,6 +358,7 @@ public class UISliderTrackpad extends UINumericInput<UISliderTrackpad>
 
     protected void stopDragging()
     {
+        this.holdingCursor = Window.updateCursorHold(this, this.holdingCursor, false);
         this.dragging = false;
         this.wasInside = false;
     }
@@ -493,6 +495,8 @@ public class UISliderTrackpad extends UINumericInput<UISliderTrackpad>
     @Override
     public void render(UIContext context)
     {
+        this.holdingCursor = Window.updateCursorHold(this, this.holdingCursor, this.dragging && Window.isMouseButtonPressed(0));
+
         if (this.dragging)
         {
             if (this.isFocused())
@@ -540,6 +544,40 @@ public class UISliderTrackpad extends UINumericInput<UISliderTrackpad>
         }
 
         this.renderLockedArea(context);
+
+        if (this.dragging && !Window.isWindows())
+        {
+            try
+            {
+                long now = System.currentTimeMillis();
+
+                if (now - this.lastWarp >= 30L)
+                {
+                    MinecraftClient mc = MinecraftClient.getInstance();
+                    int ww = mc.getWindow().getWidth();
+                    double factor = Math.ceil(ww / (double) context.menu.width);
+                    int mouseX = context.globalX(context.mouseX);
+                    int border = 5;
+                    int borderPadding = border + 1;
+                    int jump = context.menu.width - borderPadding * 2;
+
+                    if (mouseX <= border)
+                    {
+                        Window.moveCursor(ww - (int) (factor * borderPadding), (int) mc.mouse.getY());
+                        this.initialX += jump;
+                        this.lastWarp = now;
+                    }
+                    else if (mouseX >= context.menu.width - border)
+                    {
+                        Window.moveCursor((int) (factor * borderPadding), (int) mc.mouse.getY());
+                        this.initialX -= jump;
+                        this.lastWarp = now;
+                    }
+                }
+            }
+            catch (Throwable ignored)
+            {}
+        }
 
         super.render(context);
     }

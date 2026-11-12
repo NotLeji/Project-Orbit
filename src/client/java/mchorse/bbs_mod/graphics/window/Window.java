@@ -10,7 +10,8 @@ import net.minecraft.client.util.InputUtil;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.glfw.GLFWErrorCallback;
 import org.lwjgl.system.MemoryUtil;
-
+import java.lang.reflect.Field;
+import mchorse.bbs_mod.ui.framework.elements.input.UINumericInput;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
@@ -24,7 +25,9 @@ public class Window
     private static long lastScroll;
     private static final Map<Integer, Long> standardCursors = new HashMap<>();
     private static int currentCursorShape = -1;
-
+    private static volatile boolean mouseXFieldResolved;
+    private static Field mouseXField;
+    private static Field mouseYField;
     private static final GLFWErrorCallback clipboardErrorPrint = GLFWErrorCallback.createPrint(System.err);
     private static final GLFWErrorCallback clipboardErrorCallback = GLFWErrorCallback.create((error, description) ->
     {
@@ -165,7 +168,19 @@ public class Window
 
     public static void moveCursor(int x, int y)
     {
-        GLFW.glfwSetCursorPos(getWindow(), x, y);
+        long handle = getWindow();
+
+        GLFW.glfwSetCursorPos(handle, x, y);
+
+        try
+        {
+            if (GLFW.glfwGetInputMode(handle, GLFW.GLFW_CURSOR) == GLFW.GLFW_CURSOR_DISABLED)
+            {
+                syncMinecraftMouse(x, y);
+            }
+        }
+        catch (Throwable ignored)
+        {}
     }
 
     /**
@@ -217,6 +232,27 @@ public class Window
     {
         long window = getWindow();
 
+        if (cursorHolders != null && !cursorHolders.isEmpty())
+        {
+            try
+            {
+                if (!isMouseButtonPressed(0))
+                {
+                    boolean removed = cursorHolders.removeIf((h) -> h instanceof UINumericInput<?>);
+
+                    if (removed && cursorHolders.isEmpty() && MinecraftClient.getInstance().currentScreen != null)
+                    {
+                        if (GLFW.glfwGetInputMode(window, GLFW.GLFW_CURSOR) != GLFW.GLFW_CURSOR_NORMAL)
+                        {
+                            GLFW.glfwSetInputMode(window, GLFW.GLFW_CURSOR, GLFW.GLFW_CURSOR_NORMAL);
+                        }
+                    }
+                }
+            }
+            catch (Throwable ignored)
+            {}
+        }
+
         if (GLFW.glfwGetInputMode(window, GLFW.GLFW_CURSOR) == GLFW.GLFW_CURSOR_DISABLED)
         {
             currentCursorShape = -1;
@@ -238,5 +274,103 @@ public class Window
     public static void resetCursor()
     {
         setStandardCursor(GLFW.GLFW_ARROW_CURSOR);
+    }
+
+
+    public static boolean isWindows()
+    {
+        return System.getProperty("os.name", "").toLowerCase().contains("win");
+    }
+
+
+    public static boolean isLinuxLike()
+    {
+        String os = System.getProperty("os.name", "").toLowerCase();
+
+        return os.contains("nux") || os.contains("nix") || os.contains("aix");
+    }
+
+
+    public static boolean updateCursorHold(Object holder, boolean currentlyHolding, boolean shouldHold)
+    {
+        if (isWindows())
+        {
+            return false;
+        }
+
+        try
+        {
+            if (shouldHold)
+            {
+                setCursorHidden(holder, true);
+
+                return true;
+            }
+            else if (currentlyHolding)
+            {
+                setCursorHidden(holder, false);
+            }
+        }
+        catch (Throwable ignored)
+        {}
+
+        return false;
+    }
+
+
+    private static void syncMinecraftMouse(int x, int y)
+    {
+        MinecraftClient mc = MinecraftClient.getInstance();
+
+        if (mc == null || mc.mouse == null)
+        {
+            return;
+        }
+
+        if (!mouseXFieldResolved)
+        {
+            synchronized (Window.class)
+            {
+                if (!mouseXFieldResolved)
+                {
+                    try
+                    {
+                        for (Field f : mc.mouse.getClass().getDeclaredFields())
+                        {
+                            if (f.getType() == double.class)
+                            {
+                                f.setAccessible(true);
+
+                                if (mouseXField == null)
+                                {
+                                    mouseXField = f;
+                                }
+                                else if (mouseYField == null)
+                                {
+                                    mouseYField = f;
+
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    catch (Throwable ignored)
+                    {}
+
+                    mouseXFieldResolved = true;
+                }
+            }
+        }
+
+        try
+        {
+            if (mouseXField != null && mouseYField != null)
+            {
+                mouseXField.setDouble(mc.mouse, x);
+                mouseYField.setDouble(mc.mouse, y);
+            }
+        }
+        catch (Throwable ignored)
+        {}
     }
 }
