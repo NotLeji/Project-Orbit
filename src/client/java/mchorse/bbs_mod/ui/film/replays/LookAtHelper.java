@@ -188,10 +188,17 @@ public class LookAtHelper
 
         int filmTick = filmPanel.getCursor();
 
-        for (ReplayBatchProcessor.VisibleReplay vr : selected)
+        if (selected != null)
         {
-            Replay replay = vr.replay;
-            IEntity entity = entities.get(replay.getId());
+            for (ReplayBatchProcessor.VisibleReplay vr : selected)
+            {
+                if (vr == null || vr.replay == null || vr.replay.keyframes == null)
+                {
+                    continue;
+                }
+
+                Replay replay = vr.replay;
+                IEntity entity = entities.get(replay.getId());
 
             if (entity != null)
             {
@@ -201,6 +208,7 @@ public class LookAtHelper
                 entity.setPrevHeadYaw(entity.getHeadYaw());
                 entity.setPrevPitch(entity.getPitch());
                 entity.setPrevBodyYaw(entity.getBodyYaw());
+            }
             }
         }
     }
@@ -213,6 +221,10 @@ public class LookAtHelper
             return ReplayBatchProcessor.Error.NEED_TARGET;
         }
 
+        if (selected == null || selected.isEmpty())
+        {
+            return null;
+        }
         if (filmPanel != null && filmPanel.getUndoHandler() != null)
         {
             filmPanel.getUndoHandler().submitUndo(true);
@@ -242,6 +254,11 @@ public class LookAtHelper
 
             for (ReplayBatchProcessor.VisibleReplay replay : selected)
             {
+                if (replay == null || replay.replay == null)
+                {
+                    continue;
+                }
+
                 BakedReplay baked = computeForReplay(replay.replay, target, tick, allChannels, channels);
 
                 if (baked != null)
@@ -289,6 +306,10 @@ public class LookAtHelper
         UIBakingProgressOverlayPanel progressPanel,
         UIFilmPanel filmPanel)
     {
+        if (selected == null || selected.isEmpty() || target == null)
+        {
+            return;
+        }
         boolean hasAnyRotation = false;
 
         if (channels != null)
@@ -327,7 +348,8 @@ public class LookAtHelper
         ForkJoinPool.commonPool().execute(() ->
         {
             List<BakedReplay> bakedList = selected.parallelStream()
-                .map(vr -> computeForReplay(vr.replay, target, tick, allChannels, channels))
+                .filter(Objects::nonNull)
+                .map(vr -> vr.replay == null ? null : computeForReplay(vr.replay, target, tick, allChannels, channels))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList());
 

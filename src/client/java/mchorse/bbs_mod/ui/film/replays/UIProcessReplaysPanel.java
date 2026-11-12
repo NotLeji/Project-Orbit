@@ -251,8 +251,14 @@ public class UIProcessReplaysPanel extends UIConfirmOverlayPanel
 
         if (!this.ranAsync)
         {
-            this.filmPanel.getController().createEntities();
-            this.filmPanel.replayEditor.updateChannelsList();
+            if (this.filmPanel != null && this.filmPanel.getController() != null)
+            {
+                this.filmPanel.getController().createEntities();
+            }
+            if (this.filmPanel != null && this.filmPanel.replayEditor != null)
+            {
+                this.filmPanel.replayEditor.updateChannelsList();
+            }
         }
 
         return true;
@@ -267,6 +273,11 @@ public class UIProcessReplaysPanel extends UIConfirmOverlayPanel
          * The index is taken by identity: ValueGroup compares by content, so List.indexOf
          * hands back the first replay that merely looks the same - and a batch is usually
          * made of duplicates, which all reported index 0 and landed in one spot. */
+        if (this.filmPanel == null || this.filmPanel.getData() == null)
+        {
+            return new ArrayList<>();
+        }
+
         List<Replay> all = this.filmPanel.getData().replays.getList();
         int min = Integer.MAX_VALUE;
 
@@ -700,12 +711,12 @@ public class UIProcessReplaysPanel extends UIConfirmOverlayPanel
                 return;
             }
 
-            Film film = UIProcessReplaysPanel.this.filmPanel.getData();
-
-            if (film == null)
+            if (UIProcessReplaysPanel.this.filmPanel == null || UIProcessReplaysPanel.this.filmPanel.getData() == null)
             {
                 return;
             }
+
+            Film film = UIProcessReplaysPanel.this.filmPanel.getData();
 
             context.replaceContextMenu((manager) ->
             {
