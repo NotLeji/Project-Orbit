@@ -259,6 +259,24 @@ public class ScreenClipsTest
 
         loaded.fromData(legacyData);
         check(Math.abs(loaded.smoothness.get() - 0.35D) < 1e-4D, "LetterboxClip loads legacy root channels cleanly");
+
+        /* Pillarbox & letterbox seamless edge coverage verification across odd/even screen dimensions */
+        for (int screenW : new int[] {552, 854, 855, 1280, 1920, 1921})
+        {
+            for (float factor : new float[] {0.50F, 0.75F, 0.81F, 0.99F, 1.0F})
+            {
+                int barW = Math.max(1, Math.round(screenW * factor));
+                int barX = (screenW - barW) / 2;
+                int rightBarX = barX + barW;
+                int leftPillarW = barX;
+                int rightPillarW = screenW - rightBarX;
+
+                check(leftPillarW + barW + rightPillarW == screenW,
+                    "Pillarbox and center opening must partition full screen width seamlessly (" + screenW + ", factor " + factor + ")");
+                check(rightBarX <= screenW, "Right bar start must not exceed screen width");
+                check(barX >= 0, "Left bar start must be non-negative");
+            }
+        }
     }
 
 

@@ -268,27 +268,31 @@ public class ScreenEffectRenderer
         float barWidthFactor = effect.width;
         int barW = Math.max(1, Math.round(screenW * barWidthFactor));
         int barX = (screenW - barW) / 2;
+        int rightBarX = barX + barW;
 
         /* Pillarbox (vertical side bars) when barX > 0 */
         if (barX > 0)
         {
             int smoothW = (int) (barX * MathUtils.clamp(effect.smoothness, 0F, 1F));
+            int rightPillarW = screenW - rightBarX;
+            int smoothWRight = (int) (rightPillarW * MathUtils.clamp(effect.smoothness, 0F, 1F));
 
-            if (smoothW > 0)
+            if (smoothW > 0 || smoothWRight > 0)
             {
                 int solidW = barX - smoothW;
+                int solidWRight = rightPillarW - smoothWRight;
                 int transparent = Colors.setA(color, 0F);
 
                 batcher.box(0, 0, solidW, screenH, color);
                 batcher.gradientHBox(solidW, 0, barX, screenH, color, transparent);
 
-                batcher.gradientHBox(screenW - barX, 0, screenW - solidW, screenH, transparent, color);
-                batcher.box(screenW - solidW, 0, screenW, screenH, color);
+                batcher.gradientHBox(rightBarX, 0, rightBarX + smoothWRight, screenH, transparent, color);
+                batcher.box(rightBarX + smoothWRight, 0, screenW, screenH, color);
             }
             else
             {
                 batcher.box(0, 0, barX, screenH, color);
-                batcher.box(screenW - barX, 0, screenW, screenH, color);
+                batcher.box(rightBarX, 0, screenW, screenH, color);
             }
         }
 
@@ -300,16 +304,25 @@ public class ScreenEffectRenderer
                 int solidH = barH - smoothH;
                 int transparent = Colors.setA(color, 0F);
 
-                batcher.box(barX, 0, barX + barW, solidH, color);
-                batcher.gradientVBox(barX, solidH, barX + barW, barH, color, transparent);
+                batcher.box(0, 0, screenW, solidH, color);
+                batcher.box(0, screenH - solidH, screenW, screenH, color);
 
-                batcher.gradientVBox(barX, screenH - barH, barX + barW, screenH - solidH, transparent, color);
-                batcher.box(barX, screenH - solidH, barX + barW, screenH, color);
+                batcher.gradientVBox(barX, solidH, rightBarX, barH, color, transparent);
+                batcher.gradientVBox(barX, screenH - barH, rightBarX, screenH - solidH, transparent, color);
+
+                if (barX > 0)
+                {
+                    batcher.box(0, solidH, barX, barH, color);
+                    batcher.box(0, screenH - barH, barX, screenH - solidH, color);
+
+                    batcher.box(rightBarX, solidH, screenW, barH, color);
+                    batcher.box(rightBarX, screenH - barH, screenW, screenH - solidH, color);
+                }
             }
             else
             {
-                batcher.box(barX, 0, barX + barW, barH, color);
-                batcher.box(barX, screenH - barH, barX + barW, screenH, color);
+                batcher.box(0, 0, screenW, barH, color);
+                batcher.box(0, screenH - barH, screenW, screenH, color);
             }
         }
     }
