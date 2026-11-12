@@ -43,6 +43,7 @@ import mchorse.bbs_mod.camera.clips.screen.ColorClip;
 import mchorse.bbs_mod.camera.clips.screen.HalftoneClip;
 import mchorse.bbs_mod.camera.clips.screen.LetterboxClip;
 import mchorse.bbs_mod.camera.clips.screen.VignetteClip;
+import mchorse.bbs_mod.camera.clips.screen.RadialBlurClip;
 import mchorse.bbs_mod.camera.data.Placement;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.camera.utils.TimeUtils;
@@ -77,6 +78,7 @@ import mchorse.bbs_mod.ui.film.clips.screen.UIColorClip;
 import mchorse.bbs_mod.ui.film.clips.screen.UIHalftoneClip;
 import mchorse.bbs_mod.ui.film.clips.screen.UILetterboxClip;
 import mchorse.bbs_mod.ui.film.clips.screen.UIVignetteClip;
+import mchorse.bbs_mod.ui.film.clips.screen.UIRadialBlurClip;
 import mchorse.bbs_mod.ui.film.clips.widgets.UIEnvelope;
 import mchorse.bbs_mod.ui.film.clips.widgets.UIPlacement;
 import mchorse.bbs_mod.ui.forms.editors.panels.widgets.UIItemStack;
@@ -151,6 +153,7 @@ public abstract class UIClip <T extends Clip> extends UIElement
         register(VignetteClip.class, UIVignetteClip::new);
         register(HalftoneClip.class, UIHalftoneClip::new);
         register(CinematicClip.class, UICinematicClip::new);
+        register(RadialBlurClip.class, UIRadialBlurClip::new);
 
         register(ChatActionClip.class, UIChatActionClip::new);
         register(CommandActionClip.class, UICommandActionClip::new);

@@ -18,6 +18,7 @@ import mchorse.bbs_mod.camera.clips.screen.LetterboxClip;
 import mchorse.bbs_mod.camera.clips.screen.TintEffect;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.camera.clips.screen.VignetteClip;
+import mchorse.bbs_mod.camera.clips.screen.RadialBlurClip;
 import mchorse.bbs_mod.graphics.screen.ScreenEffectRenderer;
 import mchorse.bbs_mod.ui.film.FrameOverlays;
 import mchorse.bbs_mod.utils.clips.Clip;
@@ -62,6 +63,7 @@ public class ScreenClipsTest
         testLetterboxClip();
         testVignetteClip();
         testHalftoneClip();
+        testRadialBlurClip();
         testLayerAndTrackCollection();
         testCinematicClip();
         testLensRadiusAndOverscan();
@@ -330,6 +332,61 @@ public class ScreenClipsTest
         check(effects.size() == 1 && effects.get(0).mode == HalftoneEffect.MODE_COLOR && Math.abs(effects.get(0).cells - 200F) < 1e-4F, "Halftone keyframes override defaults");
     }
 
+    private static void testRadialBlurClip()
+    {
+        RadialBlurClip clip = new RadialBlurClip();
+
+        check(clip.copy() instanceof RadialBlurClip, "RadialBlurClip.copy returns RadialBlurClip");
+        check(clip.channels.length == 3, "RadialBlurClip declares 3 channels (strength, x, y)");
+        check(Math.abs(clip.strength.get() - 1.0D) < 1e-4D, "RadialBlurClip default strength is 1.0");
+        check(Math.abs(clip.point.get().x - 0.5D) < 1e-4D && Math.abs(clip.point.get().y - 0.5D) < 1e-4D,
+            "RadialBlurClip default center point is (0.5, 0.5)");
+
+        clip.strength.set(2.0D);
+        clip.point.get().set(0.3D, 0.7D, 0D);
+        clip.layer.set(1);
+
+        ClipContext<Clip, Position> context = dummyContext(0, 0F);
+        Position position = new Position();
+
+        context.count = 2;
+        clip.apply(context, position);
+
+        List<ColorEffect> effects = ColorClip.getEffects(context);
+
+        check(effects.size() == 1, "RadialBlurClip emits one ColorEffect");
+
+        if (effects.size() == 1)
+        {
+            ColorEffect e = effects.get(0);
+
+            check(e.hasCinematic, "RadialBlurClip enables cinematic shader pass");
+            check(Math.abs(e.radialBlur - 0.16F) < 1e-4F, "RadialBlur strength scales by 0.08 (2.0 * 0.08 = 0.16)");
+            check(Math.abs(e.radialBlurCenterX - 0.3F) < 1e-4F, "radialBlurCenterX matches point.x");
+            check(Math.abs(e.radialBlurCenterY - 0.7F) < 1e-4F, "radialBlurCenterY matches point.y");
+            check(e.layer() == 1, "RadialBlur effect inherits clip layer");
+            check(e.renderOrder() == 2, "RadialBlur effect inherits renderOrder");
+        }
+
+        clip.strengthChannel.insert(0F, 0.5D);
+        clip.xChannel.insert(0F, 0.1D);
+        clip.yChannel.insert(0F, 0.9D);
+        effects.clear();
+        context.count = 3;
+        clip.apply(context, position);
+
+        check(effects.size() == 1, "RadialBlurClip with keyframes emits ColorEffect");
+        if (effects.size() == 1)
+        {
+            ColorEffect e = effects.get(0);
+
+            check(Math.abs(e.radialBlur - 0.04F) < 1e-4F, "Keyframes override strength (0.5 * 0.08 = 0.04)");
+            check(Math.abs(e.radialBlurCenterX - 0.1F) < 1e-4F, "Keyframes override center X");
+            check(Math.abs(e.radialBlurCenterY - 0.9F) < 1e-4F, "Keyframes override center Y");
+        }
+    }
+
+
 
     private static void testCinematicClip()
     {
@@ -533,6 +590,25 @@ public class ScreenClipsTest
             && Math.abs(cinematicRound.motionBlur.interpolate(0F) - 1.1D) < 1e-4D
             && Math.abs(cinematicRound.motionTrail.interpolate(0F) - 0.9D) < 1e-4D,
             "CinematicClip round-trips all parameters including LensRadiusSettings");
+
+        RadialBlurClip radialBlur = new RadialBlurClip();
+
+        radialBlur.strength.set(2.5D);
+        radialBlur.point.get().set(0.2D, 0.8D, 0D);
+        radialBlur.strengthChannel.insert(0F, 1.2D);
+        radialBlur.xChannel.insert(0F, 0.35D);
+        radialBlur.yChannel.insert(0F, 0.65D);
+
+        RadialBlurClip radialBlurRound = new RadialBlurClip();
+
+        radialBlurRound.fromData(radialBlur.toData());
+        check(Math.abs(radialBlurRound.strength.get() - 2.5D) < 1e-4D
+            && Math.abs(radialBlurRound.point.get().x - 0.2D) < 1e-4D
+            && Math.abs(radialBlurRound.point.get().y - 0.8D) < 1e-4D
+            && Math.abs(radialBlurRound.strengthChannel.interpolate(0F) - 1.2D) < 1e-4D
+            && Math.abs(radialBlurRound.xChannel.interpolate(0F) - 0.35D) < 1e-4D
+            && Math.abs(radialBlurRound.yChannel.interpolate(0F) - 0.65D) < 1e-4D,
+            "RadialBlurClip round-trips via toData/fromData");
     }
 
     @SuppressWarnings("unchecked")

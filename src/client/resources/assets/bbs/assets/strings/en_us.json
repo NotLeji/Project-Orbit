@@ -517,6 +517,7 @@
 	"bbs.ui.camera.clips.bbs:path": "Path",
 	"bbs.ui.camera.clips.bbs:place_block": "Place block",
 	"bbs.ui.camera.clips.bbs:remapper": "Remapper",
+	"bbs.ui.camera.clips.bbs:radial_blur": "Radial Blur",
 	"bbs.ui.camera.clips.bbs:shake": "Shake",
 	"bbs.ui.camera.clips.bbs:procedural_shake": "Procedural shake",
 	"bbs.ui.camera.clips.bbs:subtitle": "Subtitle",

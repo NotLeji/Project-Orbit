@@ -46,6 +46,14 @@ public class UIPointModule extends UISection
         this.fields.add(this.x, this.y, this.z);
     }
 
+    public UIPointModule only2d()
+    {
+        this.z.removeFromParent();
+
+        return this;
+    }
+
+
     public UIPointModule contextMenu()
     {
         this.context((menu) -> UICameraUtils.pointContextMenu(menu, this.editor, this.point));
@@ -53,12 +61,17 @@ public class UIPointModule extends UISection
         return this;
     }
 
+
     public void fill(ValuePoint point)
     {
         this.point = point;
 
         this.x.setValue((float) point.get().x);
         this.y.setValue((float) point.get().y);
-        this.z.setValue((float) point.get().z);
+
+        if (this.z.hasParent())
+        {
+            this.z.setValue((float) point.get().z);
+        }
     }
 }

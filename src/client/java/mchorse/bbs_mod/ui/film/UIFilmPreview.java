@@ -12,6 +12,10 @@ import mchorse.bbs_mod.camera.data.Point;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.camera.utils.TimeUtils;
 import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.camera.clips.screen.RadialBlurClip;
+import mchorse.bbs_mod.ui.film.clips.screen.UIRadialBlurClip;
+import mchorse.bbs_mod.utils.MathUtils;
+import net.minecraft.client.gui.screen.Screen;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.film.Films;
 import mchorse.bbs_mod.graphics.texture.Texture;
@@ -76,6 +80,7 @@ public class UIFilmPreview extends UIElement
     private List<AudioClip> clips = new ArrayList<>();
     private UIFilmPanel panel;
     private UIPlacementGizmo placementGizmo;
+    private boolean draggingRadialBlur;
 
     public UIElement icons;
 
@@ -531,6 +536,31 @@ public class UIFilmPreview extends UIElement
 
         if (area.isInside(context))
         {
+            RadialBlurClip radialClip = this.getActiveRadialBlurClip();
+
+            if (radialClip != null)
+            {
+                int px = (int) (area.x + radialClip.point.get().x * area.w);
+                int py = (int) (area.y + radialClip.point.get().y * area.h);
+                int dx = context.mouseX - px;
+                int dy = context.mouseY - py;
+                boolean hitHandle = dx * dx + dy * dy <= 144;
+                boolean altClick = Screen.hasAltDown();
+
+                if (hitHandle || altClick)
+                {
+                    this.draggingRadialBlur = true;
+
+                    double nx = MathUtils.clamp((context.mouseX - area.x) / (double) area.w, 0D, 1D);
+                    double ny = MathUtils.clamp((context.mouseY - area.y) / (double) area.h, 0D, 1D);
+
+                    radialClip.point.get().set(nx, ny, 0D);
+                    this.panel.cameraEditor.fillData();
+
+                    return true;
+                }
+            }
+
             if (this.panel.getController().picker.pickTarget(context))
             {
                 return true;
@@ -552,9 +582,17 @@ public class UIFilmPreview extends UIElement
         return super.subMouseClicked(context);
     }
 
+
     @Override
     protected boolean subMouseReleased(UIContext context)
     {
+        if (this.draggingRadialBlur)
+        {
+            this.draggingRadialBlur = false;
+
+            return true;
+        }
+
         if (this.placementGizmo.mouseReleased(context))
         {
             return true;
@@ -671,6 +709,8 @@ public class UIFilmPreview extends UIElement
 
         this.placementGizmo.render(context, area);
 
+        this.renderRadialBlurGizmo(context, area);
+
         this.panel.getController().renderHUD(context, this.hud, this.navBlock);
 
         if (this.panel.replayEditor.isVisible() && BBSSettings.audioWaveformVisibleInPreview.get())
@@ -755,5 +795,60 @@ public class UIFilmPreview extends UIElement
 
         stack.popMatrix();
         RenderSystem.applyModelViewMatrix();
+    }
+
+    private RadialBlurClip getActiveRadialBlurClip()
+    {
+        if (this.panel == null || !this.panel.cameraEditor.isVisible())
+        {
+            return null;
+        }
+
+        Clip clip = this.panel.cameraEditor.getClip();
+
+        return clip instanceof RadialBlurClip radialClip && clip.enabled.get() ? radialClip : null;
+    }
+
+
+    private void renderRadialBlurGizmo(UIContext context, Area area)
+    {
+        RadialBlurClip clip = this.getActiveRadialBlurClip();
+
+        if (clip == null || area.w <= 0 || area.h <= 0)
+        {
+            return;
+        }
+
+        if (this.draggingRadialBlur)
+        {
+            if (Window.isMouseButtonPressed(0))
+            {
+                double nx = MathUtils.clamp((context.mouseX - area.x) / (double) area.w, 0D, 1D);
+                double ny = MathUtils.clamp((context.mouseY - area.y) / (double) area.h, 0D, 1D);
+
+                clip.point.get().set(nx, ny, 0D);
+                this.panel.cameraEditor.fillData();
+            }
+            else
+            {
+                this.draggingRadialBlur = false;
+            }
+        }
+
+        int px = (int) (area.x + clip.point.get().x * area.w);
+        int py = (int) (area.y + clip.point.get().y * area.h);
+        int color = 0xFF8844AA;
+        int inner = Colors.WHITE;
+
+        context.batcher.outline(px - 6, py - 6, px + 7, py + 7, color);
+        context.batcher.box(px - 10, py, px - 6, py + 1, color);
+        context.batcher.box(px + 7, py, px + 11, py + 1, color);
+        context.batcher.box(px, py - 10, px + 1, py - 6, color);
+        context.batcher.box(px, py + 7, px + 1, py + 11, color);
+        context.batcher.box(px - 1, py - 1, px + 2, py + 2, inner);
+
+        String coords = String.format("%.2f, %.2f", clip.point.get().x, clip.point.get().y);
+
+        context.batcher.text("Radial Blur Center (" + coords + ")", px + 9, py - 8, Colors.WHITE);
     }
 }
