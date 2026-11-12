@@ -969,15 +969,15 @@ public class ColorGradeRenderer
         GL20.glUniform1f(uGrainSize, grainSize);
         GL20.glUniform1f(uGrainSeed, grainSeed);
         GL20.glUniform1f(uChromatic, chromatic);
-        GL20.glUniform2f(uChromaticCenter, chromaticCenterX, chromaticCenterY);
+        GL20.glUniform2f(uChromaticCenter, chromaticCenterX, 1F - chromaticCenterY);
         GL20.glUniform1f(uLensDistortion, lensDistortion);
         GL20.glUniform1f(uLensRadiusX, Math.max(0F, lensRadiusX));
         GL20.glUniform1f(uLensRadiusY, Math.max(0F, lensRadiusY));
         GL20.glUniform1f(uLensHardness, Math.max(0F, Math.min(1F, lensHardness)));
         GL20.glUniform1f(uLensSharpen, lensSharpen);
-        GL20.glUniform2f(uLensCenter, lensCenterX, lensCenterY);
+        GL20.glUniform2f(uLensCenter, lensCenterX, 1F - lensCenterY);
         GL20.glUniform1f(uRadialBlur, radialBlur);
-        GL20.glUniform2f(uRadialBlurCenter, radialBlurCenterX, radialBlurCenterY);
+        GL20.glUniform2f(uRadialBlurCenter, radialBlurCenterX, 1F - radialBlurCenterY);
         GL20.glUniform1f(uPixelation, Math.max(0F, pixelation * 16F));
     }
 
@@ -1053,7 +1053,7 @@ public class ColorGradeRenderer
         GL20.glUniform1f(uRain, rain);
         GL20.glUniform1f(uDust, dust);
         GL20.glUniform1f(uLightLeak, lightLeak);
-        GL20.glUniform2f(uLightLeakCenter, lightLeakCenterX, lightLeakCenterY);
+        GL20.glUniform2f(uLightLeakCenter, lightLeakCenterX, 1F - lightLeakCenterY);
         GL20.glUniform1f(uHeatStrength, heatStrength * 0.006F);
         GL20.glUniform1f(uHeatSpeed, 0.5F + heatSpeed * 2.0F);
         GL20.glUniform1f(uHeatScale, 2.0F + heatScale * 35.0F);
