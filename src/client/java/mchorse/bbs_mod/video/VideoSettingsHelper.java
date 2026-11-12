@@ -19,14 +19,15 @@ public final class VideoSettingsHelper
     /** Set by the fallback dialog: the next export renders on the CPU, then this clears itself. */
     public static volatile boolean forceCpuOnce;
 
-    private static final int H264 = 0;
-    private static final int HEVC = 1;
-    private static final int VP9 = 2;
+    public static final int H264 = 0;
+    public static final int HEVC = 1;
+    public static final int AV1 = 2;
+    public static final int VP9 = 3;
 
-    private static final int NVIDIA = 1;
-    private static final int AMD = 2;
-    private static final int INTEL = 3;
-
+    public static final int GPU_AUTO = 0;
+    public static final int NVIDIA = 1;
+    public static final int AMD = 2;
+    public static final int INTEL = 3;
     /**
      * Rewrites the argument string the recorder is about to run: cpu tuning is stripped when a
      * hardware encoder takes over, and the encoder arguments are replaced with the matching set.
@@ -82,7 +83,7 @@ public final class VideoSettingsHelper
 
         int codec = codecMode();
 
-        /* VP9 has no hardware encoder on consumer cards of any of the three vendors. */
+        /* VP9 has no hardware encoder on consumer cards */
         if (codec == VP9)
         {
             return true;
@@ -98,8 +99,11 @@ public final class VideoSettingsHelper
 
     public static String getGpuName()
     {
-        int vendor = vendorMode();
+        return getGpuName(vendorMode());
+    }
 
+    public static String getGpuName(int vendor)
+    {
         switch (vendor)
         {
             case NVIDIA: return "NVIDIA (NVENC)";
@@ -111,51 +115,39 @@ public final class VideoSettingsHelper
 
     public static String getCodecName()
     {
-        switch (codecMode())
+        return getCodecName(codecMode());
+    }
+
+    public static String getCodecName(int codec)
+    {
+        switch (codec)
         {
             case HEVC: return "H.265 / HEVC";
+            case AV1: return "AV1";
             case VP9: return "VP9";
             default: return "H.264";
         }
     }
 
-    private static int codecMode()
+    public static int codecMode()
     {
-        String codec = BBSSettings.videoCodec == null ? "auto" : BBSSettings.videoCodec.get();
-
-        if (codec == null)
+        if (BBSSettings.videoCodec == null)
         {
             return H264;
         }
 
-        switch (codec.trim().toLowerCase())
-        {
-            case "h265":
-            case "h.265":
-            case "hevc":
-                return HEVC;
+        int val = BBSSettings.videoCodec.get();
 
-            case "vp9":
-            case "webm":
-                return VP9;
-
-            default:
-                return H264;
-        }
+        return (val < 0 || val > 3) ? H264 : val;
     }
 
-    private static int vendorMode()
+    public static int vendorMode()
     {
-        String vendor = BBSSettings.gpuVendor == null ? "auto" : BBSSettings.gpuVendor.get();
+        int vendor = BBSSettings.gpuVendor == null ? GPU_AUTO : BBSSettings.gpuVendor.get();
 
-        if (vendor != null)
+        if (vendor > 0)
         {
-            switch (vendor.trim().toLowerCase())
-            {
-                case "nvidia": return NVIDIA;
-                case "amd": return AMD;
-                case "intel": return INTEL;
-            }
+            return vendor;
         }
 
         if (EncoderProbe.glVendor != 0)
@@ -172,32 +164,38 @@ public final class VideoSettingsHelper
         switch (vendor)
         {
             case NVIDIA:
-                return codec == HEVC ? (EncoderProbe.nvencHevc ? "hevc_nvenc" : null) : (EncoderProbe.nvencH264 ? "h264_nvenc" : null);
+                if (codec == HEVC) return EncoderProbe.nvencHevc ? "hevc_nvenc" : null;
+                if (codec == AV1) return EncoderProbe.nvencAv1 ? "av1_nvenc" : null;
+                if (codec == VP9) return null;
+                return EncoderProbe.nvencH264 ? "h264_nvenc" : null;
 
             case AMD:
                 if (OS.CURRENT == OS.LINUX)
                 {
-                    return (codec == HEVC ? EncoderProbe.vaapiHevc : EncoderProbe.vaapiH264) ? (codec == HEVC ? "hevc_vaapi" : "h264_vaapi") : null;
+                    if (codec == HEVC) return EncoderProbe.vaapiHevc ? "hevc_vaapi" : null;
+                    if (codec == AV1) return EncoderProbe.vaapiAv1 ? "av1_vaapi" : null;
+                    if (codec == VP9) return null;
+                    return EncoderProbe.vaapiH264 ? "h264_vaapi" : null;
                 }
 
-                return codec == HEVC ? (EncoderProbe.amfHevc ? "hevc_amf" : null) : (EncoderProbe.amfH264 ? "h264_amf" : null);
+                if (codec == HEVC) return EncoderProbe.amfHevc ? "hevc_amf" : null;
+                if (codec == AV1) return EncoderProbe.amfAv1 ? "av1_amf" : null;
+                if (codec == VP9) return null;
+                return EncoderProbe.amfH264 ? "h264_amf" : null;
 
             case INTEL:
                 if (OS.CURRENT == OS.LINUX)
                 {
-                    boolean qsv = codec == HEVC ? EncoderProbe.qsvHevc : EncoderProbe.qsvH264;
-
-                    if (qsv)
-                    {
-                        return codec == HEVC ? "hevc_qsv" : "h264_qsv";
-                    }
-
-                    boolean vaapi = codec == HEVC ? EncoderProbe.vaapiHevc : EncoderProbe.vaapiH264;
-
-                    return vaapi ? (codec == HEVC ? "hevc_vaapi" : "h264_vaapi") : null;
+                    if (codec == HEVC) return EncoderProbe.qsvHevc ? "hevc_qsv" : (EncoderProbe.vaapiHevc ? "hevc_vaapi" : null);
+                    if (codec == AV1) return EncoderProbe.qsvAv1 ? "av1_qsv" : (EncoderProbe.vaapiAv1 ? "av1_vaapi" : null);
+                    if (codec == VP9) return null;
+                    return EncoderProbe.qsvH264 ? "h264_qsv" : (EncoderProbe.vaapiH264 ? "h264_vaapi" : null);
                 }
 
-                return codec == HEVC ? (EncoderProbe.qsvHevc ? "hevc_qsv" : null) : (EncoderProbe.qsvH264 ? "h264_qsv" : null);
+                if (codec == HEVC) return EncoderProbe.qsvHevc ? "hevc_qsv" : null;
+                if (codec == AV1) return EncoderProbe.qsvAv1 ? "av1_qsv" : null;
+                if (codec == VP9) return null;
+                return EncoderProbe.qsvH264 ? "h264_qsv" : null;
         }
 
         return null;
@@ -205,10 +203,11 @@ public final class VideoSettingsHelper
 
     private static String probed(String params, int codec, int vendor, int quality)
     {
-        String encoder = codec == VP9 ? null : encoderFor(codec, vendor);
+        String encoder = (codec == VP9) ? null : encoderFor(codec, vendor);
 
         if (encoder == null)
         {
+            LOG.info("Hardware encoder for {} on {} not available, falling back to CPU/software encoding", getCodecName(codec), getGpuName(vendor));
             return cpu(params, codec, quality);
         }
 
@@ -233,21 +232,48 @@ public final class VideoSettingsHelper
 
         if (vendor == NVIDIA)
         {
-            encoderArgs = codec == HEVC
-                ? "-c:v hevc_nvenc -preset p4 -tune hq -rc constqp -qp " + quality + " -tag:v hvc1"
-                : "-c:v h264_nvenc -preset p4 -tune hq -rc constqp -qp " + quality;
+            if (codec == HEVC)
+            {
+                encoderArgs = "-c:v hevc_nvenc -preset p4 -tune hq -rc constqp -qp " + quality + " -tag:v hvc1";
+            }
+            else if (codec == AV1)
+            {
+                encoderArgs = "-c:v av1_nvenc -preset p4 -tune hq -rc constqp -qp " + quality;
+            }
+            else
+            {
+                encoderArgs = "-c:v h264_nvenc -preset p4 -tune hq -rc constqp -qp " + quality;
+            }
         }
         else if (vendor == AMD)
         {
-            encoderArgs = codec == HEVC
-                ? "-c:v hevc_amf -rc cqp -qp_i " + quality + " -qp_p " + quality + " -tag:v hvc1"
-                : "-c:v h264_amf -rc cqp -qp_i " + quality + " -qp_p " + quality;
+            if (codec == HEVC)
+            {
+                encoderArgs = "-c:v hevc_amf -rc cqp -qp_i " + quality + " -qp_p " + quality + " -tag:v hvc1";
+            }
+            else if (codec == AV1)
+            {
+                encoderArgs = "-c:v av1_amf -rc cqp -qp_i " + quality + " -qp_p " + quality;
+            }
+            else
+            {
+                encoderArgs = "-c:v h264_amf -rc cqp -qp_i " + quality + " -qp_p " + quality;
+            }
         }
         else
         {
-            encoderArgs = codec == HEVC
-                ? "-c:v hevc_qsv -global_quality " + quality + " -tag:v hvc1"
-                : "-c:v h264_qsv -global_quality " + quality;
+            if (codec == HEVC)
+            {
+                encoderArgs = "-c:v hevc_qsv -global_quality " + quality + " -tag:v hvc1";
+            }
+            else if (codec == AV1)
+            {
+                encoderArgs = "-c:v av1_qsv -global_quality " + quality;
+            }
+            else
+            {
+                encoderArgs = "-c:v h264_qsv -global_quality " + quality;
+            }
         }
 
         LOG.info("encoder: {} (probed)", encoderArgs.split(" ")[1]);
@@ -266,10 +292,19 @@ public final class VideoSettingsHelper
         params = params.replaceAll("-pix_fmt (?!bgr24)\\S+", "");
         params = params.replace("-vf %FILTERS%", "-vaapi_device " + device + " -vf %FILTERS%,format=nv12,hwupload");
 
-        String encoderArgs = codec == HEVC
-            ? "-c:v hevc_vaapi -qp " + quality + " -tag:v hvc1"
-            : "-c:v h264_vaapi -qp " + quality;
-
+        String encoderArgs;
+        if (codec == HEVC)
+        {
+            encoderArgs = "-c:v hevc_vaapi -qp " + quality + " -tag:v hvc1";
+        }
+        else if (codec == AV1)
+        {
+            encoderArgs = "-c:v av1_vaapi -qp " + quality;
+        }
+        else
+        {
+            encoderArgs = "-c:v h264_vaapi -qp " + quality;
+        }
         LOG.info("encoder: {} device={}", codec == HEVC ? "hevc_vaapi" : "h264_vaapi", device);
 
         return params.replaceAll("-c:v \\S+", encoderArgs).replaceAll("\\s+", " ").trim();
@@ -285,10 +320,19 @@ public final class VideoSettingsHelper
         params = stripCpuTuning(params);
         params = params.replace("-vf %FILTERS%", "-qsv_device " + device + " -vf %FILTERS%");
 
-        String encoderArgs = codec == HEVC
-            ? "-c:v hevc_qsv -global_quality " + quality + " -tag:v hvc1"
-            : "-c:v h264_qsv -global_quality " + quality;
-
+        String encoderArgs;
+        if (codec == HEVC)
+        {
+            encoderArgs = "-c:v hevc_qsv -global_quality " + quality + " -tag:v hvc1";
+        }
+        else if (codec == AV1)
+        {
+            encoderArgs = "-c:v av1_qsv -global_quality " + quality;
+        }
+        else
+        {
+            encoderArgs = "-c:v h264_qsv -global_quality " + quality;
+        }
         LOG.info("encoder: {} device={}", codec == HEVC ? "hevc_qsv" : "h264_qsv", device);
 
         return params.replaceAll("-c:v \\S+", encoderArgs).replaceAll("\\s+", " ").trim();
@@ -300,12 +344,17 @@ public final class VideoSettingsHelper
      */
     private static String generic(String params, int codec, int vendor, int quality)
     {
-        if (codec == VP9)
+        if (codec == VP9 || codec == AV1)
         {
             return cpu(params, codec, quality);
         }
 
         return nvencOrAmf(params, codec, quality, vendor);
+    }
+
+    public static String fallbackToCpu(String params, int codec, int quality)
+    {
+        return cpu(params, codec, quality);
     }
 
     private static String cpu(String params, int codec, int quality)
@@ -319,16 +368,64 @@ public final class VideoSettingsHelper
             params = params.replaceAll("-crf \\d+", "-crf " + quality);
         }
 
+        boolean probedEncoders = EncoderProbe.isDone() && !EncoderProbe.availableEncoders.isEmpty();
+
         if (codec == HEVC)
         {
-            params = params.replaceAll("-c:v \\S+", "-c:v libx265 -tag:v hvc1");
+            if (probedEncoders && !EncoderProbe.hasEncoder("libx265"))
+            {
+                LOG.warn("CPU encoder libx265 not found in ffmpeg; automatically falling back to libx264");
+                params = params.replaceAll("-c:v \\S+", "-c:v libx264");
+            }
+            else
+            {
+                params = params.replaceAll("-c:v \\S+", "-c:v libx265 -tag:v hvc1");
+            }
+        }
+        else if (codec == AV1)
+        {
+            if (probedEncoders && !EncoderProbe.hasEncoder("libsvtav1"))
+            {
+                if (EncoderProbe.hasEncoder("libaom-av1"))
+                {
+                    params = params.replaceAll("-c:v \\S+", "-c:v libaom-av1 -crf " + quality);
+                    params = params.replaceAll("-preset \\S+", "");
+                    params = params.replaceAll("-tune \\S+", "");
+                }
+                else if (EncoderProbe.hasEncoder("librav1e"))
+                {
+                    params = params.replaceAll("-c:v \\S+", "-c:v librav1e -qp " + quality);
+                    params = params.replaceAll("-preset \\S+", "");
+                    params = params.replaceAll("-tune \\S+", "");
+                }
+                else
+                {
+                    LOG.warn("No AV1 CPU encoder found in ffmpeg; automatically falling back to libx264");
+                    params = params.replaceAll("-c:v \\S+", "-c:v libx264");
+                }
+            }
+            else
+            {
+                params = params.replaceAll("-c:v \\S+", "-c:v libsvtav1");
+                params = params.replaceAll("-preset \\S+", "");
+                params = params.replaceAll("-tune \\S+", "");
+                params = params.replaceAll("-qp \\d+", "-crf " + quality);
+            }
         }
         else if (codec == VP9)
         {
-            params = params.replaceAll("-c:v \\S+", "-c:v libvpx-vp9 -b:v 0");
-            params = params.replaceAll("-tune zerolatency", "-deadline realtime");
-            params = params.replaceAll("-qp \\d+", "-crf " + quality);
-            params = params.replaceAll("%NAME%\\.mp4", "%NAME%.webm");
+            if (probedEncoders && !EncoderProbe.hasEncoder("libvpx-vp9"))
+            {
+                LOG.warn("CPU encoder libvpx-vp9 not found in ffmpeg; automatically falling back to libx264");
+                params = params.replaceAll("-c:v \\S+", "-c:v libx264");
+            }
+            else
+            {
+                params = params.replaceAll("-c:v \\S+", "-c:v libvpx-vp9 -b:v 0");
+                params = params.replaceAll("-tune zerolatency", "-deadline realtime");
+                params = params.replaceAll("-qp \\d+", "-crf " + quality);
+                params = params.replaceAll("%NAME%\\.mp4", "%NAME%.webm");
+            }
         }
         else
         {

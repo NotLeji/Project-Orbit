@@ -200,7 +200,6 @@ public final class PerfPolicy
     private static boolean enabled()
     {
         return Boolean.TRUE.equals(BBSSettings.perfEnabled.get())
-            && !BBSRendering.isIrisShadowPass()
             && !BBSModClient.isCapturingFrames();
     }
 

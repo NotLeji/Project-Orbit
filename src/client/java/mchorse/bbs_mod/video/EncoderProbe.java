@@ -15,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -42,20 +43,29 @@ public final class EncoderProbe
     public static volatile boolean succeeded;
     public static volatile boolean nvencH264;
     public static volatile boolean nvencHevc;
+    public static volatile boolean nvencAv1;
     public static volatile boolean amfH264;
     public static volatile boolean amfHevc;
+    public static volatile boolean amfAv1;
     public static volatile boolean vaapiH264;
     public static volatile boolean vaapiHevc;
+    public static volatile boolean vaapiAv1;
     public static volatile boolean qsvH264;
     public static volatile boolean qsvHevc;
+    public static volatile boolean qsvAv1;
     public static volatile String vaapiDevice;
     public static volatile String qsvDevice;
+    public static volatile Set<String> availableEncoders = Collections.emptySet();
     public static volatile int nodeVendor;
     public static volatile int glVendor;
 
     public static boolean isDone()
     {
         return done;
+    }
+    public static boolean hasEncoder(String name)
+    {
+        return availableEncoders.contains(name);
     }
 
     /** Starts the probe once; safe to call from the client initializer. */
@@ -81,6 +91,7 @@ public final class EncoderProbe
         {
             String ffmpeg = resolveFfmpeg();
             Set<String> encoders = queryEncoders(ffmpeg);
+            availableEncoders = encoders;
 
             if (encoders.isEmpty())
             {
@@ -91,41 +102,47 @@ public final class EncoderProbe
 
             nvencH264 = encoders.contains("h264_nvenc") && testEncode(ffmpeg, null, null, "h264_nvenc", false);
             nvencHevc = encoders.contains("hevc_nvenc") && testEncode(ffmpeg, null, null, "hevc_nvenc", false);
+            nvencAv1 = encoders.contains("av1_nvenc") && testEncode(ffmpeg, null, null, "av1_nvenc", false);
             amfH264 = encoders.contains("h264_amf") && testEncode(ffmpeg, null, null, "h264_amf", false);
             amfHevc = encoders.contains("hevc_amf") && testEncode(ffmpeg, null, null, "hevc_amf", false);
+            amfAv1 = encoders.contains("av1_amf") && testEncode(ffmpeg, null, null, "av1_amf", false);
 
             List<String> nodes = findRenderNodes(glVendor);
 
-            if (encoders.contains("h264_qsv") || encoders.contains("hevc_qsv"))
+            if (encoders.contains("h264_qsv") || encoders.contains("hevc_qsv") || encoders.contains("av1_qsv"))
             {
                 for (String node : nodes)
                 {
                     boolean h264 = encoders.contains("h264_qsv") && testEncode(ffmpeg, "-qsv_device", node, "h264_qsv", false);
                     boolean hevc = encoders.contains("hevc_qsv") && testEncode(ffmpeg, "-qsv_device", node, "hevc_qsv", false);
+                    boolean av1 = encoders.contains("av1_qsv") && testEncode(ffmpeg, "-qsv_device", node, "av1_qsv", false);
 
-                    if (h264 || hevc)
+                    if (h264 || hevc || av1)
                     {
                         qsvDevice = node;
                         qsvH264 = h264;
                         qsvHevc = hevc;
+                        qsvAv1 = av1;
 
                         break;
                     }
                 }
             }
 
-            if (encoders.contains("h264_vaapi") || encoders.contains("hevc_vaapi"))
+            if (encoders.contains("h264_vaapi") || encoders.contains("hevc_vaapi") || encoders.contains("av1_vaapi"))
             {
                 for (String node : nodes)
                 {
                     boolean h264 = encoders.contains("h264_vaapi") && testEncode(ffmpeg, "-vaapi_device", node, "h264_vaapi", true);
                     boolean hevc = encoders.contains("hevc_vaapi") && testEncode(ffmpeg, "-vaapi_device", node, "hevc_vaapi", true);
+                    boolean av1 = encoders.contains("av1_vaapi") && testEncode(ffmpeg, "-vaapi_device", node, "av1_vaapi", true);
 
-                    if (h264 || hevc)
+                    if (h264 || hevc || av1)
                     {
                         vaapiDevice = node;
                         vaapiH264 = h264;
                         vaapiHevc = hevc;
+                        vaapiAv1 = av1;
 
                         break;
                     }
@@ -135,8 +152,8 @@ public final class EncoderProbe
             succeeded = true;
 
             LOG.info(
-                "ffmpeg encoder probe: nvenc(h264={}, hevc={}), amf(h264={}, hevc={}), vaapi(device={}, h264={}, hevc={}), qsv(device={}, h264={}, hevc={})",
-                nvencH264, nvencHevc, amfH264, amfHevc, vaapiDevice, vaapiH264, vaapiHevc, qsvDevice, qsvH264, qsvHevc
+                "ffmpeg encoder probe: nvenc(h264={}, hevc={}, av1={}), amf(h264={}, hevc={}, av1={}), vaapi(device={}, h264={}, hevc={}, av1={}), qsv(device={}, h264={}, hevc={}, av1={})",
+                nvencH264, nvencHevc, nvencAv1, amfH264, amfHevc, amfAv1, vaapiDevice, vaapiH264, vaapiHevc, vaapiAv1, qsvDevice, qsvH264, qsvHevc, qsvAv1
             );
         }
         catch (Throwable t)

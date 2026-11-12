@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import mchorse.bbs_mod.data.types.MapType;
+import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.SettingsBuilder;
@@ -263,12 +264,11 @@ public class BBSSettings {
 	public static ValueBoolean uiWorldSkip;
 
 	public static ValueBoolean separateAudioTracks;
-	public static ValueBoolean openFolderOnImport;
 	public static ValueInt bakingBatchPercent;
 	public static ValueInt videoCqp;
-	public static ValueString videoCodec;
+	public static ValueInt videoCodec;
 	public static ValueBoolean hardwareAcceleration;
-	public static ValueString gpuVendor;
+	public static ValueInt gpuVendor;
 
 	public static ValueInt vfxQuality;
 
@@ -912,12 +912,21 @@ public class BBSSettings {
 		videoArgumentsAudio = builder.getString("arguments_audio", DEFAULT_AUDIO_FFMPEG_ARGUMENTS);
 		videoArgumentsMux = builder.getString("arguments_mux", DEFAULT_MUX_FFMPEG_ARGUMENTS);
 		separateAudioTracks = builder.getBoolean("separate_audio_tracks", false);
-		openFolderOnImport = builder.getBoolean("open_folder_on_import", true);
 		bakingBatchPercent = builder.getInt("baking_batch_percent", 5, 1, 100);
 		videoCqp = builder.getInt("video_cqp", 18, 0, 51).slider();
-		videoCodec = builder.getString("video_codec", "auto");
+		videoCodec = builder.getInt("video_codec", 0, 0, 3).modes(
+			IKey.constant("H.264 (MP4)"),
+			IKey.constant("H.265 / HEVC (MP4)"),
+			IKey.constant("AV1 (MP4)"),
+			IKey.constant("VP9 (WebM)")
+		);
 		hardwareAcceleration = builder.getBoolean("hardware_acceleration", true);
-		gpuVendor = builder.getString("gpu_vendor", "auto");
+		gpuVendor = builder.getInt("gpu_vendor", 0, 0, 3).modes(
+			IKey.constant("Auto-Detect GPU"),
+			IKey.constant("NVIDIA (NVENC)"),
+			IKey.constant("AMD (AMF / VA-API)"),
+			IKey.constant("Intel (QSV / VA-API)")
+		);
 
 		builder.category("audio", Icons.SOUND);
 		audioWaveformVisibleInPreview = builder.getBoolean("waveform_visible_preview", true);

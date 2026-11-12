@@ -35,6 +35,60 @@ public class ValueInt extends BaseValueNumber<Integer>
     @Override
     public void fromData(BaseType data)
     {
+        if (data != null && data.isString())
+        {
+            String s = data.asString().trim().toLowerCase();
+
+            if (s.equals("h265") || s.equals("h.265") || s.equals("hevc"))
+            {
+                this.set(1);
+                return;
+            }
+            if (s.equals("av1"))
+            {
+                this.set(2);
+                return;
+            }
+            if (s.equals("vp9") || s.equals("webm"))
+            {
+                this.set(3);
+                return;
+            }
+            if (s.equals("h264") || s.equals("h.264"))
+            {
+                this.set(0);
+                return;
+            }
+            if (s.equals("nvidia") || s.equals("nvenc"))
+            {
+                this.set(1);
+                return;
+            }
+            if (s.equals("amd") || s.equals("amf"))
+            {
+                this.set(2);
+                return;
+            }
+            if (s.equals("intel") || s.equals("qsv") || s.equals("vaapi"))
+            {
+                this.set(3);
+                return;
+            }
+            if (s.equals("auto"))
+            {
+                this.set(0);
+                return;
+            }
+
+            try
+            {
+                this.set(Integer.parseInt(s));
+                return;
+            }
+            catch (Exception ignored)
+            {}
+        }
+
         super.fromData(data);
 
         if (this.subtype == Subtype.COLOR)

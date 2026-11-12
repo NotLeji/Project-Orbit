@@ -77,7 +77,7 @@ public class LodEngine
      */
     private static void before(Form form, FormRenderingContext context)
     {
-        if (context.ui || !budgetValid || !enabled() || !form.visible.get() || BBSRendering.isIrisShadowPass())
+        if (context.ui || !budgetValid || !enabled() || !form.visible.get())
         {
             return;
         }

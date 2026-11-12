@@ -423,35 +423,11 @@ public class UIFilmPreview extends UIElement
     }
 
     /**
-     * Asks before an export that is about to pick a hardware encoder this host does not have:
-     * rendering it with the CPU is the one answer that produces a file.
+     * Automatically falls back to CPU/software encoding via VideoSettingsHelper
+     * if the chosen codec or hardware encoder is unsupported.
      */
     private void wrapRecordVideoWithFallback()
-    {
-        Consumer<UIIcon> recordVideo = this.recordVideo.callback;
-
-        this.recordVideo.callback = (b) ->
-        {
-            if (VideoSettingsHelper.isHwAccelUnsupported())
-            {
-                UIGpuCodecWarningOverlayPanel panel = new UIGpuCodecWarningOverlayPanel(
-                    VideoSettingsHelper.getGpuName(),
-                    VideoSettingsHelper.getCodecName(),
-                    () ->
-                    {
-                        VideoSettingsHelper.forceCpuOnce = true;
-                        recordVideo.accept(b);
-                    }
-                );
-
-                UIOverlay.addOverlay(b.getContext(), panel);
-
-                return;
-            }
-
-            recordVideo.accept(b);
-        };
-    }
+    {}
 
     private void exportQueueFromTabs()
     {

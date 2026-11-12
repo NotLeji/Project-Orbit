@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.film.replays.tracks;
 
 import java.util.Objects;
+import mchorse.bbs_mod.l10n.L10n;
 import mchorse.bbs_mod.l10n.keys.IKey;
 
 import mchorse.bbs_mod.forms.entities.EntityState;
@@ -63,7 +64,10 @@ public class TrackStyle
     {
         setupColors();
         setupIcons();
-
+        LABELS.put("look_yaw", L10n.lang("bbs.ui.film.replays.look_yaw"));
+        LABELS.put("look_pitch", L10n.lang("bbs.ui.film.replays.look_pitch"));
+        LABELS.put("bbs:look_yaw", L10n.lang("bbs.ui.film.replays.look_yaw"));
+        LABELS.put("bbs:look_pitch", L10n.lang("bbs.ui.film.replays.look_pitch"));
         registerLabel("illusion", UIKeys.FORMS_EDITORS_ILLUSION_TITLE);
         registerLabel("illusion_transform", UIKeys.FORMS_EDITORS_ILLUSION_SECTION_TRANSFORM);
     }
@@ -85,8 +89,8 @@ public class TrackStyle
         putColors(Colors.RED, "x", "vX", "stick_lx", "stick_rx", "extra1_x", "extra2_x", "user1", "user5", "frequency", "offset_x");
         putColors(Colors.GREEN, "y", "vY", "stick_ly", "stick_ry", "trigger_l", "trigger_r", "extra1_y", "extra2_y", "user3", "count", "offset_y", "transform");
         putColors(Colors.BLUE, "z", "vZ", "user4", "offset_z");
-        putColors(Colors.YELLOW, "yaw", "lighting");
-        putColors(Colors.CYAN, "pitch");
+        putColors(Colors.YELLOW, "yaw", "lighting", "look_yaw", "bbs:look_yaw");
+        putColors(Colors.CYAN, "pitch", "look_pitch", "bbs:look_pitch");
         putColors(Colors.MAGENTA, "bodyYaw", "actions", "settings");
         putColors(Colors.ORANGE, "pose_overlay", "user2", "user6");
 
@@ -182,8 +186,8 @@ public class TrackStyle
 
         /* Rotations, by the plane they turn in */
         /* Two pairs, each pair alike: the actor's own yaw and pitch, then the head's and the body's. */
-        putIcons(Icons.VERTICAL, "yaw", "pitch", "scattering_pitch");
-        putIcons(Icons.HORIZONTAL, "headYaw", "bodyYaw", "scattering_yaw", "max");
+        putIcons(Icons.VERTICAL, "yaw", "pitch", "scattering_pitch", "look_yaw", "bbs:look_yaw");
+        putIcons(Icons.HORIZONTAL, "headYaw", "bodyYaw", "scattering_yaw", "max", "look_pitch", "bbs:look_pitch");
         ICONS.put("rotation", Icons.ORBIT);
 
         /* Movement and state of the actor */

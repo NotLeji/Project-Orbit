@@ -25,6 +25,7 @@ import mchorse.bbs_mod.film.replays.tracks.TrackId;
 import mchorse.bbs_mod.film.replays.tracks.TrackStyle;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.LookTrack;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
@@ -824,6 +825,44 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
                     sheet.section = section;
                     sheets.add(sheet);
                 }
+            }
+        }
+
+        if (this.replay != null && this.replay.keyframes != null)
+        {
+            UIKeyframeSheet.Section lookSection = new UIKeyframeSheet.Section(
+                "replay_section/look",
+                L10n.lang("bbs.ui.film.replay.sections.look"),
+                Icons.VISIBLE,
+                Colors.CYAN
+            );
+
+            KeyframeChannel<Double> yawChannel = LookTrack.getOrCreateLookYaw(this.replay.keyframes);
+            if (yawChannel != null)
+            {
+                UIKeyframeSheet yawSheet = new UIKeyframeSheet(
+                    LookTrack.TRACK_LOOK_YAW,
+                    L10n.lang("bbs.ui.film.replays.look_yaw"),
+                    Colors.YELLOW,
+                    yawChannel,
+                    null
+                ).icon(Icons.VERTICAL);
+                yawSheet.section = lookSection;
+                sheets.add(yawSheet);
+            }
+
+            KeyframeChannel<Double> pitchChannel = LookTrack.getOrCreateLookPitch(this.replay.keyframes);
+            if (pitchChannel != null)
+            {
+                UIKeyframeSheet pitchSheet = new UIKeyframeSheet(
+                    LookTrack.TRACK_LOOK_PITCH,
+                    L10n.lang("bbs.ui.film.replays.look_pitch"),
+                    Colors.CYAN,
+                    pitchChannel,
+                    null
+                ).icon(Icons.HORIZONTAL);
+                pitchSheet.section = lookSection;
+                sheets.add(pitchSheet);
             }
         }
     }

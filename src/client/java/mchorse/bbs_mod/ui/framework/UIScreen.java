@@ -1,5 +1,4 @@
 package mchorse.bbs_mod.ui.framework;
-import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.PixelArt;
@@ -301,7 +300,7 @@ public class UIScreen extends Screen implements IFileDropListener
 
                 importer.importFiles(context);
 
-                if (open && BBSSettings.openFolderOnImport.get())
+                if (open)
                 {
                     UIUtils.openFolder(context.getDestination(importer));
                 }
