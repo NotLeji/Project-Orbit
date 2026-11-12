@@ -6,6 +6,7 @@ import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.film.replays.overlays.UIBakingProgressOverlayPanel;
+import mchorse.bbs_mod.ui.forms.editors.UIFormUndoHandler;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import net.minecraft.client.MinecraftClient;
@@ -63,40 +64,48 @@ public class LookAtHelper
         {
             return;
         }
+        UIFormUndoHandler.setBatchLock(true);
 
-        int stepSize = Math.max(1, step);
-        KeyframeChannel<Double> lookYawChannel = LookTrack.getOrCreateLookYaw(replay.keyframes);
-        KeyframeChannel<Double> lookPitchChannel = LookTrack.getOrCreateLookPitch(replay.keyframes);
-
-        double targetX = target.getX();
-        double targetY = target.getY() + target.getStandingEyeHeight();
-        double targetZ = target.getZ();
-
-        for (int t = startTick; t <= endTick; t += stepSize)
+        try
         {
-            float tick = (float) t;
-            double sx = replay.keyframes.x.interpolate(tick);
-            double sy = replay.keyframes.y.interpolate(tick);
-            double sz = replay.keyframes.z.interpolate(tick);
+            int stepSize = Math.max(1, step);
+            KeyframeChannel<Double> lookYawChannel = LookTrack.getOrCreateLookYaw(replay.keyframes);
+            KeyframeChannel<Double> lookPitchChannel = LookTrack.getOrCreateLookPitch(replay.keyframes);
 
-            double dx = targetX - sx;
-            double dy = targetY - sy;
-            double dz = targetZ - sz;
+            double targetX = target.getX();
+            double targetY = target.getY() + target.getStandingEyeHeight();
+            double targetZ = target.getZ();
 
-            double targetYaw = Math.atan2(dz, dx) * (180.0D / Math.PI) - 90.0D;
-            double h = Math.sqrt(dx * dx + dz * dz);
-            double targetPitch = -Math.atan2(dy, h) * (180.0D / Math.PI);
+            for (int t = startTick; t <= endTick; t += stepSize)
+            {
+                float tick = (float) t;
+                double sx = replay.keyframes.x.interpolate(tick);
+                double sy = replay.keyframes.y.interpolate(tick);
+                double sz = replay.keyframes.z.interpolate(tick);
 
-            double baseYaw = replay.keyframes.yaw.interpolate(tick);
-            double basePitch = replay.keyframes.pitch.interpolate(tick);
+                double dx = targetX - sx;
+                double dy = targetY - sy;
+                double dz = targetZ - sz;
 
-            double deltaYaw = LookTrack.normalizeDelta(targetYaw - baseYaw);
-            double deltaPitch = targetPitch - basePitch;
+                double targetYaw = Math.atan2(dz, dx) * (180.0D / Math.PI) - 90.0D;
+                double h = Math.sqrt(dx * dx + dz * dz);
+                double targetPitch = -Math.atan2(dy, h) * (180.0D / Math.PI);
 
-            double unwrappedYaw = unwrap(lookYawChannel, tick, deltaYaw);
+                double baseYaw = replay.keyframes.yaw.interpolate(tick);
+                double basePitch = replay.keyframes.pitch.interpolate(tick);
 
-            lookYawChannel.insertInheriting(tick, unwrappedYaw);
-            lookPitchChannel.insertInheriting(tick, deltaPitch);
+                double deltaYaw = LookTrack.normalizeDelta(targetYaw - baseYaw);
+                double deltaPitch = targetPitch - basePitch;
+
+                double unwrappedYaw = unwrap(lookYawChannel, tick, deltaYaw);
+
+                lookYawChannel.insertInheriting(tick, unwrappedYaw);
+                lookPitchChannel.insertInheriting(tick, deltaPitch);
+            }
+        }
+        finally
+        {
+            UIFormUndoHandler.setBatchLock(false);
         }
 
         notifyPanel(panel);
@@ -113,26 +122,35 @@ public class LookAtHelper
             return;
         }
 
-        int stepSize = Math.max(1, step);
-        KeyframeChannel<Double> lookYawChannel = LookTrack.getOrCreateLookYaw(replay.keyframes);
-        KeyframeChannel<Double> lookPitchChannel = LookTrack.getOrCreateLookPitch(replay.keyframes);
+        UIFormUndoHandler.setBatchLock(true);
 
-        for (int t = startTick; t <= endTick; t += stepSize)
+        try
         {
-            float tick = (float) t;
-            double targetYaw = computeAngle(tick, replay.keyframes, target.keyframes, false);
-            double targetPitch = computeAngle(tick, replay.keyframes, target.keyframes, true);
+            int stepSize = Math.max(1, step);
+            KeyframeChannel<Double> lookYawChannel = LookTrack.getOrCreateLookYaw(replay.keyframes);
+            KeyframeChannel<Double> lookPitchChannel = LookTrack.getOrCreateLookPitch(replay.keyframes);
 
-            double baseYaw = replay.keyframes.yaw.interpolate(tick);
-            double basePitch = replay.keyframes.pitch.interpolate(tick);
+            for (int t = startTick; t <= endTick; t += stepSize)
+            {
+                float tick = (float) t;
+                double targetYaw = computeAngle(tick, replay.keyframes, target.keyframes, false);
+                double targetPitch = computeAngle(tick, replay.keyframes, target.keyframes, true);
 
-            double deltaYaw = LookTrack.normalizeDelta(targetYaw - baseYaw);
-            double deltaPitch = targetPitch - basePitch;
+                double baseYaw = replay.keyframes.yaw.interpolate(tick);
+                double basePitch = replay.keyframes.pitch.interpolate(tick);
 
-            double unwrappedYaw = unwrap(lookYawChannel, tick, deltaYaw);
+                double deltaYaw = LookTrack.normalizeDelta(targetYaw - baseYaw);
+                double deltaPitch = targetPitch - basePitch;
 
-            lookYawChannel.insertInheriting(tick, unwrappedYaw);
-            lookPitchChannel.insertInheriting(tick, deltaPitch);
+                double unwrappedYaw = unwrap(lookYawChannel, tick, deltaYaw);
+
+                lookYawChannel.insertInheriting(tick, unwrappedYaw);
+                lookPitchChannel.insertInheriting(tick, deltaPitch);
+            }
+        }
+        finally
+        {
+            UIFormUndoHandler.setBatchLock(false);
         }
 
         notifyPanel(panel);
@@ -193,6 +211,7 @@ public class LookAtHelper
             bakedList.add(baked);
         }
 
+        UIFormUndoHandler.setBatchLock(true);
         applyBatch(panel, bakedList, 0, batchSize, progressPanel);
     }
 
@@ -201,9 +220,18 @@ public class LookAtHelper
         int total = bakedList.size();
         int end = Math.min(index + batchSize, total);
 
-        for (int i = index; i < end; i++)
+        try
         {
-            bakedList.get(i).apply();
+            for (int i = index; i < end; i++)
+            {
+                bakedList.get(i).apply();
+            }
+        }
+        catch (Throwable t)
+        {
+            UIFormUndoHandler.setBatchLock(false);
+
+            throw t;
         }
 
         float progress = total == 0 ? 1.0F : ((float) end / total) * 0.9F;
@@ -222,6 +250,8 @@ public class LookAtHelper
         }
         else
         {
+            UIFormUndoHandler.setBatchLock(false);
+
             if (progressPanel != null)
             {
                 progressPanel.updateProgress(1.0F, "Done!");
@@ -265,15 +295,24 @@ public class LookAtHelper
      */
     public static void resetLook(UIFilmPanel panel, Replay replay)
     {
-        if (replay != null && replay.keyframes != null)
-        {
-            resetLook(replay.keyframes);
-        }
-        else if (panel != null && panel.getData() != null)
-        {
-            resetLook(panel);
+        UIFormUndoHandler.setBatchLock(true);
 
-            return;
+        try
+        {
+            if (replay != null && replay.keyframes != null)
+            {
+                resetLook(replay.keyframes);
+            }
+            else if (panel != null && panel.getData() != null)
+            {
+                resetLook(panel);
+
+                return;
+            }
+        }
+        finally
+        {
+            UIFormUndoHandler.setBatchLock(false);
         }
 
         notifyPanel(panel);
@@ -290,43 +329,52 @@ public class LookAtHelper
             return;
         }
 
-        List<Replay> replays = new ArrayList<>();
+        UIFormUndoHandler.setBatchLock(true);
 
-        if (panel.replayEditor != null && panel.replayEditor.replaysList != null)
+        try
         {
-            replays = panel.replayEditor.replaysList.replays.getSelectedReplays();
-        }
+            List<Replay> replays = new ArrayList<>();
 
-        if (replays.isEmpty() && panel.replayEditor != null && panel.replayEditor.getReplay() != null)
-        {
-            replays.add(panel.replayEditor.getReplay());
-        }
-
-        if (replays.isEmpty())
-        {
-            replays = panel.getData().replays.getList();
-        }
-
-        for (Replay replay : replays)
-        {
-            if (replay == null || replay.keyframes == null)
+            if (panel.replayEditor != null && panel.replayEditor.replaysList != null)
             {
-                continue;
+                replays = panel.replayEditor.replaysList.replays.getSelectedReplays();
             }
 
-            KeyframeChannel<Double> yawCh = LookTrack.getOrCreateLookYaw(replay.keyframes);
-
-            if (yawCh != null)
+            if (replays.isEmpty() && panel.replayEditor != null && panel.replayEditor.getReplay() != null)
             {
-                yawCh.removeAll();
+                replays.add(panel.replayEditor.getReplay());
             }
 
-            KeyframeChannel<Double> pitchCh = LookTrack.getOrCreateLookPitch(replay.keyframes);
-
-            if (pitchCh != null)
+            if (replays.isEmpty())
             {
-                pitchCh.removeAll();
+                replays = panel.getData().replays.getList();
             }
+
+            for (Replay replay : replays)
+            {
+                if (replay == null || replay.keyframes == null)
+                {
+                    continue;
+                }
+
+                KeyframeChannel<Double> yawCh = LookTrack.getOrCreateLookYaw(replay.keyframes);
+
+                if (yawCh != null)
+                {
+                    yawCh.removeAll();
+                }
+
+                KeyframeChannel<Double> pitchCh = LookTrack.getOrCreateLookPitch(replay.keyframes);
+
+                if (pitchCh != null)
+                {
+                    pitchCh.removeAll();
+                }
+            }
+        }
+        finally
+        {
+            UIFormUndoHandler.setBatchLock(false);
         }
 
         notifyPanel(panel);
