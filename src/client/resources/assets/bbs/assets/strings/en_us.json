@@ -954,6 +954,8 @@
 	"bbs.ui.film.replay.tab.4": "Switch to track category 4",
 	"bbs.ui.film.replay.tab.5": "Switch to track category 5",
 	"bbs.ui.film.replay.title": "Replays",
+	"bbs.ui.film.replays.top": "Jump to top of replay list",
+	"bbs.ui.film.replays.bottom": "Jump to bottom of replay list",
 	"bbs.ui.film.reset_replays": "Reset replays upon recording",
 	"bbs.ui.film.screenshot": "Take a screenshot",
 	"bbs.ui.film.screenshot-description": "Your screenshot was successfully taken! Click the icon on the right to open the folder...",
