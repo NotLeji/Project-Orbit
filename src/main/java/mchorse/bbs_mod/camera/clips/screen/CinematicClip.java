@@ -1,9 +1,7 @@
 package mchorse.bbs_mod.camera.clips.screen;
 
 import mchorse.bbs_mod.camera.clips.CameraClip;
-import mchorse.bbs_mod.camera.data.Point;
 import mchorse.bbs_mod.camera.data.Position;
-import mchorse.bbs_mod.camera.values.ValuePoint;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.utils.MathUtils;
@@ -59,8 +57,6 @@ public class CinematicClip extends CameraClip
     public final KeyframeChannel<Double> radialBlur = new KeyframeChannel<>("radialBlur", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> radialBlurCenterX = new KeyframeChannel<>("radial_blur_center_x", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> radialBlurCenterY = new KeyframeChannel<>("radial_blur_center_y", KeyframeFactories.DOUBLE);
-
-    public final ValuePoint radialBlurCenter = new ValuePoint("radial_blur_center", new Point(DEFAULT_RADIAL_BLUR_CENTER_X, DEFAULT_RADIAL_BLUR_CENTER_Y, 0D));
 
     /* Chromatic Aberration */
     public final KeyframeChannel<Double> chromaticAberration = new KeyframeChannel<>("chromatic_aberration", KeyframeFactories.DOUBLE);
@@ -148,8 +144,6 @@ public class CinematicClip extends CameraClip
         {
             this.add(channel);
         }
-
-        this.add(this.radialBlurCenter);
     }
 
 
@@ -178,16 +172,6 @@ public class CinematicClip extends CameraClip
         {
             map.put("chromatic_aberration_center_x", map.get("aberration_center_x"));
             map.remove("aberration_center_x");
-        }
-
-        if (!map.has("radial_blur_center") && map.has("radial_blur_center_x") && map.has("radial_blur_center_y"))
-        {
-            MapType centerMap = new MapType();
-
-            centerMap.putDouble("x", map.getDouble("radial_blur_center_x"));
-            centerMap.putDouble("y", map.getDouble("radial_blur_center_y"));
-            centerMap.putDouble("z", 0D);
-            map.put("radial_blur_center", centerMap);
         }
 
         if (!map.has("chromatic_aberration_center_y") && map.has("aberration_center_y"))
@@ -256,10 +240,11 @@ public class CinematicClip extends CameraClip
         float mt = (this.motionTrail.isEmpty() ? 0F : (float) (double) this.motionTrail.interpolate(t)) * 0.10F;
         float lensCX = interpolateOrDefault(this.lensCenterX, t, DEFAULT_LENS_CENTER_X);
         float lensCY = interpolateOrDefault(this.lensCenterY, t, DEFAULT_LENS_CENTER_Y);
-        float rbCX = interpolateOrDefault(this.radialBlurCenterX, t, this.radialBlurCenter.get().x);
-        float rbCY = interpolateOrDefault(this.radialBlurCenterY, t, this.radialBlurCenter.get().y);
+        float rbCX = interpolateOrDefault(this.radialBlurCenterX, t, DEFAULT_RADIAL_BLUR_CENTER_X);
+        float rbCY = interpolateOrDefault(this.radialBlurCenterY, t, DEFAULT_RADIAL_BLUR_CENTER_Y);
         float llCX = interpolateOrDefault(this.lightLeakCenterX, t, DEFAULT_LIGHT_LEAK_CENTER_X);
         float llCY = interpolateOrDefault(this.lightLeakCenterY, t, DEFAULT_LIGHT_LEAK_CENTER_Y);
+
         float lens = ld * factor;
         float radiusX = Math.max(0F, radiusSettings == null ? DEFAULT_LENS_RADIUS : radiusSettings.x);
         float radiusY = Math.max(0F, radiusSettings == null ? DEFAULT_LENS_RADIUS : radiusSettings.y);

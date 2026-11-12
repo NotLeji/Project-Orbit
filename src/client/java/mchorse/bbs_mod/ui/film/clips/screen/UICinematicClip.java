@@ -8,7 +8,6 @@ import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
 import mchorse.bbs_mod.ui.film.UIClipsPanel;
 import mchorse.bbs_mod.ui.film.clips.UIClip;
-import mchorse.bbs_mod.ui.film.clips.modules.UIPointModule;
 import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
 import mchorse.bbs_mod.ui.film.utils.keyframes.UIFilmKeyframes;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
@@ -25,7 +24,7 @@ public class UICinematicClip extends UIClip<CinematicClip>
 {
     public UIButton editAll;
     public UIKeyframeEditor keyframes;
-    public UIPointModule radialBlurCenter;
+
 
     public UICinematicClip(CinematicClip clip, IUIClipsDelegate editor)
     {
@@ -53,14 +52,8 @@ public class UICinematicClip extends UIClip<CinematicClip>
             this.keyframes.view.getGraph().clearSelection();
         });
         this.editAll.keys().register(Keys.FORMS_EDIT, () -> this.editAll.clickItself());
-
-        this.radialBlurCenter = this.bind(
-            new UIPointModule(this.editor, IKey.raw("Radial Blur Center")).only2d().contextMenu(),
-            () -> this.radialBlurCenter.fill(this.clip.radialBlurCenter)
-        );
-        this.radialBlurCenter.x.values(0.01D, 0.001D, 0.05D);
-        this.radialBlurCenter.y.values(0.01D, 0.001D, 0.05D);
     }
+
 
     @Override
     protected void registerPanels()
@@ -71,8 +64,6 @@ public class UICinematicClip extends UIClip<CinematicClip>
             IKey.raw("Keyframe Tracks"),
             this.editAll
         ).tooltip(IKey.raw("Open timeline dope sheet to animate all cinematic tracks: Vintage film, Film Grain, Lens Distortion, VHS, and Atmosphere")));
-
-        this.panels.add(this.radialBlurCenter);
     }
 
 

@@ -340,12 +340,7 @@ public class ScreenClipsTest
         check("chromatic_aberration".equals(clip.chromaticAberration.getId()), "chromaticAberration channel id");
         check("motion_blur".equals(clip.motionBlur.getId()), "motionBlur channel id");
         check("motion_trail".equals(clip.motionTrail.getId()), "motionTrail channel id");
-        check(clip.radialBlurCenter != null, "radialBlurCenter ValuePoint exists");
-        check(Math.abs(clip.radialBlurCenter.get().x - 0.5D) < 1e-4D && Math.abs(clip.radialBlurCenter.get().y - 0.5D) < 1e-4D,
-            "radialBlurCenter defaults to (0.5, 0.5)");
 
-        clip.radialBlurCenter.get().set(0.35D, 0.65D, 0D);
-        clip.radialBlur.insert(0F, 1D);
         clip.grainStrength.insert(0F, 2D);
         clip.grainSize.insert(0F, 8D);
         clip.chromaticAberration.insert(0F, -1D);
@@ -380,14 +375,13 @@ public class ScreenClipsTest
             check(Math.abs(e.pixelation - 2F) < 1e-4F, "pixelation propagates");
             check(Math.abs(e.motionBlur - 0.50F) < 1e-4F, "motionBlur scales by 0.10");
             check(Math.abs(e.motionTrail - 0.30F) < 1e-4F, "motionTrail scales by 0.10");
-            check(Math.abs(e.radialBlurCenterX - 0.35F) < 1e-4F, "radialBlurCenterX reads from radialBlurCenter ValuePoint");
-            check(Math.abs(e.radialBlurCenterY - 0.65F) < 1e-4F, "radialBlurCenterY reads from radialBlurCenter ValuePoint");
             check(Math.abs(e.time - (10.5F / 20.0F)) < 1e-4F, "Deterministic cinematic time equals (tick + transition) / 20");
         }
 
         CinematicClip defaultsClip = new CinematicClip();
 
         defaultsClip.chromaticAberration.insert(0F, 1D);
+
         ClipContext<Clip, Position> defCtx = dummyContext(0, 0F);
 
         defaultsClip.apply(defCtx, new Position());
@@ -434,16 +428,6 @@ public class ScreenClipsTest
             && Math.abs(restored.lensRadius.get(0).getValue().x - 1.75F) < 1e-4F
             && Math.abs(restored.lensRadius.get(0).getValue().y - 1.75F) < 1e-4F,
             "CinematicClip migrates legacy numeric lens_radius to LensRadiusSettings");
-
-        data.remove("radial_blur_center");
-        data.putDouble("radial_blur_center_x", 0.42D);
-        data.putDouble("radial_blur_center_y", 0.58D);
-
-        CinematicClip legacyBlur = new CinematicClip();
-        legacyBlur.fromData(data);
-        check(Math.abs(legacyBlur.radialBlurCenter.get().x - 0.42D) < 1e-4D
-            && Math.abs(legacyBlur.radialBlurCenter.get().y - 0.58D) < 1e-4D,
-            "CinematicClip migrates legacy radial_blur_center_x/y into radialBlurCenter ValuePoint");
     }
 
 
