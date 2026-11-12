@@ -124,6 +124,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
     public UIIcon openCameraEditor;
     public UIIcon openReplayEditor;
     public UIIcon layoutLock;
+    public UIIcon toggleShaders;
 
     private UICopyPasteController layoutPresetsController;
 
@@ -214,6 +215,12 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         this.layoutLock = new UIIcon(() -> this.dock.isLocked() ? Icons.LOCKED : Icons.UNLOCKED, (b) -> this.toggleLayoutLock());
         this.layoutLock.tooltip(() -> (this.dock.isLocked() ? UIKeys.FILM_LAYOUT_UNLOCK : UIKeys.FILM_LAYOUT_LOCK).get());
 
+        this.toggleShaders = new UIIcon(
+            () -> BBSRendering.isIrisShadersEnabled() ? Icons.SUN : Icons.LIGHT,
+            (b) -> BBSRendering.toggleIrisShaders()
+        );
+        this.toggleShaders.tooltip(UIKeys.DASHBOARD_SHADER_TOGGLE);
+
         this.layoutPresetsController = new UICopyPasteController(PresetManager.LAYOUTS, "_CopyFilmLayout")
             .supplier(this::getFilmLayoutPresetData)
             .consumer(this::applyFilmLayoutFromPreset);
@@ -234,6 +241,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
             .editor(this.openCameraEditor, this.cameraEditor::isVisible)
             .editor(this.openReplayEditor, this.replayEditor::isVisible)
             .layout(this.layoutLock, () -> this.dock.isLocked())
+            .layout(this.toggleShaders, BBSRendering::isIrisShadersEnabled)
             .menu(this.openFilmMenu);
 
         /* Setup elements */
@@ -1473,6 +1481,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         /* Everything left in the film menu needs an open film, and so does the layout it locks */
         this.openFilmMenu.setEnabled(data != null);
         this.layoutLock.setEnabled(data != null);
+        this.toggleShaders.setEnabled(data != null && BBSRendering.isIris());
         this.openCameraEditor.setEnabled(data != null);
         this.openReplayEditor.setEnabled(data != null);
         this.duplicateFilm.setEnabled(data != null);

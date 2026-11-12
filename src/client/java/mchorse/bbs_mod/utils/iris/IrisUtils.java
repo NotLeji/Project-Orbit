@@ -214,6 +214,19 @@ public class IrisUtils
         return IrisApi.getInstance().isShaderPackInUse();
     }
 
+
+    public static void toggleShaders()
+    {
+        try
+        {
+            boolean enabled = IrisApi.getInstance().getConfig().areShadersEnabled();
+
+            IrisApi.getInstance().getConfig().setShadersEnabledAndApply(!enabled);
+        }
+        catch (Throwable ignored)
+        {}
+    }
+
     public static void setMainBound(boolean bound)
     {
         WorldRenderingPipeline pipeline = Iris.getPipelineManager().getPipelineNullable();
