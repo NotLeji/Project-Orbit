@@ -16,7 +16,9 @@ import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.framework.elements.input.list.UILabelList;
 import mchorse.bbs_mod.ui.framework.elements.input.list.UIStringList;
 import mchorse.bbs_mod.ui.framework.elements.input.text.UITextbox;
+import mchorse.bbs_mod.ui.film.replays.overlays.UIBakingProgressOverlayPanel;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIConfirmOverlayPanel;
+import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
 import mchorse.bbs_mod.ui.framework.elements.utils.RowStyle;
 import mchorse.bbs_mod.ui.framework.elements.utils.UILabel;
 import mchorse.bbs_mod.ui.framework.elements.utils.UIText;
@@ -73,8 +75,9 @@ public class UIProcessReplaysPanel extends UIConfirmOverlayPanel
     };
 
     private final UIPanelBase<UIElement> modes = new UIPanelBase<>(Direction.TOP);
-    private final UINormalProcessView normal = new UINormalProcessView();
-    private final UIAdvancedProcessView advanced = new UIAdvancedProcessView();
+    private final UINormalProcessView normal;
+    private final UIAdvancedProcessView advanced;
+    private boolean ranAsync;
 
     private static class ProcessReplaysState
     {
@@ -98,7 +101,8 @@ public class UIProcessReplaysPanel extends UIConfirmOverlayPanel
 
         this.filmPanel = filmPanel;
         this.replays = replays;
-
+        this.normal = new UINormalProcessView();
+        this.advanced = new UIAdvancedProcessView();
         this.message.setVisible(false);
 
         this.properties.scroll.scrollItemSize = 16;
@@ -245,8 +249,11 @@ public class UIProcessReplaysPanel extends UIConfirmOverlayPanel
             }
         }
 
-        this.filmPanel.getController().createEntities();
-        this.filmPanel.replayEditor.updateChannelsList();
+        if (!this.ranAsync)
+        {
+            this.filmPanel.getController().createEntities();
+            this.filmPanel.replayEditor.updateChannelsList();
+        }
 
         return true;
     }
@@ -318,6 +325,34 @@ public class UIProcessReplaysPanel extends UIConfirmOverlayPanel
 
         PROCESS_STATE.operation = operation;
 
+        if (operation == NormalOperation.LOOK_AT)
+        {
+            Replay target = this.resolveLookAtTargetReplay();
+
+            if (target == null)
+            {
+                context.notifyError(UIKeys.SCENE_REPLAYS_CONTEXT_PROCESS_ERROR_NO_TARGET);
+                return false;
+            }
+
+            int tick = this.filmPanel != null ? this.filmPanel.getCursor() : 0;
+
+            if (selected.size() > 5)
+            {
+                this.ranAsync = true;
+                UIBakingProgressOverlayPanel progressPanel = new UIBakingProgressOverlayPanel();
+                UIOverlay.addOverlay(context, progressPanel, 260, 80);
+
+                LookAtHelper.lookAtAsync(selected, target, tick, selectedProperties, progressPanel, this.filmPanel);
+                return true;
+            }
+
+            this.ranAsync = false;
+            ReplayBatchProcessor.Error err = LookAtHelper.lookAt(selected, target, tick, selectedProperties, this.filmPanel);
+            return err == null;
+        }
+
+        this.ranAsync = false;
         if (operation == NormalOperation.RANDOM)
         {
             PROCESS_STATE.randomMin = this.normal.randomMin.getValue();
@@ -430,12 +465,12 @@ public class UIProcessReplaysPanel extends UIConfirmOverlayPanel
             return null;
         }
 
-        Film film = this.filmPanel.getData();
-
-        if (film == null)
+        if (this.filmPanel == null || this.filmPanel.getData() == null)
         {
             return null;
         }
+
+        Film film = this.filmPanel.getData();
 
         List<Replay> replays = film.replays.getList();
         int index = PROCESS_STATE.lookAtTarget;
@@ -636,13 +671,13 @@ public class UIProcessReplaysPanel extends UIConfirmOverlayPanel
 
         private void updateLookAtTargetLabel()
         {
-            Film film = UIProcessReplaysPanel.this.filmPanel.getData();
-
-            if (film == null)
+            if (UIProcessReplaysPanel.this.filmPanel == null || UIProcessReplaysPanel.this.filmPanel.getData() == null)
             {
                 this.lookAtTarget.label = IKey.constant("-");
                 return;
             }
+
+            Film film = UIProcessReplaysPanel.this.filmPanel.getData();
 
             List<Replay> replays = film.replays.getList();
             int index = PROCESS_STATE.lookAtTarget;

@@ -1,5 +1,4 @@
 package mchorse.bbs_mod.film.replays;
-
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.ui.film.replays.LookAtHelper;
@@ -26,6 +25,7 @@ public class LookTrackTest
         testApplyLookDelta();
         testLegacyDataMigration();
         testResetLookPreservesBaseRotation();
+        testComputeForReplayAndLookAt();
         if (failures > 0)
         {
             throw new AssertionError(failures + " LookTrack checks failed");
@@ -125,6 +125,40 @@ public class LookTrackTest
 
         check(Math.abs(entity.getYaw() - 120.0F) < 0.001F, "Entity yaw matches base yaw after reset");
         check(Math.abs(entity.getPitch() - 15.0F) < 0.001F, "Entity pitch matches base pitch after reset");
+    }
+
+
+    private static void testComputeForReplayAndLookAt()
+    {
+        ReplayKeyframes src = new ReplayKeyframes("src");
+        src.x.insert(0.0F, 0.0D);
+        src.y.insert(0.0F, 0.0D);
+        src.z.insert(0.0F, 0.0D);
+        src.yaw.insert(0.0F, 10.0D);
+        src.pitch.insert(0.0F, 20.0D);
+
+        ReplayKeyframes target = new ReplayKeyframes("target");
+        target.x.insert(0.0F, 0.0D);
+        target.y.insert(0.0F, 10.0D);
+        target.z.insert(0.0F, 10.0D);
+
+        LookAtHelper.BakedReplay baked = LookAtHelper.computeForKeyframes(src, target, 0.0F, true, null);
+        check(baked != null, "Baked replay generated");
+        baked.apply();
+
+        KeyframeChannel<Double> lookYaw = LookTrack.getOrCreateLookYaw(src);
+        KeyframeChannel<Double> lookPitch = LookTrack.getOrCreateLookPitch(src);
+
+        check(lookYaw != null && !lookYaw.isEmpty(), "Look yaw baked");
+        check(lookPitch != null && !lookPitch.isEmpty(), "Look pitch baked");
+        check(Math.abs(src.yaw.interpolate(0.0F) - 10.0D) < 0.001D, "Base yaw keyframe still untouched after bake");
+        check(Math.abs(src.pitch.interpolate(0.0F) - 20.0D) < 0.001D, "Base pitch keyframe still untouched after bake");
+
+        IEntity entity = createMockEntity();
+        src.apply(0.0F, entity);
+
+        check(Math.abs(entity.getYaw() - 0.0F) < 0.01F, "Entity yaw correctly oriented toward target");
+        check(Math.abs(entity.getPitch() - -45.0F) < 0.01F, "Entity pitch correctly oriented toward target");
     }
 
 

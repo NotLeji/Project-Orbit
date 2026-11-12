@@ -4,7 +4,9 @@ import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.film.replays.LookTrack;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.controller.UIFilmController;
 import mchorse.bbs_mod.ui.film.replays.overlays.UIBakingProgressOverlayPanel;
 import mchorse.bbs_mod.ui.forms.editors.UIFormUndoHandler;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
@@ -15,6 +17,9 @@ import net.minecraft.entity.Entity;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ForkJoinPool;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * Helper utilities for baking non-destructive look-at keyframes and resetting look channels.
@@ -51,6 +56,387 @@ public class LookAtHelper
             {
                 channel.apply();
             }
+        }
+    }
+
+    private static final String[] ROTATION_CHANNELS = {
+        "yaw", "pitch", "headYaw", "bodyYaw",
+        LookTrack.TRACK_LOOK_YAW, LookTrack.TRACK_LOOK_PITCH,
+        LookTrack.LEGACY_LOOK_YAW, LookTrack.LEGACY_LOOK_PITCH,
+        "look_yaw", "look_pitch"
+    };
+
+
+    private static boolean wantsYaw(List<String> channels)
+    {
+        if (channels == null)
+        {
+            return false;
+        }
+
+        for (String ch : channels)
+        {
+            if ("yaw".equals(ch) || "headYaw".equals(ch) || "bodyYaw".equals(ch)
+                || LookTrack.TRACK_LOOK_YAW.equals(ch) || LookTrack.LEGACY_LOOK_YAW.equals(ch) || "look_yaw".equals(ch))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+
+    private static boolean wantsPitch(List<String> channels)
+    {
+        if (channels == null)
+        {
+            return false;
+        }
+
+        for (String ch : channels)
+        {
+            if ("pitch".equals(ch) || LookTrack.TRACK_LOOK_PITCH.equals(ch) || LookTrack.LEGACY_LOOK_PITCH.equals(ch) || "look_pitch".equals(ch))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+
+    public static BakedReplay computeForReplay(
+        Replay replay,
+        Replay target,
+        float tick,
+        boolean allChannels,
+        List<String> channels)
+    {
+        if (replay == null || replay.keyframes == null || replay == target || target == null || target.keyframes == null)
+        {
+            return null;
+        }
+
+        return computeForKeyframes(replay.keyframes, target.keyframes, tick, allChannels, channels);
+    }
+
+
+    public static BakedReplay computeForKeyframes(
+        ReplayKeyframes src,
+        ReplayKeyframes target,
+        float tick,
+        boolean allChannels,
+        List<String> channels)
+    {
+        if (src == null || target == null || src == target)
+        {
+            return null;
+        }
+
+        BakedReplay baked = new BakedReplay();
+
+        boolean wantYaw = allChannels || wantsYaw(channels);
+        boolean wantPitch = allChannels || wantsPitch(channels);
+
+        if (wantYaw)
+        {
+            KeyframeChannel<Double> lookYawChannel = LookTrack.getOrCreateLookYaw(src);
+            if (lookYawChannel != null)
+            {
+                double targetYaw = computeAngle(tick, src, target, false);
+                double baseYaw = src.yaw.interpolate(tick);
+                double deltaYaw = LookTrack.normalizeDelta(targetYaw - baseYaw);
+                double unwrapped = unwrap(lookYawChannel, tick, deltaYaw);
+
+                baked.channels.add(new BakedChannel(lookYawChannel, tick, unwrapped));
+            }
+        }
+
+        if (wantPitch)
+        {
+            KeyframeChannel<Double> lookPitchChannel = LookTrack.getOrCreateLookPitch(src);
+            if (lookPitchChannel != null)
+            {
+                double targetPitch = computeAngle(tick, src, target, true);
+                double basePitch = src.pitch.interpolate(tick);
+                double deltaPitch = targetPitch - basePitch;
+
+                baked.channels.add(new BakedChannel(lookPitchChannel, tick, deltaPitch));
+            }
+        }
+
+        return baked.channels.isEmpty() ? null : baked;
+    }
+
+
+    public static void updateEntitiesAfterBaking(UIFilmPanel filmPanel, List<ReplayBatchProcessor.VisibleReplay> selected)
+    {
+        if (filmPanel == null || filmPanel.getData() == null || filmPanel.getController() == null)
+        {
+            return;
+        }
+
+        UIFilmController controller = filmPanel.getController();
+        Map<String, IEntity> entities = controller.getEntities();
+
+        if (entities == null || entities.isEmpty())
+        {
+            controller.createEntities();
+            return;
+        }
+
+        int filmTick = filmPanel.getCursor();
+
+        for (ReplayBatchProcessor.VisibleReplay vr : selected)
+        {
+            Replay replay = vr.replay;
+            IEntity entity = entities.get(replay.getId());
+
+            if (entity != null)
+            {
+                int ticks = replay.getTick(filmTick);
+                replay.keyframes.apply(ticks, entity);
+                entity.setPrevYaw(entity.getYaw());
+                entity.setPrevHeadYaw(entity.getHeadYaw());
+                entity.setPrevPitch(entity.getPitch());
+                entity.setPrevBodyYaw(entity.getBodyYaw());
+            }
+        }
+    }
+
+
+    public static ReplayBatchProcessor.Error lookAt(List<ReplayBatchProcessor.VisibleReplay> selected, Replay target, float tick, List<String> channels, UIFilmPanel filmPanel)
+    {
+        if (target == null)
+        {
+            return ReplayBatchProcessor.Error.NEED_TARGET;
+        }
+
+        if (filmPanel != null && filmPanel.getUndoHandler() != null)
+        {
+            filmPanel.getUndoHandler().submitUndo(true);
+            UIFormUndoHandler.setBatchLock(true);
+        }
+
+        try
+        {
+            boolean hasAnyRotation = false;
+
+            if (channels != null)
+            {
+                for (String ch : channels)
+                {
+                    for (String rot : ROTATION_CHANNELS)
+                    {
+                        if (rot.equals(ch))
+                        {
+                            hasAnyRotation = true;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            boolean allChannels = !hasAnyRotation;
+
+            for (ReplayBatchProcessor.VisibleReplay replay : selected)
+            {
+                BakedReplay baked = computeForReplay(replay.replay, target, tick, allChannels, channels);
+
+                if (baked != null)
+                {
+                    baked.apply();
+                }
+            }
+        }
+        finally
+        {
+            UIFormUndoHandler.setBatchLock(false);
+
+            if (filmPanel != null && filmPanel.getUndoHandler() != null)
+            {
+                filmPanel.getUndoHandler().submitUndo(true);
+                updateEntitiesAfterBaking(filmPanel, selected);
+                if (filmPanel.replayEditor != null)
+                {
+                    filmPanel.replayEditor.updateChannelsList();
+                }
+                if (filmPanel.getUndoHandler().getUndoManager() != null)
+                {
+                    filmPanel.getUndoHandler().getUndoManager().markLastUndoNoMerging();
+                }
+            }
+            else if (filmPanel != null)
+            {
+                updateEntitiesAfterBaking(filmPanel, selected);
+                if (filmPanel.replayEditor != null)
+                {
+                    filmPanel.replayEditor.updateChannelsList();
+                }
+            }
+        }
+
+        return null;
+    }
+
+
+    public static void lookAtAsync(
+        List<ReplayBatchProcessor.VisibleReplay> selected,
+        Replay target,
+        float tick,
+        List<String> channels,
+        UIBakingProgressOverlayPanel progressPanel,
+        UIFilmPanel filmPanel)
+    {
+        boolean hasAnyRotation = false;
+
+        if (channels != null)
+        {
+            for (String ch : channels)
+            {
+                for (String rot : ROTATION_CHANNELS)
+                {
+                    if (rot.equals(ch))
+                    {
+                        hasAnyRotation = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        boolean allChannels = !hasAnyRotation;
+        if (filmPanel != null && filmPanel.getUndoHandler() != null)
+        {
+            filmPanel.getUndoHandler().submitUndo(true);
+            UIFormUndoHandler.setBatchLock(true);
+        }
+
+        int total = selected.size();
+        int percent = BBSSettings.bakingBatchPercent != null ? BBSSettings.bakingBatchPercent.get() : 5;
+        percent = Math.max(1, Math.min(100, percent));
+        int batchSize = Math.max(1, (int) Math.ceil(total * (percent / 100.0D)));
+        long delayMs = Math.max(10L, Math.min(30L, 450L / Math.max(1, (int) Math.ceil((double) total / batchSize))));
+
+        if (progressPanel != null)
+        {
+            progressPanel.updateProgress(0.05F, "Calculating orientation vectors...");
+        }
+
+        ForkJoinPool.commonPool().execute(() ->
+        {
+            List<BakedReplay> bakedList = selected.parallelStream()
+                .map(vr -> computeForReplay(vr.replay, target, tick, allChannels, channels))
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
+
+            MinecraftClient.getInstance().execute(() ->
+            {
+                applyNextLookAtBatch(bakedList, selected, 0, batchSize, delayMs, progressPanel, filmPanel);
+            });
+        });
+    }
+
+
+    private static void applyNextLookAtBatch(
+        List<BakedReplay> baked,
+        List<ReplayBatchProcessor.VisibleReplay> selected,
+        int index,
+        int batchSize,
+        long delayMs,
+        UIBakingProgressOverlayPanel progressPanel,
+        UIFilmPanel filmPanel)
+    {
+        int total = baked.size();
+        int end = Math.min(index + batchSize, total);
+
+        for (int i = index; i < end; i++)
+        {
+            baked.get(i).apply();
+        }
+
+        float bakeFraction = total == 0 ? 1.0F : (float) end / total;
+        float p = bakeFraction * 0.80F;
+        int pct = Math.round(p * 100.0F);
+        String status = "Baking keyframes: " + pct + "% (" + end + " / " + total + ")";
+
+        if (progressPanel != null)
+        {
+            progressPanel.updateProgress(p, status);
+        }
+
+        if (end < total)
+        {
+            ForkJoinPool.commonPool().execute(() ->
+            {
+                try
+                {
+                    Thread.sleep(delayMs);
+                }
+                catch (InterruptedException ignored)
+                {}
+
+                MinecraftClient.getInstance().execute(() ->
+                {
+                    applyNextLookAtBatch(baked, selected, end, batchSize, delayMs, progressPanel, filmPanel);
+                });
+            });
+        }
+        else
+        {
+            if (progressPanel != null)
+            {
+                progressPanel.updateProgress(0.95F, "Updating replay scene...");
+            }
+
+            ForkJoinPool.commonPool().execute(() ->
+            {
+                try
+                {
+                    Thread.sleep(30L);
+                }
+                catch (InterruptedException ignored)
+                {}
+
+                MinecraftClient.getInstance().execute(() ->
+                {
+                    try
+                    {
+                        if (filmPanel != null && filmPanel.getUndoHandler() != null)
+                        {
+                            UIFormUndoHandler.setBatchLock(false);
+                            filmPanel.getUndoHandler().submitUndo(true);
+                            updateEntitiesAfterBaking(filmPanel, selected);
+                            if (filmPanel.replayEditor != null)
+                            {
+                                filmPanel.replayEditor.updateChannelsList();
+                            }
+                            if (filmPanel.getUndoHandler().getUndoManager() != null)
+                            {
+                                filmPanel.getUndoHandler().getUndoManager().markLastUndoNoMerging();
+                            }
+                        }
+                        else if (filmPanel != null)
+                        {
+                            updateEntitiesAfterBaking(filmPanel, selected);
+                            if (filmPanel.replayEditor != null)
+                            {
+                                filmPanel.replayEditor.updateChannelsList();
+                            }
+                        }
+
+                        if (progressPanel != null)
+                        {
+                            progressPanel.updateProgress(1.0F, "Done!");
+                            progressPanel.markFinished();
+                            progressPanel.close();
+                        }
+                    }
+                    catch (Throwable ignored)
+                    {}
+                });
+            });
         }
     }
 
