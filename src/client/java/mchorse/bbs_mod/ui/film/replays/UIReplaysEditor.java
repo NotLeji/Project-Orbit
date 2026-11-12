@@ -777,6 +777,9 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
                         });
                     });
                 }
+
+                menu.action(Icons.REFRESH, UIKeys.FILM_RESET_REPLAY, () -> LookAtHelper.resetReplay(this.filmPanel));
+                menu.action(Icons.CLOSE, UIKeys.FILM_RESET_LOOK_AT, () -> LookAtHelper.resetLook(this.filmPanel, this.replay));
             });
 
             for (UIKeyframeSheet sheet : sheets)
