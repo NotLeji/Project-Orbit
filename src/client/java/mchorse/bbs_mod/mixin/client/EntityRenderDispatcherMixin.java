@@ -6,6 +6,7 @@ import mchorse.bbs_mod.client.renderer.MorphRenderer;
 import mchorse.bbs_mod.client.PreviewSnap;
 import mchorse.bbs_mod.entity.ActorEntity;
 import mchorse.bbs_mod.forms.forms.CurveForm;
+import mchorse.bbs_mod.forms.forms.WindForm;
 import org.apache.logging.log4j.LogManager;
 import net.minecraft.client.render.Frustum;
 import net.minecraft.client.render.VertexConsumerProvider;
@@ -45,7 +46,7 @@ public class EntityRenderDispatcherMixin
             return;
         }
 
-        if (entity instanceof ActorEntity actor && actor.getForm() instanceof CurveForm)
+        if (entity instanceof ActorEntity actor && (actor.getForm() instanceof CurveForm || actor.getForm() instanceof WindForm))
         {
             cir.setReturnValue(true);
         }

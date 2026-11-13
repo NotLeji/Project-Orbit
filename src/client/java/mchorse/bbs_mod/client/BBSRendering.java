@@ -41,6 +41,7 @@ import mchorse.bbs_mod.vfx.beam.BeamHeat;
 import mchorse.bbs_mod.vfx.beam.BeamVolume;
 import mchorse.bbs_mod.vfx.dome.CracksVolume;
 import mchorse.bbs_mod.vfx.dome.DomeVolume;
+import mchorse.bbs_mod.vfx.wind.WindVolume;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.impl.client.rendering.WorldRenderContextImpl;
 import net.fabricmc.loader.api.FabricLoader;
@@ -421,6 +422,7 @@ public class BBSRendering
         MinecraftClient mc = MinecraftClient.getInstance();
         if (!isIrisShadowPass())
         {
+            WindVolume.render(mc.getFramebuffer());
             BeamVolume.render(mc.getFramebuffer());
             CracksVolume.render(mc.getFramebuffer());
             DomeVolume.render(mc.getFramebuffer());

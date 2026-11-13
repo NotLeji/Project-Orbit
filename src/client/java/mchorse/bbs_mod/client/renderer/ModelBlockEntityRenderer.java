@@ -12,6 +12,7 @@ import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.CurveForm;
+import mchorse.bbs_mod.forms.forms.WindForm;
 import mchorse.bbs_mod.forms.forms.MobForm;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.renderers.FormRenderType;
@@ -118,7 +119,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
             return true;
         }
 
-        if (form instanceof CurveForm)
+        if (form instanceof CurveForm || form instanceof WindForm)
         {
             return true;
         }
@@ -416,7 +417,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
             return false;
         }
 
-        if (entity.getProperties().getForm() instanceof CurveForm)
+        if (entity.getProperties().getForm() instanceof CurveForm || entity.getProperties().getForm() instanceof WindForm)
         {
             return true;
         }

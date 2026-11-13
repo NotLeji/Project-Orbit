@@ -29,6 +29,7 @@ import mchorse.bbs_mod.forms.entities.MCEntity;
 import mchorse.bbs_mod.forms.entities.StubEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.CurveForm;
+import mchorse.bbs_mod.forms.forms.WindForm;
 import mchorse.bbs_mod.forms.forms.utils.Anchor;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.film.perf.PerfPolicy;
@@ -586,7 +587,7 @@ public abstract class BaseFilmController
     {
         Form form = entity.getForm();
 
-        if (form == null || form instanceof CurveForm || form.anchor.get().hasTarget())
+        if (form == null || form instanceof CurveForm || form instanceof WindForm || form.anchor.get().hasTarget())
         {
             return false;
         }

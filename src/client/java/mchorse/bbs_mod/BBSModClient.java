@@ -113,6 +113,8 @@ import mchorse.bbs_mod.vfx.beam.BeamVolume;
 import mchorse.bbs_mod.vfx.destruction.DestructionShader;
 import mchorse.bbs_mod.vfx.dome.CracksVolume;
 import mchorse.bbs_mod.vfx.dome.DomeVolume;
+import mchorse.bbs_mod.vfx.wind.WindFoliage;
+import mchorse.bbs_mod.vfx.wind.WindVolume;
 import mchorse.bbs_mod.ui.utils.keys.KeybindSettings;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.ScreenshotRecorder;
@@ -865,6 +867,7 @@ public class BBSModClient implements ClientModInitializer
             ctx.register(Identifier.of(BBSMod.MOD_ID, "cracks_volume"), VertexFormats.POSITION_TEXTURE, (prog) -> CracksVolume.PROGRAM = prog);
             ctx.register(Identifier.of(BBSMod.MOD_ID, "dome_volume"), VertexFormats.POSITION_TEXTURE, (prog) -> DomeVolume.PROGRAM = prog);
             ctx.register(Identifier.of(BBSMod.MOD_ID, "dome_level_inst"), VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL, (prog) -> DestructionShader.DOME = prog);
+            ctx.register(Identifier.of(BBSMod.MOD_ID, "wind_volume"), VertexFormats.POSITION_TEXTURE, (prog) -> WindVolume.PROGRAM = prog);
         });
 
         WorldRenderEvents.LAST.register((context) ->
@@ -878,6 +881,8 @@ public class BBSModClient implements ClientModInitializer
             BeamVolume.captureDepth(context);
             DomeVolume.captureDepth(context);
             CracksVolume.captureDepth(context);
+            WindVolume.captureDepth(context);
+            WindFoliage.tick();
         });
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->

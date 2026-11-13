@@ -64,6 +64,7 @@ public final class AddonApiCheck implements net.fabricmc.loader.api.entrypoint.P
         lifecycle();
         vfxCurveForms(architect);
         vfxBeamAndDomeForms(architect);
+        vfxWindForm(architect);
         categories();
         System.out.println("AddonApiCheck: " + checks + " checks passed");
     }
@@ -320,6 +321,30 @@ public final class AddonApiCheck implements net.fabricmc.loader.api.entrypoint.P
         require(loadedDome instanceof mchorse.bbs_mod.forms.forms.DomeForm, "FormArchitect loads bbslezy:dome alias");
         require(Math.abs(((mchorse.bbs_mod.forms.forms.DomeForm) loadedDome).maxRadius.get() - 20F) < 1e-5F, "DomeForm preserves maxRadius");
         require(Link.bbs("dome").equals(architect.getType(loadedDome)), "DomeForm re-serializes under bbs:dome");
+    }
+
+    private static void vfxWindForm(FormArchitect architect)
+    {
+        architect.register(Link.bbs("wind"), mchorse.bbs_mod.forms.forms.WindForm.class, null)
+            .alias(Link.create("bbslezy:wind"), Link.bbs("wind"));
+
+        var wind = new mchorse.bbs_mod.forms.forms.WindForm();
+
+        wind.applyPreset(1);
+        wind.scanRadius.set(64F);
+        wind.sway.set(true);
+
+        MapType data = architect.toData(wind);
+
+        data.putString("id", "bbslezy:wind");
+        require(architect.has(data), "FormArchitect.has() recognizes bbslezy:wind alias");
+
+        Form loaded = architect.fromData(data);
+
+        require(loaded instanceof mchorse.bbs_mod.forms.forms.WindForm, "FormArchitect loads bbslezy:wind alias");
+        require(Math.abs(((mchorse.bbs_mod.forms.forms.WindForm) loaded).scanRadius.get() - 64F) < 1e-5F, "WindForm preserves scanRadius");
+        require(((mchorse.bbs_mod.forms.forms.WindForm) loaded).sway.get(), "WindForm preserves sway");
+        require(Link.bbs("wind").equals(architect.getType(loaded)), "WindForm re-serializes under bbs:wind");
     }
 
     private static void lifecycle()

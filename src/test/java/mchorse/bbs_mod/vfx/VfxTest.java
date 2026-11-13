@@ -9,6 +9,9 @@ import mchorse.bbs_mod.utils.clips.ClipFactory;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 import org.joml.Vector3f;
 import mchorse.bbs_mod.vfx.beam.BeamMath;
+import mchorse.bbs_mod.forms.forms.WindForm;
+import mchorse.bbs_mod.vfx.wind.WindField;
+import mchorse.bbs_mod.vfx.wind.WindMath;
 
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.data.types.MapType;
@@ -41,6 +44,7 @@ public class VfxTest
         testCurveSplineAndArcLength();
         testCurveFormAndFollowCurveAliases();
         testBeamMathAndQualitySteps();
+        testWindMathFieldAndForm();
 
         System.out.println("VfxTest: all checks passed.");
     }
@@ -247,6 +251,51 @@ public class VfxTest
 
         BBSSettings.vfxQuality.set(0);
     }
+    private static void testWindMathFieldAndForm()
+    {
+        require(Math.abs(WindMath.tangential(2F, 4F) - 0.5F) < 1e-5F, "WindMath linear inside core");
+        require(Math.abs(WindMath.tangential(8F, 4F) - 0.5F) < 1e-5F, "WindMath 1/r outside core");
+        require(Math.abs(WindMath.tangential(3F, 4F, 5F) - 1F) < 1e-5F, "WindMath 2D tangential at core");
+
+        WindField.Sample s = new WindField.Sample();
+
+        WindField.sample(10F, 5F, false, 0.6F, 0.8F, 7F, 12F, 3F, 6F, s);
+        require(Math.abs(s.x - 0.6F) < 1e-5F && Math.abs(s.z - 0.8F) < 1e-5F && s.up == 0F && s.mag == 1F,
+            "WindField directional returns input direction");
+
+        WindField.sample(0F, 0F, true, 1F, 0F, 7F, 12F, 3F, 6F, s);
+        require(s.x == 0F && s.z == 0F && Math.abs(s.up - 6F) < 1e-5F && s.mag == 1F,
+            "WindField vortex origin returns pure updraft");
+
+        WindField.sample(7F, 0F, true, 1F, 0F, 7F, 12F, 3F, 6F, s);
+        float magCore = s.mag;
+        float horizLen = (float) Math.sqrt(s.x * s.x + s.z * s.z);
+
+        require(Math.abs(horizLen - 1F) < 1e-4F && Math.abs(s.up - 6F) < 1e-4F && magCore > 0.9F,
+            "WindField vortex at core has unit horizontal dir and full updraft");
+
+        WindField.sample(70F, 0F, true, 1F, 0F, 7F, 12F, 3F, 6F, s);
+        require(s.mag < magCore * 0.25F, "WindField vortex magnitude decays with radius");
+
+        BBSSettings.vfxQuality.set(1);
+        require(VfxQuality.getWindSteps(false) == 16 && VfxQuality.getWindSteps(true) == 28, "High tier wind steps");
+        BBSSettings.vfxQuality.set(2);
+        require(VfxQuality.getWindSteps(false) == 12 && VfxQuality.getWindSteps(true) == 20, "Medium tier wind steps");
+        BBSSettings.vfxQuality.set(3);
+        require(VfxQuality.getWindSteps(false) == 8 && VfxQuality.getWindSteps(true) == 14, "Low tier wind steps");
+        BBSSettings.vfxQuality.set(0);
+
+        WindForm form = new WindForm();
+
+        form.applyPreset(2);
+        require(form.isVortex() && form.swayAmount.get() == 24F && form.swirl.get() == 14F, "WindForm tornado preset");
+        form.setAngle(90F);
+        require(Math.abs(form.point().x) < 1e-4F && Math.abs(form.point().z - 8F) < 1e-4F, "WindForm 90deg points +Z");
+        form.progress.set(0.5F);
+        form.duration.set(10F);
+        require(Math.abs(form.simTime() - 5F) < 1e-5F, "WindForm simTime");
+    }
+
 
 
     private static void require(boolean condition, String message)
