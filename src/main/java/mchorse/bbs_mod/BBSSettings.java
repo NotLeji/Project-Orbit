@@ -264,6 +264,7 @@ public class BBSSettings {
 	public static ValueBoolean uiWorldSkip;
 
 	public static ValueBoolean separateAudioTracks;
+	public static ValueBoolean openFolderOnImport;
 	public static ValueInt bakingBatchPercent;
 	public static ValueInt videoCqp;
 	public static ValueInt videoCodec;
@@ -912,6 +913,7 @@ public class BBSSettings {
 		videoArgumentsAudio = builder.getString("arguments_audio", DEFAULT_AUDIO_FFMPEG_ARGUMENTS);
 		videoArgumentsMux = builder.getString("arguments_mux", DEFAULT_MUX_FFMPEG_ARGUMENTS);
 		separateAudioTracks = builder.getBoolean("separate_audio_tracks", false);
+		openFolderOnImport = builder.getBoolean("open_folder_on_import", true);
 		bakingBatchPercent = builder.getInt("baking_batch_percent", 5, 1, 100);
 		videoCqp = builder.getInt("video_cqp", 18, 0, 51).slider();
 		videoCodec = builder.getInt("video_codec", 0, 0, 3).modes(
