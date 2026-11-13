@@ -17,6 +17,7 @@ public class MapFactory <T, D> implements IFactory<T, D>
     protected Map<Class<? extends T>, Link> factoryInverse = new LinkedHashMap<>();
 
     protected Map<Link, D> data = new HashMap<>();
+    protected Map<Link, Link> aliases = new HashMap<>();
 
     public MapFactory<T, D> copy()
     {
@@ -27,6 +28,10 @@ public class MapFactory <T, D> implements IFactory<T, D>
             factory.register(entry.getKey(), entry.getValue(), this.data.get(entry.getKey()));
         }
 
+        for (Map.Entry<Link, Link> entry : this.aliases.entrySet())
+        {
+            factory.alias(entry.getKey(), entry.getValue());
+        }
         return factory;
     }
 
@@ -52,6 +57,30 @@ public class MapFactory <T, D> implements IFactory<T, D>
         this.data.remove(type);
 
         return this;
+    }
+
+    /**
+     * Registers a legacy id alias that resolves to {@code canonical} during lookup and creation
+     * without adding the alias to {@link #getKeys()} or {@link #factoryInverse}.
+     */
+    public MapFactory<T, D> alias(Link legacy, Link canonical)
+    {
+        if (legacy != null && canonical != null)
+        {
+            this.aliases.put(legacy, canonical);
+        }
+
+        return this;
+    }
+
+    public Link resolveAlias(Link type)
+    {
+        if (type == null)
+        {
+            return null;
+        }
+
+        return this.aliases.getOrDefault(type, type);
     }
 
     public Link getTypeSilent(T object)
@@ -86,13 +115,13 @@ public class MapFactory <T, D> implements IFactory<T, D>
 
     public Class<? extends T> getTypeClass(Link type)
     {
-        return this.factory.get(type);
+        return this.factory.get(this.resolveAlias(type));
     }
 
     @Override
     public T create(Link type)
     {
-        Class<? extends T> clazz = this.factory.get(type);
+        Class<? extends T> clazz = this.factory.get(this.resolveAlias(type));
 
         if (clazz != null)
         {
@@ -116,7 +145,7 @@ public class MapFactory <T, D> implements IFactory<T, D>
     @Override
     public D getData(Link type)
     {
-        return this.data.get(type);
+        return this.data.get(this.resolveAlias(type));
     }
 
     @Override

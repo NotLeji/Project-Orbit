@@ -86,7 +86,7 @@ public class FormArchitect extends MapFactory<Form, Void>
         {
             Link id = Link.create(data.getString(this.getTypeKey()));
 
-            return this.factory.containsKey(id);
+            return this.factory.containsKey(this.resolveAlias(id));
         }
 
         return false;

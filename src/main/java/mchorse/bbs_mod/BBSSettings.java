@@ -272,6 +272,7 @@ public class BBSSettings {
 	public static ValueInt gpuVendor;
 
 	public static ValueInt vfxQuality;
+	public static ValueInt destructionRoughness;
 
 	private static final int DEFAULT_PRIMARY_COLOR = 0xff3242;
 	private static final float DEFAULT_OVERLAY_BACKGROUND_OPACITY = 0.5F;
@@ -999,6 +1000,12 @@ public class BBSSettings {
 
 		/* VFX */
 		builder.category("vfx", Icons.FIVE_STAR);
-		vfxQuality = builder.getInt("quality", 2, 0, 3);
+		vfxQuality = builder.getInt("quality", 0, 0, 3).modes(
+			IKey.constant("Auto"),
+			IKey.constant("High"),
+			IKey.constant("Medium"),
+			IKey.constant("Low")
+		);
+		destructionRoughness = builder.getInt("destruction_roughness", 0, 0, 100);
 	}
 }

@@ -2,6 +2,7 @@ package mchorse.bbs_mod;
 
 import mchorse.bbs_mod.api.client.editor.TrackCategories;
 import mchorse.bbs_mod.api.client.events.RegisterTrackCategoriesEvent;
+import mchorse.bbs_mod.api.client.editor.TrackCategory;
 
 import mchorse.bbs_mod.api.client.events.RegisterFilmToolsEvent;
 import mchorse.bbs_mod.api.client.events.RegisterFormPanelsEvent;
@@ -102,6 +103,9 @@ import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.ui.model_blocks.UIModelBlockEditorMenu;
 import mchorse.bbs_mod.ui.morphing.UIMorphingPanel;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
+import mchorse.bbs_mod.ui.vfx.VfxFormSection;
+import mchorse.bbs_mod.vfx.VfxIcons;
+import mchorse.bbs_mod.vfx.VfxQuality;
 import mchorse.bbs_mod.ui.utils.keys.KeyCombo;
 import mchorse.bbs_mod.ui.utils.keys.KeybindSettings;
 import mchorse.bbs_mod.utils.MathUtils;
@@ -575,6 +579,7 @@ public class BBSModClient implements ClientModInitializer
         /* Both of these are read by the objects made right below, and both lists are rebuilt
          * on every asset reload — so the moment to add to them is before the first build. */
         BBSMod.events.post(new RegisterModelLoadersEvent());
+        FormCategories.registerSection(VfxFormSection::new);
         BBSMod.events.post(new RegisterFormSectionsEvent());
 
         models = new ModelManager(provider);
@@ -610,6 +615,24 @@ public class BBSModClient implements ClientModInitializer
 
         provider.register(new PlayerSkinSourcePack());
 
+        TrackCategories.register(new TrackCategory("bbs:vfx", VfxIcons.EXPLOSION,
+            L10n.lang("bbs.ui.film.replays.category.vfx"),
+            L10n.lang("bbs.ui.film.replays.category.vfx.tooltip")), (trackId, owned) ->
+        {
+            if (trackId == null)
+            {
+                return false;
+            }
+
+            String p = trackId.subject();
+
+            if (p.isEmpty())
+            {
+                p = trackId.property();
+            }
+
+            return "destruction".equals(p) || "progress".equals(p) || p.startsWith("phys_") || p.startsWith("wind_");
+        });
         BBSMod.events.post(new RegisterTrackCategoriesEvent());
         TrackCategories.finishRegistration();
 
@@ -660,6 +683,12 @@ public class BBSModClient implements ClientModInitializer
         BBSSettings.rotate3dSphereMode.modes(
             UIKeys.ENGINE_ROTATE_3D_SPHERE_MODE_TRACKBALL,
             UIKeys.ENGINE_ROTATE_3D_SPHERE_MODE_ARCBALL
+        );
+        BBSSettings.vfxQuality.modes(
+            L10n.lang("bbs.config.vfx.quality.auto"),
+            L10n.lang("bbs.config.vfx.quality.high"),
+            L10n.lang("bbs.config.vfx.quality.medium"),
+            L10n.lang("bbs.config.vfx.quality.low")
         );
 
         BBSSettings.translateHotkeyOrder
@@ -878,6 +907,8 @@ public class BBSModClient implements ClientModInitializer
 
             BBSResources.tick();
         });
+
+        ClientTickEvents.END_CLIENT_TICK.register(VfxQuality::tick);
 
         ClientTickEvents.END_CLIENT_TICK.register((client) ->
         {
