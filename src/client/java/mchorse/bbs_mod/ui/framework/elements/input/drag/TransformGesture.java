@@ -118,6 +118,7 @@ public class TransformGesture implements DragContext
     private final Host host;
 
     private boolean editing;
+    private boolean holdingCursor;
     private Axis axis = Axis.X;
     private Axis axis2;
     private final Transform cache = new Transform();
@@ -539,6 +540,7 @@ public class TransformGesture implements DragContext
         ModelPhysicsRuntime.dropCheckpoint();
 
         this.editing = false;
+        this.holdingCursor = Window.updateCursorHold(this, this.holdingCursor, false);
         this.axis2 = null;
         this.hotkeyMode = false;
         this.editSpace = null;
@@ -757,7 +759,7 @@ public class TransformGesture implements DragContext
 
         this.fineCursor.update(context.mouseX, context.mouseY);
 
-        if (rawX <= border || rawX >= w - border)
+        if (!this.holdingCursor && (rawX <= border || rawX >= w - border))
         {
             int wrapX;
 
@@ -806,6 +808,8 @@ public class TransformGesture implements DragContext
     /** Advance a running gesture if it is due. Called from the owning editor's render. */
     public void pump(UIContext context)
     {
+        this.holdingCursor = Window.updateCursorHold(this, this.holdingCursor, this.editing && !this.numeric.isActive());
+
         if (this.editing && !this.numeric.isActive() && this.checker.isTime())
         {
             this.updateDrag(context);

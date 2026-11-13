@@ -225,6 +225,7 @@ public class UITrackpad extends UINumericInput<UITrackpad>
             this.wasInside = false;
             this.dragging = false;
             this.shiftX = 0;
+            this.holdingCursor = Window.updateCursorHold(this, this.holdingCursor, false);
 
             return true;
         }
@@ -290,6 +291,7 @@ public class UITrackpad extends UINumericInput<UITrackpad>
             this.wasInside = false;
             this.dragging = false;
             this.shiftX = 0;
+            this.holdingCursor = Window.updateCursorHold(this, this.holdingCursor, false);
 
             return true;
         }
@@ -442,21 +444,24 @@ public class UITrackpad extends UINumericInput<UITrackpad>
                 final int borderPadding = border + 1;
                 boolean stop = false;
 
-                if (mouseX <= border)
+                if (!this.holdingCursor)
                 {
-                    Window.moveCursor(ww - (int) (factor * borderPadding), (int) mc.mouse.getY());
+                    if (mouseX <= border)
+                    {
+                        Window.moveCursor(ww - (int) (factor * borderPadding), (int) mc.mouse.getY());
 
-                    this.shiftX -= context.menu.width - borderPadding * 2;
-                    this.changed.mark();
-                    stop = true;
-                }
-                else if (mouseX >= context.menu.width - border)
-                {
-                    Window.moveCursor((int) (factor * borderPadding), (int) mc.mouse.getY());
+                        this.shiftX -= context.menu.width - borderPadding * 2;
+                        this.changed.mark();
+                        stop = true;
+                    }
+                    else if (mouseX >= context.menu.width - border)
+                    {
+                        Window.moveCursor((int) (factor * borderPadding), (int) mc.mouse.getY());
 
-                    this.shiftX += context.menu.width - borderPadding * 2;
-                    this.changed.mark();
-                    stop = true;
+                        this.shiftX += context.menu.width - borderPadding * 2;
+                        this.changed.mark();
+                        stop = true;
+                    }
                 }
 
                 if (!stop)

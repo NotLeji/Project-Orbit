@@ -547,7 +547,7 @@ public class UISliderTrackpad extends UINumericInput<UISliderTrackpad>
 
         this.renderLockedArea(context);
 
-        if (this.dragging && !Window.isWindows())
+        if (this.dragging && !this.holdingCursor && !Window.isWindows())
         {
             this.warpCursorAtEdges(context);
         }
