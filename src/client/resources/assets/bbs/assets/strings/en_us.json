@@ -2755,5 +2755,6 @@
 	"bbs.ui.replays.capture_explosion": "Capture Explosion (sphere)",
 	"bbs.ui.replays.capture_beam": "Capture devouring Beam",
 	"bbs.ui.replays.capture_dome": "Capture levelling Dome",
-	"bbs.ui.replays.capture_undo": "Undo the last cut"
+	"bbs.ui.replays.capture_undo": "Undo the last cut",
+	"bbs.ui.replays.capture": "Capture VFX from structure selection"
 }

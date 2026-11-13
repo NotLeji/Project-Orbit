@@ -485,6 +485,12 @@ public class UIKeys
     public static final IKey FILM_REPLAYS_LOOK_AT = L10n.lang("bbs.ui.film.replays.look_at");
     public static final IKey FILM_REPLAYS_TOP = L10n.lang("bbs.ui.film.replays.top");
     public static final IKey FILM_REPLAYS_BOTTOM = L10n.lang("bbs.ui.film.replays.bottom");
+    public static final IKey FILM_REPLAYS_CAPTURE = L10n.lang("bbs.ui.replays.capture");
+    public static final IKey FILM_REPLAYS_CAPTURE_DESTRUCTION = L10n.lang("bbs.ui.replays.capture_destruction");
+    public static final IKey FILM_REPLAYS_CAPTURE_EXPLOSION = L10n.lang("bbs.ui.replays.capture_explosion");
+    public static final IKey FILM_REPLAYS_CAPTURE_BEAM = L10n.lang("bbs.ui.replays.capture_beam");
+    public static final IKey FILM_REPLAYS_CAPTURE_DOME = L10n.lang("bbs.ui.replays.capture_dome");
+    public static final IKey FILM_REPLAYS_CAPTURE_UNDO = L10n.lang("bbs.ui.replays.capture_undo");
     public static final IKey FILM_RESET_REPLAYS = L10n.lang("bbs.ui.film.reset_replays");
     public static final IKey FILM_SCREENSHOT = L10n.lang("bbs.ui.film.screenshot");
     public static final IKey FILM_SCREENSHOT_DESCRIPTION = L10n.lang("bbs.ui.film.screenshot-description");
