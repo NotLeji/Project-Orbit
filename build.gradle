@@ -77,6 +77,13 @@ dependencies {
 
 	modImplementation "org.anarres:jcpp:1.4.14"
 	modImplementation "io.github.douira:glsl-transformer:2.0.0-pre13"
+
+	implementation "de.fabmax:physx-jni:2.7.1"
+	runtimeOnly "de.fabmax:physx-jni:2.7.1:natives-windows"
+	runtimeOnly "de.fabmax:physx-jni:2.7.1:natives-linux"
+	include "de.fabmax:physx-jni:2.7.1"
+	include "de.fabmax:physx-jni:2.7.1:natives-windows"
+	include "de.fabmax:physx-jni:2.7.1:natives-linux"
 }
 
 processResources {
@@ -161,8 +168,16 @@ tasks.register('audioImportTest', JavaExec) {
 	mainClass = 'mchorse.bbs_mod.importers.AudioImportTest'
 }
 
+tasks.register('vfxTest', JavaExec) {
+	group = 'verification'
+	description = 'Checks VFX serialization, aliases, quality scaling, and PhysX availability without starting Minecraft.'
+	dependsOn tasks.named('testClasses'), tasks.named('clientClasses')
+	classpath = sourceSets.test.runtimeClasspath + sourceSets.client.runtimeClasspath
+	mainClass = 'mchorse.bbs_mod.vfx.VfxTest'
+}
+
 tasks.named('check') {
-	dependsOn tasks.named('migrationTest'), tasks.named('anchorInterpolationTest'), tasks.named('lookTrackTest'), tasks.named('previewSnapTest'), tasks.named('perfTest'), tasks.named('editorToolsTest'), tasks.named('videoEncoderTest'), tasks.named('audioImportTest')
+	dependsOn tasks.named('migrationTest'), tasks.named('anchorInterpolationTest'), tasks.named('lookTrackTest'), tasks.named('previewSnapTest'), tasks.named('perfTest'), tasks.named('editorToolsTest'), tasks.named('videoEncoderTest'), tasks.named('audioImportTest'), tasks.named('vfxTest')
 }
 
 java {
