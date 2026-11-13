@@ -34,6 +34,7 @@ import mchorse.bbs_mod.camera.clips.misc.VideoClip;
 import mchorse.bbs_mod.camera.clips.modifiers.AngleClip;
 import mchorse.bbs_mod.camera.clips.modifiers.DollyZoomClip;
 import mchorse.bbs_mod.camera.clips.modifiers.DragClip;
+import mchorse.bbs_mod.camera.clips.modifiers.FollowCurveClip;
 import mchorse.bbs_mod.camera.clips.modifiers.LookClip;
 import mchorse.bbs_mod.camera.clips.modifiers.MathClip;
 import mchorse.bbs_mod.camera.clips.modifiers.OrbitClip;
@@ -71,6 +72,7 @@ import mchorse.bbs_mod.forms.forms.AnchorForm;
 import mchorse.bbs_mod.forms.forms.BillboardForm;
 import mchorse.bbs_mod.forms.forms.VideoForm;
 import mchorse.bbs_mod.forms.forms.BlockForm;
+import mchorse.bbs_mod.forms.forms.CurveForm;
 import mchorse.bbs_mod.forms.forms.ExtrudedForm;
 import mchorse.bbs_mod.forms.forms.FramebufferForm;
 import mchorse.bbs_mod.forms.forms.ItemForm;
@@ -456,7 +458,9 @@ public class BBSMod implements ModInitializer
             .register(Link.bbs("vanilla_particles"), VanillaParticleForm.class, null)
             .register(Link.bbs("trail"), TrailForm.class, null)
             .register(Link.bbs("framebuffer"), FramebufferForm.class, null)
-            .register(Link.bbs("structure"), StructureForm.class, null);
+            .register(Link.bbs("structure"), StructureForm.class, null)
+            .register(Link.bbs("curve"), CurveForm.class, null)
+            .alias(Link.create("bbslezy:curve"), Link.bbs("curve"));
 
         events.post(new RegisterFormsEvent(forms));
         events.post(new RegisterFormModifiersEvent());
@@ -500,7 +504,9 @@ public class BBSMod implements ModInitializer
             .register(Link.bbs("vignette"), VignetteClip.class, new ClipFactoryData(Icons.CIRCLE, 0x333333))
             .register(Link.bbs("halftone"), HalftoneClip.class, new ClipFactoryData(Icons.MORE, 0x111111))
             .register(Link.bbs("cinematic"), CinematicClip.class, new ClipFactoryData(Icons.CAMERA, 0xff8800))
-            .register(Link.bbs("radial_blur"), RadialBlurClip.class, new ClipFactoryData(Icons.SPHERE, 0x8844aa));
+            .register(Link.bbs("radial_blur"), RadialBlurClip.class, new ClipFactoryData(Icons.SPHERE, 0x8844aa))
+            .register(Link.bbs("follow_curve"), FollowCurveClip.class, new ClipFactoryData(Icons.ARC, 0x4ba3ff))
+            .alias(Link.create("bbslezy:follow_curve"), Link.bbs("follow_curve"));
 
         events.post(new RegisterCameraClipsEvent(factoryCameraClips));
 

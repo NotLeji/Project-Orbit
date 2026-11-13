@@ -172,6 +172,14 @@ public abstract class Form extends ValueGroup
         this.add(this.additiveColor);
         this.add(this.illusion);
         this.add(this.illusionTransform);
+        this.add(new ValueFloat("follow_offset", 0F, 0F, 1F)
+        {
+            @Override
+            public void setRuntimeValue(Float value)
+            {
+                super.setRuntimeValue(value == null ? null : Math.max(0F, Math.min(1F, value)));
+            }
+        });
 
         this.hitbox.invisible();
         this.hitboxWidth.invisible();

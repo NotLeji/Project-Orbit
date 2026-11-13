@@ -20,6 +20,7 @@ import mchorse.bbs_mod.actions.types.item.UseBlockItemActionClip;
 import mchorse.bbs_mod.actions.types.item.UseItemActionClip;
 import mchorse.bbs_mod.camera.clips.misc.AudioClientClip;
 import mchorse.bbs_mod.camera.clips.misc.CurveClientClip;
+import mchorse.bbs_mod.camera.clips.modifiers.FollowCurveClientClip;
 import mchorse.bbs_mod.camera.clips.misc.ImageClip;
 import mchorse.bbs_mod.camera.clips.misc.SubtitleClip;
 import mchorse.bbs_mod.camera.clips.misc.TrackerClientClip;
@@ -147,6 +148,7 @@ public abstract class UIClip <T extends Clip> extends UIElement
         register(SubtitleClip.class, UISubtitleClip::new);
         register(ImageClip.class, UIImageClip::new);
         register(CurveClientClip.class, UICurveClip::new);
+        register(FollowCurveClientClip.class, UIFollowCurveClip::new);
         register(DollyZoomClip.class, UIDollyZoomClip::new);
         register(ColorClip.class, UIColorClip::new);
         register(LetterboxClip.class, UILetterboxClip::new);

@@ -8,8 +8,13 @@ import java.util.function.Supplier;
 
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.forms.forms.CurveForm;
+import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.ui.UIKeys;
+import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
+import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.forms.UINestedEdit;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
@@ -22,6 +27,8 @@ import mchorse.bbs_mod.ui.framework.elements.input.text.UITextbox;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.UIConstants;
 
+import mchorse.bbs_mod.ui.vfx.VfxSection;
+import mchorse.bbs_mod.ui.vfx.VfxUI;
 import java.util.function.Consumer;
 
 public class UIReplayPropertiesPanel extends UIElement
@@ -56,6 +63,10 @@ public class UIReplayPropertiesPanel extends UIElement
     public UITrackpad relativeOffsetZ;
     public UIToggle axesPreview;
     public UIButton pickAxesPreviewBone;
+    public UIToggle followEnabled;
+    public UIButton followCurve;
+    public UIToggle followAlign;
+    private int followTarget = -1;
 
     private UIReplayList list;
 
@@ -183,10 +194,21 @@ public class UIReplayPropertiesPanel extends UIElement
         shadowSection.setExpanded(false);
         other.setExpanded(false);
 
+        this.followEnabled = new UIToggle(IKey.constant("Enabled"),
+            (b) -> this.edit((replay) -> this.setReplayBool(replay, "xavin_follow_enabled", b.getValue())));
+        this.followCurve = new UIButton(IKey.constant("(no curve)"), (b) -> this.cycleFollowCurve());
+        this.followCurve.tooltip(IKey.constant("Curve actor to follow (cycles through curve actors)"));
+        this.followAlign = new UIToggle(IKey.constant("Align to curve"),
+            (b) -> this.edit((replay) -> this.setReplayBool(replay, "xavin_follow_align", b.getValue())));
+
+        VfxSection followSection = VfxUI.section(IKey.constant("Follow curve"),
+            this.followEnabled, this.followCurve, this.followAlign);
+
         this.properties = UI.scrollView(UIConstants.MARGIN, UIConstants.SCROLL_PADDING,
             this.pickEdit, this.enabled, this.label, this.nameTag,
             shadowSection,
-            other
+            other,
+            followSection
         );
         this.properties.relative(this).x(0).y(0).w(1F).h(1F);
 
@@ -230,6 +252,89 @@ public class UIReplayPropertiesPanel extends UIElement
         if (replay != null)
         {
             this.pickEdit.setForm(replay.form.get());
+
+            if (replay.get("xavin_follow_enabled") instanceof ValueBoolean enabled)
+            {
+                this.followEnabled.setValue(enabled.get());
+            }
+
+            if (replay.get("xavin_follow_align") instanceof ValueBoolean align)
+            {
+                this.followAlign.setValue(align.get());
+            }
+
+            this.followTarget = replay.get("xavin_follow_target") instanceof ValueInt target ? target.get() : -1;
+            this.followCurve.label = IKey.constant(this.curveLabel(this.followTarget));
+        }
+    }
+
+
+    private void cycleFollowCurve()
+    {
+        List<Integer> curves = this.curveActors();
+
+        if (curves.isEmpty())
+        {
+            return;
+        }
+
+        int idx = curves.indexOf(this.followTarget);
+        int next = curves.get((idx + 1) % curves.size());
+
+        this.followTarget = next;
+        this.edit((replay) ->
+        {
+            if (replay.get("xavin_follow_target") instanceof ValueInt target)
+            {
+                target.set(next);
+            }
+        });
+        this.followCurve.label = IKey.constant(this.curveLabel(next));
+    }
+
+
+    private List<Integer> curveActors()
+    {
+        List<Integer> out = new ArrayList<>();
+        Film film = this.filmPanel.getData();
+
+        if (film != null)
+        {
+            List<Replay> replays = film.replays.getList();
+
+            for (int i = 0; i < replays.size(); i++)
+            {
+                if (replays.get(i).form.get() instanceof CurveForm)
+                {
+                    out.add(i);
+                }
+            }
+        }
+
+        return out;
+    }
+
+
+    private String curveLabel(int index)
+    {
+        Film film = this.filmPanel.getData();
+
+        if (film == null || index < 0 || index >= film.replays.getList().size())
+        {
+            return "(no curve)";
+        }
+
+        String label = film.replays.getList().get(index).label.get();
+
+        return (label == null || label.isEmpty() ? "Curve" : label) + " #" + index;
+    }
+
+
+    private void setReplayBool(Replay replay, String key, boolean value)
+    {
+        if (replay.get(key) instanceof ValueBoolean v)
+        {
+            v.set(value);
         }
     }
 }

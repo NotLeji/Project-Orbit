@@ -62,6 +62,7 @@ public final class AddonApiCheck implements net.fabricmc.loader.api.entrypoint.P
         edits();
         transforms();
         lifecycle();
+        vfxCurveForms(architect);
         categories();
         System.out.println("AddonApiCheck: " + checks + " checks passed");
     }
@@ -240,6 +241,34 @@ public final class AddonApiCheck implements net.fabricmc.loader.api.entrypoint.P
         { if (target == form) { parents[0]++; require(parent.equals(new Matrix4f()), "parent before own transform"); } });
         var matrices = renderer.collectMatrices(null, .5F);
         require(matrices.get("").matrix().equals(matrix, .00001F) && parents[0] == 1, "attachment walk sees external transform");
+    }
+
+    private static void vfxCurveForms(FormArchitect architect)
+    {
+        architect.register(Link.bbs("curve"), mchorse.bbs_mod.forms.forms.CurveForm.class, null)
+            .alias(Link.create("bbslezy:curve"), Link.bbs("curve"));
+
+        var curve = new mchorse.bbs_mod.forms.forms.CurveForm();
+
+        curve.closed.set(true);
+        curve.resolution.set(24);
+        curve.addPoint(2F, 1F, 0F, 0.5F);
+
+        MapType data = architect.toData(curve);
+
+        data.putString("id", "bbslezy:curve");
+        require(architect.has(data), "FormArchitect.has() recognizes bbslezy:curve alias");
+
+        Form loaded = architect.fromData(data);
+
+        require(loaded instanceof mchorse.bbs_mod.forms.forms.CurveForm, "FormArchitect loads bbslezy:curve alias as CurveForm");
+
+        var loadedCurve = (mchorse.bbs_mod.forms.forms.CurveForm) loaded;
+
+        require(loadedCurve.closed.get(), "CurveForm preserves closed flag");
+        require(loadedCurve.resolution.get() == 24, "CurveForm preserves resolution");
+        require(loadedCurve.points.getAllTyped().size() == 4, "CurveForm preserves added control point");
+        require(Link.bbs("curve").equals(architect.getType(loadedCurve)), "CurveForm re-serializes under canonical bbs:curve");
     }
 
     private static void lifecycle()

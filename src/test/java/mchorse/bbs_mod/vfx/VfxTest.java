@@ -1,4 +1,13 @@
 package mchorse.bbs_mod.vfx;
+import mchorse.bbs_mod.camera.clips.ClipFactoryData;
+import mchorse.bbs_mod.forms.FormUtils;
+import mchorse.bbs_mod.forms.vfx.CurveSpline;
+import mchorse.bbs_mod.camera.clips.modifiers.FollowCurveClip;
+import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
+import mchorse.bbs_mod.utils.clips.Clip;
+import mchorse.bbs_mod.utils.clips.ClipFactory;
+import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
+import org.joml.Vector3f;
 
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.data.types.MapType;
@@ -12,6 +21,8 @@ import mchorse.bbs_mod.utils.factory.MapFactory;
 import physx.PxTopLevelFunctions;
 
 import java.io.File;
+import java.util.Arrays;
+import java.util.List;
 
 /**
  * Headless verification suite for ported VFX systems.
@@ -20,10 +31,14 @@ public class VfxTest
 {
     public static void main(String[] args)
     {
+        KeyframeFactories.setup();
+
         testPhysxDependencyPresent();
         testMapFactoryAliasAndFormArchitect();
         testVfxSettingsDefaults();
         testVfxQualityTiersAndHysteresis();
+        testCurveSplineAndArcLength();
+        testCurveFormAndFollowCurveAliases();
 
         System.out.println("VfxTest: all checks passed.");
     }
@@ -131,6 +146,85 @@ public class VfxTest
 
         BBSSettings.vfxQuality.set(0);
         VfxQuality.resetForTest();
+    }
+
+
+    private static void testCurveSplineAndArcLength()
+    {
+        List<Vector3f> pts = Arrays.asList(
+            new Vector3f(-1F, 0F, 0F),
+            new Vector3f(0F, 1F, 0F),
+            new Vector3f(1F, 0F, 0F)
+        );
+        float[] widths = new float[] {0.2F, 0.4F, 0.2F};
+        List<CurveSpline.Sample> samples = CurveSpline.build(pts, widths, 8, false);
+
+        require(samples.size() == 17, "CurveSpline.build produces segments * resolution + 1 samples");
+        require(samples.get(0).pos.distance(pts.get(0)) < 1e-5F, "First sample matches first control point");
+        require(samples.get(samples.size() - 1).pos.distance(pts.get(2)) < 1e-5F, "Last sample matches last control point");
+
+        Vector3f tEnd0 = CurveSpline.tangent(pts, 0, 1F, false);
+        Vector3f tStart1 = CurveSpline.tangent(pts, 1, 0F, false);
+
+        require(tEnd0.distance(tStart1) < 1e-5F, "Catmull-Rom tangent is continuous across span boundary");
+
+        List<CurveSpline.Sample> trimmed = CurveSpline.trim(samples, 0.25F, 0.75F);
+
+        require(trimmed.size() >= 2, "Trimmed curve keeps endpoints");
+        require(trimmed.get(0).pos.distance(samples.get(4).pos) < 1e-5F, "Trim start lands at expected quarter sample");
+        require(trimmed.get(trimmed.size() - 1).pos.distance(samples.get(12).pos) < 1e-5F, "Trim end lands at expected three-quarter sample");
+
+        List<Vector3f> arcPts = Arrays.asList(
+            new Vector3f(-1F, 0F, 0F),
+            new Vector3f(0F, 0.6F, 0F),
+            new Vector3f(1F, 0F, 0F)
+        );
+        Vector3f pStart = new Vector3f();
+        Vector3f tStart = new Vector3f();
+        Vector3f pMid = new Vector3f();
+        Vector3f tMid = new Vector3f();
+        Vector3f pEnd = new Vector3f();
+        Vector3f tEnd = new Vector3f();
+
+        CurveSpline.arcPoint(arcPts, 16, false, 0F, pStart, tStart);
+        CurveSpline.arcPoint(arcPts, 16, false, 0.5F, pMid, tMid);
+        CurveSpline.arcPoint(arcPts, 16, false, 1F, pEnd, tEnd);
+
+        require(pStart.distance(new Vector3f(-1F, 0F, 0F)) < 1e-4F, "CurveSpline arcPoint(0) hits start point");
+        require(pMid.distance(new Vector3f(0F, 0.6F, 0F)) < 0.02F, "CurveSpline arcPoint(0.5) hits symmetric midpoint");
+        require(pEnd.distance(new Vector3f(1F, 0F, 0F)) < 1e-4F, "CurveSpline arcPoint(1) hits end point");
+        require(Math.abs(tMid.length() - 1F) < 1e-4F, "CurveSpline arcPoint tangent is normalized");
+    }
+
+
+    private static void testCurveFormAndFollowCurveAliases()
+    {
+        Form form = new BillboardForm();
+        ValueFloat followOffset = (ValueFloat) form.get("follow_offset");
+
+        require(followOffset != null, "Form exposes follow_offset value");
+        followOffset.setRuntimeValue(2F);
+        require(followOffset.get() == 1F, "follow_offset runtime value clamps to 1");
+        require(FormUtils.isPoseProperty("follow_offset"), "FormUtils classifies follow_offset under pose");
+
+        ClipFactory clips = new ClipFactory();
+
+        clips.register(Link.bbs("follow_curve"), FollowCurveClip.class, new ClipFactoryData(Icons.ARC, 0x4ba3ff))
+            .alias(Link.create("bbslezy:follow_curve"), Link.bbs("follow_curve"));
+
+        FollowCurveClip clip = new FollowCurveClip();
+
+        clip.align.set(false);
+
+        MapType clipData = clips.toData(clip);
+
+        clipData.putString("type", "bbslezy:follow_curve");
+
+        Clip loadedClip = clips.fromData(clipData);
+
+        require(loadedClip instanceof FollowCurveClip, "ClipFactory loads bbslezy:follow_curve alias as FollowCurveClip");
+        require(!((FollowCurveClip) loadedClip).align.get(), "FollowCurveClip preserves align property");
+        require(Link.bbs("follow_curve").equals(clips.getType(loadedClip)), "FollowCurveClip re-serializes under canonical bbs:follow_curve");
     }
 
 

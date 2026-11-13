@@ -70,6 +70,8 @@ public class TrackStyle
         LABELS.put("bbs:look_pitch", L10n.lang("bbs.ui.film.replays.look_pitch"));
         registerLabel("illusion", UIKeys.FORMS_EDITORS_ILLUSION_TITLE);
         registerLabel("illusion_transform", UIKeys.FORMS_EDITORS_ILLUSION_SECTION_TRANSFORM);
+        register("follow_offset", Icons.ARC, 0x4ba3ff);
+        registerLabel("follow_offset", IKey.constant("Follow offset"));
     }
 
     /**

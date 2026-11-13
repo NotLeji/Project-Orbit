@@ -3,6 +3,7 @@ package mchorse.bbs_mod.film;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.BBSModClient;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +28,7 @@ import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.entities.MCEntity;
 import mchorse.bbs_mod.forms.entities.StubEntity;
 import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.forms.forms.CurveForm;
 import mchorse.bbs_mod.forms.forms.utils.Anchor;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.film.perf.PerfPolicy;
@@ -34,6 +36,9 @@ import mchorse.bbs_mod.mixin.EntityInvoker;
 import mchorse.bbs_mod.mixin.LivingEntityRollAccessor;
 import mchorse.bbs_mod.mixin.client.ClientPlayerEntityAccessor;
 import mchorse.bbs_mod.morphing.Morph;
+import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
+import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
+import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.utils.Pair;
 import mchorse.bbs_mod.utils.profiler.BBSProfiler;
 import mchorse.bbs_mod.api.client.events.FilmEvents;
@@ -443,6 +448,7 @@ public abstract class BaseFilmController
                 }
             }
         }
+        this.applyFollowCurves(transition);
     }
 
     /**
@@ -580,7 +586,7 @@ public abstract class BaseFilmController
     {
         Form form = entity.getForm();
 
-        if (form == null || form.anchor.get().hasTarget())
+        if (form == null || form instanceof CurveForm || form.anchor.get().hasTarget())
         {
             return false;
         }
@@ -599,6 +605,106 @@ public abstract class BaseFilmController
             x - radius, y - radius, z - radius,
             x + radius, y + radius, z + radius
         ));
+    }
+
+
+    private void applyFollowCurves(float transition)
+    {
+        if (this.film == null)
+        {
+            return;
+        }
+
+        List<Replay> replays = this.film.replays.getList();
+        Map<String, Replay> byId = new HashMap<>(replays.size() * 2);
+
+        for (Replay replay : replays)
+        {
+            byId.put(replay.getId(), replay);
+        }
+
+        for (Map.Entry<String, IEntity> entry : this.entities.entrySet())
+        {
+            Replay replay = byId.get(entry.getKey());
+
+            if (replay != null)
+            {
+                this.applyFollowCurve(replays, replay, entry.getValue(), transition);
+            }
+        }
+    }
+
+
+    private void applyFollowCurve(List<Replay> replays, Replay replay, IEntity entity, float transition)
+    {
+        Form form = entity.getForm();
+
+        if (form == null
+            || !(replay.get("xavin_follow_enabled") instanceof ValueBoolean enabled) || !enabled.get()
+            || !(replay.get("xavin_follow_target") instanceof ValueInt targetValue))
+        {
+            return;
+        }
+
+        int target = targetValue.get();
+
+        if (target < 0 || target >= replays.size())
+        {
+            return;
+        }
+
+        IEntity curveEntity = this.entities.get(replays.get(target).getId());
+
+        if (curveEntity == null || curveEntity == entity || !(curveEntity.getForm() instanceof CurveForm curve))
+        {
+            return;
+        }
+
+        float off = form.get("follow_offset") instanceof ValueFloat offset
+            ? Math.max(0F, Math.min(1F, offset.get())) : 0F;
+        Vector3f localPos = new Vector3f();
+        Vector3f localTangent = new Vector3f();
+
+        curve.arcPoint(off, localPos, localTangent);
+
+        Matrix4f world = FilmMatrices.getMatrixForRenderWithRotation(curveEntity, 0D, 0D, 0D, transition);
+        Vector3f worldPos = world.transformPosition(new Vector3f(localPos));
+
+        entity.setPosition(worldPos.x, worldPos.y, worldPos.z);
+        entity.setPrevX(worldPos.x);
+        entity.setPrevY(worldPos.y);
+        entity.setPrevZ(worldPos.z);
+
+        boolean align = !(replay.get("xavin_follow_align") instanceof ValueBoolean alignValue) || alignValue.get();
+
+        if (!align)
+        {
+            return;
+        }
+
+        Vector3f worldTangent = world.transformDirection(new Vector3f(localTangent));
+
+        if (worldTangent.lengthSquared() < 1e-9F)
+        {
+            return;
+        }
+
+        worldTangent.normalize();
+
+        float yaw = (float) Math.toDegrees(Math.atan2(-worldTangent.x, worldTangent.z));
+
+        entity.setBodyYaw(yaw);
+        entity.setYaw(yaw);
+        entity.setHeadYaw(yaw);
+        entity.setPrevBodyYaw(yaw);
+        entity.setPrevYaw(yaw);
+        entity.setPrevHeadYaw(yaw);
+
+        float pitch = (float) Math.asin(Math.max(-1F, Math.min(1F, -worldTangent.y)));
+        float roll = (float) Math.toRadians(curve.rotationAt(off).z);
+
+        form.transform.get().rotate.x = pitch;
+        form.transform.get().rotate.z = roll;
     }
 
     /**
