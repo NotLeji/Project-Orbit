@@ -4,6 +4,7 @@ import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.ListType;
 import mchorse.bbs_mod.data.types.MapType;
+import mchorse.bbs_mod.ui.framework.elements.input.UINumericInput;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.util.InputUtil;
@@ -165,7 +166,25 @@ public class Window
 
     public static void moveCursor(int x, int y)
     {
-        GLFW.glfwSetCursorPos(getWindow(), x, y);
+        long handle = getWindow();
+
+        GLFW.glfwSetCursorPos(handle, x, y);
+
+        try
+        {
+            if (GLFW.glfwGetInputMode(handle, GLFW.GLFW_CURSOR) == GLFW.GLFW_CURSOR_DISABLED)
+            {
+                MinecraftClient mc = MinecraftClient.getInstance();
+
+                if (mc != null && mc.mouse != null)
+                {
+                    mc.mouse.x = x;
+                    mc.mouse.y = y;
+                }
+            }
+        }
+        catch (Throwable ignored)
+        {}
     }
 
     /**
@@ -213,8 +232,80 @@ public class Window
         }
     }
 
+
+    public static boolean isWindows()
+    {
+        return System.getProperty("os.name", "").toLowerCase().contains("win");
+    }
+
+
+    public static boolean isLinuxLike()
+    {
+        String os = System.getProperty("os.name", "").toLowerCase();
+
+        return os.contains("nux") || os.contains("nix") || os.contains("aix");
+    }
+
+
+    public static boolean updateCursorHold(Object holder, boolean currentlyHolding, boolean shouldHold)
+    {
+        if (isWindows())
+        {
+            return false;
+        }
+
+        try
+        {
+            if (shouldHold)
+            {
+                setCursorHidden(holder, true);
+
+                return true;
+            }
+            else if (currentlyHolding)
+            {
+                setCursorHidden(holder, false);
+            }
+        }
+        catch (Throwable ignored)
+        {}
+
+        return false;
+    }
+
+
+    private static void pruneStaleTrackpadHolders()
+    {
+        if (cursorHolders.isEmpty())
+        {
+            return;
+        }
+
+        try
+        {
+            if (!isMouseButtonPressed(0))
+            {
+                boolean removed = cursorHolders.removeIf((h) -> h instanceof UINumericInput<?>);
+
+                if (removed && cursorHolders.isEmpty() && MinecraftClient.getInstance().currentScreen != null)
+                {
+                    long window = getWindow();
+
+                    if (GLFW.glfwGetInputMode(window, GLFW.GLFW_CURSOR) != GLFW.GLFW_CURSOR_NORMAL)
+                    {
+                        GLFW.glfwSetInputMode(window, GLFW.GLFW_CURSOR, GLFW.GLFW_CURSOR_NORMAL);
+                    }
+                }
+            }
+        }
+        catch (Throwable ignored)
+        {}
+    }
+
     public static void setStandardCursor(int shape)
     {
+        pruneStaleTrackpadHolders();
+
         long window = getWindow();
 
         if (GLFW.glfwGetInputMode(window, GLFW.GLFW_CURSOR) == GLFW.GLFW_CURSOR_DISABLED)

@@ -11,6 +11,7 @@ import mchorse.bbs_mod.ui.framework.elements.utils.FontRenderer;
 import mchorse.bbs_mod.ui.utils.Area;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.colors.Colors;
+import net.minecraft.client.MinecraftClient;
 
 /**
  * A numeric field for a value with both ends: instead of a relative drag it
@@ -71,6 +72,8 @@ public class UISliderTrackpad extends UINumericInput<UISliderTrackpad>
     protected boolean wasInside;
     protected boolean dragging;
     protected int initialX;
+    private long lastWarp;
+    private boolean holdingCursor;
 
     /** The value the gesture began with, restored when it gets cancelled. */
     protected double startValue;
@@ -359,6 +362,7 @@ public class UISliderTrackpad extends UINumericInput<UISliderTrackpad>
     {
         this.dragging = false;
         this.wasInside = false;
+        this.holdingCursor = Window.updateCursorHold(this, this.holdingCursor, false);
     }
 
     protected void cancelDragging()
@@ -493,6 +497,8 @@ public class UISliderTrackpad extends UINumericInput<UISliderTrackpad>
     @Override
     public void render(UIContext context)
     {
+        this.holdingCursor = Window.updateCursorHold(this, this.holdingCursor, this.dragging && Window.isMouseButtonPressed(0));
+
         if (this.dragging)
         {
             if (this.isFocused())
@@ -541,6 +547,60 @@ public class UISliderTrackpad extends UINumericInput<UISliderTrackpad>
 
         this.renderLockedArea(context);
 
+        if (this.dragging && !Window.isWindows())
+        {
+            this.warpCursorAtEdges(context);
+        }
+
         super.render(context);
+    }
+
+
+    private void warpCursorAtEdges(UIContext context)
+    {
+        try
+        {
+            long now = System.currentTimeMillis();
+
+            if (now - this.lastWarp < 30L)
+            {
+                return;
+            }
+
+            MinecraftClient mc = MinecraftClient.getInstance();
+
+            if (mc == null || mc.getWindow() == null || mc.mouse == null || context.menu == null)
+            {
+                return;
+            }
+
+            int ww = mc.getWindow().getWidth();
+            int border = 5;
+            int borderPadding = border + 1;
+
+            if (context.menu.width <= borderPadding * 2)
+            {
+                return;
+            }
+
+            double factor = Math.ceil(ww / (double) context.menu.width);
+            int mouseX = context.globalX(context.mouseX);
+            int jump = context.menu.width - borderPadding * 2;
+
+            if (mouseX <= border)
+            {
+                Window.moveCursor(ww - (int) (factor * borderPadding), (int) mc.mouse.getY());
+                this.initialX += jump;
+                this.lastWarp = now;
+            }
+            else if (mouseX >= context.menu.width - border)
+            {
+                Window.moveCursor((int) (factor * borderPadding), (int) mc.mouse.getY());
+                this.initialX -= jump;
+                this.lastWarp = now;
+            }
+        }
+        catch (Throwable ignored)
+        {}
     }
 }
