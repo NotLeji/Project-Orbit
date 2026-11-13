@@ -10,6 +10,8 @@ import mchorse.bbs_mod.cubic.IBoneHierarchy;
 import mchorse.bbs_mod.forms.forms.CurveForm;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.FramebufferForm;
+import mchorse.bbs_mod.forms.forms.BeamForm;
+import mchorse.bbs_mod.forms.forms.DomeForm;
 import mchorse.bbs_mod.forms.forms.ItemForm;
 import mchorse.bbs_mod.forms.forms.LabelForm;
 import mchorse.bbs_mod.forms.forms.MobForm;
@@ -39,6 +41,8 @@ import mchorse.bbs_mod.forms.renderers.VanillaParticleFormRenderer;
 import mchorse.bbs_mod.forms.renderers.VideoFormRenderer;
 import mchorse.bbs_mod.forms.renderers.vfx.CurveFormRenderer;
 import mchorse.bbs_mod.forms.structure.BakedStructure;
+import mchorse.bbs_mod.forms.renderers.vfx.BeamFormRenderer;
+import mchorse.bbs_mod.forms.renderers.vfx.DomeFormRenderer;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.TexturedRenderLayers;
@@ -141,6 +145,8 @@ public class FormUtilsClient
         register(FramebufferForm.class, FramebufferFormRenderer::new);
         register(StructureForm.class, StructureFormRenderer::new);
         register(CurveForm.class, CurveFormRenderer::new);
+        register(BeamForm.class, BeamFormRenderer::new);
+        register(DomeForm.class, DomeFormRenderer::new);
     }
 
     /**

@@ -15,6 +15,8 @@ import mchorse.bbs_mod.forms.forms.BodyPartManager;
 import mchorse.bbs_mod.forms.forms.CurveForm;
 import mchorse.bbs_mod.forms.forms.ExtrudedForm;
 import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.forms.forms.BeamForm;
+import mchorse.bbs_mod.forms.forms.DomeForm;
 import mchorse.bbs_mod.forms.forms.FramebufferForm;
 import mchorse.bbs_mod.forms.forms.ItemForm;
 import mchorse.bbs_mod.forms.forms.LabelForm;
@@ -44,6 +46,8 @@ import mchorse.bbs_mod.ui.forms.editors.forms.UIBillboardForm;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIBlockForm;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIExtrudedForm;
 import mchorse.bbs_mod.ui.forms.editors.forms.UICurveForm;
+import mchorse.bbs_mod.ui.forms.editors.forms.UIBeamForm;
+import mchorse.bbs_mod.ui.forms.editors.forms.UIDomeForm;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIForm;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIFramebufferForm;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIItemForm;
@@ -182,6 +186,8 @@ public class UIFormEditor extends UIElement implements IUIFormList, ICursor, IBo
         register(FramebufferForm.class, UIFramebufferForm::new);
         register(StructureForm.class, UIStructureForm::new);
         register(CurveForm.class, UICurveForm::new);
+        register(BeamForm.class, UIBeamForm::new);
+        register(DomeForm.class, UIDomeForm::new);
     }
 
     public static void register(Class clazz, Supplier<UIForm> supplier)

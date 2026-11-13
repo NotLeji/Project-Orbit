@@ -63,6 +63,7 @@ public final class AddonApiCheck implements net.fabricmc.loader.api.entrypoint.P
         transforms();
         lifecycle();
         vfxCurveForms(architect);
+        vfxBeamAndDomeForms(architect);
         categories();
         System.out.println("AddonApiCheck: " + checks + " checks passed");
     }
@@ -269,6 +270,56 @@ public final class AddonApiCheck implements net.fabricmc.loader.api.entrypoint.P
         require(loadedCurve.resolution.get() == 24, "CurveForm preserves resolution");
         require(loadedCurve.points.getAllTyped().size() == 4, "CurveForm preserves added control point");
         require(Link.bbs("curve").equals(architect.getType(loadedCurve)), "CurveForm re-serializes under canonical bbs:curve");
+    }
+
+    private static void vfxBeamAndDomeForms(FormArchitect architect)
+    {
+        architect.register(Link.bbs("beam"), mchorse.bbs_mod.forms.forms.BeamForm.class, null)
+            .alias(Link.create("bbslezy:beam"), Link.bbs("beam"))
+            .register(Link.bbs("dome"), mchorse.bbs_mod.forms.forms.DomeForm.class, null)
+            .alias(Link.create("bbslezy:dome"), Link.bbs("dome"));
+
+        var beam = new mchorse.bbs_mod.forms.forms.BeamForm();
+
+        beam.progress.set(0.5F);
+        beam.duration.set(4F);
+        beam.radius.set(1.25F);
+        require(Math.abs(beam.simTime() - 2F) < 1e-5F, "BeamForm.simTime() multiplies progress * duration");
+
+        MapType beamData = architect.toData(beam);
+
+        beamData.putString("id", "bbslezy:beam");
+        require(architect.has(beamData), "FormArchitect.has() recognizes bbslezy:beam alias");
+
+        Form loadedBeam = architect.fromData(beamData);
+
+        require(loadedBeam instanceof mchorse.bbs_mod.forms.forms.BeamForm, "FormArchitect loads bbslezy:beam alias");
+        require(Math.abs(((mchorse.bbs_mod.forms.forms.BeamForm) loadedBeam).radius.get() - 1.25F) < 1e-5F, "BeamForm preserves radius");
+        require(Link.bbs("beam").equals(architect.getType(loadedBeam)), "BeamForm re-serializes under bbs:beam");
+
+        var dome = new mchorse.bbs_mod.forms.forms.DomeForm();
+
+        dome.beamTail.set(true);
+        dome.impactAt.set(0.25F);
+        dome.lull.set(0.15F);
+        dome.expandAt.set(0.4F);
+        dome.maxRadius.set(20F);
+        dome.progress.set(0.3F);
+        require(Math.abs(dome.domeStart() - 0.4F) < 1e-5F, "DomeForm.domeStart() equals impactAt + lull");
+        require(dome.currentRadius() == 0F, "DomeForm radius stays 0 before domeStart");
+        dome.progress.set(0.8F);
+        require(Math.abs(dome.currentRadius() - 20F) < 1e-4F, "DomeForm reaches maxRadius at domeStart + expandAt");
+
+        MapType domeData = architect.toData(dome);
+
+        domeData.putString("id", "bbslezy:dome");
+        require(architect.has(domeData), "FormArchitect.has() recognizes bbslezy:dome alias");
+
+        Form loadedDome = architect.fromData(domeData);
+
+        require(loadedDome instanceof mchorse.bbs_mod.forms.forms.DomeForm, "FormArchitect loads bbslezy:dome alias");
+        require(Math.abs(((mchorse.bbs_mod.forms.forms.DomeForm) loadedDome).maxRadius.get() - 20F) < 1e-5F, "DomeForm preserves maxRadius");
+        require(Link.bbs("dome").equals(architect.getType(loadedDome)), "DomeForm re-serializes under bbs:dome");
     }
 
     private static void lifecycle()

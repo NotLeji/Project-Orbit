@@ -3,6 +3,8 @@ package mchorse.bbs_mod.ui.vfx;
 import mchorse.bbs_mod.forms.FormCategories;
 import mchorse.bbs_mod.forms.categories.FormCategory;
 import mchorse.bbs_mod.forms.forms.CurveForm;
+import mchorse.bbs_mod.forms.forms.BeamForm;
+import mchorse.bbs_mod.forms.forms.DomeForm;
 import mchorse.bbs_mod.forms.sections.FormSection;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.vfx.VfxIcons;
@@ -31,6 +33,8 @@ public class VfxFormSection extends FormSection
             .icon(VfxIcons.EXPLOSION);
 
         this.vfxCategory.addForm(new CurveForm());
+        this.vfxCategory.addForm(new BeamForm());
+        this.vfxCategory.addForm(new DomeForm());
     }
 
 

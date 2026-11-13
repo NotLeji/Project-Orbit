@@ -76,6 +76,8 @@ import mchorse.bbs_mod.forms.forms.CurveForm;
 import mchorse.bbs_mod.forms.forms.ExtrudedForm;
 import mchorse.bbs_mod.forms.forms.FramebufferForm;
 import mchorse.bbs_mod.forms.forms.ItemForm;
+import mchorse.bbs_mod.forms.forms.BeamForm;
+import mchorse.bbs_mod.forms.forms.DomeForm;
 import mchorse.bbs_mod.forms.forms.LabelForm;
 import mchorse.bbs_mod.forms.forms.MobForm;
 import mchorse.bbs_mod.forms.forms.ModelForm;
@@ -460,7 +462,11 @@ public class BBSMod implements ModInitializer
             .register(Link.bbs("framebuffer"), FramebufferForm.class, null)
             .register(Link.bbs("structure"), StructureForm.class, null)
             .register(Link.bbs("curve"), CurveForm.class, null)
-            .alias(Link.create("bbslezy:curve"), Link.bbs("curve"));
+            .alias(Link.create("bbslezy:curve"), Link.bbs("curve"))
+            .register(Link.bbs("beam"), BeamForm.class, null)
+            .alias(Link.create("bbslezy:beam"), Link.bbs("beam"))
+            .register(Link.bbs("dome"), DomeForm.class, null)
+            .alias(Link.create("bbslezy:dome"), Link.bbs("dome"));
 
         events.post(new RegisterFormsEvent(forms));
         events.post(new RegisterFormModifiersEvent());

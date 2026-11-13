@@ -108,6 +108,11 @@ import mchorse.bbs_mod.ui.vfx.VfxFormSection;
 import mchorse.bbs_mod.vfx.VfxIcons;
 import mchorse.bbs_mod.vfx.VfxQuality;
 import mchorse.bbs_mod.ui.utils.keys.KeyCombo;
+import mchorse.bbs_mod.vfx.beam.BeamHeat;
+import mchorse.bbs_mod.vfx.beam.BeamVolume;
+import mchorse.bbs_mod.vfx.destruction.DestructionShader;
+import mchorse.bbs_mod.vfx.dome.CracksVolume;
+import mchorse.bbs_mod.vfx.dome.DomeVolume;
 import mchorse.bbs_mod.ui.utils.keys.KeybindSettings;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.ScreenshotRecorder;
@@ -132,6 +137,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.rendering.v1.CoreShaderRegistrationCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.InvalidateRenderStateCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.fabricmc.fabric.impl.client.rendering.BlockEntityRendererRegistryImpl;
@@ -852,6 +858,15 @@ public class BBSModClient implements ClientModInitializer
          * the client - hand it the lookup. */
         ItemUsePose.setSource(ThirdPersonItemUse::get);
 
+        CoreShaderRegistrationCallback.EVENT.register((ctx) ->
+        {
+            ctx.register(Identifier.of(BBSMod.MOD_ID, "beam_heat"), VertexFormats.POSITION_TEXTURE_COLOR, (prog) -> BeamHeat.PROGRAM = prog);
+            ctx.register(Identifier.of(BBSMod.MOD_ID, "beam_volume"), VertexFormats.POSITION_TEXTURE, (prog) -> BeamVolume.PROGRAM = prog);
+            ctx.register(Identifier.of(BBSMod.MOD_ID, "cracks_volume"), VertexFormats.POSITION_TEXTURE, (prog) -> CracksVolume.PROGRAM = prog);
+            ctx.register(Identifier.of(BBSMod.MOD_ID, "dome_volume"), VertexFormats.POSITION_TEXTURE, (prog) -> DomeVolume.PROGRAM = prog);
+            ctx.register(Identifier.of(BBSMod.MOD_ID, "dome_level_inst"), VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL, (prog) -> DestructionShader.DOME = prog);
+        });
+
         WorldRenderEvents.LAST.register((context) ->
         {
             if (videoRecorder.isRecording() && BBSRendering.canRender)
@@ -859,6 +874,10 @@ public class BBSModClient implements ClientModInitializer
                 minecraftSoundCapture.captureFrame();
                 videoRecorder.recordFrame();
             }
+            BeamHeat.captureDepth(context);
+            BeamVolume.captureDepth(context);
+            DomeVolume.captureDepth(context);
+            CracksVolume.captureDepth(context);
         });
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->

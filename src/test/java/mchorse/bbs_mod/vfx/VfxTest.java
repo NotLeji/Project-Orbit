@@ -8,6 +8,7 @@ import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.ClipFactory;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 import org.joml.Vector3f;
+import mchorse.bbs_mod.vfx.beam.BeamMath;
 
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.data.types.MapType;
@@ -39,6 +40,7 @@ public class VfxTest
         testVfxQualityTiersAndHysteresis();
         testCurveSplineAndArcLength();
         testCurveFormAndFollowCurveAliases();
+        testBeamMathAndQualitySteps();
 
         System.out.println("VfxTest: all checks passed.");
     }
@@ -225,6 +227,25 @@ public class VfxTest
         require(loadedClip instanceof FollowCurveClip, "ClipFactory loads bbslezy:follow_curve alias as FollowCurveClip");
         require(!((FollowCurveClip) loadedClip).align.get(), "FollowCurveClip preserves align property");
         require(Link.bbs("follow_curve").equals(clips.getType(loadedClip)), "FollowCurveClip re-serializes under canonical bbs:follow_curve");
+    }
+
+
+    private static void testBeamMathAndQualitySteps()
+    {
+        require(Math.abs(BeamMath.ringOffset(0.2F, 2) - 0.7F) < 1e-5F, "BeamMath ringOffset advances by 0.25 per index");
+        require(Math.abs(BeamMath.cyclicFraction(0.8F, 2, 4) - 0.3F) < 1e-5F, "BeamMath cyclicFraction wraps to [0,1)");
+        require(BeamMath.cyclicFraction(0.5F, 1, 0) == 0F, "BeamMath cyclicFraction handles non-positive count");
+
+        BBSSettings.vfxQuality.set(1);
+        require(VfxQuality.getBeamSteps() == 48 && VfxQuality.getCracksSteps() == 24, "High tier beam=48 cracks=24");
+
+        BBSSettings.vfxQuality.set(2);
+        require(VfxQuality.getBeamSteps() == 24 && VfxQuality.getCracksSteps() == 16, "Medium tier beam=24 cracks=16");
+
+        BBSSettings.vfxQuality.set(3);
+        require(VfxQuality.getBeamSteps() == 16 && VfxQuality.getCracksSteps() == 10, "Low tier beam=16 cracks=10");
+
+        BBSSettings.vfxQuality.set(0);
     }
 
 
