@@ -191,6 +191,7 @@ public class ReplayKeyframes extends ValueGroup
 
         LookTrack.getOrCreateLookYaw(this);
         LookTrack.getOrCreateLookPitch(this);
+        LookTrack.getOrCreateLookAt(this);
     }
 
     /** The channel a state is recorded into, created on first ask. */

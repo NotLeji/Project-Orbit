@@ -482,6 +482,7 @@ public class UIKeys
     public static final IKey FILM_REPLAY_TITLE = L10n.lang("bbs.ui.film.replay.title");
     public static final IKey FILM_REPLAY_ACTIONS_TIMELINE = L10n.lang("bbs.ui.film.replays.actions_timeline");
     public static final IKey FILM_REPLAY_ALL_TRACKS = L10n.lang("bbs.ui.film.replays.all_tracks");
+    public static final IKey FILM_REPLAYS_LOOK_AT = L10n.lang("bbs.ui.film.replays.look_at");
     public static final IKey FILM_REPLAYS_TOP = L10n.lang("bbs.ui.film.replays.top");
     public static final IKey FILM_REPLAYS_BOTTOM = L10n.lang("bbs.ui.film.replays.bottom");
     public static final IKey FILM_RESET_REPLAYS = L10n.lang("bbs.ui.film.reset_replays");
@@ -962,6 +963,8 @@ public class UIKeys
     public static final IKey GENERIC_KEYFRAMES_ANCHOR_KEEP_TRANSFORM_TOOLTIP = L10n.lang("bbs.ui.generic_keyframes.anchor.keep_transform_tooltip");
     public static final IKey GENERIC_KEYFRAMES_BOOLEAN_TRUE = L10n.lang("bbs.ui.generic_keyframes.boolean.true");
     public static final IKey GENERIC_KEYFRAMES_LINK_PICK_TEXTURE = L10n.lang("bbs.ui.generic_keyframes.link.pick_texture");
+    public static final IKey GENERIC_KEYFRAMES_LOOK_AT_WEIGHT = L10n.lang("bbs.ui.generic_keyframes.look_at.weight");
+    public static final IKey GENERIC_KEYFRAMES_LOOK_AT_PITCH = L10n.lang("bbs.ui.generic_keyframes.look_at.pitch");
     public static final IKey GUN_COMMANDS_FIRING = L10n.lang("bbs.ui.gun.commands.firing");
     public static final IKey GUN_COMMANDS_IMPACT = L10n.lang("bbs.ui.gun.commands.impact");
     public static final IKey GUN_COMMANDS_TICKING = L10n.lang("bbs.ui.gun.commands.ticking");

@@ -2,6 +2,7 @@ package mchorse.bbs_mod.ui.film.replays;
 
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.film.replays.LookTrack;
+import mchorse.bbs_mod.film.replays.LookAtTarget;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.forms.entities.IEntity;
@@ -204,6 +205,7 @@ public class LookAtHelper
             {
                 int ticks = replay.getTick(filmTick);
                 replay.keyframes.apply(ticks, entity);
+                LookTrack.applyLiveLookAt(replay, filmPanel.getData().replays.getList(), filmTick, entity, null);
                 entity.setPrevYaw(entity.getYaw());
                 entity.setPrevHeadYaw(entity.getHeadYaw());
                 entity.setPrevPitch(entity.getPitch());
@@ -213,6 +215,92 @@ public class LookAtHelper
         }
     }
 
+
+
+    /**
+     * Inserts non-destructive keyframeable Look At target entries at the current tick
+     * without modifying base rotation channels.
+     */
+    public static ReplayBatchProcessor.Error keyframeLookAt(List<ReplayBatchProcessor.VisibleReplay> selected, Replay target, float tick, UIFilmPanel filmPanel)
+    {
+        if (target == null)
+        {
+            return ReplayBatchProcessor.Error.NEED_TARGET;
+        }
+
+        if (selected == null || selected.isEmpty())
+        {
+            return null;
+        }
+
+        if (filmPanel != null && filmPanel.getUndoHandler() != null)
+        {
+            filmPanel.getUndoHandler().submitUndo(true);
+        }
+
+        UIFormUndoHandler.setBatchLock(true);
+
+        try
+        {
+            String targetId = target.getId();
+
+            for (ReplayBatchProcessor.VisibleReplay vr : selected)
+            {
+                if (vr == null || vr.replay == null || vr.replay.keyframes == null || vr.replay == target)
+                {
+                    continue;
+                }
+                insertLookAtKeyframe(vr.replay.keyframes, vr.replay.getTick(tick), targetId);
+            }
+        }
+        finally
+        {
+            UIFormUndoHandler.setBatchLock(false);
+
+            if (filmPanel != null && filmPanel.getUndoHandler() != null)
+            {
+                filmPanel.getUndoHandler().submitUndo(true);
+                updateEntitiesAfterBaking(filmPanel, selected);
+
+                if (filmPanel.replayEditor != null)
+                {
+                    filmPanel.replayEditor.updateChannelsList();
+                }
+
+                if (filmPanel.getUndoHandler().getUndoManager() != null)
+                {
+                    filmPanel.getUndoHandler().getUndoManager().markLastUndoNoMerging();
+                }
+            }
+            else if (filmPanel != null)
+            {
+                updateEntitiesAfterBaking(filmPanel, selected);
+
+                if (filmPanel.replayEditor != null)
+                {
+                    filmPanel.replayEditor.updateChannelsList();
+                }
+            }
+        }
+
+        return null;
+    }
+
+
+    public static void insertLookAtKeyframe(ReplayKeyframes keyframes, float tick, String targetId)
+    {
+        if (keyframes == null)
+        {
+            return;
+        }
+
+        KeyframeChannel<LookAtTarget> lookAtChannel = LookTrack.getOrCreateLookAt(keyframes);
+
+        if (lookAtChannel != null)
+        {
+            lookAtChannel.insertInheriting(tick, new LookAtTarget(targetId, 1D, true));
+        }
+    }
 
     public static ReplayBatchProcessor.Error lookAt(List<ReplayBatchProcessor.VisibleReplay> selected, Replay target, float tick, List<String> channels, UIFilmPanel filmPanel)
     {
@@ -818,6 +906,13 @@ public class LookAtHelper
         {
             pitchCh.removeAll();
         }
+
+        KeyframeChannel<LookAtTarget> lookAtCh = LookTrack.getOrCreateLookAt(keyframes);
+
+        if (lookAtCh != null)
+        {
+            lookAtCh.removeAll();
+        }
     }
 
 
@@ -887,19 +982,7 @@ public class LookAtHelper
                     continue;
                 }
 
-                KeyframeChannel<Double> yawCh = LookTrack.getOrCreateLookYaw(replay.keyframes);
-
-                if (yawCh != null)
-                {
-                    yawCh.removeAll();
-                }
-
-                KeyframeChannel<Double> pitchCh = LookTrack.getOrCreateLookPitch(replay.keyframes);
-
-                if (pitchCh != null)
-                {
-                    pitchCh.removeAll();
-                }
+                resetLook(replay.keyframes);
             }
         }
         finally

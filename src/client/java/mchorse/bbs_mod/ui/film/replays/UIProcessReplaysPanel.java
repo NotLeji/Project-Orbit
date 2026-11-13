@@ -348,18 +348,9 @@ public class UIProcessReplaysPanel extends UIConfirmOverlayPanel
 
             int tick = this.filmPanel != null ? this.filmPanel.getCursor() : 0;
 
-            if (selected.size() > 5)
-            {
-                this.ranAsync = true;
-                UIBakingProgressOverlayPanel progressPanel = new UIBakingProgressOverlayPanel();
-                UIOverlay.addOverlay(context, progressPanel, 260, 80);
-
-                LookAtHelper.lookAtAsync(selected, target, tick, selectedProperties, progressPanel, this.filmPanel);
-                return true;
-            }
-
             this.ranAsync = false;
-            ReplayBatchProcessor.Error err = LookAtHelper.lookAt(selected, target, tick, selectedProperties, this.filmPanel);
+            ReplayBatchProcessor.Error err = LookAtHelper.keyframeLookAt(selected, target, tick, this.filmPanel);
+
             return err == null;
         }
 

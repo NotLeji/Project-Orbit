@@ -31,6 +31,7 @@ public class KeyframeFactories
     public static final BoneConstraintKeyframeFactory BONE_CONSTRAINT = new BoneConstraintKeyframeFactory();
     public static final IllusionKeyframeFactory ILLUSION = new IllusionKeyframeFactory();
     public static final LensRadiusSettingsKeyframeFactory LENS_RADIUS_SETTINGS = LensRadiusSettingsKeyframeFactory.INSTANCE;
+    public static final LookAtKeyframeFactory LOOK_AT = new LookAtKeyframeFactory();
 
     public static boolean isNumeric(IKeyframeFactory factory)
     {
@@ -73,5 +74,6 @@ public class KeyframeFactories
         FACTORIES.put("bone_constraint", BONE_CONSTRAINT);
         FACTORIES.put("illusion", ILLUSION);
         FACTORIES.put("lens_radius_settings", LENS_RADIUS_SETTINGS);
+        FACTORIES.put("look_at", LOOK_AT);
     }
 }

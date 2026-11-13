@@ -85,6 +85,7 @@ public abstract class UIKeyframeFactory <T> extends UIElement
         register(KeyframeFactories.PARTICLE_SETTINGS, UIParticleSettingsKeyframeFactory::new);
         register(KeyframeFactories.ILLUSION, UIIllusionKeyframeFactory::new);
         register(KeyframeFactories.LENS_RADIUS_SETTINGS, UILensRadiusSettingsKeyframeFactory::new);
+        register(KeyframeFactories.LOOK_AT, UILookAtKeyframeFactory::new);
 
         registerProperty("model", UIModelKeyframeFactory::new);
     }

@@ -8,6 +8,7 @@ import mchorse.bbs_mod.film.BaseFilmController;
 import mchorse.bbs_mod.film.FilmEntityRenderer;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.FilmControllerContext;
+import mchorse.bbs_mod.film.replays.LookTrack;
 import mchorse.bbs_mod.film.FilmTarget;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.entities.IEntity;
@@ -86,6 +87,7 @@ public class FilmEditorController extends BaseFilmController
         if (entity != this.controller.getControlled() || (this.controller.isRecording() && this.controller.getRecordingCountdown() <= 0 && groups != null))
         {
             replay.keyframes.apply(ticks, entity, entity == this.controller.getControlled() ? groups : null);
+            LookTrack.applyLiveLookAt(replay, this.replays(), this.getTick(), entity, entity == this.controller.getControlled() ? groups : null);
             replay.applyClientActions(ticks, entity, this.film);
         }
 
@@ -235,6 +237,7 @@ public class FilmEditorController extends BaseFilmController
 
                     float tick = ticks + this.getTransition(entity, context.tickCounter().getTickDelta(false));
                     replay.keyframes.apply(isPlaying ? ticks : tick, entity);
+                    LookTrack.applyLiveLookAt(replay, this.replays(), isPlaying ? this.getTick() : this.getTick() + this.getTransition(entity, context.tickCounter().getTickDelta(false)), entity, null);
                     Form form = entity.getForm();
                     replay.properties.applyProperties(form, tick);
 
@@ -272,6 +275,7 @@ public class FilmEditorController extends BaseFilmController
 
             int tick1 = (int) keyframe.getTick();
             replay.keyframes.apply(tick1, entity);
+            LookTrack.applyLiveLookAt(replay, this.replays(), tick1, entity, null);
             float tick = (int) keyframe.getTick();
             Form form = entity.getForm();
             replay.properties.applyProperties(form, tick);

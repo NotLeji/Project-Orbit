@@ -16,6 +16,7 @@ import mchorse.bbs_mod.entity.ActorEntity;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayItemUse;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.LookTrack;
 import mchorse.bbs_mod.film.replays.tracks.AnchorResolver;
 import mchorse.bbs_mod.film.replays.tracks.TrackBehaviour;
 import mchorse.bbs_mod.film.replays.tracks.TrackBehaviours;
@@ -79,7 +80,7 @@ public abstract class BaseFilmController
      * the same reason). These loops used to walk the entity map, which is simply empty then; walking
      * the replay list instead means the absent film has to be answered for here.
      */
-    private List<Replay> replays()
+    protected List<Replay> replays()
     {
         return this.film == null ? Collections.emptyList() : this.film.replays.getList();
     }
@@ -115,6 +116,7 @@ public abstract class BaseFilmController
 
                 entity.setForm(FormUtils.copy(replay.form.get()));
                 replay.keyframes.apply(ticks, entity);
+                LookTrack.applyLiveLookAt(replay, this.film.replays.getList(), this.getTick(), entity, null);
                 entity.setPrevX(entity.getX());
                 entity.setPrevY(entity.getY());
                 entity.setPrevZ(entity.getZ());
@@ -199,12 +201,12 @@ public abstract class BaseFilmController
                         if (anEntity instanceof ActorEntity actor)
                         {
                             /* Force synchronize entity angles */
-                            float yaw = replay.keyframes.yaw.interpolate(replayTicks).floatValue();
-                            float pitch = replay.keyframes.pitch.interpolate(replayTicks).floatValue();
+                            float yaw = entity.getYaw();
+                            float pitch = entity.getPitch();
 
                             actor.setYaw(yaw);
-                            actor.setHeadYaw(replay.keyframes.headYaw.interpolate(replayTicks).floatValue());
-                            actor.setBodyYaw(replay.keyframes.bodyYaw.interpolate(replayTicks).floatValue());
+                            actor.setHeadYaw(entity.getHeadYaw());
+                            actor.setBodyYaw(entity.getBodyYaw());
                             actor.setPitch(pitch);
 
                             /* And its position, for the same reason the angles are forced: the body
@@ -355,6 +357,7 @@ public abstract class BaseFilmController
     protected void applyReplay(Replay replay, int ticks, IEntity entity)
     {
         replay.keyframes.apply(ticks, entity);
+        LookTrack.applyLiveLookAt(replay, this.replays(), this.getTick(), entity, null);
         replay.applyClientActions(ticks, entity, this.film);
     }
 
@@ -424,18 +427,18 @@ public abstract class BaseFilmController
                             this.applyTracks(replay, morph.getForm(), tick + delta, delta);
                         }
 
-                        float yawHead = replay.keyframes.headYaw.interpolate(tick + delta).floatValue();
-                        float yawBody = replay.keyframes.bodyYaw.interpolate(tick + delta).floatValue();
-                        float pitch = replay.keyframes.pitch.interpolate(tick + delta).floatValue();
+                        float yawHead = entity.getHeadYaw();
+                        float yawBody = entity.getBodyYaw();
+                        float pitch = entity.getPitch();
 
                         player.setYaw(yawHead);
                         player.setHeadYaw(yawHead);
                         player.setPitch(pitch);
                         player.setBodyYaw(yawBody);
-                        player.prevYaw = yawHead;
-                        player.prevHeadYaw = yawHead;
-                        player.prevPitch = pitch;
-                        player.prevBodyYaw = yawBody;
+                        player.prevYaw = entity.getPrevHeadYaw();
+                        player.prevHeadYaw = entity.getPrevHeadYaw();
+                        player.prevPitch = entity.getPrevPitch();
+                        player.prevBodyYaw = entity.getPrevBodyYaw();
                     }
                 }
             }

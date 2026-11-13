@@ -9,6 +9,7 @@ import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 
 import java.lang.reflect.Proxy;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -30,6 +31,10 @@ public class LookTrackTest
         testComputeForReplayAndLookAt();
         testBatchUndoGuard();
         testReentrantBatchUndoGuard();
+        testLiveLookAtNonDestructive();
+        testLiveLookAtWeightAndTargetKeyframing();
+        testLiveLookAtSerializationAndReset();
+        testKeyframeLookAtBatchNonDestructive();
         if (failures > 0)
         {
             throw new AssertionError(failures + " LookTrack checks failed");
@@ -225,6 +230,115 @@ public class LookTrackTest
 
         handler.submitUndo(true);
         check(handler.getUndoManager().getTotalUndos() == 1, "Releasing outer batch lock allows final forced undo commit");
+    }
+
+
+    private static ReplayKeyframes createTestKeyframes(String id, double x, double y, double z, double yaw, double pitch)
+    {
+        ReplayKeyframes keyframes = new ReplayKeyframes(id);
+        keyframes.x.insert(0F, x);
+        keyframes.y.insert(0F, y);
+        keyframes.z.insert(0F, z);
+        keyframes.yaw.insert(0F, yaw);
+        keyframes.headYaw.insert(0F, yaw);
+        keyframes.bodyYaw.insert(0F, yaw);
+        keyframes.pitch.insert(0F, pitch);
+
+        return keyframes;
+    }
+
+
+    private static void testLiveLookAtNonDestructive()
+    {
+        ReplayKeyframes source = createTestKeyframes("src_actor", 0D, 0D, 0D, 25D, 15D);
+        ReplayKeyframes target = createTestKeyframes("tgt_actor", 0D, 0D, 10D, 0D, 0D);
+        Map<String, ReplayKeyframes> targets = Map.of("tgt_actor", target);
+
+        KeyframeChannel<LookAtTarget> lookAt = LookTrack.getOrCreateLookAt(source);
+        lookAt.insert(0F, new LookAtTarget("tgt_actor", 1D, true));
+
+        IEntity entity = createMockEntity();
+        source.apply(0F, entity);
+        LookTrack.applyLiveLookAt(source, targets, 0F, entity, null);
+
+        check(Math.abs(entity.getYaw() - 0F) < 0.01F, "Live LookAt aims yaw at south target");
+        check(Math.abs(entity.getHeadYaw() - 0F) < 0.01F, "Live LookAt aims headYaw at south target");
+        check(Math.abs(entity.getBodyYaw() - 0F) < 0.01F, "Live LookAt aims bodyYaw at south target");
+        check(Math.abs(entity.getPitch() - 0F) < 0.01F, "Live LookAt aims pitch at level target");
+        check(Math.abs(source.yaw.interpolate(0F) - 25D) < 0.001D, "Live LookAt preserves base yaw keyframe");
+        check(Math.abs(source.pitch.interpolate(0F) - 15D) < 0.001D, "Live LookAt preserves base pitch keyframe");
+
+        /* Moving the target dynamically updates aim without touching any source keyframe */
+        target.x.insert(0F, 10D);
+        target.y.insert(0F, 10D);
+        target.z.insert(0F, 0D);
+
+        source.apply(0F, entity);
+        LookTrack.applyLiveLookAt(source, targets, 0F, entity, null);
+
+        check(Math.abs(entity.getYaw() - -90F) < 0.01F, "Live LookAt tracks moved target yaw (-90)");
+        check(Math.abs(entity.getPitch() - -45F) < 0.01F, "Live LookAt tracks moved target pitch (-45)");
+    }
+
+
+    private static void testLiveLookAtWeightAndTargetKeyframing()
+    {
+        ReplayKeyframes source = createTestKeyframes("src_blend", 0D, 0D, 0D, 90D, 0D);
+        ReplayKeyframes target = createTestKeyframes("tgt_blend", 0D, 0D, 10D, 0D, 0D);
+        Map<String, ReplayKeyframes> targets = Map.of("tgt_blend", target);
+
+        KeyframeChannel<LookAtTarget> lookAt = LookTrack.getOrCreateLookAt(source);
+        lookAt.insert(0F, new LookAtTarget("tgt_blend", 0D, true));
+        lookAt.insert(10F, new LookAtTarget("tgt_blend", 1D, true));
+        lookAt.insert(20F, new LookAtTarget("", 1D, true));
+
+        IEntity entity = createMockEntity();
+        source.apply(5F, entity);
+        LookTrack.applyLiveLookAt(source, targets, 5F, entity, null);
+        check(Math.abs(entity.getYaw() - 45F) < 0.05F, "LookAt weight=0.5 blends halfway from base yaw (90) to target (0)");
+
+        source.apply(15F, entity);
+        LookTrack.applyLiveLookAt(source, targets, 15F, entity, null);
+        check(Math.abs(entity.getYaw() - 45F) < 0.05F, "Clearing target keyframe fades weight back to base yaw");
+
+        source.apply(20F, entity);
+        LookTrack.applyLiveLookAt(source, targets, 20F, entity, null);
+        check(Math.abs(entity.getYaw() - 90F) < 0.05F, "At target=\"\" keyframe entity returns to base yaw");
+    }
+
+
+    private static void testLiveLookAtSerializationAndReset()
+    {
+        ReplayKeyframes source = createTestKeyframes("src_ser", 0D, 0D, 0D, 30D, -10D);
+        KeyframeChannel<LookAtTarget> lookAt = LookTrack.getOrCreateLookAt(source);
+        lookAt.insert(4F, new LookAtTarget("tgt_123", 0.75D, false));
+
+        MapType data = source.toData().asMap();
+        ReplayKeyframes loaded = new ReplayKeyframes("loaded");
+        loaded.fromData(data);
+
+        KeyframeChannel<LookAtTarget> loadedCh = LookTrack.getOrCreateLookAt(loaded);
+        check(!loadedCh.isEmpty(), "LookAt channel persisted across serialization");
+        LookAtTarget val = loadedCh.interpolate(4F);
+        check("tgt_123".equals(val.replay) && Math.abs(val.weight - 0.75D) < 0.001D && !val.pitch, "LookAtTarget fields preserved across serialization");
+
+        LookAtHelper.resetLook(loaded);
+        check(!LookTrack.hasLookKeys(loaded), "resetLook clears bbs:look_at channel");
+        check(Math.abs(loaded.yaw.interpolate(0F) - 30D) < 0.001D, "resetLook keeps base yaw untouched");
+    }
+
+
+    private static void testKeyframeLookAtBatchNonDestructive()
+    {
+        ReplayKeyframes source = createTestKeyframes("src_batch", 0D, 0D, 0D, 45D, 10D);
+
+        LookAtHelper.insertLookAtKeyframe(source, 12F, "tgt_batch");
+
+        KeyframeChannel<LookAtTarget> lookAt = LookTrack.getOrCreateLookAt(source);
+        check(lookAt.getKeyframes().size() == 1, "insertLookAtKeyframe inserts LookAt keyframe");
+        check(Math.abs(lookAt.get(0).getTick() - 12F) < 0.001F, "insertLookAtKeyframe inserts at cursor tick");
+        check("tgt_batch".equals(lookAt.get(0).getValue().replay), "insertLookAtKeyframe points at target id");
+        check(Math.abs(source.yaw.interpolate(12F) - 45D) < 0.001D, "insertLookAtKeyframe leaves base yaw untouched");
     }
 
 

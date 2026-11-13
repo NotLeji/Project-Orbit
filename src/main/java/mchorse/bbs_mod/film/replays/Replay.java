@@ -222,4 +222,19 @@ public class Replay extends ValueGroup
     {
         return this.looping.get() > 0 ? tick % this.looping.get() : tick;
     }
+
+
+    public float getTick(float tick)
+    {
+        int loop = this.looping.get();
+
+        if (loop <= 0)
+        {
+            return tick;
+        }
+
+        float wrapped = tick % loop;
+
+        return wrapped < 0F ? wrapped + loop : wrapped;
+    }
 }

@@ -25,6 +25,7 @@ import mchorse.bbs_mod.film.replays.tracks.TrackId;
 import mchorse.bbs_mod.film.replays.tracks.TrackStyle;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.LookAtTarget;
 import mchorse.bbs_mod.film.replays.LookTrack;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.entities.IEntity;
@@ -863,6 +864,20 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
                 ).icon(Icons.HORIZONTAL);
                 pitchSheet.section = lookSection;
                 sheets.add(pitchSheet);
+            }
+
+            KeyframeChannel<LookAtTarget> lookAtChannel = LookTrack.getOrCreateLookAt(this.replay.keyframes);
+            if (lookAtChannel != null)
+            {
+                UIKeyframeSheet lookAtSheet = new UIKeyframeSheet(
+                    LookTrack.TRACK_LOOK_AT,
+                    UIKeys.FILM_REPLAYS_LOOK_AT,
+                    Colors.GREEN,
+                    lookAtChannel,
+                    null
+                ).icon(Icons.LOOKING);
+                lookAtSheet.section = lookSection;
+                sheets.add(lookAtSheet);
             }
         }
     }
