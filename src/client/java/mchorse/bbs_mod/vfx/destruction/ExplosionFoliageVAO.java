@@ -5,6 +5,7 @@ import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.cubic.render.vao.ModelVAORenderer;
 import mchorse.bbs_mod.forms.forms.DestructionBlock;
+import mchorse.bbs_mod.forms.forms.ExplosionForm;
 import mchorse.bbs_mod.vfx.wind.WindField;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.GlUniform;
@@ -19,6 +20,7 @@ import net.minecraft.registry.tag.BlockTags;
 import net.minecraft.screen.PlayerScreenHandler;
 import net.minecraft.util.math.BlockPos;
 import org.joml.Matrix3f;
+import org.joml.Vector3f;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL30;
 
@@ -68,6 +70,7 @@ public class ExplosionFoliageVAO
     private float[] tmpTangents;
     private float[] lastAngle;
     private boolean restUploaded;
+    private int frame;
 
 
     private static float hash(int i, int salt)
@@ -97,6 +100,12 @@ public class ExplosionFoliageVAO
         DestructionBlock last = foliage.get(n - 1);
 
         return s * 31 + BlockPos.asLong(last.x.get(), last.y.get(), last.z.get());
+    }
+
+
+    public static ExplosionFoliageVAO of(ExplosionForm form)
+    {
+        return of(form.foliage.getAllTyped());
     }
 
 
@@ -547,6 +556,250 @@ public class ExplosionFoliageVAO
             this.tmpPos[i + 2] = this.localPos[i + 2] + pz;
         }
     }
+
+    public void render(ExplosionForm form, float simTime, MatrixStack stack,
+        float r, float g, float b, float a, int light, int overlay)
+    {
+        if (this.vao == -1 || this.vertexCount == 0)
+        {
+            return;
+        }
+
+        boolean anyDirty = this.updateBlastUnits(form, simTime);
+
+        this.drawFoliageVao(stack, r, g, b, a, overlay, anyDirty);
+    }
+
+
+    private boolean updateBlastUnits(ExplosionForm form, float simTime)
+    {
+        Vector3f epic = form.point();
+        float front = Math.max(1F, form.windFrontSpeed.get());
+        float reach = Math.max(1F, form.bendRadius.get());
+        float amount = (float) Math.toRadians(form.bendAmount.get());
+        float fell = form.bendFell.get();
+        float gusts = form.bendGusts.get();
+        float hold = form.windHold.get();
+        boolean anyDirty = false;
+
+        this.frame++;
+
+        for (int u = 0; u < this.units; u++)
+        {
+            if (((u + this.frame) & 1) != 0 && this.lastAngle[u] != 0F)
+            {
+                continue;
+            }
+
+            float px = this.unitPivot[u * 3];
+            float py = this.unitPivot[u * 3 + 1];
+            float pz = this.unitPivot[u * 3 + 2];
+            float dx = px - epic.x;
+            float dz = pz - epic.z;
+            float dist = (float) Math.sqrt(dx * dx + dz * dz);
+            float angle = this.computeBlastAngle(u, simTime - dist / front, dist, reach, amount, fell, gusts, hold);
+
+            if (Math.abs(angle - this.lastAngle[u]) < 2e-3F)
+            {
+                continue;
+            }
+
+            this.lastAngle[u] = angle;
+            anyDirty = true;
+
+            if (angle == 0F)
+            {
+                this.restoreUnit(u);
+
+                continue;
+            }
+
+            this.rotateBlastUnit(u, px, py, pz, dx, dz, dist, angle);
+        }
+
+        return anyDirty;
+    }
+
+
+    private float computeBlastAngle(int u, float tau, float dist, float reach,
+        float amount, float fell, float gusts, float hold)
+    {
+        if (tau <= 0F || amount <= 0F)
+        {
+            return 0F;
+        }
+
+        boolean plant = this.unitType[u] == 1;
+        float damp = plant ? 1.1F : 0.55F;
+        float omega = plant ? 5.5F : 2.3F;
+        float gT = (float) (Math.exp(-damp * tau) * Math.sin(omega * tau)) / 0.78F;
+        float falloff = (float) Math.pow(Math.min(Math.max(0F, 1.15F - dist / reach), 1F), 0.6D);
+        float pressure = hold > 0.05F
+            ? (1F - (float) Math.exp(-tau / 0.4F)) * (float) Math.exp(-tau / hold)
+            : 0F;
+        float punch = hold > 0.05F ? 0.45F : 1F;
+        float angle = amount * (plant ? 2.5F : 1F) * falloff * (0.9F * pressure + punch * gT);
+
+        if (gusts > 0F)
+        {
+            float env = (float) Math.exp(-tau / (5F + hold));
+            float p1 = hash(u, 96) * 6.2832F;
+            float p2 = hash(u, 97) * 6.2832F;
+            float freq = plant ? 3.4F : 1.9F;
+            float turb = (float) (Math.sin(tau * freq + p1) * (0.55F + 0.45F * Math.sin(tau * freq * 0.37F + p2)));
+
+            angle += amount * (plant ? 2F : 1F) * falloff * gusts * 0.16F * (0.6F + 1.2F * pressure) * env * turb;
+        }
+
+        if (fell > 0F)
+        {
+            angle = this.applyFellAngle(u, plant, tau, dist, reach, amount, fell, falloff, angle);
+        }
+
+        return Math.abs(angle) < 3e-3F ? 0F : angle;
+    }
+
+
+    private float applyFellAngle(int u, boolean plant, float tau, float dist, float reach,
+        float amount, float fell, float falloff, float angle)
+    {
+        float fellFalloff = (float) Math.pow(Math.max(0F, 1.05F - dist / reach), 1.2D);
+
+        if (!plant && hash(u, 91) < fell * fellFalloff)
+        {
+            float delay = 0.15F + 1.1F * hash(u, 92);
+            float tf = tau - delay;
+
+            if (tf > 0F)
+            {
+                float fallTime = 1.1F + 0.9F * hash(u, 93);
+                float p = Math.min(1F, tf / fallTime);
+                float topple = 1.536F * (float) Math.pow(p, 1.7D);
+
+                if (p >= 1F)
+                {
+                    float tb = tf - fallTime;
+
+                    topple = 1.536F - 0.11F * (float) (Math.exp(-2.6D * tb) * Math.abs(Math.sin(8.5D * tb)));
+                }
+
+                angle = Math.max(angle, topple);
+            }
+        }
+        else if (plant && hash(u, 94) < fell * fellFalloff * 1.3F)
+        {
+            float target = amount * 2.5F * falloff * 0.75F;
+            float settle = 1F - (float) Math.exp(-1.4F * tau);
+
+            angle = Math.max(angle, target * settle);
+        }
+
+        return angle;
+    }
+
+
+    private void rotateBlastUnit(int u, float px, float py, float pz, float dx, float dz, float dist, float angle)
+    {
+        float inv = dist > 1e-3F ? 1F / dist : 0F;
+        float ax = dz * inv;
+        float az = -dx * inv;
+        float sin = (float) Math.sin(angle);
+        float cos = (float) Math.cos(angle);
+        float ic = 1F - cos;
+
+        float m00 = cos + ax * ax * ic;
+        float m01 = az * sin;
+        float m02 = ax * az * ic;
+        float m10 = -az * sin;
+        float m11 = cos;
+        float m12 = ax * sin;
+        float m20 = ax * az * ic;
+        float m21 = -ax * sin;
+        float m22 = cos + az * az * ic;
+
+        for (int v = this.unitStart[u], end = this.unitStart[u + 1]; v < end; v++)
+        {
+            int i = v * 3;
+            float x = this.localPos[i];
+            float y = this.localPos[i + 1];
+            float z = this.localPos[i + 2];
+
+            this.tmpPos[i] = m00 * x + m10 * y + m20 * z + px;
+            this.tmpPos[i + 1] = m01 * x + m11 * y + m21 * z + py;
+            this.tmpPos[i + 2] = m02 * x + m12 * y + m22 * z + pz;
+        }
+    }
+
+
+    private void drawFoliageVao(MatrixStack stack, float r, float g, float b, float a, int overlay, boolean anyDirty)
+    {
+        boolean iris = BBSRendering.isIrisShadersEnabled();
+        int previousVao = GL30.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING);
+
+        GL30.glBindVertexArray(this.vao);
+
+        if (anyDirty || !this.restUploaded)
+        {
+            GL30.glBindBuffer(GL15.GL_ARRAY_BUFFER, this.posBuffer);
+            GL15.glBufferData(GL15.GL_ARRAY_BUFFER, this.tmpPos, GL15.GL_DYNAMIC_DRAW);
+            GL30.glVertexAttribPointer(0, 3, GL15.GL_FLOAT, false, 0, 0L);
+
+            this.restUploaded = true;
+        }
+
+        MinecraftClient mc = MinecraftClient.getInstance();
+
+        RenderSystem.setShaderTexture(0, PlayerScreenHandler.BLOCK_ATLAS_TEXTURE);
+        mc.gameRenderer.getLightmapTextureManager().enable();
+        mc.gameRenderer.getOverlayTexture().setupOverlayColor();
+        RenderSystem.enableDepthTest();
+
+        ShaderProgram shader = GameRenderer.getRenderTypeEntityCutoutProgram();
+
+        ModelVAORenderer.setupUniforms(stack, shader);
+
+        GlUniform colorModulator = shader.getUniform("ColorModulator");
+
+        if (colorModulator != null)
+        {
+            colorModulator.set(r, g, b, a);
+        }
+
+        shader.bind();
+
+        GL30.glVertexAttribI2i(3, overlay & 0xFFFF, (overlay >> 16) & 0xFFFF);
+        GL30.glEnableVertexAttribArray(0);
+        GL30.glEnableVertexAttribArray(1);
+        GL30.glEnableVertexAttribArray(2);
+        GL30.glEnableVertexAttribArray(4);
+        GL30.glEnableVertexAttribArray(5);
+
+        if (iris)
+        {
+            GL30.glEnableVertexAttribArray(8);
+            GL30.glEnableVertexAttribArray(9);
+        }
+
+        GL30.glDrawArrays(GL15.GL_TRIANGLES, 0, this.vertexCount);
+
+        GL30.glDisableVertexAttribArray(0);
+        GL30.glDisableVertexAttribArray(1);
+        GL30.glDisableVertexAttribArray(2);
+        GL30.glDisableVertexAttribArray(4);
+        GL30.glDisableVertexAttribArray(5);
+
+        if (iris)
+        {
+            GL30.glDisableVertexAttribArray(8);
+            GL30.glDisableVertexAttribArray(9);
+        }
+
+        shader.unbind();
+        GL30.glBindVertexArray(previousVao);
+        mc.gameRenderer.getLightmapTextureManager().disable();
+        mc.gameRenderer.getOverlayTexture().teardownOverlayColor();
+    }
+
 
 
     public void renderWind(MatrixStack stack, double tFlow, float windX, float windZ, float amountDeg,

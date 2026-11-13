@@ -4,11 +4,13 @@ import mchorse.bbs_mod.forms.forms.DomeForm;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIForm;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
+import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.input.UIColor;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.vfx.VfxUI;
 import mchorse.bbs_mod.utils.colors.Color;
+import mchorse.bbs_mod.vfx.destruction.DestructionCapture;
 
 /**
  * Editor panel for {@link DomeForm}.
@@ -192,12 +194,14 @@ public class UIDomeFormPanel extends UIFormPanel<DomeForm>
             UI.label(IKey.constant("Height / density")), UI.row(this.smokeHeight, this.smokeDensity),
             UI.label(IKey.constant("Wisp scale / rise speed")), UI.row(this.smokeScale, this.smokeRise)));
 
-        /* Task 9.6 adds the "Re-cut world to radius" button calling DestructionCapture.recutDome(this.form). */
+        UIButton recut = new UIButton(IKey.constant("Re-cut world to radius"), (b) ->
+            DestructionCapture.recutDome(this.form));
+
         this.options.add(VfxUI.section("Destruction",
             this.destruction,
-            UI.label(IKey.constant("Clear span (blocks past front)")), this.clearSpan));
+            UI.label(IKey.constant("Clear span (blocks past front)")), this.clearSpan,
+            recut));
     }
-
 
     @Override
     public void startEdit(DomeForm form)

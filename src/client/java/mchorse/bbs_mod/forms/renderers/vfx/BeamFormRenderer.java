@@ -6,6 +6,7 @@ import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.forms.CustomVertexConsumerProvider;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.forms.BeamForm;
+import mchorse.bbs_mod.forms.forms.DestructionBlock;
 import mchorse.bbs_mod.forms.renderers.FormRenderType;
 import mchorse.bbs_mod.forms.renderers.FormRenderer;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
@@ -14,6 +15,8 @@ import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.vfx.beam.BeamHeat;
 import mchorse.bbs_mod.vfx.beam.BeamMath;
 import mchorse.bbs_mod.vfx.beam.BeamVolume;
+import mchorse.bbs_mod.vfx.destruction.DestructionPhysVAO;
+import mchorse.bbs_mod.vfx.destruction.DestructionPhysics;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.BufferBuilder;
 import net.minecraft.client.render.BufferRenderer;
@@ -30,6 +33,9 @@ import net.minecraft.util.Identifier;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Renders a {@link BeamForm} with volumetric raymarched core/helix, halo rings, sparks, star flare,
@@ -44,6 +50,7 @@ public class BeamFormRenderer extends FormRenderer<BeamForm>
 
     private static final float[] ACC = new float[3 * 9];
     private static int accN;
+    private static final Map<Long, DestructionPhysics.Bake> DEVOUR_BAKES = new HashMap<>();
 
 
     public BeamFormRenderer(BeamForm form)
@@ -74,7 +81,10 @@ public class BeamFormRenderer extends FormRenderer<BeamForm>
 
         float st = this.form.simTime();
 
-        /* Task 9.6 hooks renderDevour(context, st) here when DestructionPhysics / DestructionPhysVAO land. */
+        if (this.form.destruction.get() && !this.form.blocks.getList().isEmpty())
+        {
+            this.renderDevour(context, st);
+        }
 
         float opacity = this.form.opacity.get();
 
@@ -155,6 +165,226 @@ public class BeamFormRenderer extends FormRenderer<BeamForm>
 
             BeamHeat.queue(new Matrix4f(drawMat), spanLen, radius, st, opacity);
         }
+    }
+
+
+    private void renderDevour(FormRenderingContext context, float st)
+    {
+        List<DestructionBlock> blocks = this.form.blocks.getAllTyped();
+
+        if (blocks.isEmpty())
+        {
+            return;
+        }
+
+        DestructionPhysics.Bake bake = bakeFor(devourStamp(blocks), blocks);
+        DestructionPhysVAO vao = DestructionPhysVAO.of(bake, blocks);
+
+        if (vao == null)
+        {
+            return;
+        }
+
+        float[] pose = new float[bake.units * 7];
+        float[] scale = new float[bake.units];
+
+        this.computeDevourPoses(pose, scale, bake, blocks, st);
+        vao.render(pose, scale, bake.units, context.stack, 1F, 1F, 1F, 1F, context.light, OverlayTexture.DEFAULT_UV);
+    }
+
+
+    private void computeDevourPoses(float[] pose, float[] scale, DestructionPhysics.Bake bake, List<DestructionBlock> blocks, float st)
+    {
+        float duration = this.form.duration.get();
+        float impactTime = this.form.impactAt.get() * duration;
+        float sweep = 0.4F;
+        float radius = Math.max(0.5F, this.form.destructRadius.get());
+        float height = this.form.height.get();
+        float upV = height * 0.55F;
+        float scatterV = 3.5F;
+        float escapeFrac = 0.45F;
+        float shatterSpread = 1.6F;
+        float consumeR = Math.max(1.6F, this.form.radius.get() * 1.6F);
+
+        for (int u = 0; u < bake.units; u++)
+        {
+            int bi = bake.unitBlock[u];
+            DestructionBlock b = blocks.get(bi);
+            int oct = bake.unitOctant[u];
+            float sx = oct < 0 ? 0F : ((oct & 1) == 0 ? -1F : 1F);
+            float sy = oct < 0 ? 0F : ((oct & 2) == 0 ? -1F : 1F);
+            float sz = oct < 0 ? 0F : ((oct & 4) == 0 ? -1F : 1F);
+            float bcx0 = b.x.get() + 0.5F;
+            float bcy0 = b.y.get() + 0.5F;
+            float bcz0 = b.z.get() + 0.5F;
+            float d = (float) Math.sqrt(bcx0 * bcx0 + bcz0 * bcz0);
+            float tLift = impactTime + sweep * Math.min(1F, d / radius);
+            float e = st - tLift;
+            int o = u * 7;
+
+            if (e <= 0F)
+            {
+                pose[o] = bcx0 + sx * 0.25F;
+                pose[o + 1] = bcy0 + sy * 0.25F;
+                pose[o + 2] = bcz0 + sz * 0.25F;
+                pose[o + 3] = 0F;
+                pose[o + 4] = 0F;
+                pose[o + 5] = 0F;
+                pose[o + 6] = 1F;
+                scale[u] = 1F;
+
+                continue;
+            }
+
+            float rUp = 0.55F + 0.9F * hash01(bi, 31);
+            float dirX = hash01(bi, 32) - 0.5F;
+            float dirZ = hash01(bi, 33) - 0.5F;
+            boolean escape = hash01(bi, 30) < escapeFrac;
+            float y = bcy0 + upV * rUp * e;
+            float x;
+            float z;
+            float sc;
+            float shatter;
+
+            if (escape)
+            {
+                x = bcx0 + dirX * scatterV * e;
+                z = bcz0 + dirZ * scatterV * e;
+                sc = 1F - smooth(clamp((e - 0.7F) / 0.8F));
+                shatter = clamp((e - 0.4F) / 0.8F);
+            }
+            else
+            {
+                float blastDur = 0.28F + 0.2F * hash01(bi, 34);
+                float suck = smooth(clamp((e - blastDur) / 0.6F));
+                float bx = bcx0 + dirX * scatterV * Math.min(e, blastDur);
+                float bz = bcz0 + dirZ * scatterV * Math.min(e, blastDur);
+
+                x = bx * (1F - suck);
+                z = bz * (1F - suck);
+
+                float swirl = suck * 3.5F;
+                float cs = (float) Math.cos(swirl);
+                float sn = (float) Math.sin(swirl);
+                float rx = x * cs - z * sn;
+
+                z = x * sn + z * cs;
+                x = rx;
+
+                float dist = (float) Math.sqrt(x * x + z * z);
+
+                sc = smooth(clamp((dist - consumeR) / 2.5F));
+                shatter = suck;
+            }
+
+            float off = 0.25F + shatterSpread * shatter;
+
+            pose[o] = x + sx * off;
+            pose[o + 1] = y + sy * off;
+            pose[o + 2] = z + sz * off;
+            scale[u] = clamp(sc);
+
+            float ax = hash01(u, 11) - 0.5F;
+            float ay = hash01(u, 12) - 0.5F;
+            float az = hash01(u, 13) - 0.5F;
+            float al = (float) Math.sqrt(ax * ax + ay * ay + az * az);
+
+            if (al < 1e-4F)
+            {
+                ax = 0F;
+                ay = 1F;
+                az = 0F;
+                al = 1F;
+            }
+
+            ax /= al;
+            ay /= al;
+            az /= al;
+
+            float ang = e * (1.5F + hash01(u, 14) * 4F) * (0.4F + shatter);
+            float s = (float) Math.sin(ang * 0.5F);
+            float cw = (float) Math.cos(ang * 0.5F);
+
+            pose[o + 3] = ax * s;
+            pose[o + 4] = ay * s;
+            pose[o + 5] = az * s;
+            pose[o + 6] = cw;
+        }
+    }
+
+
+    private static float clamp(float v)
+    {
+        return v < 0F ? 0F : (v > 1F ? 1F : v);
+    }
+
+
+    private static DestructionPhysics.Bake bakeFor(long stamp, List<DestructionBlock> blocks)
+    {
+        DestructionPhysics.Bake bake = DEVOUR_BAKES.get(stamp);
+
+        if (bake != null && bake.count == blocks.size())
+        {
+            return bake;
+        }
+
+        if (DEVOUR_BAKES.size() > 32)
+        {
+            DEVOUR_BAKES.clear();
+        }
+
+        int n = blocks.size();
+        float shatterFrac = 0.4F;
+        int units = 0;
+
+        for (int i = 0; i < n; i++)
+        {
+            units += hash01(i, 40) < shatterFrac ? 8 : 1;
+        }
+
+        int[] unitBlock = new int[units];
+        byte[] unitOctant = new byte[units];
+        int k = 0;
+
+        for (int i = 0; i < n; i++)
+        {
+            if (hash01(i, 40) < shatterFrac)
+            {
+                for (int oct = 0; oct < 8; oct++)
+                {
+                    unitBlock[k] = i;
+                    unitOctant[k] = (byte) oct;
+                    k++;
+                }
+            }
+            else
+            {
+                unitBlock[k] = i;
+                unitOctant[k] = -1;
+                k++;
+            }
+        }
+
+        bake = DestructionPhysics.customUnitBake(n, unitBlock, unitOctant);
+        DEVOUR_BAKES.put(stamp, bake);
+
+        return bake;
+    }
+
+
+    private static long devourStamp(List<DestructionBlock> blocks)
+    {
+        long h = blocks.size();
+        int step = Math.max(1, blocks.size() / 16);
+
+        for (int i = 0; i < blocks.size(); i += step)
+        {
+            DestructionBlock b = blocks.get(i);
+
+            h = h * 1099511628211L + (b.x.get() * 31L + b.y.get()) * 31L + b.z.get();
+        }
+
+        return h;
     }
 
 

@@ -65,6 +65,7 @@ public final class AddonApiCheck implements net.fabricmc.loader.api.entrypoint.P
         vfxCurveForms(architect);
         vfxBeamAndDomeForms(architect);
         vfxWindForm(architect);
+        vfxDestructionAndExplosionForms(architect);
         categories();
         System.out.println("AddonApiCheck: " + checks + " checks passed");
     }
@@ -345,6 +346,51 @@ public final class AddonApiCheck implements net.fabricmc.loader.api.entrypoint.P
         require(Math.abs(((mchorse.bbs_mod.forms.forms.WindForm) loaded).scanRadius.get() - 64F) < 1e-5F, "WindForm preserves scanRadius");
         require(((mchorse.bbs_mod.forms.forms.WindForm) loaded).sway.get(), "WindForm preserves sway");
         require(Link.bbs("wind").equals(architect.getType(loaded)), "WindForm re-serializes under bbs:wind");
+    }
+
+    private static void vfxDestructionAndExplosionForms(FormArchitect architect)
+    {
+        architect.register(Link.bbs("destruction_box"), mchorse.bbs_mod.forms.forms.DestructionBoxForm.class, null)
+            .alias(Link.create("bbslezy:destruction_box"), Link.bbs("destruction_box"))
+            .register(Link.bbs("explosion"), mchorse.bbs_mod.forms.forms.ExplosionForm.class, null)
+            .alias(Link.create("bbslezy:explosion"), Link.bbs("explosion"));
+
+        var box = new mchorse.bbs_mod.forms.forms.DestructionBoxForm();
+
+        box.fillTestStructure(2);
+        box.destruction.set(0.45F);
+        box.pointMode.set(true);
+
+        MapType boxData = architect.toData(box);
+
+        boxData.putString("id", "bbslezy:destruction_box");
+        require(architect.has(boxData), "FormArchitect.has() recognizes bbslezy:destruction_box alias");
+
+        Form loadedBox = architect.fromData(boxData);
+
+        require(loadedBox instanceof mchorse.bbs_mod.forms.forms.DestructionBoxForm, "FormArchitect loads bbslezy:destruction_box alias");
+        var typedBox = (mchorse.bbs_mod.forms.forms.DestructionBoxForm) loadedBox;
+        require(typedBox.blocks.getAllTyped().size() == 8, "DestructionBoxForm preserves 2x2x2 blocks");
+        require(Math.abs(typedBox.destruction.get() - 0.45F) < 1e-5F && typedBox.pointMode.get(), "DestructionBoxForm preserves destruction and pointMode");
+        require(Link.bbs("destruction_box").equals(architect.getType(loadedBox)), "DestructionBoxForm re-serializes under bbs:destruction_box");
+
+        var exp = new mchorse.bbs_mod.forms.forms.ExplosionForm();
+
+        exp.shape.set(1);
+        exp.windStrength.set(14F);
+        exp.sphereRadius.set(18F);
+
+        MapType expData = architect.toData(exp);
+
+        expData.putString("id", "bbslezy:explosion");
+        require(architect.has(expData), "FormArchitect.has() recognizes bbslezy:explosion alias");
+
+        Form loadedExp = architect.fromData(expData);
+
+        require(loadedExp instanceof mchorse.bbs_mod.forms.forms.ExplosionForm, "FormArchitect loads bbslezy:explosion alias");
+        var typedExp = (mchorse.bbs_mod.forms.forms.ExplosionForm) loadedExp;
+        require(typedExp.shape.get() == 1 && Math.abs(typedExp.windStrength.get() - 14F) < 1e-5F && Math.abs(typedExp.sphereRadius.get() - 18F) < 1e-5F, "ExplosionForm preserves shape, windStrength, and sphereRadius");
+        require(Link.bbs("explosion").equals(architect.getType(loadedExp)), "ExplosionForm re-serializes under bbs:explosion");
     }
 
     private static void lifecycle()

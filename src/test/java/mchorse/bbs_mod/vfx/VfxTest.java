@@ -12,6 +12,11 @@ import mchorse.bbs_mod.vfx.beam.BeamMath;
 import mchorse.bbs_mod.forms.forms.WindForm;
 import mchorse.bbs_mod.vfx.wind.WindField;
 import mchorse.bbs_mod.vfx.wind.WindMath;
+import mchorse.bbs_mod.actions.DamageControl;
+import mchorse.bbs_mod.forms.forms.DestructionBoxForm;
+import mchorse.bbs_mod.forms.forms.ExplosionForm;
+import mchorse.bbs_mod.vfx.destruction.DestructionPhysics;
+import org.joml.Quaternionf;
 
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.data.types.MapType;
@@ -45,6 +50,7 @@ public class VfxTest
         testCurveFormAndFollowCurveAliases();
         testBeamMathAndQualitySteps();
         testWindMathFieldAndForm();
+        testDestructionPhysicsAndDamageControlListener();
 
         System.out.println("VfxTest: all checks passed.");
     }
@@ -294,6 +300,84 @@ public class VfxTest
         form.progress.set(0.5F);
         form.duration.set(10F);
         require(Math.abs(form.simTime() - 5F) < 1e-5F, "WindForm simTime");
+    }
+
+
+    private static void testDestructionPhysicsAndDamageControlListener()
+    {
+        int[] fired = {0};
+        Runnable listener = () -> fired[0]++;
+
+        DamageControl.addRestoreListener(listener);
+
+        DamageControl dc = new DamageControl(null);
+
+        dc.restore();
+        require(fired[0] == 1, "DamageControl.restore() must fire restore listeners");
+
+        DestructionPhysics.Bake trivial = DestructionPhysics.trivialUnitBake(3);
+
+        require(trivial.count == 3 && trivial.units == 3, "trivialUnitBake preserves unit count");
+
+        DestructionPhysics.Bake custom = DestructionPhysics.customUnitBake(2, new int[] {0, 0, 1}, new byte[] {0, 1, -1});
+
+        require(custom.units == 3 && custom.unitOctant[2] == -1, "customUnitBake preserves octant layout");
+
+        if (DestructionPhysics.available())
+        {
+            DestructionPhysics.BakeInput input = new DestructionPhysics.BakeInput();
+
+            input.count = 2;
+            input.rest = new int[] {0, 2, 0, 1, 2, 0};
+            input.linVel = new float[] {0F, 0F, 0F, 2F, 5F, 0F};
+            input.angVel = new float[] {0F, 0F, 0F, 0F, 1F, 0F};
+            input.gravity = 16F;
+            input.friction = 0.6F;
+            input.restitution = 0.1F;
+            input.duration = 0.3F;
+            input.groundY = 0F;
+
+            long testKey = 0x56465854455354L;
+
+            DestructionPhysics.request(testKey, input);
+
+            long deadline = System.currentTimeMillis() + 5000L;
+            DestructionPhysics.Bake physBake = null;
+
+            while (System.currentTimeMillis() < deadline && (physBake = DestructionPhysics.cached(testKey)) == null)
+            {
+                try
+                {
+                    Thread.sleep(10L);
+                }
+                catch (InterruptedException ignored)
+                {}
+            }
+
+            require(physBake != null && physBake.steps > 1, "PhysX bake completes when available");
+
+            Vector3f pos = new Vector3f();
+            Quaternionf rot = new Quaternionf();
+
+            physBake.sample(1, 0.5F, pos, rot);
+            require(Math.abs(rot.lengthSquared() - 1F) < 1e-4F, "Bake.sample returns unit quaternion");
+        }
+        DestructionBoxForm box = new DestructionBoxForm();
+
+        box.destruction.set(0.5F);
+        box.radialStrength.set(4F);
+        box.randomAmount.set(0F);
+        Vector3f vel = box.initialVelocity(0, new Vector3f(2F, 0F, 0F), new Vector3f(0F, 0F, 0F));
+
+        require(vel.x > 0F, "DestructionBoxForm radial velocity pushes outward");
+
+        ExplosionForm explosion = new ExplosionForm();
+
+        explosion.windAmbientYaw.set(90F);
+        explosion.windAmbientStrength.set(10F);
+        require(explosion.physicsMode.get(), "ExplosionForm defaults physicsMode to true");
+        require(Math.abs(explosion.windAmbientX() - 10F) < 1e-4F, "ExplosionForm ambient wind X at 90deg");
+        require(Math.abs(explosion.windAmbientZ()) < 1e-4F, "ExplosionForm ambient wind Z at 90deg");
     }
 
 

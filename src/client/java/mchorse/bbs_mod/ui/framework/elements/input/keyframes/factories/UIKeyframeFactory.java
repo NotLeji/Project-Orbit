@@ -21,6 +21,7 @@ import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.StringUtils;
 import mchorse.bbs_mod.ui.framework.elements.utils.ScrollMemory;
+import mchorse.bbs_mod.ui.vfx.UIDestructionKeyframeFactory;
 import mchorse.bbs_mod.utils.interps.Interpolation;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
 import mchorse.bbs_mod.utils.keyframes.factories.IKeyframeFactory;
@@ -88,6 +89,8 @@ public abstract class UIKeyframeFactory <T> extends UIElement
         register(KeyframeFactories.LOOK_AT, UILookAtKeyframeFactory::new);
 
         registerProperty("model", UIModelKeyframeFactory::new);
+        registerProperty("destruction", UIDestructionKeyframeFactory::new);
+        registerProperty("progress", UIDestructionKeyframeFactory::new);
     }
 
     public static <T> void register(IKeyframeFactory<T> clazz, IUIKeyframeFactoryFactory<T> factory)

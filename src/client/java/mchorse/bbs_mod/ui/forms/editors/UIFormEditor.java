@@ -50,6 +50,10 @@ import mchorse.bbs_mod.ui.forms.editors.forms.UICurveForm;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIBeamForm;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIDomeForm;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIWindForm;
+import mchorse.bbs_mod.forms.forms.DestructionBoxForm;
+import mchorse.bbs_mod.forms.forms.ExplosionForm;
+import mchorse.bbs_mod.ui.forms.editors.forms.UIDestructionBoxForm;
+import mchorse.bbs_mod.ui.forms.editors.forms.UIExplosionForm;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIForm;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIFramebufferForm;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIItemForm;
@@ -191,6 +195,8 @@ public class UIFormEditor extends UIElement implements IUIFormList, ICursor, IBo
         register(BeamForm.class, UIBeamForm::new);
         register(DomeForm.class, UIDomeForm::new);
         register(WindForm.class, UIWindForm::new);
+        register(DestructionBoxForm.class, UIDestructionBoxForm::new);
+        register(ExplosionForm.class, UIExplosionForm::new);
     }
 
     public static void register(Class clazz, Supplier<UIForm> supplier)

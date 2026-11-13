@@ -42,6 +42,7 @@ import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.utils.Pair;
 import mchorse.bbs_mod.utils.profiler.BBSProfiler;
+import mchorse.bbs_mod.vfx.smear.SmearReplayState;
 import mchorse.bbs_mod.api.client.events.FilmEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.MinecraftClient;
@@ -763,11 +764,45 @@ public abstract class BaseFilmController
 
     protected void renderEntity(WorldRenderContext context, Replay replay, IEntity entity)
     {
-        FilmControllerContext filmContext = getFilmControllerContext(context, replay, entity);
+        int baseTick = replay.getTick(this.getTick());
+        float delta = this.getTransition(entity, context.tickCounter().getTickDelta(false));
+        int index = this.replayIdentityIndex(replay);
 
-        filmContext.transition = getTransition(entity, context.tickCounter().getTickDelta(false));
+        SmearReplayState.begin(replay, entity, baseTick, delta, index);
 
-        FilmEntityRenderer.renderEntity(filmContext);
+        try
+        {
+            FilmControllerContext filmContext = getFilmControllerContext(context, replay, entity);
+
+            filmContext.transition = delta;
+
+            FilmEntityRenderer.renderEntity(filmContext);
+        }
+        finally
+        {
+            SmearReplayState.end();
+        }
+    }
+
+
+    private int replayIdentityIndex(Replay replay)
+    {
+        if (this.film == null)
+        {
+            return -1;
+        }
+
+        List<Replay> replays = this.film.replays.getList();
+
+        for (int i = 0; i < replays.size(); i++)
+        {
+            if (replays.get(i) == replay)
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     protected FilmControllerContext getFilmControllerContext(WorldRenderContext context, Replay replay, IEntity entity)

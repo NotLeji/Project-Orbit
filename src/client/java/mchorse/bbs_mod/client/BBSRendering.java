@@ -40,6 +40,8 @@ import mchorse.bbs_mod.utils.sodium.SodiumUtils;
 import mchorse.bbs_mod.vfx.beam.BeamHeat;
 import mchorse.bbs_mod.vfx.beam.BeamVolume;
 import mchorse.bbs_mod.vfx.dome.CracksVolume;
+import mchorse.bbs_mod.vfx.destruction.ExplosionSmokeVolume;
+import mchorse.bbs_mod.vfx.destruction.SmokeVolume;
 import mchorse.bbs_mod.vfx.dome.DomeVolume;
 import mchorse.bbs_mod.vfx.wind.WindVolume;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
@@ -426,6 +428,8 @@ public class BBSRendering
             BeamVolume.render(mc.getFramebuffer());
             CracksVolume.render(mc.getFramebuffer());
             DomeVolume.render(mc.getFramebuffer());
+            SmokeVolume.render(mc.getFramebuffer());
+            ExplosionSmokeVolume.render(mc.getFramebuffer());
             BeamHeat.render(mc.getFramebuffer());
         }
 

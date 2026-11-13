@@ -1,4 +1,5 @@
 package mchorse.bbs_mod;
+import mchorse.bbs_mod.actions.DamageControl;
 
 import mchorse.bbs_mod.api.client.editor.TrackCategories;
 import mchorse.bbs_mod.api.client.events.RegisterTrackCategoriesEvent;
@@ -111,6 +112,10 @@ import mchorse.bbs_mod.ui.utils.keys.KeyCombo;
 import mchorse.bbs_mod.vfx.beam.BeamHeat;
 import mchorse.bbs_mod.vfx.beam.BeamVolume;
 import mchorse.bbs_mod.vfx.destruction.DestructionShader;
+import mchorse.bbs_mod.vfx.destruction.DestructionCapture;
+import mchorse.bbs_mod.vfx.destruction.ExplosionFx;
+import mchorse.bbs_mod.vfx.destruction.ExplosionSmokeVolume;
+import mchorse.bbs_mod.vfx.destruction.SmokeVolume;
 import mchorse.bbs_mod.vfx.dome.CracksVolume;
 import mchorse.bbs_mod.vfx.dome.DomeVolume;
 import mchorse.bbs_mod.vfx.wind.WindFoliage;
@@ -867,6 +872,10 @@ public class BBSModClient implements ClientModInitializer
             ctx.register(Identifier.of(BBSMod.MOD_ID, "cracks_volume"), VertexFormats.POSITION_TEXTURE, (prog) -> CracksVolume.PROGRAM = prog);
             ctx.register(Identifier.of(BBSMod.MOD_ID, "dome_volume"), VertexFormats.POSITION_TEXTURE, (prog) -> DomeVolume.PROGRAM = prog);
             ctx.register(Identifier.of(BBSMod.MOD_ID, "dome_level_inst"), VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL, (prog) -> DestructionShader.DOME = prog);
+            ctx.register(Identifier.of(BBSMod.MOD_ID, "destruction_box"), VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL, (prog) -> DestructionShader.PROGRAM = prog);
+            ctx.register(Identifier.of(BBSMod.MOD_ID, "destruction_ballistic"), VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL, (prog) -> DestructionShader.BALLISTIC = prog);
+            ctx.register(Identifier.of(BBSMod.MOD_ID, "explosion_smoke"), VertexFormats.POSITION_TEXTURE, (prog) -> ExplosionSmokeVolume.PROGRAM = prog);
+            ctx.register(Identifier.of(BBSMod.MOD_ID, "smoke_volume"), VertexFormats.POSITION_TEXTURE, (prog) -> SmokeVolume.PROGRAM = prog);
             ctx.register(Identifier.of(BBSMod.MOD_ID, "wind_volume"), VertexFormats.POSITION_TEXTURE, (prog) -> WindVolume.PROGRAM = prog);
         });
 
@@ -877,10 +886,13 @@ public class BBSModClient implements ClientModInitializer
                 minecraftSoundCapture.captureFrame();
                 videoRecorder.recordFrame();
             }
+            ExplosionFx.drawDeferred(context);
             BeamHeat.captureDepth(context);
             BeamVolume.captureDepth(context);
             DomeVolume.captureDepth(context);
             CracksVolume.captureDepth(context);
+            SmokeVolume.captureDepth(context);
+            ExplosionSmokeVolume.captureDepth(context);
             WindVolume.captureDepth(context);
             WindFoliage.tick();
         });
@@ -935,6 +947,7 @@ public class BBSModClient implements ClientModInitializer
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(VfxQuality::tick);
+        DamageControl.addRestoreListener(DestructionCapture::onDamageRestored);
 
         ClientTickEvents.END_CLIENT_TICK.register((client) ->
         {

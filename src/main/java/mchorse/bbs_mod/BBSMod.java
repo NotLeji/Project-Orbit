@@ -73,6 +73,8 @@ import mchorse.bbs_mod.forms.forms.BillboardForm;
 import mchorse.bbs_mod.forms.forms.VideoForm;
 import mchorse.bbs_mod.forms.forms.BlockForm;
 import mchorse.bbs_mod.forms.forms.CurveForm;
+import mchorse.bbs_mod.forms.forms.DestructionBoxForm;
+import mchorse.bbs_mod.forms.forms.ExplosionForm;
 import mchorse.bbs_mod.forms.forms.ExtrudedForm;
 import mchorse.bbs_mod.forms.forms.FramebufferForm;
 import mchorse.bbs_mod.forms.forms.ItemForm;
@@ -469,7 +471,11 @@ public class BBSMod implements ModInitializer
             .register(Link.bbs("dome"), DomeForm.class, null)
             .alias(Link.create("bbslezy:dome"), Link.bbs("dome"))
             .register(Link.bbs("wind"), WindForm.class, null)
-            .alias(Link.create("bbslezy:wind"), Link.bbs("wind"));
+            .alias(Link.create("bbslezy:wind"), Link.bbs("wind"))
+            .register(Link.bbs("destruction_box"), DestructionBoxForm.class, null)
+            .alias(Link.create("bbslezy:destruction_box"), Link.bbs("destruction_box"))
+            .register(Link.bbs("explosion"), ExplosionForm.class, null)
+            .alias(Link.create("bbslezy:explosion"), Link.bbs("explosion"));
 
         events.post(new RegisterFormsEvent(forms));
         events.post(new RegisterFormModifiersEvent());

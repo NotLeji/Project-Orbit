@@ -13,6 +13,8 @@ import mchorse.bbs_mod.forms.forms.FramebufferForm;
 import mchorse.bbs_mod.forms.forms.BeamForm;
 import mchorse.bbs_mod.forms.forms.DomeForm;
 import mchorse.bbs_mod.forms.forms.WindForm;
+import mchorse.bbs_mod.forms.forms.DestructionBoxForm;
+import mchorse.bbs_mod.forms.forms.ExplosionForm;
 import mchorse.bbs_mod.forms.forms.ItemForm;
 import mchorse.bbs_mod.forms.forms.LabelForm;
 import mchorse.bbs_mod.forms.forms.MobForm;
@@ -44,6 +46,7 @@ import mchorse.bbs_mod.forms.renderers.vfx.CurveFormRenderer;
 import mchorse.bbs_mod.forms.structure.BakedStructure;
 import mchorse.bbs_mod.forms.renderers.vfx.BeamFormRenderer;
 import mchorse.bbs_mod.forms.renderers.vfx.DomeFormRenderer;
+import mchorse.bbs_mod.forms.renderers.vfx.DestructionBoxFormRenderer;
 import mchorse.bbs_mod.forms.renderers.vfx.WindFormRenderer;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import net.minecraft.client.render.RenderLayer;
@@ -150,6 +153,8 @@ public class FormUtilsClient
         register(BeamForm.class, BeamFormRenderer::new);
         register(DomeForm.class, DomeFormRenderer::new);
         register(WindForm.class, WindFormRenderer::new);
+        register(DestructionBoxForm.class, DestructionBoxFormRenderer::new);
+        register((Class) ExplosionForm.class, (IFormRendererFactory) (form) -> new DestructionBoxFormRenderer((DestructionBoxForm) form));
     }
 
     /**

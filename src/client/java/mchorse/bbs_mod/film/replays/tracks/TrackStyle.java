@@ -11,6 +11,7 @@ import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.StringUtils;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.utils.colors.Colors;
+import mchorse.bbs_mod.vfx.VfxIcons;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -72,6 +73,8 @@ public class TrackStyle
         registerLabel("illusion_transform", UIKeys.FORMS_EDITORS_ILLUSION_SECTION_TRANSFORM);
         register("follow_offset", Icons.ARC, 0x4ba3ff);
         registerLabel("follow_offset", IKey.constant("Follow offset"));
+        register("destruction", VfxIcons.DESTRUCTION, 0xff6b35);
+        register("progress", VfxIcons.DOME, 0x55ccff);
     }
 
     /**
