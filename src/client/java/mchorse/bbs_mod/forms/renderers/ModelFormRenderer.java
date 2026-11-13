@@ -29,6 +29,7 @@ import mchorse.bbs_mod.cubic.model.ArmorSlot;
 import mchorse.bbs_mod.cubic.model.ArmorType;
 import mchorse.bbs_mod.cubic.model.bobj.BOBJModel;
 import mchorse.bbs_mod.forms.CustomVertexConsumerProvider;
+import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.ITickable;
@@ -38,6 +39,8 @@ import mchorse.bbs_mod.forms.entities.StubEntity;
 import mchorse.bbs_mod.forms.forms.BodyPart;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
+import mchorse.bbs_mod.forms.vfx.IModelSmearChannels;
+import mchorse.bbs_mod.forms.vfx.ISmearBone;
 import mchorse.bbs_mod.forms.renderers.utils.FormColorBlend;
 import mchorse.bbs_mod.forms.renderers.utils.FormPbr;
 import mchorse.bbs_mod.forms.renderers.utils.FramebufferDebug;
@@ -47,6 +50,7 @@ import mchorse.bbs_mod.forms.renderers.utils.MatrixCacheEntry;
 import mchorse.bbs_mod.forms.renderers.utils.RenderFrame;
 import mchorse.bbs_mod.math.Operation;
 import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.graphics.Draw;
 import mchorse.bbs_mod.settings.values.core.ValuePose;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.utils.StencilMap;
@@ -58,11 +62,23 @@ import mchorse.bbs_mod.utils.joml.Vectors;
 import mchorse.bbs_mod.utils.pose.Pose;
 import mchorse.bbs_mod.utils.pose.PoseTransform;
 import mchorse.bbs_mod.utils.profiler.BBSProfiler;
+import mchorse.bbs_mod.vfx.VfxTextureColor;
+import mchorse.bbs_mod.vfx.smear.ArcTrail;
+import mchorse.bbs_mod.vfx.smear.IArcTrailDrawer;
+import mchorse.bbs_mod.vfx.smear.IMotionLineDrawer;
+import mchorse.bbs_mod.vfx.smear.SmearRenderState;
+import mchorse.bbs_mod.vfx.smear.SmearReplayState;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.ShaderProgram;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import net.minecraft.client.render.GameRenderer;
+import net.minecraft.client.render.BufferBuilder;
+import net.minecraft.client.render.BufferRenderer;
+import net.minecraft.client.render.BuiltBuffer;
+import net.minecraft.client.render.Tessellator;
+import net.minecraft.client.render.VertexFormat;
+import net.minecraft.client.render.VertexFormats;
 import net.minecraft.client.render.LightmapTextureManager;
 import net.minecraft.client.render.OverlayTexture;
 import net.minecraft.client.render.model.json.ModelTransformationMode;
@@ -74,6 +90,7 @@ import net.minecraft.item.Items;
 import net.minecraft.util.Hand;
 import net.minecraft.util.math.RotationAxis;
 import org.joml.Vector3f;
+import org.joml.Quaternionf;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 
@@ -82,10 +99,11 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.Objects;
 import java.util.function.Supplier;
 
-public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITickable
+public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITickable, IArcTrailDrawer, IMotionLineDrawer
 {
     private static Matrix4f uiMatrix = new Matrix4f();
 
@@ -100,6 +118,8 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
     private IAnimator animator;
     private ModelInstance lastModel;
     private boolean renderingArm;
+    private static boolean trailLogged;
+    private Matrix4f smearLineMat;
 
     private IEntity entity = new StubEntity();
 
@@ -203,6 +223,78 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
             this.applyPose(pose, newPose.get());
         }
 
+        if (this.form != null)
+        {
+            copySmear(pose, this.form.smear.get());
+        }
+
+        if (!SmearRenderState.active || SmearRenderState.target != this)
+        {
+            return pose;
+        }
+
+        if (SmearRenderState.hide != null)
+        {
+            for (String bone : SmearRenderState.hide)
+            {
+                pose.getOrCreate(bone).color.a = 0F;
+            }
+        }
+
+        if (SmearRenderState.arc)
+        {
+            float s = SmearRenderState.arcStretch;
+            float taper = SmearRenderState.arcTaper;
+
+            if (s > 0F)
+            {
+                float along = 1F + s;
+                float across = 1F / (float) Math.sqrt(along);
+                float shrink = 1F - 0.12F * taper;
+
+                for (PoseTransform pt : pose.transforms.values())
+                {
+                    if (pt.smearArc() > 0F)
+                    {
+                        pt.scale.x *= across * shrink;
+                        pt.scale.y *= along * shrink;
+                        pt.scale.z *= across * shrink;
+                    }
+                }
+            }
+
+            return pose;
+        }
+
+        float f = SmearRenderState.fraction;
+        float stretch = Math.abs(f) * SmearRenderState.stretch;
+
+        for (PoseTransform pt : pose.transforms.values())
+        {
+            if (!pt.hasSmear())
+            {
+                continue;
+            }
+
+            float sx = pt.smearX();
+            float sy = pt.smearY();
+            float sz = pt.smearZ();
+
+            pt.translate.add(sx * f, sy * f, sz * f);
+
+            if (stretch > 0F)
+            {
+                float len = (float) Math.sqrt(sx * sx + sy * sy + sz * sz);
+
+                if (len > 1e-5F)
+                {
+                    pt.scale.x *= 1F + stretch * Math.abs(sx) / len;
+                    pt.scale.y *= 1F + stretch * Math.abs(sy) / len;
+                    pt.scale.z *= 1F + stretch * Math.abs(sz) / len;
+                }
+            }
+        }
+
         return pose;
     }
 
@@ -225,6 +317,22 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
                 poseTransform.translate.add(value.translate);
                 poseTransform.scale.add(value.scale).sub(1, 1, 1);
                 poseTransform.addRotation(value);
+            }
+        }
+
+        for (Map.Entry<String, PoseTransform> entry : pose.transforms.entrySet())
+        {
+            ISmearBone overlay = entry.getValue();
+
+            if (overlay.hasSmear())
+            {
+                ISmearBone target = targetPose.getOrCreate(entry.getKey());
+
+                target.setSmear(
+                    target.smearX() + overlay.smearX(),
+                    target.smearY() + overlay.smearY(),
+                    target.smearZ() + overlay.smearZ()
+                );
             }
         }
     }
@@ -263,6 +371,11 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
             return;
         }
+        if (model != null && SmearRenderState.active && this == SmearRenderState.target)
+        {
+            model.clearChannels();
+        }
+
 
         boolean cacheable = this.form != null && model.model != null && RenderFrame.isEnabled();
 
@@ -535,7 +648,9 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         boolean hasEquipment = !model.getItemsMain().isEmpty() || !model.getItemsOff().isEmpty() || !model.getArmorSlots().isEmpty();
         boolean hasBodyParts = this.form != null && !this.form.parts.getAllTyped().isEmpty();
 
-        if (hasBodyParts || (stencilMap == null && hasEquipment))
+        boolean needsSmearBones = SmearRenderState.active && SmearRenderState.arc && ArcTrail.active;
+
+        if (hasBodyParts || needsSmearBones || (stencilMap == null && hasEquipment))
         {
             this.captureMatrices(model);
         }
@@ -651,6 +766,11 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
     private void applyPhysics(IEntity target, ModelInstance model, float transition, Matrix4f baseTransform)
     {
+        if (SmearRenderState.active && this == SmearRenderState.target)
+        {
+            return;
+        }
+
         FormPoseEvents.MODEL_POSE.invoker().apply(this.form, target, model, transition, baseTransform, FormPoseEvents.Pass.RENDER);
         model.lastBaseTransform = baseTransform;
         model.form = this.form;
@@ -1021,6 +1141,34 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
                 }
             }
         }
+
+        if (context.stencilMap == null && SmearRenderState.active && SmearRenderState.arc && ArcTrail.active)
+        {
+            Set<String> hidden = SmearRenderState.hide;
+
+            for (Map.Entry<String, MatrixCacheEntry> entry : this.bones.entrySet())
+            {
+                if (hidden != null && hidden.contains(entry.getKey()))
+                {
+                    continue;
+                }
+
+                MatrixCacheEntry self = entry.getValue();
+
+                if (self != null && self.matrix() != null)
+                {
+                    ArcTrail.setPivot(entry.getKey(), self.matrix().getTranslation(new Vector3f()));
+                }
+
+                String tip = this.tipBone(entry.getKey());
+                MatrixCacheEntry tipEntry = tip.equals(entry.getKey()) ? self : this.bones.get(tip);
+
+                if (tipEntry != null && tipEntry.matrix() != null)
+                {
+                    ArcTrail.add(entry.getKey(), tipEntry.matrix().getTranslation(new Vector3f()));
+                }
+            }
+        }
     }
 
     @Override
@@ -1102,6 +1250,20 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         if (context.world != null)
         {
             context.world.pop();
+        }
+
+        if (context.stencilMap == null && !SmearRenderState.active && this.linesPose() != null && SmearReplayState.has(context.entity))
+        {
+            Matrix4f mat = new Matrix4f(context.stack.peek().getPositionMatrix());
+
+            if (SmearRenderState.linesPending)
+            {
+                this.smearLineMat = mat;
+
+                return;
+            }
+
+            this.drawMotionLines(mat, context.entity, context.getTransition());
         }
     }
 
@@ -1306,5 +1468,597 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         {
             this.animator.update(entity);
         }
+    }
+
+    private static void copySmear(Pose target, Pose source)
+    {
+        for (Map.Entry<String, PoseTransform> entry : source.transforms.entrySet())
+        {
+            ISmearBone src = entry.getValue();
+
+            if (!src.hasSmear() && src.smearCount() == 0F && src.smearFalloff() == 0F && src.smearDissolve() == 0F)
+            {
+                continue;
+            }
+
+            ISmearBone dst = target.getOrCreate(entry.getKey());
+
+            dst.setSmear(src.smearX(), src.smearY(), src.smearZ());
+            dst.setSmearCount(src.smearCount());
+            dst.setSmearFalloff(src.smearFalloff());
+            dst.setSmearDissolve(src.smearDissolve());
+            dst.setSmearManual(src.smearManual());
+            dst.setSmearArc(src.smearArc());
+            dst.setSmearTime(src.smearTime());
+            dst.setSmearStretch(src.smearStretch());
+            dst.setSmearDensity(src.smearDensity());
+            dst.setSmearOpacity(src.smearOpacity());
+        }
+    }
+
+    private Link smearTextureLink()
+    {
+        Link link = this.form != null ? this.form.texture.get() : null;
+
+        if (link == null)
+        {
+            ModelInstance model = this.getModel();
+
+            if (model != null)
+            {
+                link = model.getTexture();
+            }
+        }
+
+        return link;
+    }
+
+    private Pose linesPose()
+    {
+        return this.form instanceof IModelSmearChannels channels ? channels.linesPose().get() : null;
+    }
+
+    @Override
+    public void drawDeferredLines()
+    {
+        if (this.smearLineMat == null)
+        {
+            return;
+        }
+
+        Matrix4f mat = this.smearLineMat;
+
+        this.smearLineMat = null;
+
+        if (this.linesPose() == null || SmearReplayState.replay == null)
+        {
+            return;
+        }
+
+        this.drawMotionLines(mat, SmearReplayState.entity, SmearReplayState.transition);
+    }
+
+    private void drawMotionLines(Matrix4f mat, IEntity entity, float transition)
+    {
+        Pose lines = this.linesPose();
+
+        if (lines == null)
+        {
+            return;
+        }
+
+        Replay replay = SmearReplayState.replay;
+
+        if (replay == null)
+        {
+            return;
+        }
+
+        float now = SmearReplayState.time();
+        ShaderProgram previous = RenderSystem.getShader();
+        boolean drew = false;
+
+        for (Map.Entry<String, PoseTransform> entry : lines.transforms.entrySet())
+        {
+            ISmearBone line = entry.getValue();
+
+            if (line.smearLines() <= 0F)
+            {
+                continue;
+            }
+
+            if (line.smearLines() >= 1.5F)
+            {
+                Vector3f pos = this.boneAtNow(entity, transition, replay, this.form, now, entry.getKey());
+
+                if (pos != null)
+                {
+                    this.drawManualLines(mat, pos, entry.getValue(), line);
+                    drew = true;
+                }
+
+                continue;
+            }
+
+            Vector3f[][] arcs = this.sampleLimb(entity, transition, replay, this.form, now, entry.getKey(), line);
+
+            if (arcs != null)
+            {
+                this.drawLimbLines(mat, arcs, entry.getValue(), line);
+                drew = true;
+            }
+        }
+
+        replay.properties.applyProperties(this.form, now);
+        ModelInstance model = this.getModel();
+
+        if (model != null && this.animator != null)
+        {
+            model.model.resetPose();
+            this.animator.applyActions(entity, model, transition);
+            model.model.applyPose(this.getPose());
+            model.form = this.form;
+            ModelIKRuntime.apply(model, null, null);
+        }
+
+        this.bones.clear();
+
+        if (drew && previous != null)
+        {
+            RenderSystem.setShader(() -> previous);
+        }
+    }
+
+    private Vector3f boneAtNow(IEntity entity, float transition, Replay replay, Form form, float now, String key)
+    {
+        ModelInstance model = this.getModel();
+
+        if (model == null || this.animator == null || model.model == null)
+        {
+            return null;
+        }
+
+        replay.properties.applyProperties(form, now);
+        model.model.resetPose();
+        this.animator.applyActions(entity, model, transition);
+        model.model.applyPose(this.getPose());
+        model.form = this.form;
+        ModelIKRuntime.apply(model, null, null);
+        this.captureMatrices(model);
+
+        MatrixCacheEntry e = this.bones.get(this.tipBone(key));
+        Vector3f pos = e != null && e.matrix() != null ? e.matrix().getTranslation(new Vector3f()) : null;
+
+        this.bones.clear();
+
+        return pos;
+    }
+
+    private Vector3f[][] sampleLimb(IEntity entity, float transition, Replay replay, Form form, float now, String key, ISmearBone line)
+    {
+        ModelInstance model = this.getModel();
+
+        if (model == null || this.animator == null || model.model == null)
+        {
+            return null;
+        }
+
+        String end = this.tipBone(key);
+        String base = model.model.getParentGroupKey(key);
+
+        if (base == null)
+        {
+            base = key;
+        }
+
+        int samples = 10;
+        float timeTicks = line.smearTime() > 0F ? line.smearTime() : 4F;
+        float window = Math.min(timeTicks, now);
+
+        if (window < 0.05F)
+        {
+            return null;
+        }
+
+        float reach = line.smearLinesOffsetX();
+        Vector3f[] tip = new Vector3f[samples];
+        Vector3f baseNow = null;
+
+        for (int j = 0; j < samples; j++)
+        {
+            float f = (float) j / (samples - 1);
+            float tk = now - f * window;
+
+            replay.properties.applyProperties(form, tk);
+            model.model.resetPose();
+            this.animator.applyActions(entity, model, transition);
+            model.model.applyPose(this.getPose());
+            model.form = this.form;
+            ModelIKRuntime.apply(model, null, null);
+            this.captureMatrices(model);
+
+            MatrixCacheEntry be = this.bones.get(base);
+            MatrixCacheEntry ee = this.bones.get(end);
+            Vector3f bp = be != null && be.matrix() != null ? be.matrix().getTranslation(new Vector3f()) : null;
+            Vector3f ep = ee != null && ee.matrix() != null ? ee.matrix().getTranslation(new Vector3f()) : null;
+
+            this.bones.clear();
+
+            if (ep == null)
+            {
+                tip[j] = j > 0 ? tip[j - 1] : null;
+                continue;
+            }
+
+            Vector3f endAnchor = new Vector3f(ep);
+
+            if (bp != null)
+            {
+                Vector3f limb = new Vector3f(ep).sub(bp);
+                float len = limb.length();
+
+                if (len > 1e-4F)
+                {
+                    float ext = reach > 0F ? reach : Math.min(len * 0.6F, 0.3F);
+
+                    endAnchor.add(new Vector3f(limb).div(len).mul(ext));
+                }
+            }
+
+            tip[j] = endAnchor;
+
+            if (j == 0)
+            {
+                baseNow = bp != null ? bp : new Vector3f(ep);
+            }
+        }
+
+        if (tip[0] == null)
+        {
+            return null;
+        }
+
+        return new Vector3f[][] {tip, {baseNow != null ? baseNow : tip[0]}};
+    }
+
+    private void drawLimbLines(Matrix4f mat, Vector3f[][] data, PoseTransform transform, ISmearBone line)
+    {
+        Vector3f[] tip = data[0];
+        Vector3f baseNow = data[1][0];
+        int n = tip.length;
+
+        if (tip[0] == null || tip[n - 1] == null)
+        {
+            return;
+        }
+
+        Vector3f head = tip[0];
+        float span = head.distance(tip[n - 1]);
+        float recent = head.distance(tip[Math.min(3, n - 1)]);
+
+        if (span < 1e-4F || recent < 5e-3F)
+        {
+            return;
+        }
+
+        int count = line.smearLinesCount() > 0F ? Math.max(1, Math.round(line.smearLinesCount())) : 9;
+        float thickness = line.smearLinesWidth() > 0F ? line.smearLinesWidth() : 0.035F;
+        float volume = line.smearLinesSpread() > 0F ? line.smearLinesSpread() : 0.14F;
+        float lengthMul = line.smearLinesOffsetY() > 0F ? line.smearLinesOffsetY() : 1F;
+        boolean blunt = line.smearLinesOffsetZ() > 0F;
+
+        float cr = transform.color.r;
+        float cg = transform.color.g;
+        float cb = transform.color.b;
+        float ca = transform.color.a;
+
+        if (line.smearLinesTexture() > 0F)
+        {
+            int argb = VfxTextureColor.average(this.smearTextureLink());
+
+            cr = ((argb >> 16) & 0xFF) / 255F;
+            cg = ((argb >> 8) & 0xFF) / 255F;
+            cb = (argb & 0xFF) / 255F;
+        }
+
+        Vector3f limbDir = new Vector3f(head).sub(baseNow);
+        limbDir = limbDir.lengthSquared() < 1e-8F ? new Vector3f(0F, 1F, 0F) : limbDir.normalize();
+        Vector3f pu = new Vector3f(limbDir).cross(0F, 1F, 0F);
+        pu = pu.lengthSquared() < 1e-6F ? new Vector3f(1F, 0F, 0F) : pu.normalize();
+        Vector3f pv = new Vector3f(limbDir).cross(pu).normalize();
+        Vector3f cam = new Matrix4f(mat).invert().transformPosition(new Vector3f());
+
+        RenderSystem.enableDepthTest();
+        RenderSystem.depthMask(true);
+        RenderSystem.disableCull();
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.setShader(GameRenderer::getPositionColorProgram);
+
+        BufferBuilder builder = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
+        Vector3f[] p = new Vector3f[n];
+
+        for (int s = 0; s < count; s++)
+        {
+            float u = 0.05F + 0.95F * smearHash(s, 17);
+            double ang = smearHash(s, 3) * Math.PI * 2.0;
+            float r = volume * (0.2F + 0.8F * smearHash(s, 5));
+            float ox = (float) (r * Math.cos(ang));
+            float oy = (float) (r * Math.sin(ang));
+            Vector3f origin = new Vector3f(baseNow).lerp(head, u).add(pu.x * ox + pv.x * oy, pu.y * ox + pv.y * oy, pu.z * ox + pv.z * oy);
+
+            float lenJitter = 0.4F + 0.7F * smearHash(s, 7);
+            float target = Math.min(recent * 4F * lenJitter, 0.7F) * lengthMul;
+            float scale = target / span;
+
+            for (int i = 0; i < n; i++)
+            {
+                p[i] = new Vector3f(tip[i]).sub(head).mul(scale).add(origin);
+            }
+
+            this.ribbonStrip(builder, mat, cam, p, thickness, blunt, cr, cg, cb, ca);
+        }
+
+        BuiltBuffer built = builder.endNullable();
+
+        if (built != null)
+        {
+            BufferRenderer.drawWithGlobalProgram(built);
+        }
+
+        RenderSystem.enableCull();
+        RenderSystem.depthMask(true);
+        RenderSystem.enableDepthTest();
+    }
+
+    private void ribbonStrip(BufferBuilder builder, Matrix4f mat, Vector3f cam, Vector3f[] p, float thickness, boolean blunt, float cr, float cg, float cb, float ca)
+    {
+        int n = p.length;
+        Vector3f[] w = new Vector3f[n];
+
+        for (int i = 0; i < n; i++)
+        {
+            Vector3f tan = new Vector3f();
+
+            if (i > 0)
+            {
+                Vector3f in = new Vector3f(p[i]).sub(p[i - 1]);
+
+                if (in.lengthSquared() > 1e-12F)
+                {
+                    tan.add(in.normalize());
+                }
+            }
+
+            if (i < n - 1)
+            {
+                Vector3f out = new Vector3f(p[i + 1]).sub(p[i]);
+
+                if (out.lengthSquared() > 1e-12F)
+                {
+                    tan.add(out.normalize());
+                }
+            }
+
+            Vector3f wi = tan.cross(new Vector3f(p[i]).sub(cam));
+
+            w[i] = wi.lengthSquared() < 1e-12F ? new Vector3f(1F, 0F, 0F) : wi.normalize();
+        }
+
+        for (int i = 0; i < n - 1; i++)
+        {
+            float t0 = (float) i / (n - 1);
+            float t1 = (float) (i + 1) / (n - 1);
+            float h0 = blunt ? thickness * 0.5F : thickness * 0.5F * (1F - t0);
+            float h1 = blunt ? thickness * 0.5F : thickness * 0.5F * (1F - t1);
+            float a0 = ca * (1F - t0 * 0.85F);
+            float a1 = ca * (1F - t1 * 0.85F);
+
+            vert(builder, mat, p[i], w[i], h0, cr, cg, cb, a0, 1);
+            vert(builder, mat, p[i], w[i], h0, cr, cg, cb, a0, -1);
+            vert(builder, mat, p[i + 1], w[i + 1], h1, cr, cg, cb, a1, -1);
+            vert(builder, mat, p[i + 1], w[i + 1], h1, cr, cg, cb, a1, 1);
+        }
+    }
+
+    private static void vert(BufferBuilder builder, Matrix4f mat, Vector3f point, Vector3f w, float half, float r, float g, float b, float a, int sign)
+    {
+        builder.vertex(mat, point.x + w.x * half * sign, point.y + w.y * half * sign, point.z + w.z * half * sign).color(r, g, b, a);
+    }
+
+    private void drawManualLines(Matrix4f mat, Vector3f pos, PoseTransform transform, ISmearBone line)
+    {
+        MatrixStack ms = new MatrixStack();
+
+        ms.peek().getPositionMatrix().mul(mat);
+
+        RenderSystem.enableDepthTest();
+        RenderSystem.depthMask(true);
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+
+        this.drawLines(ms, pos, new Vector3f(), transform, line);
+    }
+
+    private void drawLines(MatrixStack stack, Vector3f pos, Vector3f delta, PoseTransform transform, ISmearBone line)
+    {
+        float motion = delta.length();
+        boolean hasMotion = motion >= 0.02F;
+        Vector3f dir = hasMotion ? new Vector3f(delta).div(motion) : new Vector3f(1F, 0F, 0F);
+        float length = hasMotion ? motion : (line.smearLinesOffsetY() > 0F ? line.smearLinesOffsetY() : 0.3F);
+        Quaternionf align = new Quaternionf().rotationTo(new Vector3f(1F, 0F, 0F), dir);
+
+        int count = line.smearLinesCount() > 0F ? Math.max(1, Math.round(line.smearLinesCount())) : 4;
+        float thickness = line.smearLinesWidth() > 0F ? line.smearLinesWidth() : 0.02F;
+        float spread = line.smearLinesSpread() > 0F ? line.smearLinesSpread() : Math.max(length * 0.08F, 0.02F);
+
+        Color color = transform.color;
+        float cr = color.r;
+        float cg = color.g;
+        float cb = color.b;
+        float ca = color.a;
+
+        if (line.smearLinesTexture() > 0F)
+        {
+            int argb = VfxTextureColor.average(this.smearTextureLink());
+
+            cr = ((argb >> 16) & 0xFF) / 255F;
+            cg = ((argb >> 8) & 0xFF) / 255F;
+            cb = (argb & 0xFF) / 255F;
+        }
+
+        Vector3f off = transform.translate;
+        Vector3f rot = transform.rotate;
+        Vector3f scale = transform.scale;
+
+        stack.push();
+        stack.translate(pos.x + off.x, pos.y + off.y, pos.z + off.z);
+        stack.multiply(new Quaternionf().rotationZYX(rot.z, rot.y, rot.x));
+        stack.scale(scale.x, scale.y, scale.z);
+
+        for (int i = 0; i < count; i++)
+        {
+            float oy = (smearHash(i, 1) * 2F - 1F) * spread;
+            float oz = (smearHash(i, 2) * 2F - 1F) * spread;
+            float len = length * (0.6F + 0.4F * smearHash(i, 3));
+
+            stack.push();
+            stack.multiply(align);
+            stack.translate(0F, oy, oz);
+            Draw.renderBox(stack, 0F, -thickness, -thickness, len, thickness * 2F, thickness * 2F, cr, cg, cb, ca);
+            stack.pop();
+        }
+
+        stack.pop();
+    }
+
+    @Override
+    public void drawArcTrail(FormRenderingContext context)
+    {
+        if (ArcTrail.points.isEmpty())
+        {
+            return;
+        }
+
+        int argb = VfxTextureColor.average(this.smearTextureLink());
+        float cr = Math.min(1F, ((argb >> 16) & 0xFF) / 255F + 0.45F);
+        float cg = Math.min(1F, ((argb >> 8) & 0xFF) / 255F + 0.45F);
+        float cb = Math.min(1F, (argb & 0xFF) / 255F + 0.45F);
+        float ca = 0.4F;
+
+        if (!trailLogged && !ArcTrail.points.isEmpty())
+        {
+            List<Vector3f> first = ArcTrail.points.values().iterator().next();
+
+            if (first.size() >= 2)
+            {
+                float span = first.get(0).distance(first.get(first.size() - 1));
+
+                if (span > 0.05F)
+                {
+                    trailLogged = true;
+                    com.mojang.logging.LogUtils.getLogger().info("[smear-arc] trail: bones={} pts={} span={}",
+                        ArcTrail.points.size(), first.size(), span);
+                }
+            }
+        }
+
+        boolean any = false;
+
+        for (List<Vector3f> pts : ArcTrail.points.values())
+        {
+            if (pts.size() >= 2)
+            {
+                any = true;
+                break;
+            }
+        }
+
+        if (!any)
+        {
+            return;
+        }
+
+        ShaderProgram previous = RenderSystem.getShader();
+
+        RenderSystem.disableDepthTest();
+        RenderSystem.disableCull();
+        RenderSystem.setShader(GameRenderer::getPositionColorProgram);
+
+        BufferBuilder builder = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLES, VertexFormats.POSITION_COLOR);
+
+        for (Map.Entry<String, List<Vector3f>> entry : ArcTrail.points.entrySet())
+        {
+            List<Vector3f> pts = entry.getValue();
+            Vector3f pivot = ArcTrail.pivots.get(entry.getKey());
+
+            if (pts.size() < 2 || pivot == null)
+            {
+                continue;
+            }
+
+            for (int i = 0; i < pts.size() - 1; i++)
+            {
+                Vector3f a = pts.get(i);
+                Vector3f b = pts.get(i + 1);
+
+                Draw.fillQuad(builder, context.stack,
+                    pivot.x, pivot.y, pivot.z,
+                    a.x, a.y, a.z,
+                    b.x, b.y, b.z,
+                    b.x, b.y, b.z,
+                    cr, cg, cb, ca);
+            }
+        }
+
+        BuiltBuffer built = builder.endNullable();
+
+        if (built != null)
+        {
+            BufferRenderer.drawWithGlobalProgram(built);
+        }
+
+        RenderSystem.enableCull();
+        RenderSystem.enableDepthTest();
+
+        if (previous != null)
+        {
+            RenderSystem.setShader(() -> previous);
+        }
+    }
+
+    private String tipBone(String bone)
+    {
+        if (this.getModel() == null || this.getModel().model == null)
+        {
+            return bone;
+        }
+
+        String current = bone;
+
+        for (int depth = 0; depth < 8; depth++)
+        {
+            java.util.Collection<String> children = this.getModel().model.getDirectChildrenKeys(current);
+
+            if (children == null || children.isEmpty())
+            {
+                break;
+            }
+
+            current = children.iterator().next();
+        }
+
+        return current;
+    }
+
+    private static float smearHash(int i, int salt)
+    {
+        int h = (i * 73856093) ^ (salt * 19349663);
+
+        h ^= h >>> 13;
+        h *= 0x85ebca6b;
+        h ^= h >>> 16;
+
+        return (h & 0xFFFFFF) / (float) 0xFFFFFF;
     }
 }

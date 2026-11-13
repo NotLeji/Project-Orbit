@@ -22,6 +22,10 @@ import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.StringUtils;
 import mchorse.bbs_mod.ui.framework.elements.utils.ScrollMemory;
 import mchorse.bbs_mod.ui.vfx.UIDestructionKeyframeFactory;
+import mchorse.bbs_mod.forms.vfx.VfxPoseFactories;
+import mchorse.bbs_mod.ui.vfx.UIFormSmearKeyframeFactory;
+import mchorse.bbs_mod.ui.vfx.UILinesKeyframeFactory;
+import mchorse.bbs_mod.ui.vfx.UISmearKeyframeFactory;
 import mchorse.bbs_mod.utils.interps.Interpolation;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
 import mchorse.bbs_mod.utils.keyframes.factories.IKeyframeFactory;
@@ -91,6 +95,12 @@ public abstract class UIKeyframeFactory <T> extends UIElement
         registerProperty("model", UIModelKeyframeFactory::new);
         registerProperty("destruction", UIDestructionKeyframeFactory::new);
         registerProperty("progress", UIDestructionKeyframeFactory::new);
+        register(VfxPoseFactories.SMEAR, UISmearKeyframeFactory::new);
+        register(VfxPoseFactories.LINES, UILinesKeyframeFactory::new);
+        register(VfxPoseFactories.FORM_SMEAR, UIFormSmearKeyframeFactory::new);
+        registerProperty("smear_frames", UISmearKeyframeFactory::new);
+        registerProperty("motion_lines", UILinesKeyframeFactory::new);
+        registerProperty("smear", UIFormSmearKeyframeFactory::new);
     }
 
     public static <T> void register(IKeyframeFactory<T> clazz, IUIKeyframeFactoryFactory<T> factory)

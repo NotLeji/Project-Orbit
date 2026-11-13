@@ -7,6 +7,15 @@ import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.ClipFactory;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
+import mchorse.bbs_mod.forms.forms.ModelForm;
+import mchorse.bbs_mod.forms.vfx.ValueFormSmearPose;
+import mchorse.bbs_mod.forms.vfx.ValueLinesPose;
+import mchorse.bbs_mod.forms.vfx.ValueSmearPose;
+import mchorse.bbs_mod.forms.vfx.IFormSmear;
+import mchorse.bbs_mod.forms.vfx.IModelSmearChannels;
+import mchorse.bbs_mod.forms.vfx.VfxPoseFactories;
+import mchorse.bbs_mod.utils.pose.Pose;
+import mchorse.bbs_mod.utils.pose.PoseTransform;
 import org.joml.Vector3f;
 import mchorse.bbs_mod.vfx.beam.BeamMath;
 import mchorse.bbs_mod.forms.forms.WindForm;
@@ -51,6 +60,7 @@ public class VfxTest
         testBeamMathAndQualitySteps();
         testWindMathFieldAndForm();
         testDestructionPhysicsAndDamageControlListener();
+        testSmearPoseTransformAndKeyframeFactories();
 
         System.out.println("VfxTest: all checks passed.");
     }
@@ -379,8 +389,83 @@ public class VfxTest
         require(Math.abs(explosion.windAmbientX() - 10F) < 1e-4F, "ExplosionForm ambient wind X at 90deg");
         require(Math.abs(explosion.windAmbientZ()) < 1e-4F, "ExplosionForm ambient wind Z at 90deg");
     }
+    private static void testSmearPoseTransformAndKeyframeFactories()
+    {
+        require(KeyframeFactories.FACTORIES.get("smear_frames") == VfxPoseFactories.SMEAR, "smear_frames factory registered");
+        require(KeyframeFactories.FACTORIES.get("motion_lines") == VfxPoseFactories.LINES, "motion_lines factory registered");
+        require(KeyframeFactories.FACTORIES.get("smear") == VfxPoseFactories.FORM_SMEAR, "smear factory registered");
+        require(KeyframeFactories.FACTORIES.get("xavin_smear") == VfxPoseFactories.SMEAR, "xavin_smear alias registered");
+        require(KeyframeFactories.FACTORIES.get("xavin_lines") == VfxPoseFactories.LINES, "xavin_lines alias registered");
+        require(FormUtils.isPoseProperty("smear_frames"), "FormUtils classifies smear_frames as pose property");
+        require(FormUtils.isPoseProperty("motion_lines"), "FormUtils classifies motion_lines as pose property");
 
+        PoseTransform src = new PoseTransform();
 
+        src.setSmear(1.5F, -0.5F, 2.0F);
+        src.setSmearCount(6F);
+        src.setSmearFalloff(0.4F);
+        src.setSmearDissolve(0.75F);
+        src.setSmearManual(1F);
+        src.setSmearArc(1F);
+        src.setSmearTime(8F);
+        src.setSmearStretch(0.5F);
+        src.setSmearDensity(24F);
+        src.setSmearOpacity(0.25F);
+        src.setSmearLines(1F);
+        src.setSmearLinesCount(12F);
+        src.setSmearLinesWidth(0.05F);
+        src.setSmearLinesSpread(0.2F);
+        src.setSmearLinesOffset(0.1F, 1.3F, 1F);
+        src.setSmearLinesTexture(1F);
+
+        require(src.hasSmear(), "PoseTransform.hasSmear detects non-zero smear vector");
+        require(!src.isDefault(), "PoseTransform.isDefault is false with smear data");
+
+        PoseTransform roundTrip = new PoseTransform();
+
+        roundTrip.fromData(src.toData());
+        require(roundTrip.equals(src), "PoseTransform smear/lines data round-trips identically");
+
+        PoseTransform lerped = new PoseTransform();
+
+        lerped.lerp(src, 0.4F);
+        require(!lerped.hasSmear(), "PoseTransform smear steps only at a >= 0.5");
+        lerped.lerp(src, 0.5F);
+        require(lerped.equals(src), "PoseTransform smear steps cleanly at a = 0.5");
+
+        lerped.identity();
+        require(lerped.isDefault() && !lerped.hasSmear() && lerped.smearDissolve() == 0F, "PoseTransform.identity resets smear fields");
+
+        BillboardForm billboard = new BillboardForm();
+
+        require(billboard instanceof IFormSmear, "BillboardForm exposes IFormSmear");
+        ((IFormSmear) billboard).formSmearPose().getOrCreate(IFormSmear.SENTINEL).setSmearArc(1F);
+
+        ValueFormSmearPose formSmearValue = new ValueFormSmearPose("smear", new Pose());
+
+        formSmearValue.set(((IFormSmear) billboard).formSmearPose());
+        ValueFormSmearPose loadedFormSmear = new ValueFormSmearPose("smear", new Pose());
+
+        loadedFormSmear.fromData(formSmearValue.toData());
+        require(loadedFormSmear.get().getOrCreate(IFormSmear.SENTINEL).smearArc() == 1F, "ValueFormSmearPose round-trips");
+
+        ModelForm model = new ModelForm();
+
+        require(model instanceof IModelSmearChannels, "ModelForm exposes IModelSmearChannels");
+        require(model.formSmearPose() == null, "ModelForm omits whole-form smear");
+        model.smear.get().getOrCreate("arm_right").setSmear(0F, 1F, 0F);
+        model.smear.get().getOrCreate("arm_right").setSmearDissolve(0.6F);
+        model.lines.get().getOrCreate("arm_right").setSmearLines(1F);
+        model.lines.get().getOrCreate("arm_right").setSmearLinesCount(9F);
+
+        ValueSmearPose loadedSmear = new ValueSmearPose("smear_frames", new Pose());
+        ValueLinesPose loadedLines = new ValueLinesPose("motion_lines", new Pose());
+
+        loadedSmear.fromData(model.smear.toData());
+        loadedLines.fromData(model.lines.toData());
+        require(Math.abs(loadedSmear.get().getOrCreate("arm_right").smearDissolve() - 0.6F) < 1e-5F, "ValueSmearPose smear_frames round-trips");
+        require(Math.abs(loadedLines.get().getOrCreate("arm_right").smearLinesCount() - 9F) < 1e-5F, "ValueLinesPose motion_lines round-trips");
+    }
 
     private static void require(boolean condition, String message)
     {

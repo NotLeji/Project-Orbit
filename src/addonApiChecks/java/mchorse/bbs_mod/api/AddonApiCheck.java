@@ -66,6 +66,7 @@ public final class AddonApiCheck implements net.fabricmc.loader.api.entrypoint.P
         vfxBeamAndDomeForms(architect);
         vfxWindForm(architect);
         vfxDestructionAndExplosionForms(architect);
+        vfxSmearChannels(architect);
         categories();
         System.out.println("AddonApiCheck: " + checks + " checks passed");
     }
@@ -391,6 +392,35 @@ public final class AddonApiCheck implements net.fabricmc.loader.api.entrypoint.P
         var typedExp = (mchorse.bbs_mod.forms.forms.ExplosionForm) loadedExp;
         require(typedExp.shape.get() == 1 && Math.abs(typedExp.windStrength.get() - 14F) < 1e-5F && Math.abs(typedExp.sphereRadius.get() - 18F) < 1e-5F, "ExplosionForm preserves shape, windStrength, and sphereRadius");
         require(Link.bbs("explosion").equals(architect.getType(loadedExp)), "ExplosionForm re-serializes under bbs:explosion");
+    }
+
+    private static void vfxSmearChannels(FormArchitect architect)
+    {
+        architect.register(Link.bbs("model"), mchorse.bbs_mod.forms.forms.ModelForm.class, null)
+            .register(Link.bbs("billboard"), mchorse.bbs_mod.forms.forms.BillboardForm.class, null);
+
+        var model = new mchorse.bbs_mod.forms.forms.ModelForm();
+
+        model.smear.get().getOrCreate("head").setSmearArc(1F);
+        model.smear.get().getOrCreate("head").setSmearDissolve(0.5F);
+        model.lines.get().getOrCreate("head").setSmearLines(2F);
+
+        Form loadedModel = architect.fromData(architect.toData(model));
+
+        require(loadedModel instanceof mchorse.bbs_mod.forms.forms.ModelForm, "FormArchitect round-trips ModelForm with smear channels");
+        var typedModel = (mchorse.bbs_mod.forms.forms.ModelForm) loadedModel;
+        require(typedModel.smear.get().getOrCreate("head").smearArc() == 1F && Math.abs(typedModel.smear.get().getOrCreate("head").smearDissolve() - 0.5F) < 1e-5F,
+            "ModelForm preserves smear_frames through FormArchitect");
+        require(typedModel.lines.get().getOrCreate("head").smearLines() == 2F, "ModelForm preserves motion_lines through FormArchitect");
+
+        var billboard = new mchorse.bbs_mod.forms.forms.BillboardForm();
+
+        billboard.formSmearPose().getOrCreate(mchorse.bbs_mod.forms.vfx.IFormSmear.SENTINEL).setSmearManual(1F);
+        Form loadedBillboard = architect.fromData(architect.toData(billboard));
+
+        require(loadedBillboard instanceof mchorse.bbs_mod.forms.forms.BillboardForm, "FormArchitect round-trips BillboardForm with whole-form smear");
+        require(((mchorse.bbs_mod.forms.forms.BillboardForm) loadedBillboard).formSmearPose().getOrCreate(mchorse.bbs_mod.forms.vfx.IFormSmear.SENTINEL).smearManual() == 1F,
+            "BillboardForm preserves smear through FormArchitect");
     }
 
     private static void lifecycle()

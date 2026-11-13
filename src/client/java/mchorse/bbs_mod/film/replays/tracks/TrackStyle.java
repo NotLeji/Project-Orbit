@@ -75,6 +75,12 @@ public class TrackStyle
         registerLabel("follow_offset", IKey.constant("Follow offset"));
         register("destruction", VfxIcons.DESTRUCTION, 0xff6b35);
         register("progress", VfxIcons.DOME, 0x55ccff);
+        register("smear_frames", Icons.POSE, 0xffaa00);
+        registerLabel("smear_frames", IKey.constant("Smear Frames"));
+        register("motion_lines", Icons.ARC, 0x00d0ff);
+        registerLabel("motion_lines", IKey.constant("Motion Lines"));
+        register("smear", Icons.POSE, 0xffaa00);
+        registerLabel("smear", IKey.constant("Smear"));
     }
 
     /**

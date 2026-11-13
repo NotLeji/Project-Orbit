@@ -19,6 +19,10 @@ import mchorse.bbs_mod.forms.states.AnimationState;
 import mchorse.bbs_mod.forms.states.AnimationStates;
 import mchorse.bbs_mod.forms.states.StatePlayer;
 import mchorse.bbs_mod.forms.values.ValueAnchor;
+import mchorse.bbs_mod.forms.vfx.IFormSmear;
+import mchorse.bbs_mod.forms.vfx.ISmearHolder;
+import mchorse.bbs_mod.forms.vfx.SmearProperties;
+import mchorse.bbs_mod.forms.vfx.ValueFormSmearPose;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.forms.forms.utils.Illusion;
 import mchorse.bbs_mod.forms.forms.utils.ValueIllusion;
@@ -46,7 +50,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 
-public abstract class Form extends ValueGroup
+public abstract class Form extends ValueGroup implements ISmearHolder, IFormSmear
 {
     /** Sentinel in {@link #disabledTracks} meaning every track of this form is hidden on the timeline. */
     public static final String DISABLED_ALL = "*";
@@ -107,6 +111,8 @@ public abstract class Form extends ValueGroup
     protected String cachedID;
 
     private final List<StatePlayer> statePlayers = new ArrayList<>();
+    private final SmearProperties smearProps = new SmearProperties("xavin_smear");
+    private ValueFormSmearPose formSmear;
 
     /**
      * Bumped whenever anything that can move this form's evaluated pose changes: every value
@@ -207,7 +213,34 @@ public abstract class Form extends ValueGroup
 
         this.add(this.parts);
         this.add(this.states);
+
+        this.add(this.smearProps);
+
+        if (!(this instanceof ModelForm || this instanceof CurveForm || this instanceof DestructionBoxForm
+            || this instanceof ParticleForm || this instanceof VanillaParticleForm
+            || this instanceof TrailForm))
+        {
+            Pose smearPose = new Pose();
+
+            smearPose.getOrCreate(IFormSmear.SENTINEL);
+            this.formSmear = new ValueFormSmearPose("smear", smearPose);
+            this.add(this.formSmear);
+        }
     }
+
+    @Override
+    public SmearProperties smear()
+    {
+        return this.smearProps;
+    }
+
+
+    @Override
+    public Pose formSmearPose()
+    {
+        return this.formSmear == null ? null : this.formSmear.get();
+    }
+
 
     /** Apply the global overlay counts to existing forms as well as newly created ones. */
     public final void syncOverlayTracks()

@@ -1,4 +1,6 @@
 package mchorse.bbs_mod.client;
+import mchorse.bbs_mod.vfx.smear.AtlasDissolve;
+import mchorse.bbs_mod.vfx.smear.DissolveTexture;
 
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
@@ -431,6 +433,8 @@ public class BBSRendering
             SmokeVolume.render(mc.getFramebuffer());
             ExplosionSmokeVolume.render(mc.getFramebuffer());
             BeamHeat.render(mc.getFramebuffer());
+            DissolveTexture.processPending();
+            AtlasDissolve.processPending();
         }
 
 

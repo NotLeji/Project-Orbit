@@ -56,7 +56,8 @@
         "RenderTickCounterAccessor",
         "CameraInvoker",
         "ParticleManagerInvoker",
-        "ParticleMixin"
+        "ParticleMixin",
+        "TextureManagerVanillaDissolveMixin"
     ],
     "injectors": {
         "defaultRequire": 1

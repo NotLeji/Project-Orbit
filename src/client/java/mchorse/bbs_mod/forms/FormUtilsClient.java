@@ -1,4 +1,17 @@
 package mchorse.bbs_mod.forms;
+import com.mojang.blaze3d.systems.RenderSystem;
+import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.forms.vfx.IFormSmear;
+import mchorse.bbs_mod.forms.vfx.ISmearBone;
+import mchorse.bbs_mod.utils.pose.Pose;
+import mchorse.bbs_mod.utils.pose.PoseTransform;
+import mchorse.bbs_mod.vfx.smear.IMotionLineDrawer;
+import mchorse.bbs_mod.vfx.smear.SmearRenderState;
+import mchorse.bbs_mod.vfx.smear.SmearReplayState;
+import net.minecraft.client.MinecraftClient;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 import com.mojang.logging.LogUtils;
 import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
@@ -56,9 +69,11 @@ import net.minecraft.client.render.model.ModelLoader;
 import net.minecraft.client.util.BufferAllocator;
 import org.slf4j.Logger;
 
+import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.SequencedMap;
@@ -296,13 +311,12 @@ public class FormUtilsClient
 
             try
             {
-                renderer.render(context);
+                renderWithSmear(renderer, context);
             }
             catch (Exception e)
             {
                 reportRenderFailure(form, e);
             }
-
             /* After the catch, so a listener that pushed something in BEFORE still gets to
              * pop it when the form's own renderer threw. */
             FormRenderEvents.AFTER.invoker().onFormRender(form, context);
@@ -346,6 +360,420 @@ public class FormUtilsClient
         return Collections.emptyList();
     }
 
+
+    private static void renderWithSmear(FormRenderer renderer, FormRenderingContext context)
+    {
+        Form form = renderer.getForm();
+
+        if (form == null)
+        {
+            form = getCurrentForm();
+        }
+
+        if (form == null || context.stencilMap != null || SmearRenderState.active)
+        {
+            renderer.render(context);
+            return;
+        }
+
+        if (!(renderer instanceof ModelFormRenderer model))
+        {
+            if (form instanceof IFormSmear fs)
+            {
+                Pose fp = fs.formSmearPose();
+                ISmearBone smear = fp == null ? null : fp.get(IFormSmear.SENTINEL);
+
+                if (smear != null)
+                {
+                    if (smear.smearArc() > 0F && SmearReplayState.has(context.entity))
+                    {
+                        renderFormArc(renderer, context, form, smear);
+                        return;
+                    }
+
+                    if (smear.smearArc() <= 0F && smear.smearManual() > 0F)
+                    {
+                        renderFormVector(renderer, context, form, smear);
+                        return;
+                    }
+                }
+            }
+
+            renderer.render(context);
+            return;
+        }
+
+        Pose pose = model.getPose();
+        Set<String> arcBones = new HashSet<>();
+        Set<String> vectorBones = new HashSet<>();
+
+        for (Map.Entry<String, PoseTransform> entry : pose.transforms.entrySet())
+        {
+            ISmearBone s = entry.getValue();
+
+            if (s.smearArc() > 0F)
+            {
+                arcBones.add(entry.getKey());
+            }
+            else if (s.smearManual() > 0F)
+            {
+                vectorBones.add(entry.getKey());
+            }
+        }
+
+        boolean doArc = !arcBones.isEmpty() && SmearReplayState.has(context.entity);
+        boolean doVector = !vectorBones.isEmpty();
+
+        if (!doArc && !doVector)
+        {
+            renderer.render(context);
+            return;
+        }
+
+        int original = context.color;
+        Set<String> allBones = new HashSet<>(model.getBones());
+
+        try
+        {
+            SmearRenderState.linesPending = true;
+            context.color = original;
+            renderer.render(context);
+
+            if (doArc)
+            {
+                Set<String> hide = new HashSet<>(allBones);
+
+                hide.removeAll(withDescendants(model, arcBones));
+                renderArcCopies(renderer, model, context, form, pose, arcBones, hide, original);
+            }
+
+            if (doVector)
+            {
+                Set<String> hide = new HashSet<>(allBones);
+
+                hide.removeAll(withDescendants(model, vectorBones));
+                renderVectorCopies(renderer, model, context, pose, vectorBones, hide, original);
+            }
+        }
+        finally
+        {
+            SmearRenderState.end();
+            SmearRenderState.linesPending = false;
+            context.color = original;
+        }
+
+        if (model instanceof IMotionLineDrawer drawer)
+        {
+            drawer.drawDeferredLines();
+        }
+    }
+
+    private static void renderVectorCopies(FormRenderer renderer, ModelFormRenderer model, FormRenderingContext context, Pose pose, Set<String> vectorBones, Set<String> hide, int original)
+    {
+        ISmearBone lead = pose.transforms.get(vectorBones.iterator().next());
+        int count = Math.max(1, Math.round(lead.smearCount() > 0F ? lead.smearCount() : 4F));
+        float falloff = Math.max(lead.smearFalloff() > 0F ? lead.smearFalloff() : 0.6F, 0.001F);
+        float dissolveAmount = lead.smearDissolve();
+
+        for (int k = count; k >= 1; k--)
+        {
+            float fraction = (float) k / count;
+            float alpha = (float) Math.pow(falloff, k);
+
+            SmearRenderState.begin(model, -fraction, 1.5F, fraction * dissolveAmount);
+            SmearRenderState.hide = hide;
+            context.color = withAlpha(original, alpha);
+            renderer.render(context);
+            SmearRenderState.end();
+        }
+    }
+
+    private static void renderArcCopies(FormRenderer renderer, ModelFormRenderer model, FormRenderingContext context, Form form, Pose pose, Set<String> arcBones, Set<String> hide, int original)
+    {
+        ISmearBone lead = pose.transforms.get(arcBones.iterator().next());
+        int count = Math.max(1, Math.round(lead.smearCount() > 0F ? lead.smearCount() : 4F));
+        float fade = Math.max(0F, Math.min(1F, lead.smearFalloff()));
+        float dissolveAmount = lead.smearDissolve();
+        float timeTicks = lead.smearTime() > 0F ? lead.smearTime() : 4F;
+        float baseStretch = Math.max(0F, lead.smearStretch());
+
+        Replay replay = SmearReplayState.replay;
+        float now = SmearReplayState.time();
+
+        boolean moved = rewindMoves(form, replay, model, now, timeTicks);
+
+        if (!moved)
+        {
+            replay.properties.applyProperties(form, now);
+            return;
+        }
+
+        RenderSystem.depthMask(false);
+
+        int density = Math.round(lead.smearDensity() > 0F ? lead.smearDensity() : 16F);
+        float bandOpacity = lead.smearOpacity() > 0F ? lead.smearOpacity() : 0.14F;
+
+        for (int j = density; j >= 1; j--)
+        {
+            float f = (float) j / density;
+            float tk = now - f * timeTicks;
+            float copyStretch = baseStretch * f;
+
+            replay.properties.applyProperties(form, tk);
+
+            Matrix4f root = rootBegin(context, replay, tk, now);
+
+            SmearRenderState.beginArc(model, f * dissolveAmount, hide, copyStretch, f, pose);
+            context.color = withAlpha(desaturate(original, 0.6F * f), bandOpacity);
+            renderer.render(context);
+            SmearRenderState.end();
+            rootEnd(context, root);
+        }
+
+        RenderSystem.depthMask(true);
+
+        for (int k = count; k >= 1; k--)
+        {
+            float f = (float) k / count;
+            float tk = now - f * timeTicks;
+            float alpha = 1F - fade * f;
+            float copyStretch = baseStretch * f;
+
+            replay.properties.applyProperties(form, tk);
+
+            Matrix4f root = rootBegin(context, replay, tk, now);
+
+            SmearRenderState.beginArc(model, f * dissolveAmount, hide, copyStretch, f, pose);
+            context.color = withAlpha(desaturate(original, 0.6F * f), alpha);
+            renderer.render(context);
+            SmearRenderState.end();
+            rootEnd(context, root);
+        }
+
+        replay.properties.applyProperties(form, now);
+        context.color = original;
+    }
+
+    private static boolean rewindMoves(Form form, Replay replay, ModelFormRenderer model, float now, float timeTicks)
+    {
+        float far = now - timeTicks;
+
+        if (Math.abs(replay.keyframes.x.interpolate(far).doubleValue() - replay.keyframes.x.interpolate(now).doubleValue()) > 1e-4
+            || Math.abs(replay.keyframes.y.interpolate(far).doubleValue() - replay.keyframes.y.interpolate(now).doubleValue()) > 1e-4
+            || Math.abs(replay.keyframes.z.interpolate(far).doubleValue() - replay.keyframes.z.interpolate(now).doubleValue()) > 1e-4)
+        {
+            return true;
+        }
+
+        Pose present = model.getPose();
+
+        replay.properties.applyProperties(form, far);
+
+        Pose rewound = model.getPose();
+
+        return !rewound.transforms.equals(present.transforms);
+    }
+
+    private static void renderFormArc(FormRenderer renderer, FormRenderingContext context, Form form, ISmearBone smear)
+    {
+        int count = Math.max(1, Math.round(smear.smearCount() > 0F ? smear.smearCount() : 4F));
+        float fade = Math.max(0F, Math.min(1F, smear.smearFalloff()));
+        float dissolveAmount = smear.smearDissolve();
+        float timeTicks = smear.smearTime() > 0F ? smear.smearTime() : 4F;
+        int density = Math.round(smear.smearDensity() > 0F ? smear.smearDensity() : 16F);
+        float bandOpacity = smear.smearOpacity() > 0F ? smear.smearOpacity() : 0.14F;
+        int original = context.color;
+
+        Replay replay = SmearReplayState.replay;
+        float now = SmearReplayState.time();
+
+        context.color = original;
+        renderer.render(context);
+
+        try
+        {
+            RenderSystem.depthMask(false);
+
+            for (int j = density; j >= 1; j--)
+            {
+                float f = (float) j / density;
+                float tk = now - f * timeTicks;
+
+                replay.properties.applyProperties(form, tk);
+                Matrix4f root = rootBegin(context, replay, tk, now);
+
+                try
+                {
+                    SmearRenderState.beginArc(renderer, f * dissolveAmount, null, 0F, f, null);
+                    context.color = withAlpha(desaturate(original, 0.6F * f), bandOpacity);
+                    renderer.render(context);
+                }
+                finally
+                {
+                    SmearRenderState.end();
+                    rootEnd(context, root);
+                }
+            }
+
+            RenderSystem.depthMask(true);
+
+            for (int k = count; k >= 1; k--)
+            {
+                float f = (float) k / count;
+                float tk = now - f * timeTicks;
+                float alpha = 1F - fade * f;
+
+                replay.properties.applyProperties(form, tk);
+                Matrix4f root = rootBegin(context, replay, tk, now);
+
+                try
+                {
+                    SmearRenderState.beginArc(renderer, f * dissolveAmount, null, 0F, f, null);
+                    context.color = withAlpha(desaturate(original, 0.6F * f), alpha);
+                    renderer.render(context);
+                }
+                finally
+                {
+                    SmearRenderState.end();
+                    rootEnd(context, root);
+                }
+            }
+        }
+        finally
+        {
+            RenderSystem.depthMask(true);
+            SmearRenderState.end();
+            replay.properties.applyProperties(form, now);
+            context.color = original;
+        }
+    }
+
+    private static void renderFormVector(FormRenderer renderer, FormRenderingContext context, Form form, ISmearBone smear)
+    {
+        int count = Math.max(1, Math.round(smear.smearCount() > 0F ? smear.smearCount() : 4F));
+        float falloff = Math.max(smear.smearFalloff() > 0F ? smear.smearFalloff() : 0.6F, 0.001F);
+        float dissolveAmount = smear.smearDissolve();
+        float sx = smear.smearX();
+        float sy = smear.smearY();
+        float sz = smear.smearZ();
+        int original = context.color;
+
+        Vector3f translate = form.transform.get().translate;
+        float ox = translate.x;
+        float oy = translate.y;
+        float oz = translate.z;
+
+        try
+        {
+            for (int k = count; k >= 1; k--)
+            {
+                float fraction = (float) k / count;
+                float alpha = (float) Math.pow(falloff, k);
+
+                translate.set(ox - sx * fraction, oy - sy * fraction, oz - sz * fraction);
+                SmearRenderState.beginArc(renderer, fraction * dissolveAmount, null, 0F, fraction, null);
+                context.color = withAlpha(original, alpha);
+                renderer.render(context);
+                SmearRenderState.end();
+            }
+        }
+        finally
+        {
+            translate.set(ox, oy, oz);
+            SmearRenderState.end();
+            context.color = original;
+        }
+
+        renderer.render(context);
+    }
+
+    private static Matrix4f rootBegin(FormRenderingContext context, Replay replay, float tk, float now)
+    {
+        double dx = replay.keyframes.x.interpolate(tk).doubleValue() - replay.keyframes.x.interpolate(now).doubleValue();
+        double dy = replay.keyframes.y.interpolate(tk).doubleValue() - replay.keyframes.y.interpolate(now).doubleValue();
+        double dz = replay.keyframes.z.interpolate(tk).doubleValue() - replay.keyframes.z.interpolate(now).doubleValue();
+
+        if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) < 1e-5)
+        {
+            return null;
+        }
+
+        Vector3f delta = new Vector3f((float) dx, (float) dy, (float) dz);
+        Quaternionf camRot = MinecraftClient.getInstance().gameRenderer.getCamera().getRotation();
+
+        new Quaternionf(camRot).conjugate().transform(delta);
+
+        Matrix4f m = context.stack.peek().getPositionMatrix();
+        Matrix4f saved = new Matrix4f(m);
+
+        m.set(new Matrix4f().translation(delta).mul(m));
+
+        return saved;
+    }
+
+    private static void rootEnd(FormRenderingContext context, Matrix4f saved)
+    {
+        if (saved != null)
+        {
+            context.stack.peek().getPositionMatrix().set(saved);
+        }
+    }
+
+    private static Set<String> withDescendants(ModelFormRenderer model, Set<String> bones)
+    {
+        Set<String> result = new HashSet<>(bones);
+
+        if (model.getModel() == null || model.getModel().model == null)
+        {
+            return result;
+        }
+
+        Deque<String> stack = new ArrayDeque<>(bones);
+
+        while (!stack.isEmpty())
+        {
+            java.util.Collection<String> children = model.getModel().model.getDirectChildrenKeys(stack.pop());
+
+            if (children != null)
+            {
+                for (String child : children)
+                {
+                    if (result.add(child))
+                    {
+                        stack.push(child);
+                    }
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private static int withAlpha(int color, float alpha)
+    {
+        int a = Math.min(255, Math.max(0, Math.round((color >>> 24) * alpha)));
+
+        return (color & 0x00FFFFFF) | (a << 24);
+    }
+
+    private static int desaturate(int color, float amount)
+    {
+        if (amount <= 0F)
+        {
+            return color;
+        }
+
+        int r = (color >> 16) & 0xFF;
+        int g = (color >> 8) & 0xFF;
+        int b = color & 0xFF;
+        int grey = Math.round(0.299F * r + 0.587F * g + 0.114F * b);
+
+        r = Math.round(r + (grey - r) * amount);
+        g = Math.round(g + (grey - g) * amount);
+        b = Math.round(b + (grey - b) * amount);
+
+        return (color & 0xFF000000) | (r << 16) | (g << 8) | b;
+    }
     public static interface IFormRendererFactory <T extends Form>
     {
         public FormRenderer<T> create(T form);

@@ -13,11 +13,15 @@ import mchorse.bbs_mod.forms.forms.utils.ValueBones;
 import mchorse.bbs_mod.forms.forms.utils.ValueMaterials;
 import mchorse.bbs_mod.forms.values.ValueActionsConfig;
 import mchorse.bbs_mod.forms.values.ValueShapeKeys;
+import mchorse.bbs_mod.forms.vfx.IModelSmearChannels;
+import mchorse.bbs_mod.forms.vfx.ValueLinesPose;
+import mchorse.bbs_mod.forms.vfx.ValueSmearPose;
 import mchorse.bbs_mod.obj.shapes.ShapeKeys;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.core.ValueColor;
 import mchorse.bbs_mod.settings.values.core.ValueLink;
 import mchorse.bbs_mod.settings.values.core.ValueLinks;
+import mchorse.bbs_mod.settings.values.base.BaseKeyframeFactoryValue;
 import mchorse.bbs_mod.settings.values.core.ValuePose;
 import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.settings.values.core.ValueWindControl;
@@ -30,7 +34,7 @@ import org.joml.Vector3f;
 import java.util.HashMap;
 import java.util.Map;
 
-public class ModelForm extends Form implements IPosedForm
+public class ModelForm extends Form implements IPosedForm, IModelSmearChannels
 {
     /** Also what its main tab in the form editor wears — see {@link Form#getIcon()}. */
     public static final Icon ICON = Icons.POSE;
@@ -49,6 +53,8 @@ public class ModelForm extends Form implements IPosedForm
 
     /** The global wind of the form's physics — one compound animatable property, not bound to a bone. */
     public final ValueWindControl wind = new ValueWindControl("wind", new WindControl());
+    public final ValueSmearPose smear = new ValueSmearPose("smear_frames", new Pose());
+    public final ValueLinesPose lines = new ValueLinesPose("motion_lines", new Pose());
 
     /**
      * The entity states an OptiFine CEM model asks about and a form cannot know — see
@@ -133,6 +139,8 @@ public class ModelForm extends Form implements IPosedForm
         this.add(this.cemClimbing);
         this.add(this.cemCrawling);
         this.add(this.cemHealth);
+        this.add(this.smear);
+        this.add(this.lines);
     }
 
     @Override
@@ -146,6 +154,20 @@ public class ModelForm extends Form implements IPosedForm
     {
         return this.poseOverlay;
     }
+    @Override
+    public BaseKeyframeFactoryValue<Pose> smearPose()
+    {
+        return this.smear;
+    }
+
+
+    @Override
+    public BaseKeyframeFactoryValue<Pose> linesPose()
+    {
+        return this.lines;
+    }
+
+
 
     @Override
     public boolean hasBoneTracks()

@@ -1,6 +1,8 @@
 package mchorse.bbs_mod.graphics.texture;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import mchorse.bbs_mod.vfx.smear.DissolveTexture;
+import mchorse.bbs_mod.vfx.smear.SmearRenderState;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.resources.AssetProvider;
@@ -398,6 +400,11 @@ public class TextureManager implements IWatchDogListener
 
                 return this.getError();
             }
+        }
+
+        if (SmearRenderState.active && SmearRenderState.dissolve > 0F)
+        {
+            return DissolveTexture.get(link, SmearRenderState.dissolve, texture);
         }
 
         return texture;
