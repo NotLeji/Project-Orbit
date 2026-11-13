@@ -346,6 +346,13 @@ public class AudioRenderer
             {
                 finalWave = finalWave.excerptMono(from, to);
             }
+            File parent = file.getParentFile();
+
+            if (parent != null)
+            {
+                parent.mkdirs();
+            }
+
 
             WaveWriter.write(file, finalWave);
 

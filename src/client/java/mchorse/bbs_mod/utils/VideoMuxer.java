@@ -28,6 +28,7 @@ public class VideoMuxer
      */
     public static File mux(File video, File audio, String movieName)
     {
+        boolean webm = video.getName().toLowerCase().endsWith(".webm");
         List<String> args = new ArrayList<>();
 
         for (String arg : BBSSettings.videoArgumentsMux.get().split(" "))
@@ -37,7 +38,21 @@ public class VideoMuxer
                 continue;
             }
 
-            args.add(arg.replace("%VIDEO%", video.getName()).replace("%AUDIO_TRACK%", audio.getName()));
+            arg = arg.replace("%VIDEO%", video.getName()).replace("%AUDIO_TRACK%", audio.getName());
+
+            if (webm)
+            {
+                if ("aac".equals(arg))
+                {
+                    arg = "libopus";
+                }
+                else if (arg.endsWith(".mp4"))
+                {
+                    arg = arg.substring(0, arg.length() - 4) + ".webm";
+                }
+            }
+
+            args.add(arg);
         }
 
         return run(video, movieName, args);
@@ -49,6 +64,7 @@ public class VideoMuxer
      */
     public static File muxDual(File video, File film, File game, String movieName)
     {
+        boolean webm = video.getName().toLowerCase().endsWith(".webm");
         List<String> args = new ArrayList<>();
 
         args.add(FFMpegUtils.getFFMPEG());
@@ -72,10 +88,11 @@ public class VideoMuxer
         args.add("-c:v");
         args.add("copy");
         args.add("-c:a");
-        args.add("aac");
+        args.add(webm ? "libopus" : "aac");
         args.add("-b:a");
         args.add("192k");
         args.add("-shortest");
+        args.add(webm ? "%NAME%.webm" : "%NAME%.mp4");
 
         return run(video, movieName, args);
     }

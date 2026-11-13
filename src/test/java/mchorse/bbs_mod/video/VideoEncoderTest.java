@@ -101,6 +101,8 @@ public class VideoEncoderTest
         check(params.contains("-c:v libvpx-vp9"), "VP9 selects its encoder");
         check(params.contains("-crf 22"), "VP9 takes quality as CRF rather than QP");
         check(params.contains("%NAME%.webm"), "VP9 writes a WebM container");
+        String audioParams = VideoSettingsHelper.apply(BBSSettings.DEFAULT_AUDIO_FFMPEG_ARGUMENTS);
+        check(audioParams.contains("-c:a libopus") && audioParams.contains("%NAME%.webm"), "VP9 with audio uses Opus codec in WebM container");
     }
 
 

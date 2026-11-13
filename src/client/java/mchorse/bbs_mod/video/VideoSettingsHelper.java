@@ -421,9 +421,11 @@ public final class VideoSettingsHelper
             }
             else
             {
+                String audioCodec = (!probedEncoders || EncoderProbe.hasEncoder("libopus")) ? "libopus" : "libvorbis";
                 params = params.replaceAll("-c:v \\S+", "-c:v libvpx-vp9 -b:v 0");
                 params = params.replaceAll("-tune zerolatency", "-deadline realtime");
                 params = params.replaceAll("-qp \\d+", "-crf " + quality);
+                params = params.replaceAll("-c:a aac", "-c:a " + audioCodec);
                 params = params.replaceAll("%NAME%\\.mp4", "%NAME%.webm");
             }
         }
