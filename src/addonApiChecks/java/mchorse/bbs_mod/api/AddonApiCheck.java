@@ -68,6 +68,7 @@ public final class AddonApiCheck implements net.fabricmc.loader.api.entrypoint.P
         vfxDestructionAndExplosionForms(architect);
         vfxSmearChannels(architect);
         vfxBlendForms(architect);
+        vfxImpactClip();
         categories();
         System.out.println("AddonApiCheck: " + checks + " checks passed");
     }
@@ -444,6 +445,28 @@ public final class AddonApiCheck implements net.fabricmc.loader.api.entrypoint.P
         var label = new mchorse.bbs_mod.forms.forms.LabelForm();
 
         require(label.get("blend") == null, "LabelForm omits form blend channel");
+    }
+
+    private static void vfxImpactClip()
+    {
+        var clips = new mchorse.bbs_mod.utils.clips.ClipFactory()
+            .register(Link.bbs("impact"), mchorse.bbs_mod.camera.clips.screen.ImpactClip.class, null)
+            .alias(Link.create("bbslezy:impact"), Link.bbs("impact"));
+
+        var clip = new mchorse.bbs_mod.camera.clips.screen.ImpactClip();
+
+        clip.duration.set(6);
+        clip.silhouette.set(1F);
+        clip.invert.set(0.75F);
+
+        MapType data = clips.toData(clip);
+
+        data.putString("type", "bbslezy:impact");
+        var loaded = clips.fromData(data);
+
+        require(loaded instanceof mchorse.bbs_mod.camera.clips.screen.ImpactClip, "ClipFactory loads bbslezy:impact alias");
+        require(Math.abs(((mchorse.bbs_mod.camera.clips.screen.ImpactClip) loaded).invert.get() - 0.75F) < 1e-5F, "ImpactClip preserves invert across alias load");
+        require(Link.bbs("impact").equals(clips.getType(loaded)), "ImpactClip re-serializes under bbs:impact");
     }
 
     private static void lifecycle()

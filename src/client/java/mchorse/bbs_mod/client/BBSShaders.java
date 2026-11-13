@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.client;
 
 import mchorse.bbs_mod.vfx.smear.SmearDissolveShader;
+import mchorse.bbs_mod.vfx.impact.VfxImpactShader;
 
 import mchorse.bbs_mod.BBSMod;
 import net.minecraft.client.MinecraftClient;
@@ -95,6 +96,7 @@ public class BBSShaders
         }
 
         SmearDissolveShader.build();
+        VfxImpactShader.build();
     }
 
     public static ShaderProgram getModel()

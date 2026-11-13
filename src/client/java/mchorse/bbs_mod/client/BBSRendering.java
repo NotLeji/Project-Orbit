@@ -2,6 +2,9 @@ package mchorse.bbs_mod.client;
 import mchorse.bbs_mod.vfx.smear.AtlasDissolve;
 import mchorse.bbs_mod.vfx.smear.DissolveTexture;
 
+import mchorse.bbs_mod.camera.clips.screen.ImpactState;
+import mchorse.bbs_mod.vfx.impact.ImpactSilhouette;
+import mchorse.bbs_mod.vfx.impact.VfxImpactShader;
 import mchorse.bbs_mod.vfx.blend.VfxFormBlend;
 import mchorse.bbs_mod.vfx.blend.VfxOIT;
 import org.joml.Matrix3f;
@@ -437,6 +440,12 @@ public class BBSRendering
             ExplosionSmokeVolume.render(mc.getFramebuffer());
             BeamHeat.render(mc.getFramebuffer());
             VfxFormBlend.render(mc.getFramebuffer());
+            if (ImpactState.active && ImpactState.silhouette > 0.004F)
+            {
+                ImpactSilhouette.render();
+            }
+
+            VfxImpactShader.render(mc.getFramebuffer());
             DissolveTexture.processPending();
             AtlasDissolve.processPending();
         }

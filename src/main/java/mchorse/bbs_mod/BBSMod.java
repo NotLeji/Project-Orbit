@@ -43,6 +43,7 @@ import mchorse.bbs_mod.camera.clips.modifiers.ProceduralShakeClip;
 import mchorse.bbs_mod.camera.clips.modifiers.ShakeClip;
 import mchorse.bbs_mod.camera.clips.modifiers.TrackerClip;
 import mchorse.bbs_mod.camera.clips.modifiers.TranslateClip;
+import mchorse.bbs_mod.camera.clips.screen.ImpactClip;
 import mchorse.bbs_mod.camera.clips.overwrite.DollyClip;
 import mchorse.bbs_mod.camera.clips.overwrite.IdleClip;
 import mchorse.bbs_mod.camera.clips.overwrite.KeyframeClip;
@@ -521,7 +522,9 @@ public class BBSMod implements ModInitializer
             .register(Link.bbs("cinematic"), CinematicClip.class, new ClipFactoryData(Icons.CAMERA, 0xff8800))
             .register(Link.bbs("radial_blur"), RadialBlurClip.class, new ClipFactoryData(Icons.SPHERE, 0x8844aa))
             .register(Link.bbs("follow_curve"), FollowCurveClip.class, new ClipFactoryData(Icons.ARC, 0x4ba3ff))
-            .alias(Link.create("bbslezy:follow_curve"), Link.bbs("follow_curve"));
+            .alias(Link.create("bbslezy:follow_curve"), Link.bbs("follow_curve"))
+            .register(Link.bbs("impact"), ImpactClip.class, new ClipFactoryData(Icons.FOUR_STAR, 0xe65b06))
+            .alias(Link.create("bbslezy:impact"), Link.bbs("impact"));
 
         events.post(new RegisterCameraClipsEvent(factoryCameraClips));
 

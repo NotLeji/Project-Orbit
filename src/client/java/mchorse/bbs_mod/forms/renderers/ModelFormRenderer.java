@@ -65,6 +65,7 @@ import mchorse.bbs_mod.utils.profiler.BBSProfiler;
 import mchorse.bbs_mod.vfx.blend.VfxBlendBoneState;
 import mchorse.bbs_mod.vfx.blend.VfxBlendGL;
 import mchorse.bbs_mod.vfx.blend.VfxBlendState;
+import mchorse.bbs_mod.vfx.impact.ImpactSilhouette;
 import mchorse.bbs_mod.vfx.VfxTextureColor;
 import mchorse.bbs_mod.vfx.smear.ArcTrail;
 import mchorse.bbs_mod.vfx.smear.IArcTrailDrawer;
@@ -226,6 +227,14 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
             this.applyPose(pose, newPose.get());
         }
 
+        if (ImpactSilhouette.replaying)
+        {
+            for (PoseTransform pt : pose.transforms.values())
+            {
+                pt.color.a = 1F;
+            }
+        }
+
         if (this.form != null)
         {
             copySmear(pose, this.form.smear.get());
@@ -382,7 +391,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
             return;
         }
-        if (model != null && ((SmearRenderState.active && this == SmearRenderState.target) || VfxBlendBoneState.active))
+        if (model != null && ((SmearRenderState.active && this == SmearRenderState.target) || VfxBlendBoneState.active || ImpactSilhouette.replaying))
         {
             model.clearChannels();
         }

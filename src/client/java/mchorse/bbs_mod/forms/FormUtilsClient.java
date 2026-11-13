@@ -10,6 +10,8 @@ import mchorse.bbs_mod.vfx.smear.IMotionLineDrawer;
 import mchorse.bbs_mod.vfx.smear.SmearRenderState;
 import mchorse.bbs_mod.vfx.smear.SmearReplayState;
 import net.minecraft.client.MinecraftClient;
+import mchorse.bbs_mod.camera.clips.screen.ImpactState;
+import mchorse.bbs_mod.vfx.impact.ImpactSilhouette;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.forms.vfx.BlendMode;
 import mchorse.bbs_mod.forms.vfx.IBlendBone;
@@ -310,6 +312,8 @@ public class FormUtilsClient
         {
             return;
         }
+        captureImpactSilhouette(form, context);
+
 
         if (!beginBlend(form, context))
         {
@@ -397,7 +401,7 @@ public class FormUtilsClient
             form = getCurrentForm();
         }
 
-        if (form == null || context.stencilMap != null || SmearRenderState.active)
+        if (form == null || context.stencilMap != null || SmearRenderState.active || ImpactSilhouette.replaying)
         {
             renderer.render(context);
             return;
@@ -804,7 +808,7 @@ public class FormUtilsClient
 
     private static boolean beginBlend(Form form, FormRenderingContext context)
     {
-        if (VfxFormBlend.replaying || form == null || getCurrentForm() != null)
+        if (VfxFormBlend.replaying || ImpactSilhouette.replaying || form == null || getCurrentForm() != null)
         {
             return true;
         }
@@ -926,6 +930,45 @@ public class FormUtilsClient
             RenderSystem.defaultBlendFunc();
             VfxBlendState.end();
         }
+    }
+
+    private static void captureImpactSilhouette(Form form, FormRenderingContext context)
+    {
+        if (!ImpactState.active || ImpactState.silhouette <= 0.004F)
+        {
+            return;
+        }
+
+        if (ImpactSilhouette.replaying || VfxFormBlend.replaying || BBSRendering.isIrisShadowPass())
+        {
+            return;
+        }
+
+        if (form == null || getCurrentForm() != null || context.isPicking() || context.stencilMap != null || context.ui)
+        {
+            return;
+        }
+
+        if (ImpactState.silTarget >= 0)
+        {
+            if (SmearReplayState.replay == null || SmearReplayState.replayIndex != ImpactState.silTarget)
+            {
+                return;
+            }
+        }
+
+        FormRenderer renderer = getRenderer(form);
+
+        if (renderer == null)
+        {
+            return;
+        }
+
+        ImpactSilhouette.defer(renderer, form, context.entity,
+            new Matrix4f(RenderSystem.getProjectionMatrix()),
+            new Matrix4f(RenderSystem.getModelViewMatrix()).mul(context.stack.peek().getPositionMatrix()),
+            context.world != null ? new Matrix4f(context.world.peek().getPositionMatrix()) : null,
+            context.light, context.color, context.transition);
     }
     public static interface IFormRendererFactory <T extends Form>
     {

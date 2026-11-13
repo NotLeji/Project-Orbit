@@ -3,6 +3,10 @@ import mchorse.bbs_mod.camera.clips.ClipFactoryData;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.vfx.CurveSpline;
 import mchorse.bbs_mod.camera.clips.modifiers.FollowCurveClip;
+import mchorse.bbs_mod.camera.clips.screen.ImpactClip;
+import mchorse.bbs_mod.camera.clips.screen.ImpactState;
+import mchorse.bbs_mod.camera.data.Position;
+import mchorse.bbs_mod.utils.clips.ClipContext;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.ClipFactory;
@@ -65,6 +69,7 @@ public class VfxTest
         testBeamMathAndQualitySteps();
         testBlendModeAndPoseTransform();
         testWindMathFieldAndForm();
+        testImpactClipAndQualityCaps();
         testDestructionPhysicsAndDamageControlListener();
         testSmearPoseTransformAndKeyframeFactories();
 
@@ -521,6 +526,56 @@ public class VfxTest
         loadedBlend.fromData(blendValue.toData());
         require(loadedBlend.get().getOrCreate(IBlendBone.WHOLE_BONE).blendMode() == BlendMode.OVERLAY.ordinal(), "ValueBlendPose preserves WHOLE_BONE mode");
         require(Math.abs(loadedBlend.get().getOrCreate(IBlendBone.WHOLE_BONE).blendFactor() - 0.65F) < 1e-5F, "ValueBlendPose preserves WHOLE_BONE factor");
+    }
+
+    private static void testImpactClipAndQualityCaps()
+    {
+        ImpactClip clip = new ImpactClip();
+
+        clip.duration.set(10);
+        clip.envelope.enabled.set(false);
+        clip.silhouette.set(0.85F);
+        clip.silColor.set(0x112233);
+        clip.bgColor.set(0xDDEEFF);
+        clip.flash.set(0.5F);
+        clip.shapesCount.set(14F);
+        clip.shockwaveProgress.set(0.6F);
+
+        MapType data = clip.toData().asMap();
+        ImpactClip loaded = new ImpactClip();
+
+        loaded.fromData(data);
+        require(Math.abs(loaded.silhouette.get() - 0.85F) < 1e-5F, "ImpactClip preserves silhouette");
+        require(loaded.silColor.get() == 0x112233 && loaded.bgColor.get() == 0xDDEEFF, "ImpactClip preserves palette colors");
+        require(Math.abs(loaded.shapesCount.get() - 14F) < 1e-5F && Math.abs(loaded.shockwaveProgress.get() - 0.6F) < 1e-5F, "ImpactClip preserves shapes and shockwave");
+
+        ImpactState.reset();
+        require(!ImpactState.hasEffect(), "ImpactState starts inactive after reset");
+
+        ClipContext<Clip, Position> ctx = new ClipContext<>()
+        {
+            @Override
+            public boolean apply(Clip c, Position p)
+            {
+                return true;
+            }
+        };
+
+        ctx.relativeTick = 2;
+        ctx.transition = 0.5F;
+        loaded.apply(ctx, new Position());
+        require(ImpactState.active && ImpactState.hasEffect() && Math.abs(ImpactState.silhouette - 0.85F) < 1e-5F, "ImpactClip populates ImpactState on apply");
+
+        ImpactState.reset();
+        require(!ImpactState.hasEffect(), "ImpactState.reset clears per-frame effects");
+
+        BBSSettings.vfxQuality.set(3);
+        require(VfxQuality.getImpactBlurSamples() == 2 && VfxQuality.getImpactShapesMax() == 8 && VfxQuality.getSilhouetteScale() == 0.5F, "VfxQuality LOW impact caps");
+        BBSSettings.vfxQuality.set(2);
+        require(VfxQuality.getImpactBlurSamples() == 3 && VfxQuality.getImpactShapesMax() == 16 && VfxQuality.getSilhouetteScale() == 0.5F, "VfxQuality MEDIUM impact caps");
+        BBSSettings.vfxQuality.set(1);
+        require(VfxQuality.getImpactBlurSamples() == 5 && VfxQuality.getImpactShapesMax() == 24 && VfxQuality.getSilhouetteScale() == 1F, "VfxQuality HIGH impact caps");
+        BBSSettings.vfxQuality.set(0);
     }
 
     private static void require(boolean condition, String message)
