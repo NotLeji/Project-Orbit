@@ -38,6 +38,9 @@ public class UITrackpad extends UINumericInput<UITrackpad>
     private int initialY;
     private double lastValue;
     private boolean holdingCursor;
+    private boolean hasDragged;
+    private boolean pickUpMouse;
+    private int lastDragMouseX;
 
     private Timer changed = new Timer(30);
 
@@ -225,6 +228,8 @@ public class UITrackpad extends UINumericInput<UITrackpad>
             this.wasInside = false;
             this.dragging = false;
             this.shiftX = 0;
+            this.hasDragged = false;
+            this.pickUpMouse = false;
             this.holdingCursor = Window.updateCursorHold(this, this.holdingCursor, false);
 
             return true;
@@ -264,6 +269,9 @@ public class UITrackpad extends UINumericInput<UITrackpad>
                 this.dragging = true;
                 this.initialX = context.mouseX;
                 this.initialY = context.mouseY;
+                this.hasDragged = false;
+                this.pickUpMouse = false;
+                this.lastDragMouseX = context.mouseX;
                 this.lastValue = this.value;
 
                 this.emitDragStart();
@@ -291,6 +299,8 @@ public class UITrackpad extends UINumericInput<UITrackpad>
             this.wasInside = false;
             this.dragging = false;
             this.shiftX = 0;
+            this.hasDragged = false;
+            this.pickUpMouse = false;
             this.holdingCursor = Window.updateCursorHold(this, this.holdingCursor, false);
 
             return true;
@@ -298,7 +308,7 @@ public class UITrackpad extends UINumericInput<UITrackpad>
 
         this.textbox.mouseReleased(context.mouseX, context.mouseY, context.mouseButton);
 
-        if (context.mouseButton == 0 && !this.isDraggingTime() && !this.textbox.isFocused())
+        if (context.mouseButton == 0 && !this.hasDragged && !this.textbox.isFocused())
         {
             if (this.wasInside)
             {
@@ -317,7 +327,7 @@ public class UITrackpad extends UINumericInput<UITrackpad>
             }
         }
 
-        if (this.delayedInput && this.isDraggingTime())
+        if (this.delayedInput && this.hasDragged)
         {
             this.setValueAndNotify(this.value);
         }
@@ -330,6 +340,8 @@ public class UITrackpad extends UINumericInput<UITrackpad>
         this.wasInside = false;
         this.dragging = false;
         this.shiftX = 0;
+        this.hasDragged = false;
+        this.pickUpMouse = false;
         this.holdingCursor = Window.updateCursorHold(this, this.holdingCursor, false);
 
         return super.subMouseReleased(context);
@@ -383,8 +395,28 @@ public class UITrackpad extends UINumericInput<UITrackpad>
         int h = this.area.h;
         int padding = 0;
 
-        boolean dragging = this.isDraggingTime();
+        boolean dragging = this.dragging && (this.hasDragged || this.isDraggingTime() || Math.abs((this.shiftX + context.mouseX) - this.initialX) > 3);
+
+        if (dragging)
+        {
+            this.hasDragged = true;
+        }
+
+        boolean wasHolding = this.holdingCursor;
         this.holdingCursor = Window.updateCursorHold(this, this.holdingCursor, dragging && Window.isMouseButtonPressed(0));
+
+        if (!wasHolding && this.holdingCursor)
+        {
+            this.pickUpMouse = true;
+            this.lastDragMouseX = context.mouseX;
+        }
+        else if (this.pickUpMouse)
+        {
+            this.initialX += context.mouseX - this.lastDragMouseX;
+            this.pickUpMouse = false;
+        }
+
+        this.lastDragMouseX = context.mouseX;
         boolean plus = !dragging && this.plusOne.isInside(context);
         boolean minus = !dragging && this.minusOne.isInside(context);
 

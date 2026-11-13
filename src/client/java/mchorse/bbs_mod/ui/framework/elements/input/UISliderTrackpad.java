@@ -74,6 +74,8 @@ public class UISliderTrackpad extends UINumericInput<UISliderTrackpad>
     protected int initialX;
     private long lastWarp;
     private boolean holdingCursor;
+    private boolean pickUpMouse;
+    private int lastDragMouseX;
 
     /** The value the gesture began with, restored when it gets cancelled. */
     protected double startValue;
@@ -345,6 +347,8 @@ public class UISliderTrackpad extends UINumericInput<UISliderTrackpad>
         this.dragging = true;
         this.initialX = context.mouseX;
         this.startValue = this.value;
+        this.pickUpMouse = false;
+        this.lastDragMouseX = context.mouseX;
 
         /* Grabbing the handle takes the value as it stands, pressing anywhere
          * else on the track puts it under the cursor first */
@@ -363,6 +367,7 @@ public class UISliderTrackpad extends UINumericInput<UISliderTrackpad>
         this.dragging = false;
         this.wasInside = false;
         this.holdingCursor = Window.updateCursorHold(this, this.holdingCursor, false);
+        this.pickUpMouse = false;
     }
 
     protected void cancelDragging()
@@ -497,7 +502,21 @@ public class UISliderTrackpad extends UINumericInput<UISliderTrackpad>
     @Override
     public void render(UIContext context)
     {
+        boolean wasHolding = this.holdingCursor;
         this.holdingCursor = Window.updateCursorHold(this, this.holdingCursor, this.dragging && Window.isMouseButtonPressed(0));
+
+        if (!wasHolding && this.holdingCursor)
+        {
+            this.pickUpMouse = true;
+            this.lastDragMouseX = context.mouseX;
+        }
+        else if (this.pickUpMouse)
+        {
+            this.initialX += context.mouseX - this.lastDragMouseX;
+            this.pickUpMouse = false;
+        }
+
+        this.lastDragMouseX = context.mouseX;
 
         if (this.dragging)
         {

@@ -119,6 +119,7 @@ public class TransformGesture implements DragContext
 
     private boolean editing;
     private boolean holdingCursor;
+    private boolean pickUpMouse;
     private Axis axis = Axis.X;
     private Axis axis2;
     private final Transform cache = new Transform();
@@ -541,6 +542,7 @@ public class TransformGesture implements DragContext
 
         this.editing = false;
         this.holdingCursor = Window.updateCursorHold(this, this.holdingCursor, false);
+        this.pickUpMouse = false;
         this.axis2 = null;
         this.hotkeyMode = false;
         this.editSpace = null;
@@ -808,7 +810,25 @@ public class TransformGesture implements DragContext
     /** Advance a running gesture if it is due. Called from the owning editor's render. */
     public void pump(UIContext context)
     {
+        boolean wasHolding = this.holdingCursor;
         this.holdingCursor = Window.updateCursorHold(this, this.holdingCursor, this.editing && !this.numeric.isActive());
+
+        if (!wasHolding && this.holdingCursor)
+        {
+            this.pickUpMouse = true;
+        }
+        else if (this.pickUpMouse)
+        {
+            this.pickUpMouse = false;
+            this.fineCursor.reset(context.mouseX, context.mouseY);
+
+            if (this.strategy != null)
+            {
+                this.strategy.begin(context.mouseX, context.mouseY);
+            }
+
+            return;
+        }
 
         if (this.editing && !this.numeric.isActive() && this.checker.isTime())
         {
