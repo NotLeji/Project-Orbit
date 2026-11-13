@@ -27,6 +27,7 @@ import mchorse.bbs_mod.utils.pose.Pose;
 import mchorse.bbs_mod.utils.pose.PoseTransform;
 import org.joml.Vector3f;
 import mchorse.bbs_mod.vfx.beam.BeamMath;
+import mchorse.bbs_mod.forms.forms.DomeForm;
 import mchorse.bbs_mod.forms.forms.WindForm;
 import mchorse.bbs_mod.vfx.wind.WindField;
 import mchorse.bbs_mod.vfx.wind.WindMath;
@@ -72,6 +73,7 @@ public class VfxTest
         testImpactClipAndQualityCaps();
         testDestructionPhysicsAndDamageControlListener();
         testSmearPoseTransformAndKeyframeFactories();
+        testDomeFormAndAllVfxQualityTiers();
 
         System.out.println("VfxTest: all checks passed.");
     }
@@ -576,6 +578,58 @@ public class VfxTest
         BBSSettings.vfxQuality.set(1);
         require(VfxQuality.getImpactBlurSamples() == 5 && VfxQuality.getImpactShapesMax() == 24 && VfxQuality.getSilhouetteScale() == 1F, "VfxQuality HIGH impact caps");
         BBSSettings.vfxQuality.set(0);
+    }
+
+
+    private static void testDomeFormAndAllVfxQualityTiers()
+    {
+        FormArchitect forms = new FormArchitect();
+        forms.register(Link.bbs("dome"), DomeForm.class);
+        forms.alias(Link.create("bbslezy:dome"), Link.bbs("dome"));
+
+        MapType domeData = new MapType();
+
+        domeData.putString("id", "bbslezy:dome");
+        domeData.putFloat("max_radius", 14F);
+        domeData.putBool("cracks", true);
+        domeData.putFloat("crack_glow", 2.5F);
+        domeData.putInt("segments", 64);
+        domeData.putFloat("rim_power", 4.2F);
+
+        Form loaded = forms.fromData(domeData);
+        require(loaded instanceof DomeForm, "FormArchitect loads bbslezy:dome via alias");
+
+        DomeForm loadedDome = (DomeForm) loaded;
+        require(Math.abs(loadedDome.maxRadius.get() - 14F) < 1e-5F, "DomeForm preserves maxRadius");
+        require(loadedDome.cracks.get(), "DomeForm preserves cracks");
+        require(Math.abs(loadedDome.crackGlow.get() - 2.5F) < 1e-5F, "DomeForm preserves crackGlow");
+        require(loadedDome.segments.get() == 64, "DomeForm preserves segments");
+        require(Math.abs(loadedDome.rimPower.get() - 4.2F) < 1e-5F, "DomeForm preserves rimPower");
+
+        ClipFactory clips = new ClipFactory();
+        clips.register(Link.bbs("impact"), ImpactClip.class, null);
+        clips.alias(Link.create("bbslezy:impact"), Link.bbs("impact"));
+        require(clips.create(Link.create("bbslezy:impact")) instanceof ImpactClip, "ClipFactory loads bbslezy:impact via alias");
+
+        /* Verify all VfxQuality tier getters across Low/Medium/High and export override */
+        BBSSettings.vfxQuality.set(3);
+        require(VfxQuality.getSmokeSteps() == 8 && VfxQuality.getCracksSteps() == 10, "VfxQuality LOW smoke/cracks steps");
+        require(Math.abs(VfxQuality.getParticleThrottle() - 0.35F) < 1e-5F, "VfxQuality LOW particle throttle");
+        require(VfxQuality.getPhysMaxBodiesCap(0) == 2000 && VfxQuality.getPhysMaxBodiesCap(150) == 150, "VfxQuality LOW phys body cap");
+
+        BBSSettings.vfxQuality.set(2);
+        require(VfxQuality.getSmokeSteps() == 14 && VfxQuality.getCracksSteps() == 16, "VfxQuality MEDIUM smoke/cracks steps");
+        require(Math.abs(VfxQuality.getParticleThrottle() - 0.65F) < 1e-5F, "VfxQuality MEDIUM particle throttle");
+        require(VfxQuality.getPhysMaxBodiesCap(0) == 5000, "VfxQuality MEDIUM phys body cap");
+
+        BBSSettings.vfxQuality.set(1);
+        require(VfxQuality.getSmokeSteps() == 20 && VfxQuality.getCracksSteps() == 24, "VfxQuality HIGH smoke/cracks steps");
+        require(Math.abs(VfxQuality.getParticleThrottle() - 1F) < 1e-5F, "VfxQuality HIGH particle throttle");
+        require(VfxQuality.getPhysMaxBodiesCap(0) == 0, "VfxQuality HIGH unlimited phys body cap");
+        require(VfxQuality.resolveTier(3, VfxQuality.TIER_LOW, true) == VfxQuality.TIER_HIGH, "Exporting overrides Low setting to TIER_HIGH");
+
+        BBSSettings.vfxQuality.set(0);
+        VfxQuality.resetForTest();
     }
 
     private static void require(boolean condition, String message)

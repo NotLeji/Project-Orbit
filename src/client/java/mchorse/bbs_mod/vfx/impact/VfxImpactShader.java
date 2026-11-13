@@ -209,6 +209,7 @@ public final class VfxImpactShader
 
         if (program == null || main == null || !ImpactState.hasEffect())
         {
+            ImpactState.reset();
             return;
         }
 
