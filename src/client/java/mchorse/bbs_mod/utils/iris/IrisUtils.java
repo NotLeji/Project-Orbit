@@ -11,6 +11,7 @@ import mchorse.bbs_mod.utils.CollectionUtils;
 import mchorse.bbs_mod.utils.DataPath;
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.api.v0.IrisApi;
+import net.irisshaders.iris.api.v0.IrisApiConfig;
 import net.irisshaders.iris.gl.uniform.UniformUpdateFrequency;
 import net.irisshaders.iris.pipeline.ShaderRenderingPipeline;
 import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
@@ -212,6 +213,17 @@ public class IrisUtils
     public static boolean isShaderPackEnabled()
     {
         return IrisApi.getInstance().isShaderPackInUse();
+    }
+
+
+    public static void toggleShaders()
+    {
+        IrisApiConfig config = IrisApi.getInstance().getConfig();
+
+        if (config != null)
+        {
+            config.setShadersEnabledAndApply(!config.areShadersEnabled());
+        }
     }
 
     public static void setMainBound(boolean bound)
