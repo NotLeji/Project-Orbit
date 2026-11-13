@@ -19,6 +19,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class UIFormUndoHandler
 {
@@ -29,7 +30,7 @@ public class UIFormUndoHandler
      */
     private static final long BATCH_TIMEOUT = 500;
 
-    public static volatile boolean batchLock;
+    private static final AtomicInteger batchLockDepth = new AtomicInteger(0);
 
     protected UndoManager<ValueGroup> undoManager;
 
@@ -202,13 +203,20 @@ public class UIFormUndoHandler
 
     public static void setBatchLock(boolean lock)
     {
-        batchLock = lock;
+        if (lock)
+        {
+            batchLockDepth.incrementAndGet();
+        }
+        else
+        {
+            batchLockDepth.updateAndGet((depth) -> Math.max(0, depth - 1));
+        }
     }
 
 
     public static boolean isBatchLocked()
     {
-        return batchLock;
+        return batchLockDepth.get() > 0;
     }
 
     public void submitUndo()
@@ -222,7 +230,7 @@ public class UIFormUndoHandler
      */
     public void submitUndo(boolean force)
     {
-        if (batchLock && !force)
+        if (isBatchLocked() && !force)
         {
             return;
         }

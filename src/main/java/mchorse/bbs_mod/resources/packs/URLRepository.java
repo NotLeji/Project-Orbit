@@ -8,16 +8,16 @@ import org.apache.commons.io.IOUtils;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class URLRepository
 {
     private File folder;
     private File cacheFile;
-    private Map<String, File> cache = new HashMap<>();
-
+    private Map<String, File> cache = new ConcurrentHashMap<>();
+    private final Object cacheLock = new Object();
     public URLRepository(File folder)
     {
         this.folder = folder;
@@ -35,36 +35,42 @@ public class URLRepository
 
     private void readCache()
     {
-        try
+        synchronized (this.cacheLock)
         {
-            MapType type = (MapType) DataToString.read(this.cacheFile);
-
-            this.cache.clear();
-
-            for (String key : type.keys())
+            try
             {
-                this.cache.put(key, new File(this.folder, type.getString(key)));
+                MapType type = (MapType) DataToString.read(this.cacheFile);
+
+                this.cache.clear();
+
+                for (String key : type.keys())
+                {
+                    this.cache.put(key, new File(this.folder, type.getString(key)));
+                }
             }
+            catch (Exception e)
+            {}
         }
-        catch (Exception e)
-        {}
     }
 
     private void saveCache()
     {
-        try
+        synchronized (this.cacheLock)
         {
-            MapType type = new MapType();
-
-            for (Map.Entry<String, File> entry : this.cache.entrySet())
+            try
             {
-                type.putString(entry.getKey(), entry.getValue().getName());
-            }
+                MapType type = new MapType();
 
-            DataToString.writeSilently(this.cacheFile, type, true);
+                for (Map.Entry<String, File> entry : this.cache.entrySet())
+                {
+                    type.putString(entry.getKey(), entry.getValue().getName());
+                }
+
+                DataToString.writeSilently(this.cacheFile, type, true);
+            }
+            catch (Exception e)
+            {}
         }
-        catch (Exception e)
-        {}
     }
 
     public File getFile(String url)
@@ -75,23 +81,43 @@ public class URLRepository
     public File convertInputStream(String url, InputStream stream) throws Exception
     {
         String uuid = UUID.randomUUID() + ".png";
-        File buffer = new File(this.folder, "buffer");
+        String bufferName = "buffer-" + UUID.randomUUID();
+        File buffer = new File(this.folder, bufferName);
         File value = new File(this.folder, uuid);
 
-        IOUtils.copy(stream, new FileOutputStream(buffer));
-
-        if (FFMpegUtils.execute(this.folder, "-i", "buffer", uuid))
+        try
         {
-            this.cache.put(url, value);
-            this.saveCache();
+            try (FileOutputStream output = new FileOutputStream(buffer))
+            {
+                IOUtils.copy(stream, output);
+            }
 
-            return value;
+            if (this.convertFile(bufferName, uuid))
+            {
+                synchronized (this.cacheLock)
+                {
+                    this.cache.put(url, value);
+                    this.saveCache();
+                }
+
+                return value;
+            }
+            else
+            {
+                URLTextureErrorCallback.EVENT.invoker().onError(url, URLError.FFMPEG);
+            }
         }
-        else
+        finally
         {
-            URLTextureErrorCallback.EVENT.invoker().onError(url, URLError.FFMPEG);
+            buffer.delete();
         }
 
         return null;
+    }
+
+
+    protected boolean convertFile(String inputName, String outputName)
+    {
+        return FFMpegUtils.execute(this.folder, "-i", inputName, outputName);
     }
 }

@@ -6,16 +6,18 @@ import mchorse.bbs_mod.graphics.texture.Texture;
 import net.minecraft.client.MinecraftClient;
 
 import java.io.IOException;
-import java.util.Set;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
 
 public class MultiLinkThread
 {
-    private static final Set<MultiLink> inFlight = ConcurrentHashMap.newKeySet();
+    private static final Map<MultiLink, Object> inFlight = new ConcurrentHashMap<>();
+    private static volatile int generation;
     private static ExecutorService executor;
-
     /**
      * Get stream for multi resource location
      */
@@ -49,31 +51,61 @@ public class MultiLinkThread
 
     public static synchronized void add(MultiLink location)
     {
-        if (location == null || !inFlight.add(location))
+        add(location, TextureProcessor::process, (link, pixels) ->
+        {
+            MinecraftClient.getInstance().execute(() ->
+            {
+                Texture newTexture = BBSModClient.getTextures().createTexture(link);
+
+                newTexture.bind();
+                newTexture.uploadTexture(pixels);
+
+                if (newTexture.isMipmap())
+                {
+                    newTexture.generateMipmap();
+                }
+            });
+        });
+    }
+
+
+    public static synchronized void add(MultiLink location, Function<MultiLink, Pixels> processor, BiConsumer<MultiLink, Pixels> uploader)
+    {
+        if (location == null)
         {
             return;
         }
+
+        Object token = new Object();
+
+        if (inFlight.putIfAbsent(location, token) != null)
+        {
+            return;
+        }
+
+        final int taskGeneration = generation;
 
         getExecutor().submit(() ->
         {
             try
             {
-                Pixels pixels = TextureProcessor.process(location);
+                if (Thread.currentThread().isInterrupted() || taskGeneration != generation)
+                {
+                    return;
+                }
+
+                Pixels pixels = processor.apply(location);
 
                 if (pixels != null)
                 {
-                    MinecraftClient.getInstance().execute(() ->
+                    if (Thread.currentThread().isInterrupted() || taskGeneration != generation)
                     {
-                        Texture newTexture = BBSModClient.getTextures().createTexture(location);
+                        pixels.delete();
 
-                        newTexture.bind();
-                        newTexture.uploadTexture(pixels);
+                        return;
+                    }
 
-                        if (newTexture.isMipmap())
-                        {
-                            newTexture.generateMipmap();
-                        }
-                    });
+                    uploader.accept(location, pixels);
                 }
             }
             catch (Exception e)
@@ -82,7 +114,7 @@ public class MultiLinkThread
             }
             finally
             {
-                inFlight.remove(location);
+                inFlight.remove(location, token);
             }
         });
     }
@@ -90,6 +122,8 @@ public class MultiLinkThread
 
     public static synchronized void clear()
     {
+        generation += 1;
+
         if (executor != null)
         {
             executor.shutdownNow();

@@ -357,20 +357,29 @@ public class LookAtHelper
                         .filter(Objects::nonNull)
                         .collect(Collectors.toList());
 
-                    MinecraftClient.getInstance().execute(() ->
+                    MinecraftClient mc = MinecraftClient.getInstance();
+
+                    if (mc != null)
                     {
-                        applyNextLookAtBatch(bakedList, selected, 0, batchSize, delayMs, progressPanel, filmPanel);
-                    });
+                        mc.execute(() ->
+                        {
+                            applyNextLookAtBatch(bakedList, selected, 0, batchSize, delayMs, progressPanel, filmPanel);
+                        });
+                    }
+                    else
+                    {
+                        abortAsyncBatch(progressPanel);
+                    }
                 }
                 catch (Throwable t)
                 {
-                    UIFormUndoHandler.setBatchLock(false);
+                    abortAsyncBatchFromWorker(progressPanel);
                 }
             });
         }
         catch (Throwable t)
         {
-            UIFormUndoHandler.setBatchLock(false);
+            abortAsyncBatch(progressPanel);
 
             throw t;
         }
@@ -395,98 +404,122 @@ public class LookAtHelper
             {
                 baked.get(i).apply();
             }
-        }
-        catch (Throwable t)
-        {
-            UIFormUndoHandler.setBatchLock(false);
 
-            throw t;
-        }
+            float bakeFraction = total == 0 ? 1.0F : (float) end / total;
+            float p = bakeFraction * 0.80F;
+            int pct = Math.round(p * 100.0F);
+            String status = "Baking keyframes: " + pct + "% (" + end + " / " + total + ")";
 
-        float bakeFraction = total == 0 ? 1.0F : (float) end / total;
-        float p = bakeFraction * 0.80F;
-        int pct = Math.round(p * 100.0F);
-        String status = "Baking keyframes: " + pct + "% (" + end + " / " + total + ")";
-
-        if (progressPanel != null)
-        {
-            progressPanel.updateProgress(p, status);
-        }
-
-        if (end < total)
-        {
-            ForkJoinPool.commonPool().execute(() ->
-            {
-                try
-                {
-                    Thread.sleep(delayMs);
-                }
-                catch (InterruptedException ignored)
-                {}
-
-                MinecraftClient.getInstance().execute(() ->
-                {
-                    applyNextLookAtBatch(baked, selected, end, batchSize, delayMs, progressPanel, filmPanel);
-                });
-            });
-        }
-        else
-        {
             if (progressPanel != null)
             {
-                progressPanel.updateProgress(0.95F, "Updating replay scene...");
+                progressPanel.updateProgress(p, status);
             }
 
-            ForkJoinPool.commonPool().execute(() ->
+            if (end < total)
             {
-                try
-                {
-                    Thread.sleep(30L);
-                }
-                catch (InterruptedException ignored)
-                {}
-
-                MinecraftClient.getInstance().execute(() ->
+                ForkJoinPool.commonPool().execute(() ->
                 {
                     try
                     {
-                        UIFormUndoHandler.setBatchLock(false);
-
-                        if (filmPanel != null && filmPanel.getUndoHandler() != null)
-                        {
-                            filmPanel.getUndoHandler().submitUndo(true);
-                            updateEntitiesAfterBaking(filmPanel, selected);
-                            if (filmPanel.replayEditor != null)
-                            {
-                                filmPanel.replayEditor.updateChannelsList();
-                            }
-                            if (filmPanel.getUndoHandler().getUndoManager() != null)
-                            {
-                                filmPanel.getUndoHandler().getUndoManager().markLastUndoNoMerging();
-                            }
-                        }
-                        else if (filmPanel != null)
-                        {
-                            updateEntitiesAfterBaking(filmPanel, selected);
-                            if (filmPanel.replayEditor != null)
-                            {
-                                filmPanel.replayEditor.updateChannelsList();
-                            }
-                        }
-
-                        if (progressPanel != null)
-                        {
-                            progressPanel.updateProgress(1.0F, "Done!");
-                            progressPanel.markFinished();
-                            progressPanel.close();
-                        }
+                        Thread.sleep(delayMs);
                     }
-                    catch (Throwable ignored)
+                    catch (InterruptedException ignored)
+                    {}
+
+                    MinecraftClient mc = MinecraftClient.getInstance();
+
+                    if (mc != null)
                     {
-                        UIFormUndoHandler.setBatchLock(false);
+                        mc.execute(() ->
+                        {
+                            applyNextLookAtBatch(baked, selected, end, batchSize, delayMs, progressPanel, filmPanel);
+                        });
+                    }
+                    else
+                    {
+                        abortAsyncBatch(progressPanel);
                     }
                 });
-            });
+            }
+            else
+            {
+                if (progressPanel != null)
+                {
+                    progressPanel.updateProgress(0.95F, "Updating replay scene...");
+                }
+
+                ForkJoinPool.commonPool().execute(() ->
+                {
+                    try
+                    {
+                        Thread.sleep(30L);
+                    }
+                    catch (InterruptedException ignored)
+                    {}
+
+                    MinecraftClient mc = MinecraftClient.getInstance();
+
+                    if (mc != null)
+                    {
+                        mc.execute(() ->
+                        {
+                            boolean unlocked = false;
+
+                            try
+                            {
+                                UIFormUndoHandler.setBatchLock(false);
+                                unlocked = true;
+
+                                if (filmPanel != null && filmPanel.getUndoHandler() != null)
+                                {
+                                    filmPanel.getUndoHandler().submitUndo(true);
+                                    updateEntitiesAfterBaking(filmPanel, selected);
+                                    if (filmPanel.replayEditor != null)
+                                    {
+                                        filmPanel.replayEditor.updateChannelsList();
+                                    }
+                                    if (filmPanel.getUndoHandler().getUndoManager() != null)
+                                    {
+                                        filmPanel.getUndoHandler().getUndoManager().markLastUndoNoMerging();
+                                    }
+                                }
+                                else if (filmPanel != null)
+                                {
+                                    updateEntitiesAfterBaking(filmPanel, selected);
+                                    if (filmPanel.replayEditor != null)
+                                    {
+                                        filmPanel.replayEditor.updateChannelsList();
+                                    }
+                                }
+
+                                if (progressPanel != null)
+                                {
+                                    progressPanel.updateProgress(1.0F, "Done!");
+                                }
+                            }
+                            catch (Throwable ignored)
+                            {}
+                            finally
+                            {
+                                if (!unlocked)
+                                {
+                                    UIFormUndoHandler.setBatchLock(false);
+                                }
+
+                                finishProgress(progressPanel);
+                            }
+                        });
+                    }
+                    else
+                    {
+                        abortAsyncBatch(progressPanel);
+                    }
+                });
+            }
+        }
+        catch (Throwable t)
+        {
+            abortAsyncBatch(progressPanel);
         }
     }
 
@@ -668,7 +701,7 @@ public class LookAtHelper
         }
         catch (Throwable t)
         {
-            UIFormUndoHandler.setBatchLock(false);
+            abortAsyncBatch(progressPanel);
 
             throw t;
         }
@@ -685,40 +718,79 @@ public class LookAtHelper
             {
                 bakedList.get(i).apply();
             }
-        }
-        catch (Throwable t)
-        {
-            UIFormUndoHandler.setBatchLock(false);
 
-            throw t;
-        }
-
-        float progress = total == 0 ? 1.0F : ((float) end / total) * 0.9F;
-
-        if (progressPanel != null)
-        {
-            progressPanel.updateProgress(progress, "Baking keyframes: " + Math.round(progress * 100.0F) + "% (" + end + " / " + total + ")");
-        }
-
-        if (end < total)
-        {
-            MinecraftClient.getInstance().execute(() ->
-            {
-                applyBatch(panel, bakedList, end, batchSize, progressPanel);
-            });
-        }
-        else
-        {
-            UIFormUndoHandler.setBatchLock(false);
+            float progress = total == 0 ? 1.0F : ((float) end / total) * 0.9F;
 
             if (progressPanel != null)
             {
-                progressPanel.updateProgress(1.0F, "Done!");
-                progressPanel.markFinished();
-                progressPanel.close();
+                progressPanel.updateProgress(progress, "Baking keyframes: " + Math.round(progress * 100.0F) + "% (" + end + " / " + total + ")");
             }
 
-            notifyPanel(panel);
+            if (end < total)
+            {
+                MinecraftClient mc = MinecraftClient.getInstance();
+
+                if (mc != null)
+                {
+                    mc.execute(() ->
+                    {
+                        applyBatch(panel, bakedList, end, batchSize, progressPanel);
+                    });
+                }
+                else
+                {
+                    abortAsyncBatch(progressPanel);
+                }
+            }
+            else
+            {
+                UIFormUndoHandler.setBatchLock(false);
+
+                if (progressPanel != null)
+                {
+                    progressPanel.updateProgress(1.0F, "Done!");
+                }
+
+                finishProgress(progressPanel);
+                notifyPanel(panel);
+            }
+        }
+        catch (Throwable t)
+        {
+            abortAsyncBatch(progressPanel);
+        }
+    }
+
+
+    private static void finishProgress(UIBakingProgressOverlayPanel progressPanel)
+    {
+        if (progressPanel != null)
+        {
+            progressPanel.markFinished();
+            progressPanel.close();
+        }
+    }
+
+
+    private static void abortAsyncBatch(UIBakingProgressOverlayPanel progressPanel)
+    {
+        UIFormUndoHandler.setBatchLock(false);
+        finishProgress(progressPanel);
+    }
+
+
+    private static void abortAsyncBatchFromWorker(UIBakingProgressOverlayPanel progressPanel)
+    {
+        UIFormUndoHandler.setBatchLock(false);
+        MinecraftClient mc = MinecraftClient.getInstance();
+
+        if (mc != null)
+        {
+            mc.execute(() -> finishProgress(progressPanel));
+        }
+        else
+        {
+            finishProgress(progressPanel);
         }
     }
 

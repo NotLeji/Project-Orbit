@@ -29,6 +29,7 @@ public class LookTrackTest
         testResetLookPreservesBaseRotation();
         testComputeForReplayAndLookAt();
         testBatchUndoGuard();
+        testReentrantBatchUndoGuard();
         if (failures > 0)
         {
             throw new AssertionError(failures + " LookTrack checks failed");
@@ -196,6 +197,36 @@ public class LookTrackTest
         handler.submitUndo(true);
         check(handler.getUndoManager().getTotalUndos() == 1, "Forced submit after unlock pushes single undo entry");
     }
+
+    private static void testReentrantBatchUndoGuard()
+    {
+        ReplayKeyframes keyframes = new ReplayKeyframes("test_reentrant_batch");
+        UIFormUndoHandler handler = new UIFormUndoHandler(new UIElement());
+
+        keyframes.preCallback(handler::handlePreValues);
+
+        KeyframeChannel<Double> lookYaw = LookTrack.getOrCreateLookYaw(keyframes);
+
+        handler.submitUndo(true);
+        UIFormUndoHandler.setBatchLock(true);
+        UIFormUndoHandler.setBatchLock(true);
+
+        try
+        {
+            lookYaw.insertInheriting(0F, 15.0D);
+            UIFormUndoHandler.setBatchLock(false);
+            handler.submitUndo();
+            check(handler.getUndoManager().getTotalUndos() == 0, "Releasing inner batch lock keeps outer batch lock active");
+        }
+        finally
+        {
+            UIFormUndoHandler.setBatchLock(false);
+        }
+
+        handler.submitUndo(true);
+        check(handler.getUndoManager().getTotalUndos() == 1, "Releasing outer batch lock allows final forced undo commit");
+    }
+
 
     private static IEntity createMockEntity()
     {

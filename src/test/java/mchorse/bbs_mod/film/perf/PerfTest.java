@@ -1,13 +1,32 @@
 package mchorse.bbs_mod.film.perf;
+import mchorse.bbs_mod.BBSSettings;
+import mchorse.bbs_mod.resources.packs.URLRepository;
+import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.utils.resources.FilteredLink;
+import mchorse.bbs_mod.utils.resources.MultiLink;
+import mchorse.bbs_mod.utils.resources.MultiLinkThread;
+import mchorse.bbs_mod.utils.resources.Pixels;
+import mchorse.bbs_mod.settings.values.core.ValueString;
 
 import mchorse.bbs_mod.film.lod.LodEngine;
 import mchorse.bbs_mod.ui.perf.UIWorldSkip;
 import mchorse.bbs_mod.utils.async.KeyCache;
 
 import java.util.ArrayList;
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.util.concurrent.TimeUnit;
+import java.io.File;
+import java.nio.file.Files;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -34,6 +53,8 @@ public class PerfTest
         testKeyCacheFreshness();
         testKeyCacheInvalidation();
         testKeyCacheInvalidationDuringWalk();
+        testConcurrentUrlRepository();
+        testMultiLinkClearAndStaleToken();
 
         if (failures > 0)
         {
@@ -222,6 +243,182 @@ public class PerfTest
         else
         {
             System.out.println("PASS: " + description);
+        }
+    }
+
+
+    private static void testConcurrentUrlRepository()
+    {
+        BBSSettings.videoEncoderPath = new ValueString("encoder_path", "ffmpeg");
+
+        try
+        {
+            File dir = Files.createTempDirectory("bbs-url-repo-test").toFile();
+            URLRepository repo = new URLRepository(dir)
+            {
+                @Override
+                protected boolean convertFile(String inputName, String outputName)
+                {
+                    try
+                    {
+                        byte[] read = Files.readAllBytes(new File(dir, inputName).toPath());
+                        Thread.sleep(15L);
+                        byte[] readAfter = Files.readAllBytes(new File(dir, inputName).toPath());
+
+                        if (!java.util.Arrays.equals(read, readAfter))
+                        {
+                            return false;
+                        }
+
+                        Files.write(new File(dir, outputName).toPath(), read);
+
+                        return true;
+                    }
+                    catch (Exception e)
+                    {
+                        return false;
+                    }
+                }
+            };
+
+            int count = 8;
+            CountDownLatch startGate = new CountDownLatch(1);
+            List<Future<File>> futures = new ArrayList<>();
+
+            try (ExecutorService exec = Executors.newVirtualThreadPerTaskExecutor())
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    final int index = i;
+                    final String url = "https://example.com/tex_" + index + ".png";
+                    byte[] payload = new byte[] {(byte) index, 1, 2, 3};
+
+                    futures.add(exec.submit(() ->
+                    {
+                        startGate.await();
+
+                        return repo.convertInputStream(url, new ByteArrayInputStream(payload));
+                    }));
+                }
+
+                startGate.countDown();
+
+                for (int i = 0; i < count; i++)
+                {
+                    File result = futures.get(i).get();
+                    String url = "https://example.com/tex_" + i + ".png";
+                    byte[] expected = new byte[] {(byte) i, 1, 2, 3};
+
+                    check(result != null && result.isFile(), "Concurrent URL conversion produced file for " + i);
+                    check(result != null && java.util.Arrays.equals(Files.readAllBytes(result.toPath()), expected), "Concurrent URL conversion kept isolated payload for " + i);
+                    check(result != null && result.equals(repo.getFile(url)), "URLRepository cached file for " + i);
+                }
+            }
+
+            File[] leftovers = dir.listFiles((d, name) -> name.startsWith("buffer"));
+
+            check(leftovers == null || leftovers.length == 0, "No leftover buffer temp files after URL conversions");
+
+            File[] all = dir.listFiles();
+
+            if (all != null)
+            {
+                for (File f : all)
+                {
+                    f.delete();
+                }
+            }
+
+            dir.delete();
+        }
+        catch (Exception e)
+        {
+            failures++;
+            System.err.println("FAIL: Concurrent URLRepository threw " + e);
+        }
+    }
+
+
+    private static void testMultiLinkClearAndStaleToken()
+    {
+        MultiLink link = new MultiLink("multi", "stale_test");
+        link.children.add(new FilteredLink(new Link("assets", "a.png")));
+
+        CountDownLatch task1Started = new CountDownLatch(1);
+        CountDownLatch task1Release = new CountDownLatch(1);
+        CountDownLatch task2Started = new CountDownLatch(1);
+        CountDownLatch task2Release = new CountDownLatch(1);
+        CountDownLatch task2Finished = new CountDownLatch(1);
+
+        AtomicInteger calls = new AtomicInteger();
+        AtomicInteger uploads = new AtomicInteger();
+
+        MultiLinkThread.clear();
+        MultiLinkThread.add(link, (l) ->
+        {
+            calls.incrementAndGet();
+            task1Started.countDown();
+
+            try
+            {
+                task1Release.await(5L, TimeUnit.SECONDS);
+            }
+            catch (InterruptedException e)
+            {
+                /* Simulate processor ignoring interruption */
+            }
+
+            return Pixels.fromSize(1, 1);
+        }, (l, p) -> uploads.incrementAndGet());
+
+        try
+        {
+            check(task1Started.await(5L, TimeUnit.SECONDS), "Task 1 started");
+            MultiLinkThread.clear();
+
+            MultiLinkThread.add(link, (l) ->
+            {
+                calls.incrementAndGet();
+                task2Started.countDown();
+
+                try
+                {
+                    task2Release.await(5L, TimeUnit.SECONDS);
+                }
+                catch (InterruptedException ignored)
+                {}
+
+                return Pixels.fromSize(1, 1);
+            }, (l, p) ->
+            {
+                uploads.incrementAndGet();
+                task2Finished.countDown();
+            });
+
+            check(task2Started.await(5L, TimeUnit.SECONDS), "Task 2 started after clear");
+            task1Release.countDown();
+            Thread.sleep(50L);
+
+            /* Duplicate add while task 2 is still running must be ignored even after task 1 exited. */
+            MultiLinkThread.add(link, (l) ->
+            {
+                calls.incrementAndGet();
+
+                return Pixels.fromSize(1, 1);
+            }, (l, p) -> uploads.incrementAndGet());
+
+            Thread.sleep(30L);
+            check(calls.get() == 2, "Stale task 1 did not evict active task 2 from inFlight");
+
+            task2Release.countDown();
+            check(task2Finished.await(5L, TimeUnit.SECONDS), "Task 2 completed upload");
+            check(uploads.get() == 1, "Only active task 2 uploaded (stale task 1 skipped upload)");
+            MultiLinkThread.clear();
+        }
+        catch (Exception e)
+        {
+            failures++;
+            System.err.println("FAIL: MultiLinkThread test threw " + e);
         }
     }
 }
