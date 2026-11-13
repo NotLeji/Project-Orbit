@@ -2,6 +2,8 @@ package mchorse.bbs_mod.film.replays;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.ui.film.replays.LookAtHelper;
+import mchorse.bbs_mod.ui.forms.editors.UIFormUndoHandler;
+import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 
@@ -26,6 +28,7 @@ public class LookTrackTest
         testLegacyDataMigration();
         testResetLookPreservesBaseRotation();
         testComputeForReplayAndLookAt();
+        testBatchUndoGuard();
         if (failures > 0)
         {
             throw new AssertionError(failures + " LookTrack checks failed");
@@ -161,6 +164,38 @@ public class LookTrackTest
         check(Math.abs(entity.getPitch() - -45.0F) < 0.01F, "Entity pitch correctly oriented toward target");
     }
 
+
+
+    private static void testBatchUndoGuard()
+    {
+        ReplayKeyframes keyframes = new ReplayKeyframes("test_batch_undo");
+        UIFormUndoHandler handler = new UIFormUndoHandler(new UIElement());
+
+        keyframes.preCallback(handler::handlePreValues);
+
+        KeyframeChannel<Double> lookYaw = LookTrack.getOrCreateLookYaw(keyframes);
+
+        handler.submitUndo(true);
+        UIFormUndoHandler.setBatchLock(true);
+
+        try
+        {
+            for (int t = 0; t < 10; t++)
+            {
+                lookYaw.insertInheriting((float) t, (double) t * 5.0D);
+                handler.submitUndo();
+            }
+
+            check(handler.getUndoManager().getTotalUndos() == 0, "Batch lock suppresses intermediate per-frame undo pushes");
+        }
+        finally
+        {
+            UIFormUndoHandler.setBatchLock(false);
+        }
+
+        handler.submitUndo(true);
+        check(handler.getUndoManager().getTotalUndos() == 1, "Forced submit after unlock pushes single undo entry");
+    }
 
     private static IEntity createMockEntity()
     {
