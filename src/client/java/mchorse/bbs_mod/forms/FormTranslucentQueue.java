@@ -12,6 +12,8 @@ import mchorse.bbs_mod.forms.renderers.utils.FormOverlay;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.ui.framework.elements.utils.StencilMap;
+import mchorse.bbs_mod.vfx.blend.VfxBlendState;
+import mchorse.bbs_mod.vfx.blend.VfxFormBlend;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.GlUniform;
 import net.minecraft.client.gl.ShaderProgram;
@@ -108,7 +110,7 @@ public class FormTranslucentQueue
         /* The Iris shadow pass re-renders the scene into the shadow map mid-frame: forms there
          * must draw immediately (the shadow map needs their full geometry), and nothing may
          * enqueue — the queue belongs to the main pass. */
-        return active && !BBSRendering.isIrisShadowPass();
+        return active && !VfxBlendState.active && !VfxFormBlend.replaying && !BBSRendering.isIrisShadowPass();
     }
 
     /**

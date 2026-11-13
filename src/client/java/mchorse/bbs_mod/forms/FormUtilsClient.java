@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.forms;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.platform.GlStateManager;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.vfx.IFormSmear;
 import mchorse.bbs_mod.forms.vfx.ISmearBone;
@@ -9,9 +10,17 @@ import mchorse.bbs_mod.vfx.smear.IMotionLineDrawer;
 import mchorse.bbs_mod.vfx.smear.SmearRenderState;
 import mchorse.bbs_mod.vfx.smear.SmearReplayState;
 import net.minecraft.client.MinecraftClient;
+import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.forms.vfx.BlendMode;
+import mchorse.bbs_mod.forms.vfx.IBlendBone;
+import mchorse.bbs_mod.forms.vfx.ValueBlendPose;
+import mchorse.bbs_mod.vfx.blend.VfxBlendBoneState;
+import mchorse.bbs_mod.vfx.blend.VfxBlendState;
+import mchorse.bbs_mod.vfx.blend.VfxFormBlend;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+import org.lwjgl.opengl.GL14;
 
 import com.mojang.logging.LogUtils;
 import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
@@ -60,6 +69,7 @@ import mchorse.bbs_mod.forms.structure.BakedStructure;
 import mchorse.bbs_mod.forms.renderers.vfx.BeamFormRenderer;
 import mchorse.bbs_mod.forms.renderers.vfx.DomeFormRenderer;
 import mchorse.bbs_mod.forms.renderers.vfx.DestructionBoxFormRenderer;
+import java.util.ArrayList;
 import mchorse.bbs_mod.forms.renderers.vfx.WindFormRenderer;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import net.minecraft.client.render.RenderLayer;
@@ -301,6 +311,11 @@ public class FormUtilsClient
             return;
         }
 
+        if (!beginBlend(form, context))
+        {
+            return;
+        }
+
         FormRenderer renderer = getRenderer(form);
 
         if (renderer != null)
@@ -317,11 +332,23 @@ public class FormUtilsClient
             {
                 reportRenderFailure(form, e);
             }
-            /* After the catch, so a listener that pushed something in BEFORE still gets to
-             * pop it when the form's own renderer threw. */
-            FormRenderEvents.AFTER.invoker().onFormRender(form, context);
+            finally
+            {
+                /* After the catch, so a listener that pushed something in BEFORE still gets to
+                 * pop it when the form's own renderer threw. */
+                FormRenderEvents.AFTER.invoker().onFormRender(form, context);
 
-            currentForm.pop();
+                currentForm.pop();
+
+                if (currentForm.isEmpty())
+                {
+                    endBlend();
+                }
+            }
+        }
+        else
+        {
+            endBlend();
         }
     }
 
@@ -773,6 +800,132 @@ public class FormUtilsClient
         b = Math.round(b + (grey - b) * amount);
 
         return (color & 0xFF000000) | (r << 16) | (g << 8) | b;
+    }
+
+    private static boolean beginBlend(Form form, FormRenderingContext context)
+    {
+        if (VfxFormBlend.replaying || form == null || getCurrentForm() != null)
+        {
+            return true;
+        }
+
+        if (context.isPicking() || context.stencilMap != null || BBSRendering.isIrisShadowPass())
+        {
+            return true;
+        }
+
+        Pose pose = form.get("blend") instanceof ValueBlendPose vp ? vp.get() : null;
+        int mode = 0;
+        float factor = 1F;
+        PoseTransform wp = pose != null ? pose.transforms.get(IBlendBone.WHOLE_BONE) : null;
+
+        if (wp != null)
+        {
+            mode = wp.blendMode();
+            factor = wp.blendFactor();
+        }
+
+        if (mode != BlendMode.NORMAL.ordinal() && factor > 0.004F)
+        {
+            boolean shaderMode = !BlendMode.byIndex(mode).fixedFunction;
+
+            if (shaderMode || BBSRendering.isIrisShadersEnabled())
+            {
+                FormRenderer renderer = getRenderer(form);
+
+                if (renderer != null)
+                {
+                    VfxFormBlend.defer(renderer, form, context.entity,
+                        new Matrix4f(RenderSystem.getProjectionMatrix()),
+                        new Matrix4f(RenderSystem.getModelViewMatrix()).mul(context.stack.peek().getPositionMatrix()),
+                        context.world != null ? new Matrix4f(context.world.peek().getPositionMatrix()) : null,
+                        context.light, context.color, context.transition, mode, factor);
+
+                    return false;
+                }
+            }
+            else
+            {
+                VfxBlendState.begin(mode, factor);
+            }
+
+            return true;
+        }
+
+        if (form instanceof ModelForm)
+        {
+            deferPerBoneBlend(form, pose, context);
+        }
+
+        return true;
+    }
+
+    private static void deferPerBoneBlend(Form form, Pose pose, FormRenderingContext context)
+    {
+        if (pose == null)
+        {
+            return;
+        }
+
+        Map<Long, VfxFormBlend.Group> groups = new HashMap<>();
+        Set<String> blended = new HashSet<>();
+
+        for (Map.Entry<String, PoseTransform> entry : pose.transforms.entrySet())
+        {
+            if (entry.getKey().equals(IBlendBone.WHOLE_BONE))
+            {
+                continue;
+            }
+
+            IBlendBone bone = entry.getValue();
+            int mode = bone.blendMode();
+            float factor = bone.blendFactor();
+
+            if (mode == BlendMode.NORMAL.ordinal() || factor <= 0.004F)
+            {
+                continue;
+            }
+
+            blended.add(entry.getKey());
+
+            long key = ((long) mode << 32) | Float.floatToIntBits(factor);
+            VfxFormBlend.Group group = groups.computeIfAbsent(key, (k) -> new VfxFormBlend.Group(mode, factor, new HashSet<>()));
+
+            group.bones().add(entry.getKey());
+        }
+
+        if (blended.isEmpty())
+        {
+            return;
+        }
+
+        FormRenderer renderer = getRenderer(form);
+
+        if (renderer == null)
+        {
+            return;
+        }
+
+        VfxBlendBoneState.begin(blended);
+
+        VfxFormBlend.deferPerBone(renderer, form, context.entity,
+            new Matrix4f(RenderSystem.getProjectionMatrix()),
+            new Matrix4f(RenderSystem.getModelViewMatrix()).mul(context.stack.peek().getPositionMatrix()),
+            context.world != null ? new Matrix4f(context.world.peek().getPositionMatrix()) : null,
+            context.light, context.color, context.transition,
+            getBones(form), new ArrayList<>(groups.values()));
+    }
+
+    private static void endBlend()
+    {
+        VfxBlendBoneState.end();
+
+        if (VfxBlendState.active)
+        {
+            GlStateManager._blendEquation(GL14.GL_FUNC_ADD);
+            RenderSystem.defaultBlendFunc();
+            VfxBlendState.end();
+        }
     }
     public static interface IFormRendererFactory <T extends Form>
     {

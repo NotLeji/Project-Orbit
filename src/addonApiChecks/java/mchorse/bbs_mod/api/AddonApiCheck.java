@@ -67,6 +67,7 @@ public final class AddonApiCheck implements net.fabricmc.loader.api.entrypoint.P
         vfxWindForm(architect);
         vfxDestructionAndExplosionForms(architect);
         vfxSmearChannels(architect);
+        vfxBlendForms(architect);
         categories();
         System.out.println("AddonApiCheck: " + checks + " checks passed");
     }
@@ -421,6 +422,28 @@ public final class AddonApiCheck implements net.fabricmc.loader.api.entrypoint.P
         require(loadedBillboard instanceof mchorse.bbs_mod.forms.forms.BillboardForm, "FormArchitect round-trips BillboardForm with whole-form smear");
         require(((mchorse.bbs_mod.forms.forms.BillboardForm) loadedBillboard).formSmearPose().getOrCreate(mchorse.bbs_mod.forms.vfx.IFormSmear.SENTINEL).smearManual() == 1F,
             "BillboardForm preserves smear through FormArchitect");
+    }
+
+    private static void vfxBlendForms(FormArchitect architect)
+    {
+        architect.register(Link.bbs("label"), mchorse.bbs_mod.forms.forms.LabelForm.class, null);
+
+        var billboard = new mchorse.bbs_mod.forms.forms.BillboardForm();
+        var blend = (mchorse.bbs_mod.forms.vfx.ValueBlendPose) billboard.get("blend");
+
+        blend.get().getOrCreate(mchorse.bbs_mod.forms.vfx.IBlendBone.WHOLE_BONE).setBlendMode(mchorse.bbs_mod.forms.vfx.BlendMode.SOFT_LIGHT.ordinal());
+        blend.get().getOrCreate(mchorse.bbs_mod.forms.vfx.IBlendBone.WHOLE_BONE).setBlendFactor(0.75F);
+
+        Form loaded = architect.fromData(architect.toData(billboard));
+        var loadedBlend = (mchorse.bbs_mod.forms.vfx.ValueBlendPose) loaded.get("blend");
+        var whole = loadedBlend.get().getOrCreate(mchorse.bbs_mod.forms.vfx.IBlendBone.WHOLE_BONE);
+
+        require(whole.blendMode() == mchorse.bbs_mod.forms.vfx.BlendMode.SOFT_LIGHT.ordinal() && Math.abs(whole.blendFactor() - 0.75F) < 1e-5F,
+            "BillboardForm preserves blend mode and factor through FormArchitect");
+
+        var label = new mchorse.bbs_mod.forms.forms.LabelForm();
+
+        require(label.get("blend") == null, "LabelForm omits form blend channel");
     }
 
     private static void lifecycle()

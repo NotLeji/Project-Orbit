@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.utils.pose;
 
 import mchorse.bbs_mod.data.types.MapType;
+import mchorse.bbs_mod.forms.vfx.IBlendBone;
 import mchorse.bbs_mod.forms.vfx.ISmearBone;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.colors.Color;
@@ -10,7 +11,7 @@ import mchorse.bbs_mod.utils.interps.AutoBezier;
 import mchorse.bbs_mod.utils.interps.IInterp;
 import mchorse.bbs_mod.utils.interps.Lerps;
 
-public class PoseTransform extends Transform implements ISmearBone
+public class PoseTransform extends Transform implements ISmearBone, IBlendBone
 {
     private static PoseTransform DEFAULT = new PoseTransform();
 
@@ -40,6 +41,8 @@ public class PoseTransform extends Transform implements ISmearBone
     public float loy;
     public float loz;
     public float smearLinesTexture;
+    public int blendMode;
+    public float blendFactor = 1F;
 
     @Override
     public void identity()
@@ -71,6 +74,8 @@ public class PoseTransform extends Transform implements ISmearBone
         this.loy = 0F;
         this.loz = 0F;
         this.smearLinesTexture = 0F;
+        this.blendMode = 0;
+        this.blendFactor = 1F;
     }
 
     @Override
@@ -104,6 +109,12 @@ public class PoseTransform extends Transform implements ISmearBone
         {
             this.stepSmearFrom(o);
         }
+
+        if (transform instanceof IBlendBone o)
+        {
+            this.blendMode = a < 1F ? this.blendMode : o.blendMode();
+            this.blendFactor = Lerps.lerp(this.blendFactor, o.blendFactor(), a);
+        }
     }
 
     @Override
@@ -136,6 +147,8 @@ public class PoseTransform extends Transform implements ISmearBone
 
             this.lighting = (float) interp.interpolate(IInterp.context.set(preA1.lighting, a1.lighting, b1.lighting, postB1.lighting, x));
             this.stepSmearFrom(a1);
+            this.blendMode = a1.blendMode();
+            this.blendFactor = (float) interp.interpolate(IInterp.context.set(a1.blendFactor(), a1.blendFactor(), b1.blendFactor(), b1.blendFactor(), x));
         }
     }
 
@@ -169,6 +182,8 @@ public class PoseTransform extends Transform implements ISmearBone
 
             this.lighting = (float) AutoBezier.get(preA1.lighting, a1.lighting, b1.lighting, postB1.lighting, pt, at, bt, qt, clamped, x);
             this.stepSmearFrom(a1);
+            this.blendMode = a1.blendMode();
+            this.blendFactor = Lerps.lerp(a1.blendFactor(), b1.blendFactor(), x);
         }
     }
 
@@ -185,6 +200,7 @@ public class PoseTransform extends Transform implements ISmearBone
             result = result && this.overlay.equals(poseTransform.overlay);
             result = result && this.lighting == poseTransform.lighting;
             result = result && this.smearEquals(poseTransform);
+            result = result && this.blendMode == poseTransform.blendMode && this.blendFactor == poseTransform.blendFactor;
         }
 
         return result;
@@ -201,6 +217,8 @@ public class PoseTransform extends Transform implements ISmearBone
         hash = 31 * hash + this.overlay.getARGBColor();
         hash = 31 * hash + Float.floatToIntBits(this.lighting);
         hash = this.smearContentHash(hash);
+        hash = 31 * hash + this.blendMode;
+        hash = 31 * hash + Float.floatToIntBits(this.blendFactor);
 
         return hash;
     }
@@ -226,6 +244,8 @@ public class PoseTransform extends Transform implements ISmearBone
             this.overlay.copy(poseTransform.overlay);
             this.lighting = poseTransform.lighting;
             this.stepSmearFrom(poseTransform);
+            this.blendMode = poseTransform.blendMode;
+            this.blendFactor = poseTransform.blendFactor;
         }
 
         super.copy(transform);
@@ -258,6 +278,7 @@ public class PoseTransform extends Transform implements ISmearBone
         data.putInt("overlay", this.overlay.getARGBColor());
         data.putFloat("lighting", this.lighting);
         this.writeSmearData(data);
+        this.writeBlendData(data);
     }
 
     @Override
@@ -271,6 +292,7 @@ public class PoseTransform extends Transform implements ISmearBone
         this.overlay.set(data.getInt("overlay", 0x00ffffff));
         this.lighting = data.getFloat("lighting");
         this.readSmearData(data);
+        this.readBlendData(data);
     }
 
     @Override
@@ -685,5 +707,45 @@ public class PoseTransform extends Transform implements ISmearBone
     public void setSmearLinesTexture(float texture)
     {
         this.smearLinesTexture = texture;
+    }
+
+    private void writeBlendData(MapType data)
+    {
+        if (this.blendMode != 0 || this.blendFactor != 1F)
+        {
+            /* LEGACY DATA KEYS: preserved for saved scenes/films. */
+            data.putInt("xavin_blend_mode", this.blendMode);
+            data.putFloat("xavin_blend_factor", this.blendFactor);
+        }
+    }
+
+    private void readBlendData(MapType data)
+    {
+        this.blendMode = data.has("xavin_blend_mode") ? data.getInt("xavin_blend_mode") : 0;
+        this.blendFactor = data.has("xavin_blend_factor") ? data.getFloat("xavin_blend_factor") : 1F;
+    }
+
+    @Override
+    public int blendMode()
+    {
+        return this.blendMode;
+    }
+
+    @Override
+    public void setBlendMode(int mode)
+    {
+        this.blendMode = mode;
+    }
+
+    @Override
+    public float blendFactor()
+    {
+        return this.blendFactor;
+    }
+
+    @Override
+    public void setBlendFactor(float factor)
+    {
+        this.blendFactor = factor;
     }
 }

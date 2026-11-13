@@ -2,12 +2,15 @@ package mchorse.bbs_mod.ui.utils.pose;
 
 import mchorse.bbs_mod.cubic.IBoneHierarchy;
 import mchorse.bbs_mod.data.types.MapType;
+import mchorse.bbs_mod.forms.vfx.BlendMode;
+import mchorse.bbs_mod.forms.vfx.IBlendBone;
 import mchorse.bbs_mod.forms.vfx.ISmearBone;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.Keys;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.UISection;
+import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
 import mchorse.bbs_mod.ui.framework.elements.input.UIColor;
 import mchorse.bbs_mod.ui.framework.elements.input.UIDeltaPropTransform;
@@ -15,6 +18,8 @@ import mchorse.bbs_mod.ui.framework.elements.input.UIPropTransform;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.framework.elements.input.UISliderTrackpad;
 import mchorse.bbs_mod.ui.framework.elements.input.list.UIStringList;
+import mchorse.bbs_mod.ui.framework.elements.overlay.UIListOverlayPanel;
+import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
 import mchorse.bbs_mod.ui.utils.BoneSelection;
 import mchorse.bbs_mod.ui.utils.IBoneSelectionHost;
 import mchorse.bbs_mod.ui.utils.UI;
@@ -53,7 +58,8 @@ public class UIPoseEditor extends UIElement
     {
         POSE,
         SMEAR,
-        LINES
+        LINES,
+        BLEND
     }
 
     public UIBoneList groups;
@@ -103,6 +109,12 @@ public class UIPoseEditor extends UIElement
     private UIElement commonRow;
     private boolean manualOpen;
     private boolean autoOpen;
+    private UIToggle wholeBlendToggle;
+    private UIButton wholeBlendMode;
+    private UITrackpad wholeBlendFactor;
+    private UIButton boneBlendMode;
+    private UITrackpad boneBlendFactor;
+    private UIElement blendBlock;
     private LayoutMode layoutMode = LayoutMode.POSE;
     private boolean lastWide;
     private String group = "";
@@ -190,6 +202,7 @@ public class UIPoseEditor extends UIElement
         this.transform.setModel();
         this.initSmearControls();
         this.initLinesControls();
+        this.initBlendControls();
 
         this.keys().register(Keys.TRANSFORMATIONS_TOGGLE_FIX, this::toggleFix).category(UIKeys.TRANSFORMS_KEYS_CATEGORY);
 
@@ -252,6 +265,10 @@ public class UIPoseEditor extends UIElement
         if (this.layoutMode == LayoutMode.SMEAR)
         {
             fields = new UIElement[] {this.smearSection};
+        }
+        else if (this.layoutMode == LayoutMode.BLEND)
+        {
+            fields = new UIElement[] {this.blendBlock};
         }
         else if (this.layoutMode == LayoutMode.LINES)
         {
@@ -581,6 +598,7 @@ public class UIPoseEditor extends UIElement
             this.lighting.setValue(0F);
             this.transform.setTransform(null);
             this.syncSmearAndLines(bones);
+            this.syncBlendSelection(bones);
 
             return;
         }
@@ -598,6 +616,7 @@ public class UIPoseEditor extends UIElement
         this.lighting.setValue(poseTransform.lighting);
         this.transform.setTransform(poseTransform);
         this.syncSmearAndLines(bones);
+        this.syncBlendSelection(bones);
     }
 
     private void forEachSelectedPose(Consumer<? super PoseTransform> consumer)
@@ -1103,5 +1122,133 @@ public class UIPoseEditor extends UIElement
         this.linesAuto.setValue(this.linesAutoOpen);
         this.linesManual.setValue(this.linesManualOpen);
         this.rebuildLines();
+    }
+
+    private void initBlendControls()
+    {
+        this.wholeBlendToggle = new UIToggle(IKey.constant("Blend whole model"), (b) ->
+        {
+            IBlendBone w = this.wholeBlend();
+
+            if (w != null)
+            {
+                if (b.getValue())
+                {
+                    if (w.blendMode() == BlendMode.NORMAL.ordinal())
+                    {
+                        w.setBlendMode(BlendMode.ADD.ordinal());
+                    }
+                }
+                else
+                {
+                    w.setBlendMode(BlendMode.NORMAL.ordinal());
+                }
+
+                this.syncBlend();
+            }
+        });
+
+        this.wholeBlendMode = new UIButton(IKey.constant("Blend mode"), (b) -> this.openWholeBlendPicker());
+
+        this.wholeBlendFactor = new UITrackpad((v) ->
+        {
+            IBlendBone w = this.wholeBlend();
+
+            if (w != null)
+            {
+                w.setBlendFactor(v.floatValue());
+            }
+        });
+        this.wholeBlendFactor.limit(0D, 1D).values(0.05F);
+        this.wholeBlendFactor.tooltip(IKey.constant("Whole-model blend strength"));
+
+        this.boneBlendMode = new UIButton(IKey.constant("Blend mode"), (b) -> this.openBoneBlendPicker());
+
+        this.boneBlendFactor = new UITrackpad((v) -> this.forEachBlend((s) -> s.setBlendFactor(v.floatValue())));
+        this.boneBlendFactor.limit(0D, 1D).values(0.05F);
+        this.boneBlendFactor.tooltip(IKey.constant("Blend strength"));
+
+        UISection wholeSection = new UISection(IKey.constant("Whole model")).remember(SECTION_FOLDS, "blend_whole", true);
+
+        wholeSection.fields.add(this.wholeBlendToggle, this.wholeBlendMode, this.wholeBlendFactor);
+
+        UISection boneSection = new UISection(IKey.constant("Bone blend")).remember(SECTION_FOLDS, "blend_bone", true);
+
+        boneSection.fields.add(this.boneBlendMode, this.boneBlendFactor);
+
+        this.blendBlock = UI.column(wholeSection, boneSection);
+    }
+
+    private IBlendBone wholeBlend()
+    {
+        return this.pose == null ? null : this.pose.getOrCreate(IBlendBone.WHOLE_BONE);
+    }
+
+    private void forEachBlend(Consumer<IBlendBone> action)
+    {
+        this.forEachSelectedPose((pt) -> action.accept(pt));
+    }
+
+    private void openWholeBlendPicker()
+    {
+        UIListOverlayPanel overlay = new UIListOverlayPanel(IKey.constant("Blend mode"), (value) ->
+        {
+            int index = BlendMode.DISPLAY_NAMES.indexOf(value);
+            IBlendBone w = this.wholeBlend();
+
+            if (index >= 0 && w != null)
+            {
+                w.setBlendMode(index);
+                this.syncBlend();
+            }
+        });
+
+        overlay.addValues(BlendMode.DISPLAY_NAMES);
+        UIOverlay.addOverlay(this.getContext(), overlay);
+    }
+
+    private void openBoneBlendPicker()
+    {
+        UIListOverlayPanel overlay = new UIListOverlayPanel(IKey.constant("Blend mode"), (value) ->
+        {
+            int index = BlendMode.DISPLAY_NAMES.indexOf(value);
+
+            if (index >= 0)
+            {
+                this.forEachBlend((s) -> s.setBlendMode(index));
+                this.boneBlendMode.label = IKey.constant(value);
+            }
+        });
+
+        overlay.addValues(BlendMode.DISPLAY_NAMES);
+        UIOverlay.addOverlay(this.getContext(), overlay);
+    }
+
+    public void syncBlend()
+    {
+        PoseTransform wp = this.pose == null ? null : this.pose.transforms.get(IBlendBone.WHOLE_BONE);
+        int wm = wp != null ? wp.blendMode() : 0;
+
+        this.wholeBlendToggle.setValue(wm != BlendMode.NORMAL.ordinal());
+        this.wholeBlendMode.label = IKey.constant(BlendMode.byIndex(wm).display);
+        this.wholeBlendFactor.setValue(wp != null ? wp.blendFactor() : 1F);
+    }
+
+    private void syncBlendSelection(List<String> bones)
+    {
+        this.syncBlend();
+
+        if (bones == null || bones.isEmpty() || this.pose == null)
+        {
+            this.boneBlendMode.label = IKey.constant(BlendMode.NORMAL.display);
+            this.boneBlendFactor.setValue(1F);
+
+            return;
+        }
+
+        IBlendBone s = this.pose.getOrCreate(bones.get(0));
+
+        this.boneBlendMode.label = IKey.constant(BlendMode.byIndex(s.blendMode()).display);
+        this.boneBlendFactor.setValue(s.blendFactor());
     }
 }

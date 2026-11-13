@@ -22,6 +22,7 @@ import mchorse.bbs_mod.forms.values.ValueAnchor;
 import mchorse.bbs_mod.forms.vfx.IFormSmear;
 import mchorse.bbs_mod.forms.vfx.ISmearHolder;
 import mchorse.bbs_mod.forms.vfx.SmearProperties;
+import mchorse.bbs_mod.forms.vfx.ValueBlendPose;
 import mchorse.bbs_mod.forms.vfx.ValueFormSmearPose;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.forms.forms.utils.Illusion;
@@ -225,6 +226,11 @@ public abstract class Form extends ValueGroup implements ISmearHolder, IFormSmea
             smearPose.getOrCreate(IFormSmear.SENTINEL);
             this.formSmear = new ValueFormSmearPose("smear", smearPose);
             this.add(this.formSmear);
+        }
+
+        if (!(this instanceof LabelForm))
+        {
+            this.add(new ValueBlendPose("blend", new Pose()));
         }
     }
 

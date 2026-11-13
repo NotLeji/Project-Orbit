@@ -147,6 +147,8 @@ import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.CoreShaderRegistrationCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.InvalidateRenderStateCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import mchorse.bbs_mod.vfx.blend.VfxFormBlend;
+import mchorse.bbs_mod.vfx.blend.VfxOIT;
 import net.fabricmc.fabric.impl.client.rendering.BlockEntityRendererRegistryImpl;
 import net.fabricmc.loader.api.FabricLoader;
 import mchorse.bbs_mod.data.GameRegistries;
@@ -809,6 +811,7 @@ public class BBSModClient implements ClientModInitializer
         WorldRenderEvents.AFTER_ENTITIES.register((context) ->
         {
             StructureWand.renderWorld(context);
+            VfxOIT.captureDepth(context);
 
             if (!BBSRendering.isIrisShadersEnabled())
             {
@@ -893,6 +896,7 @@ public class BBSModClient implements ClientModInitializer
             CracksVolume.captureDepth(context);
             SmokeVolume.captureDepth(context);
             ExplosionSmokeVolume.captureDepth(context);
+            VfxFormBlend.captureDepth();
             WindVolume.captureDepth(context);
             WindFoliage.tick();
         });

@@ -81,6 +81,9 @@ public class TrackStyle
         registerLabel("motion_lines", IKey.constant("Motion Lines"));
         register("smear", Icons.POSE, 0xffaa00);
         registerLabel("smear", IKey.constant("Smear"));
+        register("blend", Icons.EXCHANGE, 0x9b6bff);
+        registerLabel("blend", IKey.constant("Blend"));
+        register("blend_mode", Icons.EXCHANGE, 0x9b6bff);
     }
 
     /**

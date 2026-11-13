@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.forms.renderers;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import mchorse.bbs_mod.vfx.blend.VfxBlendGL;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.BBSShaders;
@@ -112,7 +113,7 @@ public class ExtrudedFormRenderer extends FormRenderer<ExtrudedForm>
             BBSModClient.getTextures().bindTexture(textureObject);
 
             RenderSystem.enableBlend();
-            RenderSystem.defaultBlendFunc();
+            VfxBlendGL.applyActiveOrDefault();
 
             gameRenderer.getLightmapTextureManager().enable();
             gameRenderer.getOverlayTexture().setupOverlayColor();

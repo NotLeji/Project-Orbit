@@ -2,6 +2,8 @@ package mchorse.bbs_mod.client;
 import mchorse.bbs_mod.vfx.smear.AtlasDissolve;
 import mchorse.bbs_mod.vfx.smear.DissolveTexture;
 
+import mchorse.bbs_mod.vfx.blend.VfxFormBlend;
+import mchorse.bbs_mod.vfx.blend.VfxOIT;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import mchorse.bbs_mod.graphics.InverseView;
@@ -426,6 +428,7 @@ public class BBSRendering
         MinecraftClient mc = MinecraftClient.getInstance();
         if (!isIrisShadowPass())
         {
+            VfxOIT.render(mc.getFramebuffer());
             WindVolume.render(mc.getFramebuffer());
             BeamVolume.render(mc.getFramebuffer());
             CracksVolume.render(mc.getFramebuffer());
@@ -433,6 +436,7 @@ public class BBSRendering
             SmokeVolume.render(mc.getFramebuffer());
             ExplosionSmokeVolume.render(mc.getFramebuffer());
             BeamHeat.render(mc.getFramebuffer());
+            VfxFormBlend.render(mc.getFramebuffer());
             DissolveTexture.processPending();
             AtlasDissolve.processPending();
         }
@@ -766,6 +770,16 @@ public class BBSRendering
     public static boolean isIris()
     {
         return iris;
+    }
+
+    public static boolean isIrisRaw()
+    {
+        return iris;
+    }
+
+    public static void setIrisRaw(boolean enabled)
+    {
+        iris = enabled;
     }
 
 

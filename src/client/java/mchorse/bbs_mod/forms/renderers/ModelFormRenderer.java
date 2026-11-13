@@ -62,6 +62,9 @@ import mchorse.bbs_mod.utils.joml.Vectors;
 import mchorse.bbs_mod.utils.pose.Pose;
 import mchorse.bbs_mod.utils.pose.PoseTransform;
 import mchorse.bbs_mod.utils.profiler.BBSProfiler;
+import mchorse.bbs_mod.vfx.blend.VfxBlendBoneState;
+import mchorse.bbs_mod.vfx.blend.VfxBlendGL;
+import mchorse.bbs_mod.vfx.blend.VfxBlendState;
 import mchorse.bbs_mod.vfx.VfxTextureColor;
 import mchorse.bbs_mod.vfx.smear.ArcTrail;
 import mchorse.bbs_mod.vfx.smear.IArcTrailDrawer;
@@ -228,6 +231,14 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
             copySmear(pose, this.form.smear.get());
         }
 
+        if (VfxBlendBoneState.active && !VfxBlendBoneState.hide.isEmpty())
+        {
+            for (String bone : VfxBlendBoneState.hide)
+            {
+                pose.getOrCreate(bone).color.a = 0F;
+            }
+        }
+
         if (!SmearRenderState.active || SmearRenderState.target != this)
         {
             return pose;
@@ -371,7 +382,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
             return;
         }
-        if (model != null && SmearRenderState.active && this == SmearRenderState.target)
+        if (model != null && ((SmearRenderState.active && this == SmearRenderState.target) || VfxBlendBoneState.active))
         {
             model.clearChannels();
         }
@@ -549,7 +560,12 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         }
 
         RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
+        boolean blendApplied = VfxBlendState.active && VfxBlendGL.apply(VfxBlendState.mode, VfxBlendState.factor);
+
+        if (!blendApplied)
+        {
+            RenderSystem.defaultBlendFunc();
+        }
         GameRenderer gameRenderer = MinecraftClient.getInstance().gameRenderer;
 
         gameRenderer.getLightmapTextureManager().enable();
@@ -635,6 +651,11 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
         gameRenderer.getLightmapTextureManager().disable();
         gameRenderer.getOverlayTexture().teardownOverlayColor();
+        if (blendApplied)
+        {
+            VfxBlendGL.resetEquation();
+        }
+
         RenderSystem.disableBlend();
 
         if (!model.isCulling())

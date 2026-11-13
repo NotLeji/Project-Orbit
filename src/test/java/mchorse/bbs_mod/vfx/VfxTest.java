@@ -8,6 +8,11 @@ import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.ClipFactory;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 import mchorse.bbs_mod.forms.forms.ModelForm;
+import mchorse.bbs_mod.forms.forms.LabelForm;
+import mchorse.bbs_mod.forms.vfx.BlendMode;
+import mchorse.bbs_mod.forms.vfx.IBlendBone;
+import mchorse.bbs_mod.forms.vfx.ValueBlendPose;
+import mchorse.bbs_mod.forms.vfx.VfxKeyframeFactories;
 import mchorse.bbs_mod.forms.vfx.ValueFormSmearPose;
 import mchorse.bbs_mod.forms.vfx.ValueLinesPose;
 import mchorse.bbs_mod.forms.vfx.ValueSmearPose;
@@ -58,6 +63,7 @@ public class VfxTest
         testCurveSplineAndArcLength();
         testCurveFormAndFollowCurveAliases();
         testBeamMathAndQualitySteps();
+        testBlendModeAndPoseTransform();
         testWindMathFieldAndForm();
         testDestructionPhysicsAndDamageControlListener();
         testSmearPoseTransformAndKeyframeFactories();
@@ -465,6 +471,56 @@ public class VfxTest
         loadedLines.fromData(model.lines.toData());
         require(Math.abs(loadedSmear.get().getOrCreate("arm_right").smearDissolve() - 0.6F) < 1e-5F, "ValueSmearPose smear_frames round-trips");
         require(Math.abs(loadedLines.get().getOrCreate("arm_right").smearLinesCount() - 9F) < 1e-5F, "ValueLinesPose motion_lines round-trips");
+    }
+
+    private static void testBlendModeAndPoseTransform()
+    {
+        require(KeyframeFactories.FACTORIES.get("blend_mode") == VfxKeyframeFactories.BLEND_MODE, "blend_mode factory registered");
+        require(KeyframeFactories.FACTORIES.get("blend") == VfxPoseFactories.BLEND, "blend factory registered");
+        require(BlendMode.NORMAL.fixedFunction && BlendMode.ADD.fixedFunction && !BlendMode.OVERLAY.fixedFunction, "BlendMode fixedFunction flags match");
+        require(BlendMode.byIndex(-1) == BlendMode.NORMAL && BlendMode.byIndex(999) == BlendMode.NORMAL, "BlendMode.byIndex clamps out-of-bounds to NORMAL");
+        require(VfxKeyframeFactories.BLEND_MODE.interpolate(0, 3, 7, 9, null, 0.99F) == 3, "BlendModeKeyframeFactory steps discretely");
+
+        PoseTransform a = new PoseTransform();
+        PoseTransform b = new PoseTransform();
+        PoseTransform out = new PoseTransform();
+
+        a.setBlendMode(BlendMode.ADD.ordinal());
+        a.setBlendFactor(0.2F);
+        b.setBlendMode(BlendMode.SCREEN.ordinal());
+        b.setBlendFactor(0.8F);
+
+        out.copy(a);
+        require(out.equals(a) && out.blendMode() == BlendMode.ADD.ordinal() && Math.abs(out.blendFactor() - 0.2F) < 1e-5F, "PoseTransform copy preserves blend fields");
+        out.lerp(b, 0.5F);
+        require(out.blendMode() == BlendMode.ADD.ordinal() && Math.abs(out.blendFactor() - 0.5F) < 1e-5F, "PoseTransform lerp holds mode until a=1 and lerps factor");
+        out.lerp(b, 1F);
+        require(out.blendMode() == BlendMode.SCREEN.ordinal() && Math.abs(out.blendFactor() - 0.8F) < 1e-5F, "PoseTransform lerp switches mode at a=1");
+
+        PoseTransform roundTrip = new PoseTransform();
+
+        roundTrip.fromData(b.toData());
+        require(roundTrip.equals(b), "PoseTransform blend data round-trips via legacy xavin_blend_* keys");
+        roundTrip.identity();
+        require(roundTrip.blendMode() == 0 && roundTrip.blendFactor() == 1F && roundTrip.isDefault(), "PoseTransform.identity resets blend fields");
+
+        BillboardForm billboard = new BillboardForm();
+
+        require(billboard.get("blend") instanceof ValueBlendPose, "BillboardForm exposes blend ValueBlendPose channel");
+        LabelForm label = new LabelForm();
+
+        require(label.get("blend") == null, "LabelForm skips form blend channel");
+
+        ValueBlendPose blendValue = (ValueBlendPose) billboard.get("blend");
+
+        blendValue.get().getOrCreate(IBlendBone.WHOLE_BONE).setBlendMode(BlendMode.OVERLAY.ordinal());
+        blendValue.get().getOrCreate(IBlendBone.WHOLE_BONE).setBlendFactor(0.65F);
+
+        ValueBlendPose loadedBlend = new ValueBlendPose("blend", new Pose());
+
+        loadedBlend.fromData(blendValue.toData());
+        require(loadedBlend.get().getOrCreate(IBlendBone.WHOLE_BONE).blendMode() == BlendMode.OVERLAY.ordinal(), "ValueBlendPose preserves WHOLE_BONE mode");
+        require(Math.abs(loadedBlend.get().getOrCreate(IBlendBone.WHOLE_BONE).blendFactor() - 0.65F) < 1e-5F, "ValueBlendPose preserves WHOLE_BONE factor");
     }
 
     private static void require(boolean condition, String message)
