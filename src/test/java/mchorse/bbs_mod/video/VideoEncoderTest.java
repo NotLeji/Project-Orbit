@@ -3,8 +3,13 @@ package mchorse.bbs_mod.video;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
+import mchorse.bbs_mod.settings.values.core.ValueString;
+import mchorse.bbs_mod.utils.VideoMuxer;
+import java.io.File;
+import java.nio.file.Files;
 import java.util.Collections;
 import java.util.Set;
+import java.util.List;
 
 /**
  * Headless checks of the encoder argument rewriting: which codec, which quality knob, and the
@@ -29,6 +34,7 @@ public class VideoEncoderTest
         testUnsupportedVp9OnHardware();
         testAutoFallbackHardwareToCpu();
         testAutoFallbackMissingCpuEncoder();
+        testMuxerArgsAndExecution();
         if (failures > 0)
         {
             throw new AssertionError(failures + " video encoder checks failed");
@@ -214,6 +220,147 @@ public class VideoEncoderTest
 
         check(VideoSettingsHelper.isHwAccelUnsupported(), "VP9 on hardware is reported as unsupported");
         check(VideoSettingsHelper.getCodecName().contains("VP9"), "The reported codec name matches the setting");
+    }
+
+    private static void testMuxerArgsAndExecution()
+    {
+        BBSSettings.videoEncoderPath = new ValueString("encoder_path", "ffmpeg");
+        BBSSettings.videoArgumentsMux = new ValueString("arguments_mux", BBSSettings.DEFAULT_MUX_FFMPEG_ARGUMENTS);
+        BBSSettings.videoEncoderLog = new ValueBoolean("log", true);
+
+        File mp4 = new File("test.mp4");
+        File webm = new File("test.webm");
+        File audio = new File("test.wav");
+        File film = new File("film.wav");
+        File game = new File("game.wav");
+
+        List<String> singleMp4 = VideoMuxer.buildMuxArgs(mp4, audio);
+        check("ffmpeg".equals(singleMp4.get(0)), "Single-track mux starts with ffmpeg executable");
+        check(singleMp4.contains("-map") && singleMp4.contains("1:a:0"), "Single-track mux maps audio input");
+        check("%NAME%.mp4".equals(singleMp4.get(singleMp4.size() - 1)), "Single-track MP4 mux targets %NAME%.mp4");
+
+        List<String> singleWebm = VideoMuxer.buildMuxArgs(webm, audio);
+        check("ffmpeg".equals(singleWebm.get(0)), "Single-track WebM mux starts with ffmpeg executable");
+        check(singleWebm.contains("libopus"), "Single-track WebM mux uses libopus");
+        check("%NAME%.webm".equals(singleWebm.get(singleWebm.size() - 1)), "Single-track WebM mux targets %NAME%.webm");
+
+        List<String> dualMp4 = VideoMuxer.buildMuxDualArgs(mp4, film, game);
+        check("ffmpeg".equals(dualMp4.get(0)), "Dual-track mux starts with ffmpeg executable");
+        check(dualMp4.contains("1:a:0") && dualMp4.contains("2:a:0"), "Dual-track mux maps both audio streams");
+        check(dualMp4.contains("title=" + VideoMuxer.FILM_TRACK_TITLE), "Dual-track mux titles film audio stream");
+        check(dualMp4.contains("title=" + VideoMuxer.GAME_TRACK_TITLE), "Dual-track mux titles game SFX stream");
+        check("%NAME%.mp4".equals(dualMp4.get(dualMp4.size() - 1)), "Dual-track MP4 mux targets %NAME%.mp4");
+
+        List<String> dualWebm = VideoMuxer.buildMuxDualArgs(webm, film, game);
+        check(dualWebm.contains("libopus") && "%NAME%.webm".equals(dualWebm.get(dualWebm.size() - 1)), "Dual-track WebM mux uses libopus and %NAME%.webm");
+
+        if (hasBinary("ffmpeg") && hasBinary("ffprobe"))
+        {
+            File dir = null;
+
+            try
+            {
+                dir = Files.createTempDirectory("bbs-mux-test").toFile();
+
+                File singleVideo = new File(dir, "single.mp4");
+                File singleWav = new File(dir, "single.wav");
+
+                runCommand(dir, "ffmpeg", "-y", "-f", "lavfi", "-i", "testsrc=duration=0.5:size=160x90:rate=30", "-c:v", "libx264", "-pix_fmt", "yuv420p", singleVideo.getName());
+                runCommand(dir, "ffmpeg", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=0.5", "-ar", "48000", "-ac", "2", singleWav.getName());
+
+                File mergedSingle = VideoMuxer.mux(singleVideo, singleWav, "single");
+                check(mergedSingle != null && mergedSingle.isFile(), "Single-track VideoMuxer.mux produces combined MP4");
+                check(mergedSingle != null && countAudioStreams(mergedSingle) == 1, "Single-track muxed MP4 contains 1 audio stream");
+
+                File dualVideo = new File(dir, "dual.mp4");
+                File filmWav = new File(dir, "film.wav");
+                File gameWav = new File(dir, "game.wav");
+
+                runCommand(dir, "ffmpeg", "-y", "-f", "lavfi", "-i", "testsrc=duration=0.5:size=160x90:rate=30", "-c:v", "libx264", "-pix_fmt", "yuv420p", dualVideo.getName());
+                runCommand(dir, "ffmpeg", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=0.5", "-ar", "48000", "-ac", "1", filmWav.getName());
+                runCommand(dir, "ffmpeg", "-y", "-f", "lavfi", "-i", "sine=frequency=880:duration=0.5", "-ar", "48000", "-ac", "2", gameWav.getName());
+
+                File mergedDual = VideoMuxer.muxDual(dualVideo, filmWav, gameWav, "dual");
+                check(mergedDual != null && mergedDual.isFile(), "Dual-track VideoMuxer.muxDual produces combined MP4");
+                check(mergedDual != null && countAudioStreams(mergedDual) == 2, "Dual-track muxed MP4 contains 2 separate audio streams");
+            }
+            catch (Exception e)
+            {
+                e.printStackTrace();
+                check(false, "VideoMuxer execution threw: " + e.getMessage());
+            }
+            finally
+            {
+                deleteRecursive(dir);
+            }
+        }
+    }
+
+
+    private static boolean hasBinary(String name)
+    {
+        try
+        {
+            Process p = new ProcessBuilder(name, "-version").redirectErrorStream(true).start();
+            p.getInputStream().readAllBytes();
+
+            return p.waitFor() == 0;
+        }
+        catch (Exception e)
+        {
+            return false;
+        }
+    }
+
+
+    private static void runCommand(File dir, String... cmd) throws Exception
+    {
+        Process p = new ProcessBuilder(cmd).directory(dir).redirectErrorStream(true).start();
+        p.getInputStream().readAllBytes();
+        int code = p.waitFor();
+
+        if (code != 0)
+        {
+            throw new IllegalStateException(String.join(" ", cmd) + " exited with " + code);
+        }
+    }
+
+
+    private static int countAudioStreams(File video) throws Exception
+    {
+        Process p = new ProcessBuilder(
+            "ffprobe", "-v", "error", "-select_streams", "a",
+            "-show_entries", "stream=index", "-of", "csv=p=0", video.getAbsolutePath()
+        ).redirectErrorStream(true).start();
+        String output = new String(p.getInputStream().readAllBytes()).trim();
+
+        if (p.waitFor() != 0 || output.isEmpty())
+        {
+            return 0;
+        }
+
+        return output.split("\\R").length;
+    }
+
+
+    private static void deleteRecursive(File file)
+    {
+        if (file == null || !file.exists())
+        {
+            return;
+        }
+
+        File[] children = file.listFiles();
+
+        if (children != null)
+        {
+            for (File child : children)
+            {
+                deleteRecursive(child);
+            }
+        }
+
+        file.delete();
     }
 
 

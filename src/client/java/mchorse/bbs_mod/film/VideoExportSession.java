@@ -345,10 +345,15 @@ public abstract class VideoExportSession
                 return;
             }
 
-            if (video != null && VideoMuxer.mux(video, audio, this.movieName) != null && deferred != null)
+            if (video != null && VideoMuxer.mux(video, audio, this.movieName) != null)
             {
-                /* Only a successful merge makes the deferred film track redundant */
-                deferred.delete();
+                /* Only a successful merge makes the temporary WAVs redundant */
+                audio.delete();
+
+                if (deferred != null)
+                {
+                    deferred.delete();
+                }
             }
         }
         catch (Throwable e)

@@ -2,6 +2,7 @@ package mchorse.bbs_mod.utils;
 
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSSettings;
+import mchorse.bbs_mod.video.EncoderProbe;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -28,8 +29,19 @@ public class VideoMuxer
      */
     public static File mux(File video, File audio, String movieName)
     {
+        return run(video, movieName, buildMuxArgs(video, audio));
+    }
+
+    /**
+     * Build the ffmpeg argument list for merging a single audio track into {@code video}.
+     */
+    public static List<String> buildMuxArgs(File video, File audio)
+    {
         boolean webm = video.getName().toLowerCase().endsWith(".webm");
+        String ffmpeg = FFMpegUtils.getFFMPEG();
+        String webmCodec = webmAudioCodec();
         List<String> args = new ArrayList<>();
+        boolean first = true;
 
         for (String arg : BBSSettings.videoArgumentsMux.get().split(" "))
         {
@@ -38,13 +50,23 @@ public class VideoMuxer
                 continue;
             }
 
+            if (first)
+            {
+                first = false;
+
+                if (!arg.equals(ffmpeg) && !arg.equals("ffmpeg"))
+                {
+                    args.add(ffmpeg);
+                }
+            }
+
             arg = arg.replace("%VIDEO%", video.getName()).replace("%AUDIO_TRACK%", audio.getName());
 
             if (webm)
             {
                 if ("aac".equals(arg))
                 {
-                    arg = "libopus";
+                    arg = webmCodec;
                 }
                 else if (arg.endsWith(".mp4"))
                 {
@@ -55,7 +77,12 @@ public class VideoMuxer
             args.add(arg);
         }
 
-        return run(video, movieName, args);
+        if (args.isEmpty())
+        {
+            args.add(ffmpeg);
+        }
+
+        return args;
     }
 
     /**
@@ -63,6 +90,15 @@ public class VideoMuxer
      * streams, the video copied as it is. Returns null when the merge failed.
      */
     public static File muxDual(File video, File film, File game, String movieName)
+    {
+        return run(video, movieName, buildMuxDualArgs(video, film, game));
+    }
+
+    /**
+     * Build the ffmpeg argument list for merging a film audio track and a game-sounds
+     * track as two independent audio streams into {@code video}.
+     */
+    public static List<String> buildMuxDualArgs(File video, File film, File game)
     {
         boolean webm = video.getName().toLowerCase().endsWith(".webm");
         List<String> args = new ArrayList<>();
@@ -88,13 +124,20 @@ public class VideoMuxer
         args.add("-c:v");
         args.add("copy");
         args.add("-c:a");
-        args.add(webm ? "libopus" : "aac");
+        args.add(webm ? webmAudioCodec() : "aac");
         args.add("-b:a");
         args.add("192k");
         args.add("-shortest");
         args.add(webm ? "%NAME%.webm" : "%NAME%.mp4");
 
-        return run(video, movieName, args);
+        return args;
+    }
+
+    private static String webmAudioCodec()
+    {
+        boolean probed = EncoderProbe.isDone() && !EncoderProbe.availableEncoders.isEmpty();
+
+        return (!probed || EncoderProbe.hasEncoder("libopus")) ? "libopus" : "libvorbis";
     }
 
     private static File run(File video, String movieName, List<String> args)
