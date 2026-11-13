@@ -37,7 +37,7 @@ public class UITrackpad extends UINumericInput<UITrackpad>
     private int initialX;
     private int initialY;
     private double lastValue;
-    private boolean holdingCursor;
+
     private Timer changed = new Timer(30);
 
     private Area plusOne = new Area();
@@ -267,13 +267,10 @@ public class UITrackpad extends UINumericInput<UITrackpad>
                 this.emitDragStart();
             }
         }
-        if (!this.dragging)
-        {
-            this.holdingCursor = Window.updateCursorHold(this, this.holdingCursor, false);
-        }
 
         return context.mouseButton == 0 && this.wasInside;
     }
+
     /**
      * Reset value dragging
      */
@@ -325,7 +322,7 @@ public class UITrackpad extends UINumericInput<UITrackpad>
         this.wasInside = false;
         this.dragging = false;
         this.shiftX = 0;
-        this.holdingCursor = Window.updateCursorHold(this, this.holdingCursor, false);
+
         return super.subMouseReleased(context);
     }
 
@@ -371,7 +368,6 @@ public class UITrackpad extends UINumericInput<UITrackpad>
     @Override
     public void render(UIContext context)
     {
-        this.holdingCursor = Window.updateCursorHold(this, this.holdingCursor, this.isDraggingTime() && Window.isMouseButtonPressed(0));
         int x = this.area.x;
         int y = this.area.y;
         int w = this.area.w;

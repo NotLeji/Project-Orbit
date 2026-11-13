@@ -257,8 +257,6 @@ public class UIKeys
     public static final IKey DASHBOARD_CATEGORY = L10n.lang("bbs.ui.dashboard.category");
     public static final IKey DASHBOARD_CONTEXT_TOGGLE_VISIBILITY = L10n.lang("bbs.ui.dashboard.context.toggle_visibility");
     public static final IKey DASHBOARD_KEYS_TOGGLE_DEBUG = L10n.lang("bbs.ui.dashboard.keys.toggle_debug");
-    public static final IKey DASHBOARD_KEYS_TOGGLE_SHADERS = L10n.lang("bbs.ui.dashboard.keys.toggle_shaders");
-    public static final IKey DASHBOARD_SHADER_TOGGLE = L10n.lang("bbs.ui.dashboard.shader_toggle");
     public static final IKey DASHBOARD_OPTIFINE_EW_DESCRIPTION = L10n.lang("bbs.ui.dashboard.optifine_ew-description");
     public static final IKey DASHBOARD_OPTIFINE_EW_TITLE = L10n.lang("bbs.ui.dashboard.optifine_ew-title");
     public static final IKey DASHBOARD_TASKBAR_SIDE_BOTTOM = L10n.lang("bbs.ui.dashboard.taskbar_side.bottom");
@@ -482,8 +480,6 @@ public class UIKeys
     public static final IKey FILM_REPLAY_TITLE = L10n.lang("bbs.ui.film.replay.title");
     public static final IKey FILM_REPLAY_ACTIONS_TIMELINE = L10n.lang("bbs.ui.film.replays.actions_timeline");
     public static final IKey FILM_REPLAY_ALL_TRACKS = L10n.lang("bbs.ui.film.replays.all_tracks");
-    public static final IKey FILM_REPLAYS_TOP = L10n.lang("bbs.ui.film.replays.top");
-    public static final IKey FILM_REPLAYS_BOTTOM = L10n.lang("bbs.ui.film.replays.bottom");
     public static final IKey FILM_RESET_REPLAYS = L10n.lang("bbs.ui.film.reset_replays");
     public static final IKey FILM_SCREENSHOT = L10n.lang("bbs.ui.film.screenshot");
     public static final IKey FILM_SCREENSHOT_DESCRIPTION = L10n.lang("bbs.ui.film.screenshot-description");

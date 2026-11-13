@@ -740,23 +740,6 @@ public class BBSRendering
         return IrisUtils.isShaderPackEnabled();
     }
 
-
-    public static boolean isIris()
-    {
-        return iris;
-    }
-
-
-    public static void toggleIrisShaders()
-    {
-        if (!iris)
-        {
-            return;
-        }
-
-        IrisUtils.toggleShaders();
-    }
-
     /**
      * Whether a shader pack is shading this very draw. Unlike {@link #isIrisShadersEnabled()}
      * it turns off inside {@link #renderOffscreen(Runnable)}, where our own programs take over.

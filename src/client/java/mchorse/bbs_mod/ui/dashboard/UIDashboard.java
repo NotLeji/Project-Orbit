@@ -150,10 +150,6 @@ public class UIDashboard extends UIBaseMenu
             BBSSettings.ikDebug.enabled.set(enabled);
             BBSSettings.physicsDebug.enabled.set(enabled);
         }).category(category);
-        this.overlay.keys().register(Keys.TOGGLE_SHADERS, () ->
-        {
-            BBSRendering.toggleIrisShaders();
-        }).category(category);
         this.overlay.keys().register(Keys.OPEN_SETTINGS, () ->
         {
             if (UIOverlay.has(this.context))

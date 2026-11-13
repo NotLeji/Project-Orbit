@@ -4,7 +4,6 @@ import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.l10n.L10n;
-import mchorse.bbs_mod.ui.Keys;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.forms.editors.UIForms;
@@ -13,7 +12,6 @@ import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.UISection;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
 import mchorse.bbs_mod.ui.framework.elements.input.text.UITextbox;
-import mchorse.bbs_mod.ui.utils.Scroll;
 import mchorse.bbs_mod.ui.utils.UIConstants;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 
@@ -31,8 +29,6 @@ public class UIReplaysListPanel extends UIElement
     public final UIElement content = new UIElement();
     public final UIElement bar = new UIElement();
     public final UIIcon addReplay;
-    public final UIIcon toTop;
-    public final UIIcon toBottom;
     /**
      * The one thing the bar is worth its height for. Duplicating, removing and presets live in the
      * list's own context menu, where every other thing done to a replay lives; searching has
@@ -60,32 +56,15 @@ public class UIReplaysListPanel extends UIElement
         this.addReplay = new UIIcon(Icons.ADD, (b) -> this.replays.addReplay());
         this.addReplay.tooltip(UIKeys.SCENE_REPLAYS_CONTEXT_ADD);
 
-        this.toTop = new UIIcon(Icons.ARROW_UP, (b) -> this.scrollToTop());
-        this.toTop.tooltip(UIKeys.FILM_REPLAYS_TOP);
-
-        this.toBottom = new UIIcon(Icons.ARROW_DOWN, (b) -> this.scrollToBottom());
-        this.toBottom.tooltip(UIKeys.FILM_REPLAYS_BOTTOM);
-
         this.search = new UITextbox(1000, (text) -> this.replays.filter(text));
         this.search.placeholder(UIKeys.GENERAL_SEARCH);
 
         this.bar.relative(this.content).x(0).y(0).w(1F).h(BAR_HEIGHT);
 
         this.addReplay.relative(this.bar).x(0).y(0).w(BAR_ICON_SIZE).h(BAR_HEIGHT);
-        this.toTop.relative(this.bar).x(1F, -2 * BAR_ICON_SIZE - BAR_ICON_MARGIN).y(0).w(BAR_ICON_SIZE).h(BAR_HEIGHT);
-        this.toBottom.relative(this.bar).x(1F, -BAR_ICON_SIZE).y(0).w(BAR_ICON_SIZE).h(BAR_HEIGHT);
-        this.search.relative(this.bar).x(BAR_ICON_SIZE + BAR_ICON_MARGIN).y(0).w(1F, -(3 * BAR_ICON_SIZE + 3 * BAR_ICON_MARGIN)).h(BAR_HEIGHT);
+        this.search.relative(this.bar).x(BAR_ICON_SIZE + BAR_ICON_MARGIN).y(0).w(1F, -BAR_ICON_SIZE - BAR_ICON_MARGIN).h(BAR_HEIGHT);
 
-        this.bar.add(this.addReplay, this.search, this.toTop, this.toBottom);
-
-        this.keys().register(Keys.REPLAYS_TOP, this::scrollToTop)
-            .inside()
-            .active(() -> this.filmPanel.getData() != null)
-            .category(UIKeys.FILM_REPLAY_TITLE);
-        this.keys().register(Keys.REPLAYS_BOTTOM, this::scrollToBottom)
-            .inside()
-            .active(() -> this.filmPanel.getData() != null)
-            .category(UIKeys.FILM_REPLAY_TITLE);
+        this.bar.add(this.addReplay, this.search);
 
         this.replays.relative(this.content).x(0).y(0, BAR_HEIGHT).w(1F).h(1F, -BAR_HEIGHT);
         int padding = UIConstants.MARGIN;
@@ -97,22 +76,6 @@ public class UIReplaysListPanel extends UIElement
 
         this.content.relative(this).x(0).y(0).w(1F).h(1F);
         this.add(this.content);
-    }
-
-
-    public void scrollToTop()
-    {
-        this.replays.scroll.setScroll(0);
-    }
-
-
-    public void scrollToBottom()
-    {
-        Scroll scroll = this.replays.scroll;
-        int size = this.replays.getList().size();
-        int last = Math.max(0, size - 1);
-
-        scroll.setScroll(last * scroll.scrollItemSize);
     }
 
     public String setBodyPartsReplay(Replay replay, String path)
@@ -152,11 +115,7 @@ public class UIReplaysListPanel extends UIElement
     {
         int barBg = BBSSettings.baseSurface();
 
-        boolean hasData = this.filmPanel.getData() != null;
-
-        this.addReplay.setEnabled(hasData);
-        this.toTop.setEnabled(hasData && !this.replays.getList().isEmpty());
-        this.toBottom.setEnabled(hasData && !this.replays.getList().isEmpty());
+        this.addReplay.setEnabled(this.filmPanel.getData() != null);
         context.batcher.box(this.bar.area.x, this.bar.area.y, this.bar.area.ex(), this.bar.area.ey(), barBg);
 
         super.render(context);

@@ -29,8 +29,6 @@ public class UIFormUndoHandler
      */
     private static final long BATCH_TIMEOUT = 500;
 
-    public static volatile boolean batchLock;
-
     protected UndoManager<ValueGroup> undoManager;
 
     protected Map<BaseValue, BaseType> cachedValues = new HashMap<>();
@@ -199,18 +197,6 @@ public class UIFormUndoHandler
         return value;
     }
 
-
-    public static void setBatchLock(boolean lock)
-    {
-        batchLock = lock;
-    }
-
-
-    public static boolean isBatchLocked()
-    {
-        return batchLock;
-    }
-
     public void submitUndo()
     {
         this.submitUndo(false);
@@ -222,11 +208,6 @@ public class UIFormUndoHandler
      */
     public void submitUndo(boolean force)
     {
-        if (batchLock && !force)
-        {
-            return;
-        }
-
         this.handleTimers();
 
         boolean batched = this.batching;

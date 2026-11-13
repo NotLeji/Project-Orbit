@@ -6,17 +6,10 @@ import mchorse.bbs_mod.graphics.texture.Texture;
 import net.minecraft.client.MinecraftClient;
 
 import java.io.IOException;
-import java.util.Set;
 import java.util.Stack;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 public class MultiLinkThread implements Runnable
 {
-    private static final Set<MultiLink> processing = ConcurrentHashMap.newKeySet();
-    private static final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
-
     private static MultiLinkThread instance;
     private static Thread thread;
 
@@ -53,51 +46,28 @@ public class MultiLinkThread implements Runnable
         }
     }
 
-    public static void add(MultiLink location)
+    public static synchronized void add(MultiLink location)
     {
-        if (location == null || !processing.add(location))
+        if (instance != null && !thread.isAlive())
         {
-            return;
+            instance = null;
         }
 
-        executor.submit(() ->
+        if (instance == null)
         {
-            try
-            {
-                Pixels pixels = TextureProcessor.process(location);
-
-                MinecraftClient.getInstance().execute(() ->
-                {
-                    try
-                    {
-                        Texture newTexture = BBSModClient.getTextures().createTexture(location);
-
-                        newTexture.bind();
-                        newTexture.uploadTexture(pixels);
-
-                        if (newTexture.isMipmap())
-                        {
-                            newTexture.generateMipmap();
-                        }
-                    }
-                    finally
-                    {
-                        processing.remove(location);
-                    }
-                });
-            }
-            catch (Exception e)
-            {
-                processing.remove(location);
-                e.printStackTrace();
-            }
-        });
+            instance = new MultiLinkThread();
+            instance.addLink(location);
+            thread = new Thread(instance);
+            thread.start();
+        }
+        else
+        {
+            instance.addLink(location);
+        }
     }
-
 
     public static void clear()
     {
-        processing.clear();
         instance = null;
     }
 
