@@ -235,6 +235,47 @@ public class ActionPlayer
         this.broadcastActors();
     }
 
+    /**
+     * Restores the cast for a film restart/reset: discards any dead or dying shells,
+     * respawns missing/killed actors, and resets combat state on surviving actors.
+     */
+    public void resetActors()
+    {
+        this.actors.entrySet().removeIf((entry) ->
+        {
+            LivingEntity entity = entry.getValue();
+
+            if (entity instanceof ActorEntity actor && (actor.isRemoved() || actor.isDead()))
+            {
+                if (!actor.isRemoved())
+                {
+                    actor.dropPickedUp();
+                    actor.discard();
+                }
+
+                return true;
+            }
+
+            return !entity.isPlayer() && entity.isRemoved();
+        });
+
+        this.updateReplayEntities();
+
+        for (LivingEntity entity : this.actors.values())
+        {
+            if (entity instanceof ActorEntity actor)
+            {
+                actor.setHealth(actor.getMaxHealth());
+                actor.hurtTime = 0;
+                actor.maxHurtTime = 0;
+                actor.deathTime = 0;
+                actor.fallDistance = 0F;
+                actor.extinguish();
+                actor.clearStatusEffects();
+            }
+        }
+    }
+
     private ActorEntity spawnActor(Replay replay)
     {
         ActorEntity actor = new ActorEntity(BBSMod.ACTOR_ENTITY, this.world);

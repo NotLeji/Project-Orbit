@@ -1005,7 +1005,7 @@ public class LookAtHelper
 
         if (panel.getController() != null)
         {
-            panel.getController().createEntities();
+            panel.restartActions();
         }
 
         panel.setCursor(panel.getCursor());
