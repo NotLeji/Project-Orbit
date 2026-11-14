@@ -16,8 +16,6 @@ import mchorse.bbs_mod.ui.framework.elements.input.text.UITextbox;
 import mchorse.bbs_mod.ui.utils.Scroll;
 import mchorse.bbs_mod.ui.utils.UIConstants;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
-import mchorse.bbs_mod.vfx.VfxIcons;
-import mchorse.bbs_mod.vfx.destruction.DestructionCapture;
 
 import java.util.List;
 import java.util.function.Consumer;
@@ -33,7 +31,6 @@ public class UIReplaysListPanel extends UIElement
     public final UIElement content = new UIElement();
     public final UIElement bar = new UIElement();
     public final UIIcon addReplay;
-    public final UIIcon capture;
     public final UIIcon toTop;
     public final UIIcon toBottom;
     /**
@@ -63,37 +60,6 @@ public class UIReplaysListPanel extends UIElement
         this.addReplay = new UIIcon(Icons.ADD, (b) -> this.replays.addReplay());
         this.addReplay.tooltip(UIKeys.SCENE_REPLAYS_CONTEXT_ADD);
 
-        this.capture = new UIIcon(VfxIcons.DESTRUCTION, (b) ->
-            b.getContext().replaceContextMenu((menu) ->
-            {
-                menu.action(VfxIcons.DESTRUCTION, UIKeys.FILM_REPLAYS_CAPTURE_DESTRUCTION, () ->
-                {
-                    DestructionCapture.capture(this.filmPanel.getData());
-                    this.replays.refreshReplayList();
-                    this.filmPanel.getController().createEntities();
-                });
-                menu.action(VfxIcons.EXPLOSION, UIKeys.FILM_REPLAYS_CAPTURE_EXPLOSION, () ->
-                {
-                    DestructionCapture.captureExplosion(this.filmPanel.getData());
-                    this.replays.refreshReplayList();
-                    this.filmPanel.getController().createEntities();
-                });
-                menu.action(VfxIcons.BEAM, UIKeys.FILM_REPLAYS_CAPTURE_BEAM, () ->
-                {
-                    DestructionCapture.captureBeam(this.filmPanel.getData());
-                    this.replays.refreshReplayList();
-                    this.filmPanel.getController().createEntities();
-                });
-                menu.action(VfxIcons.DOME, UIKeys.FILM_REPLAYS_CAPTURE_DOME, () ->
-                {
-                    DestructionCapture.captureDome(this.filmPanel.getData());
-                    this.replays.refreshReplayList();
-                    this.filmPanel.getController().createEntities();
-                });
-                menu.action(Icons.UNDO, UIKeys.FILM_REPLAYS_CAPTURE_UNDO, DestructionCapture::undo);
-            }));
-        this.capture.tooltip(UIKeys.FILM_REPLAYS_CAPTURE);
-
         this.toTop = new UIIcon(Icons.ARROW_UP, (b) -> this.scrollToTop());
         this.toTop.tooltip(UIKeys.FILM_REPLAYS_TOP);
 
@@ -106,12 +72,11 @@ public class UIReplaysListPanel extends UIElement
         this.bar.relative(this.content).x(0).y(0).w(1F).h(BAR_HEIGHT);
 
         this.addReplay.relative(this.bar).x(0).y(0).w(BAR_ICON_SIZE).h(BAR_HEIGHT);
-        this.capture.relative(this.bar).x(BAR_ICON_SIZE + BAR_ICON_MARGIN).y(0).w(BAR_ICON_SIZE).h(BAR_HEIGHT);
-        this.search.relative(this.bar).x(2 * BAR_ICON_SIZE + 2 * BAR_ICON_MARGIN).y(0).w(1F, -(4 * BAR_ICON_SIZE + 4 * BAR_ICON_MARGIN)).h(BAR_HEIGHT);
+        this.search.relative(this.bar).x(BAR_ICON_SIZE + BAR_ICON_MARGIN).y(0).w(1F, -3 * BAR_ICON_SIZE - 3 * BAR_ICON_MARGIN).h(BAR_HEIGHT);
         this.toTop.relative(this.bar).x(1F, -2 * BAR_ICON_SIZE - BAR_ICON_MARGIN).y(0).w(BAR_ICON_SIZE).h(BAR_HEIGHT);
         this.toBottom.relative(this.bar).x(1F, -BAR_ICON_SIZE).y(0).w(BAR_ICON_SIZE).h(BAR_HEIGHT);
 
-        this.bar.add(this.addReplay, this.capture, this.search, this.toTop, this.toBottom);
+        this.bar.add(this.addReplay, this.search, this.toTop, this.toBottom);
 
         this.keys().register(Keys.REPLAYS_TOP, this::scrollToTop).inside().active(() -> this.filmPanel.getData() != null).category(UIKeys.FILM_REPLAY_TITLE);
         this.keys().register(Keys.REPLAYS_BOTTOM, this::scrollToBottom).inside().active(() -> this.filmPanel.getData() != null).category(UIKeys.FILM_REPLAY_TITLE);
@@ -185,7 +150,6 @@ public class UIReplaysListPanel extends UIElement
         boolean hasItems = hasData && !this.replays.getList().isEmpty();
 
         this.addReplay.setEnabled(hasData);
-        this.capture.setEnabled(hasData);
         this.toTop.setEnabled(hasItems);
         this.toBottom.setEnabled(hasItems);
         context.batcher.box(this.bar.area.x, this.bar.area.y, this.bar.area.ex(), this.bar.area.ey(), barBg);

@@ -1,9 +1,7 @@
 package mchorse.bbs_mod;
-import mchorse.bbs_mod.actions.DamageControl;
 
 import mchorse.bbs_mod.api.client.editor.TrackCategories;
 import mchorse.bbs_mod.api.client.events.RegisterTrackCategoriesEvent;
-import mchorse.bbs_mod.api.client.editor.TrackCategory;
 
 import mchorse.bbs_mod.api.client.events.RegisterFilmToolsEvent;
 import mchorse.bbs_mod.api.client.events.RegisterFormPanelsEvent;
@@ -17,7 +15,6 @@ import mchorse.bbs_mod.blocks.entities.ModelProperties;
 import mchorse.bbs_mod.camera.clips.ClipFactoryData;
 import mchorse.bbs_mod.camera.clips.misc.AudioClientClip;
 import mchorse.bbs_mod.camera.clips.misc.CurveClientClip;
-import mchorse.bbs_mod.camera.clips.modifiers.FollowCurveClientClip;
 import mchorse.bbs_mod.camera.clips.misc.TrackerClientClip;
 import mchorse.bbs_mod.camera.clips.misc.VideoClientClip;
 import mchorse.bbs_mod.fonts.FontManager;
@@ -105,21 +102,7 @@ import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.ui.model_blocks.UIModelBlockEditorMenu;
 import mchorse.bbs_mod.ui.morphing.UIMorphingPanel;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
-import mchorse.bbs_mod.ui.vfx.VfxFormSection;
-import mchorse.bbs_mod.vfx.VfxIcons;
-import mchorse.bbs_mod.vfx.VfxQuality;
 import mchorse.bbs_mod.ui.utils.keys.KeyCombo;
-import mchorse.bbs_mod.vfx.beam.BeamHeat;
-import mchorse.bbs_mod.vfx.beam.BeamVolume;
-import mchorse.bbs_mod.vfx.destruction.DestructionShader;
-import mchorse.bbs_mod.vfx.destruction.DestructionCapture;
-import mchorse.bbs_mod.vfx.destruction.ExplosionFx;
-import mchorse.bbs_mod.vfx.destruction.ExplosionSmokeVolume;
-import mchorse.bbs_mod.vfx.destruction.SmokeVolume;
-import mchorse.bbs_mod.vfx.dome.CracksVolume;
-import mchorse.bbs_mod.vfx.dome.DomeVolume;
-import mchorse.bbs_mod.vfx.wind.WindFoliage;
-import mchorse.bbs_mod.vfx.wind.WindVolume;
 import mchorse.bbs_mod.ui.utils.keys.KeybindSettings;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.ScreenshotRecorder;
@@ -144,11 +127,8 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
-import net.fabricmc.fabric.api.client.rendering.v1.CoreShaderRegistrationCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.InvalidateRenderStateCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
-import mchorse.bbs_mod.vfx.blend.VfxFormBlend;
-import mchorse.bbs_mod.vfx.blend.VfxOIT;
 import net.fabricmc.fabric.impl.client.rendering.BlockEntityRendererRegistryImpl;
 import net.fabricmc.loader.api.FabricLoader;
 import mchorse.bbs_mod.data.GameRegistries;
@@ -595,7 +575,6 @@ public class BBSModClient implements ClientModInitializer
         /* Both of these are read by the objects made right below, and both lists are rebuilt
          * on every asset reload — so the moment to add to them is before the first build. */
         BBSMod.events.post(new RegisterModelLoadersEvent());
-        FormCategories.registerSection(VfxFormSection::new);
         BBSMod.events.post(new RegisterFormSectionsEvent());
 
         models = new ModelManager(provider);
@@ -631,24 +610,6 @@ public class BBSModClient implements ClientModInitializer
 
         provider.register(new PlayerSkinSourcePack());
 
-        TrackCategories.register(new TrackCategory("bbs:vfx", VfxIcons.EXPLOSION,
-            L10n.lang("bbs.ui.film.replays.category.vfx"),
-            L10n.lang("bbs.ui.film.replays.category.vfx.tooltip")), (trackId, owned) ->
-        {
-            if (trackId == null)
-            {
-                return false;
-            }
-
-            String p = trackId.subject();
-
-            if (p.isEmpty())
-            {
-                p = trackId.property();
-            }
-
-            return "destruction".equals(p) || "progress".equals(p) || p.startsWith("phys_") || p.startsWith("wind_");
-        });
         BBSMod.events.post(new RegisterTrackCategoriesEvent());
         TrackCategories.finishRegistration();
 
@@ -700,12 +661,6 @@ public class BBSModClient implements ClientModInitializer
             UIKeys.ENGINE_ROTATE_3D_SPHERE_MODE_TRACKBALL,
             UIKeys.ENGINE_ROTATE_3D_SPHERE_MODE_ARCBALL
         );
-        BBSSettings.vfxQuality.modes(
-            L10n.lang("bbs.config.vfx.quality.auto"),
-            L10n.lang("bbs.config.vfx.quality.high"),
-            L10n.lang("bbs.config.vfx.quality.medium"),
-            L10n.lang("bbs.config.vfx.quality.low")
-        );
 
         BBSSettings.translateHotkeyOrder
             .labels(
@@ -743,8 +698,7 @@ public class BBSModClient implements ClientModInitializer
             .register(Link.bbs("audio"), AudioClientClip.class, new ClipFactoryData(Icons.SOUND, 0xffc825))
             .register(Link.bbs("video"), VideoClientClip.class, new ClipFactoryData(Icons.VIDEO_CAMERA, 0xd21f3c))
             .register(Link.bbs("tracker"), TrackerClientClip.class, new ClipFactoryData(Icons.USER, 0x4cedfc))
-            .register(Link.bbs("curve"), CurveClientClip.class, new ClipFactoryData(Icons.ARC, 0xff1493))
-            .register(Link.bbs("follow_curve"), FollowCurveClientClip.class, new ClipFactoryData(Icons.ARC, 0x4ba3ff));
+            .register(Link.bbs("curve"), CurveClientClip.class, new ClipFactoryData(Icons.ARC, 0xff1493));
 
         /* The client-side registries, each followed by the event that lets addons add to it.
          * They used to fill themselves in static initialisers, so the moment depended on who
@@ -811,7 +765,6 @@ public class BBSModClient implements ClientModInitializer
         WorldRenderEvents.AFTER_ENTITIES.register((context) ->
         {
             StructureWand.renderWorld(context);
-            VfxOIT.captureDepth(context);
 
             if (!BBSRendering.isIrisShadersEnabled())
             {
@@ -868,20 +821,6 @@ public class BBSModClient implements ClientModInitializer
          * the client - hand it the lookup. */
         ItemUsePose.setSource(ThirdPersonItemUse::get);
 
-        CoreShaderRegistrationCallback.EVENT.register((ctx) ->
-        {
-            ctx.register(Identifier.of(BBSMod.MOD_ID, "beam_heat"), VertexFormats.POSITION_TEXTURE_COLOR, (prog) -> BeamHeat.PROGRAM = prog);
-            ctx.register(Identifier.of(BBSMod.MOD_ID, "beam_volume"), VertexFormats.POSITION_TEXTURE, (prog) -> BeamVolume.PROGRAM = prog);
-            ctx.register(Identifier.of(BBSMod.MOD_ID, "cracks_volume"), VertexFormats.POSITION_TEXTURE, (prog) -> CracksVolume.PROGRAM = prog);
-            ctx.register(Identifier.of(BBSMod.MOD_ID, "dome_volume"), VertexFormats.POSITION_TEXTURE, (prog) -> DomeVolume.PROGRAM = prog);
-            ctx.register(Identifier.of(BBSMod.MOD_ID, "dome_level_inst"), VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL, (prog) -> DestructionShader.DOME = prog);
-            ctx.register(Identifier.of(BBSMod.MOD_ID, "destruction_box"), VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL, (prog) -> DestructionShader.PROGRAM = prog);
-            ctx.register(Identifier.of(BBSMod.MOD_ID, "destruction_ballistic"), VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL, (prog) -> DestructionShader.BALLISTIC = prog);
-            ctx.register(Identifier.of(BBSMod.MOD_ID, "explosion_smoke"), VertexFormats.POSITION_TEXTURE, (prog) -> ExplosionSmokeVolume.PROGRAM = prog);
-            ctx.register(Identifier.of(BBSMod.MOD_ID, "smoke_volume"), VertexFormats.POSITION_TEXTURE, (prog) -> SmokeVolume.PROGRAM = prog);
-            ctx.register(Identifier.of(BBSMod.MOD_ID, "wind_volume"), VertexFormats.POSITION_TEXTURE, (prog) -> WindVolume.PROGRAM = prog);
-        });
-
         WorldRenderEvents.LAST.register((context) ->
         {
             if (videoRecorder.isRecording() && BBSRendering.canRender)
@@ -889,16 +828,6 @@ public class BBSModClient implements ClientModInitializer
                 minecraftSoundCapture.captureFrame();
                 videoRecorder.recordFrame();
             }
-            ExplosionFx.drawDeferred(context);
-            BeamHeat.captureDepth(context);
-            BeamVolume.captureDepth(context);
-            DomeVolume.captureDepth(context);
-            CracksVolume.captureDepth(context);
-            SmokeVolume.captureDepth(context);
-            ExplosionSmokeVolume.captureDepth(context);
-            VfxFormBlend.captureDepth();
-            WindVolume.captureDepth(context);
-            WindFoliage.tick();
         });
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
@@ -949,9 +878,6 @@ public class BBSModClient implements ClientModInitializer
 
             BBSResources.tick();
         });
-
-        ClientTickEvents.END_CLIENT_TICK.register(VfxQuality::tick);
-        DamageControl.addRestoreListener(DestructionCapture::onDamageRestored);
 
         ClientTickEvents.END_CLIENT_TICK.register((client) ->
         {

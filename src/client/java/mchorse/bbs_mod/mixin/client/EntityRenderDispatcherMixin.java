@@ -4,10 +4,6 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import mchorse.bbs_mod.client.renderer.MorphRenderer;
 import mchorse.bbs_mod.client.PreviewSnap;
-import mchorse.bbs_mod.entity.ActorEntity;
-import mchorse.bbs_mod.forms.forms.CurveForm;
-import mchorse.bbs_mod.forms.forms.WindForm;
-import org.apache.logging.log4j.LogManager;
 import net.minecraft.client.render.Frustum;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.entity.EntityRenderDispatcher;
@@ -31,24 +27,6 @@ public class EntityRenderDispatcherMixin
         if (PreviewSnap.shouldHidePlayer(entity))
         {
             cir.setReturnValue(false);
-
-            return;
-        }
-
-        EntityRenderer<?> renderer = ((EntityRenderDispatcher) (Object) this).getRenderer(entity);
-
-        if (renderer == null)
-        {
-            LogManager.getLogger("bbs").warn("[shadow] entity without renderer (skipped): {} ({})",
-                entity.getType().toString(), entity.getUuid());
-            cir.setReturnValue(false);
-
-            return;
-        }
-
-        if (entity instanceof ActorEntity actor && (actor.getForm() instanceof CurveForm || actor.getForm() instanceof WindForm))
-        {
-            cir.setReturnValue(true);
         }
     }
 

@@ -9,8 +9,6 @@ import mchorse.bbs_mod.film.BaseFilmController;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.forms.forms.CurveForm;
-import mchorse.bbs_mod.forms.forms.WindForm;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.MinecraftClient;
@@ -79,7 +77,7 @@ public class LodEngine
      */
     private static void before(Form form, FormRenderingContext context)
     {
-        if (context.ui || !budgetValid || !enabled() || !form.visible.get() || form instanceof CurveForm || form instanceof WindForm)
+        if (context.ui || !budgetValid || !enabled() || !form.visible.get())
         {
             return;
         }
@@ -244,7 +242,7 @@ public class LodEngine
             IEntity entity = entry.getValue();
             Form form = entity.getForm();
 
-            if (form == null || form instanceof CurveForm || form instanceof WindForm || form.anchor.get().hasTarget() || !form.visible.get())
+            if (form == null || form.anchor.get().hasTarget() || !form.visible.get())
             {
                 continue;
             }

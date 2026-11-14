@@ -12,12 +12,8 @@ import mchorse.bbs_mod.forms.forms.BillboardForm;
 import mchorse.bbs_mod.forms.forms.BlockForm;
 import mchorse.bbs_mod.forms.forms.BodyPart;
 import mchorse.bbs_mod.forms.forms.BodyPartManager;
-import mchorse.bbs_mod.forms.forms.CurveForm;
 import mchorse.bbs_mod.forms.forms.ExtrudedForm;
 import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.forms.forms.BeamForm;
-import mchorse.bbs_mod.forms.forms.DomeForm;
-import mchorse.bbs_mod.forms.forms.WindForm;
 import mchorse.bbs_mod.forms.forms.FramebufferForm;
 import mchorse.bbs_mod.forms.forms.ItemForm;
 import mchorse.bbs_mod.forms.forms.LabelForm;
@@ -46,14 +42,6 @@ import mchorse.bbs_mod.ui.forms.editors.forms.UIAnchorForm;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIBillboardForm;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIBlockForm;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIExtrudedForm;
-import mchorse.bbs_mod.ui.forms.editors.forms.UICurveForm;
-import mchorse.bbs_mod.ui.forms.editors.forms.UIBeamForm;
-import mchorse.bbs_mod.ui.forms.editors.forms.UIDomeForm;
-import mchorse.bbs_mod.ui.forms.editors.forms.UIWindForm;
-import mchorse.bbs_mod.forms.forms.DestructionBoxForm;
-import mchorse.bbs_mod.forms.forms.ExplosionForm;
-import mchorse.bbs_mod.ui.forms.editors.forms.UIDestructionBoxForm;
-import mchorse.bbs_mod.ui.forms.editors.forms.UIExplosionForm;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIForm;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIFramebufferForm;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIItemForm;
@@ -191,12 +179,6 @@ public class UIFormEditor extends UIElement implements IUIFormList, ICursor, IBo
         register(TrailForm.class, UITrailForm::new);
         register(FramebufferForm.class, UIFramebufferForm::new);
         register(StructureForm.class, UIStructureForm::new);
-        register(CurveForm.class, UICurveForm::new);
-        register(BeamForm.class, UIBeamForm::new);
-        register(DomeForm.class, UIDomeForm::new);
-        register(WindForm.class, UIWindForm::new);
-        register(DestructionBoxForm.class, UIDestructionBoxForm::new);
-        register(ExplosionForm.class, UIExplosionForm::new);
     }
 
     public static void register(Class clazz, Supplier<UIForm> supplier)

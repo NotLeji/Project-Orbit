@@ -1,7 +1,6 @@
 package mchorse.bbs_mod.forms.renderers;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import mchorse.bbs_mod.vfx.blend.VfxBlendGL;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.BBSShaders;
@@ -257,7 +256,7 @@ public class BillboardFormRenderer <T extends BillboardForm> extends FormRendere
         this.fill(format, builder, matrix, quad.p4.x, quad.p4.y, color, uvQuad.p4.x, uvQuad.p4.y, overlay, light, entry, -1F);
         this.fill(format, builder, matrix, quad.p3.x, quad.p3.y, color, uvQuad.p3.x, uvQuad.p3.y, overlay, light, entry, -1F);
 
-        VfxBlendGL.applyActiveOrDefault();
+        RenderSystem.defaultBlendFunc();
         RenderSystem.enableBlend();
 
         boolean linear = this.form.linear.get();

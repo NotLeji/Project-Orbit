@@ -1,7 +1,5 @@
 package mchorse.bbs_mod.utils.keyframes.factories;
 
-import mchorse.bbs_mod.forms.vfx.VfxPoseFactories;
-import mchorse.bbs_mod.forms.vfx.VfxKeyframeFactories;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -77,12 +75,5 @@ public class KeyframeFactories
         FACTORIES.put("illusion", ILLUSION);
         FACTORIES.put("lens_radius_settings", LENS_RADIUS_SETTINGS);
         FACTORIES.put("look_at", LOOK_AT);
-        FACTORIES.put("smear_frames", VfxPoseFactories.SMEAR);
-        FACTORIES.put("motion_lines", VfxPoseFactories.LINES);
-        FACTORIES.put("smear", VfxPoseFactories.FORM_SMEAR);
-        FACTORIES.put("xavin_smear", VfxPoseFactories.SMEAR);
-        FACTORIES.put("xavin_lines", VfxPoseFactories.LINES);
-        FACTORIES.put("blend_mode", VfxKeyframeFactories.BLEND_MODE);
-        FACTORIES.put("blend", VfxPoseFactories.BLEND);
     }
 }

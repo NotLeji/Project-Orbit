@@ -11,7 +11,6 @@ import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.StringUtils;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.utils.colors.Colors;
-import mchorse.bbs_mod.vfx.VfxIcons;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -71,19 +70,6 @@ public class TrackStyle
         LABELS.put("bbs:look_pitch", L10n.lang("bbs.ui.film.replays.look_pitch"));
         registerLabel("illusion", UIKeys.FORMS_EDITORS_ILLUSION_TITLE);
         registerLabel("illusion_transform", UIKeys.FORMS_EDITORS_ILLUSION_SECTION_TRANSFORM);
-        register("follow_offset", Icons.ARC, 0x4ba3ff);
-        registerLabel("follow_offset", IKey.constant("Follow offset"));
-        register("destruction", VfxIcons.DESTRUCTION, 0xff6b35);
-        register("progress", VfxIcons.DOME, 0x55ccff);
-        register("smear_frames", Icons.POSE, 0xffaa00);
-        registerLabel("smear_frames", IKey.constant("Smear Frames"));
-        register("motion_lines", Icons.ARC, 0x00d0ff);
-        registerLabel("motion_lines", IKey.constant("Motion Lines"));
-        register("smear", Icons.POSE, 0xffaa00);
-        registerLabel("smear", IKey.constant("Smear"));
-        register("blend", Icons.EXCHANGE, 0x9b6bff);
-        registerLabel("blend", IKey.constant("Blend"));
-        register("blend_mode", Icons.EXCHANGE, 0x9b6bff);
     }
 
     /**

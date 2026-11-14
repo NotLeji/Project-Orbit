@@ -1,7 +1,6 @@
 package mchorse.bbs_mod.forms.renderers;
 
 import mchorse.bbs_mod.graphics.InverseView;
-import mchorse.bbs_mod.vfx.blend.VfxBlendGL;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
@@ -244,7 +243,7 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
         }
 
         RenderSystem.setShader(GameRenderer::getPositionTexProgram);
-        VfxBlendGL.applyActiveOrDefault();
+        RenderSystem.defaultBlendFunc();
         RenderSystem.enableBlend();
         { net.minecraft.client.render.BuiltBuffer __bbsBuilt = builder.endNullable(); if (__bbsBuilt != null) BufferRenderer.drawWithGlobalProgram(__bbsBuilt); }
         RenderSystem.enableDepthTest();

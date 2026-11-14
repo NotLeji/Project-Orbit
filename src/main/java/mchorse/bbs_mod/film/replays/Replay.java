@@ -92,9 +92,6 @@ public class Replay extends ValueGroup
 
         this.add(this.axesPreview);
         this.add(this.axesPreviewBone);
-        this.add(new ValueBoolean("xavin_follow_enabled", false));
-        this.add(new ValueInt("xavin_follow_target", -1));
-        this.add(new ValueBoolean("xavin_follow_align", true));
     }
 
     /**

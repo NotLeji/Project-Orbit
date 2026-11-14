@@ -20,7 +20,6 @@ import mchorse.bbs_mod.actions.types.item.UseBlockItemActionClip;
 import mchorse.bbs_mod.actions.types.item.UseItemActionClip;
 import mchorse.bbs_mod.camera.clips.misc.AudioClientClip;
 import mchorse.bbs_mod.camera.clips.misc.CurveClientClip;
-import mchorse.bbs_mod.camera.clips.modifiers.FollowCurveClientClip;
 import mchorse.bbs_mod.camera.clips.misc.ImageClip;
 import mchorse.bbs_mod.camera.clips.misc.SubtitleClip;
 import mchorse.bbs_mod.camera.clips.misc.TrackerClientClip;
@@ -42,11 +41,9 @@ import mchorse.bbs_mod.camera.clips.overwrite.PathClip;
 import mchorse.bbs_mod.camera.clips.screen.CinematicClip;
 import mchorse.bbs_mod.camera.clips.screen.ColorClip;
 import mchorse.bbs_mod.camera.clips.screen.HalftoneClip;
-import mchorse.bbs_mod.camera.clips.screen.ImpactClip;
 import mchorse.bbs_mod.camera.clips.screen.LetterboxClip;
 import mchorse.bbs_mod.camera.clips.screen.VignetteClip;
 import mchorse.bbs_mod.camera.clips.screen.RadialBlurClip;
-import mchorse.bbs_mod.ui.film.clips.screen.UIImpactClip;
 import mchorse.bbs_mod.camera.data.Placement;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.camera.utils.TimeUtils;
@@ -150,7 +147,6 @@ public abstract class UIClip <T extends Clip> extends UIElement
         register(SubtitleClip.class, UISubtitleClip::new);
         register(ImageClip.class, UIImageClip::new);
         register(CurveClientClip.class, UICurveClip::new);
-        register(FollowCurveClientClip.class, UIFollowCurveClip::new);
         register(DollyZoomClip.class, UIDollyZoomClip::new);
         register(ColorClip.class, UIColorClip::new);
         register(LetterboxClip.class, UILetterboxClip::new);
@@ -158,7 +154,6 @@ public abstract class UIClip <T extends Clip> extends UIElement
         register(HalftoneClip.class, UIHalftoneClip::new);
         register(CinematicClip.class, UICinematicClip::new);
         register(RadialBlurClip.class, UIRadialBlurClip::new);
-        register(ImpactClip.class, UIImpactClip::new);
 
         register(ChatActionClip.class, UIChatActionClip::new);
         register(CommandActionClip.class, UICommandActionClip::new);

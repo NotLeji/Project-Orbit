@@ -2,24 +2,16 @@ package mchorse.bbs_mod.ui.utils.pose;
 
 import mchorse.bbs_mod.cubic.IBoneHierarchy;
 import mchorse.bbs_mod.data.types.MapType;
-import mchorse.bbs_mod.forms.vfx.BlendMode;
-import mchorse.bbs_mod.forms.vfx.IBlendBone;
-import mchorse.bbs_mod.forms.vfx.ISmearBone;
-import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.Keys;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.UISection;
-import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
 import mchorse.bbs_mod.ui.framework.elements.input.UIColor;
 import mchorse.bbs_mod.ui.framework.elements.input.UIDeltaPropTransform;
 import mchorse.bbs_mod.ui.framework.elements.input.UIPropTransform;
-import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.framework.elements.input.UISliderTrackpad;
 import mchorse.bbs_mod.ui.framework.elements.input.list.UIStringList;
-import mchorse.bbs_mod.ui.framework.elements.overlay.UIListOverlayPanel;
-import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
 import mchorse.bbs_mod.ui.utils.BoneSelection;
 import mchorse.bbs_mod.ui.utils.IBoneSelectionHost;
 import mchorse.bbs_mod.ui.utils.UI;
@@ -54,14 +46,6 @@ public class UIPoseEditor extends UIElement
      *  the keyframe popup cause — the same trick the form panels and the texture painter use. */
     private static final Map<String, Boolean> SECTION_FOLDS = new HashMap<>();
 
-    public enum LayoutMode
-    {
-        POSE,
-        SMEAR,
-        LINES,
-        BLEND
-    }
-
     public UIBoneList groups;
     public UISliderTrackpad fix;
     public UIToggle boneVisible;
@@ -71,52 +55,6 @@ public class UIPoseEditor extends UIElement
     public UIPropTransform transform;
     public UISection material;
 
-    public UISection smearSection;
-    public UISection linesSection;
-
-    private UITrackpad smearX;
-    private UITrackpad smearY;
-    private UITrackpad smearZ;
-    private UITrackpad smearCount;
-    private UITrackpad smearFalloff;
-    private UITrackpad smearDissolve;
-    private UIToggle smearManual;
-    private UIToggle smearArc;
-    private UITrackpad smearTime;
-    private UITrackpad smearStretch;
-    private UITrackpad smearDensity;
-    private UITrackpad smearOpacity;
-    private UIToggle linesAuto;
-    private UIToggle linesManual;
-    private UITrackpad smearLinesCount;
-    private UITrackpad smearLinesWidth;
-    private UITrackpad smearLinesSpread;
-    private UITrackpad smearLinesReach;
-    private UITrackpad smearLinesLength;
-    private UIToggle smearLinesBlunt;
-    private UIToggle smearLinesTexture;
-    private UIElement linesRow1;
-    private UIElement linesRow2;
-    private UIElement linesAutoRow;
-    private boolean linesAutoOpen;
-    private boolean linesManualOpen;
-    private UIElement smearBlock;
-    private UIElement linesBlock;
-    private UIElement manualRow;
-    private UIElement manualRow2;
-    private UIElement autoRow1;
-    private UIElement autoRow2;
-    private UIElement commonRow;
-    private boolean manualOpen;
-    private boolean autoOpen;
-    private UIToggle wholeBlendToggle;
-    private UIButton wholeBlendMode;
-    private UITrackpad wholeBlendFactor;
-    private UIButton boneBlendMode;
-    private UITrackpad boneBlendFactor;
-    private UIElement blendBlock;
-    private LayoutMode layoutMode = LayoutMode.POSE;
-    private boolean lastWide;
     private String group = "";
     private boolean hasBones = true;
 
@@ -200,9 +138,6 @@ public class UIPoseEditor extends UIElement
         });
         this.transform = this.createTransformEditor();
         this.transform.setModel();
-        this.initSmearControls();
-        this.initLinesControls();
-        this.initBlendControls();
 
         this.keys().register(Keys.TRANSFORMATIONS_TOGGLE_FIX, this::toggleFix).category(UIKeys.TRANSFORMS_KEYS_CATEGORY);
 
@@ -241,54 +176,21 @@ public class UIPoseEditor extends UIElement
      * <p>The rows are declared once above the branch, so the two arrangements cannot disagree about
      * which fields exist or in what order.</p>
      */
-    public void setLayoutMode(LayoutMode mode)
-    {
-        if (mode != null && this.layoutMode != mode)
-        {
-            this.layoutMode = mode;
-            this.buildLayout(this.lastWide);
-        }
-    }
-
     public void buildLayout(boolean wide)
     {
-        this.lastWide = wide;
         this.removeAll();
 
         this.material = materialSection(this.color, this.overlay, this.lighting);
         this.material.setVisible(this.hasBones);
-        this.smearSection.setVisible(this.hasBones);
-        this.linesSection.setVisible(this.hasBones);
 
-        UIElement[] fields;
-
-        if (this.layoutMode == LayoutMode.SMEAR)
-        {
-            fields = new UIElement[] {this.smearSection};
-        }
-        else if (this.layoutMode == LayoutMode.BLEND)
-        {
-            fields = new UIElement[] {this.blendBlock};
-        }
-        else if (this.layoutMode == LayoutMode.LINES)
-        {
-            fields = this.poseOnly ? new UIElement[] {this.boneVisible, this.transform, this.linesSection} : new UIElement[] {
-                this.boneVisible,
-                UI.labelRow(UIKeys.POSE_CONTEXT_FIX, this.fix),
-                this.transform,
-                this.material,
-                this.linesSection
-            };
-        }
-        else
-        {
-            fields = this.poseOnly ? new UIElement[] {this.boneVisible, this.transform} : new UIElement[] {
-                this.boneVisible,
-                UI.labelRow(UIKeys.POSE_CONTEXT_FIX, this.fix),
-                this.transform,
-                this.material
-            };
-        }
+        /* Every row rides the same labelRow grid, so the trackpads and colour swatches pin to one
+         * divider column and the names never truncate. */
+        UIElement[] fields = this.poseOnly ? new UIElement[] {this.boneVisible, this.transform} : new UIElement[] {
+            this.boneVisible,
+            UI.labelRow(UIKeys.POSE_CONTEXT_FIX, this.fix),
+            this.transform,
+            this.material
+        };
 
         if (wide)
         {
@@ -456,8 +358,6 @@ public class UIPoseEditor extends UIElement
         this.boneVisible.setVisible(hasBones);
         this.transform.setVisible(hasBones);
         this.material.setVisible(hasBones);
-        this.smearSection.setVisible(hasBones);
-        this.linesSection.setVisible(hasBones);
 
         List<String> list = this.groups.list.getList();
         int i = Math.max(reset ? 0 : list.indexOf(this.boneSelection().get()), 0);
@@ -597,8 +497,6 @@ public class UIPoseEditor extends UIElement
             this.overlay.setColor(0x00ffffff);
             this.lighting.setValue(0F);
             this.transform.setTransform(null);
-            this.syncSmearAndLines(bones);
-            this.syncBlendSelection(bones);
 
             return;
         }
@@ -615,8 +513,6 @@ public class UIPoseEditor extends UIElement
         this.overlay.setColor(poseTransform.overlay.getARGBColor());
         this.lighting.setValue(poseTransform.lighting);
         this.transform.setTransform(poseTransform);
-        this.syncSmearAndLines(bones);
-        this.syncBlendSelection(bones);
     }
 
     private void forEachSelectedPose(Consumer<? super PoseTransform> consumer)
@@ -827,428 +723,5 @@ public class UIPoseEditor extends UIElement
     protected void setLighting(PoseTransform poseTransform, float value)
     {
         poseTransform.lighting = value;
-    }
-
-    private void initSmearControls()
-    {
-        this.smearX = new UITrackpad((v) -> this.applySmearAxis(0, v.floatValue())).values(0.05F);
-        this.smearY = new UITrackpad((v) -> this.applySmearAxis(1, v.floatValue())).values(0.05F);
-        this.smearZ = new UITrackpad((v) -> this.applySmearAxis(2, v.floatValue())).values(0.05F);
-
-        this.smearCount = new UITrackpad((v) -> this.forEachSmear((s) -> s.setSmearCount(v.floatValue())));
-        this.smearCount.limit(0F, 32F).increment(1).tooltip(IKey.constant("Smear copies (0 = default 4)"));
-        this.smearFalloff = new UITrackpad((v) -> this.forEachSmear((s) -> s.setSmearFalloff(v.floatValue())));
-        this.smearFalloff.limit(0F, 1F).values(0.01F).tooltip(IKey.constant("Fade toward the tail (0 = default)"));
-        this.smearDissolve = new UITrackpad((v) -> this.forEachSmear((s) -> s.setSmearDissolve(v.floatValue())));
-        this.smearDissolve.limit(0F, 1F).values(0.01F).tooltip(IKey.constant("Dissolve: noise holes eat the trailing copies (shared)"));
-
-        this.smearManual = new UIToggle(IKey.constant("Manual"), (b) -> this.selectSmearMode(false, b.getValue()));
-        this.smearManual.tooltip(IKey.constant("Straight smear along a manual X/Y/Z vector"));
-        this.smearArc = new UIToggle(IKey.constant("Auto"), (b) -> this.selectSmearMode(true, b.getValue()));
-        this.smearArc.tooltip(IKey.constant("Follow the bone's real movement arc (time-rewound), not a manual vector"));
-
-        this.smearTime = new UITrackpad((v) -> this.forEachSmear((s) -> s.setSmearTime(v.floatValue())));
-        this.smearTime.limit(0F, 40F).values(0.5F).tooltip(IKey.constant("Arc trail length in ticks (0 = default 4)"));
-        this.smearStretch = new UITrackpad((v) -> this.forEachSmear((s) -> s.setSmearStretch(v.floatValue())));
-        this.smearStretch.limit(0F, 4F).values(0.05F).tooltip(IKey.constant("Copy stretch along the bone length + squash (0 = off; keep 0 for a head turn)"));
-        this.smearDensity = new UITrackpad((v) -> this.forEachSmear((s) -> s.setSmearDensity(v.floatValue())));
-        this.smearDensity.limit(0F, 48F).increment(1).tooltip(IKey.constant("Overlap density: faint in-between copies merging into a continuous smear (0 = default 16)"));
-        this.smearOpacity = new UITrackpad((v) -> this.forEachSmear((s) -> s.setSmearOpacity(v.floatValue())));
-        this.smearOpacity.limit(0F, 1F).values(0.01F).tooltip(IKey.constant("Opacity of each overlap copy (0 = default 0.14)"));
-
-        this.manualRow = UI.row(this.smearX, this.smearY, this.smearZ);
-        this.manualRow2 = UI.row(this.smearCount, this.smearFalloff);
-        this.autoRow1 = UI.row(this.smearTime, this.smearStretch);
-        this.autoRow2 = UI.row(this.smearDensity, this.smearOpacity);
-        this.commonRow = UI.row(this.smearDissolve);
-
-        this.smearBlock = UI.column();
-        this.rebuildSmear();
-        this.smearSection = new UISection(IKey.constant("Smear")).remember(SECTION_FOLDS, "smear", true);
-        this.smearSection.fields.add(this.smearBlock);
-    }
-
-    private void initLinesControls()
-    {
-        this.linesAuto = new UIToggle(IKey.constant("Auto"), (b) -> this.selectLinesMode(true, b.getValue()));
-        this.linesAuto.tooltip(IKey.constant("Lines follow the bone's real motion arc (volumetric, speed-driven)"));
-        this.linesManual = new UIToggle(IKey.constant("Manual"), (b) -> this.selectLinesMode(false, b.getValue()));
-        this.linesManual.tooltip(IKey.constant("A fan of straight streaks you aim by hand (the channel rotation)"));
-
-        this.smearLinesCount = new UITrackpad((v) -> this.forEachSmear((s) -> s.setSmearLinesCount(v.floatValue())));
-        this.smearLinesCount.limit(0F, 64F).increment(1).tooltip(IKey.constant("Lines count (0 = default)"));
-        this.smearLinesWidth = new UITrackpad((v) -> this.forEachSmear((s) -> s.setSmearLinesWidth(v.floatValue())));
-        this.smearLinesWidth.limit(0F, Float.POSITIVE_INFINITY).values(0.001F).tooltip(IKey.constant("Lines thickness (0 = default)"));
-        this.smearLinesSpread = new UITrackpad((v) -> this.forEachSmear((s) -> s.setSmearLinesSpread(v.floatValue())));
-        this.smearLinesSpread.limit(0F, Float.POSITIVE_INFINITY).values(0.01F).tooltip(IKey.constant("Auto: volume radius around the limb. Manual: fan spread. (0 = default)"));
-        this.smearLinesLength = new UITrackpad((v) -> this.forEachSmear((s) -> s.setSmearLinesOffset(s.smearLinesOffsetX(), v.floatValue(), s.smearLinesOffsetZ())));
-        this.smearLinesLength.limit(0F, Float.POSITIVE_INFINITY).values(0.05F).tooltip(IKey.constant("Length multiplier (0 = default)"));
-        this.smearLinesReach = new UITrackpad((v) -> this.forEachSmear((s) -> s.setSmearLinesOffset(v.floatValue(), s.smearLinesOffsetY(), s.smearLinesOffsetZ())));
-        this.smearLinesReach.limit(0F, Float.POSITIVE_INFINITY).values(0.02F).tooltip(IKey.constant("Reach: push the line origins down the limb onto the hand (0 = auto)"));
-        this.smearLinesBlunt = new UIToggle(IKey.constant("Blunt ends"), (b) -> this.forEachSmear((s) -> s.setSmearLinesOffset(s.smearLinesOffsetX(), s.smearLinesOffsetY(), b.getValue() ? 1F : 0F)));
-        this.smearLinesBlunt.tooltip(IKey.constant("Uniform width instead of tapering the ends to a point"));
-        this.smearLinesTexture = new UIToggle(IKey.constant("Texture color"), (b) -> this.forEachSmear((s) -> s.setSmearLinesTexture(b.getValue() ? 1F : 0F)));
-        this.smearLinesTexture.tooltip(IKey.constant("Tint lines with the actor's texture instead of the Color picker"));
-
-        this.linesRow1 = UI.row(this.smearLinesCount, this.smearLinesWidth, this.smearLinesSpread);
-        this.linesRow2 = UI.row(this.smearLinesLength, this.smearLinesTexture);
-        this.linesAutoRow = UI.row(this.smearLinesReach, this.smearLinesBlunt);
-
-        this.linesBlock = UI.column();
-        this.rebuildLines();
-        this.linesSection = new UISection(IKey.constant("Motion lines")).remember(SECTION_FOLDS, "motion_lines", true);
-        this.linesSection.fields.add(this.linesBlock);
-    }
-
-    private void rebuildSmear()
-    {
-        this.smearBlock.removeAll();
-        this.smearBlock.add(this.smearManual.marginTop(6));
-
-        if (this.manualOpen)
-        {
-            this.smearBlock.add(this.manualRow, this.manualRow2);
-        }
-
-        this.smearBlock.add(this.smearArc);
-
-        if (this.autoOpen)
-        {
-            this.smearBlock.add(this.autoRow1, this.autoRow2);
-        }
-
-        this.smearBlock.add(this.commonRow);
-    }
-
-    private void rebuildLines()
-    {
-        this.linesBlock.removeAll();
-        this.linesBlock.add(this.linesAuto.marginTop(6));
-        this.linesBlock.add(this.linesManual);
-
-        if (this.linesAutoOpen || this.linesManualOpen)
-        {
-            this.linesBlock.add(this.linesRow1, this.linesRow2);
-
-            if (this.linesAutoOpen)
-            {
-                this.linesBlock.add(this.linesAutoRow);
-            }
-        }
-    }
-
-    private void selectSmearMode(boolean auto, boolean on)
-    {
-        if (auto)
-        {
-            this.autoOpen = on;
-
-            if (on)
-            {
-                this.manualOpen = false;
-            }
-
-            this.forEachSmear((s) ->
-            {
-                s.setSmearArc(on ? 1F : 0F);
-
-                if (on)
-                {
-                    s.setSmearManual(0F);
-                }
-            });
-        }
-        else
-        {
-            this.manualOpen = on;
-
-            if (on)
-            {
-                this.autoOpen = false;
-            }
-
-            this.forEachSmear((s) ->
-            {
-                s.setSmearManual(on ? 1F : 0F);
-
-                if (on)
-                {
-                    s.setSmearArc(0F);
-                }
-            });
-        }
-
-        this.smearManual.setValue(this.manualOpen);
-        this.smearArc.setValue(this.autoOpen);
-        this.rebuildSmear();
-        this.reflowFrom(this.smearBlock);
-    }
-
-    private void selectLinesMode(boolean auto, boolean on)
-    {
-        if (auto)
-        {
-            this.linesAutoOpen = on;
-
-            if (on)
-            {
-                this.linesManualOpen = false;
-            }
-        }
-        else
-        {
-            this.linesManualOpen = on;
-
-            if (on)
-            {
-                this.linesAutoOpen = false;
-            }
-        }
-
-        float mode = this.linesAutoOpen ? 1F : (this.linesManualOpen ? 2F : 0F);
-        this.forEachSmear((s) -> s.setSmearLines(mode));
-
-        this.linesAuto.setValue(this.linesAutoOpen);
-        this.linesManual.setValue(this.linesManualOpen);
-        this.rebuildLines();
-        this.reflowFrom(this.linesBlock);
-    }
-
-    private void reflowFrom(UIElement start)
-    {
-        UIElement root = start;
-
-        while (root.getParent() != null)
-        {
-            root = root.getParent();
-        }
-
-        root.resize();
-    }
-
-    private void forEachSmear(Consumer<ISmearBone> action)
-    {
-        this.forEachSelectedPose((pt) -> action.accept(pt));
-    }
-
-    private void applySmearAxis(int axis, float value)
-    {
-        this.forEachSmear((s) ->
-        {
-            float x = s.smearX();
-            float y = s.smearY();
-            float z = s.smearZ();
-
-            if (axis == 0)
-            {
-                x = value;
-            }
-            else if (axis == 1)
-            {
-                y = value;
-            }
-            else
-            {
-                z = value;
-            }
-
-            s.setSmear(x, y, z);
-        });
-    }
-
-    private void syncSmearAndLines(List<String> bones)
-    {
-        if (bones == null || bones.isEmpty() || this.pose == null)
-        {
-            this.smearX.setValue(0F);
-            this.smearY.setValue(0F);
-            this.smearZ.setValue(0F);
-            this.smearCount.setValue(0F);
-            this.smearFalloff.setValue(0F);
-            this.smearDissolve.setValue(0F);
-            this.smearTime.setValue(0F);
-            this.smearStretch.setValue(0F);
-            this.smearDensity.setValue(0F);
-            this.smearOpacity.setValue(0F);
-            this.smearLinesCount.setValue(0F);
-            this.smearLinesWidth.setValue(0F);
-            this.smearLinesSpread.setValue(0F);
-            this.smearLinesReach.setValue(0F);
-            this.smearLinesLength.setValue(0F);
-            this.smearLinesBlunt.setValue(false);
-            this.smearLinesTexture.setValue(false);
-            this.manualOpen = false;
-            this.autoOpen = false;
-            this.smearManual.setValue(false);
-            this.smearArc.setValue(false);
-            this.rebuildSmear();
-            this.linesAutoOpen = false;
-            this.linesManualOpen = false;
-            this.linesAuto.setValue(false);
-            this.linesManual.setValue(false);
-            this.rebuildLines();
-
-            return;
-        }
-
-        ISmearBone s = this.pose.getOrCreate(bones.get(0));
-
-        this.smearX.setValue(s.smearX());
-        this.smearY.setValue(s.smearY());
-        this.smearZ.setValue(s.smearZ());
-        this.smearCount.setValue(s.smearCount());
-        this.smearFalloff.setValue(s.smearFalloff());
-        this.smearDissolve.setValue(s.smearDissolve());
-        this.smearTime.setValue(s.smearTime());
-        this.smearStretch.setValue(s.smearStretch());
-        this.smearDensity.setValue(s.smearDensity());
-        this.smearOpacity.setValue(s.smearOpacity());
-        this.smearLinesCount.setValue(s.smearLinesCount());
-        this.smearLinesWidth.setValue(s.smearLinesWidth());
-        this.smearLinesSpread.setValue(s.smearLinesSpread());
-        this.smearLinesReach.setValue(s.smearLinesOffsetX());
-        this.smearLinesLength.setValue(s.smearLinesOffsetY());
-        this.smearLinesBlunt.setValue(s.smearLinesOffsetZ() > 0F);
-        this.smearLinesTexture.setValue(s.smearLinesTexture() > 0F);
-
-        this.autoOpen = s.smearArc() > 0F;
-        this.manualOpen = !this.autoOpen && s.smearManual() > 0F;
-        this.smearManual.setValue(this.manualOpen);
-        this.smearArc.setValue(this.autoOpen);
-        this.rebuildSmear();
-
-        this.linesAutoOpen = Math.abs(s.smearLines() - 1F) < 0.5F;
-        this.linesManualOpen = s.smearLines() >= 1.5F;
-        this.linesAuto.setValue(this.linesAutoOpen);
-        this.linesManual.setValue(this.linesManualOpen);
-        this.rebuildLines();
-    }
-
-    private void initBlendControls()
-    {
-        this.wholeBlendToggle = new UIToggle(IKey.constant("Blend whole model"), (b) ->
-        {
-            IBlendBone w = this.wholeBlend();
-
-            if (w != null)
-            {
-                if (b.getValue())
-                {
-                    if (w.blendMode() == BlendMode.NORMAL.ordinal())
-                    {
-                        w.setBlendMode(BlendMode.ADD.ordinal());
-                    }
-                }
-                else
-                {
-                    w.setBlendMode(BlendMode.NORMAL.ordinal());
-                }
-
-                this.syncBlend();
-            }
-        });
-
-        this.wholeBlendMode = new UIButton(IKey.constant("Blend mode"), (b) -> this.openWholeBlendPicker());
-
-        this.wholeBlendFactor = new UITrackpad((v) ->
-        {
-            IBlendBone w = this.wholeBlend();
-
-            if (w != null)
-            {
-                w.setBlendFactor(v.floatValue());
-            }
-        });
-        this.wholeBlendFactor.limit(0D, 1D).values(0.05F);
-        this.wholeBlendFactor.tooltip(IKey.constant("Whole-model blend strength"));
-
-        this.boneBlendMode = new UIButton(IKey.constant("Blend mode"), (b) -> this.openBoneBlendPicker());
-
-        this.boneBlendFactor = new UITrackpad((v) -> this.forEachBlend((s) -> s.setBlendFactor(v.floatValue())));
-        this.boneBlendFactor.limit(0D, 1D).values(0.05F);
-        this.boneBlendFactor.tooltip(IKey.constant("Blend strength"));
-
-        UISection wholeSection = new UISection(IKey.constant("Whole model")).remember(SECTION_FOLDS, "blend_whole", true);
-
-        wholeSection.fields.add(this.wholeBlendToggle, this.wholeBlendMode, this.wholeBlendFactor);
-
-        UISection boneSection = new UISection(IKey.constant("Bone blend")).remember(SECTION_FOLDS, "blend_bone", true);
-
-        boneSection.fields.add(this.boneBlendMode, this.boneBlendFactor);
-
-        this.blendBlock = UI.column(wholeSection, boneSection);
-    }
-
-    private IBlendBone wholeBlend()
-    {
-        return this.pose == null ? null : this.pose.getOrCreate(IBlendBone.WHOLE_BONE);
-    }
-
-    private void forEachBlend(Consumer<IBlendBone> action)
-    {
-        this.forEachSelectedPose((pt) -> action.accept(pt));
-    }
-
-    private void openWholeBlendPicker()
-    {
-        UIListOverlayPanel overlay = new UIListOverlayPanel(IKey.constant("Blend mode"), (value) ->
-        {
-            int index = BlendMode.DISPLAY_NAMES.indexOf(value);
-            IBlendBone w = this.wholeBlend();
-
-            if (index >= 0 && w != null)
-            {
-                w.setBlendMode(index);
-                this.syncBlend();
-            }
-        });
-
-        overlay.addValues(BlendMode.DISPLAY_NAMES);
-        UIOverlay.addOverlay(this.getContext(), overlay);
-    }
-
-    private void openBoneBlendPicker()
-    {
-        UIListOverlayPanel overlay = new UIListOverlayPanel(IKey.constant("Blend mode"), (value) ->
-        {
-            int index = BlendMode.DISPLAY_NAMES.indexOf(value);
-
-            if (index >= 0)
-            {
-                this.forEachBlend((s) -> s.setBlendMode(index));
-                this.boneBlendMode.label = IKey.constant(value);
-            }
-        });
-
-        overlay.addValues(BlendMode.DISPLAY_NAMES);
-        UIOverlay.addOverlay(this.getContext(), overlay);
-    }
-
-    public void syncBlend()
-    {
-        PoseTransform wp = this.pose == null ? null : this.pose.transforms.get(IBlendBone.WHOLE_BONE);
-        int wm = wp != null ? wp.blendMode() : 0;
-
-        this.wholeBlendToggle.setValue(wm != BlendMode.NORMAL.ordinal());
-        this.wholeBlendMode.label = IKey.constant(BlendMode.byIndex(wm).display);
-        this.wholeBlendFactor.setValue(wp != null ? wp.blendFactor() : 1F);
-    }
-
-    private void syncBlendSelection(List<String> bones)
-    {
-        this.syncBlend();
-
-        if (bones == null || bones.isEmpty() || this.pose == null)
-        {
-            this.boneBlendMode.label = IKey.constant(BlendMode.NORMAL.display);
-            this.boneBlendFactor.setValue(1F);
-
-            return;
-        }
-
-        IBlendBone s = this.pose.getOrCreate(bones.get(0));
-
-        this.boneBlendMode.label = IKey.constant(BlendMode.byIndex(s.blendMode()).display);
-        this.boneBlendFactor.setValue(s.blendFactor());
     }
 }

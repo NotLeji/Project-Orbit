@@ -1,6 +1,4 @@
 package mchorse.bbs_mod.forms.renderers;
-import mchorse.bbs_mod.forms.forms.TrailForm;
-import mchorse.bbs_mod.vfx.smear.SmearRenderState;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.api.client.events.FormPoseEvents;
@@ -321,24 +319,6 @@ public abstract class FormRenderer <T extends Form>
 
     protected void renderBodyPart(BodyPart part, FormRenderingContext context)
     {
-        if (SmearRenderState.active && this == SmearRenderState.target)
-        {
-            if (part.getForm() instanceof TrailForm)
-            {
-                return;
-            }
-
-            if (SmearRenderState.hide != null)
-            {
-                String bone = part.bone.get();
-
-                if (bone == null || bone.isEmpty() || SmearRenderState.hide.contains(bone))
-                {
-                    return;
-                }
-            }
-        }
-
         IEntity oldEntity = context.entity;
 
         context.entity = part.getRenderEntity(oldEntity);

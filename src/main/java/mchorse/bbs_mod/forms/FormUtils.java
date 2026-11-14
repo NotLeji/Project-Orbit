@@ -38,10 +38,7 @@ public class FormUtils
         return name.startsWith("transform")
             || name.startsWith("pose")
             || name.startsWith("pose_overlay")
-            || name.startsWith("shape_keys")
-            || name.startsWith("follow_offset")
-            || name.equals("smear_frames")
-            || name.equals("motion_lines");
+            || name.startsWith("shape_keys");
     }
 
     /**

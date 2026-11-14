@@ -12,8 +12,6 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
 
 import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -232,11 +230,6 @@ public class ActionManager
     public boolean isTracking()
     {
         return !this.dc.isEmpty();
-    }
-
-    public Collection<DamageControl> getDamageControls()
-    {
-        return Collections.unmodifiableCollection(this.dc.values());
     }
 
     /** Take a hold on the world's snapshot by hand, for /bbs dc start. */

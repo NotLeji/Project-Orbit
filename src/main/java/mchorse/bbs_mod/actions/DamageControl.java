@@ -16,7 +16,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * A snapshot of everything a film changed in one world, so it can be put back when the film
@@ -32,15 +31,6 @@ public class DamageControl
 {
     /** Smallest size worth walking the spawn list for - see {@link #addEntity(Entity)}. */
     private static final int PRUNE_FLOOR = 256;
-    private static final List<Runnable> RESTORE_LISTENERS = new CopyOnWriteArrayList<>();
-
-    public static void addRestoreListener(Runnable listener)
-    {
-        if (listener != null && !RESTORE_LISTENERS.contains(listener))
-        {
-            RESTORE_LISTENERS.add(listener);
-        }
-    }
 
     /* Insertion ordered, so blocks are put back in the order they were first changed, and keyed
      * by position, so re-touching a block during a long take is a lookup rather than a scan of
@@ -199,18 +189,6 @@ public class DamageControl
         {
             this.blocks.clear();
             this.entities.clear();
-        }
-
-        for (Runnable listener : RESTORE_LISTENERS)
-        {
-            try
-            {
-                listener.run();
-            }
-            catch (Exception e)
-            {
-                e.printStackTrace();
-            }
         }
     }
 

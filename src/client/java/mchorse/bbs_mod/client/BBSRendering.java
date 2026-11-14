@@ -1,12 +1,5 @@
 package mchorse.bbs_mod.client;
-import mchorse.bbs_mod.vfx.smear.AtlasDissolve;
-import mchorse.bbs_mod.vfx.smear.DissolveTexture;
 
-import mchorse.bbs_mod.camera.clips.screen.ImpactState;
-import mchorse.bbs_mod.vfx.impact.ImpactSilhouette;
-import mchorse.bbs_mod.vfx.impact.VfxImpactShader;
-import mchorse.bbs_mod.vfx.blend.VfxFormBlend;
-import mchorse.bbs_mod.vfx.blend.VfxOIT;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import mchorse.bbs_mod.graphics.InverseView;
@@ -44,13 +37,6 @@ import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.iris.IrisUtils;
 import mchorse.bbs_mod.utils.iris.ShaderCurves;
 import mchorse.bbs_mod.utils.sodium.SodiumUtils;
-import mchorse.bbs_mod.vfx.beam.BeamHeat;
-import mchorse.bbs_mod.vfx.beam.BeamVolume;
-import mchorse.bbs_mod.vfx.dome.CracksVolume;
-import mchorse.bbs_mod.vfx.destruction.ExplosionSmokeVolume;
-import mchorse.bbs_mod.vfx.destruction.SmokeVolume;
-import mchorse.bbs_mod.vfx.dome.DomeVolume;
-import mchorse.bbs_mod.vfx.wind.WindVolume;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.impl.client.rendering.WorldRenderContextImpl;
 import net.fabricmc.loader.api.FabricLoader;
@@ -429,27 +415,6 @@ public class BBSRendering
     public static void onWorldRenderEnd()
     {
         MinecraftClient mc = MinecraftClient.getInstance();
-        if (!isIrisShadowPass())
-        {
-            VfxOIT.render(mc.getFramebuffer());
-            WindVolume.render(mc.getFramebuffer());
-            BeamVolume.render(mc.getFramebuffer());
-            CracksVolume.render(mc.getFramebuffer());
-            DomeVolume.render(mc.getFramebuffer());
-            SmokeVolume.render(mc.getFramebuffer());
-            ExplosionSmokeVolume.render(mc.getFramebuffer());
-            BeamHeat.render(mc.getFramebuffer());
-            VfxFormBlend.render(mc.getFramebuffer());
-            if (ImpactState.active && ImpactState.silhouette > 0.004F)
-            {
-                ImpactSilhouette.render();
-            }
-
-            VfxImpactShader.render(mc.getFramebuffer());
-            DissolveTexture.processPending();
-            AtlasDissolve.processPending();
-        }
-
 
         if (BBSModClient.getCameraController().getCurrent() instanceof PlayCameraController controller)
         {
@@ -779,16 +744,6 @@ public class BBSRendering
     public static boolean isIris()
     {
         return iris;
-    }
-
-    public static boolean isIrisRaw()
-    {
-        return iris;
-    }
-
-    public static void setIrisRaw(boolean enabled)
-    {
-        iris = enabled;
     }
 
 

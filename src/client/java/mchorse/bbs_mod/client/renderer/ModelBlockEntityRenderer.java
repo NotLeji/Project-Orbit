@@ -11,8 +11,6 @@ import mchorse.bbs_mod.entity.ActorEntity;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.forms.forms.CurveForm;
-import mchorse.bbs_mod.forms.forms.WindForm;
 import mchorse.bbs_mod.forms.forms.MobForm;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.renderers.FormRenderType;
@@ -115,11 +113,6 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
         Form form = blockEntity.getProperties().getForm();
 
         if (form != null && form.illusion.get().enabled && form.illusion.get().count > 0)
-        {
-            return true;
-        }
-
-        if (form instanceof CurveForm || form instanceof WindForm)
         {
             return true;
         }
@@ -415,11 +408,6 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
         if (!entity.getProperties().isEnabled())
         {
             return false;
-        }
-
-        if (entity.getProperties().getForm() instanceof CurveForm || entity.getProperties().getForm() instanceof WindForm)
-        {
-            return true;
         }
 
         if (!BBSSettings.renderAllModelBlocks.get())

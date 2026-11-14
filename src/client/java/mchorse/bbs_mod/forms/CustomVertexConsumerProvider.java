@@ -1,8 +1,6 @@
 package mchorse.bbs_mod.forms;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import mchorse.bbs_mod.vfx.blend.VfxBlendGL;
-import mchorse.bbs_mod.vfx.blend.VfxBlendState;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.forms.renderers.utils.RecolorVertexConsumer;
 import mchorse.bbs_mod.utils.colors.Color;
@@ -35,10 +33,6 @@ public class CustomVertexConsumerProvider extends VertexConsumerProvider.Immedia
         if (runnables != null)
         {
             runnables.accept(layer);
-        }
-        if (VfxBlendState.active)
-        {
-            VfxBlendGL.apply(VfxBlendState.mode, VfxBlendState.factor);
         }
     }
 
