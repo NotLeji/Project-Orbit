@@ -255,6 +255,8 @@
 	"bbs.config.timeline.duration-comment": "What is default duration of a camera clip (in ticks)",
 	"bbs.config.viewport.guides_color": "Guides color",
 	"bbs.config.viewport.guides_color-comment": "Color that will be used for rule of thirds and center lines (including transparency)",
+	"bbs.config.viewport.circle_gizmo_color": "Circle gizmo color",
+	"bbs.config.viewport.circle_gizmo_color-comment": "Color used for circle gizmo rings, center point, and handles in the camera preview",
 	"bbs.config.timeline.horizontal_clip_editor": "Horizontal clip editor",
 	"bbs.config.timeline.horizontal_clip_editor-comment": "Determines whether clip editor's elements will be organized vertically or horizontally",
 	"bbs.config.camera.horizontal_flight": "Horizontal flight",

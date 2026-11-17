@@ -151,6 +151,7 @@ public class BBSSettings {
 	public static ValueBoolean anchorKeepTransform;
 	public static ValueInt editorJump;
 	public static ValueInt editorGuidesColor;
+	public static ValueInt editorCircleGizmoColor;
 	public static ValueBoolean editorRuleOfThirds;
 	public static ValueBoolean editorCenterLines;
 	public static ValueBoolean editorCrosshair;
@@ -822,6 +823,7 @@ public class BBSSettings {
 
 		builder.category("viewport", Icons.FRUSTUM);
 		editorGuidesColor = builder.getInt("guides_color", 0x7fffffff).colorAlpha();
+		editorCircleGizmoColor = builder.getInt("circle_gizmo_color", Colors.WHITE).colorAlpha();
 		editorRuleOfThirds = builder.getBoolean("rule_of_thirds", false);
 		editorCenterLines = builder.getBoolean("center_lines", false);
 		editorCrosshair = builder.getBoolean("crosshair", false);

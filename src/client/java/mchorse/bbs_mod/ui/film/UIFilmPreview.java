@@ -998,7 +998,7 @@ public class UIFilmPreview extends UIElement
     }
 
 
-    private void renderHighContrastCircle(UIContext context, int cx, int cy, int radius, boolean dashed)
+    private void renderGizmoCircle(UIContext context, int cx, int cy, int radius, int color, boolean dashed)
     {
         if (radius <= 2)
         {
@@ -1006,7 +1006,6 @@ public class UIFilmPreview extends UIElement
         }
 
         int steps = Math.max(128, (int) Math.ceil(Math.PI * 2D * radius));
-        int outlineColor = 0xDD000000;
 
         for (int i = 0; i < steps; i++)
         {
@@ -1019,21 +1018,7 @@ public class UIFilmPreview extends UIElement
             int x = cx + (int) Math.round(Math.cos(angle) * radius);
             int y = cy + (int) Math.round(Math.sin(angle) * radius);
 
-            context.batcher.box(x - 1, y - 1, x + 2, y + 2, outlineColor);
-        }
-
-        for (int i = 0; i < steps; i++)
-        {
-            if (dashed && (i / 8) % 2 == 1)
-            {
-                continue;
-            }
-
-            double angle = i * (Math.PI * 2D / steps);
-            int x = cx + (int) Math.round(Math.cos(angle) * radius);
-            int y = cy + (int) Math.round(Math.sin(angle) * radius);
-
-            context.batcher.box(x, y, x + 1, y + 1, Colors.WHITE);
+            context.batcher.box(x, y, x + 1, y + 1, color);
         }
     }
 
@@ -1070,34 +1055,27 @@ public class UIFilmPreview extends UIElement
         int fPx = (int) Math.round((rad + feather) * area.h);
         int rHandleX = px + Math.max(16, rPx);
         int fHandleY = py - Math.max(24, fPx);
-        int outer = 0xFF000000;
-        int inner = Colors.WHITE;
+        int color = BBSSettings.editorCircleGizmoColor == null ? Colors.WHITE : BBSSettings.editorCircleGizmoColor.get();
+        int featherColor = Colors.mulA(color, 0.6F);
 
         context.batcher.clip(area, context);
-        this.renderHighContrastCircle(context, px, py, rPx, false);
-        this.renderHighContrastCircle(context, px, py, fPx, true);
+        this.renderGizmoCircle(context, px, py, rPx, color, false);
+        this.renderGizmoCircle(context, px, py, fPx, featherColor, true);
 
-        context.batcher.box(rHandleX - 4, py - 4, rHandleX + 5, py + 5, outer);
-        context.batcher.box(rHandleX - 2, py - 2, rHandleX + 3, py + 3, inner);
-        context.batcher.box(px - 4, fHandleY - 4, px + 5, fHandleY + 5, outer);
-        context.batcher.box(px - 2, fHandleY - 2, px + 3, fHandleY + 3, inner);
+        context.batcher.box(rHandleX - 2, py - 2, rHandleX + 3, py + 3, color);
+        context.batcher.box(px - 2, fHandleY - 2, px + 3, fHandleY + 3, featherColor);
 
-        context.batcher.box(px - 11, py - 1, px - 5, py + 2, outer);
-        context.batcher.box(px + 6, py - 1, px + 12, py + 2, outer);
-        context.batcher.box(px - 1, py - 11, px + 2, py - 5, outer);
-        context.batcher.box(px - 1, py + 6, px + 2, py + 12, outer);
-        context.batcher.outline(px - 6, py - 6, px + 7, py + 7, outer);
-        context.batcher.outline(px - 5, py - 5, px + 6, py + 6, inner);
-        context.batcher.box(px - 10, py, px - 6, py + 1, inner);
-        context.batcher.box(px + 7, py, px + 11, py + 1, inner);
-        context.batcher.box(px, py - 10, px + 1, py - 6, inner);
-        context.batcher.box(px, py + 7, px + 1, py + 11, inner);
-        context.batcher.box(px - 1, py - 1, px + 2, py + 2, inner);
+        context.batcher.outline(px - 5, py - 5, px + 6, py + 6, color);
+        context.batcher.box(px - 9, py, px - 5, py + 1, color);
+        context.batcher.box(px + 6, py, px + 10, py + 1, color);
+        context.batcher.box(px, py - 9, px + 1, py - 5, color);
+        context.batcher.box(px, py + 6, px + 1, py + 10, color);
+        context.batcher.box(px - 1, py - 1, px + 2, py + 2, color);
         context.batcher.unclip(context);
 
         String label = String.format("%s (%.2f, %.2f | R:%.2f F:%.2f)", target.label(), cx, cy, rad, feather);
 
-        context.batcher.textShadow(label, px + 11, py - 9, Colors.WHITE);
+        context.batcher.text(label, px + 9, py - 8, color);
     }
 
 
