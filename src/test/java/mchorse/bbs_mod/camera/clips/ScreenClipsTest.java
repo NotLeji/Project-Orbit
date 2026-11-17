@@ -322,7 +322,7 @@ public class ScreenClipsTest
         VignetteClip clip = new VignetteClip();
 
         check(clip.copy() instanceof VignetteClip, "VignetteClip.copy returns VignetteClip");
-        check(clip.channels.length == 2, "VignetteClip declares 2 channels");
+        check(clip.channels.length == 3, "VignetteClip declares 3 channels");
         clip.strength.insert(0F, 2D);
         clip.smoothness.insert(0F, 3D);
         clip.color.set(0xFF112233);

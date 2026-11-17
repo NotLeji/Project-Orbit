@@ -53,6 +53,7 @@ public class UIHalftoneClip extends UIKeyframedScreenClip<HalftoneClip>
         UIKeyframeSheet.Section pattern = new UIKeyframeSheet.Section("halftone/pattern", IKey.raw("Halftone Pattern"), Icons.MORE, 0x888888);
 
         return List.of(
+            new TrackSpec(pattern, "ink_color", IKey.raw("Ink Color"), Colors.WHITE & Colors.RGB, Icons.BUCKET, this.clip.inkColorChannel, null),
             new TrackSpec(pattern, "cells", IKey.raw("Cells"), Colors.WHITE & Colors.RGB, Icons.MORE, this.clip.cells, null),
             new TrackSpec(pattern, "highlight_threshold", IKey.raw("Highlight Thresh"), Colors.YELLOW, Icons.LIGHT, this.clip.highlightThreshold, null),
             new TrackSpec(pattern, "dot_softness", IKey.raw("Dot Softness"), Colors.CYAN, Icons.FADING, this.clip.dotSoftness, null),
@@ -72,10 +73,10 @@ public class UIHalftoneClip extends UIKeyframedScreenClip<HalftoneClip>
         })), () -> this.mode.setValue(this.clip.mode.get()));
         this.mode.addLabel(IKey.raw("B&W"));
         this.mode.addLabel(IKey.raw("Color"));
-        this.mode.tooltip(IKey.raw("Halftone rendering mode: B&W (custom ink on paper) or Color (dots keep original pixel color)"));
+        this.mode.tooltip(IKey.raw("Halftone rendering mode: B&W (ink on white paper) or Color (ink dots over original color)"));
 
-        this.inkColor = this.color(this.clip.inkColor);
-        this.inkColor.tooltip(IKey.raw("Ink color for B&W halftone screen-tone (default black)"));
+        this.inkColor = this.autoColorInt(this.clip.inkColor, Colors.A100, this.clip.inkColorChannel);
+        this.inkColor.tooltip(IKey.raw("Ink color for halftone dots (in both B&W and Color modes)"));
 
         this.cells = this.autoTrackpad(this.clip.cellsBase, HalftoneClip.DEFAULT_CELLS, this.clip.cells).limit(1D, 500D).values(1D, 0.25D, 10D);
         this.cells.tooltip(IKey.raw("Halftone dot grid density across the screen"));

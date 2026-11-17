@@ -49,6 +49,7 @@ public class UIVignetteClip extends UIKeyframedScreenClip<VignetteClip>
         UIKeyframeSheet.Section vignette = new UIKeyframeSheet.Section("vignette/main", IKey.raw("Vignette"), Icons.CIRCLE, 0x555555);
 
         return List.of(
+            new TrackSpec(vignette, "color_channel", IKey.raw("Color"), Colors.WHITE & Colors.RGB, Icons.BUCKET, this.clip.colorChannel, null),
             new TrackSpec(vignette, "strength", IKey.raw("Strength"), Colors.RED, Icons.CIRCLE, this.clip.strength, null),
             new TrackSpec(vignette, "smoothness", IKey.raw("Smoothness"), Colors.CYAN, Icons.FADING, this.clip.smoothness, null)
         );
@@ -60,7 +61,7 @@ public class UIVignetteClip extends UIKeyframedScreenClip<VignetteClip>
     {
         super.registerUI();
 
-        this.color = this.color(this.clip.color);
+        this.color = this.autoColorInt(this.clip.color, Colors.A100, this.clip.colorChannel);
         this.color.tooltip(IKey.raw("Color of the outer vignette ring"));
 
         this.strength = this.autoTrackpad(this.clip.strengthBase, 0D, this.clip.strength).limit(-4D, 4D).values(0.05D, 0.01D, 0.2D);

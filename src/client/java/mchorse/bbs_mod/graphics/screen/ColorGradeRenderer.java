@@ -518,9 +518,8 @@ public class ColorGradeRenderer
                         mask = 0.0;
                     }
 
-                    vec3 paper = vec3(1.0);
-                    vec3 ink = (u_halftoneMode == 1) ? rgb : u_halftoneInk;
-                    rgb = mix(paper, ink, mask);
+                    vec3 baseColor = (u_halftoneMode == 1) ? rgb : vec3(1.0);
+                    rgb = mix(baseColor, u_halftoneInk, mask);
                 }
 
                 /* 5 - Vignette (radial, smooth) */
@@ -645,7 +644,7 @@ public class ColorGradeRenderer
             }
             """;
 
-    private static final int SHADER_VERSION = 33;
+    private static final int SHADER_VERSION = 34;
     private static int loadedShaderVersion;
     private static boolean initialized;
     private static boolean failed;

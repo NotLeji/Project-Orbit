@@ -9,6 +9,7 @@ import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.ClipContext;
+import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
@@ -42,6 +43,10 @@ public class ColorClip extends CameraClip
     public final ValueDouble hueBase = new ValueDouble("hueBase", 0D, -360D, 360D);
     public final ValueDouble brightnessBase = new ValueDouble("brightnessBase", 0D, -4D, 4D);
     public final ValueDouble contrastBase = new ValueDouble("contrastBase", 0D, -4D, 4D);
+
+    public final ValueDouble globalRBase = new ValueDouble("globalRBase", 0D, -4D, 4D);
+    public final ValueDouble globalGBase = new ValueDouble("globalGBase", 0D, -4D, 4D);
+    public final ValueDouble globalBBase = new ValueDouble("globalBBase", 0D, -4D, 4D);
 
     public final ValueDouble liftRBase = new ValueDouble("liftRBase", 0D, -4D, 4D);
     public final ValueDouble liftGBase = new ValueDouble("liftGBase", 0D, -4D, 4D);
@@ -84,9 +89,16 @@ public class ColorClip extends CameraClip
     public final KeyframeChannel<Double> sharpenChannel = new KeyframeChannel<>("sharpen", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> tintBalanceChannel = new KeyframeChannel<>("tintBalance", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> lookIntensityChannel = new KeyframeChannel<>("lookIntensity", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> globalR = new KeyframeChannel<>("globalR", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> globalG = new KeyframeChannel<>("globalG", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> globalB = new KeyframeChannel<>("globalB", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Color> shadowTintChannel = new KeyframeChannel<>("shadowTint", KeyframeFactories.COLOR);
+    public final KeyframeChannel<Color> midtoneTintChannel = new KeyframeChannel<>("midtoneTint", KeyframeFactories.COLOR);
+    public final KeyframeChannel<Color> highlightTintChannel = new KeyframeChannel<>("highlightTint", KeyframeFactories.COLOR);
+    public final KeyframeChannel<Color> overlayColorChannel = new KeyframeChannel<>("overlayColor", KeyframeFactories.COLOR);
 
     public final KeyframeChannel<Double>[] channels;
-    public final KeyframeChannel<Double>[] extraChannels;
+    public final KeyframeChannel<?>[] extraChannels;
     public final ValueGroup channelsGroup = new ValueGroup("channels");
 
     private ColorEffect effect = new ColorEffect();
@@ -119,7 +131,7 @@ public class ColorClip extends CameraClip
             this.gainB
         };
 
-        this.extraChannels = new KeyframeChannel[]
+        this.extraChannels = new KeyframeChannel<?>[]
         {
             this.lookIntensityChannel,
             this.fadedFilmChannel,
@@ -127,7 +139,14 @@ public class ColorClip extends CameraClip
             this.vibranceChannel,
             this.temperatureChannel,
             this.tintChannel,
-            this.tintBalanceChannel
+            this.tintBalanceChannel,
+            this.globalR,
+            this.globalG,
+            this.globalB,
+            this.shadowTintChannel,
+            this.midtoneTintChannel,
+            this.highlightTintChannel,
+            this.overlayColorChannel
         };
 
         this.add(this.lookPreset);
@@ -146,6 +165,9 @@ public class ColorClip extends CameraClip
         this.add(this.hueBase);
         this.add(this.brightnessBase);
         this.add(this.contrastBase);
+        this.add(this.globalRBase);
+        this.add(this.globalGBase);
+        this.add(this.globalBBase);
         this.add(this.liftRBase);
         this.add(this.liftGBase);
         this.add(this.liftBBase);
@@ -163,7 +185,7 @@ public class ColorClip extends CameraClip
             this.add(channel);
         }
 
-        for (KeyframeChannel<Double> channel : this.extraChannels)
+        for (KeyframeChannel<?> channel : this.extraChannels)
         {
             this.channelsGroup.add(channel);
         }
@@ -184,8 +206,12 @@ public class ColorClip extends CameraClip
 
         if (alpha > 0F)
         {
+            int ovColor = this.overlayColorChannel.isEmpty()
+                ? this.overlayColor.get()
+                : this.overlayColorChannel.interpolate(t, Color.rgba(this.overlayColor.get())).getARGBColor();
+
             this.effect.hasOverlay = true;
-            this.effect.overlayColor = Colors.setA(this.overlayColor.get(), alpha * factor);
+            this.effect.overlayColor = Colors.setA(ovColor, alpha * factor);
         }
 
         this.applyGrade(t, factor);
@@ -215,6 +241,20 @@ public class ColorClip extends CameraClip
         this.effect.brightness += ScreenClipUtils.resolve(this.brightnessBase, this.brightness, t) * 0.25F * factor;
         this.effect.contrast += ScreenClipUtils.resolve(this.contrastBase, this.contrast, t) * 0.25F * factor;
 
+        float globR = ScreenClipUtils.resolve(this.globalRBase, this.globalR, t) * 0.25F * factor;
+        float globG = ScreenClipUtils.resolve(this.globalGBase, this.globalG, t) * 0.25F * factor;
+        float globB = ScreenClipUtils.resolve(this.globalBBase, this.globalB, t) * 0.25F * factor;
+
+        this.effect.liftR += globR * 0.5F;
+        this.effect.liftG += globG * 0.5F;
+        this.effect.liftB += globB * 0.5F;
+        this.effect.gammaR += globR * 0.5F;
+        this.effect.gammaG += globG * 0.5F;
+        this.effect.gammaB += globB * 0.5F;
+        this.effect.gainR += globR;
+        this.effect.gainG += globG;
+        this.effect.gainB += globB;
+
         this.effect.liftR += ScreenClipUtils.resolve(this.liftRBase, this.liftR, t) * 0.25F * factor;
         this.effect.liftG += ScreenClipUtils.resolve(this.liftGBase, this.liftG, t) * 0.25F * factor;
         this.effect.liftB += ScreenClipUtils.resolve(this.liftBBase, this.liftB, t) * 0.25F * factor;
@@ -234,9 +274,13 @@ public class ColorClip extends CameraClip
         this.effect.sharpen += ScreenClipUtils.resolve(this.sharpen, this.sharpenChannel, t) * 0.25F * factor;
         this.effect.tintBalance += ScreenClipUtils.resolve(this.tintBalance, this.tintBalanceChannel, t) * 0.25F * factor;
 
-        this.applyRgbTint(this.shadowTint.get(), factor, 0);
-        this.applyRgbTint(this.midtoneTint.get(), factor, 1);
-        this.applyRgbTint(this.highlightTint.get(), factor, 2);
+        int shTint = this.shadowTintChannel.isEmpty() ? this.shadowTint.get() : this.shadowTintChannel.interpolate(t, Color.rgb(this.shadowTint.get())).getRGBColor();
+        int midTint = this.midtoneTintChannel.isEmpty() ? this.midtoneTint.get() : this.midtoneTintChannel.interpolate(t, Color.rgb(this.midtoneTint.get())).getRGBColor();
+        int hiTint = this.highlightTintChannel.isEmpty() ? this.highlightTint.get() : this.highlightTintChannel.interpolate(t, Color.rgb(this.highlightTint.get())).getRGBColor();
+
+        this.applyRgbTint(shTint, factor, 0);
+        this.applyRgbTint(midTint, factor, 1);
+        this.applyRgbTint(hiTint, factor, 2);
 
         this.effect.hasGrade = this.hasNonZeroGrade();
     }

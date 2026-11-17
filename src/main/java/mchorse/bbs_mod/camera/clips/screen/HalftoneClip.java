@@ -6,6 +6,7 @@ import mchorse.bbs_mod.settings.values.numeric.ValueDouble;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.ClipContext;
+import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
@@ -30,12 +31,13 @@ public class HalftoneClip extends CameraClip
     public final ValueDouble dotSoftnessBase = new ValueDouble("dotSoftnessBase", DEFAULT_DOT_SOFTNESS, 0.001D, 1D);
     public final ValueDouble angleBase = new ValueDouble("angleBase", DEFAULT_ANGLE, -180D, 180D);
 
+    public final KeyframeChannel<Color> inkColorChannel = new KeyframeChannel<>("ink_color", KeyframeFactories.COLOR);
     public final KeyframeChannel<Double> cells = new KeyframeChannel<>("cells", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> highlightThreshold = new KeyframeChannel<>("highlight_threshold", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> dotSoftness = new KeyframeChannel<>("dot_softness", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> angle = new KeyframeChannel<>("angle", KeyframeFactories.DOUBLE);
 
-    public final KeyframeChannel<Double>[] channels;
+    public final KeyframeChannel<?>[] channels;
 
     private HalftoneEffect effect = new HalftoneEffect();
 
@@ -46,11 +48,11 @@ public class HalftoneClip extends CameraClip
     }
 
 
-    @SuppressWarnings("unchecked")
     public HalftoneClip()
     {
-        this.channels = new KeyframeChannel[]
+        this.channels = new KeyframeChannel<?>[]
         {
+            this.inkColorChannel,
             this.cells,
             this.highlightThreshold,
             this.dotSoftness,
@@ -63,6 +65,7 @@ public class HalftoneClip extends CameraClip
         this.add(this.highlightThresholdBase);
         this.add(this.dotSoftnessBase);
         this.add(this.angleBase);
+        this.add(this.inkColorChannel);
         this.add(this.cells);
         this.add(this.highlightThreshold);
         this.add(this.dotSoftness);
@@ -79,7 +82,7 @@ public class HalftoneClip extends CameraClip
         this.effect.layer = this.layer.get();
         this.effect.renderOrder = context.count;
         this.effect.mode = this.mode.get();
-        this.effect.inkColor = this.inkColor.get();
+        this.effect.inkColor = this.inkColorChannel.isEmpty() ? this.inkColor.get() : this.inkColorChannel.interpolate(t, Color.rgba(this.inkColor.get())).getARGBColor();
         this.effect.cells = Math.max(1F, ScreenClipUtils.resolve(this.cellsBase, DEFAULT_CELLS, this.cells, t));
         this.effect.highlightThreshold = Math.max(0.01F, ScreenClipUtils.resolve(this.highlightThresholdBase, DEFAULT_HIGHLIGHT_THRESHOLD, this.highlightThreshold, t));
         this.effect.dotSoftness = Math.max(0.001F, ScreenClipUtils.resolve(this.dotSoftnessBase, DEFAULT_DOT_SOFTNESS, this.dotSoftness, t));

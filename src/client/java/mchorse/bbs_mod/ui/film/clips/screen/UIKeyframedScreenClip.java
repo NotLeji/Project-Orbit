@@ -7,6 +7,7 @@ import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.settings.values.base.BaseValueBasic;
 import mchorse.bbs_mod.settings.values.core.ValueColor;
 import mchorse.bbs_mod.settings.values.numeric.ValueDouble;
+import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.ui.Keys;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
@@ -239,6 +240,29 @@ public abstract class UIKeyframedScreenClip <T extends CameraClip> extends UICli
             Color col = channel.isEmpty() ? base.get() : channel.interpolate(this.getRelativeCursor(), base.get());
 
             picker.setColor(col.getARGBColor());
+        });
+    }
+
+
+    protected UIColor autoColorInt(ValueInt base, int defColor, KeyframeChannel<Color> channel)
+    {
+        UIColor picker = new UIColor((c) ->
+        {
+            if (this.isAutoTrackEnabled())
+            {
+                this.insertAutoKeyframe(channel, Color.rgb(c));
+            }
+            else
+            {
+                this.editor.editMultiple(base, (v) -> v.set(c));
+            }
+        });
+
+        return this.bind(picker, () ->
+        {
+            int col = channel.isEmpty() ? base.get() : channel.interpolate(this.getRelativeCursor(), Color.rgb(base.get())).getRGBColor();
+
+            picker.setColor(col);
         });
     }
 
