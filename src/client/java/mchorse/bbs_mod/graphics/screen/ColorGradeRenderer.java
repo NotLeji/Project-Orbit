@@ -84,6 +84,8 @@ public class ColorGradeRenderer
 
             /* Cinematic effects */
             uniform float u_chromatic;
+            uniform float u_chromaticRadius;
+            uniform float u_chromaticFeather;
             uniform vec2 u_chromaticCenter;
             uniform float u_vhs;
             uniform float u_lensDistortion;
@@ -339,10 +341,21 @@ public class ColorGradeRenderer
                 vec2 uvBlue = distortedUV;
                 if (abs(u_chromatic) > 0.001)
                 {
+                    vec2 texSize = max(vec2(1.0), vec2(textureSize(u_sampler, 0)));
+                    float aspect = texSize.x / texSize.y;
                     vec2 delta = distortedUV - u_chromaticCenter;
                     float dist = length(delta);
+                    float aspectDist = length(vec2(delta.x * aspect, delta.y));
+                    float mask = 1.0;
+
+                    if (u_chromaticRadius > 0.0001)
+                    {
+                        float f = max(0.0001, u_chromaticFeather);
+                        mask = smoothstep(u_chromaticRadius, u_chromaticRadius + f, aspectDist);
+                    }
+
                     vec2 dir = dist > 1.0e-6 ? delta / dist : vec2(1.0, 0.0);
-                    float amount = dist * u_chromatic;
+                    float amount = dist * u_chromatic * mask;
                     uvRed  = clamp(distortedUV + dir * amount, 0.0, 1.0);
                     uvBlue = clamp(distortedUV - dir * amount, 0.0, 1.0);
                 }
@@ -644,7 +657,7 @@ public class ColorGradeRenderer
             }
             """;
 
-    private static final int SHADER_VERSION = 34;
+    private static final int SHADER_VERSION = 35;
     private static int loadedShaderVersion;
     private static boolean initialized;
     private static boolean failed;
@@ -686,6 +699,8 @@ public class ColorGradeRenderer
     private static int uGrainSeed;
     private static int uDistort;
     private static int uChromatic;
+    private static int uChromaticRadius;
+    private static int uChromaticFeather;
     private static int uChromaticCenter;
     private static int uVHS;
     private static int uLensDistortion;
@@ -1044,6 +1059,8 @@ public class ColorGradeRenderer
         float grainSeed = (System.nanoTime() & 0xFFFFL) / 65536.0F;
 
         float chromatic = 0F;
+        float chromaticRadius = 0F;
+        float chromaticFeather = 0.25F;
         float chromaticCenterX = 0.5F;
         float chromaticCenterY = 0.5F;
         float lensDistortion = 0F;
@@ -1070,6 +1087,8 @@ public class ColorGradeRenderer
             if (Math.abs(e.chromaticAberration) > Math.abs(chromatic))
             {
                 chromatic = e.chromaticAberration;
+                chromaticRadius = e.chromaticAberrationRadius;
+                chromaticFeather = e.chromaticAberrationFeather;
                 chromaticCenterX = e.chromaticAberrationCenterX;
                 chromaticCenterY = e.chromaticAberrationCenterY;
             }
@@ -1109,6 +1128,8 @@ public class ColorGradeRenderer
         GL20.glUniform1f(uGrainSize, grainSize);
         GL20.glUniform1f(uGrainSeed, grainSeed);
         GL20.glUniform1f(uChromatic, chromatic);
+        GL20.glUniform1f(uChromaticRadius, Math.max(0F, chromaticRadius));
+        GL20.glUniform1f(uChromaticFeather, Math.max(0F, chromaticFeather));
         GL20.glUniform2f(uChromaticCenter, chromaticCenterX, 1F - chromaticCenterY);
         GL20.glUniform1f(uLensDistortion, lensDistortion);
         GL20.glUniform1f(uLensRadiusX, Math.max(0F, lensRadiusX));
@@ -1387,6 +1408,8 @@ public class ColorGradeRenderer
         uGrainSeed = GL20.glGetUniformLocation(program, "u_grainSeed");
         uDistort = GL20.glGetUniformLocation(program, "u_distort");
         uChromatic = GL20.glGetUniformLocation(program, "u_chromatic");
+        uChromaticRadius = GL20.glGetUniformLocation(program, "u_chromaticRadius");
+        uChromaticFeather = GL20.glGetUniformLocation(program, "u_chromaticFeather");
         uChromaticCenter = GL20.glGetUniformLocation(program, "u_chromaticCenter");
         uVHS = GL20.glGetUniformLocation(program, "u_vhs");
         uLensDistortion = GL20.glGetUniformLocation(program, "u_lensDistortion");

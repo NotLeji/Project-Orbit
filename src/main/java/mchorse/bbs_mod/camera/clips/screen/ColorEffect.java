@@ -52,6 +52,8 @@ public class ColorEffect implements LayeredEffect
 
     public boolean hasCinematic;
     public float chromaticAberration;
+    public float chromaticAberrationRadius;
+    public float chromaticAberrationFeather;
     public float chromaticAberrationCenterX;
     public float chromaticAberrationCenterY;
     public float vhs;
@@ -137,6 +139,8 @@ public class ColorEffect implements LayeredEffect
         this.tintBalance = 0F;
 
         this.chromaticAberration = 0F;
+        this.chromaticAberrationRadius = 0F;
+        this.chromaticAberrationFeather = 0.25F;
         this.chromaticAberrationCenterX = 0.5F;
         this.chromaticAberrationCenterY = 0.5F;
         this.vhs = 0F;

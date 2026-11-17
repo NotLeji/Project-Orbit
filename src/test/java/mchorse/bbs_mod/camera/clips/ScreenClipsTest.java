@@ -354,6 +354,13 @@ public class ScreenClipsTest
             && Math.abs(ColorClip.getEffects(staticVigCtx).get(0).vignetteStrength - 0.5F) < 1e-4F
             && Math.abs(ColorClip.getEffects(staticVigCtx).get(0).vignetteSmoothness - 0.25F) < 1e-4F,
             "VignetteClip static strengthBase and smoothnessBase drive ColorEffect");
+
+        staticVig.colorChannel.insert(0F, Color.rgb(0xFF00AAFF));
+        staticVigCtx = dummyContext(0, 0F);
+        staticVig.apply(staticVigCtx, new Position());
+        check(ColorClip.getEffects(staticVigCtx).size() == 1
+            && ColorClip.getEffects(staticVigCtx).get(0).vignetteColor == 0xFF00AAFF,
+            "VignetteClip keyframed colorChannel overrides static color");
     }
 
 
@@ -386,9 +393,14 @@ public class ScreenClipsTest
         clip.cells.insert(0F, 200D);
         clip.angle.insert(0F, 30D);
         clip.mode.set(HalftoneEffect.MODE_COLOR);
+        clip.inkColorChannel.insert(0F, Color.rgb(0xFF11AA22));
         effects.clear();
         clip.apply(context, new Position());
-        check(effects.size() == 1 && effects.get(0).mode == HalftoneEffect.MODE_COLOR && Math.abs(effects.get(0).cells - 200F) < 1e-4F, "Halftone keyframes override defaults");
+        check(effects.size() == 1
+            && effects.get(0).mode == HalftoneEffect.MODE_COLOR
+            && effects.get(0).inkColor == 0xFF11AA22
+            && Math.abs(effects.get(0).cells - 200F) < 1e-4F,
+            "Halftone keyframes and inkColorChannel override defaults");
     }
 
     private static void testRadialBlurClip()
@@ -734,8 +746,10 @@ public class ScreenClipsTest
         ChromaticAberrationClip caClip = new ChromaticAberrationClip();
 
         check(caClip.copy() instanceof ChromaticAberrationClip, "ChromaticAberrationClip.copy returns ChromaticAberrationClip");
-        check(caClip.channels.length == 3, "ChromaticAberrationClip declares 3 channels");
+        check(caClip.channels.length == 5, "ChromaticAberrationClip declares 5 channels");
         caClip.strength.set(-1D);
+        caClip.radius.set(0.3D);
+        caClip.feather.set(0.4D);
         caClip.center.get().set(0.25D, 0.75D, 0D);
 
         ClipContext<Clip, Position> caCtx = dummyContext(0, 0F);
@@ -751,21 +765,31 @@ public class ScreenClipsTest
             ColorEffect e = caEffects.get(0);
 
             check(Math.abs(e.chromaticAberration - (-0.05F)) < 1e-4F, "ChromaticAberrationClip scales static strength by 0.05");
+            check(Math.abs(e.chromaticAberrationRadius - 0.3F) < 1e-4F
+                && Math.abs(e.chromaticAberrationFeather - 0.4F) < 1e-4F,
+                "ChromaticAberrationClip propagates radius and feather");
             check(Math.abs(e.chromaticAberrationCenterX - 0.25F) < 1e-4F
                 && Math.abs(e.chromaticAberrationCenterY - 0.75F) < 1e-4F,
                 "ChromaticAberrationClip uses static center");
         }
 
         caClip.strengthChannel.insert(0F, -1D);
+        caClip.radiusChannel.insert(0F, 0.1D);
+        caClip.featherChannel.insert(0F, 0.5D);
         caEffects.clear();
         caClip.apply(caCtx, new Position());
-        check(caEffects.size() == 1 && Math.abs(caEffects.get(0).chromaticAberration - (-0.10F)) < 1e-4F,
-            "ChromaticAberrationClip combines static and keyframe strength");
+        check(caEffects.size() == 1
+            && Math.abs(caEffects.get(0).chromaticAberration - (-0.10F)) < 1e-4F
+            && Math.abs(caEffects.get(0).chromaticAberrationRadius - 0.4F) < 1e-4F
+            && Math.abs(caEffects.get(0).chromaticAberrationFeather - 0.65F) < 1e-4F,
+            "ChromaticAberrationClip combines static and keyframe strength, radius, and feather");
 
         ChromaticAberrationClip caRound = new ChromaticAberrationClip();
 
         caRound.fromData(caClip.toData());
         check(Math.abs(caRound.strength.get() - (-1D)) < 1e-4D
+            && Math.abs(caRound.radius.get() - 0.3D) < 1e-4D
+            && Math.abs(caRound.feather.get() - 0.4D) < 1e-4D
             && Math.abs(caRound.strengthChannel.interpolate(0F) - (-1D)) < 1e-4D,
             "ChromaticAberrationClip round-trips static and keyframe values");
 
@@ -1004,6 +1028,29 @@ public class ScreenClipsTest
 
         autoTrackRound.fromData(round.toData());
         check(autoTrackRound.autoTrack.get(), "CameraClip autoTrack serializes true when toggled on");
+
+        ColorClip globalClip = new ColorClip();
+
+        globalClip.globalRBase.set(0.4D);
+        globalClip.globalR.insert(0F, 0.4D);
+        globalClip.shadowTintChannel.insert(0F, Color.rgb(0xFF00FF));
+        globalClip.overlayAlphaBase.set(1D);
+        globalClip.overlayColorChannel.insert(0F, Color.rgb(0x112233));
+
+        ClipContext<Clip, Position> globalCtx = dummyContext(0, 0F);
+
+        globalClip.apply(globalCtx, new Position());
+
+        List<ColorEffect> globalEffects = ColorClip.getEffects(globalCtx);
+
+        check(globalEffects.size() == 1
+            && globalEffects.get(0).hasGrade
+            && globalEffects.get(0).hasOverlay
+            && Math.abs(globalEffects.get(0).liftR - 0.1F) < 1e-4F
+            && Math.abs(globalEffects.get(0).gainR - 0.2F) < 1e-4F
+            && (globalEffects.get(0).overlayColor & 0x00FFFFFF) == 0x112233
+            && globalEffects.get(0).shadowTintR > globalEffects.get(0).shadowTintG,
+            "ColorClip Global wheel, shadowTintChannel, and overlayColorChannel propagate to ColorEffect");
     }
 
     @SuppressWarnings("unchecked")

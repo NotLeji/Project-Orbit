@@ -20,6 +20,8 @@ import java.util.List;
 public class UIChromaticAberrationClip extends UIKeyframedScreenClip<ChromaticAberrationClip>
 {
     public UITrackpad strength;
+    public UITrackpad radius;
+    public UITrackpad feather;
     public UIPointModule center;
 
 
@@ -50,6 +52,8 @@ public class UIChromaticAberrationClip extends UIKeyframedScreenClip<ChromaticAb
 
         return List.of(
             new TrackSpec(section, "chromatic_aberration", IKey.raw("Strength"), 0xcc3388, Icons.FILTER, this.clip.strengthChannel, null),
+            new TrackSpec(section, "chromatic_aberration_radius", IKey.raw("Radius"), Colors.CYAN, Icons.CIRCLE, this.clip.radiusChannel, null),
+            new TrackSpec(section, "chromatic_aberration_feather", IKey.raw("Feather"), Colors.YELLOW, Icons.FADING, this.clip.featherChannel, null),
             new TrackSpec(section, "chromatic_aberration_center_x", IKey.raw("Center X"), Colors.RED, Icons.X, this.clip.centerXChannel, null),
             new TrackSpec(section, "chromatic_aberration_center_y", IKey.raw("Center Y"), Colors.GREEN, Icons.Y, this.clip.centerYChannel, null)
         );
@@ -63,6 +67,12 @@ public class UIChromaticAberrationClip extends UIKeyframedScreenClip<ChromaticAb
 
         this.strength = this.autoTrackpad(this.clip.strength, 0D, this.clip.strengthChannel).limit(-10D, 10D).values(0.05D, 0.01D, 0.2D);
         this.strength.tooltip(IKey.raw("RGB chromatic aberration edge split strength"));
+
+        this.radius = this.autoTrackpad(this.clip.radius, ChromaticAberrationClip.DEFAULT_RADIUS, this.clip.radiusChannel).limit(0D, 2D).values(0.02D, 0.005D, 0.1D);
+        this.radius.tooltip(IKey.raw("Inner clear radius where RGB splitting stays zero"));
+
+        this.feather = this.autoTrackpad(this.clip.feather, ChromaticAberrationClip.DEFAULT_FEATHER, this.clip.featherChannel).limit(0D, 2D).values(0.02D, 0.005D, 0.1D);
+        this.feather.tooltip(IKey.raw("Soft transition feather outside the clear radius"));
 
         this.center = this.autoPoint2D(
             IKey.raw("Chromatic Center"),
@@ -85,13 +95,15 @@ public class UIChromaticAberrationClip extends UIKeyframedScreenClip<ChromaticAb
 
         UISection aberration = this.section(
             IKey.raw("Chromatic Aberration"),
-            UI.labelRow(IKey.raw("Strength"), this.strength)
+            UI.labelRow(IKey.raw("Strength"), this.strength),
+            UI.labelRow(IKey.raw("Radius"), this.radius),
+            UI.labelRow(IKey.raw("Feather"), this.feather)
         );
         this.withResetMenu(aberration, "Chromatic Aberration", this::resetAberration);
 
         this.panels.add(aberration, this.center);
         this.panels.add(this.section(IKey.raw("Keyframe Tracks"), this.edit).tooltip(
-            IKey.raw("Animate chromatic aberration strength and optical center")
+            IKey.raw("Animate chromatic aberration strength, radius, feather, and optical center")
         ));
         this.context((menu) ->
         {
@@ -113,6 +125,8 @@ public class UIChromaticAberrationClip extends UIKeyframedScreenClip<ChromaticAb
     private void resetAberration()
     {
         this.resetDouble(this.clip.strength, 0D, this.clip.strengthChannel);
+        this.resetDouble(this.clip.radius, ChromaticAberrationClip.DEFAULT_RADIUS, this.clip.radiusChannel);
+        this.resetDouble(this.clip.feather, ChromaticAberrationClip.DEFAULT_FEATHER, this.clip.featherChannel);
     }
 
 
