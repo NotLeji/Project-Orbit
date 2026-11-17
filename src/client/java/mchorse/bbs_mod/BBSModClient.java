@@ -502,6 +502,33 @@ public class BBSModClient implements ClientModInitializer
     @Override
     public void onInitializeClient()
     {
+        AssetProvider provider = this.registerRegistriesAndManagers();
+
+        this.registerSettingsCallbacks();
+        this.registerClientRegistries();
+        this.registerKeybinds();
+
+        StructureWand.register();
+
+        /* Film scene performance: actor LOD capping and the replay evaluation budget. */
+        LodEngine.register();
+        PerfPolicy.register();
+        DataKeysCache.setMainExecutor((task) -> MinecraftClient.getInstance().execute(task));
+
+        /* Asks the host's ffmpeg what it can encode with, off the render thread. */
+        EncoderProbe.startAsync();
+
+        this.registerRenderEvents();
+        this.registerTickEvents();
+        this.registerLifecycleEvents(provider);
+        this.registerRenderersAndDirectories();
+
+        BBSMod.events.post(new BBSClientReadyEvent());
+    }
+
+
+    private AssetProvider registerRegistriesAndManagers()
+    {
         /* The client's own registries, for the vanilla codecs BBS serializes data with (see
          * GameRegistries). Taken from the play connection, and NOT interchangeable with an
          * integrated server's: the client builds its own copy of the dynamic registries, so a
@@ -619,6 +646,12 @@ public class BBSModClient implements ClientModInitializer
 
         BBSMod.setupConfig(Icons.KEY_CAP, "keybinds", new File(BBSMod.getSettingsFolder(), "keybinds.json"), KeybindSettings::register);
 
+        return provider;
+    }
+
+
+    private void registerSettingsCallbacks()
+    {
         BBSMod.events.post(new RegisterClientSettingsEvent());
 
         BBSSettings.language.postCallback((v, f) -> reloadLanguage(getLanguageKey()));
@@ -692,7 +725,11 @@ public class BBSModClient implements ClientModInitializer
 
         UIKeys.C_KEYBIND_CATGORIES.load(KeyCombo.getCategoryKeys());
         UIKeys.C_KEYBIND_CATGORIES_TOOLTIP.load(KeyCombo.getCategoryKeys());
+    }
 
+
+    private void registerClientRegistries()
+    {
         /* Replace audio clip with client version that plays audio */
         BBSMod.getFactoryCameraClips()
             .register(Link.bbs("audio"), AudioClientClip.class, new ClipFactoryData(Icons.SOUND, 0xffc825))
@@ -734,7 +771,11 @@ public class BBSModClient implements ClientModInitializer
 
         BBSMod.events.post(new RegisterPreviewOverlaysEvent());
         BBSMod.events.post(new RegisterFilmToolsEvent());
+    }
 
+
+    private void registerKeybinds()
+    {
         /* Keybinds */
         keyDashboard = this.createKey("dashboard", GLFW.GLFW_KEY_0);
         keyItemEditor = this.createKey("item_editor", GLFW.GLFW_KEY_HOME);
@@ -749,16 +790,11 @@ public class BBSModClient implements ClientModInitializer
         keyTeleport = this.createKey("teleport", GLFW.GLFW_KEY_Y);
         keyNightVision = this.createKey("night_vision", GLFW.GLFW_KEY_H);
         keyZoom = this.createKeyMouse("zoom", 2);
+    }
 
-        StructureWand.register();
 
-        /* Film scene performance: actor LOD capping and the replay evaluation budget. */
-        LodEngine.register();
-        PerfPolicy.register();
-        DataKeysCache.setMainExecutor((task) -> MinecraftClient.getInstance().execute(task));
-
-        /* Asks the host's ffmpeg what it can encode with, off the render thread. */
-        EncoderProbe.startAsync();
+    private void registerRenderEvents()
+    {
 
         WorldRenderEvents.BEFORE_ENTITIES.register((context) -> BBSRendering.beginEntityPass());
 
@@ -829,28 +865,11 @@ public class BBSModClient implements ClientModInitializer
                 videoRecorder.recordFrame();
             }
         });
+    }
 
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
-        {
-            dashboard = null;
-            DashboardWarmup.reset();
-            worldExportSession.stop();
-            videos.delete();
 
-            /* Corners are raw coordinates: kept across a world change they would point the wand
-             * at whatever now stands in their place */
-            StructureSelection.clear();
-
-            /* A panel export dies with its dashboard without finishing - the sound
-             * capture must not keep accumulating into the next session */
-            minecraftSoundCapture.end();
-
-            films = new Films();
-
-            ClientNetwork.resetHandshake();
-            films.reset();
-            cameraController.reset();
-        });
+    private void registerTickEvents()
+    {
 
         ClientTickEvents.START_CLIENT_TICK.register((client) ->
         {
@@ -947,6 +966,32 @@ public class BBSModClient implements ClientModInitializer
 
         /* Baked structures hold sprite UVs — stale after resource reload (pack switch, F3+A) */
         InvalidateRenderStateCallback.EVENT.register(BakedStructure::invalidateAll);
+    }
+
+
+    private void registerLifecycleEvents(AssetProvider provider)
+    {
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
+        {
+            dashboard = null;
+            DashboardWarmup.reset();
+            worldExportSession.stop();
+            videos.delete();
+
+            /* Corners are raw coordinates: kept across a world change they would point the wand
+             * at whatever now stands in their place */
+            StructureSelection.clear();
+
+            /* A panel export dies with its dashboard without finishing - the sound
+             * capture must not keep accumulating into the next session */
+            minecraftSoundCapture.end();
+
+            films = new Films();
+
+            ClientNetwork.resetHandshake();
+            films.reset();
+            cameraController.reset();
+        });
 
         HudRenderCallback.EVENT.register((drawContext, tickDelta) ->
         {
@@ -1005,7 +1050,11 @@ public class BBSModClient implements ClientModInitializer
         });
 
         BBSRendering.setup();
+    }
 
+
+    private void registerRenderersAndDirectories()
+    {
         /* Network */
         ClientNetwork.setup();
 
@@ -1031,8 +1080,6 @@ public class BBSModClient implements ClientModInitializer
         {
             BBSMod.getAssetsPath("models/player/" + path + "/").mkdirs();
         }
-
-        BBSMod.events.post(new BBSClientReadyEvent());
     }
 
     private void keyRecordVideo(MinecraftClient mc)
