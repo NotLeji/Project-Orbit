@@ -19,13 +19,19 @@ import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 public class RadialBlurClip extends CameraClip
 {
     public static final double DEFAULT_STRENGTH = 1D;
+    public static final double DEFAULT_RADIUS = 0D;
+    public static final double DEFAULT_FEATHER = 0.25D;
     public static final double DEFAULT_CENTER_X = 0.5D;
     public static final double DEFAULT_CENTER_Y = 0.5D;
 
     public final ValueDouble strength = new ValueDouble("strength", DEFAULT_STRENGTH, 0D, 10D);
+    public final ValueDouble radius = new ValueDouble("radius", DEFAULT_RADIUS, 0D, 2D);
+    public final ValueDouble feather = new ValueDouble("feather", DEFAULT_FEATHER, 0D, 2D);
     public final ValuePoint point = new ValuePoint("point", new Point(DEFAULT_CENTER_X, DEFAULT_CENTER_Y, 0D));
 
     public final KeyframeChannel<Double> strengthChannel = new KeyframeChannel<>("strength", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> radiusChannel = new KeyframeChannel<>("radius", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> featherChannel = new KeyframeChannel<>("feather", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> xChannel = new KeyframeChannel<>("x", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> yChannel = new KeyframeChannel<>("y", KeyframeFactories.DOUBLE);
 
@@ -37,9 +43,18 @@ public class RadialBlurClip extends CameraClip
 
     public RadialBlurClip()
     {
-        this.channels = new KeyframeChannel<?>[] {this.strengthChannel, this.xChannel, this.yChannel};
+        this.channels = new KeyframeChannel<?>[]
+        {
+            this.strengthChannel,
+            this.radiusChannel,
+            this.featherChannel,
+            this.xChannel,
+            this.yChannel
+        };
 
         this.add(this.strength);
+        this.add(this.radius);
+        this.add(this.feather);
         this.add(this.point);
 
         for (KeyframeChannel<?> channel : this.channels)
@@ -85,6 +100,12 @@ public class RadialBlurClip extends CameraClip
 
         if (Math.abs(str) > 1.0e-4F)
         {
+            float rad = Math.max(0F, (float) (this.radiusChannel.isEmpty()
+                ? this.radius.get()
+                : (double) this.radiusChannel.interpolate(t)));
+            float fth = Math.max(0F, (float) (this.featherChannel.isEmpty()
+                ? this.feather.get()
+                : (double) this.featherChannel.interpolate(t)));
             float px = (float) (this.xChannel.isEmpty()
                 ? this.point.get().x
                 : (double) this.xChannel.interpolate(t));
@@ -94,6 +115,8 @@ public class RadialBlurClip extends CameraClip
 
             this.effect.hasCinematic = true;
             this.effect.radialBlur = str * factor * 0.08F;
+            this.effect.radialBlurRadius = rad;
+            this.effect.radialBlurFeather = fth;
             this.effect.radialBlurCenterX = px;
             this.effect.radialBlurCenterY = py;
             this.effect.renderOrder = context.count;

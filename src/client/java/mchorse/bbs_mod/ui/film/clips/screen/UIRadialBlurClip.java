@@ -14,6 +14,7 @@ import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeEditor;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
+import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.utils.clips.Clips;
 import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
@@ -24,6 +25,8 @@ import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 public class UIRadialBlurClip extends UIClip<RadialBlurClip>
 {
     public UITrackpad strength;
+    public UITrackpad radius;
+    public UITrackpad feather;
     public UIPointModule point;
     public UIButton edit;
     public UIKeyframeEditor keyframes;
@@ -45,6 +48,12 @@ public class UIRadialBlurClip extends UIClip<RadialBlurClip>
             this.editor.editMultiple(this.clip.strength, (d) -> d.set(v));
         }).limit(0D, 10D).values(0.05D, 0.01D, 0.2D), () -> this.strength.setValue(this.clip.strength.get()));
         this.strength.tooltip(IKey.raw("Radial blur intensity"));
+
+        this.radius = this.trackpad(this.clip.radius).limit(0D, 2D).values(0.02D, 0.005D, 0.1D);
+        this.radius.tooltip(IKey.raw("Inner clear radius where the image stays sharp"));
+
+        this.feather = this.trackpad(this.clip.feather).limit(0D, 2D).values(0.02D, 0.005D, 0.1D);
+        this.feather.tooltip(IKey.raw("Soft transition feather outside the clear radius"));
 
         this.point = this.bind(
             new UIPointModule(this.editor, IKey.raw("Center Position")).only2d().contextMenu(),
@@ -78,10 +87,15 @@ public class UIRadialBlurClip extends UIClip<RadialBlurClip>
     {
         super.registerPanels();
 
-        this.panels.add(this.section(IKey.raw("Blur Intensity"), this.strength));
+        this.panels.add(this.section(
+            IKey.raw("Blur Intensity"),
+            UI.labelRow(IKey.raw("Strength"), this.strength),
+            UI.labelRow(IKey.raw("Radius"), this.radius),
+            UI.labelRow(IKey.raw("Feather"), this.feather)
+        ));
         this.panels.add(this.point);
         this.panels.add(this.section(IKey.raw("Keyframe Tracks"), this.edit).tooltip(
-            IKey.raw("Animate blur intensity, center X, and center Y across keyframes")
+            IKey.raw("Animate blur intensity, radius, feather, and center across keyframes")
         ));
     }
 

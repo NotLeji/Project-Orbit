@@ -80,7 +80,7 @@ public class UIFilmPreview extends UIElement
     private List<AudioClip> clips = new ArrayList<>();
     private UIFilmPanel panel;
     private UIPlacementGizmo placementGizmo;
-    private boolean draggingRadialBlur;
+    private int radialBlurDragMode;
 
     public UIElement icons;
 
@@ -514,24 +514,40 @@ public class UIFilmPreview extends UIElement
         {
             RadialBlurClip radialClip = this.getActiveRadialBlurClip();
 
-            if (radialClip != null)
+            if (radialClip != null && context.mouseButton == 0 && area.h > 0)
             {
                 int px = (int) (area.x + radialClip.point.get().x * area.w);
                 int py = (int) (area.y + radialClip.point.get().y * area.h);
+                int rPx = (int) Math.round(radialClip.radius.get() * area.h);
+                int fPx = (int) Math.round((radialClip.radius.get() + radialClip.feather.get()) * area.h);
                 int dx = context.mouseX - px;
                 int dy = context.mouseY - py;
-                boolean hitHandle = dx * dx + dy * dy <= 144;
+                double dist = Math.hypot(dx, dy);
+                boolean hitCenter = dx * dx + dy * dy <= 144;
+                int rHandleX = px + Math.max(16, rPx);
+                int fHandleY = py - Math.max(24, fPx);
+                boolean hitRadius = (Math.pow(context.mouseX - rHandleX, 2) + dy * dy <= 49) || (rPx > 8 && Math.abs(dist - rPx) <= 5D);
+                boolean hitFeather = (dx * dx + Math.pow(context.mouseY - fHandleY, 2) <= 49) || (fPx > 12 && Math.abs(dist - fPx) <= 5D);
                 boolean altClick = Screen.hasAltDown();
 
-                if (hitHandle || altClick)
+                if (hitCenter || altClick)
                 {
-                    this.draggingRadialBlur = true;
+                    this.radialBlurDragMode = 1;
+                    this.applyRadialBlurDrag(radialClip, area, context.mouseX, context.mouseY);
 
-                    double nx = MathUtils.clamp((context.mouseX - area.x) / (double) area.w, 0D, 1D);
-                    double ny = MathUtils.clamp((context.mouseY - area.y) / (double) area.h, 0D, 1D);
+                    return true;
+                }
+                else if (hitRadius)
+                {
+                    this.radialBlurDragMode = 2;
+                    this.applyRadialBlurDrag(radialClip, area, context.mouseX, context.mouseY);
 
-                    radialClip.point.get().set(nx, ny, 0D);
-                    this.panel.cameraEditor.fillData();
+                    return true;
+                }
+                else if (hitFeather)
+                {
+                    this.radialBlurDragMode = 3;
+                    this.applyRadialBlurDrag(radialClip, area, context.mouseX, context.mouseY);
 
                     return true;
                 }
@@ -562,9 +578,9 @@ public class UIFilmPreview extends UIElement
     @Override
     protected boolean subMouseReleased(UIContext context)
     {
-        if (this.draggingRadialBlur)
+        if (this.radialBlurDragMode != 0)
         {
-            this.draggingRadialBlur = false;
+            this.radialBlurDragMode = 0;
 
             return true;
         }
@@ -786,6 +802,55 @@ public class UIFilmPreview extends UIElement
     }
 
 
+    private void applyRadialBlurDrag(RadialBlurClip clip, Area area, int mouseX, int mouseY)
+    {
+        if (this.radialBlurDragMode == 1)
+        {
+            double nx = MathUtils.clamp((mouseX - area.x) / (double) area.w, 0D, 1D);
+            double ny = MathUtils.clamp((mouseY - area.y) / (double) area.h, 0D, 1D);
+
+            clip.point.get().set(nx, ny, 0D);
+        }
+        else if (area.h > 0)
+        {
+            double px = area.x + clip.point.get().x * area.w;
+            double py = area.y + clip.point.get().y * area.h;
+            double normDist = Math.hypot(mouseX - px, mouseY - py) / (double) area.h;
+
+            if (this.radialBlurDragMode == 2)
+            {
+                clip.radius.set(MathUtils.clamp(normDist, 0D, 2D));
+            }
+            else if (this.radialBlurDragMode == 3)
+            {
+                clip.feather.set(MathUtils.clamp(normDist - clip.radius.get(), 0D, 2D));
+            }
+        }
+
+        this.panel.cameraEditor.fillData();
+    }
+
+
+    private void renderRadialBlurCircle(UIContext context, int cx, int cy, int radius, int color)
+    {
+        if (radius <= 2)
+        {
+            return;
+        }
+
+        int segments = 64;
+
+        for (int i = 0; i < segments; i++)
+        {
+            double angle = i * (Math.PI * 2D / segments);
+            int x = cx + (int) Math.round(Math.cos(angle) * radius);
+            int y = cy + (int) Math.round(Math.sin(angle) * radius);
+
+            context.batcher.box(x, y, x + 1, y + 1, color);
+        }
+    }
+
+
     private void renderRadialBlurGizmo(UIContext context, Area area)
     {
         RadialBlurClip clip = this.getActiveRadialBlurClip();
@@ -795,26 +860,38 @@ public class UIFilmPreview extends UIElement
             return;
         }
 
-        if (this.draggingRadialBlur)
+        if (this.radialBlurDragMode != 0)
         {
             if (Window.isMouseButtonPressed(0))
             {
-                double nx = MathUtils.clamp((context.mouseX - area.x) / (double) area.w, 0D, 1D);
-                double ny = MathUtils.clamp((context.mouseY - area.y) / (double) area.h, 0D, 1D);
-
-                clip.point.get().set(nx, ny, 0D);
-                this.panel.cameraEditor.fillData();
+                this.applyRadialBlurDrag(clip, area, context.mouseX, context.mouseY);
             }
             else
             {
-                this.draggingRadialBlur = false;
+                this.radialBlurDragMode = 0;
             }
         }
 
         int px = (int) (area.x + clip.point.get().x * area.w);
         int py = (int) (area.y + clip.point.get().y * area.h);
+        double rad = clip.radius.get();
+        double feather = clip.feather.get();
+        int rPx = (int) Math.round(rad * area.h);
+        int fPx = (int) Math.round((rad + feather) * area.h);
+        int rHandleX = px + Math.max(16, rPx);
+        int fHandleY = py - Math.max(24, fPx);
         int color = 0xFF8844AA;
+        int featherColor = 0x888844AA;
         int inner = Colors.WHITE;
+
+        context.batcher.clip(area, context);
+        this.renderRadialBlurCircle(context, px, py, rPx, color);
+        this.renderRadialBlurCircle(context, px, py, fPx, featherColor);
+
+        context.batcher.box(rHandleX - 3, py - 3, rHandleX + 4, py + 4, color);
+        context.batcher.box(rHandleX - 1, py - 1, rHandleX + 2, py + 2, inner);
+        context.batcher.box(px - 3, fHandleY - 3, px + 4, fHandleY + 4, featherColor);
+        context.batcher.box(px - 1, fHandleY - 1, px + 2, fHandleY + 2, inner);
 
         context.batcher.outline(px - 6, py - 6, px + 7, py + 7, color);
         context.batcher.box(px - 10, py, px - 6, py + 1, color);
@@ -822,9 +899,10 @@ public class UIFilmPreview extends UIElement
         context.batcher.box(px, py - 10, px + 1, py - 6, color);
         context.batcher.box(px, py + 7, px + 1, py + 11, color);
         context.batcher.box(px - 1, py - 1, px + 2, py + 2, inner);
+        context.batcher.unclip(context);
 
-        String coords = String.format("%.2f, %.2f", clip.point.get().x, clip.point.get().y);
+        String label = String.format("Radial Blur (%.2f, %.2f | R:%.2f F:%.2f)", clip.point.get().x, clip.point.get().y, rad, feather);
 
-        context.batcher.text("Radial Blur Center (" + coords + ")", px + 9, py - 8, Colors.WHITE);
+        context.batcher.text(label, px + 9, py - 8, Colors.WHITE);
     }
 }

@@ -93,6 +93,8 @@ public class ColorGradeRenderer
             uniform float u_lensSharpen;
             uniform float u_vintage;
             uniform float u_radialBlur;
+            uniform float u_radialBlurRadius;
+            uniform float u_radialBlurFeather;
             uniform float u_rain;
             uniform float u_dust;
             uniform float u_lightLeak;
@@ -383,7 +385,19 @@ public class ColorGradeRenderer
                 /* Radial Action Blur */
                 if (abs(u_radialBlur) > 0.001)
                 {
-                    vec2 blurDir = (distortedUV - u_radialBlurCenter) * u_radialBlur * 0.12;
+                    vec2 texSize = max(vec2(1.0), vec2(textureSize(u_sampler, 0)));
+                    float aspect = texSize.x / texSize.y;
+                    vec2 delta = distortedUV - u_radialBlurCenter;
+                    float dist = length(vec2(delta.x * aspect, delta.y));
+                    float mask = 1.0;
+
+                    if (u_radialBlurRadius > 0.0001)
+                    {
+                        float f = max(0.0001, u_radialBlurFeather);
+                        mask = smoothstep(u_radialBlurRadius, u_radialBlurRadius + f, dist);
+                    }
+
+                    vec2 blurDir = delta * (u_radialBlur * mask) * 0.12;
                     vec3 blurRGB = vec3(0.0);
                     blurRGB += texture(u_sampler, clamp(distortedUV - blurDir * 2.0, 0.0, 1.0)).rgb;
                     blurRGB += texture(u_sampler, clamp(distortedUV - blurDir, 0.0, 1.0)).rgb;
@@ -631,7 +645,7 @@ public class ColorGradeRenderer
             }
             """;
 
-    private static final int SHADER_VERSION = 32;
+    private static final int SHADER_VERSION = 33;
     private static int loadedShaderVersion;
     private static boolean initialized;
     private static boolean failed;
@@ -683,6 +697,8 @@ public class ColorGradeRenderer
     private static int uLensCenter;
     private static int uVintage;
     private static int uRadialBlur;
+    private static int uRadialBlurRadius;
+    private static int uRadialBlurFeather;
     private static int uRadialBlurCenter;
     private static int uRain;
     private static int uDust;
@@ -1039,6 +1055,8 @@ public class ColorGradeRenderer
         float lensCenterX = 0.5F;
         float lensCenterY = 0.5F;
         float radialBlur = 0F;
+        float radialBlurRadius = 0F;
+        float radialBlurFeather = 0.25F;
         float radialBlurCenterX = 0.5F;
         float radialBlurCenterY = 0.5F;
         float pixelation = 0F;
@@ -1076,6 +1094,8 @@ public class ColorGradeRenderer
             if (Math.abs(e.radialBlur) > Math.abs(radialBlur))
             {
                 radialBlur = e.radialBlur;
+                radialBlurRadius = e.radialBlurRadius;
+                radialBlurFeather = e.radialBlurFeather;
                 radialBlurCenterX = e.radialBlurCenterX;
                 radialBlurCenterY = e.radialBlurCenterY;
             }
@@ -1098,6 +1118,8 @@ public class ColorGradeRenderer
         GL20.glUniform1f(uLensSharpen, lensSharpen);
         GL20.glUniform2f(uLensCenter, lensCenterX, 1F - lensCenterY);
         GL20.glUniform1f(uRadialBlur, radialBlur);
+        GL20.glUniform1f(uRadialBlurRadius, Math.max(0F, radialBlurRadius));
+        GL20.glUniform1f(uRadialBlurFeather, Math.max(0F, radialBlurFeather));
         GL20.glUniform2f(uRadialBlurCenter, radialBlurCenterX, 1F - radialBlurCenterY);
         GL20.glUniform1f(uPixelation, Math.max(0F, pixelation * 16F));
     }
@@ -1376,6 +1398,8 @@ public class ColorGradeRenderer
         uLensCenter = GL20.glGetUniformLocation(program, "u_lensCenter");
         uVintage = GL20.glGetUniformLocation(program, "u_vintage");
         uRadialBlur = GL20.glGetUniformLocation(program, "u_radialBlur");
+        uRadialBlurRadius = GL20.glGetUniformLocation(program, "u_radialBlurRadius");
+        uRadialBlurFeather = GL20.glGetUniformLocation(program, "u_radialBlurFeather");
         uRadialBlurCenter = GL20.glGetUniformLocation(program, "u_radialBlurCenter");
         uRain = GL20.glGetUniformLocation(program, "u_rain");
         uDust = GL20.glGetUniformLocation(program, "u_dust");

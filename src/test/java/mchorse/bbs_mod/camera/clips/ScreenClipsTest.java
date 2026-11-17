@@ -359,12 +359,16 @@ public class ScreenClipsTest
         RadialBlurClip clip = new RadialBlurClip();
 
         check(clip.copy() instanceof RadialBlurClip, "RadialBlurClip.copy returns RadialBlurClip");
-        check(clip.channels.length == 3, "RadialBlurClip declares 3 channels (strength, x, y)");
+        check(clip.channels.length == 5, "RadialBlurClip declares 5 channels (strength, radius, feather, x, y)");
         check(Math.abs(clip.strength.get() - 1.0D) < 1e-4D, "RadialBlurClip default strength is 1.0");
+        check(Math.abs(clip.radius.get()) < 1e-4D && Math.abs(clip.feather.get() - 0.25D) < 1e-4D,
+            "RadialBlurClip default radius is 0.0 and feather is 0.25");
         check(Math.abs(clip.point.get().x - 0.5D) < 1e-4D && Math.abs(clip.point.get().y - 0.5D) < 1e-4D,
             "RadialBlurClip default center point is (0.5, 0.5)");
 
         clip.strength.set(2.0D);
+        clip.radius.set(0.35D);
+        clip.feather.set(0.15D);
         clip.point.get().set(0.3D, 0.7D, 0D);
         clip.layer.set(1);
 
@@ -384,6 +388,8 @@ public class ScreenClipsTest
 
             check(e.hasCinematic, "RadialBlurClip enables cinematic shader pass");
             check(Math.abs(e.radialBlur - 0.16F) < 1e-4F, "RadialBlur strength scales by 0.08 (2.0 * 0.08 = 0.16)");
+            check(Math.abs(e.radialBlurRadius - 0.35F) < 1e-4F, "radialBlurRadius matches static radius");
+            check(Math.abs(e.radialBlurFeather - 0.15F) < 1e-4F, "radialBlurFeather matches static feather");
             check(Math.abs(e.radialBlurCenterX - 0.3F) < 1e-4F, "radialBlurCenterX matches point.x");
             check(Math.abs(e.radialBlurCenterY - 0.7F) < 1e-4F, "radialBlurCenterY matches point.y");
             check(e.layer() == 1, "RadialBlur effect inherits clip layer");
@@ -391,6 +397,8 @@ public class ScreenClipsTest
         }
 
         clip.strengthChannel.insert(0F, 0.5D);
+        clip.radiusChannel.insert(0F, 0.50D);
+        clip.featherChannel.insert(0F, 0.40D);
         clip.xChannel.insert(0F, 0.1D);
         clip.yChannel.insert(0F, 0.9D);
         effects.clear();
@@ -403,6 +411,8 @@ public class ScreenClipsTest
             ColorEffect e = effects.get(0);
 
             check(Math.abs(e.radialBlur - 0.04F) < 1e-4F, "Keyframes override strength (0.5 * 0.08 = 0.04)");
+            check(Math.abs(e.radialBlurRadius - 0.50F) < 1e-4F, "Keyframes override radius");
+            check(Math.abs(e.radialBlurFeather - 0.40F) < 1e-4F, "Keyframes override feather");
             check(Math.abs(e.radialBlurCenterX - 0.1F) < 1e-4F, "Keyframes override center X");
             check(Math.abs(e.radialBlurCenterY - 0.9F) < 1e-4F, "Keyframes override center Y");
         }
@@ -616,8 +626,12 @@ public class ScreenClipsTest
         RadialBlurClip radialBlur = new RadialBlurClip();
 
         radialBlur.strength.set(2.5D);
+        radialBlur.radius.set(0.4D);
+        radialBlur.feather.set(0.2D);
         radialBlur.point.get().set(0.2D, 0.8D, 0D);
         radialBlur.strengthChannel.insert(0F, 1.2D);
+        radialBlur.radiusChannel.insert(0F, 0.5D);
+        radialBlur.featherChannel.insert(0F, 0.3D);
         radialBlur.xChannel.insert(0F, 0.35D);
         radialBlur.yChannel.insert(0F, 0.65D);
 
@@ -625,9 +639,13 @@ public class ScreenClipsTest
 
         radialBlurRound.fromData(radialBlur.toData());
         check(Math.abs(radialBlurRound.strength.get() - 2.5D) < 1e-4D
+            && Math.abs(radialBlurRound.radius.get() - 0.4D) < 1e-4D
+            && Math.abs(radialBlurRound.feather.get() - 0.2D) < 1e-4D
             && Math.abs(radialBlurRound.point.get().x - 0.2D) < 1e-4D
             && Math.abs(radialBlurRound.point.get().y - 0.8D) < 1e-4D
             && Math.abs(radialBlurRound.strengthChannel.interpolate(0F) - 1.2D) < 1e-4D
+            && Math.abs(radialBlurRound.radiusChannel.interpolate(0F) - 0.5D) < 1e-4D
+            && Math.abs(radialBlurRound.featherChannel.interpolate(0F) - 0.3D) < 1e-4D
             && Math.abs(radialBlurRound.xChannel.interpolate(0F) - 0.35D) < 1e-4D
             && Math.abs(radialBlurRound.yChannel.interpolate(0F) - 0.65D) < 1e-4D,
             "RadialBlurClip round-trips via toData/fromData");

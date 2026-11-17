@@ -65,6 +65,8 @@ public class ColorEffect implements LayeredEffect
     public float lensCenterY;
     public float vintage;
     public float radialBlur;
+    public float radialBlurRadius;
+    public float radialBlurFeather;
     public float radialBlurCenterX;
     public float radialBlurCenterY;
     public float rain;
@@ -148,6 +150,8 @@ public class ColorEffect implements LayeredEffect
         this.lensCenterY = 0.5F;
         this.vintage = 0F;
         this.radialBlur = 0F;
+        this.radialBlurRadius = 0F;
+        this.radialBlurFeather = 0.25F;
         this.radialBlurCenterX = 0.5F;
         this.radialBlurCenterY = 0.5F;
         this.rain = 0F;
