@@ -4,6 +4,7 @@ import mchorse.bbs_mod.camera.clips.ClipFactoryData;
 import mchorse.bbs_mod.camera.clips.misc.ImageOverlay;
 import mchorse.bbs_mod.camera.clips.misc.Subtitle;
 import mchorse.bbs_mod.camera.clips.screen.AspectRatioPreset;
+import mchorse.bbs_mod.camera.clips.screen.AtmosphereClip;
 import mchorse.bbs_mod.camera.clips.screen.CinematicClip;
 import mchorse.bbs_mod.camera.clips.screen.ColorClip;
 import mchorse.bbs_mod.camera.clips.screen.ColorEffect;
@@ -11,7 +12,10 @@ import mchorse.bbs_mod.camera.clips.screen.GrainEffect;
 import mchorse.bbs_mod.camera.clips.screen.HalftoneEffect;
 import mchorse.bbs_mod.camera.clips.screen.HalftoneClip;
 import mchorse.bbs_mod.camera.clips.screen.LayeredEffect;
+import mchorse.bbs_mod.camera.clips.screen.LensOpticsClip;
 import mchorse.bbs_mod.camera.clips.screen.LetterboxEffect;
+import mchorse.bbs_mod.camera.clips.screen.MotionClip;
+import mchorse.bbs_mod.camera.clips.screen.RetroClip;
 import mchorse.bbs_mod.camera.clips.screen.TintClip;
 import mchorse.bbs_mod.camera.clips.screen.LensDistortionOverscan;
 import mchorse.bbs_mod.camera.clips.screen.LensRadiusSettings;
@@ -69,6 +73,7 @@ public class ScreenClipsTest
         testRadialBlurClip();
         testLayerAndTrackCollection();
         testCinematicClip();
+        testModularVideoEffectClips();
         testLensRadiusAndOverscan();
         testAllFiveClipsSerializationRoundTrip();
 
@@ -622,6 +627,158 @@ public class ScreenClipsTest
             && Math.abs(radialBlurRound.xChannel.interpolate(0F) - 0.35D) < 1e-4D
             && Math.abs(radialBlurRound.yChannel.interpolate(0F) - 0.65D) < 1e-4D,
             "RadialBlurClip round-trips via toData/fromData");
+    }
+
+
+    private static void testModularVideoEffectClips()
+    {
+        /* 1. LensOpticsClip */
+        LensOpticsClip lens = new LensOpticsClip();
+
+        check(lens.copy() instanceof LensOpticsClip, "LensOpticsClip.copy returns LensOpticsClip");
+        lens.distortion.set(1.5D);
+        lens.chromaticStrength.set(-1D);
+        lens.center.get().set(0.25D, 0.75D, 0D);
+        lens.layer.set(2);
+
+        ClipContext<Clip, Position> lensCtx = dummyContext(0, 0F);
+
+        lens.apply(lensCtx, new Position());
+
+        List<ColorEffect> lensEffects = ColorClip.getEffects(lensCtx);
+
+        check(lensEffects.size() == 1 && lensEffects.get(0).hasCinematic, "LensOpticsClip emits cinematic ColorEffect from static values");
+
+        if (lensEffects.size() == 1)
+        {
+            ColorEffect e = lensEffects.get(0);
+
+            check(Math.abs(e.lensDistortion - 0.30F) < 1e-4F, "LensOpticsClip scales static distortion by 0.20");
+            check(Math.abs(e.chromaticAberration - (-0.05F)) < 1e-4F, "LensOpticsClip scales static chromaticStrength by 0.05");
+            check(Math.abs(e.lensCenterX - 0.25F) < 1e-4F && Math.abs(e.lensCenterY - 0.75F) < 1e-4F, "LensOpticsClip uses static center");
+        }
+
+        lens.distortionChannel.insert(0F, 0.5D);
+        lensEffects.clear();
+        lens.apply(lensCtx, new Position());
+        check(lensEffects.size() == 1 && Math.abs(lensEffects.get(0).lensDistortion - 0.40F) < 1e-4F,
+            "LensOpticsClip adds keyframe channel on top of static distortion");
+
+        /* 2. RetroClip */
+        RetroClip retro = new RetroClip();
+
+        check(retro.copy() instanceof RetroClip, "RetroClip.copy returns RetroClip");
+        retro.vintage.set(2D);
+        retro.vhs.set(1D);
+        retro.pixelation.set(4D);
+        retro.grainStrength.set(2D);
+        retro.grainSize.set(3D);
+
+        ClipContext<Clip, Position> retroCtx = dummyContext(10, 0F);
+
+        retro.apply(retroCtx, new Position());
+
+        List<GrainEffect> retroGrains = CinematicClip.getGrainEffects(retroCtx);
+        List<ColorEffect> retroEffects = ColorClip.getEffects(retroCtx);
+
+        check(retroGrains.size() == 1 && Math.abs(retroGrains.get(0).strength - 0.06F) < 1e-4F, "RetroClip emits GrainEffect from static values");
+        check(retroGrains.size() == 1 && Math.abs(retroGrains.get(0).size - 3.0F) < 1e-4F, "RetroClip preserves static grainSize");
+        check(retroEffects.size() == 1 && Math.abs(retroEffects.get(0).vintage - 0.20F) < 1e-4F
+            && Math.abs(retroEffects.get(0).vhs - 0.15F) < 1e-4F
+            && Math.abs(retroEffects.get(0).pixelation - 4.0F) < 1e-4F,
+            "RetroClip emits scaled ColorEffect from static values");
+
+        retro.vhsChannel.insert(10F, 1D);
+        retroEffects.clear();
+        retroGrains.clear();
+        retro.apply(retroCtx, new Position());
+        check(retroEffects.size() == 1 && Math.abs(retroEffects.get(0).vhs - 0.30F) < 1e-4F,
+            "RetroClip adds keyframe channel on top of static vhs");
+
+        /* 3. AtmosphereClip */
+        AtmosphereClip atmo = new AtmosphereClip();
+
+        check(atmo.copy() instanceof AtmosphereClip, "AtmosphereClip.copy returns AtmosphereClip");
+        atmo.rain.set(1.5D);
+        atmo.dust.set(2D);
+        atmo.lightLeak.set(3D);
+        atmo.lightLeakCenter.get().set(0.8D, 0.2D, 0D);
+        atmo.heatStrength.set(0.4D);
+
+        ClipContext<Clip, Position> atmoCtx = dummyContext(20, 0F);
+
+        atmo.apply(atmoCtx, new Position());
+
+        List<ColorEffect> atmoEffects = ColorClip.getEffects(atmoCtx);
+
+        check(atmoEffects.size() == 1 && atmoEffects.get(0).hasCinematic, "AtmosphereClip emits cinematic ColorEffect");
+
+        if (atmoEffects.size() == 1)
+        {
+            ColorEffect e = atmoEffects.get(0);
+
+            check(Math.abs(e.rain - 0.15F) < 1e-4F && Math.abs(e.dust - 0.20F) < 1e-4F, "AtmosphereClip scales static rain and dust");
+            check(Math.abs(e.lightLeak - 0.30F) < 1e-4F && Math.abs(e.lightLeakCenterX - 0.8F) < 1e-4F, "AtmosphereClip applies static lightLeak and center");
+            check(Math.abs(e.heatStrength - 0.10F) < 1e-4F, "AtmosphereClip scales static heatStrength by 0.25");
+        }
+
+        atmo.rainChannel.insert(20F, 0.5D);
+        atmoEffects.clear();
+        atmo.apply(atmoCtx, new Position());
+        check(atmoEffects.size() == 1 && Math.abs(atmoEffects.get(0).rain - 0.20F) < 1e-4F,
+            "AtmosphereClip adds keyframe channel on top of static rain");
+
+        /* 4. MotionClip */
+        MotionClip motion = new MotionClip();
+
+        check(motion.copy() instanceof MotionClip, "MotionClip.copy returns MotionClip");
+        motion.motionBlur.set(4D);
+        motion.motionTrail.set(2D);
+
+        ClipContext<Clip, Position> motionCtx = dummyContext(0, 0F);
+
+        motion.apply(motionCtx, new Position());
+
+        List<ColorEffect> motionEffects = ColorClip.getEffects(motionCtx);
+
+        check(motionEffects.size() == 1 && Math.abs(motionEffects.get(0).motionBlur - 0.40F) < 1e-4F
+            && Math.abs(motionEffects.get(0).motionTrail - 0.20F) < 1e-4F,
+            "MotionClip emits scaled static motionBlur and motionTrail");
+
+        motion.motionBlurChannel.insert(0F, 1D);
+        motionEffects.clear();
+        motion.apply(motionCtx, new Position());
+        check(motionEffects.size() == 1 && Math.abs(motionEffects.get(0).motionBlur - 0.50F) < 1e-4F,
+            "MotionClip adds keyframe channel on top of static motionBlur");
+
+        /* Serialization round-trips */
+        LensOpticsClip lensRound = new LensOpticsClip();
+
+        lensRound.fromData(lens.toData());
+        check(Math.abs(lensRound.distortion.get() - 1.5D) < 1e-4D
+            && Math.abs(lensRound.distortionChannel.interpolate(0F) - 0.5D) < 1e-4D,
+            "LensOpticsClip round-trips static and keyframe values");
+
+        RetroClip retroRound = new RetroClip();
+
+        retroRound.fromData(retro.toData());
+        check(Math.abs(retroRound.vhs.get() - 1D) < 1e-4D
+            && Math.abs(retroRound.vhsChannel.interpolate(10F) - 1D) < 1e-4D,
+            "RetroClip round-trips static and keyframe values");
+
+        AtmosphereClip atmoRound = new AtmosphereClip();
+
+        atmoRound.fromData(atmo.toData());
+        check(Math.abs(atmoRound.rain.get() - 1.5D) < 1e-4D
+            && Math.abs(atmoRound.rainChannel.interpolate(20F) - 0.5D) < 1e-4D,
+            "AtmosphereClip round-trips static and keyframe values");
+
+        MotionClip motionRound = new MotionClip();
+
+        motionRound.fromData(motion.toData());
+        check(Math.abs(motionRound.motionBlur.get() - 4D) < 1e-4D
+            && Math.abs(motionRound.motionBlurChannel.interpolate(0F) - 1D) < 1e-4D,
+            "MotionClip round-trips static and keyframe values");
     }
 
     @SuppressWarnings("unchecked")
