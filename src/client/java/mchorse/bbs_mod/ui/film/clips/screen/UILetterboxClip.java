@@ -4,6 +4,7 @@ import mchorse.bbs_mod.camera.clips.screen.AspectRatioPreset;
 import mchorse.bbs_mod.camera.clips.screen.LetterboxClip;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.l10n.keys.IKey;
+import mchorse.bbs_mod.settings.values.numeric.ValueDouble;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
 import mchorse.bbs_mod.ui.framework.elements.UISection;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIChoiceButton;
@@ -121,45 +122,11 @@ public class UILetterboxClip extends UIKeyframedScreenClip<LetterboxClip>
         this.aspectPreset.tooltip(IKey.raw("Aspect ratio presets (Scope, Flat, HD, Custom, etc.)"));
         this.withResetMenu(this.aspectPreset, "Preset", () -> this.editor.editMultiple(this.clip.aspectPreset, (v) -> v.set(AspectRatioPreset.CUSTOM.ordinal())));
 
-        this.height = this.bind(new UITrackpad((v) ->
-        {
-            if (this.isAutoTrackEnabled())
-            {
-                this.insertAutoKeyframe(this.clip.heightChannel, v);
-            }
-            else
-            {
-                this.editor.editMultiple(this.clip.height, (d) -> d.set(v));
-            }
-
-            this.editor.editMultiple(this.clip.aspectPreset, (a) -> a.set(AspectRatioPreset.CUSTOM.ordinal()));
-            this.aspectPreset.setValue(AspectRatioPreset.CUSTOM);
-        }).limit(0D, 1.5D).values(0.01D, 0.05D, 0.1D), () ->
-        {
-            this.height.setValue(this.clip.heightChannel.isEmpty() ? this.clip.height.get() : this.clip.heightChannel.interpolate(this.getRelativeCursor()));
-        });
+        this.height = this.sizeTrackpad(this.clip.height, LetterboxClip.DEFAULT_HEIGHT, this.clip.heightChannel, "Height", 1.5D);
         this.height.tooltip(IKey.raw("Bar thickness (0.48 = standard 2.39:1 cinema scope)"));
-        this.withResetMenu(this.height, "Height", () -> this.resetDouble(this.clip.height, LetterboxClip.DEFAULT_HEIGHT, this.clip.heightChannel));
 
-        this.width = this.bind(new UITrackpad((v) ->
-        {
-            if (this.isAutoTrackEnabled())
-            {
-                this.insertAutoKeyframe(this.clip.widthChannel, v);
-            }
-            else
-            {
-                this.editor.editMultiple(this.clip.width, (d) -> d.set(v));
-            }
-
-            this.editor.editMultiple(this.clip.aspectPreset, (a) -> a.set(AspectRatioPreset.CUSTOM.ordinal()));
-            this.aspectPreset.setValue(AspectRatioPreset.CUSTOM);
-        }).limit(0D, 1D).values(0.01D, 0.05D, 0.1D), () ->
-        {
-            this.width.setValue(this.clip.widthChannel.isEmpty() ? this.clip.width.get() : this.clip.widthChannel.interpolate(this.getRelativeCursor()));
-        });
+        this.width = this.sizeTrackpad(this.clip.width, LetterboxClip.DEFAULT_WIDTH, this.clip.widthChannel, "Width", 1D);
         this.width.tooltip(IKey.raw("Bar width coverage"));
-        this.withResetMenu(this.width, "Width", () -> this.resetDouble(this.clip.width, LetterboxClip.DEFAULT_WIDTH, this.clip.widthChannel));
 
         this.smoothness = this.autoOverrideTrackpad(this.clip.smoothness, 0D, this.clip.smoothnessChannel).limit(0D, 1D).values(0.02D, 0.05D, 0.1D);
         this.smoothness.tooltip(IKey.raw("Inner edge gradient feathering (0 = solid hard bars, 1 = full soft fade)"));
@@ -178,6 +145,31 @@ public class UILetterboxClip extends UIKeyframedScreenClip<LetterboxClip>
 
         this.offsetY = this.autoOverrideTrackpad(this.clip.offsetY, 0D, this.clip.offsetYChannel).limit(-2D, 2D).values(0.02D, 0.005D, 0.1D);
         this.offsetY.tooltip(IKey.raw("Vertical bar frame offset"));
+    }
+
+
+    private UITrackpad sizeTrackpad(ValueDouble property, double defaultValue, KeyframeChannel<Double> channel, String label, double max)
+    {
+        UITrackpad trackpad = new UITrackpad((v) ->
+        {
+            if (this.isAutoTrackEnabled())
+            {
+                this.insertAutoKeyframe(channel, v);
+            }
+            else
+            {
+                this.editor.editMultiple(property, (d) -> d.set(v));
+            }
+
+            this.editor.editMultiple(this.clip.aspectPreset, (a) -> a.set(AspectRatioPreset.CUSTOM.ordinal()));
+            this.aspectPreset.setValue(AspectRatioPreset.CUSTOM);
+        });
+
+        trackpad.limit(0D, max).values(0.01D, 0.05D, 0.1D);
+        this.bind(trackpad, () -> trackpad.setValue(channel.isEmpty() ? property.get() : channel.interpolate(this.getRelativeCursor())));
+        this.withResetMenu(trackpad, label, () -> this.resetDouble(property, defaultValue, channel));
+
+        return trackpad;
     }
 
 
