@@ -20,6 +20,7 @@ import mchorse.bbs_mod.camera.clips.screen.TintClip;
 import mchorse.bbs_mod.camera.clips.screen.LensDistortionOverscan;
 import mchorse.bbs_mod.camera.clips.screen.LensRadiusSettings;
 import mchorse.bbs_mod.camera.clips.screen.LetterboxClip;
+import mchorse.bbs_mod.camera.clips.screen.LookPreset;
 import mchorse.bbs_mod.camera.clips.screen.TintEffect;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.camera.clips.screen.VignetteClip;
@@ -67,6 +68,7 @@ public class ScreenClipsTest
         testHiddenClipFactoryData();
         testTintClipContextCarrier();
         testColorClip();
+        testColorClipLumetriAndPresets();
         testLetterboxClip();
         testVignetteClip();
         testHalftoneClip();
@@ -779,6 +781,106 @@ public class ScreenClipsTest
         check(Math.abs(motionRound.motionBlur.get() - 4D) < 1e-4D
             && Math.abs(motionRound.motionBlurChannel.interpolate(0F) - 1D) < 1e-4D,
             "MotionClip round-trips static and keyframe values");
+    }
+
+
+    private static void testColorClipLumetriAndPresets()
+    {
+        ColorClip clip = new ColorClip();
+
+        check(clip.channels.length == 14, "ColorClip preserves 14 legacy root channels");
+        check(LookPreset.fromName(clip.lookPreset.get()) == LookPreset.NONE, "Default ColorClip lookPreset is NONE");
+
+        ClipContext<Clip, Position> defCtx = dummyContext(0, 0F);
+
+        clip.apply(defCtx, new Position());
+        check(ColorClip.getEffects(defCtx).isEmpty(), "Default ColorClip emits no ColorEffect (hasGrade == false)");
+
+        clip.lookPreset.set(LookPreset.WARM_VINTAGE.name());
+        clip.lookIntensity.set(0.5D);
+
+        ClipContext<Clip, Position> presetCtx = dummyContext(0, 0F);
+
+        clip.apply(presetCtx, new Position());
+
+        List<ColorEffect> presetEffects = ColorClip.getEffects(presetCtx);
+
+        check(presetEffects.size() == 1 && presetEffects.get(0).hasGrade, "WARM_VINTAGE preset enables hasGrade");
+
+        if (presetEffects.size() == 1)
+        {
+            ColorEffect e = presetEffects.get(0);
+
+            check(Math.abs(e.temperature - 0.175F) < 1e-4F, "WARM_VINTAGE at 0.5 intensity blends temperature");
+            check(Math.abs(e.fadedFilm - 0.15F) < 1e-4F, "WARM_VINTAGE at 0.5 intensity blends fadedFilm");
+            check(Math.abs(e.shadowTintR - 0.04F) < 1e-4F && Math.abs(e.highlightTintR - 0.06F) < 1e-4F,
+                "WARM_VINTAGE blends shadow and highlight split tones");
+        }
+
+        ColorClip manual = new ColorClip();
+
+        manual.temperature.set(2D);
+        manual.tint.set(-1D);
+        manual.vibrance.set(1.5D);
+        manual.fadedFilm.set(0.8D);
+        manual.sharpen.set(1.2D);
+        manual.tintBalance.set(-0.4D);
+        manual.shadowTint.set(0x0000FF);
+        manual.highlightTint.set(0xFF8000);
+        manual.brightnessBase.set(0.5D);
+        manual.brightness.insert(0F, 0.5D);
+        manual.liftRBase.set(0.4D);
+
+        ClipContext<Clip, Position> manualCtx = dummyContext(0, 0F);
+
+        manual.apply(manualCtx, new Position());
+
+        List<ColorEffect> manualEffects = ColorClip.getEffects(manualCtx);
+
+        check(manualEffects.size() == 1 && manualEffects.get(0).hasGrade, "Manual Lumetri controls enable hasGrade");
+
+        if (manualEffects.size() == 1)
+        {
+            ColorEffect e = manualEffects.get(0);
+
+            check(Math.abs(e.temperature - 0.50F) < 1e-4F, "Static temperature scales by 0.25");
+            check(Math.abs(e.tint - (-0.25F)) < 1e-4F, "Static tint scales by 0.25");
+            check(Math.abs(e.vibrance - 0.375F) < 1e-4F, "Static vibrance scales by 0.25");
+            check(Math.abs(e.fadedFilm - 0.20F) < 1e-4F, "Static fadedFilm scales by 0.25");
+            check(Math.abs(e.sharpen - 0.30F) < 1e-4F, "Static sharpen scales by 0.25");
+            check(Math.abs(e.tintBalance - (-0.10F)) < 1e-4F, "Static tintBalance scales by 0.25");
+            check(e.shadowTintB > e.shadowTintR && e.highlightTintR > e.highlightTintB, "Shadow and highlight tints convert RGB to split-tone offsets");
+            check(Math.abs(e.brightness - 0.25F) < 1e-4F, "brightnessBase combines additively with legacy brightness keyframe channel");
+            check(Math.abs(e.liftR - 0.10F) < 1e-4F, "Static liftRBase propagates to ColorEffect");
+        }
+
+        /* Legacy save compatibility (only old overlayColor + brightness channel) */
+        MapType legacy = new MapType();
+        ColorClip legacyClip = new ColorClip();
+
+        legacy.putInt("overlayColor", 0xFF112233);
+        legacyClip.brightness.insert(0F, 2.0D);
+        legacy.put("brightness", legacyClip.brightness.toData());
+
+        ColorClip loadedLegacy = new ColorClip();
+
+        loadedLegacy.fromData(legacy);
+
+        ClipContext<Clip, Position> legacyCtx = dummyContext(0, 0F);
+
+        loadedLegacy.apply(legacyCtx, new Position());
+        check(loadedLegacy.overlayColor.get() == 0xFF112233
+            && ColorClip.getEffects(legacyCtx).size() == 1
+            && Math.abs(ColorClip.getEffects(legacyCtx).get(0).brightness - 0.5F) < 1e-4F,
+            "Legacy ColorClip save loads and evaluates without new static fields");
+
+        ColorClip round = new ColorClip();
+
+        round.fromData(manual.toData());
+        check(Math.abs(round.temperature.get() - 2D) < 1e-4D
+            && round.shadowTint.get() == 0x0000FF
+            && Math.abs(round.brightness.interpolate(0F) - 0.5D) < 1e-4D,
+            "ColorClip round-trips new Lumetri fields and legacy channels");
     }
 
     @SuppressWarnings("unchecked")

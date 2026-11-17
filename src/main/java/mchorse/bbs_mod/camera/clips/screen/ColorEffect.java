@@ -34,6 +34,18 @@ public class ColorEffect implements LayeredEffect
     public float gainR;
     public float gainG;
     public float gainB;
+    public float temperature;
+    public float tint;
+    public float vibrance;
+    public float fadedFilm;
+    public float sharpen;
+    public float shadowTintR;
+    public float shadowTintG;
+    public float shadowTintB;
+    public float highlightTintR;
+    public float highlightTintG;
+    public float highlightTintB;
+    public float tintBalance;
 
     public boolean hasCinematic;
     public float chromaticAberration;
@@ -89,6 +101,32 @@ public class ColorEffect implements LayeredEffect
         this.hasGrade = false;
         this.hasDistort = false;
         this.hasCinematic = false;
+
+        this.brightness = 0F;
+        this.contrast = 0F;
+        this.saturation = 0F;
+        this.hue = 0F;
+        this.liftR = 0F;
+        this.liftG = 0F;
+        this.liftB = 0F;
+        this.gammaR = 0F;
+        this.gammaG = 0F;
+        this.gammaB = 0F;
+        this.gainR = 0F;
+        this.gainG = 0F;
+        this.gainB = 0F;
+        this.temperature = 0F;
+        this.tint = 0F;
+        this.vibrance = 0F;
+        this.fadedFilm = 0F;
+        this.sharpen = 0F;
+        this.shadowTintR = 0F;
+        this.shadowTintG = 0F;
+        this.shadowTintB = 0F;
+        this.highlightTintR = 0F;
+        this.highlightTintG = 0F;
+        this.highlightTintB = 0F;
+        this.tintBalance = 0F;
 
         this.chromaticAberration = 0F;
         this.chromaticAberrationCenterX = 0.5F;

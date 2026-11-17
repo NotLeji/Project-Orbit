@@ -2,6 +2,9 @@ package mchorse.bbs_mod.camera.clips.screen;
 
 import mchorse.bbs_mod.camera.clips.CameraClip;
 import mchorse.bbs_mod.camera.data.Position;
+import mchorse.bbs_mod.settings.values.core.ValueGroup;
+import mchorse.bbs_mod.settings.values.core.ValueString;
+import mchorse.bbs_mod.settings.values.numeric.ValueDouble;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.ClipContext;
@@ -13,11 +16,44 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Camera clip for per-layer color grading (lift/gamma/gain, brightness, contrast,
- * saturation, hue, and flat color overlay).
+ * Camera clip for Premiere Lumetri-style color grading (looks, basic correction,
+ * creative sliders, split-tone wheels, 3-way lift/gamma/gain, and flat color overlay).
  */
 public class ColorClip extends CameraClip
 {
+    public static final double DEFAULT_LOOK_INTENSITY = 1D;
+
+    /* Static Lumetri controls */
+    public final ValueString lookPreset = new ValueString("lookPreset", LookPreset.NONE.name());
+    public final ValueDouble lookIntensity = new ValueDouble("lookIntensity", DEFAULT_LOOK_INTENSITY, 0D, 1D);
+    public final ValueDouble fadedFilm = new ValueDouble("fadedFilm", 0D, 0D, 4D);
+    public final ValueDouble sharpen = new ValueDouble("sharpen", 0D, -4D, 4D);
+    public final ValueDouble vibrance = new ValueDouble("vibrance", 0D, -4D, 4D);
+    public final ValueDouble temperature = new ValueDouble("temperature", 0D, -4D, 4D);
+    public final ValueDouble tint = new ValueDouble("tint", 0D, -4D, 4D);
+    public final ValueInt shadowTint = new ValueInt("shadowTint", Colors.WHITE);
+    public final ValueInt highlightTint = new ValueInt("highlightTint", Colors.WHITE);
+    public final ValueDouble tintBalance = new ValueDouble("tintBalance", 0D, -4D, 4D);
+
+    public final ValueDouble overlayAlphaBase = new ValueDouble("overlayAlphaBase", 0D, 0D, 4D);
+    public final ValueDouble saturationBase = new ValueDouble("saturationBase", 0D, -4D, 4D);
+    public final ValueDouble hueBase = new ValueDouble("hueBase", 0D, -360D, 360D);
+    public final ValueDouble brightnessBase = new ValueDouble("brightnessBase", 0D, -4D, 4D);
+    public final ValueDouble contrastBase = new ValueDouble("contrastBase", 0D, -4D, 4D);
+
+    public final ValueDouble liftRBase = new ValueDouble("liftRBase", 0D, -4D, 4D);
+    public final ValueDouble liftGBase = new ValueDouble("liftGBase", 0D, -4D, 4D);
+    public final ValueDouble liftBBase = new ValueDouble("liftBBase", 0D, -4D, 4D);
+
+    public final ValueDouble gammaRBase = new ValueDouble("gammaRBase", 0D, -4D, 4D);
+    public final ValueDouble gammaGBase = new ValueDouble("gammaGBase", 0D, -4D, 4D);
+    public final ValueDouble gammaBBase = new ValueDouble("gammaBBase", 0D, -4D, 4D);
+
+    public final ValueDouble gainRBase = new ValueDouble("gainRBase", 0D, -4D, 4D);
+    public final ValueDouble gainGBase = new ValueDouble("gainGBase", 0D, -4D, 4D);
+    public final ValueDouble gainBBase = new ValueDouble("gainBBase", 0D, -4D, 4D);
+
+    /* Legacy 14 root keyframe channels */
     public ValueInt overlayColor = new ValueInt("overlayColor", Colors.A100);
     public final KeyframeChannel<Double> overlayAlpha = new KeyframeChannel<>("overlayAlpha", KeyframeFactories.DOUBLE);
 
@@ -38,7 +74,18 @@ public class ColorClip extends CameraClip
     public final KeyframeChannel<Double> gainG = new KeyframeChannel<>("gainG", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> gainB = new KeyframeChannel<>("gainB", KeyframeFactories.DOUBLE);
 
+    /* Optional Lumetri keyframe channels */
+    public final KeyframeChannel<Double> temperatureChannel = new KeyframeChannel<>("temperature", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> tintChannel = new KeyframeChannel<>("tint", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> vibranceChannel = new KeyframeChannel<>("vibrance", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> fadedFilmChannel = new KeyframeChannel<>("fadedFilm", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> sharpenChannel = new KeyframeChannel<>("sharpen", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> tintBalanceChannel = new KeyframeChannel<>("tintBalance", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> lookIntensityChannel = new KeyframeChannel<>("lookIntensity", KeyframeFactories.DOUBLE);
+
     public final KeyframeChannel<Double>[] channels;
+    public final KeyframeChannel<Double>[] extraChannels;
+    public final ValueGroup channelsGroup = new ValueGroup("channels");
 
     private ColorEffect effect = new ColorEffect();
 
@@ -70,21 +117,55 @@ public class ColorClip extends CameraClip
             this.gainB
         };
 
+        this.extraChannels = new KeyframeChannel[]
+        {
+            this.lookIntensityChannel,
+            this.fadedFilmChannel,
+            this.sharpenChannel,
+            this.vibranceChannel,
+            this.temperatureChannel,
+            this.tintChannel,
+            this.tintBalanceChannel
+        };
+
+        this.add(this.lookPreset);
+        this.add(this.lookIntensity);
+        this.add(this.fadedFilm);
+        this.add(this.sharpen);
+        this.add(this.vibrance);
+        this.add(this.temperature);
+        this.add(this.tint);
+        this.add(this.shadowTint);
+        this.add(this.highlightTint);
+        this.add(this.tintBalance);
+        this.add(this.overlayAlphaBase);
+        this.add(this.saturationBase);
+        this.add(this.hueBase);
+        this.add(this.brightnessBase);
+        this.add(this.contrastBase);
+        this.add(this.liftRBase);
+        this.add(this.liftGBase);
+        this.add(this.liftBBase);
+        this.add(this.gammaRBase);
+        this.add(this.gammaGBase);
+        this.add(this.gammaBBase);
+        this.add(this.gainRBase);
+        this.add(this.gainGBase);
+        this.add(this.gainBBase);
+
         this.add(this.overlayColor);
-        this.add(this.overlayAlpha);
-        this.add(this.saturation);
-        this.add(this.hue);
-        this.add(this.brightness);
-        this.add(this.contrast);
-        this.add(this.liftR);
-        this.add(this.liftG);
-        this.add(this.liftB);
-        this.add(this.gammaR);
-        this.add(this.gammaG);
-        this.add(this.gammaB);
-        this.add(this.gainR);
-        this.add(this.gainG);
-        this.add(this.gainB);
+
+        for (KeyframeChannel<Double> channel : this.channels)
+        {
+            this.add(channel);
+        }
+
+        for (KeyframeChannel<Double> channel : this.extraChannels)
+        {
+            this.channelsGroup.add(channel);
+        }
+
+        this.add(this.channelsGroup);
     }
 
 
@@ -96,7 +177,7 @@ public class ColorClip extends CameraClip
 
         this.effect.reset();
 
-        float alpha = (this.overlayAlpha.isEmpty() ? 0F : (float) (double) this.overlayAlpha.interpolate(t)) * 0.25F;
+        float alpha = ScreenClipUtils.resolve(this.overlayAlphaBase, this.overlayAlpha, t) * 0.25F;
 
         if (alpha > 0F)
         {
@@ -104,42 +185,7 @@ public class ColorClip extends CameraClip
             this.effect.overlayColor = Colors.setA(this.overlayColor.get(), alpha * factor);
         }
 
-        float sat = (this.saturation.isEmpty() ? 0F : (float) (double) this.saturation.interpolate(t)) * 0.25F;
-        float hueRot = this.hue.isEmpty() ? 0F : (float) (double) this.hue.interpolate(t);
-        float bright = (this.brightness.isEmpty() ? 0F : (float) (double) this.brightness.interpolate(t)) * 0.25F;
-        float cont = (this.contrast.isEmpty() ? 0F : (float) (double) this.contrast.interpolate(t)) * 0.25F;
-        float lR = (this.liftR.isEmpty() ? 0F : (float) (double) this.liftR.interpolate(t)) * 0.25F;
-        float lG = (this.liftG.isEmpty() ? 0F : (float) (double) this.liftG.interpolate(t)) * 0.25F;
-        float lB = (this.liftB.isEmpty() ? 0F : (float) (double) this.liftB.interpolate(t)) * 0.25F;
-        float gR = (this.gammaR.isEmpty() ? 0F : (float) (double) this.gammaR.interpolate(t)) * 0.25F;
-        float gG = (this.gammaG.isEmpty() ? 0F : (float) (double) this.gammaG.interpolate(t)) * 0.25F;
-        float gB = (this.gammaB.isEmpty() ? 0F : (float) (double) this.gammaB.interpolate(t)) * 0.25F;
-        float gnR = (this.gainR.isEmpty() ? 0F : (float) (double) this.gainR.interpolate(t)) * 0.25F;
-        float gnG = (this.gainG.isEmpty() ? 0F : (float) (double) this.gainG.interpolate(t)) * 0.25F;
-        float gnB = (this.gainB.isEmpty() ? 0F : (float) (double) this.gainB.interpolate(t)) * 0.25F;
-
-        boolean hasGrade = sat != 0F || hueRot != 0F || bright != 0F || cont != 0F
-            || lR != 0F || lG != 0F || lB != 0F
-            || gR != 0F || gG != 0F || gB != 0F
-            || gnR != 0F || gnG != 0F || gnB != 0F;
-
-        if (hasGrade)
-        {
-            this.effect.hasGrade = true;
-            this.effect.saturation = sat * factor;
-            this.effect.hue = hueRot * factor;
-            this.effect.brightness = bright * factor;
-            this.effect.contrast = cont * factor;
-            this.effect.liftR = lR * factor;
-            this.effect.liftG = lG * factor;
-            this.effect.liftB = lB * factor;
-            this.effect.gammaR = gR * factor;
-            this.effect.gammaG = gG * factor;
-            this.effect.gammaB = gB * factor;
-            this.effect.gainR = gnR * factor;
-            this.effect.gainG = gnG * factor;
-            this.effect.gainB = gnB * factor;
-        }
+        this.applyGrade(t, factor);
 
         if (this.effect.hasOverlay || this.effect.hasGrade)
         {
@@ -147,6 +193,101 @@ public class ColorClip extends CameraClip
             this.effect.layer = this.layer.get();
             getEffects(context).add(this.effect);
         }
+    }
+
+
+    private void applyGrade(float t, float factor)
+    {
+        LookPreset preset = LookPreset.fromName(this.lookPreset.get());
+        float presetIntensity = ScreenClipUtils.resolve(this.lookIntensity, DEFAULT_LOOK_INTENSITY, this.lookIntensityChannel, t);
+
+        preset.apply(this.effect, presetIntensity * factor);
+
+        this.effect.saturation += ScreenClipUtils.resolve(this.saturationBase, this.saturation, t) * 0.25F * factor;
+        this.effect.hue += ScreenClipUtils.resolve(this.hueBase, this.hue, t) * factor;
+        this.effect.brightness += ScreenClipUtils.resolve(this.brightnessBase, this.brightness, t) * 0.25F * factor;
+        this.effect.contrast += ScreenClipUtils.resolve(this.contrastBase, this.contrast, t) * 0.25F * factor;
+
+        this.effect.liftR += ScreenClipUtils.resolve(this.liftRBase, this.liftR, t) * 0.25F * factor;
+        this.effect.liftG += ScreenClipUtils.resolve(this.liftGBase, this.liftG, t) * 0.25F * factor;
+        this.effect.liftB += ScreenClipUtils.resolve(this.liftBBase, this.liftB, t) * 0.25F * factor;
+
+        this.effect.gammaR += ScreenClipUtils.resolve(this.gammaRBase, this.gammaR, t) * 0.25F * factor;
+        this.effect.gammaG += ScreenClipUtils.resolve(this.gammaGBase, this.gammaG, t) * 0.25F * factor;
+        this.effect.gammaB += ScreenClipUtils.resolve(this.gammaBBase, this.gammaB, t) * 0.25F * factor;
+
+        this.effect.gainR += ScreenClipUtils.resolve(this.gainRBase, this.gainR, t) * 0.25F * factor;
+        this.effect.gainG += ScreenClipUtils.resolve(this.gainGBase, this.gainG, t) * 0.25F * factor;
+        this.effect.gainB += ScreenClipUtils.resolve(this.gainBBase, this.gainB, t) * 0.25F * factor;
+
+        this.effect.temperature += ScreenClipUtils.resolve(this.temperature, this.temperatureChannel, t) * 0.25F * factor;
+        this.effect.tint += ScreenClipUtils.resolve(this.tint, this.tintChannel, t) * 0.25F * factor;
+        this.effect.vibrance += ScreenClipUtils.resolve(this.vibrance, this.vibranceChannel, t) * 0.25F * factor;
+        this.effect.fadedFilm += ScreenClipUtils.resolve(this.fadedFilm, this.fadedFilmChannel, t) * 0.25F * factor;
+        this.effect.sharpen += ScreenClipUtils.resolve(this.sharpen, this.sharpenChannel, t) * 0.25F * factor;
+        this.effect.tintBalance += ScreenClipUtils.resolve(this.tintBalance, this.tintBalanceChannel, t) * 0.25F * factor;
+
+        this.applyRgbTint(this.shadowTint.get(), factor, true);
+        this.applyRgbTint(this.highlightTint.get(), factor, false);
+
+        this.effect.hasGrade = this.hasNonZeroGrade();
+    }
+
+
+    private void applyRgbTint(int rgb, float factor, boolean shadow)
+    {
+        float r = ((rgb >> 16) & 0xFF) / 255F;
+        float g = ((rgb >> 8) & 0xFF) / 255F;
+        float b = (rgb & 0xFF) / 255F;
+        float mean = (r + g + b) / 3F;
+        float dr = (r - mean) * 0.5F * factor;
+        float dg = (g - mean) * 0.5F * factor;
+        float db = (b - mean) * 0.5F * factor;
+
+        if (shadow)
+        {
+            this.effect.shadowTintR += dr;
+            this.effect.shadowTintG += dg;
+            this.effect.shadowTintB += db;
+        }
+        else
+        {
+            this.effect.highlightTintR += dr;
+            this.effect.highlightTintG += dg;
+            this.effect.highlightTintB += db;
+        }
+    }
+
+
+    private boolean hasNonZeroGrade()
+    {
+        float eps = 1.0e-5F;
+
+        return Math.abs(this.effect.saturation) > eps
+            || Math.abs(this.effect.hue) > eps
+            || Math.abs(this.effect.brightness) > eps
+            || Math.abs(this.effect.contrast) > eps
+            || Math.abs(this.effect.liftR) > eps
+            || Math.abs(this.effect.liftG) > eps
+            || Math.abs(this.effect.liftB) > eps
+            || Math.abs(this.effect.gammaR) > eps
+            || Math.abs(this.effect.gammaG) > eps
+            || Math.abs(this.effect.gammaB) > eps
+            || Math.abs(this.effect.gainR) > eps
+            || Math.abs(this.effect.gainG) > eps
+            || Math.abs(this.effect.gainB) > eps
+            || Math.abs(this.effect.temperature) > eps
+            || Math.abs(this.effect.tint) > eps
+            || Math.abs(this.effect.vibrance) > eps
+            || Math.abs(this.effect.fadedFilm) > eps
+            || Math.abs(this.effect.sharpen) > eps
+            || Math.abs(this.effect.shadowTintR) > eps
+            || Math.abs(this.effect.shadowTintG) > eps
+            || Math.abs(this.effect.shadowTintB) > eps
+            || Math.abs(this.effect.highlightTintR) > eps
+            || Math.abs(this.effect.highlightTintG) > eps
+            || Math.abs(this.effect.highlightTintB) > eps
+            || Math.abs(this.effect.tintBalance) > eps;
     }
 
 
