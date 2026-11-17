@@ -64,6 +64,14 @@ public class ColorGradeRenderer
             uniform vec3 u_lift;
             uniform vec3 u_gamma;
             uniform vec3 u_gain;
+            uniform float u_temperature;
+            uniform float u_tint;
+            uniform float u_vibrance;
+            uniform float u_fadedFilm;
+            uniform float u_sharpen;
+            uniform vec3 u_shadowTint;
+            uniform vec3 u_highlightTint;
+            uniform float u_tintBalance;
 
             /* Film grain */
             uniform float u_grainStr;
@@ -389,17 +397,62 @@ public class ColorGradeRenderer
                     rgb = mix(rgb, trail, clamp(abs(u_motionTrail) * 0.85, 0.0, 0.90));
                 }
 
+                /* 0 - Lumetri Sharpen & White Balance */
+                if (abs(u_sharpen) > 0.001)
+                {
+                    vec2 texel = 1.0 / max(vec2(1.0), vec2(textureSize(u_sampler, 0)));
+                    vec3 blur3x3 = texture(u_sampler, clamp(distortedUV + vec2(-texel.x, -texel.y), 0.0, 1.0)).rgb
+                        + texture(u_sampler, clamp(distortedUV + vec2(0.0, -texel.y), 0.0, 1.0)).rgb
+                        + texture(u_sampler, clamp(distortedUV + vec2(texel.x, -texel.y), 0.0, 1.0)).rgb
+                        + texture(u_sampler, clamp(distortedUV + vec2(-texel.x, 0.0), 0.0, 1.0)).rgb
+                        + texture(u_sampler, clamp(distortedUV + vec2(texel.x, 0.0), 0.0, 1.0)).rgb
+                        + texture(u_sampler, clamp(distortedUV + vec2(-texel.x, texel.y), 0.0, 1.0)).rgb
+                        + texture(u_sampler, clamp(distortedUV + vec2(0.0, texel.y), 0.0, 1.0)).rgb
+                        + texture(u_sampler, clamp(distortedUV + vec2(texel.x, texel.y), 0.0, 1.0)).rgb;
+                    rgb = rgb + (rgb - blur3x3 * 0.125) * u_sharpen;
+                }
+
+                if (abs(u_temperature) > 0.001 || abs(u_tint) > 0.001)
+                {
+                    rgb.r += u_temperature * 0.15 + u_tint * 0.05;
+                    rgb.g -= u_tint * 0.12;
+                    rgb.b -= u_temperature * 0.15 - u_tint * 0.05;
+                }
+
                 /* 1 - Lift / Gamma / Gain */
                 rgb = rgb * (vec3(1.0) + u_gain);
                 rgb = sign(rgb) * pow(max(abs(rgb), vec3(1e-4)), max(vec3(1e-4), vec3(1.0) / (vec3(1.0) + u_gamma)));
                 rgb = rgb + u_lift;
 
-                /* 2 - Brightness and contrast */
+                /* 2 - Brightness, contrast, faded film, and split toning */
                 rgb = rgb + u_brightness;
                 rgb = vec3(0.5) + (1.0 + u_contrast) * (rgb - vec3(0.5));
 
-                /* 3 - Saturation */
+                if (u_fadedFilm > 0.001)
+                {
+                    float fadeFloor = clamp(u_fadedFilm * 0.15, 0.0, 0.45);
+                    rgb = rgb * (1.0 - fadeFloor) + vec3(fadeFloor);
+                }
+
+                if (dot(abs(u_shadowTint), vec3(1.0)) > 0.001 || dot(abs(u_highlightTint), vec3(1.0)) > 0.001)
+                {
+                    float toneLuma = clamp(dot(rgb, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+                    float pivot = clamp(0.5 - u_tintBalance * 0.35, 0.05, 0.95);
+                    float hiW = smoothstep(0.0, 1.0, clamp((toneLuma - pivot * 0.5) / max(0.05, 1.0 - pivot * 0.5), 0.0, 1.0));
+                    float shW = 1.0 - hiW;
+                    rgb += u_shadowTint * shW * 0.35 + u_highlightTint * hiW * 0.35;
+                }
+
+                /* 3 - Vibrance & Saturation */
                 float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+                if (abs(u_vibrance) > 0.001)
+                {
+                    float maxChan = max(rgb.r, max(rgb.g, rgb.b));
+                    float minChan = min(rgb.r, min(rgb.g, rgb.b));
+                    float curSat = maxChan - minChan;
+                    float vibBoost = u_vibrance * (1.0 - clamp(curSat, 0.0, 1.0));
+                    rgb = mix(vec3(luma), rgb, 1.0 + vibBoost);
+                }
                 rgb = mix(vec3(luma), rgb, 1.0 + u_saturation);
 
                 /* 4 - Hue rotation */
@@ -574,7 +627,7 @@ public class ColorGradeRenderer
             }
             """;
 
-    private static final int SHADER_VERSION = 28;
+    private static final int SHADER_VERSION = 29;
     private static int loadedShaderVersion;
     private static boolean initialized;
     private static boolean failed;
@@ -602,6 +655,14 @@ public class ColorGradeRenderer
     private static int uLift;
     private static int uGamma;
     private static int uGain;
+    private static int uTemperature;
+    private static int uTint;
+    private static int uVibrance;
+    private static int uFadedFilm;
+    private static int uSharpen;
+    private static int uShadowTint;
+    private static int uHighlightTint;
+    private static int uTintBalance;
     private static int uGrainStr;
     private static int uGrainSize;
     private static int uGrainSeed;
@@ -681,6 +742,7 @@ public class ColorGradeRenderer
         GL20.glUniform1i(uSampler, 0);
 
         uploadBasicUniforms(effects, halftoneEffects);
+        uploadLumetriUniforms(effects);
         uploadGrainAndOpticsUniforms(effects, grainEffects);
         uploadAtmosphereAndVintageUniforms(effects);
         float motionTrail = uploadMotionUniforms(mc, effects);
@@ -891,6 +953,53 @@ public class ColorGradeRenderer
             GL20.glUniform1f(uHalftoneDotSoftness, halftoneDotSoftness);
             GL20.glUniform1f(uHalftoneAngle, halftoneAngle);
         }
+    }
+
+
+    private static void uploadLumetriUniforms(List<ColorEffect> effects)
+    {
+        float temperature = 0F;
+        float tint = 0F;
+        float vibrance = 0F;
+        float fadedFilm = 0F;
+        float sharpen = 0F;
+        float shadowTintR = 0F;
+        float shadowTintG = 0F;
+        float shadowTintB = 0F;
+        float highlightTintR = 0F;
+        float highlightTintG = 0F;
+        float highlightTintB = 0F;
+        float tintBalance = 0F;
+
+        for (ColorEffect e : effects)
+        {
+            if (!e.hasGrade)
+            {
+                continue;
+            }
+
+            temperature += e.temperature;
+            tint += e.tint;
+            vibrance += e.vibrance;
+            fadedFilm += e.fadedFilm;
+            sharpen += e.sharpen;
+            shadowTintR += e.shadowTintR;
+            shadowTintG += e.shadowTintG;
+            shadowTintB += e.shadowTintB;
+            highlightTintR += e.highlightTintR;
+            highlightTintG += e.highlightTintG;
+            highlightTintB += e.highlightTintB;
+            tintBalance += e.tintBalance;
+        }
+
+        GL20.glUniform1f(uTemperature, temperature);
+        GL20.glUniform1f(uTint, tint);
+        GL20.glUniform1f(uVibrance, vibrance);
+        GL20.glUniform1f(uFadedFilm, fadedFilm);
+        GL20.glUniform1f(uSharpen, sharpen);
+        GL20.glUniform3f(uShadowTint, shadowTintR, shadowTintG, shadowTintB);
+        GL20.glUniform3f(uHighlightTint, highlightTintR, highlightTintG, highlightTintB);
+        GL20.glUniform1f(uTintBalance, tintBalance);
     }
 
 
@@ -1231,6 +1340,14 @@ public class ColorGradeRenderer
         uLift = GL20.glGetUniformLocation(program, "u_lift");
         uGamma = GL20.glGetUniformLocation(program, "u_gamma");
         uGain = GL20.glGetUniformLocation(program, "u_gain");
+        uTemperature = GL20.glGetUniformLocation(program, "u_temperature");
+        uTint = GL20.glGetUniformLocation(program, "u_tint");
+        uVibrance = GL20.glGetUniformLocation(program, "u_vibrance");
+        uFadedFilm = GL20.glGetUniformLocation(program, "u_fadedFilm");
+        uSharpen = GL20.glGetUniformLocation(program, "u_sharpen");
+        uShadowTint = GL20.glGetUniformLocation(program, "u_shadowTint");
+        uHighlightTint = GL20.glGetUniformLocation(program, "u_highlightTint");
+        uTintBalance = GL20.glGetUniformLocation(program, "u_tintBalance");
         uGrainStr = GL20.glGetUniformLocation(program, "u_grainStr");
         uGrainSize = GL20.glGetUniformLocation(program, "u_grainSize");
         uGrainSeed = GL20.glGetUniformLocation(program, "u_grainSeed");
