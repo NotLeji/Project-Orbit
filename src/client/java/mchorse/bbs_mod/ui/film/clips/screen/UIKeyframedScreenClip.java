@@ -16,6 +16,7 @@ import mchorse.bbs_mod.ui.film.clips.UIClip;
 import mchorse.bbs_mod.ui.film.clips.modules.UIPointModule;
 import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
 import mchorse.bbs_mod.ui.film.utils.keyframes.UIFilmKeyframes;
+import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.input.UIColor;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
@@ -155,6 +156,91 @@ public abstract class UIKeyframedScreenClip <T extends CameraClip> extends UICli
     }
 
 
+    protected void resetAllValues()
+    {}
+
+
+    protected String getResetAllLabel()
+    {
+        return "Reset All";
+    }
+
+
+    protected void resetAll()
+    {
+        this.resetAllValues();
+        this.editor.markLastUndoNoMerging();
+        this.fillData();
+    }
+
+
+    protected void runReset(Runnable action)
+    {
+        action.run();
+        this.editor.markLastUndoNoMerging();
+        this.fillData();
+    }
+
+
+    protected void withResetMenu(UIElement element, String label, Runnable action)
+    {
+        element.context((menu) ->
+        {
+            menu.action(Icons.REFRESH, IKey.raw("Reset " + label), () -> this.runReset(action));
+            menu.action(Icons.REFRESH, IKey.raw(this.getResetAllLabel()), this::resetAll);
+        });
+    }
+
+
+    protected void resetDouble(ValueDouble base, double def, KeyframeChannel<Double> channel)
+    {
+        this.editor.editMultiple(base, (v) -> v.set(def));
+
+        if (!channel.isEmpty())
+        {
+            this.editor.editMultiple(channel, KeyframeChannel::removeAll);
+        }
+    }
+
+
+    protected void resetPoint2D(ValuePoint base, double defX, double defY, KeyframeChannel<Double> xCh, KeyframeChannel<Double> yCh)
+    {
+        this.editor.editMultiple(base, (p) -> p.get().set(defX, defY, p.get().z));
+
+        if (!xCh.isEmpty())
+        {
+            this.editor.editMultiple(xCh, KeyframeChannel::removeAll);
+        }
+
+        if (!yCh.isEmpty())
+        {
+            this.editor.editMultiple(yCh, KeyframeChannel::removeAll);
+        }
+    }
+
+
+    protected void resetColorInt(ValueInt base, int defColor, KeyframeChannel<Color> channel)
+    {
+        this.editor.editMultiple(base, (v) -> v.set(defColor));
+
+        if (!channel.isEmpty())
+        {
+            this.editor.editMultiple(channel, KeyframeChannel::removeAll);
+        }
+    }
+
+
+    protected void resetColorValue(ValueColor base, Color defColor, KeyframeChannel<Color> channel)
+    {
+        this.editor.editMultiple(base, (v) -> v.set(defColor.copy()));
+
+        if (!channel.isEmpty())
+        {
+            this.editor.editMultiple(channel, KeyframeChannel::removeAll);
+        }
+    }
+
+
     protected <V> void insertAutoKeyframe(KeyframeChannel<V> channel, V value)
     {
         float tick = this.getRelativeCursor();
@@ -164,6 +250,12 @@ public abstract class UIKeyframedScreenClip <T extends CameraClip> extends UICli
 
 
     protected UITrackpad autoTrackpad(ValueDouble base, double defaultValue, KeyframeChannel<Double> channel)
+    {
+        return this.autoTrackpad(base, defaultValue, channel, "Value");
+    }
+
+
+    protected UITrackpad autoTrackpad(ValueDouble base, double defaultValue, KeyframeChannel<Double> channel, String label)
     {
         UITrackpad trackpad = new UITrackpad((v) ->
         {
@@ -185,6 +277,8 @@ public abstract class UIKeyframedScreenClip <T extends CameraClip> extends UICli
             }
         });
 
+        this.withResetMenu(trackpad, label, () -> this.resetDouble(base, defaultValue, channel));
+
         return this.bind(trackpad, () ->
         {
             double val = channel.isEmpty()
@@ -198,6 +292,12 @@ public abstract class UIKeyframedScreenClip <T extends CameraClip> extends UICli
 
     protected UITrackpad autoOverrideTrackpad(ValueDouble base, KeyframeChannel<Double> channel)
     {
+        return this.autoOverrideTrackpad(base, base.get(), channel);
+    }
+
+
+    protected UITrackpad autoOverrideTrackpad(ValueDouble base, double defaultValue, KeyframeChannel<Double> channel)
+    {
         UITrackpad trackpad = new UITrackpad((v) ->
         {
             if (this.isAutoTrackEnabled())
@@ -210,6 +310,8 @@ public abstract class UIKeyframedScreenClip <T extends CameraClip> extends UICli
             }
         });
 
+        this.withResetMenu(trackpad, "Value", () -> this.resetDouble(base, defaultValue, channel));
+
         return this.bind(trackpad, () ->
         {
             double val = channel.isEmpty() ? base.get() : channel.interpolate(this.getRelativeCursor());
@@ -219,7 +321,7 @@ public abstract class UIKeyframedScreenClip <T extends CameraClip> extends UICli
     }
 
 
-    protected UIColor autoColor(ValueColor base, KeyframeChannel<Color> channel)
+    protected UIColor autoColor(ValueColor base, Color defColor, KeyframeChannel<Color> channel)
     {
         UIColor picker = new UIColor((c) ->
         {
@@ -235,12 +337,20 @@ public abstract class UIKeyframedScreenClip <T extends CameraClip> extends UICli
             }
         });
 
+        picker.withDefault(() -> defColor.getRGBColor(), () -> this.runReset(() -> this.resetColorValue(base, defColor, channel)));
+
         return this.bind(picker, () ->
         {
             Color col = channel.isEmpty() ? base.get() : channel.interpolate(this.getRelativeCursor(), base.get());
 
             picker.setColor(col.getARGBColor());
         });
+    }
+
+
+    protected UIColor autoColor(ValueColor base, KeyframeChannel<Color> channel)
+    {
+        return this.autoColor(base, Color.rgba(Colors.A100), channel);
     }
 
 
@@ -257,6 +367,8 @@ public abstract class UIKeyframedScreenClip <T extends CameraClip> extends UICli
                 this.editor.editMultiple(base, (v) -> v.set(c));
             }
         });
+
+        picker.withDefault(() -> defColor, () -> this.runReset(() -> this.resetColorInt(base, defColor, channel)));
 
         return this.bind(picker, () ->
         {
@@ -299,15 +411,42 @@ public abstract class UIKeyframedScreenClip <T extends CameraClip> extends UICli
             }
         };
 
-        return this.bind(module, () ->
+        this.withResetMenu(module.x, "X", () ->
+        {
+            this.editor.editMultiple(base, (p) -> p.get().x = defX);
+
+            if (!xCh.isEmpty())
+            {
+                this.editor.editMultiple(xCh, KeyframeChannel::removeAll);
+            }
+        });
+        this.withResetMenu(module.y, "Y", () ->
+        {
+            this.editor.editMultiple(base, (p) -> p.get().y = defY);
+
+            if (!yCh.isEmpty())
+            {
+                this.editor.editMultiple(yCh, KeyframeChannel::removeAll);
+            }
+        });
+        this.withResetMenu(module, title.get(), () -> this.resetPoint2D(base, defX, defY, xCh, yCh));
+
+        this.bind(module.x, () ->
         {
             float t = this.getRelativeCursor();
             double vx = xCh.isEmpty() ? base.get().x : (override ? xCh.interpolate(t) : (base.get().x - defX) + xCh.interpolate(t));
-            double vy = yCh.isEmpty() ? base.get().y : (override ? yCh.interpolate(t) : (base.get().y - defY) + yCh.interpolate(t));
 
             module.x.setValue(vx);
+        });
+        this.bind(module.y, () ->
+        {
+            float t = this.getRelativeCursor();
+            double vy = yCh.isEmpty() ? base.get().y : (override ? yCh.interpolate(t) : (base.get().y - defY) + yCh.interpolate(t));
+
             module.y.setValue(vy);
         });
+
+        return module;
     }
 
 

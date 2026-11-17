@@ -3,6 +3,7 @@ package mchorse.bbs_mod.ui.film.clips.screen;
 import mchorse.bbs_mod.camera.clips.screen.VignetteClip;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
+import mchorse.bbs_mod.ui.framework.elements.UISection;
 import mchorse.bbs_mod.ui.framework.elements.input.UIColor;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
@@ -77,14 +78,27 @@ public class UIVignetteClip extends UIKeyframedScreenClip<VignetteClip>
     {
         super.registerPanels();
 
-        this.panels.add(this.section(
+        UISection vignette = this.section(
             IKey.raw("Vignette"),
             this.color,
             UI.labelRow(IKey.raw("Strength"), this.strength),
             UI.labelRow(IKey.raw("Smoothness"), this.smoothness)
-        ));
+        );
+        this.withResetMenu(vignette, "Vignette", this::resetAllValues);
+
+        this.panels.add(vignette);
         this.panels.add(this.section(IKey.raw("Keyframes (Strength & Smoothness)"), this.edit).tooltip(
             IKey.raw("Animate vignette darkness strength and radial smoothness")
         ));
+        this.context((menu) -> menu.action(Icons.REFRESH, IKey.raw("Reset All"), this::resetAll));
+    }
+
+
+    @Override
+    protected void resetAllValues()
+    {
+        this.resetColorInt(this.clip.color, Colors.A100, this.clip.colorChannel);
+        this.resetDouble(this.clip.strengthBase, 0D, this.clip.strength);
+        this.resetDouble(this.clip.smoothnessBase, VignetteClip.DEFAULT_SMOOTHNESS, this.clip.smoothness);
     }
 }

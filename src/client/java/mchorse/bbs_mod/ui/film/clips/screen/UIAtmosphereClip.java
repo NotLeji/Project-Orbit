@@ -4,6 +4,7 @@ import mchorse.bbs_mod.camera.clips.screen.AtmosphereClip;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
 import mchorse.bbs_mod.ui.film.clips.modules.UIPointModule;
+import mchorse.bbs_mod.ui.framework.elements.UISection;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.utils.UI;
@@ -109,24 +110,76 @@ public class UIAtmosphereClip extends UIKeyframedScreenClip<AtmosphereClip>
     {
         super.registerPanels();
 
-        this.panels.add(this.section(
+        UISection weather = this.section(
             IKey.raw("Weather"),
             UI.labelRow(IKey.raw("Rain"), this.rain),
             UI.labelRow(IKey.raw("Dust"), this.dust)
-        ));
-        this.panels.add(this.section(
+        );
+        this.withResetMenu(weather, "Weather", this::resetWeather);
+
+        UISection leak = this.section(
             IKey.raw("Light Leak"),
-            UI.labelRow(IKey.raw("Intensity"), this.lightLeak)
-        ));
-        this.panels.add(this.lightLeakCenter);
-        this.panels.add(this.section(
+            UI.labelRow(IKey.raw("Intensity"), this.lightLeak),
+            UI.labelRow(IKey.raw("Center X"), this.lightLeakCenter.x),
+            UI.labelRow(IKey.raw("Center Y"), this.lightLeakCenter.y)
+        );
+        this.withResetMenu(leak, "Light Leak", this::resetLightLeak);
+
+        UISection heat = this.section(
             IKey.raw("Heat Haze"),
             UI.labelRow(IKey.raw("Strength"), this.heatStrength),
             UI.labelRow(IKey.raw("Speed"), this.heatSpeed),
             UI.labelRow(IKey.raw("Scale"), this.heatScale)
-        ));
+        );
+        this.withResetMenu(heat, "Heat Haze", this::resetHeatHaze);
+
+        this.panels.add(weather, leak, heat);
         this.panels.add(this.section(IKey.raw("Keyframe Tracks"), this.edit).tooltip(
             IKey.raw("Animate rain, dust, light leak, and heat haze parameters")
         ));
+        this.context((menu) ->
+        {
+            menu.action(Icons.REFRESH, IKey.raw("Reset Weather"), () -> this.runReset(this::resetWeather));
+            menu.action(Icons.REFRESH, IKey.raw("Reset Light Leak"), () -> this.runReset(this::resetLightLeak));
+            menu.action(Icons.REFRESH, IKey.raw("Reset Heat Haze"), () -> this.runReset(this::resetHeatHaze));
+            menu.action(Icons.REFRESH, IKey.raw("Reset All"), this::resetAll);
+        });
+    }
+
+
+    @Override
+    protected void resetAllValues()
+    {
+        this.resetWeather();
+        this.resetLightLeak();
+        this.resetHeatHaze();
+    }
+
+
+    private void resetWeather()
+    {
+        this.resetDouble(this.clip.rain, 0D, this.clip.rainChannel);
+        this.resetDouble(this.clip.dust, 0D, this.clip.dustChannel);
+    }
+
+
+    private void resetLightLeak()
+    {
+        this.resetDouble(this.clip.lightLeak, 0D, this.clip.lightLeakChannel);
+        this.resetPoint2D(
+            this.clip.lightLeakCenter,
+            AtmosphereClip.DEFAULT_LIGHT_LEAK_X,
+            AtmosphereClip.DEFAULT_LIGHT_LEAK_Y,
+            this.clip.lightLeakCenterXChannel,
+            this.clip.lightLeakCenterYChannel
+        );
+    }
+
+
+    private void resetHeatHaze()
+    {
+        this.resetDouble(this.clip.heatStrength, 0D, this.clip.heatStrengthChannel);
+        this.resetDouble(this.clip.heatSpeed, AtmosphereClip.DEFAULT_HEAT_SPEED, this.clip.heatSpeedChannel);
+        this.resetDouble(this.clip.heatScale, AtmosphereClip.DEFAULT_HEAT_SCALE, this.clip.heatScaleChannel);
     }
 }

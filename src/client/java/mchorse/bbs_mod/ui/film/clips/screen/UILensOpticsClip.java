@@ -6,6 +6,7 @@ import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.settings.values.numeric.ValueDouble;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
 import mchorse.bbs_mod.ui.film.clips.modules.UIPointModule;
+import mchorse.bbs_mod.ui.framework.elements.UISection;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.utils.UI;
@@ -80,9 +81,11 @@ public class UILensOpticsClip extends UIKeyframedScreenClip<LensOpticsClip>
 
         this.radiusX = this.radiusTrackpad(this.clip.radiusX, true).limit(0D, 5D).values(0.05D, 0.01D, 0.2D);
         this.radiusX.tooltip(IKey.raw("Horizontal lens distortion mask radius"));
+        this.withResetMenu(this.radiusX, "Radius X", () -> this.resetRadius(this.clip.radiusX));
 
         this.radiusY = this.radiusTrackpad(this.clip.radiusY, false).limit(0D, 5D).values(0.05D, 0.01D, 0.2D);
         this.radiusY.tooltip(IKey.raw("Vertical lens distortion mask radius"));
+        this.withResetMenu(this.radiusY, "Radius Y", () -> this.resetRadius(this.clip.radiusY));
 
         this.hardness = this.autoTrackpad(this.clip.hardness, LensOpticsClip.DEFAULT_HARDNESS, this.clip.hardnessChannel).limit(0D, 1D).values(0.05D, 0.01D, 0.1D);
         this.hardness.tooltip(IKey.raw("Edge hardness of the lens distortion falloff"));
@@ -147,7 +150,7 @@ public class UILensOpticsClip extends UIKeyframedScreenClip<LensOpticsClip>
     {
         super.registerPanels();
 
-        this.panels.add(this.section(
+        UISection lens = this.section(
             IKey.raw("Lens Distortion"),
             UI.labelRow(IKey.raw("Distortion"), this.distortion),
             UI.labelRow(IKey.raw("Distance Factor"), this.distanceFactor),
@@ -155,10 +158,66 @@ public class UILensOpticsClip extends UIKeyframedScreenClip<LensOpticsClip>
             UI.labelRow(IKey.raw("Radius Y"), this.radiusY),
             UI.labelRow(IKey.raw("Hardness"), this.hardness),
             UI.labelRow(IKey.raw("Sharpen"), this.sharpen)
-        ));
-        this.panels.add(this.center);
+        );
+        this.withResetMenu(lens, "Lens Distortion", this::resetLens);
+
+        this.panels.add(lens, this.center);
         this.panels.add(this.section(IKey.raw("Keyframe Tracks"), this.edit).tooltip(
             IKey.raw("Animate lens distortion, radius, hardness, sharpen, and center")
         ));
+        this.context((menu) ->
+        {
+            menu.action(Icons.REFRESH, IKey.raw("Reset Lens Distortion"), () -> this.runReset(this::resetLens));
+            menu.action(Icons.REFRESH, IKey.raw("Reset Center"), () -> this.runReset(this::resetCenter));
+            menu.action(Icons.REFRESH, IKey.raw("Reset All"), this::resetAll);
+        });
+    }
+
+
+    @Override
+    protected void resetAllValues()
+    {
+        this.resetLens();
+        this.resetCenter();
+    }
+
+
+    private void resetRadius(ValueDouble base)
+    {
+        this.editor.editMultiple(base, (v) -> v.set(LensOpticsClip.DEFAULT_RADIUS));
+
+        if (!this.clip.radiusChannel.isEmpty())
+        {
+            this.editor.editMultiple(this.clip.radiusChannel, KeyframeChannel::removeAll);
+        }
+    }
+
+
+    private void resetLens()
+    {
+        this.resetDouble(this.clip.distortion, 0D, this.clip.distortionChannel);
+        this.resetDouble(this.clip.distanceFactor, 0D, this.clip.distanceFactorChannel);
+        this.editor.editMultiple(this.clip.radiusX, (v) -> v.set(LensOpticsClip.DEFAULT_RADIUS));
+        this.editor.editMultiple(this.clip.radiusY, (v) -> v.set(LensOpticsClip.DEFAULT_RADIUS));
+
+        if (!this.clip.radiusChannel.isEmpty())
+        {
+            this.editor.editMultiple(this.clip.radiusChannel, KeyframeChannel::removeAll);
+        }
+
+        this.resetDouble(this.clip.hardness, LensOpticsClip.DEFAULT_HARDNESS, this.clip.hardnessChannel);
+        this.resetDouble(this.clip.sharpen, LensOpticsClip.DEFAULT_SHARPEN, this.clip.sharpenChannel);
+    }
+
+
+    private void resetCenter()
+    {
+        this.resetPoint2D(
+            this.clip.center,
+            LensOpticsClip.DEFAULT_CENTER_X,
+            LensOpticsClip.DEFAULT_CENTER_Y,
+            this.clip.centerXChannel,
+            this.clip.centerYChannel
+        );
     }
 }

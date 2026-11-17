@@ -303,7 +303,6 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
     {
         this.overlayColor = this.autoColorInt(this.clip.overlayColor, Colors.A100, this.clip.overlayColorChannel);
         this.overlayColor.tooltip(IKey.raw("Flat color overlay tint blended over the camera view"));
-        this.overlayColor.withDefault(() -> Colors.A100, () -> this.runReset(this::resetOverlayColor));
 
         this.overlayAlpha = this.gradedTrackpad(this.clip.overlayAlphaBase, 0D, this.clip.overlayAlpha, "Overlay Alpha", 0D, 4D, 0.05D, 0.01D, 0.2D);
         this.overlayAlpha.tooltip(IKey.raw("Static flat color overlay opacity"));
@@ -368,40 +367,24 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
 
     private UITrackpad gradedTrackpad(ValueDouble base, double def, KeyframeChannel<Double> channel, String label, double min, double max, double normal, double fine, double strong)
     {
-        UITrackpad trackpad = this.autoTrackpad(base, def, channel).limit(min, max).values(normal, fine, strong);
-
-        this.withResetMenu(trackpad, label, () -> this.resetDouble(base, def, channel));
-
-        return trackpad;
+        return this.autoTrackpad(base, def, channel, label).limit(min, max).values(normal, fine, strong);
     }
 
 
-    private void withResetMenu(UIElement element, String label, Runnable action)
+    @Override
+    protected String getResetAllLabel()
     {
-        element.context((menu) ->
-        {
-            menu.action(Icons.REFRESH, IKey.raw("Reset " + label), () -> this.runReset(action));
-            menu.action(Icons.REFRESH, IKey.raw("Reset All Color Grade"), this::resetAll);
-        });
+        return "Reset All Color Grade";
     }
 
 
-    private void runReset(Runnable action)
-    {
-        action.run();
-        this.editor.markLastUndoNoMerging();
-        this.fillData();
-    }
-
-
-    private void resetAll()
+    @Override
+    protected void resetAllValues()
     {
         this.resetCreative();
         this.resetBasic();
         this.resetWheels();
         this.resetOverlay();
-        this.editor.markLastUndoNoMerging();
-        this.fillData();
     }
 
 
@@ -422,12 +405,7 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
 
     private void resetTintColor(ValueInt property, KeyframeChannel<Color> channel)
     {
-        this.editor.editMultiple(property, (v) -> v.set(Colors.WHITE));
-
-        if (!channel.isEmpty())
-        {
-            this.editor.editMultiple(channel, KeyframeChannel::removeAll);
-        }
+        this.resetColorInt(property, Colors.WHITE, channel);
     }
 
 
@@ -450,20 +428,9 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
     }
 
 
-    private void resetOverlayColor()
-    {
-        this.editor.editMultiple(this.clip.overlayColor, (v) -> v.set(Colors.A100));
-
-        if (!this.clip.overlayColorChannel.isEmpty())
-        {
-            this.editor.editMultiple(this.clip.overlayColorChannel, KeyframeChannel::removeAll);
-        }
-    }
-
-
     private void resetOverlay()
     {
-        this.resetOverlayColor();
+        this.resetColorInt(this.clip.overlayColor, Colors.A100, this.clip.overlayColorChannel);
         this.resetDouble(this.clip.overlayAlphaBase, 0D, this.clip.overlayAlpha);
     }
 
@@ -473,17 +440,6 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
         this.resetDouble(rVal, 0D, rCh);
         this.resetDouble(gVal, 0D, gCh);
         this.resetDouble(bVal, 0D, bCh);
-    }
-
-
-    private void resetDouble(ValueDouble base, double def, KeyframeChannel<Double> channel)
-    {
-        this.editor.editMultiple(base, (v) -> v.set(def));
-
-        if (!channel.isEmpty())
-        {
-            this.editor.editMultiple(channel, KeyframeChannel::removeAll);
-        }
     }
 
 

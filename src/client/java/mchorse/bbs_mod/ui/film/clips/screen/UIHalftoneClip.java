@@ -1,8 +1,10 @@
 package mchorse.bbs_mod.ui.film.clips.screen;
 
 import mchorse.bbs_mod.camera.clips.screen.HalftoneClip;
+import mchorse.bbs_mod.camera.clips.screen.HalftoneEffect;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
+import mchorse.bbs_mod.ui.framework.elements.UISection;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UICirculate;
 import mchorse.bbs_mod.ui.framework.elements.input.UIColor;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
@@ -74,6 +76,7 @@ public class UIHalftoneClip extends UIKeyframedScreenClip<HalftoneClip>
         this.mode.addLabel(IKey.raw("B&W"));
         this.mode.addLabel(IKey.raw("Color"));
         this.mode.tooltip(IKey.raw("Halftone rendering mode: B&W (ink on white paper) or Color (ink dots over original color)"));
+        this.withResetMenu(this.mode, "Mode", () -> this.editor.editMultiple(this.clip.mode, (v) -> v.set(HalftoneEffect.MODE_BW)));
 
         this.inkColor = this.autoColorInt(this.clip.inkColor, Colors.A100, this.clip.inkColorChannel);
         this.inkColor.tooltip(IKey.raw("Ink color for halftone dots (in both B&W and Color modes)"));
@@ -97,16 +100,51 @@ public class UIHalftoneClip extends UIKeyframedScreenClip<HalftoneClip>
     {
         super.registerPanels();
 
-        this.panels.add(this.section(IKey.raw("Mode & Ink"), this.mode, this.inkColor));
-        this.panels.add(this.section(
+        UISection modeInk = this.section(IKey.raw("Mode & Ink"), this.mode, this.inkColor);
+        this.withResetMenu(modeInk, "Mode & Ink", this::resetModeAndInk);
+
+        UISection pattern = this.section(
             IKey.raw("Halftone Pattern"),
             UI.labelRow(IKey.raw("Cells"), this.cells),
             UI.labelRow(IKey.raw("Highlight Thresh"), this.highlightThreshold),
             UI.labelRow(IKey.raw("Dot Softness"), this.dotSoftness),
             UI.labelRow(IKey.raw("Angle"), this.angle)
-        ));
+        );
+        this.withResetMenu(pattern, "Halftone Pattern", this::resetPattern);
+
+        this.panels.add(modeInk, pattern);
         this.panels.add(this.section(IKey.raw("Keyframes (Cells, Highlight Thresh, Dot Softness, Angle)"), this.edit).tooltip(
             IKey.raw("Animate halftone cells density, highlight threshold, dot softness, and grid angle")
         ));
+        this.context((menu) ->
+        {
+            menu.action(Icons.REFRESH, IKey.raw("Reset Mode & Ink"), () -> this.runReset(this::resetModeAndInk));
+            menu.action(Icons.REFRESH, IKey.raw("Reset Halftone Pattern"), () -> this.runReset(this::resetPattern));
+            menu.action(Icons.REFRESH, IKey.raw("Reset All"), this::resetAll);
+        });
+    }
+
+
+    @Override
+    protected void resetAllValues()
+    {
+        this.resetModeAndInk();
+        this.resetPattern();
+    }
+
+
+    private void resetModeAndInk()
+    {
+        this.editor.editMultiple(this.clip.mode, (v) -> v.set(HalftoneEffect.MODE_BW));
+        this.resetColorInt(this.clip.inkColor, Colors.A100, this.clip.inkColorChannel);
+    }
+
+
+    private void resetPattern()
+    {
+        this.resetDouble(this.clip.cellsBase, HalftoneClip.DEFAULT_CELLS, this.clip.cells);
+        this.resetDouble(this.clip.highlightThresholdBase, HalftoneClip.DEFAULT_HIGHLIGHT_THRESHOLD, this.clip.highlightThreshold);
+        this.resetDouble(this.clip.dotSoftnessBase, HalftoneClip.DEFAULT_DOT_SOFTNESS, this.clip.dotSoftness);
+        this.resetDouble(this.clip.angleBase, HalftoneClip.DEFAULT_ANGLE, this.clip.angle);
     }
 }

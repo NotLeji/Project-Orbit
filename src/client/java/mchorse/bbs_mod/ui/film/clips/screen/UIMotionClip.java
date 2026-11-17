@@ -3,6 +3,7 @@ package mchorse.bbs_mod.ui.film.clips.screen;
 import mchorse.bbs_mod.camera.clips.screen.MotionClip;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
+import mchorse.bbs_mod.ui.framework.elements.UISection;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.utils.UI;
@@ -71,13 +72,25 @@ public class UIMotionClip extends UIKeyframedScreenClip<MotionClip>
     {
         super.registerPanels();
 
-        this.panels.add(this.section(
+        UISection motion = this.section(
             IKey.raw("Motion"),
             UI.labelRow(IKey.raw("Motion Blur"), this.motionBlur),
             UI.labelRow(IKey.raw("Motion Trail"), this.motionTrail)
-        ));
+        );
+        this.withResetMenu(motion, "Motion", this::resetAllValues);
+
+        this.panels.add(motion);
         this.panels.add(this.section(IKey.raw("Keyframe Tracks"), this.edit).tooltip(
             IKey.raw("Animate motion blur and motion trail over time")
         ));
+        this.context((menu) -> menu.action(Icons.REFRESH, IKey.raw("Reset All"), this::resetAll));
+    }
+
+
+    @Override
+    protected void resetAllValues()
+    {
+        this.resetDouble(this.clip.motionBlur, 0D, this.clip.motionBlurChannel);
+        this.resetDouble(this.clip.motionTrail, 0D, this.clip.motionTrailChannel);
     }
 }

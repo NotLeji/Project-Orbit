@@ -3,6 +3,7 @@ package mchorse.bbs_mod.ui.film.clips.screen;
 import mchorse.bbs_mod.camera.clips.screen.RetroClip;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
+import mchorse.bbs_mod.ui.framework.elements.UISection;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.utils.UI;
@@ -87,16 +88,31 @@ public class UIRetroClip extends UIKeyframedScreenClip<RetroClip>
     {
         super.registerPanels();
 
-        this.panels.add(this.section(
+        UISection retro = this.section(
             IKey.raw("Retro & Grain"),
             UI.labelRow(IKey.raw("Vintage"), this.vintage),
             UI.labelRow(IKey.raw("VHS"), this.vhs),
             UI.labelRow(IKey.raw("Pixelation"), this.pixelation),
             UI.labelRow(IKey.raw("Grain Strength"), this.grainStrength),
             UI.labelRow(IKey.raw("Grain Size"), this.grainSize)
-        ));
+        );
+        this.withResetMenu(retro, "Retro & Grain", this::resetAllValues);
+
+        this.panels.add(retro);
         this.panels.add(this.section(IKey.raw("Keyframe Tracks"), this.edit).tooltip(
             IKey.raw("Animate vintage, VHS, pixelation, and film grain over time")
         ));
+        this.context((menu) -> menu.action(Icons.REFRESH, IKey.raw("Reset All"), this::resetAll));
+    }
+
+
+    @Override
+    protected void resetAllValues()
+    {
+        this.resetDouble(this.clip.vintage, 0D, this.clip.vintageChannel);
+        this.resetDouble(this.clip.vhs, 0D, this.clip.vhsChannel);
+        this.resetDouble(this.clip.pixelation, 0D, this.clip.pixelationChannel);
+        this.resetDouble(this.clip.grainStrength, 0D, this.clip.grainStrengthChannel);
+        this.resetDouble(this.clip.grainSize, RetroClip.DEFAULT_GRAIN_SIZE, this.clip.grainSizeChannel);
     }
 }

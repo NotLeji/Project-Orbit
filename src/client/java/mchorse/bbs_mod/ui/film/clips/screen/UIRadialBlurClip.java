@@ -4,6 +4,7 @@ import mchorse.bbs_mod.camera.clips.screen.RadialBlurClip;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
 import mchorse.bbs_mod.ui.film.clips.modules.UIPointModule;
+import mchorse.bbs_mod.ui.framework.elements.UISection;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.utils.UI;
@@ -65,13 +66,13 @@ public class UIRadialBlurClip extends UIKeyframedScreenClip<RadialBlurClip>
     {
         super.registerUI();
 
-        this.strength = this.autoOverrideTrackpad(this.clip.strength, this.clip.strengthChannel).limit(0D, 10D).values(0.05D, 0.01D, 0.2D);
+        this.strength = this.autoOverrideTrackpad(this.clip.strength, RadialBlurClip.DEFAULT_STRENGTH, this.clip.strengthChannel).limit(0D, 10D).values(0.05D, 0.01D, 0.2D);
         this.strength.tooltip(IKey.raw("Radial blur intensity"));
 
-        this.radius = this.autoOverrideTrackpad(this.clip.radius, this.clip.radiusChannel).limit(0D, 2D).values(0.02D, 0.005D, 0.1D);
+        this.radius = this.autoOverrideTrackpad(this.clip.radius, RadialBlurClip.DEFAULT_RADIUS, this.clip.radiusChannel).limit(0D, 2D).values(0.02D, 0.005D, 0.1D);
         this.radius.tooltip(IKey.raw("Inner clear radius where the image stays sharp"));
 
-        this.feather = this.autoOverrideTrackpad(this.clip.feather, this.clip.featherChannel).limit(0D, 2D).values(0.02D, 0.005D, 0.1D);
+        this.feather = this.autoOverrideTrackpad(this.clip.feather, RadialBlurClip.DEFAULT_FEATHER, this.clip.featherChannel).limit(0D, 2D).values(0.02D, 0.005D, 0.1D);
         this.feather.tooltip(IKey.raw("Soft transition feather outside the clear radius"));
 
         this.point = this.autoPoint2D(
@@ -95,15 +96,51 @@ public class UIRadialBlurClip extends UIKeyframedScreenClip<RadialBlurClip>
     {
         super.registerPanels();
 
-        this.panels.add(this.section(
+        UISection blur = this.section(
             IKey.raw("Blur Intensity"),
             UI.labelRow(IKey.raw("Strength"), this.strength),
             UI.labelRow(IKey.raw("Radius"), this.radius),
             UI.labelRow(IKey.raw("Feather"), this.feather)
-        ));
-        this.panels.add(this.point);
+        );
+        this.withResetMenu(blur, "Blur Intensity", this::resetBlur);
+
+        this.panels.add(blur, this.point);
         this.panels.add(this.section(IKey.raw("Keyframe Tracks"), this.edit).tooltip(
             IKey.raw("Animate blur intensity, radius, feather, and center across keyframes")
         ));
+        this.context((menu) ->
+        {
+            menu.action(Icons.REFRESH, IKey.raw("Reset Blur Intensity"), () -> this.runReset(this::resetBlur));
+            menu.action(Icons.REFRESH, IKey.raw("Reset Center"), () -> this.runReset(this::resetCenter));
+            menu.action(Icons.REFRESH, IKey.raw("Reset All"), this::resetAll);
+        });
+    }
+
+
+    @Override
+    protected void resetAllValues()
+    {
+        this.resetBlur();
+        this.resetCenter();
+    }
+
+
+    private void resetBlur()
+    {
+        this.resetDouble(this.clip.strength, RadialBlurClip.DEFAULT_STRENGTH, this.clip.strengthChannel);
+        this.resetDouble(this.clip.radius, RadialBlurClip.DEFAULT_RADIUS, this.clip.radiusChannel);
+        this.resetDouble(this.clip.feather, RadialBlurClip.DEFAULT_FEATHER, this.clip.featherChannel);
+    }
+
+
+    private void resetCenter()
+    {
+        this.resetPoint2D(
+            this.clip.point,
+            RadialBlurClip.DEFAULT_CENTER_X,
+            RadialBlurClip.DEFAULT_CENTER_Y,
+            this.clip.xChannel,
+            this.clip.yChannel
+        );
     }
 }

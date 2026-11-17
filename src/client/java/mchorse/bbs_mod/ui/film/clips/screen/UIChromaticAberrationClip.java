@@ -4,6 +4,7 @@ import mchorse.bbs_mod.camera.clips.screen.ChromaticAberrationClip;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
 import mchorse.bbs_mod.ui.film.clips.modules.UIPointModule;
+import mchorse.bbs_mod.ui.framework.elements.UISection;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.utils.UI;
@@ -82,13 +83,47 @@ public class UIChromaticAberrationClip extends UIKeyframedScreenClip<ChromaticAb
     {
         super.registerPanels();
 
-        this.panels.add(this.section(
+        UISection aberration = this.section(
             IKey.raw("Chromatic Aberration"),
             UI.labelRow(IKey.raw("Strength"), this.strength)
-        ));
-        this.panels.add(this.center);
+        );
+        this.withResetMenu(aberration, "Chromatic Aberration", this::resetAberration);
+
+        this.panels.add(aberration, this.center);
         this.panels.add(this.section(IKey.raw("Keyframe Tracks"), this.edit).tooltip(
             IKey.raw("Animate chromatic aberration strength and optical center")
         ));
+        this.context((menu) ->
+        {
+            menu.action(Icons.REFRESH, IKey.raw("Reset Chromatic Aberration"), () -> this.runReset(this::resetAberration));
+            menu.action(Icons.REFRESH, IKey.raw("Reset Center"), () -> this.runReset(this::resetCenter));
+            menu.action(Icons.REFRESH, IKey.raw("Reset All"), this::resetAll);
+        });
+    }
+
+
+    @Override
+    protected void resetAllValues()
+    {
+        this.resetAberration();
+        this.resetCenter();
+    }
+
+
+    private void resetAberration()
+    {
+        this.resetDouble(this.clip.strength, 0D, this.clip.strengthChannel);
+    }
+
+
+    private void resetCenter()
+    {
+        this.resetPoint2D(
+            this.clip.center,
+            ChromaticAberrationClip.DEFAULT_CENTER_X,
+            ChromaticAberrationClip.DEFAULT_CENTER_Y,
+            this.clip.centerXChannel,
+            this.clip.centerYChannel
+        );
     }
 }
