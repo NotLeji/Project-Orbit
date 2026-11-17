@@ -675,6 +675,16 @@ public class BBSSettings {
 
 	public static void register(SettingsBuilder builder)
 	{
+		registerInterfaceSettings(builder);
+		registerViewportSettings(builder);
+		registerEditorSettings(builder);
+		registerOutputSettings(builder);
+		registerLodAndFeatureSettings(builder);
+	}
+
+
+	private static void registerInterfaceSettings(SettingsBuilder builder)
+	{
 		/* Replay sections replace the old hidden-by-default groups. */
 		HashSet<String> defaultFilters = new HashSet<>(Arrays.asList("yaw", "vX", "vY", "vZ"));
 
@@ -751,7 +761,11 @@ public class BBSSettings {
 		onboardingWelcomeSeen = builder.getBoolean("welcome_seen", false);
 		onboardingToursDone = new ValueStringKeys("tours_done");
 		builder.register(onboardingToursDone);
+	}
 
+
+	private static void registerViewportSettings(SettingsBuilder builder)
+	{
 		/* Viewport */
 		builder.category("transformation", Icons.SCALE);
 		gizmos = builder.getBoolean("gizmos", true);
@@ -847,7 +861,11 @@ public class BBSSettings {
 		chromaSkyColor = builder.getInt("color", Colors.A75).color();
 		chromaSkyTerrain = builder.getBoolean("terrain", true);
 		chromaSkyBillboard = builder.getFloat("billboard", 0F, 0F, 256F);
+	}
 
+
+	private static void registerEditorSettings(SettingsBuilder builder)
+	{
 		/* Editor */
 		builder.category("timeline", Icons.TIME);
 		duration = builder.getInt("duration", 100, 1, 1000);
@@ -885,7 +903,11 @@ public class BBSSettings {
 		recordingTransformOverlays = builder.getInt("transform_overlays", 0, 0, 42);
 		recordingCameraPreview = builder.getBoolean("camera_preview", true);
 		recordingTeleport = builder.getBoolean("teleport", true);
+	}
 
+
+	private static void registerOutputSettings(SettingsBuilder builder)
+	{
 		/* Output */
 		/* Ordered by how often it gets touched: the resolution first, then the
 		 * file, the sound and the frames, and the encoder last */
@@ -953,8 +975,6 @@ public class BBSSettings {
 		damageControl = builder.getBoolean("damage_control", true);
 		shaderCurvesEnabled = builder.getBoolean("shader_curves", true);
 		entitySelectorsPropertyWhitelist = builder.getString("entity_selectors_whitelist", "CustomName,Name");
-
-		registerLodAndFeatureSettings(builder);
 	}
 
 
