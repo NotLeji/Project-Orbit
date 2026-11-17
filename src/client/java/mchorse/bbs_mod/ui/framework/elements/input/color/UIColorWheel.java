@@ -256,9 +256,16 @@ public class UIColorWheel extends UIElement
         float dx = (mouseX - this.wheelCenterX()) / radius;
         float dy = (mouseY - this.wheelCenterY()) / radius;
         double angle = Math.atan2(dy, dx) / (Math.PI * 2D);
+        float newSat = MathUtils.clamp((float) Math.hypot(dx, dy), 0F, 1F);
+        float newHue = (float) ((angle % 1D + 1D) % 1D);
 
-        this.saturation = MathUtils.clamp((float) Math.hypot(dx, dy), 0F, 1F);
-        this.hue = (float) ((angle % 1D + 1D) % 1D);
+        if (Math.abs(newSat - this.saturation) <= 1.0e-5F && Math.abs(newHue - this.hue) <= 1.0e-5F)
+        {
+            return;
+        }
+
+        this.saturation = newSat;
+        this.hue = newHue;
         this.notifyChanged();
     }
 

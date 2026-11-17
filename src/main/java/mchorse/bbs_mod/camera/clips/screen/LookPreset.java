@@ -87,7 +87,7 @@ public enum LookPreset
 
     public void apply(ColorEffect effect, float intensity)
     {
-        if (this == NONE || Math.abs(intensity) <= 1.0e-5F)
+        if (this == NONE || intensity <= 1.0e-5F)
         {
             return;
         }

@@ -71,7 +71,7 @@ public class MotionClip extends CameraClip
             this.colorEffect.hasCinematic = true;
             this.colorEffect.motionBlur = mb * factor;
             this.colorEffect.motionTrail = mt * factor;
-            this.colorEffect.time = t / 20.0F;
+            this.colorEffect.time = t / 20F;
             this.colorEffect.layer = this.layer.get();
             this.colorEffect.renderOrder = context.count;
 

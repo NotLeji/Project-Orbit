@@ -364,6 +364,21 @@ public class ColorGradeRenderer
                     rgb = mix(rgb, sharp, clamp(sharpenW, 0.0, 1.0));
                 }
 
+                /* Lumetri 3x3 unsharp mask before blur/trail passes so u_sampler neighbors match rgb */
+                if (abs(u_sharpen) > 0.001)
+                {
+                    vec2 texel = 1.0 / max(vec2(1.0), vec2(textureSize(u_sampler, 0)));
+                    vec3 blur3x3 = texture(u_sampler, clamp(distortedUV + vec2(-texel.x, -texel.y), 0.0, 1.0)).rgb
+                        + texture(u_sampler, clamp(distortedUV + vec2(0.0, -texel.y), 0.0, 1.0)).rgb
+                        + texture(u_sampler, clamp(distortedUV + vec2(texel.x, -texel.y), 0.0, 1.0)).rgb
+                        + texture(u_sampler, clamp(distortedUV + vec2(-texel.x, 0.0), 0.0, 1.0)).rgb
+                        + texture(u_sampler, clamp(distortedUV + vec2(texel.x, 0.0), 0.0, 1.0)).rgb
+                        + texture(u_sampler, clamp(distortedUV + vec2(-texel.x, texel.y), 0.0, 1.0)).rgb
+                        + texture(u_sampler, clamp(distortedUV + vec2(0.0, texel.y), 0.0, 1.0)).rgb
+                        + texture(u_sampler, clamp(distortedUV + vec2(texel.x, texel.y), 0.0, 1.0)).rgb;
+                    rgb = rgb + (rgb - blur3x3 * 0.125) * u_sharpen;
+                }
+
                 /* Radial Action Blur */
                 if (abs(u_radialBlur) > 0.001)
                 {
@@ -397,21 +412,7 @@ public class ColorGradeRenderer
                     rgb = mix(rgb, trail, clamp(abs(u_motionTrail) * 0.85, 0.0, 0.90));
                 }
 
-                /* 0 - Lumetri Sharpen & White Balance */
-                if (abs(u_sharpen) > 0.001)
-                {
-                    vec2 texel = 1.0 / max(vec2(1.0), vec2(textureSize(u_sampler, 0)));
-                    vec3 blur3x3 = texture(u_sampler, clamp(distortedUV + vec2(-texel.x, -texel.y), 0.0, 1.0)).rgb
-                        + texture(u_sampler, clamp(distortedUV + vec2(0.0, -texel.y), 0.0, 1.0)).rgb
-                        + texture(u_sampler, clamp(distortedUV + vec2(texel.x, -texel.y), 0.0, 1.0)).rgb
-                        + texture(u_sampler, clamp(distortedUV + vec2(-texel.x, 0.0), 0.0, 1.0)).rgb
-                        + texture(u_sampler, clamp(distortedUV + vec2(texel.x, 0.0), 0.0, 1.0)).rgb
-                        + texture(u_sampler, clamp(distortedUV + vec2(-texel.x, texel.y), 0.0, 1.0)).rgb
-                        + texture(u_sampler, clamp(distortedUV + vec2(0.0, texel.y), 0.0, 1.0)).rgb
-                        + texture(u_sampler, clamp(distortedUV + vec2(texel.x, texel.y), 0.0, 1.0)).rgb;
-                    rgb = rgb + (rgb - blur3x3 * 0.125) * u_sharpen;
-                }
-
+                /* 0 - Lumetri White Balance */
                 if (abs(u_temperature) > 0.001 || abs(u_tint) > 0.001)
                 {
                     rgb.r += u_temperature * 0.15 + u_tint * 0.05;
@@ -627,7 +628,7 @@ public class ColorGradeRenderer
             }
             """;
 
-    private static final int SHADER_VERSION = 29;
+    private static final int SHADER_VERSION = 30;
     private static int loadedShaderVersion;
     private static boolean initialized;
     private static boolean failed;

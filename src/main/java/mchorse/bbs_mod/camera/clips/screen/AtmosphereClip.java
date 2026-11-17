@@ -112,7 +112,7 @@ public class AtmosphereClip extends CameraClip
             this.colorEffect.heatStrength = hs * factor;
             this.colorEffect.heatSpeed = hsp * factor;
             this.colorEffect.heatScale = hsc * factor;
-            this.colorEffect.time = t / 20.0F;
+            this.colorEffect.time = t / 20F;
             this.colorEffect.layer = this.layer.get();
             this.colorEffect.renderOrder = context.count;
 

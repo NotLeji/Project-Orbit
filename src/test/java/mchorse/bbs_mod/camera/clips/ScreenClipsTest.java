@@ -75,7 +75,8 @@ public class ScreenClipsTest
         testRadialBlurClip();
         testLayerAndTrackCollection();
         testCinematicClip();
-        testModularVideoEffectClips();
+        testLensOpticsAndRetroClips();
+        testAtmosphereAndMotionClips();
         testLensRadiusAndOverscan();
         testAllFiveClipsSerializationRoundTrip();
 
@@ -632,7 +633,7 @@ public class ScreenClipsTest
     }
 
 
-    private static void testModularVideoEffectClips()
+    private static void testLensOpticsAndRetroClips()
     {
         /* 1. LensOpticsClip */
         LensOpticsClip lens = new LensOpticsClip();
@@ -666,6 +667,13 @@ public class ScreenClipsTest
         check(lensEffects.size() == 1 && Math.abs(lensEffects.get(0).lensDistortion - 0.40F) < 1e-4F,
             "LensOpticsClip adds keyframe channel on top of static distortion");
 
+        LensOpticsClip lensRound = new LensOpticsClip();
+
+        lensRound.fromData(lens.toData());
+        check(Math.abs(lensRound.distortion.get() - 1.5D) < 1e-4D
+            && Math.abs(lensRound.distortionChannel.interpolate(0F) - 0.5D) < 1e-4D,
+            "LensOpticsClip round-trips static and keyframe values");
+
         /* 2. RetroClip */
         RetroClip retro = new RetroClip();
 
@@ -684,19 +692,33 @@ public class ScreenClipsTest
         List<ColorEffect> retroEffects = ColorClip.getEffects(retroCtx);
 
         check(retroGrains.size() == 1 && Math.abs(retroGrains.get(0).strength - 0.06F) < 1e-4F, "RetroClip emits GrainEffect from static values");
-        check(retroGrains.size() == 1 && Math.abs(retroGrains.get(0).size - 3.0F) < 1e-4F, "RetroClip preserves static grainSize");
+        check(retroGrains.size() == 1 && Math.abs(retroGrains.get(0).size - 3F) < 1e-4F, "RetroClip preserves static grainSize");
         check(retroEffects.size() == 1 && Math.abs(retroEffects.get(0).vintage - 0.20F) < 1e-4F
             && Math.abs(retroEffects.get(0).vhs - 0.15F) < 1e-4F
-            && Math.abs(retroEffects.get(0).pixelation - 4.0F) < 1e-4F,
+            && Math.abs(retroEffects.get(0).pixelation - 4F) < 1e-4F,
             "RetroClip emits scaled ColorEffect from static values");
 
         retro.vhsChannel.insert(10F, 1D);
+        retro.grainSizeChannel.insert(10F, 2D);
         retroEffects.clear();
         retroGrains.clear();
         retro.apply(retroCtx, new Position());
         check(retroEffects.size() == 1 && Math.abs(retroEffects.get(0).vhs - 0.30F) < 1e-4F,
             "RetroClip adds keyframe channel on top of static vhs");
+        check(retroGrains.size() == 1 && Math.abs(retroGrains.get(0).size - 4F) < 1e-4F,
+            "RetroClip combines keyframed grainSize 1:1 with static offset");
 
+        RetroClip retroRound = new RetroClip();
+
+        retroRound.fromData(retro.toData());
+        check(Math.abs(retroRound.vhs.get() - 1D) < 1e-4D
+            && Math.abs(retroRound.vhsChannel.interpolate(10F) - 1D) < 1e-4D,
+            "RetroClip round-trips static and keyframe values");
+    }
+
+
+    private static void testAtmosphereAndMotionClips()
+    {
         /* 3. AtmosphereClip */
         AtmosphereClip atmo = new AtmosphereClip();
 
@@ -730,6 +752,13 @@ public class ScreenClipsTest
         check(atmoEffects.size() == 1 && Math.abs(atmoEffects.get(0).rain - 0.20F) < 1e-4F,
             "AtmosphereClip adds keyframe channel on top of static rain");
 
+        AtmosphereClip atmoRound = new AtmosphereClip();
+
+        atmoRound.fromData(atmo.toData());
+        check(Math.abs(atmoRound.rain.get() - 1.5D) < 1e-4D
+            && Math.abs(atmoRound.rainChannel.interpolate(20F) - 0.5D) < 1e-4D,
+            "AtmosphereClip round-trips static and keyframe values");
+
         /* 4. MotionClip */
         MotionClip motion = new MotionClip();
 
@@ -752,28 +781,6 @@ public class ScreenClipsTest
         motion.apply(motionCtx, new Position());
         check(motionEffects.size() == 1 && Math.abs(motionEffects.get(0).motionBlur - 0.50F) < 1e-4F,
             "MotionClip adds keyframe channel on top of static motionBlur");
-
-        /* Serialization round-trips */
-        LensOpticsClip lensRound = new LensOpticsClip();
-
-        lensRound.fromData(lens.toData());
-        check(Math.abs(lensRound.distortion.get() - 1.5D) < 1e-4D
-            && Math.abs(lensRound.distortionChannel.interpolate(0F) - 0.5D) < 1e-4D,
-            "LensOpticsClip round-trips static and keyframe values");
-
-        RetroClip retroRound = new RetroClip();
-
-        retroRound.fromData(retro.toData());
-        check(Math.abs(retroRound.vhs.get() - 1D) < 1e-4D
-            && Math.abs(retroRound.vhsChannel.interpolate(10F) - 1D) < 1e-4D,
-            "RetroClip round-trips static and keyframe values");
-
-        AtmosphereClip atmoRound = new AtmosphereClip();
-
-        atmoRound.fromData(atmo.toData());
-        check(Math.abs(atmoRound.rain.get() - 1.5D) < 1e-4D
-            && Math.abs(atmoRound.rainChannel.interpolate(20F) - 0.5D) < 1e-4D,
-            "AtmosphereClip round-trips static and keyframe values");
 
         MotionClip motionRound = new MotionClip();
 
@@ -817,6 +824,17 @@ public class ScreenClipsTest
                 "WARM_VINTAGE blends shadow and highlight split tones");
         }
 
+        ColorClip clampedPreset = new ColorClip();
+
+        clampedPreset.lookPreset.set(LookPreset.WARM_VINTAGE.name());
+        clampedPreset.lookIntensity.set(0D);
+        clampedPreset.lookIntensityChannel.insert(0F, 0D);
+
+        ClipContext<Clip, Position> clampedCtx = dummyContext(0, 0F);
+
+        clampedPreset.apply(clampedCtx, new Position());
+        check(ColorClip.getEffects(clampedCtx).isEmpty(), "Negative lookIntensity resolves to 0 instead of inverting preset");
+
         ColorClip manual = new ColorClip();
 
         manual.temperature.set(2D);
@@ -859,7 +877,7 @@ public class ScreenClipsTest
         ColorClip legacyClip = new ColorClip();
 
         legacy.putInt("overlayColor", 0xFF112233);
-        legacyClip.brightness.insert(0F, 2.0D);
+        legacyClip.brightness.insert(0F, 2D);
         legacy.put("brightness", legacyClip.brightness.toData());
 
         ColorClip loadedLegacy = new ColorClip();

@@ -163,7 +163,7 @@ public class LensOpticsClip extends CameraClip
             this.colorEffect.lensCenterX = lensCX;
             this.colorEffect.lensCenterY = lensCY;
             this.colorEffect.lensSharpen = ls * 0.20F * factor;
-            this.colorEffect.time = t / 20.0F;
+            this.colorEffect.time = t / 20F;
             this.colorEffect.layer = this.layer.get();
             this.colorEffect.renderOrder = context.count;
 

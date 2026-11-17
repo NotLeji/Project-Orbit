@@ -82,9 +82,7 @@ public class RetroClip extends CameraClip
 
         if (gStr != 0F)
         {
-            float gSize = this.grainSizeChannel.isEmpty()
-                ? (float) (double) this.grainSize.get()
-                : (float) ((this.grainSize.get() - DEFAULT_GRAIN_SIZE) + this.grainSizeChannel.interpolate(t) * 0.25D);
+            float gSize = ScreenClipUtils.resolve(this.grainSize, DEFAULT_GRAIN_SIZE, this.grainSizeChannel, t);
 
             this.grainEffect.strength = gStr * factor;
             this.grainEffect.size = Math.max(0.25F, gSize);
@@ -104,7 +102,7 @@ public class RetroClip extends CameraClip
             this.colorEffect.vintage = vt * factor;
             this.colorEffect.vhs = vh * factor;
             this.colorEffect.pixelation = px * factor;
-            this.colorEffect.time = t / 20.0F;
+            this.colorEffect.time = t / 20F;
             this.colorEffect.layer = this.layer.get();
             this.colorEffect.renderOrder = context.count;
 

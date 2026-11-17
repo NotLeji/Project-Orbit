@@ -6,6 +6,7 @@ import mchorse.bbs_mod.settings.values.core.ValueGroup;
 import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.settings.values.numeric.ValueDouble;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
+import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.ClipContext;
 import mchorse.bbs_mod.utils.colors.Colors;
@@ -199,7 +200,11 @@ public class ColorClip extends CameraClip
     private void applyGrade(float t, float factor)
     {
         LookPreset preset = LookPreset.fromName(this.lookPreset.get());
-        float presetIntensity = ScreenClipUtils.resolve(this.lookIntensity, DEFAULT_LOOK_INTENSITY, this.lookIntensityChannel, t);
+        float presetIntensity = MathUtils.clamp(
+            ScreenClipUtils.resolve(this.lookIntensity, DEFAULT_LOOK_INTENSITY, this.lookIntensityChannel, t),
+            0F,
+            1F
+        );
 
         preset.apply(this.effect, presetIntensity * factor);
 
