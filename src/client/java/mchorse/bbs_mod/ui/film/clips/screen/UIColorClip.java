@@ -12,13 +12,16 @@ import mchorse.bbs_mod.ui.framework.elements.buttons.UIChoiceButton;
 import mchorse.bbs_mod.ui.framework.elements.input.UIColor;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.framework.elements.input.color.UIColorWheel;
+import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.UIConstants;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * Premiere Lumetri-style editor panel for {@link ColorClip}.
@@ -76,6 +79,46 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
     protected String getKeyframeUndoId()
     {
         return "color_keyframes";
+    }
+
+
+    @Override
+    protected List<TrackSpec> getTrackSpecs()
+    {
+        List<TrackSpec> specs = new ArrayList<>();
+        UIKeyframeSheet.Section creative = new UIKeyframeSheet.Section("color/creative", IKey.raw("Creative"), Icons.FILTER, 0x4488ff);
+        UIKeyframeSheet.Section basic = new UIKeyframeSheet.Section("color/basic", IKey.raw("Basic Correction"), Icons.SUN, Colors.ORANGE);
+        UIKeyframeSheet.Section wheels = new UIKeyframeSheet.Section("color/wheels", IKey.raw("Color Wheels"), Icons.COLOR, Colors.DEEP_PINK);
+        UIKeyframeSheet.Section overlay = new UIKeyframeSheet.Section("color/overlay", IKey.raw("Overlay"), Icons.BUCKET, Colors.CYAN);
+
+        specs.add(new TrackSpec(creative, "lookIntensity", IKey.raw("Look Intensity"), 0x4488ff, Icons.FILTER, this.clip.lookIntensityChannel, null));
+        specs.add(new TrackSpec(creative, "fadedFilm", IKey.raw("Faded Film"), 0x7799cc, Icons.FADING, this.clip.fadedFilmChannel, null));
+        specs.add(new TrackSpec(creative, "sharpen", IKey.raw("Sharpen"), Colors.WHITE & Colors.RGB, Icons.LINE, this.clip.sharpenChannel, null));
+        specs.add(new TrackSpec(creative, "vibrance", IKey.raw("Vibrance"), Colors.MAGENTA, Icons.COLOR, this.clip.vibranceChannel, null));
+        specs.add(new TrackSpec(creative, "saturation", IKey.raw("Saturation"), Colors.PINK, Icons.COLOR, this.clip.saturation, null));
+        specs.add(new TrackSpec(creative, "tintBalance", IKey.raw("Tint Balance"), Colors.YELLOW, Icons.CONVERT, this.clip.tintBalanceChannel, null));
+
+        specs.add(new TrackSpec(basic, "temperature", IKey.raw("Temperature"), Colors.ORANGE, Icons.SUN, this.clip.temperatureChannel, null));
+        specs.add(new TrackSpec(basic, "tint", IKey.raw("Tint"), Colors.GREEN, Icons.COLOR, this.clip.tintChannel, null));
+        specs.add(new TrackSpec(basic, "brightness", IKey.raw("Brightness"), Colors.YELLOW, Icons.LIGHT, this.clip.brightness, null));
+        specs.add(new TrackSpec(basic, "contrast", IKey.raw("Contrast"), 0xaaaaaa, Icons.MORE, this.clip.contrast, null));
+        specs.add(new TrackSpec(basic, "hue", IKey.raw("Hue"), Colors.CYAN, Icons.ORBIT, this.clip.hue, null));
+
+        this.addWheelSpecs(specs, wheels, "Lift ", this.clip.liftR, this.clip.liftG, this.clip.liftB);
+        this.addWheelSpecs(specs, wheels, "Gamma ", this.clip.gammaR, this.clip.gammaG, this.clip.gammaB);
+        this.addWheelSpecs(specs, wheels, "Gain ", this.clip.gainR, this.clip.gainG, this.clip.gainB);
+
+        specs.add(new TrackSpec(overlay, "overlayAlpha", IKey.raw("Overlay Alpha"), Colors.CYAN, Icons.BUCKET, this.clip.overlayAlpha, null));
+
+        return specs;
+    }
+
+
+    private void addWheelSpecs(List<TrackSpec> specs, UIKeyframeSheet.Section section, String prefix, KeyframeChannel<Double> r, KeyframeChannel<Double> g, KeyframeChannel<Double> b)
+    {
+        specs.add(new TrackSpec(section, r.getId(), IKey.raw(prefix + "R"), Colors.RED, Icons.X, r, null));
+        specs.add(new TrackSpec(section, g.getId(), IKey.raw(prefix + "G"), Colors.GREEN, Icons.Y, g, null));
+        specs.add(new TrackSpec(section, b.getId(), IKey.raw(prefix + "B"), Colors.BLUE, Icons.Z, b, null));
     }
 
 
@@ -171,9 +214,18 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
     {
         UIColorWheel wheel = new UIColorWheel(label, (r, g, b) ->
         {
-            this.editor.editMultiple(rVal, (v) -> v.set(r));
-            this.editor.editMultiple(gVal, (v) -> v.set(g));
-            this.editor.editMultiple(bVal, (v) -> v.set(b));
+            if (this.isAutoTrackEnabled())
+            {
+                this.insertAutoKeyframe(rCh, r - rVal.get());
+                this.insertAutoKeyframe(gCh, g - gVal.get());
+                this.insertAutoKeyframe(bCh, b - bVal.get());
+            }
+            else
+            {
+                this.editor.editMultiple(rVal, (v) -> v.set(r));
+                this.editor.editMultiple(gVal, (v) -> v.set(g));
+                this.editor.editMultiple(bVal, (v) -> v.set(b));
+            }
         });
 
         wheel.tooltip(IKey.raw("Drag to shift RGB balance; right-click or double-click to reset"));
@@ -187,7 +239,15 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
             menu.action(Icons.REFRESH, IKey.raw("Reset All Color Grade"), this::resetAll);
         });
 
-        return this.bind(wheel, () -> wheel.setOffset(rVal.get(), gVal.get(), bVal.get()));
+        return this.bind(wheel, () ->
+        {
+            float t = this.getRelativeCursor();
+            double r = rVal.get() + (rCh.isEmpty() ? 0D : rCh.interpolate(t));
+            double g = gVal.get() + (gCh.isEmpty() ? 0D : gCh.interpolate(t));
+            double b = bVal.get() + (bCh.isEmpty() ? 0D : bCh.interpolate(t));
+
+            wheel.setOffset(r, g, b);
+        });
     }
 
 
@@ -260,7 +320,7 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
 
     private UITrackpad gradedTrackpad(ValueDouble base, double def, KeyframeChannel<Double> channel, String label, double min, double max, double normal, double fine, double strong)
     {
-        UITrackpad trackpad = this.trackpad(base).limit(min, max).values(normal, fine, strong);
+        UITrackpad trackpad = this.autoTrackpad(base, def, channel).limit(min, max).values(normal, fine, strong);
 
         this.withResetMenu(trackpad, label, () -> this.resetDouble(base, def, channel));
 

@@ -516,10 +516,15 @@ public class UIFilmPreview extends UIElement
 
             if (radialClip != null && context.mouseButton == 0 && area.h > 0)
             {
-                int px = (int) (area.x + radialClip.point.get().x * area.w);
-                int py = (int) (area.y + radialClip.point.get().y * area.h);
-                int rPx = (int) Math.round(radialClip.radius.get() * area.h);
-                int fPx = (int) Math.round((radialClip.radius.get() + radialClip.feather.get()) * area.h);
+                float relTick = this.radialBlurRelativeTick(radialClip, context.getTransition());
+                double cx = radialClip.xChannel.isEmpty() ? radialClip.point.get().x : radialClip.xChannel.interpolate(relTick);
+                double cy = radialClip.yChannel.isEmpty() ? radialClip.point.get().y : radialClip.yChannel.interpolate(relTick);
+                double rad = radialClip.radiusChannel.isEmpty() ? radialClip.radius.get() : radialClip.radiusChannel.interpolate(relTick);
+                double feather = radialClip.featherChannel.isEmpty() ? radialClip.feather.get() : radialClip.featherChannel.interpolate(relTick);
+                int px = (int) (area.x + cx * area.w);
+                int py = (int) (area.y + cy * area.h);
+                int rPx = (int) Math.round(rad * area.h);
+                int fPx = (int) Math.round((rad + feather) * area.h);
                 int dx = context.mouseX - px;
                 int dy = context.mouseY - py;
                 double dist = Math.hypot(dx, dy);
@@ -533,21 +538,21 @@ public class UIFilmPreview extends UIElement
                 if (hitCenter || altClick)
                 {
                     this.radialBlurDragMode = 1;
-                    this.applyRadialBlurDrag(radialClip, area, context.mouseX, context.mouseY);
+                    this.applyRadialBlurDrag(radialClip, area, context.mouseX, context.mouseY, context.getTransition());
 
                     return true;
                 }
                 else if (hitRadius)
                 {
                     this.radialBlurDragMode = 2;
-                    this.applyRadialBlurDrag(radialClip, area, context.mouseX, context.mouseY);
+                    this.applyRadialBlurDrag(radialClip, area, context.mouseX, context.mouseY, context.getTransition());
 
                     return true;
                 }
                 else if (hitFeather)
                 {
                     this.radialBlurDragMode = 3;
-                    this.applyRadialBlurDrag(radialClip, area, context.mouseX, context.mouseY);
+                    this.applyRadialBlurDrag(radialClip, area, context.mouseX, context.mouseY, context.getTransition());
 
                     return true;
                 }
@@ -802,28 +807,68 @@ public class UIFilmPreview extends UIElement
     }
 
 
-    private void applyRadialBlurDrag(RadialBlurClip clip, Area area, int mouseX, int mouseY)
+    private float radialBlurRelativeTick(RadialBlurClip clip, float transition)
     {
+        float cursor = this.panel.getCursor(transition);
+
+        return MathUtils.clamp(cursor - clip.tick.get(), 0F, (float) clip.duration.get());
+    }
+
+
+    private void applyRadialBlurDrag(RadialBlurClip clip, Area area, int mouseX, int mouseY, float transition)
+    {
+        float relTick = this.radialBlurRelativeTick(clip, transition);
+        boolean autoTrack = clip.autoTrack.get();
+
         if (this.radialBlurDragMode == 1)
         {
             double nx = MathUtils.clamp((mouseX - area.x) / (double) area.w, 0D, 1D);
             double ny = MathUtils.clamp((mouseY - area.y) / (double) area.h, 0D, 1D);
 
-            clip.point.get().set(nx, ny, 0D);
+            if (autoTrack)
+            {
+                clip.xChannel.insert(relTick, nx);
+                clip.yChannel.insert(relTick, ny);
+            }
+            else
+            {
+                clip.point.get().set(nx, ny, 0D);
+            }
         }
         else if (area.h > 0)
         {
-            double px = area.x + clip.point.get().x * area.w;
-            double py = area.y + clip.point.get().y * area.h;
+            double cx = clip.xChannel.isEmpty() ? clip.point.get().x : clip.xChannel.interpolate(relTick);
+            double cy = clip.yChannel.isEmpty() ? clip.point.get().y : clip.yChannel.interpolate(relTick);
+            double px = area.x + cx * area.w;
+            double py = area.y + cy * area.h;
             double normDist = Math.hypot(mouseX - px, mouseY - py) / (double) area.h;
 
             if (this.radialBlurDragMode == 2)
             {
-                clip.radius.set(MathUtils.clamp(normDist, 0D, 2D));
+                double newRad = MathUtils.clamp(normDist, 0D, 2D);
+
+                if (autoTrack)
+                {
+                    clip.radiusChannel.insert(relTick, newRad);
+                }
+                else
+                {
+                    clip.radius.set(newRad);
+                }
             }
             else if (this.radialBlurDragMode == 3)
             {
-                clip.feather.set(MathUtils.clamp(normDist - clip.radius.get(), 0D, 2D));
+                double currentRad = clip.radiusChannel.isEmpty() ? clip.radius.get() : clip.radiusChannel.interpolate(relTick);
+                double newFeather = MathUtils.clamp(normDist - currentRad, 0D, 2D);
+
+                if (autoTrack)
+                {
+                    clip.featherChannel.insert(relTick, newFeather);
+                }
+                else
+                {
+                    clip.feather.set(newFeather);
+                }
             }
         }
 
@@ -864,7 +909,7 @@ public class UIFilmPreview extends UIElement
         {
             if (Window.isMouseButtonPressed(0))
             {
-                this.applyRadialBlurDrag(clip, area, context.mouseX, context.mouseY);
+                this.applyRadialBlurDrag(clip, area, context.mouseX, context.mouseY, context.getTransition());
             }
             else
             {
@@ -872,10 +917,13 @@ public class UIFilmPreview extends UIElement
             }
         }
 
-        int px = (int) (area.x + clip.point.get().x * area.w);
-        int py = (int) (area.y + clip.point.get().y * area.h);
-        double rad = clip.radius.get();
-        double feather = clip.feather.get();
+        float relTick = this.radialBlurRelativeTick(clip, context.getTransition());
+        double cx = clip.xChannel.isEmpty() ? clip.point.get().x : clip.xChannel.interpolate(relTick);
+        double cy = clip.yChannel.isEmpty() ? clip.point.get().y : clip.yChannel.interpolate(relTick);
+        double rad = clip.radiusChannel.isEmpty() ? clip.radius.get() : clip.radiusChannel.interpolate(relTick);
+        double feather = clip.featherChannel.isEmpty() ? clip.feather.get() : clip.featherChannel.interpolate(relTick);
+        int px = (int) (area.x + cx * area.w);
+        int py = (int) (area.y + cy * area.h);
         int rPx = (int) Math.round(rad * area.h);
         int fPx = (int) Math.round((rad + feather) * area.h);
         int rHandleX = px + Math.max(16, rPx);
@@ -901,7 +949,7 @@ public class UIFilmPreview extends UIElement
         context.batcher.box(px - 1, py - 1, px + 2, py + 2, inner);
         context.batcher.unclip(context);
 
-        String label = String.format("Radial Blur (%.2f, %.2f | R:%.2f F:%.2f)", clip.point.get().x, clip.point.get().y, rad, feather);
+        String label = String.format("Radial Blur (%.2f, %.2f | R:%.2f F:%.2f)", cx, cy, rad, feather);
 
         context.batcher.text(label, px + 9, py - 8, Colors.WHITE);
     }

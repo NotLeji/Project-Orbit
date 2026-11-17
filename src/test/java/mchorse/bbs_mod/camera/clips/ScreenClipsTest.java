@@ -996,6 +996,14 @@ public class ScreenClipsTest
             && round.shadowTint.get() == 0x0000FF
             && Math.abs(round.brightness.interpolate(0F) - 0.5D) < 1e-4D,
             "ColorClip round-trips new Lumetri fields and legacy channels");
+
+        check(round.autoTrack.get(), "CameraClip autoTrack defaults to true");
+        round.autoTrack.set(false);
+
+        ColorClip autoTrackRound = new ColorClip();
+
+        autoTrackRound.fromData(round.toData());
+        check(!autoTrackRound.autoTrack.get(), "CameraClip autoTrack serializes false when toggled off");
     }
 
     @SuppressWarnings("unchecked")

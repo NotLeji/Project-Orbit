@@ -6,8 +6,13 @@ import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UICirculate;
 import mchorse.bbs_mod.ui.framework.elements.input.UIColor;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
+import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.utils.UI;
+import mchorse.bbs_mod.ui.utils.icons.Icons;
+import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
+
+import java.util.List;
 
 /**
  * Editor panel for {@link HalftoneClip}.
@@ -43,6 +48,20 @@ public class UIHalftoneClip extends UIKeyframedScreenClip<HalftoneClip>
 
 
     @Override
+    protected List<TrackSpec> getTrackSpecs()
+    {
+        UIKeyframeSheet.Section pattern = new UIKeyframeSheet.Section("halftone/pattern", IKey.raw("Halftone Pattern"), Icons.MORE, 0x888888);
+
+        return List.of(
+            new TrackSpec(pattern, "cells", IKey.raw("Cells"), Colors.WHITE & Colors.RGB, Icons.MORE, this.clip.cells, null),
+            new TrackSpec(pattern, "highlight_threshold", IKey.raw("Highlight Thresh"), Colors.YELLOW, Icons.LIGHT, this.clip.highlightThreshold, null),
+            new TrackSpec(pattern, "dot_softness", IKey.raw("Dot Softness"), Colors.CYAN, Icons.FADING, this.clip.dotSoftness, null),
+            new TrackSpec(pattern, "angle", IKey.raw("Angle"), Colors.ORANGE, Icons.ORBIT, this.clip.angle, null)
+        );
+    }
+
+
+    @Override
     protected void registerUI()
     {
         super.registerUI();
@@ -58,16 +77,16 @@ public class UIHalftoneClip extends UIKeyframedScreenClip<HalftoneClip>
         this.inkColor = this.color(this.clip.inkColor);
         this.inkColor.tooltip(IKey.raw("Ink color for B&W halftone screen-tone (default black)"));
 
-        this.cells = this.trackpad(this.clip.cellsBase).limit(1D, 500D).values(1D, 0.25D, 10D);
+        this.cells = this.autoTrackpad(this.clip.cellsBase, HalftoneClip.DEFAULT_CELLS, this.clip.cells).limit(1D, 500D).values(1D, 0.25D, 10D);
         this.cells.tooltip(IKey.raw("Halftone dot grid density across the screen"));
 
-        this.highlightThreshold = this.trackpad(this.clip.highlightThresholdBase).limit(0.01D, 1D).values(0.02D, 0.005D, 0.1D);
+        this.highlightThreshold = this.autoTrackpad(this.clip.highlightThresholdBase, HalftoneClip.DEFAULT_HIGHLIGHT_THRESHOLD, this.clip.highlightThreshold).limit(0.01D, 1D).values(0.02D, 0.005D, 0.1D);
         this.highlightThreshold.tooltip(IKey.raw("Luminance threshold above which paper stays white"));
 
-        this.dotSoftness = this.trackpad(this.clip.dotSoftnessBase).limit(0.001D, 1D).values(0.01D, 0.002D, 0.05D);
+        this.dotSoftness = this.autoTrackpad(this.clip.dotSoftnessBase, HalftoneClip.DEFAULT_DOT_SOFTNESS, this.clip.dotSoftness).limit(0.001D, 1D).values(0.01D, 0.002D, 0.05D);
         this.dotSoftness.tooltip(IKey.raw("Edge softness of each halftone dot"));
 
-        this.angle = this.trackpad(this.clip.angleBase).limit(-180D, 180D).values(1D, 0.25D, 5D);
+        this.angle = this.autoTrackpad(this.clip.angleBase, HalftoneClip.DEFAULT_ANGLE, this.clip.angle).limit(-180D, 180D).values(1D, 0.25D, 5D);
         this.angle.tooltip(IKey.raw("Rotation angle of the halftone grid in degrees"));
     }
 

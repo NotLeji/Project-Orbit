@@ -5,8 +5,13 @@ import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
 import mchorse.bbs_mod.ui.film.clips.modules.UIPointModule;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
+import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.utils.UI;
+import mchorse.bbs_mod.ui.utils.icons.Icons;
+import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
+
+import java.util.List;
 
 /**
  * Editor panel for {@link ChromaticAberrationClip}.
@@ -38,16 +43,34 @@ public class UIChromaticAberrationClip extends UIKeyframedScreenClip<ChromaticAb
 
 
     @Override
+    protected List<TrackSpec> getTrackSpecs()
+    {
+        UIKeyframeSheet.Section section = new UIKeyframeSheet.Section("chromatic/aberration", IKey.raw("Chromatic Aberration"), Icons.FILTER, 0xcc3388);
+
+        return List.of(
+            new TrackSpec(section, "chromatic_aberration", IKey.raw("Strength"), 0xcc3388, Icons.FILTER, this.clip.strengthChannel, null),
+            new TrackSpec(section, "chromatic_aberration_center_x", IKey.raw("Center X"), Colors.RED, Icons.X, this.clip.centerXChannel, null),
+            new TrackSpec(section, "chromatic_aberration_center_y", IKey.raw("Center Y"), Colors.GREEN, Icons.Y, this.clip.centerYChannel, null)
+        );
+    }
+
+
+    @Override
     protected void registerUI()
     {
         super.registerUI();
 
-        this.strength = this.trackpad(this.clip.strength).limit(-10D, 10D).values(0.05D, 0.01D, 0.2D);
+        this.strength = this.autoTrackpad(this.clip.strength, 0D, this.clip.strengthChannel).limit(-10D, 10D).values(0.05D, 0.01D, 0.2D);
         this.strength.tooltip(IKey.raw("RGB chromatic aberration edge split strength"));
 
-        this.center = this.bind(
-            new UIPointModule(this.editor, IKey.raw("Chromatic Center")).only2d().contextMenu(),
-            () -> this.center.fill(this.clip.center)
+        this.center = this.autoPoint2D(
+            IKey.raw("Chromatic Center"),
+            this.clip.center,
+            ChromaticAberrationClip.DEFAULT_CENTER_X,
+            ChromaticAberrationClip.DEFAULT_CENTER_Y,
+            this.clip.centerXChannel,
+            this.clip.centerYChannel,
+            false
         );
         this.center.x.values(0.01D, 0.001D, 0.05D);
         this.center.y.values(0.01D, 0.001D, 0.05D);

@@ -2,12 +2,22 @@ package mchorse.bbs_mod.camera.clips;
 
 import mchorse.bbs_mod.camera.Camera;
 import mchorse.bbs_mod.camera.data.Position;
+import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.ClipContext;
 import mchorse.bbs_mod.utils.interps.Lerps;
 
 public abstract class CameraClip extends Clip
 {
+    public final ValueBoolean autoTrack = new ValueBoolean("autoTrack", true);
+
+
+    public CameraClip()
+    {
+        this.add(this.autoTrack);
+    }
+
+
     public void shutdown(ClipContext context)
     {}
 

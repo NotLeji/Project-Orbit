@@ -4,8 +4,13 @@ import mchorse.bbs_mod.camera.clips.screen.RetroClip;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
+import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.utils.UI;
+import mchorse.bbs_mod.ui.utils.icons.Icons;
+import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
+
+import java.util.List;
 
 /**
  * Editor panel for {@link RetroClip}.
@@ -40,23 +45,39 @@ public class UIRetroClip extends UIKeyframedScreenClip<RetroClip>
 
 
     @Override
+    protected List<TrackSpec> getTrackSpecs()
+    {
+        UIKeyframeSheet.Section retro = new UIKeyframeSheet.Section("retro/vhs", IKey.raw("Retro & VHS"), Icons.FILM, 0xcc7722);
+        UIKeyframeSheet.Section grain = new UIKeyframeSheet.Section("retro/grain", IKey.raw("Film Grain"), Icons.PARTICLE, Colors.ORANGE);
+
+        return List.of(
+            new TrackSpec(retro, "vintage", IKey.raw("Vintage"), 0xcc7722, Icons.FILM, this.clip.vintageChannel, null),
+            new TrackSpec(retro, "vhs", IKey.raw("VHS"), Colors.MAGENTA, Icons.LINE, this.clip.vhsChannel, null),
+            new TrackSpec(retro, "pixelation", IKey.raw("Pixelation"), Colors.CYAN, Icons.FULLSCREEN, this.clip.pixelationChannel, null),
+            new TrackSpec(grain, "grain_strength", IKey.raw("Grain Strength"), Colors.ORANGE, Icons.PARTICLE, this.clip.grainStrengthChannel, null),
+            new TrackSpec(grain, "grain_size", IKey.raw("Grain Size"), Colors.YELLOW, Icons.SCALE, this.clip.grainSizeChannel, null)
+        );
+    }
+
+
+    @Override
     protected void registerUI()
     {
         super.registerUI();
 
-        this.vintage = this.trackpad(this.clip.vintage).limit(-10D, 10D).values(0.05D, 0.01D, 0.2D);
+        this.vintage = this.autoTrackpad(this.clip.vintage, 0D, this.clip.vintageChannel).limit(-10D, 10D).values(0.05D, 0.01D, 0.2D);
         this.vintage.tooltip(IKey.raw("Vintage film flicker and vertical scratches"));
 
-        this.vhs = this.trackpad(this.clip.vhs).limit(0D, 10D).values(0.05D, 0.01D, 0.2D);
+        this.vhs = this.autoTrackpad(this.clip.vhs, 0D, this.clip.vhsChannel).limit(0D, 10D).values(0.05D, 0.01D, 0.2D);
         this.vhs.tooltip(IKey.raw("VHS scanlines, horizontal glitching, and static"));
 
-        this.pixelation = this.trackpad(this.clip.pixelation).limit(0D, 10D).values(0.05D, 0.01D, 0.2D);
+        this.pixelation = this.autoTrackpad(this.clip.pixelation, 0D, this.clip.pixelationChannel).limit(0D, 10D).values(0.05D, 0.01D, 0.2D);
         this.pixelation.tooltip(IKey.raw("Screen pixelation blockiness"));
 
-        this.grainStrength = this.trackpad(this.clip.grainStrength).limit(0D, 10D).values(0.05D, 0.01D, 0.2D);
+        this.grainStrength = this.autoTrackpad(this.clip.grainStrength, 0D, this.clip.grainStrengthChannel).limit(0D, 10D).values(0.05D, 0.01D, 0.2D);
         this.grainStrength.tooltip(IKey.raw("Film grain noise intensity"));
 
-        this.grainSize = this.trackpad(this.clip.grainSize).limit(0.25D, 10D).values(0.1D, 0.05D, 0.5D);
+        this.grainSize = this.autoTrackpad(this.clip.grainSize, RetroClip.DEFAULT_GRAIN_SIZE, this.clip.grainSizeChannel).limit(0.25D, 10D).values(0.1D, 0.05D, 0.5D);
         this.grainSize.tooltip(IKey.raw("Film grain particle size"));
     }
 

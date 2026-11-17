@@ -5,8 +5,13 @@ import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
 import mchorse.bbs_mod.ui.film.clips.modules.UIPointModule;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
+import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.utils.UI;
+import mchorse.bbs_mod.ui.utils.icons.Icons;
+import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
+
+import java.util.List;
 
 /**
  * Editor panel for {@link AtmosphereClip}.
@@ -43,33 +48,58 @@ public class UIAtmosphereClip extends UIKeyframedScreenClip<AtmosphereClip>
 
 
     @Override
+    protected List<TrackSpec> getTrackSpecs()
+    {
+        UIKeyframeSheet.Section weather = new UIKeyframeSheet.Section("atmo/weather", IKey.raw("Weather"), Icons.DROP, 0x3399cc);
+        UIKeyframeSheet.Section leak = new UIKeyframeSheet.Section("atmo/leak", IKey.raw("Light Leak"), Icons.LIGHT, Colors.YELLOW);
+        UIKeyframeSheet.Section heat = new UIKeyframeSheet.Section("atmo/heat", IKey.raw("Heat Haze"), Icons.SUN, Colors.ORANGE);
+
+        return List.of(
+            new TrackSpec(weather, "rain", IKey.raw("Rain"), 0x3399cc, Icons.DROP, this.clip.rainChannel, null),
+            new TrackSpec(weather, "dust", IKey.raw("Dust"), 0xaaaaaa, Icons.PARTICLE, this.clip.dustChannel, null),
+            new TrackSpec(leak, "lightLeak", IKey.raw("Light Leak"), Colors.YELLOW, Icons.LIGHT, this.clip.lightLeakChannel, null),
+            new TrackSpec(leak, "light_leak_center_x", IKey.raw("Leak Center X"), Colors.RED, Icons.X, this.clip.lightLeakCenterXChannel, null),
+            new TrackSpec(leak, "light_leak_center_y", IKey.raw("Leak Center Y"), Colors.GREEN, Icons.Y, this.clip.lightLeakCenterYChannel, null),
+            new TrackSpec(heat, "heat_strength", IKey.raw("Heat Strength"), Colors.ORANGE, Icons.SUN, this.clip.heatStrengthChannel, null),
+            new TrackSpec(heat, "heat_speed", IKey.raw("Heat Speed"), Colors.CYAN, Icons.TIME, this.clip.heatSpeedChannel, null),
+            new TrackSpec(heat, "heat_scale", IKey.raw("Heat Scale"), Colors.MAGENTA, Icons.SCALE, this.clip.heatScaleChannel, null)
+        );
+    }
+
+
+    @Override
     protected void registerUI()
     {
         super.registerUI();
 
-        this.rain = this.trackpad(this.clip.rain).limit(0D, 10D).values(0.05D, 0.01D, 0.2D);
+        this.rain = this.autoTrackpad(this.clip.rain, 0D, this.clip.rainChannel).limit(0D, 10D).values(0.05D, 0.01D, 0.2D);
         this.rain.tooltip(IKey.raw("Refractive raindrops and condensation on the lens"));
 
-        this.dust = this.trackpad(this.clip.dust).limit(0D, 10D).values(0.05D, 0.01D, 0.2D);
+        this.dust = this.autoTrackpad(this.clip.dust, 0D, this.clip.dustChannel).limit(0D, 10D).values(0.05D, 0.01D, 0.2D);
         this.dust.tooltip(IKey.raw("Projector dust specks and hairs"));
 
-        this.lightLeak = this.trackpad(this.clip.lightLeak).limit(0D, 10D).values(0.05D, 0.01D, 0.2D);
+        this.lightLeak = this.autoTrackpad(this.clip.lightLeak, 0D, this.clip.lightLeakChannel).limit(0D, 10D).values(0.05D, 0.01D, 0.2D);
         this.lightLeak.tooltip(IKey.raw("Cinematic warm and cool light leak flare"));
 
-        this.lightLeakCenter = this.bind(
-            new UIPointModule(this.editor, IKey.raw("Light Leak Center")).only2d().contextMenu(),
-            () -> this.lightLeakCenter.fill(this.clip.lightLeakCenter)
+        this.lightLeakCenter = this.autoPoint2D(
+            IKey.raw("Light Leak Center"),
+            this.clip.lightLeakCenter,
+            AtmosphereClip.DEFAULT_LIGHT_LEAK_X,
+            AtmosphereClip.DEFAULT_LIGHT_LEAK_Y,
+            this.clip.lightLeakCenterXChannel,
+            this.clip.lightLeakCenterYChannel,
+            false
         );
         this.lightLeakCenter.x.values(0.01D, 0.001D, 0.05D);
         this.lightLeakCenter.y.values(0.01D, 0.001D, 0.05D);
 
-        this.heatStrength = this.trackpad(this.clip.heatStrength).limit(0D, 10D).values(0.05D, 0.01D, 0.2D);
+        this.heatStrength = this.autoTrackpad(this.clip.heatStrength, 0D, this.clip.heatStrengthChannel).limit(0D, 10D).values(0.05D, 0.01D, 0.2D);
         this.heatStrength.tooltip(IKey.raw("Heat haze refraction distortion strength"));
 
-        this.heatSpeed = this.trackpad(this.clip.heatSpeed).limit(0D, 10D).values(0.05D, 0.01D, 0.2D);
+        this.heatSpeed = this.autoTrackpad(this.clip.heatSpeed, AtmosphereClip.DEFAULT_HEAT_SPEED, this.clip.heatSpeedChannel).limit(0D, 10D).values(0.05D, 0.01D, 0.2D);
         this.heatSpeed.tooltip(IKey.raw("Heat haze wave animation speed"));
 
-        this.heatScale = this.trackpad(this.clip.heatScale).limit(0D, 10D).values(0.05D, 0.01D, 0.2D);
+        this.heatScale = this.autoTrackpad(this.clip.heatScale, AtmosphereClip.DEFAULT_HEAT_SCALE, this.clip.heatScaleChannel).limit(0D, 10D).values(0.05D, 0.01D, 0.2D);
         this.heatScale.tooltip(IKey.raw("Heat haze wave frequency scale"));
     }
 

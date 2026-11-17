@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 import mchorse.bbs_mod.BBSSettings;
+import mchorse.bbs_mod.camera.clips.CameraClip;
 import mchorse.bbs_mod.actions.types.AttackActionClip;
 import mchorse.bbs_mod.actions.types.DamageActionClip;
 import mchorse.bbs_mod.actions.types.SwipeActionClip;
@@ -66,6 +67,7 @@ import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
+import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.film.clips.actions.UIAttackActionClip;
 import mchorse.bbs_mod.ui.film.clips.actions.UIBreakBlockActionClip;
 import mchorse.bbs_mod.ui.film.clips.actions.UIChatActionClip;
@@ -104,6 +106,7 @@ import mchorse.bbs_mod.ui.framework.elements.input.text.UITextbox;
 import mchorse.bbs_mod.ui.utils.ScrollDirection;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.UIConstants;
+import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.TimeUtilsClient;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.undo.IUndo;
@@ -117,6 +120,7 @@ public abstract class UIClip <T extends Clip> extends UIElement
     public IUIClipsDelegate editor;
 
     public UIToggle enabled;
+    public UIToggle autoTrack;
     public UITextbox title;
     public UITrackpad layer;
     public UITrackpad tick;
@@ -215,6 +219,13 @@ public abstract class UIClip <T extends Clip> extends UIElement
         this.editor = editor;
 
         this.enabled = this.toggle(UIKeys.CAMERA_PANELS_ENABLED, clip.enabled);
+
+        if (clip instanceof CameraClip cameraClip)
+        {
+            this.autoTrack = this.toggle(IKey.raw("Auto Track"), cameraClip.autoTrack);
+            this.autoTrack.tooltip(IKey.raw("Automatically insert/update keyframes at the playhead when editing controls"));
+        }
+
         this.title = this.textbox(1000, this.clip.title);
         this.title.tooltip(UIKeys.CAMERA_PANELS_TITLE_TOOLTIP);
         this.layer = this.bind(new UITrackpad((v) -> this.editor.editMultiple(this.clip.layer, v.intValue())), () -> this.layer.setValue(this.clip.layer.get()));
@@ -258,7 +269,27 @@ public abstract class UIClip <T extends Clip> extends UIElement
         this.panels.add(UI.row(this.title, this.enabled.label(IKey.EMPTY).w(26)));
         this.panels.add(UI.row(this.layer, this.tick, this.duration));
 
+        if (this.autoTrack != null)
+        {
+            this.panels.add(this.autoTrack);
+        }
+
         this.addEnvelopes();
+    }
+
+
+    protected float getRelativeCursor()
+    {
+        UIContext context = this.getContext();
+        float cursor = this.editor.getKeyframeCursor(context == null ? 0F : context.getTransition());
+
+        return MathUtils.clamp(cursor - this.clip.tick.get(), 0F, (float) this.clip.duration.get());
+    }
+
+
+    protected boolean isAutoTrackEnabled()
+    {
+        return this.clip instanceof CameraClip cameraClip && cameraClip.autoTrack.get();
     }
 
     protected void addEnvelopes()

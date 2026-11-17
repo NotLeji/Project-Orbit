@@ -11,12 +11,15 @@ import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
+import mchorse.bbs_mod.ui.framework.elements.input.items.FoldState;
 import mchorse.bbs_mod.ui.framework.elements.utils.UITimelinePanel;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.UIAnchorKeyframeFactory;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.UIKeyframeFactory;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.UIPoseKeyframeFactory;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.UIPoseTransformKeyframeFactory;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.UITransformKeyframeFactory;
+import mchorse.bbs_mod.ui.utils.icons.Icon;
+import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.Pair;
 import mchorse.bbs_mod.utils.StringUtils;
 import mchorse.bbs_mod.utils.colors.Colors;
@@ -138,13 +141,20 @@ public class UIKeyframeEditor extends UITimelinePanel
     {
         this.view.removeAllSheets();
 
+        UIKeyframeSheet.Section position = new UIKeyframeSheet.Section("keyframe/position", IKey.raw("Position"), Icons.ALL_DIRECTIONS, 0x40bfff);
+        UIKeyframeSheet.Section rotation = new UIKeyframeSheet.Section("keyframe/camera", IKey.raw("Rotation & Lens"), Icons.CAMERA, Colors.YELLOW);
+        Icon[] icons = {Icons.X, Icons.Y, Icons.Z, Icons.VERTICAL, Icons.HORIZONTAL, Icons.ORBIT, Icons.CAMERA, Icons.LINE};
+
         for (int i = 0; i < clip.channels.length; i++)
         {
             KeyframeChannel channel = clip.channels[i];
+            UIKeyframeSheet sheet = new UIKeyframeSheet(COLORS[i], channel, null).icon(icons[i]);
 
-            this.view.addSheet(new UIKeyframeSheet(COLORS[i], channel, null));
+            sheet.section = i < 3 ? position : rotation;
+            this.view.addSheet(sheet);
         }
 
+        this.view.getDopeSheet().setExpanded(new FoldState<>(true));
         this.pickKeyframe(null);
     }
 

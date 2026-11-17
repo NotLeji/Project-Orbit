@@ -12,9 +12,12 @@ import mchorse.bbs_mod.ui.film.utils.keyframes.UIFilmKeyframes;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
-import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeEditor;import mchorse.bbs_mod.utils.MathUtils;
+import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeEditor;
+import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
+import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.clips.Clips;
 import mchorse.bbs_mod.utils.joml.Matrices;
+import mchorse.bbs_mod.utils.keyframes.Keyframe;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.keyframes.KeyframeSegment;
 import org.joml.Vector3f;
@@ -142,6 +145,25 @@ public class UIKeyframeClip extends UIClip<KeyframeClip>
 
     private void insertKeyframe(float tick, KeyframeChannel<Double> channel, double x)
     {
+        if (!this.isAutoTrackEnabled())
+        {
+            UIKeyframeSheet sheet = this.keyframes.view.getGraph().getSheet(channel.getId());
+
+            if (sheet != null && !sheet.selection.getSelected().isEmpty())
+            {
+                channel.preNotify();
+
+                for (Keyframe<?> selected : sheet.selection.getSelected())
+                {
+                    ((Keyframe<Double>) selected).setValue(x);
+                }
+
+                channel.postNotify();
+            }
+
+            return;
+        }
+
         KeyframeSegment<Double> segment = channel.findSegment(tick);
         int insert = channel.insert(tick, x);
 

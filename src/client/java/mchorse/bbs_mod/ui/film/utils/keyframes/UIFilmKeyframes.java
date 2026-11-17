@@ -4,6 +4,7 @@ import mchorse.bbs_mod.api.client.events.TimelineEvents;
 
 import mchorse.bbs_mod.ui.framework.elements.utils.UITimelineCanvas;
 import mchorse.bbs_mod.BBSSettings;
+import mchorse.bbs_mod.camera.clips.CameraClip;
 import mchorse.bbs_mod.camera.utils.TimeUtils;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.markers.FilmMarkers;
@@ -93,12 +94,17 @@ public class UIFilmKeyframes extends UIKeyframes
     @Override
     public Float getAutoKeyframeTick()
     {
-        if (!BBSSettings.autoKeyframe.get() || this.editor == null)
+        if (this.editor == null)
         {
             return null;
         }
 
-        return this.getOffset();
+        if (!this.absolute && this.editor.getClip() instanceof CameraClip cameraClip)
+        {
+            return cameraClip.autoTrack.get() ? this.getOffset() : null;
+        }
+
+        return BBSSettings.autoKeyframe.get() ? this.getOffset() : null;
     }
 
     @Override

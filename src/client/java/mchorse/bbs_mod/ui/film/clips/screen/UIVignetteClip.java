@@ -5,8 +5,13 @@ import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
 import mchorse.bbs_mod.ui.framework.elements.input.UIColor;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
+import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.utils.UI;
+import mchorse.bbs_mod.ui.utils.icons.Icons;
+import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
+
+import java.util.List;
 
 /**
  * Editor panel for {@link VignetteClip}.
@@ -39,6 +44,18 @@ public class UIVignetteClip extends UIKeyframedScreenClip<VignetteClip>
 
 
     @Override
+    protected List<TrackSpec> getTrackSpecs()
+    {
+        UIKeyframeSheet.Section vignette = new UIKeyframeSheet.Section("vignette/main", IKey.raw("Vignette"), Icons.CIRCLE, 0x555555);
+
+        return List.of(
+            new TrackSpec(vignette, "strength", IKey.raw("Strength"), Colors.RED, Icons.CIRCLE, this.clip.strength, null),
+            new TrackSpec(vignette, "smoothness", IKey.raw("Smoothness"), Colors.CYAN, Icons.FADING, this.clip.smoothness, null)
+        );
+    }
+
+
+    @Override
     protected void registerUI()
     {
         super.registerUI();
@@ -46,10 +63,10 @@ public class UIVignetteClip extends UIKeyframedScreenClip<VignetteClip>
         this.color = this.color(this.clip.color);
         this.color.tooltip(IKey.raw("Color of the outer vignette ring"));
 
-        this.strength = this.trackpad(this.clip.strengthBase).limit(-4D, 4D).values(0.05D, 0.01D, 0.2D);
+        this.strength = this.autoTrackpad(this.clip.strengthBase, 0D, this.clip.strength).limit(-4D, 4D).values(0.05D, 0.01D, 0.2D);
         this.strength.tooltip(IKey.raw("Vignette darkness/opacity strength"));
 
-        this.smoothness = this.trackpad(this.clip.smoothnessBase).limit(0D, 4D).values(0.05D, 0.01D, 0.2D);
+        this.smoothness = this.autoTrackpad(this.clip.smoothnessBase, VignetteClip.DEFAULT_SMOOTHNESS, this.clip.smoothness).limit(0D, 4D).values(0.05D, 0.01D, 0.2D);
         this.smoothness.tooltip(IKey.raw("Radial falloff feathering from screen edge toward center"));
     }
 
