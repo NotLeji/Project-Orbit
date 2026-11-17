@@ -3,25 +3,14 @@ package mchorse.bbs_mod.ui.film.clips.screen;
 import mchorse.bbs_mod.camera.clips.screen.AspectRatioPreset;
 import mchorse.bbs_mod.camera.clips.screen.LetterboxClip;
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.l10n.keys.IKey;
-import mchorse.bbs_mod.ui.Keys;
-import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
-import mchorse.bbs_mod.ui.film.UIClipsPanel;
-import mchorse.bbs_mod.ui.film.clips.UIClip;
-import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
-import mchorse.bbs_mod.ui.film.utils.keyframes.UIFilmKeyframes;
-import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIChoiceButton;
 import mchorse.bbs_mod.ui.framework.elements.input.UIColor;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
-import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeEditor;
-import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
+import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
-import mchorse.bbs_mod.utils.clips.Clips;
 import mchorse.bbs_mod.utils.colors.Color;
-import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 
 import java.util.Arrays;
@@ -29,20 +18,36 @@ import java.util.Arrays;
 /**
  * Editor panel for {@link LetterboxClip}.
  */
-public class UILetterboxClip extends UIClip<LetterboxClip>
+public class UILetterboxClip extends UIKeyframedScreenClip<LetterboxClip>
 {
     public UITrackpad height;
     public UITrackpad width;
     public UITrackpad smoothness;
     public UIColor color;
     public UIChoiceButton<AspectRatioPreset> aspectPreset;
-    public UIButton edit;
-    public UIKeyframeEditor keyframes;
+    public UITrackpad rotation;
+    public UITrackpad zoom;
+    public UITrackpad offsetX;
+    public UITrackpad offsetY;
 
 
     public UILetterboxClip(LetterboxClip clip, IUIClipsDelegate editor)
     {
         super(clip, editor);
+    }
+
+
+    @Override
+    protected KeyframeChannel<?>[] getKeyframeChannels()
+    {
+        return this.clip.channels;
+    }
+
+
+    @Override
+    protected String getKeyframeUndoId()
+    {
+        return "letterbox_keyframes";
     }
 
 
@@ -110,21 +115,17 @@ public class UILetterboxClip extends UIClip<LetterboxClip>
         );
         this.color.tooltip(IKey.raw("Letterbox bar color (default black)"));
 
-        this.keyframes = new UIKeyframeEditor((consumer) -> new UIFilmKeyframes(this.editor, consumer));
-        this.keyframes.view.rulerRenderer((context) ->
-        {
-            UIReplaysEditor.renderRuler(context, this.keyframes.view, (UIClipsPanel) this.editor, (Clips) this.clip.getParent(), this.clip.tick.get());
-        });
-        this.keyframes.view.duration(() -> this.clip.duration.get());
-        this.keyframes.setUndoId("letterbox_keyframes");
+        this.rotation = this.trackpad(this.clip.rotation).limit(-180D, 180D).values(1D, 0.25D, 5D);
+        this.rotation.tooltip(IKey.raw("Frame rotation angle in degrees"));
 
-        this.edit = new UIButton(UIKeys.GENERAL_EDIT, (b) ->
-        {
-            this.editor.embedView(this.keyframes);
-            this.keyframes.view.resetView();
-            this.keyframes.view.getGraph().clearSelection();
-        });
-        this.edit.keys().register(Keys.FORMS_EDIT, () -> this.edit.clickItself());
+        this.zoom = this.trackpad(this.clip.zoom).limit(0.01D, 10D).values(0.05D, 0.01D, 0.2D);
+        this.zoom.tooltip(IKey.raw("Frame scale zoom multiplier"));
+
+        this.offsetX = this.trackpad(this.clip.offsetX).limit(-2D, 2D).values(0.02D, 0.005D, 0.1D);
+        this.offsetX.tooltip(IKey.raw("Horizontal bar frame offset"));
+
+        this.offsetY = this.trackpad(this.clip.offsetY).limit(-2D, 2D).values(0.02D, 0.005D, 0.1D);
+        this.offsetY.tooltip(IKey.raw("Vertical bar frame offset"));
     }
 
 
@@ -134,6 +135,13 @@ public class UILetterboxClip extends UIClip<LetterboxClip>
         super.registerPanels();
 
         this.panels.add(this.section(IKey.raw("Bar Size & Shape"), this.aspectPreset, this.height, this.width, this.smoothness));
+        this.panels.add(this.section(
+            IKey.raw("Transform"),
+            UI.labelRow(IKey.raw("Rotation"), this.rotation),
+            UI.labelRow(IKey.raw("Zoom"), this.zoom),
+            UI.labelRow(IKey.raw("Offset X"), this.offsetX),
+            UI.labelRow(IKey.raw("Offset Y"), this.offsetY)
+        ));
         this.panels.add(this.section(IKey.raw("Color"), this.color));
         this.panels.add(this.section(IKey.raw("Animate with Keyframes"), this.edit).tooltip(
             IKey.raw("Optional: animate bar height, width, rotation, and color over time")
@@ -163,39 +171,6 @@ public class UILetterboxClip extends UIClip<LetterboxClip>
         this.height.setValue(this.clip.height.get());
         this.width.setValue(this.clip.width.get());
         this.smoothness.setValue(this.clip.smoothness.get());
-        this.keyframes.view.removeAllSheets();
-
-        for (KeyframeChannel<?> channel : this.clip.channels)
-        {
-            int sheetColor = channel.getId().hashCode() & Colors.RGB;
-
-            this.keyframes.view.addSheet(new UIKeyframeSheet(channel.getId(), IKey.constant(channel.getId()), sheetColor, channel, null));
-        }
-    }
-
-
-    @Override
-    public void applyUndoData(MapType data)
-    {
-        if ("letterbox_keyframes".equals(data.getString("embed")))
-        {
-            this.editor.embedView(this.keyframes);
-            this.keyframes.view.resetView();
-        }
-
-        super.applyUndoData(data);
-    }
-
-
-    @Override
-    public void collectUndoData(MapType data)
-    {
-        if (this.keyframes.hasParent())
-        {
-            data.putString("embed", "letterbox_keyframes");
-        }
-
-        super.collectUndoData(data);
     }
 
 

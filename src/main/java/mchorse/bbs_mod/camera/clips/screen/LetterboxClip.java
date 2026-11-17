@@ -34,6 +34,10 @@ public class LetterboxClip extends CameraClip
     public final ValueDouble smoothness = new ValueDouble("smoothness", 0D);
     public final ValueColor color = new ValueColor("color", DEFAULT_COLOR.copy());
     public final ValueInt aspectPreset = new ValueInt("aspectPreset", AspectRatioPreset.CUSTOM.ordinal(), 0, AspectRatioPreset.values().length - 1);
+    public final ValueDouble rotation = new ValueDouble("rotation", 0D, -180D, 180D);
+    public final ValueDouble zoom = new ValueDouble("zoom", 1D, 0.01D, 10D);
+    public final ValueDouble offsetX = new ValueDouble("offsetX", 0D, -2D, 2D);
+    public final ValueDouble offsetY = new ValueDouble("offsetY", 0D, -2D, 2D);
 
     public final KeyframeChannel<Double> heightChannel = new KeyframeChannel<>("height", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> widthChannel = new KeyframeChannel<>("width", KeyframeFactories.DOUBLE);
@@ -75,6 +79,10 @@ public class LetterboxClip extends CameraClip
         this.add(this.smoothness);
         this.add(this.color);
         this.add(this.aspectPreset);
+        this.add(this.rotation);
+        this.add(this.zoom);
+        this.add(this.offsetX);
+        this.add(this.offsetY);
 
         for (KeyframeChannel<?> channel : this.channels)
         {
@@ -109,10 +117,10 @@ public class LetterboxClip extends CameraClip
                 ? this.color.get()
                 : this.colorChannel.interpolate(t, this.color.get());
 
-            float rot = this.rotationChannel.isEmpty() ? 0F : (float) (double) this.rotationChannel.interpolate(t);
-            float zm = this.zoomChannel.isEmpty() ? 1F : (float) (double) this.zoomChannel.interpolate(t);
-            float offX = this.offsetXChannel.isEmpty() ? 0F : (float) (double) this.offsetXChannel.interpolate(t);
-            float offY = this.offsetYChannel.isEmpty() ? 0F : (float) (double) this.offsetYChannel.interpolate(t);
+            float rot = this.rotationChannel.isEmpty() ? (float) (double) this.rotation.get() : (float) (double) this.rotationChannel.interpolate(t);
+            float zm = this.zoomChannel.isEmpty() ? (float) (double) this.zoom.get() : (float) (double) this.zoomChannel.interpolate(t);
+            float offX = this.offsetXChannel.isEmpty() ? (float) (double) this.offsetX.get() : (float) (double) this.offsetXChannel.interpolate(t);
+            float offY = this.offsetYChannel.isEmpty() ? (float) (double) this.offsetY.get() : (float) (double) this.offsetYChannel.interpolate(t);
 
             this.effect.size = Math.max(0F, sz * factor);
             this.effect.width = barW;

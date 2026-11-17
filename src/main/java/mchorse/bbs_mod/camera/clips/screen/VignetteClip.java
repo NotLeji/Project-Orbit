@@ -2,6 +2,7 @@ package mchorse.bbs_mod.camera.clips.screen;
 
 import mchorse.bbs_mod.camera.clips.CameraClip;
 import mchorse.bbs_mod.camera.data.Position;
+import mchorse.bbs_mod.settings.values.numeric.ValueDouble;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.ClipContext;
@@ -14,7 +15,11 @@ import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
  */
 public class VignetteClip extends CameraClip
 {
+    public static final double DEFAULT_SMOOTHNESS = 2D;
+
     public ValueInt color = new ValueInt("color", Colors.A100);
+    public final ValueDouble strengthBase = new ValueDouble("strengthBase", 0D, -4D, 4D);
+    public final ValueDouble smoothnessBase = new ValueDouble("smoothnessBase", DEFAULT_SMOOTHNESS, 0D, 4D);
     public final KeyframeChannel<Double> strength = new KeyframeChannel<>("strength", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> smoothness = new KeyframeChannel<>("smoothness", KeyframeFactories.DOUBLE);
 
@@ -29,6 +34,8 @@ public class VignetteClip extends CameraClip
         this.channels = new KeyframeChannel[] {this.strength, this.smoothness};
 
         this.add(this.color);
+        this.add(this.strengthBase);
+        this.add(this.smoothnessBase);
         this.add(this.strength);
         this.add(this.smoothness);
     }
@@ -42,16 +49,16 @@ public class VignetteClip extends CameraClip
 
         this.effect.reset();
 
-        float str = (this.strength.isEmpty() ? 0F : (float) (double) this.strength.interpolate(t)) * 0.25F;
+        float str = ScreenClipUtils.resolve(this.strengthBase, this.strength, t) * 0.25F;
 
         if (str > 0F)
         {
-            float smooth = (this.smoothness.isEmpty() ? 2F : (float) (double) this.smoothness.interpolate(t)) * 0.25F;
+            float smooth = ScreenClipUtils.resolve(this.smoothnessBase, DEFAULT_SMOOTHNESS, this.smoothness, t) * 0.25F;
 
             this.effect.hasVignette = true;
             this.effect.vignetteColor = this.color.get();
             this.effect.vignetteStrength = str * factor;
-            this.effect.vignetteSmoothness = smooth;
+            this.effect.vignetteSmoothness = Math.max(0F, smooth);
             this.effect.renderOrder = context.count;
             this.effect.layer = this.layer.get();
 

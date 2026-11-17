@@ -1,31 +1,21 @@
 package mchorse.bbs_mod.ui.film.clips.screen;
 
 import mchorse.bbs_mod.camera.clips.screen.VignetteClip;
-import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.l10n.keys.IKey;
-import mchorse.bbs_mod.ui.Keys;
-import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
-import mchorse.bbs_mod.ui.film.UIClipsPanel;
-import mchorse.bbs_mod.ui.film.clips.UIClip;
-import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
-import mchorse.bbs_mod.ui.film.utils.keyframes.UIFilmKeyframes;
-import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.input.UIColor;
-import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeEditor;
-import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
-import mchorse.bbs_mod.utils.clips.Clips;
-import mchorse.bbs_mod.utils.colors.Colors;
+import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
+import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 
 /**
  * Editor panel for {@link VignetteClip}.
  */
-public class UIVignetteClip extends UIClip<VignetteClip>
+public class UIVignetteClip extends UIKeyframedScreenClip<VignetteClip>
 {
     public UIColor color;
-    public UIButton edit;
-    public UIKeyframeEditor keyframes;
+    public UITrackpad strength;
+    public UITrackpad smoothness;
 
 
     public UIVignetteClip(VignetteClip clip, IUIClipsDelegate editor)
@@ -35,31 +25,32 @@ public class UIVignetteClip extends UIClip<VignetteClip>
 
 
     @Override
+    protected KeyframeChannel<?>[] getKeyframeChannels()
+    {
+        return this.clip.channels;
+    }
+
+
+    @Override
+    protected String getKeyframeUndoId()
+    {
+        return "vignette_keyframes";
+    }
+
+
+    @Override
     protected void registerUI()
     {
         super.registerUI();
 
-        this.color = new UIColor((c) -> this.editor.editMultiple(this.clip.color, (value) ->
-        {
-            value.set(c);
-        }));
+        this.color = this.color(this.clip.color);
         this.color.tooltip(IKey.raw("Color of the outer vignette ring"));
 
-        this.keyframes = new UIKeyframeEditor((consumer) -> new UIFilmKeyframes(this.editor, consumer));
-        this.keyframes.view.rulerRenderer((context) ->
-        {
-            UIReplaysEditor.renderRuler(context, this.keyframes.view, (UIClipsPanel) this.editor, (Clips) this.clip.getParent(), this.clip.tick.get());
-        });
-        this.keyframes.view.duration(() -> this.clip.duration.get());
-        this.keyframes.setUndoId("vignette_keyframes");
+        this.strength = this.trackpad(this.clip.strengthBase).limit(-4D, 4D).values(0.05D, 0.01D, 0.2D);
+        this.strength.tooltip(IKey.raw("Vignette darkness/opacity strength"));
 
-        this.edit = new UIButton(UIKeys.GENERAL_EDIT, (b) ->
-        {
-            this.editor.embedView(this.keyframes);
-            this.keyframes.view.resetView();
-            this.keyframes.view.getGraph().clearSelection();
-        });
-        this.edit.keys().register(Keys.FORMS_EDIT, () -> this.edit.clickItself());
+        this.smoothness = this.trackpad(this.clip.smoothnessBase).limit(0D, 4D).values(0.05D, 0.01D, 0.2D);
+        this.smoothness.tooltip(IKey.raw("Radial falloff feathering from screen edge toward center"));
     }
 
 
@@ -68,51 +59,14 @@ public class UIVignetteClip extends UIClip<VignetteClip>
     {
         super.registerPanels();
 
-        this.panels.add(this.section(IKey.raw("Color"), this.color));
+        this.panels.add(this.section(
+            IKey.raw("Vignette"),
+            this.color,
+            UI.labelRow(IKey.raw("Strength"), this.strength),
+            UI.labelRow(IKey.raw("Smoothness"), this.smoothness)
+        ));
         this.panels.add(this.section(IKey.raw("Keyframes (Strength & Smoothness)"), this.edit).tooltip(
             IKey.raw("Animate vignette darkness strength and radial smoothness")
         ));
-    }
-
-
-    @Override
-    public void fillData()
-    {
-        super.fillData();
-
-        this.color.setColor(this.clip.color.get());
-        this.keyframes.view.removeAllSheets();
-
-        for (KeyframeChannel<?> channel : this.clip.channels)
-        {
-            int sheetColor = channel.getId().hashCode() & Colors.RGB;
-
-            this.keyframes.view.addSheet(new UIKeyframeSheet(channel.getId(), IKey.constant(channel.getId()), sheetColor, channel, null));
-        }
-    }
-
-
-    @Override
-    public void applyUndoData(MapType data)
-    {
-        if ("vignette_keyframes".equals(data.getString("embed")))
-        {
-            this.editor.embedView(this.keyframes);
-            this.keyframes.view.resetView();
-        }
-
-        super.applyUndoData(data);
-    }
-
-
-    @Override
-    public void collectUndoData(MapType data)
-    {
-        if (this.keyframes.hasParent())
-        {
-            data.putString("embed", "vignette_keyframes");
-        }
-
-        super.collectUndoData(data);
     }
 }

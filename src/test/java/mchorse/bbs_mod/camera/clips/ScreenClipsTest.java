@@ -284,6 +284,19 @@ public class ScreenClipsTest
         loaded.fromData(legacyData);
         check(Math.abs(loaded.smoothness.get() - 0.35D) < 1e-4D, "LetterboxClip loads legacy root channels cleanly");
 
+        clip.rotation.set(15D);
+        clip.zoom.set(1.5D);
+        clip.offsetX.set(0.1D);
+        clip.offsetY.set(-0.2D);
+        effects.clear();
+        clip.apply(context, new Position());
+        check(effects.size() == 1
+            && Math.abs(effects.get(0).rotation - 15F) < 1e-4F
+            && Math.abs(effects.get(0).zoom - 1.5F) < 1e-4F
+            && Math.abs(effects.get(0).offsetX - 0.1F) < 1e-4F
+            && Math.abs(effects.get(0).offsetY - (-0.2F)) < 1e-4F,
+            "LetterboxClip static transform fields drive LetterboxEffect");
+
         /* Pillarbox & letterbox seamless edge coverage verification across odd/even screen dimensions */
         for (int screenW : new int[] {552, 854, 855, 1280, 1920, 1921})
         {
@@ -328,6 +341,19 @@ public class ScreenClipsTest
             check(Math.abs(effects.get(0).vignetteSmoothness - 0.75F) < 1e-4F, "Vignette smoothness scales by 0.25");
             check(effects.get(0).vignetteColor == 0xFF112233, "Vignette preserves color");
         }
+
+        VignetteClip staticVig = new VignetteClip();
+
+        staticVig.strengthBase.set(2D);
+        staticVig.smoothnessBase.set(1D);
+
+        ClipContext<Clip, Position> staticVigCtx = dummyContext(0, 0F);
+
+        staticVig.apply(staticVigCtx, new Position());
+        check(ColorClip.getEffects(staticVigCtx).size() == 1
+            && Math.abs(ColorClip.getEffects(staticVigCtx).get(0).vignetteStrength - 0.5F) < 1e-4F
+            && Math.abs(ColorClip.getEffects(staticVigCtx).get(0).vignetteSmoothness - 0.25F) < 1e-4F,
+            "VignetteClip static strengthBase and smoothnessBase drive ColorEffect");
     }
 
 
@@ -346,6 +372,17 @@ public class ScreenClipsTest
 
         check(effects.size() == 1 && Math.abs(effects.get(0).cells - 130F) < 1e-4F, "Halftone uses default cells when keyframe channel empty");
 
+        clip.cellsBase.set(90D);
+        clip.angleBase.set(15D);
+        effects.clear();
+        clip.apply(context, new Position());
+        check(effects.size() == 1
+            && Math.abs(effects.get(0).cells - 90F) < 1e-4F
+            && Math.abs(effects.get(0).angle - 15F) < 1e-4F,
+            "HalftoneClip static base controls drive HalftoneEffect");
+
+        clip.cellsBase.set(HalftoneClip.DEFAULT_CELLS);
+        clip.angleBase.set(HalftoneClip.DEFAULT_ANGLE);
         clip.cells.insert(0F, 200D);
         clip.angle.insert(0F, 30D);
         clip.mode.set(HalftoneEffect.MODE_COLOR);

@@ -2,6 +2,7 @@ package mchorse.bbs_mod.camera.clips.screen;
 
 import mchorse.bbs_mod.camera.clips.CameraClip;
 import mchorse.bbs_mod.camera.data.Position;
+import mchorse.bbs_mod.settings.values.numeric.ValueDouble;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.ClipContext;
@@ -24,6 +25,10 @@ public class HalftoneClip extends CameraClip
 
     public ValueInt mode = new ValueInt("mode", HalftoneEffect.MODE_BW);
     public ValueInt inkColor = new ValueInt("inkColor", Colors.A100);
+    public final ValueDouble cellsBase = new ValueDouble("cellsBase", DEFAULT_CELLS, 1D, 500D);
+    public final ValueDouble highlightThresholdBase = new ValueDouble("highlightThresholdBase", DEFAULT_HIGHLIGHT_THRESHOLD, 0.01D, 1D);
+    public final ValueDouble dotSoftnessBase = new ValueDouble("dotSoftnessBase", DEFAULT_DOT_SOFTNESS, 0.001D, 1D);
+    public final ValueDouble angleBase = new ValueDouble("angleBase", DEFAULT_ANGLE, -180D, 180D);
 
     public final KeyframeChannel<Double> cells = new KeyframeChannel<>("cells", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> highlightThreshold = new KeyframeChannel<>("highlight_threshold", KeyframeFactories.DOUBLE);
@@ -54,16 +59,14 @@ public class HalftoneClip extends CameraClip
 
         this.add(this.mode);
         this.add(this.inkColor);
+        this.add(this.cellsBase);
+        this.add(this.highlightThresholdBase);
+        this.add(this.dotSoftnessBase);
+        this.add(this.angleBase);
         this.add(this.cells);
         this.add(this.highlightThreshold);
         this.add(this.dotSoftness);
         this.add(this.angle);
-    }
-
-
-    private static float interpolateOrDefault(KeyframeChannel<Double> channel, float tick, double fallback)
-    {
-        return channel.isEmpty() ? (float) fallback : (float) (double) channel.interpolate(tick);
     }
 
 
@@ -77,10 +80,10 @@ public class HalftoneClip extends CameraClip
         this.effect.renderOrder = context.count;
         this.effect.mode = this.mode.get();
         this.effect.inkColor = this.inkColor.get();
-        this.effect.cells = Math.max(1F, interpolateOrDefault(this.cells, t, DEFAULT_CELLS));
-        this.effect.highlightThreshold = Math.max(0.01F, interpolateOrDefault(this.highlightThreshold, t, DEFAULT_HIGHLIGHT_THRESHOLD));
-        this.effect.dotSoftness = Math.max(0.001F, interpolateOrDefault(this.dotSoftness, t, DEFAULT_DOT_SOFTNESS));
-        this.effect.angle = interpolateOrDefault(this.angle, t, DEFAULT_ANGLE);
+        this.effect.cells = Math.max(1F, ScreenClipUtils.resolve(this.cellsBase, DEFAULT_CELLS, this.cells, t));
+        this.effect.highlightThreshold = Math.max(0.01F, ScreenClipUtils.resolve(this.highlightThresholdBase, DEFAULT_HIGHLIGHT_THRESHOLD, this.highlightThreshold, t));
+        this.effect.dotSoftness = Math.max(0.001F, ScreenClipUtils.resolve(this.dotSoftnessBase, DEFAULT_DOT_SOFTNESS, this.dotSoftness, t));
+        this.effect.angle = ScreenClipUtils.resolve(this.angleBase, DEFAULT_ANGLE, this.angle, t);
 
         getEffects(context).add(this.effect);
     }
