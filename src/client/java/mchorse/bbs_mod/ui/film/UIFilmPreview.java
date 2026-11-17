@@ -1096,7 +1096,7 @@ public class UIFilmPreview extends UIElement
 
         for (int i = 0; i < steps; i++)
         {
-            if (dashed && (i / 8) % 2 == 1)
+            if (dashed && (i / 10) % 2 == 1)
             {
                 continue;
             }
@@ -1105,7 +1105,14 @@ public class UIFilmPreview extends UIElement
             int x = cx + (int) Math.round(Math.cos(angle) * radius);
             int y = cy + (int) Math.round(Math.sin(angle) * radius);
 
-            context.batcher.box(x, y, x + 1, y + 1, color);
+            if (dashed)
+            {
+                context.batcher.box(x - 1, y - 1, x + 1, y + 1, color);
+            }
+            else
+            {
+                context.batcher.box(x, y, x + 1, y + 1, color);
+            }
         }
     }
 
@@ -1144,14 +1151,14 @@ public class UIFilmPreview extends UIElement
         int rHandleX = px + Math.max(16, rPx);
         int fHandleY = py - Math.max(24, fPx);
         int color = BBSSettings.editorCircleGizmoColor == null ? Colors.WHITE : BBSSettings.editorCircleGizmoColor.get();
-        int featherColor = Colors.mulA(color, 0.6F);
+        int featherColor = Colors.mulA(color, 0.85F);
 
         context.batcher.clip(area, context);
         this.renderGizmoCircle(context, px, py, rPx, color, false);
         this.renderGizmoCircle(context, px, py, fPx, featherColor, true);
 
         context.batcher.box(rHandleX - 2, py - 2, rHandleX + 3, py + 3, color);
-        context.batcher.box(px - 2, fHandleY - 2, px + 3, fHandleY + 3, featherColor);
+        context.batcher.box(px - 3, fHandleY - 3, px + 4, fHandleY + 4, featherColor);
 
         context.batcher.outline(px - 5, py - 5, px + 6, py + 6, color);
         context.batcher.box(px - 9, py, px - 5, py + 1, color);

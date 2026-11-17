@@ -1,7 +1,8 @@
 package mchorse.bbs_mod.ui.framework.elements.input.color;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.camera.clips.screen.ColorCurveData;
+import mchorse.bbs_mod.graphics.line.LineBuilder;
+import mchorse.bbs_mod.graphics.line.SolidColorLineRenderer;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
@@ -10,15 +11,6 @@ import mchorse.bbs_mod.ui.utils.DoubleClick;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.colors.Colors;
-import mchorse.bbs_mod.utils.profiler.BBSProfiler;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BufferRenderer;
-import net.minecraft.client.render.BuiltBuffer;
-import net.minecraft.client.render.GameRenderer;
-import net.minecraft.client.render.Tessellator;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormats;
-import org.joml.Matrix4f;
 
 import java.util.List;
 import java.util.function.Consumer;
@@ -30,13 +22,12 @@ public class UIColorCurves extends UIElement
 {
     private static final int DEFAULT_HEIGHT = 156;
     private static final int HEADER_HEIGHT = 20;
-    private static final int PADDING = 4;
+    private static final int PADDING = 5;
     private static final int RESET_WIDTH = 20;
     private static final int MAX_POINTS = 16;
     private static final int CURVE_SEGMENTS = 64;
     private static final float HIT_RADIUS = 7F;
     private static final float MIN_X_GAP = 0.01F;
-    private static final float LINE_HALF_WIDTH = 0.9F;
 
     private static final String[] CHANNEL_LABELS = {"Luma", "R", "G", "B"};
     private static final int[] CHANNEL_COLORS = {0xFFFFFFFF, 0xFFFF4D4D, 0xFF4DFF6A, 0xFF4D94FF};
@@ -407,6 +398,7 @@ public class UIColorCurves extends UIElement
         }
 
         context.batcher.outline(gx, gy, gx + gw, gy + gh, 0xFF2E2E35);
+        context.batcher.flush();
 
         this.renderCurvesGeometry(context, gx, gy, gw, gh);
         this.renderControlPoints(context, gx, gy, gw, gh);
@@ -415,53 +407,42 @@ public class UIColorCurves extends UIElement
 
     private void renderCurvesGeometry(UIContext context, float gx, float gy, float gw, float gh)
     {
-        context.batcher.flush();
+        LineBuilder<Object> diag = new LineBuilder<>(0.5F);
 
-        Matrix4f matrix = context.batcher.getContext().getMatrices().peek().getPositionMatrix();
-        BufferBuilder builder = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLES, VertexFormats.POSITION_COLOR);
-
-        emitSegment(builder, matrix, gx, gy + gh, gx + gw, gy, 0.5F, 0xFF34343D);
+        diag.add(gx, gy + gh);
+        diag.add(gx + gw, gy);
+        diag.render(context.batcher, SolidColorLineRenderer.get(0.32F, 0.32F, 0.38F, 0.85F));
 
         for (int c = 0; c < ColorCurveData.CHANNEL_COUNT; c++)
         {
             if (c != this.activeChannel && !this.curves.isChannelIdentity(c))
             {
-                int dimColor = (CHANNEL_COLORS[c] & 0x00FFFFFF) | 0x55000000;
-
-                this.emitChannelSpline(builder, matrix, c, gx, gy, gw, gh, 0.7F, dimColor);
+                this.renderChannelSpline(context, c, gx, gy, gw, gh, 0.65F, 0.45F);
             }
         }
 
-        this.emitChannelSpline(builder, matrix, this.activeChannel, gx, gy, gw, gh, LINE_HALF_WIDTH, CHANNEL_COLORS[this.activeChannel]);
-
-        RenderSystem.enableBlend();
-        RenderSystem.setShader(GameRenderer::getPositionColorProgram);
-        BBSProfiler.count(BBSProfiler.Section.UI_DRAW_CALLS);
-
-        BuiltBuffer built = builder.endNullable();
-
-        if (built != null)
-        {
-            BufferRenderer.drawWithGlobalProgram(built);
-        }
+        this.renderChannelSpline(context, this.activeChannel, gx, gy, gw, gh, 0.95F, 1F);
     }
 
 
-    private void emitChannelSpline(BufferBuilder builder, Matrix4f matrix, int channel, float gx, float gy, float gw, float gh, float halfW, int color)
+    private void renderChannelSpline(UIContext context, int channel, float gx, float gy, float gw, float gh, float thickness, float alpha)
     {
-        float prevX = gx;
-        float prevY = gy + (1F - this.curves.evaluate(channel, 0F)) * gh;
+        LineBuilder<Object> line = new LineBuilder<>(thickness);
+        int argb = CHANNEL_COLORS[channel];
+        float r = ((argb >> 16) & 0xFF) / 255F;
+        float g = ((argb >> 8) & 0xFF) / 255F;
+        float b = (argb & 0xFF) / 255F;
 
-        for (int s = 1; s <= CURVE_SEGMENTS; s++)
+        for (int s = 0; s <= CURVE_SEGMENTS; s++)
         {
             float u = s / (float) CURVE_SEGMENTS;
-            float currX = gx + u * gw;
-            float currY = gy + (1F - this.curves.evaluate(channel, u)) * gh;
+            float px = gx + u * gw;
+            float py = gy + (1F - this.curves.evaluate(channel, u)) * gh;
 
-            emitSegment(builder, matrix, prevX, prevY, currX, currY, halfW, color);
-            prevX = currX;
-            prevY = currY;
+            line.add(px, py);
         }
+
+        line.render(context.batcher, SolidColorLineRenderer.get(r, g, b, alpha));
     }
 
 
@@ -541,7 +522,7 @@ public class UIColorCurves extends UIElement
 
     private float graphY()
     {
-        return this.area.y + HEADER_HEIGHT + 2;
+        return this.area.y + HEADER_HEIGHT + PADDING;
     }
 
 
@@ -553,30 +534,6 @@ public class UIColorCurves extends UIElement
 
     private float graphH()
     {
-        return Math.max(32F, this.area.h - HEADER_HEIGHT - 2F - PADDING);
-    }
-
-
-    private static void emitSegment(BufferBuilder builder, Matrix4f matrix, float x0, float y0, float x1, float y1, float halfW, int color)
-    {
-        float dx = x1 - x0;
-        float dy = y1 - y0;
-        float len = (float) Math.hypot(dx, dy);
-
-        if (len <= 1.0e-4F)
-        {
-            return;
-        }
-
-        float nx = (-dy / len) * halfW;
-        float ny = (dx / len) * halfW;
-
-        builder.vertex(matrix, x0 + nx, y0 + ny, 0F).color(color);
-        builder.vertex(matrix, x0 - nx, y0 - ny, 0F).color(color);
-        builder.vertex(matrix, x1 + nx, y1 + ny, 0F).color(color);
-
-        builder.vertex(matrix, x1 + nx, y1 + ny, 0F).color(color);
-        builder.vertex(matrix, x0 - nx, y0 - ny, 0F).color(color);
-        builder.vertex(matrix, x1 - nx, y1 - ny, 0F).color(color);
+        return Math.max(32F, this.area.h - HEADER_HEIGHT - PADDING * 2F);
     }
 }
