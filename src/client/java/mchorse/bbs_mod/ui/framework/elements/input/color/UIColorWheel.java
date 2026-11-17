@@ -6,6 +6,7 @@ import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.utils.FontRenderer;
 import mchorse.bbs_mod.ui.utils.DoubleClick;
+import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.colors.Colors;
@@ -70,6 +71,16 @@ public class UIColorWheel extends UIElement
         this.offsetCallback = offsetCallback;
 
         this.h(DEFAULT_HEIGHT);
+        this.context((menu) -> menu.action(Icons.REFRESH, IKey.raw("Reset"), this::reset));
+    }
+
+
+    public void reset()
+    {
+        this.hue = 0F;
+        this.saturation = 0F;
+        this.dragging = false;
+        this.notifyChanged();
     }
 
 
@@ -119,10 +130,7 @@ public class UIColorWheel extends UIElement
         {
             if (this.doubleClick.hit(this))
             {
-                this.hue = 0F;
-                this.saturation = 0F;
-                this.dragging = false;
-                this.notifyChanged();
+                this.reset();
 
                 return true;
             }

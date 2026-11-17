@@ -884,6 +884,7 @@ public class ScreenClipsTest
         manual.sharpen.set(1.2D);
         manual.tintBalance.set(-0.4D);
         manual.shadowTint.set(0x0000FF);
+        manual.midtoneTint.set(0x00FF00);
         manual.highlightTint.set(0xFF8000);
         manual.brightnessBase.set(0.5D);
         manual.brightness.insert(0F, 0.5D);
@@ -907,7 +908,8 @@ public class ScreenClipsTest
             check(Math.abs(e.fadedFilm - 0.20F) < 1e-4F, "Static fadedFilm scales by 0.25");
             check(Math.abs(e.sharpen - 0.30F) < 1e-4F, "Static sharpen scales by 0.25");
             check(Math.abs(e.tintBalance - (-0.10F)) < 1e-4F, "Static tintBalance scales by 0.25");
-            check(e.shadowTintB > e.shadowTintR && e.highlightTintR > e.highlightTintB, "Shadow and highlight tints convert RGB to split-tone offsets");
+            check(e.shadowTintB > e.shadowTintR && e.midtoneTintG > e.midtoneTintR && e.highlightTintR > e.highlightTintB,
+                "Shadow, midtone, and highlight tints convert RGB to split-tone offsets");
             check(Math.abs(e.brightness - 0.25F) < 1e-4F, "brightnessBase combines additively with legacy brightness keyframe channel");
             check(Math.abs(e.liftR - 0.10F) < 1e-4F, "Static liftRBase propagates to ColorEffect");
         }

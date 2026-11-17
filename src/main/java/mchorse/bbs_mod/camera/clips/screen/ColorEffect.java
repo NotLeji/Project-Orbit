@@ -42,6 +42,9 @@ public class ColorEffect implements LayeredEffect
     public float shadowTintR;
     public float shadowTintG;
     public float shadowTintB;
+    public float midtoneTintR;
+    public float midtoneTintG;
+    public float midtoneTintB;
     public float highlightTintR;
     public float highlightTintG;
     public float highlightTintB;
@@ -123,6 +126,9 @@ public class ColorEffect implements LayeredEffect
         this.shadowTintR = 0F;
         this.shadowTintG = 0F;
         this.shadowTintB = 0F;
+        this.midtoneTintR = 0F;
+        this.midtoneTintG = 0F;
+        this.midtoneTintB = 0F;
         this.highlightTintR = 0F;
         this.highlightTintG = 0F;
         this.highlightTintB = 0F;

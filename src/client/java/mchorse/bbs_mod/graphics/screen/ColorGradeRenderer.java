@@ -70,6 +70,7 @@ public class ColorGradeRenderer
             uniform float u_fadedFilm;
             uniform float u_sharpen;
             uniform vec3 u_shadowTint;
+            uniform vec3 u_midtoneTint;
             uniform vec3 u_highlightTint;
             uniform float u_tintBalance;
 
@@ -435,13 +436,15 @@ public class ColorGradeRenderer
                     rgb = rgb * (1.0 - fadeFloor) + vec3(fadeFloor);
                 }
 
-                if (dot(abs(u_shadowTint), vec3(1.0)) > 0.001 || dot(abs(u_highlightTint), vec3(1.0)) > 0.001)
+                if (dot(abs(u_shadowTint), vec3(1.0)) > 0.001 || dot(abs(u_midtoneTint), vec3(1.0)) > 0.001 || dot(abs(u_highlightTint), vec3(1.0)) > 0.001)
                 {
                     float toneLuma = clamp(dot(rgb, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
                     float pivot = clamp(0.5 - u_tintBalance * 0.35, 0.05, 0.95);
                     float hiW = smoothstep(0.0, 1.0, clamp((toneLuma - pivot * 0.5) / max(0.05, 1.0 - pivot * 0.5), 0.0, 1.0));
                     float shW = 1.0 - hiW;
-                    rgb += u_shadowTint * shW * 0.35 + u_highlightTint * hiW * 0.35;
+                    float midW = 1.0 - abs(toneLuma - pivot) / max(0.05, max(pivot, 1.0 - pivot));
+                    midW = smoothstep(0.0, 1.0, clamp(midW, 0.0, 1.0));
+                    rgb += (u_shadowTint * shW + u_midtoneTint * midW + u_highlightTint * hiW) * 0.35;
                 }
 
                 /* 3 - Vibrance & Saturation */
@@ -628,7 +631,7 @@ public class ColorGradeRenderer
             }
             """;
 
-    private static final int SHADER_VERSION = 31;
+    private static final int SHADER_VERSION = 32;
     private static int loadedShaderVersion;
     private static boolean initialized;
     private static boolean failed;
@@ -662,6 +665,7 @@ public class ColorGradeRenderer
     private static int uFadedFilm;
     private static int uSharpen;
     private static int uShadowTint;
+    private static int uMidtoneTint;
     private static int uHighlightTint;
     private static int uTintBalance;
     private static int uGrainStr;
@@ -967,6 +971,9 @@ public class ColorGradeRenderer
         float shadowTintR = 0F;
         float shadowTintG = 0F;
         float shadowTintB = 0F;
+        float midtoneTintR = 0F;
+        float midtoneTintG = 0F;
+        float midtoneTintB = 0F;
         float highlightTintR = 0F;
         float highlightTintG = 0F;
         float highlightTintB = 0F;
@@ -987,6 +994,9 @@ public class ColorGradeRenderer
             shadowTintR += e.shadowTintR;
             shadowTintG += e.shadowTintG;
             shadowTintB += e.shadowTintB;
+            midtoneTintR += e.midtoneTintR;
+            midtoneTintG += e.midtoneTintG;
+            midtoneTintB += e.midtoneTintB;
             highlightTintR += e.highlightTintR;
             highlightTintG += e.highlightTintG;
             highlightTintB += e.highlightTintB;
@@ -999,6 +1009,7 @@ public class ColorGradeRenderer
         GL20.glUniform1f(uFadedFilm, fadedFilm);
         GL20.glUniform1f(uSharpen, sharpen);
         GL20.glUniform3f(uShadowTint, shadowTintR, shadowTintG, shadowTintB);
+        GL20.glUniform3f(uMidtoneTint, midtoneTintR, midtoneTintG, midtoneTintB);
         GL20.glUniform3f(uHighlightTint, highlightTintR, highlightTintG, highlightTintB);
         GL20.glUniform1f(uTintBalance, tintBalance);
     }
@@ -1347,6 +1358,7 @@ public class ColorGradeRenderer
         uFadedFilm = GL20.glGetUniformLocation(program, "u_fadedFilm");
         uSharpen = GL20.glGetUniformLocation(program, "u_sharpen");
         uShadowTint = GL20.glGetUniformLocation(program, "u_shadowTint");
+        uMidtoneTint = GL20.glGetUniformLocation(program, "u_midtoneTint");
         uHighlightTint = GL20.glGetUniformLocation(program, "u_highlightTint");
         uTintBalance = GL20.glGetUniformLocation(program, "u_tintBalance");
         uGrainStr = GL20.glGetUniformLocation(program, "u_grainStr");

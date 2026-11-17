@@ -33,6 +33,7 @@ public class ColorClip extends CameraClip
     public final ValueDouble temperature = new ValueDouble("temperature", 0D, -4D, 4D);
     public final ValueDouble tint = new ValueDouble("tint", 0D, -4D, 4D);
     public final ValueInt shadowTint = new ValueInt("shadowTint", Colors.WHITE);
+    public final ValueInt midtoneTint = new ValueInt("midtoneTint", Colors.WHITE);
     public final ValueInt highlightTint = new ValueInt("highlightTint", Colors.WHITE);
     public final ValueDouble tintBalance = new ValueDouble("tintBalance", 0D, -4D, 4D);
 
@@ -137,6 +138,7 @@ public class ColorClip extends CameraClip
         this.add(this.temperature);
         this.add(this.tint);
         this.add(this.shadowTint);
+        this.add(this.midtoneTint);
         this.add(this.highlightTint);
         this.add(this.tintBalance);
         this.add(this.overlayAlphaBase);
@@ -232,14 +234,15 @@ public class ColorClip extends CameraClip
         this.effect.sharpen += ScreenClipUtils.resolve(this.sharpen, this.sharpenChannel, t) * 0.25F * factor;
         this.effect.tintBalance += ScreenClipUtils.resolve(this.tintBalance, this.tintBalanceChannel, t) * 0.25F * factor;
 
-        this.applyRgbTint(this.shadowTint.get(), factor, true);
-        this.applyRgbTint(this.highlightTint.get(), factor, false);
+        this.applyRgbTint(this.shadowTint.get(), factor, 0);
+        this.applyRgbTint(this.midtoneTint.get(), factor, 1);
+        this.applyRgbTint(this.highlightTint.get(), factor, 2);
 
         this.effect.hasGrade = this.hasNonZeroGrade();
     }
 
 
-    private void applyRgbTint(int rgb, float factor, boolean shadow)
+    private void applyRgbTint(int rgb, float factor, int tone)
     {
         float r = ((rgb >> 16) & 0xFF) / 255F;
         float g = ((rgb >> 8) & 0xFF) / 255F;
@@ -249,11 +252,17 @@ public class ColorClip extends CameraClip
         float dg = (g - mean) * 0.5F * factor;
         float db = (b - mean) * 0.5F * factor;
 
-        if (shadow)
+        if (tone == 0)
         {
             this.effect.shadowTintR += dr;
             this.effect.shadowTintG += dg;
             this.effect.shadowTintB += db;
+        }
+        else if (tone == 1)
+        {
+            this.effect.midtoneTintR += dr;
+            this.effect.midtoneTintG += dg;
+            this.effect.midtoneTintB += db;
         }
         else
         {
@@ -289,6 +298,9 @@ public class ColorClip extends CameraClip
             || Math.abs(this.effect.shadowTintR) > eps
             || Math.abs(this.effect.shadowTintG) > eps
             || Math.abs(this.effect.shadowTintB) > eps
+            || Math.abs(this.effect.midtoneTintR) > eps
+            || Math.abs(this.effect.midtoneTintG) > eps
+            || Math.abs(this.effect.midtoneTintB) > eps
             || Math.abs(this.effect.highlightTintR) > eps
             || Math.abs(this.effect.highlightTintG) > eps
             || Math.abs(this.effect.highlightTintB) > eps
