@@ -494,7 +494,7 @@ public class ColorGradeRenderer
                     float r = 0.71 * sqrt(darkness);
                     float dist = length(local - vec2(0.5));
                     float softness = max(0.001, u_halftoneDotSoftness);
-                    float mask = smoothstep(r + softness, r - softness, dist);
+                    float mask = 1.0 - smoothstep(r - softness, r + softness, dist);
 
                     if (darkness <= 0.0001)
                     {
@@ -551,12 +551,12 @@ public class ColorGradeRenderer
                 /* 8 - Cinematic Light Leak Flare */
                 if (abs(u_lightLeak) > 0.001)
                 {
-                    float leakGrad = smoothstep(1.2, 0.0, length(distortedUV - u_lightLeakCenter));
+                    float leakGrad = 1.0 - smoothstep(0.0, 1.2, length(distortedUV - u_lightLeakCenter));
                     float leakPulse = 0.65 + 0.35 * sin(u_time * 1.8 + cos(u_time * 1.2));
-                    vec3 leakColor = vec3(0.95, 0.48, 0.12) * leakGrad * leakPulse * u_lightLeak;
+                    vec3 leakColor = vec3(0.95, 0.48, 0.12) * leakGrad * leakPulse * u_lightLeak * 2.5;
 
-                    float blueGrad = smoothstep(1.5, 0.0, length(distortedUV - (u_lightLeakCenter + vec2(1.0, 0.3))));
-                    vec3 blueColor = vec3(0.12, 0.35, 0.95) * blueGrad * (0.8 + 0.2 * cos(u_time * 0.9)) * u_lightLeak * 0.45;
+                    float blueGrad = 1.0 - smoothstep(0.0, 1.5, length(distortedUV - (u_lightLeakCenter + vec2(1.0, 0.3))));
+                    vec3 blueColor = vec3(0.12, 0.35, 0.95) * blueGrad * (0.8 + 0.2 * cos(u_time * 0.9)) * u_lightLeak * 1.2;
 
                     rgb += leakColor + blueColor;
                 }
@@ -628,7 +628,7 @@ public class ColorGradeRenderer
             }
             """;
 
-    private static final int SHADER_VERSION = 30;
+    private static final int SHADER_VERSION = 31;
     private static int loadedShaderVersion;
     private static boolean initialized;
     private static boolean failed;

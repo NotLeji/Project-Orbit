@@ -264,65 +264,105 @@ public class ScreenEffectRenderer
     private static void renderLetterboxBars(Batcher2D batcher, LetterboxEffect effect, int screenW, int screenH, int barH)
     {
         int color = effect.color;
-        int smoothH = (int) (barH * MathUtils.clamp(effect.smoothness, 0F, 1F));
-        float barWidthFactor = effect.width;
-        int barW = Math.max(1, Math.round(screenW * barWidthFactor));
-        int barX = (screenW - barW) / 2;
+        int transparent = Colors.setA(color, 0F);
+        float smooth = MathUtils.clamp(effect.smoothness, 0F, 1F);
+        int clampedBarH = Math.max(0, Math.min(screenH / 2, barH));
+        int smoothH = clampedBarH > 0 ? (int) (clampedBarH * smooth) : 0;
+        int solidH = clampedBarH - smoothH;
+        int botInnerY = screenH - clampedBarH;
+        int botSolidY = screenH - solidH;
+
+        int barW = Math.max(1, Math.round(screenW * effect.width));
+        int barX = Math.max(0, (screenW - barW) / 2);
         int rightBarX = barX + barW;
+        int rightPillarW = Math.max(0, screenW - rightBarX);
+        int smoothW = barX > 0 ? (int) (barX * smooth) : 0;
+        int smoothWRight = rightPillarW > 0 ? (int) (rightPillarW * smooth) : 0;
+        int solidW = barX - smoothW;
+        int rightSolidX = rightBarX + smoothWRight;
 
-        /* Pillarbox (vertical side bars) when barX > 0 */
-        if (barX > 0)
+        if (solidH > 0)
         {
-            int smoothW = (int) (barX * MathUtils.clamp(effect.smoothness, 0F, 1F));
-            int rightPillarW = screenW - rightBarX;
-            int smoothWRight = (int) (rightPillarW * MathUtils.clamp(effect.smoothness, 0F, 1F));
-
-            if (smoothW > 0 || smoothWRight > 0)
-            {
-                int solidW = barX - smoothW;
-                int solidWRight = rightPillarW - smoothWRight;
-                int transparent = Colors.setA(color, 0F);
-
-                batcher.box(0, 0, solidW, screenH, color);
-                batcher.gradientHBox(solidW, 0, barX, screenH, color, transparent);
-
-                batcher.gradientHBox(rightBarX, 0, rightBarX + smoothWRight, screenH, transparent, color);
-                batcher.box(rightBarX + smoothWRight, 0, screenW, screenH, color);
-            }
-            else
-            {
-                batcher.box(0, 0, barX, screenH, color);
-                batcher.box(rightBarX, 0, screenW, screenH, color);
-            }
+            batcher.box(0, 0, screenW, solidH, color);
+            batcher.box(0, botSolidY, screenW, screenH, color);
         }
 
-        /* Letterbox (horizontal top/bottom bars) when barH > 0 */
-        if (barH > 0)
+        if (solidW > 0)
         {
-            if (smoothH > 0)
+            batcher.box(0, solidH, solidW, botSolidY, color);
+        }
+
+        if (rightSolidX < screenW)
+        {
+            batcher.box(rightSolidX, solidH, screenW, botSolidY, color);
+        }
+
+        if (smoothH > 0)
+        {
+            batcher.gradientVBox(barX, solidH, rightBarX, clampedBarH, color, transparent);
+            batcher.gradientVBox(barX, botInnerY, rightBarX, botSolidY, transparent, color);
+        }
+
+        if (smoothW > 0)
+        {
+            batcher.gradientHBox(solidW, clampedBarH, barX, botInnerY, color, transparent);
+        }
+
+        if (smoothWRight > 0)
+        {
+            batcher.gradientHBox(rightBarX, clampedBarH, rightSolidX, botInnerY, transparent, color);
+        }
+
+        if (smoothH > 0 && smoothW > 0)
+        {
+            renderCornerFeather(batcher, solidW, solidH, barX, clampedBarH, color, false, false);
+            renderCornerFeather(batcher, solidW, botInnerY, barX, botSolidY, color, false, true);
+        }
+
+        if (smoothH > 0 && smoothWRight > 0)
+        {
+            renderCornerFeather(batcher, rightBarX, solidH, rightSolidX, clampedBarH, color, true, false);
+            renderCornerFeather(batcher, rightBarX, botInnerY, rightSolidX, botSolidY, color, true, true);
+        }
+    }
+
+
+    private static void renderCornerFeather(Batcher2D batcher, int x1, int y1, int x2, int y2, int color, boolean flipX, boolean flipY)
+    {
+        if (x2 <= x1 || y2 <= y1)
+        {
+            return;
+        }
+
+        int steps = 8;
+        float baseAlpha = Colors.getA(color);
+        float w = x2 - x1;
+        float h = y2 - y1;
+
+        for (int iy = 0; iy < steps; iy++)
+        {
+            float vy0 = iy / (float) steps;
+            float vy1 = (iy + 1) / (float) steps;
+            float cy0 = y1 + h * vy0;
+            float ch = y1 + h * vy1 - cy0;
+            float v0 = flipY ? 1F - vy0 : vy0;
+            float v1 = flipY ? 1F - vy1 : vy1;
+
+            for (int ix = 0; ix < steps; ix++)
             {
-                int solidH = barH - smoothH;
-                int transparent = Colors.setA(color, 0F);
+                float vx0 = ix / (float) steps;
+                float vx1 = (ix + 1) / (float) steps;
+                float cx0 = x1 + w * vx0;
+                float cw = x1 + w * vx1 - cx0;
+                float u0 = flipX ? 1F - vx0 : vx0;
+                float u1 = flipX ? 1F - vx1 : vx1;
 
-                batcher.box(0, 0, screenW, solidH, color);
-                batcher.box(0, screenH - solidH, screenW, screenH, color);
+                int cTL = Colors.setA(color, (1F - u0 * v0) * baseAlpha);
+                int cTR = Colors.setA(color, (1F - u1 * v0) * baseAlpha);
+                int cBL = Colors.setA(color, (1F - u0 * v1) * baseAlpha);
+                int cBR = Colors.setA(color, (1F - u1 * v1) * baseAlpha);
 
-                batcher.gradientVBox(barX, solidH, rightBarX, barH, color, transparent);
-                batcher.gradientVBox(barX, screenH - barH, rightBarX, screenH - solidH, transparent, color);
-
-                if (barX > 0)
-                {
-                    batcher.box(0, solidH, barX, barH, color);
-                    batcher.box(0, screenH - barH, barX, screenH - solidH, color);
-
-                    batcher.box(rightBarX, solidH, screenW, barH, color);
-                    batcher.box(rightBarX, screenH - barH, screenW, screenH - solidH, color);
-                }
-            }
-            else
-            {
-                batcher.box(0, 0, screenW, barH, color);
-                batcher.box(0, screenH - barH, screenW, screenH, color);
+                batcher.box(cx0, cy0, cw, ch, cTL, cTR, cBL, cBR);
             }
         }
     }
