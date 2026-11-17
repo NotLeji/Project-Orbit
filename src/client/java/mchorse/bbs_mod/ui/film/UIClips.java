@@ -352,7 +352,7 @@ public class UIClips extends UITimelineCanvas
 
         context.replaceContextMenu((add) ->
         {
-            UIChoiceMenu.of(this.factory.getKeys())
+            UIChoiceMenu.of(this.factory.getKeys().stream().filter((type) -> !this.factory.getData(type).hidden).toList())
                 .icon((type) -> this.factory.getData(type).icon)
                 .label((type) -> UIKeys.C_CLIP.get(type))
                 .color((type) -> this.factory.getData(type).color)

@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.camera.clips;
 
+import mchorse.bbs_mod.camera.clips.ClipFactoryData;
 import mchorse.bbs_mod.camera.clips.misc.ImageOverlay;
 import mchorse.bbs_mod.camera.clips.misc.Subtitle;
 import mchorse.bbs_mod.camera.clips.screen.AspectRatioPreset;
@@ -21,6 +22,7 @@ import mchorse.bbs_mod.camera.clips.screen.VignetteClip;
 import mchorse.bbs_mod.camera.clips.screen.RadialBlurClip;
 import mchorse.bbs_mod.graphics.screen.ScreenEffectRenderer;
 import mchorse.bbs_mod.ui.film.FrameOverlays;
+import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.data.types.ListType;
 import mchorse.bbs_mod.data.types.MapType;
@@ -58,6 +60,7 @@ public class ScreenClipsTest
 
 
         testLayeredEffectSorting();
+        testHiddenClipFactoryData();
         testTintClipContextCarrier();
         testColorClip();
         testLetterboxClip();
@@ -99,6 +102,16 @@ public class ScreenClipsTest
         check(list.get(0) == layer0First, "Lower layer and lower renderOrder sort first");
         check(list.get(1) == layer0Second, "Same layer breaks ties by renderOrder ascending");
         check(list.get(2) == layer2First, "Higher layer sorts last");
+    }
+
+
+    private static void testHiddenClipFactoryData()
+    {
+        ClipFactoryData visible = new ClipFactoryData(Icons.CAMERA, 0xff8800);
+        ClipFactoryData hidden = new ClipFactoryData(Icons.CAMERA, 0xff8800).hidden();
+
+        check(!visible.hidden, "ClipFactoryData defaults to hidden == false");
+        check(hidden.hidden, "ClipFactoryData.hidden() sets hidden == true");
     }
 
 

@@ -14,12 +14,23 @@ public class ClipFactoryData
     public final Icon icon;
     public final int color;
     public final Map<Link, IClipConverter<? extends Clip, ? extends Clip>> converters = new HashMap<>();
+    public boolean hidden;
+
 
     public ClipFactoryData(Icon icon, int color)
     {
         this.icon = icon;
         this.color = color & Colors.RGB;
     }
+
+
+    public ClipFactoryData hidden()
+    {
+        this.hidden = true;
+
+        return this;
+    }
+
 
     public ClipFactoryData withConverter(Link to, IClipConverter<? extends Clip, ? extends Clip> converter)
     {
