@@ -271,8 +271,6 @@ public class BBSSettings {
 	public static ValueBoolean hardwareAcceleration;
 	public static ValueInt gpuVendor;
 
-	public static ValueInt vfxQuality;
-
 	private static final int DEFAULT_PRIMARY_COLOR = 0xff3242;
 	private static final float DEFAULT_OVERLAY_BACKGROUND_OPACITY = 0.5F;
 
@@ -996,9 +994,5 @@ public class BBSSettings {
 		builder.category("ui_perf", Icons.FOLDER);
 		uiAsyncKeys = builder.getBoolean("async_keys", true);
 		uiWorldSkip = builder.getBoolean("world_skip", false);
-
-		/* VFX */
-		builder.category("vfx", Icons.FIVE_STAR);
-		vfxQuality = builder.getInt("quality", 2, 0, 3);
 	}
 }

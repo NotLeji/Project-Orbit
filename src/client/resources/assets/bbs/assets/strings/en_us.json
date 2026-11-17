@@ -2505,9 +2505,6 @@
 	"bbs.settings.video.hardware_acceleration-comment": "Enable GPU hardware-accelerated video encoding (NVIDIA NVENC, AMD AMF/VA-API, Intel QSV/VA-API) for drastically faster render speeds and lower CPU load.",
 	"bbs.settings.video.gpu_vendor": "GPU Encoder",
 	"bbs.settings.video.gpu_vendor-comment": "Hardware encoder to use: Auto-Detect (uses current OpenGL GPU; QSV/VA-API on Linux, AMF/QSV on Windows), NVIDIA (NVENC), AMD (AMF / VA-API), or Intel (QSV / VA-API).",
-	"bbs.config.vfx.title": "VFX",
-	"bbs.config.vfx.quality": "VFX Preview Quality",
-	"bbs.config.vfx.quality-comment": "Quality preset for real-time VFX rendering in editor preview. Auto dynamically scales shader steps and particle density based on live FPS. High, Medium, and Low lock to fixed fidelity tiers. Video exports always render at maximum quality (High) regardless of this setting.",
 	"bbs.ui.replays.reset_look": "Reset Look At",
 	"bbs.ui.replays.reset_replay": "Reset Replay",
 	"bbs.ui.replays.baking_progress": "Waiting for baking keyframe...",
@@ -2578,10 +2575,6 @@
 	"bbslezy.config.general.guides_show_labels-comment": "Show text labels on active guide lines.",
 	"bbslezy.config.general.destruction_roughness": "Capture edge roughness",
 	"bbslezy.config.general.destruction_roughness-comment": "Destruction wand: feather the selection edges with noise so the cut hole and the structure get an organic ragged outline instead of a perfect box. 0 = exact selection.",
-	"bbslezy.ui.film.replays.category.vfx": "VFX",
-	"bbs.ui.film.replays.category.vfx": "VFX",
-	"bbslezy.ui.film.replays.category.vfx.tooltip": "VFX tracks (Progress, Destruction, Physics, Wind)",
-	"bbs.ui.film.replays.category.vfx.tooltip": "VFX tracks (Progress, Destruction, Physics, Wind)",
 	"bbslezy.config.general.perf_enabled": "Replay perf budgeting",
 	"bbslezy.config.general.perf_enabled-comment": "Throttles and skips evaluation of distant film replays by camera distance to maintain high FPS.",
 	"bbslezy.config.general.perf_throttle_distance": "Throttle distance (blocks)",
@@ -2740,8 +2733,5 @@
 	"bbslezy.ui.audio.reverse.tooltip": "Play this clip's audio from the end of its duration backwards",
 	"bbslezy.ui.audio.keyframes": "Volume Keyframes",
 	"bbslezy.ui.audio.keyframes.tooltip": "Open dope sheet track editor to animate audio volume over time",
-	"bbslezy.config.general.vfx_quality": "VFX Preview Quality",
-	"bbslezy.config.general.vfx_quality-comment": "Quality preset for real-time VFX rendering in editor preview. Auto dynamically scales shader steps and particle density based on live FPS. High, Medium, and Low lock to fixed fidelity tiers. Video exports always render at maximum quality (High) regardless of this setting.",
-	"bbs.config.lighting.tooltip": "Lighting and night vision fullbright options",
-	"bbs.config.vfx.tooltip": "Real-time visual effects quality and shader options"
+	"bbs.config.lighting.tooltip": "Lighting and night vision fullbright options"
 }
