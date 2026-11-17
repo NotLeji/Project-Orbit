@@ -52,6 +52,8 @@ public class ColorEffect implements LayeredEffect
     public float highlightTintG;
     public float highlightTintB;
     public float tintBalance;
+    public boolean hasCurves;
+    public final float[] curvesLut = new float[256 * 4];
 
     public boolean hasCinematic;
     public float chromaticAberration;
@@ -143,6 +145,7 @@ public class ColorEffect implements LayeredEffect
         this.highlightTintG = 0F;
         this.highlightTintB = 0F;
         this.tintBalance = 0F;
+        this.hasCurves = false;
 
         this.chromaticAberration = 0F;
         this.chromaticAberrationRadius = 0F;

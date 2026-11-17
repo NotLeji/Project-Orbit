@@ -8,6 +8,7 @@ import mchorse.bbs_mod.camera.clips.screen.AtmosphereClip;
 import mchorse.bbs_mod.camera.clips.screen.ChromaticAberrationClip;
 import mchorse.bbs_mod.camera.clips.screen.CinematicClip;
 import mchorse.bbs_mod.camera.clips.screen.ColorClip;
+import mchorse.bbs_mod.camera.clips.screen.ColorCurveData;
 import mchorse.bbs_mod.camera.clips.screen.ColorEffect;
 import mchorse.bbs_mod.camera.clips.screen.GrainEffect;
 import mchorse.bbs_mod.camera.clips.screen.HalftoneEffect;
@@ -41,6 +42,7 @@ import mchorse.bbs_mod.utils.clips.ClipContext;
 import java.util.ArrayList;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.interps.Interpolations;
+import mchorse.bbs_mod.utils.keyframes.factories.ColorCurveKeyframeFactory;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 import mchorse.bbs_mod.utils.keyframes.factories.LensRadiusSettingsKeyframeFactory;
 import java.util.Arrays;
@@ -70,6 +72,7 @@ public class ScreenClipsTest
         testTintClipContextCarrier();
         testColorClip();
         testColorClipLumetriAndPresets();
+        testColorCurves();
         testLetterboxClip();
         testVignetteClip();
         testHalftoneClip();
@@ -1056,6 +1059,120 @@ public class ScreenClipsTest
             && (globalEffects.get(0).overlayColor & 0x00FFFFFF) == 0x112233
             && globalEffects.get(0).shadowTintR > globalEffects.get(0).shadowTintG,
             "ColorClip Global wheel, shadowTintChannel, and overlayColorChannel propagate to ColorEffect");
+    }
+
+
+    private static void testColorCurves()
+    {
+        check(KeyframeFactories.FACTORIES.get("color_curve") == ColorCurveKeyframeFactory.INSTANCE,
+            "KeyframeFactories registers color_curve factory");
+
+        ColorCurveData curves = new ColorCurveData();
+
+        check(curves.isIdentity()
+            && Math.abs(curves.evaluate(ColorCurveData.LUMA, 0.5F) - 0.5F) < 1e-4F
+            && Math.abs(curves.evaluate(ColorCurveData.BLUE, 0.25F) - 0.25F) < 1e-4F,
+            "Default ColorCurveData is identity across Luma and RGB channels");
+
+        curves.setPoints(ColorCurveData.LUMA, Arrays.asList(
+            new ColorCurveData.Point(1F, 1F),
+            new ColorCurveData.Point(0.5F, 0.8F),
+            new ColorCurveData.Point(0F, 0F)
+        ));
+        curves.setPoints(ColorCurveData.RED, Arrays.asList(
+            new ColorCurveData.Point(0F, 0.1F),
+            new ColorCurveData.Point(1F, 0.9F)
+        ));
+
+        check(!curves.isIdentity()
+            && curves.isChannelIdentity(ColorCurveData.GREEN)
+            && Math.abs(curves.evaluate(ColorCurveData.LUMA, 0.5F) - 0.8F) < 1e-4F
+            && Math.abs(curves.evaluate(ColorCurveData.RED, 0.5F) - 0.5F) < 1e-4F
+            && Math.abs(curves.evaluate(ColorCurveData.RED, 0F) - 0.1F) < 1e-4F,
+            "ColorCurveData sorts control points and evaluates splines/endpoints cleanly");
+
+        float prevY = 0F;
+        boolean monotonicOk = true;
+
+        for (int i = 0; i <= 32; i++)
+        {
+            float y = curves.evaluate(ColorCurveData.LUMA, i / 32F);
+
+            if (y < prevY - 1e-4F || y < 0F || y > 1F)
+            {
+                monotonicOk = false;
+            }
+
+            prevY = y;
+        }
+
+        check(monotonicOk, "Fritsch-Carlson curve spline stays monotone without overshoot");
+
+        ColorCurveData curveRound = new ColorCurveData();
+
+        curveRound.fromData(curves.toData());
+        check(curveRound.equals(curves)
+            && Math.abs(curveRound.evaluate(ColorCurveData.LUMA, 0.5F) - 0.8F) < 1e-4F,
+            "ColorCurveData serializes and deserializes all channels cleanly");
+
+        ColorCurveData bCurve = new ColorCurveData();
+
+        bCurve.setPoints(ColorCurveData.LUMA, Arrays.asList(
+            new ColorCurveData.Point(0F, 0F),
+            new ColorCurveData.Point(0.5F, 0.2F),
+            new ColorCurveData.Point(1F, 1F)
+        ));
+        bCurve.setPoints(ColorCurveData.GREEN, Arrays.asList(
+            new ColorCurveData.Point(0F, 0F),
+            new ColorCurveData.Point(0.25F, 0.4F),
+            new ColorCurveData.Point(0.75F, 0.8F),
+            new ColorCurveData.Point(1F, 1F)
+        ));
+
+        ColorCurveData midInterp = ColorCurveKeyframeFactory.INSTANCE.interpolate(curves, curves, bCurve, bCurve, Interpolations.LINEAR, 0.5F);
+
+        check(Math.abs(midInterp.evaluate(ColorCurveData.LUMA, 0.5F) - 0.5F) < 1e-4F
+            && midInterp.evaluate(ColorCurveData.GREEN, 0.25F) > 0.25F,
+            "ColorCurveKeyframeFactory interpolates matching and mismatched point counts cleanly");
+
+        ColorClip clip = new ColorClip();
+
+        clip.duration.set(20);
+        clip.curves.set(curves.copy());
+
+        ClipContext<Clip, Position> staticCtx = dummyContext(5, 0F);
+
+        clip.apply(staticCtx, new Position());
+
+        List<ColorEffect> staticEffects = ColorClip.getEffects(staticCtx);
+
+        check(staticEffects.size() == 1
+            && staticEffects.get(0).hasGrade
+            && staticEffects.get(0).hasCurves
+            && Math.abs(staticEffects.get(0).curvesLut[128 * 4 + 3] - curves.evaluate(ColorCurveData.LUMA, 128F / 255F)) < 1e-3F,
+            "ColorClip static curves populate ColorEffect LUT and enable grade pass");
+
+        clip.curvesChannel.insert(0F, curves.copy());
+        clip.curvesChannel.insert(10F, bCurve.copy());
+
+        ClipContext<Clip, Position> animCtx = dummyContext(5, 0F);
+
+        clip.apply(animCtx, new Position());
+
+        List<ColorEffect> animEffects = ColorClip.getEffects(animCtx);
+
+        check(animEffects.size() == 1
+            && animEffects.get(0).hasCurves
+            && Math.abs(animEffects.get(0).curvesLut[128 * 4 + 3] - 0.5F) < 0.02F,
+            "ColorClip curvesChannel keyframe interpolation propagates into ColorEffect LUT");
+
+        ColorClip clipRound = new ColorClip();
+
+        clipRound.fromData(clip.toData());
+        check(clipRound.curves.get().equals(curves)
+            && clipRound.curvesChannel.getKeyframes().size() == 2
+            && Math.abs(clipRound.curvesChannel.interpolate(5F).evaluate(ColorCurveData.LUMA, 0.5F) - 0.5F) < 1e-4F,
+            "ColorClip curves property and curvesChannel round-trip through NBT data");
     }
 
     @SuppressWarnings("unchecked")

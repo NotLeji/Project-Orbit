@@ -7,6 +7,7 @@ import mchorse.bbs_mod.camera.clips.screen.HalftoneEffect;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.graphics.texture.TextureFormat;
 import mchorse.bbs_mod.ui.framework.elements.utils.Batcher2D;
+import mchorse.bbs_mod.utils.MathUtils;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.Framebuffer;
 import net.minecraft.client.texture.AbstractTexture;
@@ -21,6 +22,7 @@ import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -75,6 +77,8 @@ public class ColorGradeRenderer
             uniform vec3 u_midtoneTint;
             uniform vec3 u_highlightTint;
             uniform float u_tintBalance;
+            uniform int u_curvesEnabled;
+            uniform sampler2D u_curvesTex;
 
             /* Film grain */
             uniform float u_grainStr;
@@ -476,6 +480,16 @@ public class ColorGradeRenderer
                     rgb += (u_shadowTint * shW + u_midtoneTint * midW + u_highlightTint * hiW) * 0.35;
                 }
 
+                if (u_curvesEnabled == 1)
+                {
+                    rgb.r = texture(u_curvesTex, vec2((clamp(rgb.r, 0.0, 1.0) * 255.0 + 0.5) / 256.0, 0.5)).r;
+                    rgb.g = texture(u_curvesTex, vec2((clamp(rgb.g, 0.0, 1.0) * 255.0 + 0.5) / 256.0, 0.5)).g;
+                    rgb.b = texture(u_curvesTex, vec2((clamp(rgb.b, 0.0, 1.0) * 255.0 + 0.5) / 256.0, 0.5)).b;
+                    rgb.r = texture(u_curvesTex, vec2((clamp(rgb.r, 0.0, 1.0) * 255.0 + 0.5) / 256.0, 0.5)).a;
+                    rgb.g = texture(u_curvesTex, vec2((clamp(rgb.g, 0.0, 1.0) * 255.0 + 0.5) / 256.0, 0.5)).a;
+                    rgb.b = texture(u_curvesTex, vec2((clamp(rgb.b, 0.0, 1.0) * 255.0 + 0.5) / 256.0, 0.5)).a;
+                }
+
                 /* 3 - Vibrance & Saturation */
                 float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
                 if (abs(u_vibrance) > 0.001)
@@ -662,7 +676,7 @@ public class ColorGradeRenderer
             }
             """;
 
-    private static final int SHADER_VERSION = 36;
+    private static final int SHADER_VERSION = 37;
     private static int loadedShaderVersion;
     private static boolean initialized;
     private static boolean failed;
@@ -671,6 +685,8 @@ public class ColorGradeRenderer
     private static int vbo;
     private static Texture tempTex;
     private static Texture trailTex;
+    private static Texture curvesTex;
+    private static ByteBuffer curvesBuffer;
     private static int trailFbo;
     private static int trailW;
     private static int trailH;
@@ -701,6 +717,8 @@ public class ColorGradeRenderer
     private static int uMidtoneTint;
     private static int uHighlightTint;
     private static int uTintBalance;
+    private static int uCurvesEnabled;
+    private static int uCurvesTex;
     private static int uGrainStr;
     private static int uGrainSize;
     private static int uGrainSeed;
@@ -814,6 +832,8 @@ public class ColorGradeRenderer
             trailValid = false;
         }
 
+        GL13.glActiveTexture(GL13.GL_TEXTURE2);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
         GL13.glActiveTexture(GL13.GL_TEXTURE1);
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
         GL13.glActiveTexture(GL13.GL_TEXTURE0);
@@ -1023,6 +1043,7 @@ public class ColorGradeRenderer
         float highlightTintG = 0F;
         float highlightTintB = 0F;
         float tintBalance = 0F;
+        float[] curvesLut = null;
 
         for (ColorEffect e : effects)
         {
@@ -1046,6 +1067,18 @@ public class ColorGradeRenderer
             highlightTintG += e.highlightTintG;
             highlightTintB += e.highlightTintB;
             tintBalance += e.tintBalance;
+
+            if (e.hasCurves)
+            {
+                if (curvesLut == null)
+                {
+                    curvesLut = Arrays.copyOf(e.curvesLut, e.curvesLut.length);
+                }
+                else
+                {
+                    composeCurvesLut(curvesLut, e.curvesLut);
+                }
+            }
         }
 
         GL20.glUniform1f(uTemperature, temperature);
@@ -1057,6 +1090,70 @@ public class ColorGradeRenderer
         GL20.glUniform3f(uMidtoneTint, midtoneTintR, midtoneTintG, midtoneTintB);
         GL20.glUniform3f(uHighlightTint, highlightTintR, highlightTintG, highlightTintB);
         GL20.glUniform1f(uTintBalance, tintBalance);
+
+        if (curvesLut != null)
+        {
+            uploadCurvesTexture(curvesLut);
+            GL20.glUniform1i(uCurvesEnabled, 1);
+            GL20.glUniform1i(uCurvesTex, 2);
+        }
+        else
+        {
+            GL20.glUniform1i(uCurvesEnabled, 0);
+        }
+    }
+
+
+    private static void composeCurvesLut(float[] dst, float[] next)
+    {
+        for (int i = 0; i < 256; i++)
+        {
+            int base = i * 4;
+
+            for (int c = 0; c < 4; c++)
+            {
+                float pos = MathUtils.clamp(dst[base + c], 0F, 1F) * 255F;
+                int lo = MathUtils.clamp((int) Math.floor(pos), 0, 255);
+                int hi = Math.min(255, lo + 1);
+                float frac = pos - lo;
+
+                dst[base + c] = next[lo * 4 + c] + (next[hi * 4 + c] - next[lo * 4 + c]) * frac;
+            }
+        }
+    }
+
+
+    private static void uploadCurvesTexture(float[] lut)
+    {
+        if (curvesBuffer == null)
+        {
+            curvesBuffer = MemoryUtil.memAlloc(256 * 4);
+        }
+
+        curvesBuffer.clear();
+
+        for (int i = 0; i < 256 * 4; i++)
+        {
+            curvesBuffer.put((byte) MathUtils.clamp(Math.round(lut[i] * 255F), 0, 255));
+        }
+
+        curvesBuffer.flip();
+
+        GL13.glActiveTexture(GL13.GL_TEXTURE2);
+
+        if (curvesTex == null)
+        {
+            curvesTex = new Texture();
+            curvesTex.setFormat(TextureFormat.RGBA_U8);
+            curvesTex.setFilter(GL11.GL_LINEAR);
+            curvesTex.setWrap(GL12.GL_CLAMP_TO_EDGE);
+        }
+
+        curvesTex.bind();
+        GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
+        curvesTex.uploadTexture(GL11.GL_TEXTURE_2D, 0, 256, 1, curvesBuffer);
+        GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, 0);
+        GL13.glActiveTexture(GL13.GL_TEXTURE0);
     }
 
 
@@ -1420,6 +1517,8 @@ public class ColorGradeRenderer
         uMidtoneTint = GL20.glGetUniformLocation(program, "u_midtoneTint");
         uHighlightTint = GL20.glGetUniformLocation(program, "u_highlightTint");
         uTintBalance = GL20.glGetUniformLocation(program, "u_tintBalance");
+        uCurvesEnabled = GL20.glGetUniformLocation(program, "u_curvesEnabled");
+        uCurvesTex = GL20.glGetUniformLocation(program, "u_curvesTex");
         uGrainStr = GL20.glGetUniformLocation(program, "u_grainStr");
         uGrainSize = GL20.glGetUniformLocation(program, "u_grainSize");
         uGrainSeed = GL20.glGetUniformLocation(program, "u_grainSeed");

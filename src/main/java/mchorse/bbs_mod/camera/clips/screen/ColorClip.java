@@ -2,6 +2,7 @@ package mchorse.bbs_mod.camera.clips.screen;
 
 import mchorse.bbs_mod.camera.clips.CameraClip;
 import mchorse.bbs_mod.camera.data.Position;
+import mchorse.bbs_mod.settings.values.base.BaseKeyframeFactoryValue;
 import mchorse.bbs_mod.settings.values.core.ValueGroup;
 import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.settings.values.numeric.ValueDouble;
@@ -59,6 +60,7 @@ public class ColorClip extends CameraClip
     public final ValueDouble gainRBase = new ValueDouble("gainRBase", 0D, -4D, 4D);
     public final ValueDouble gainGBase = new ValueDouble("gainGBase", 0D, -4D, 4D);
     public final ValueDouble gainBBase = new ValueDouble("gainBBase", 0D, -4D, 4D);
+    public final BaseKeyframeFactoryValue<ColorCurveData> curves = new BaseKeyframeFactoryValue<>("curves", KeyframeFactories.COLOR_CURVE, new ColorCurveData());
 
     /* Legacy 14 root keyframe channels */
     public ValueInt overlayColor = new ValueInt("overlayColor", Colors.A100);
@@ -96,6 +98,7 @@ public class ColorClip extends CameraClip
     public final KeyframeChannel<Color> midtoneTintChannel = new KeyframeChannel<>("midtoneTint", KeyframeFactories.COLOR);
     public final KeyframeChannel<Color> highlightTintChannel = new KeyframeChannel<>("highlightTint", KeyframeFactories.COLOR);
     public final KeyframeChannel<Color> overlayColorChannel = new KeyframeChannel<>("overlayColor", KeyframeFactories.COLOR);
+    public final KeyframeChannel<ColorCurveData> curvesChannel = new KeyframeChannel<>("curves", KeyframeFactories.COLOR_CURVE);
 
     public final KeyframeChannel<Double>[] channels;
     public final KeyframeChannel<?>[] extraChannels;
@@ -146,7 +149,8 @@ public class ColorClip extends CameraClip
             this.shadowTintChannel,
             this.midtoneTintChannel,
             this.highlightTintChannel,
-            this.overlayColorChannel
+            this.overlayColorChannel,
+            this.curvesChannel
         };
 
         this.add(this.lookPreset);
@@ -177,6 +181,7 @@ public class ColorClip extends CameraClip
         this.add(this.gainRBase);
         this.add(this.gainGBase);
         this.add(this.gainBBase);
+        this.add(this.curves);
 
         this.add(this.overlayColor);
 
@@ -282,6 +287,14 @@ public class ColorClip extends CameraClip
         this.applyRgbTint(midTint, factor, 1);
         this.applyRgbTint(hiTint, factor, 2);
 
+        ColorCurveData activeCurves = this.curvesChannel.isEmpty() ? this.curves.get() : this.curvesChannel.interpolate(t);
+
+        if (activeCurves != null && !activeCurves.isIdentity())
+        {
+            this.effect.hasCurves = true;
+            activeCurves.fillLut(this.effect.curvesLut, factor);
+        }
+
         this.effect.hasGrade = this.hasNonZeroGrade();
     }
 
@@ -348,7 +361,8 @@ public class ColorClip extends CameraClip
             || Math.abs(this.effect.highlightTintR) > eps
             || Math.abs(this.effect.highlightTintG) > eps
             || Math.abs(this.effect.highlightTintB) > eps
-            || Math.abs(this.effect.tintBalance) > eps;
+            || Math.abs(this.effect.tintBalance) > eps
+            || this.effect.hasCurves;
     }
 
 

@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.ui.film.clips.screen;
 
 import mchorse.bbs_mod.camera.clips.screen.ColorClip;
+import mchorse.bbs_mod.camera.clips.screen.ColorCurveData;
 import mchorse.bbs_mod.camera.clips.screen.LookPreset;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.settings.values.numeric.ValueDouble;
@@ -11,6 +12,7 @@ import mchorse.bbs_mod.ui.framework.elements.UISection;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIChoiceButton;
 import mchorse.bbs_mod.ui.framework.elements.input.UIColor;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
+import mchorse.bbs_mod.ui.framework.elements.input.color.UIColorCurves;
 import mchorse.bbs_mod.ui.framework.elements.input.color.UIColorWheel;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.utils.UI;
@@ -53,6 +55,7 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
     public UIColorWheel liftWheel;
     public UIColorWheel gammaWheel;
     public UIColorWheel gainWheel;
+    public UIColorCurves curves;
 
     public UIColor overlayColor;
     public UITrackpad overlayAlpha;
@@ -90,6 +93,7 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
     {
         List<TrackSpec> specs = new ArrayList<>();
         UIKeyframeSheet.Section wheels = new UIKeyframeSheet.Section("color/wheels", IKey.raw("Color Wheels"), Icons.COLOR, Colors.DEEP_PINK);
+        UIKeyframeSheet.Section curves = new UIKeyframeSheet.Section("color/curves", IKey.raw("Curves"), Icons.CURVES, Colors.WHITE & Colors.RGB);
         UIKeyframeSheet.Section creative = new UIKeyframeSheet.Section("color/creative", IKey.raw("Creative"), Icons.FILTER, 0x4488ff);
         UIKeyframeSheet.Section basic = new UIKeyframeSheet.Section("color/basic", IKey.raw("Basic Correction"), Icons.SUN, Colors.ORANGE);
         UIKeyframeSheet.Section overlay = new UIKeyframeSheet.Section("color/overlay", IKey.raw("Overlay"), Icons.BUCKET, Colors.CYAN);
@@ -98,6 +102,8 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
         this.addWheelSpecs(specs, wheels, "Lift ", this.clip.liftR, this.clip.liftG, this.clip.liftB);
         this.addWheelSpecs(specs, wheels, "Gamma ", this.clip.gammaR, this.clip.gammaG, this.clip.gammaB);
         this.addWheelSpecs(specs, wheels, "Gain ", this.clip.gainR, this.clip.gainG, this.clip.gainB);
+
+        specs.add(new TrackSpec(curves, "curves", IKey.raw("Curves"), Colors.WHITE & Colors.RGB, Icons.CURVES, this.clip.curvesChannel, null));
 
         specs.add(new TrackSpec(creative, "lookIntensity", IKey.raw("Look Intensity"), 0x4488ff, Icons.FILTER, this.clip.lookIntensityChannel, null));
         specs.add(new TrackSpec(creative, "fadedFilm", IKey.raw("Faded Film"), 0x7799cc, Icons.FADING, this.clip.fadedFilmChannel, null));
@@ -138,6 +144,7 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
         this.registerCreativeUI();
         this.registerBasicUI();
         this.registerWheelsUI();
+        this.registerCurvesUI();
         this.registerOverlayUI();
     }
 
@@ -299,6 +306,35 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
     }
 
 
+    private void registerCurvesUI()
+    {
+        this.curves = new UIColorCurves((data) ->
+        {
+            if (this.isAutoTrackEnabled())
+            {
+                this.insertAutoKeyframe(this.clip.curvesChannel, data);
+            }
+            else
+            {
+                this.editor.editMultiple(this.clip.curves, (v) -> v.set(data));
+            }
+        }, () -> this.editor.markLastUndoNoMerging());
+        this.curves.tooltip(IKey.raw("RGB & Luma tone curves (click to add point, double-click point to remove/reset)"));
+
+        this.bind(this.curves, () ->
+        {
+            if (!this.curves.isUserEditing())
+            {
+                ColorCurveData active = this.clip.curvesChannel.isEmpty()
+                    ? this.clip.curves.get()
+                    : this.clip.curvesChannel.interpolate(this.getRelativeCursor());
+
+                this.curves.setCurves(active);
+            }
+        });
+    }
+
+
     private void registerOverlayUI()
     {
         this.overlayColor = this.autoColorInt(this.clip.overlayColor, Colors.A100, this.clip.overlayColorChannel);
@@ -320,6 +356,9 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
             UI.row(UIConstants.MARGIN, 0, WHEEL_ROW_HEIGHT, this.liftWheel, this.gammaWheel, this.gainWheel)
         );
         this.withResetMenu(wheels, "Color Wheels", this::resetWheels);
+
+        UISection curves = this.section(IKey.raw("Curves"), this.curves);
+        this.withResetMenu(curves, "Curves", this::resetCurves);
 
         UISection creative = this.section(
             IKey.raw("Creative"),
@@ -353,10 +392,11 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
         overlay.tooltip(IKey.raw("Flat color overlay and keyframe animation curves"));
         this.withResetMenu(overlay, "Overlay", this::resetOverlay);
 
-        this.panels.add(wheels, creative, basic, overlay);
+        this.panels.add(wheels, curves, creative, basic, overlay);
         this.context((menu) ->
         {
             menu.action(Icons.REFRESH, IKey.raw("Reset Color Wheels"), () -> this.runReset(this::resetWheels));
+            menu.action(Icons.REFRESH, IKey.raw("Reset Curves"), () -> this.runReset(this::resetCurves));
             menu.action(Icons.REFRESH, IKey.raw("Reset Creative"), () -> this.runReset(this::resetCreative));
             menu.action(Icons.REFRESH, IKey.raw("Reset Basic Correction"), () -> this.runReset(this::resetBasic));
             menu.action(Icons.REFRESH, IKey.raw("Reset Overlay"), () -> this.runReset(this::resetOverlay));
@@ -384,7 +424,19 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
         this.resetCreative();
         this.resetBasic();
         this.resetWheels();
+        this.resetCurves();
         this.resetOverlay();
+    }
+
+
+    private void resetCurves()
+    {
+        this.editor.editMultiple(this.clip.curves, (v) -> v.set(new ColorCurveData()));
+
+        if (!this.clip.curvesChannel.isEmpty())
+        {
+            this.editor.editMultiple(this.clip.curvesChannel, KeyframeChannel::removeAll);
+        }
     }
 
 
