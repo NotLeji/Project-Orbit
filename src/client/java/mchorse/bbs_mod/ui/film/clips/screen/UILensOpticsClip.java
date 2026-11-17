@@ -54,16 +54,16 @@ public class UILensOpticsClip extends UIKeyframedScreenClip<LensOpticsClip>
     protected List<TrackSpec> getTrackSpecs()
     {
         UIKeyframeSheet.Section lens = new UIKeyframeSheet.Section("lens/optics", IKey.raw("Lens Distortion"), Icons.CAMERA, 0xff8800);
-        UIKeyframeSheet.Section center = new UIKeyframeSheet.Section("lens/center", IKey.raw("Lens Center"), Icons.ALL_DIRECTIONS, 0x40bfff);
+        UIKeyframeSheet.Section gizmo = new UIKeyframeSheet.Section("lens/gizmo", IKey.raw("Circle Gizmo"), Icons.CIRCLE, Colors.CYAN);
 
         return List.of(
             new TrackSpec(lens, "lensDistortion", IKey.raw("Distortion"), 0xff8800, Icons.CAMERA, this.clip.distortionChannel, null),
             new TrackSpec(lens, "lens_distance_factor", IKey.raw("Distance Factor"), Colors.YELLOW, Icons.LINE, this.clip.distanceFactorChannel, null),
-            new TrackSpec(lens, "lens_radius", IKey.raw("Radius"), Colors.CYAN, Icons.CIRCLE, this.clip.radiusChannel, null),
-            new TrackSpec(lens, "lens_hardness", IKey.raw("Hardness"), Colors.ORANGE, Icons.FADING, this.clip.hardnessChannel, null),
             new TrackSpec(lens, "lens_sharpen", IKey.raw("Sharpen"), Colors.WHITE & Colors.RGB, Icons.FILTER, this.clip.sharpenChannel, null),
-            new TrackSpec(center, "lens_center_x", IKey.raw("Center X"), Colors.RED, Icons.X, this.clip.centerXChannel, null),
-            new TrackSpec(center, "lens_center_y", IKey.raw("Center Y"), Colors.GREEN, Icons.Y, this.clip.centerYChannel, null)
+            new TrackSpec(gizmo, "lens_radius", IKey.raw("Radius"), Colors.CYAN, Icons.CIRCLE, this.clip.radiusChannel, null),
+            new TrackSpec(gizmo, "lens_hardness", IKey.raw("Hardness"), Colors.ORANGE, Icons.FADING, this.clip.hardnessChannel, null),
+            new TrackSpec(gizmo, "lens_center_x", IKey.raw("Center X"), Colors.RED, Icons.X, this.clip.centerXChannel, null),
+            new TrackSpec(gizmo, "lens_center_y", IKey.raw("Center Y"), Colors.GREEN, Icons.Y, this.clip.centerYChannel, null)
         );
     }
 

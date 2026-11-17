@@ -15,6 +15,9 @@ public class ColorEffect implements LayeredEffect
     public int vignetteColor;
     public float vignetteStrength;
     public float vignetteSmoothness;
+    public float vignetteRadius;
+    public float vignetteCenterX = 0.5F;
+    public float vignetteCenterY = 0.5F;
 
     public boolean hasDistort;
     public float distortX;
@@ -105,6 +108,9 @@ public class ColorEffect implements LayeredEffect
         this.renderOrder = 0;
         this.hasOverlay = false;
         this.hasVignette = false;
+        this.vignetteRadius = 0F;
+        this.vignetteCenterX = 0.5F;
+        this.vignetteCenterY = 0.5F;
         this.hasGrade = false;
         this.hasDistort = false;
         this.hasCinematic = false;

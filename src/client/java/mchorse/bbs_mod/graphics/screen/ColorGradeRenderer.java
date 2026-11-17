@@ -55,6 +55,8 @@ public class ColorGradeRenderer
             uniform float u_vigStr;
             uniform float u_vigSmooth;
             uniform vec3 u_vigColor;
+            uniform float u_vigRadius;
+            uniform vec2 u_vigCenter;
 
             /* Color grade */
             uniform float u_brightness;
@@ -538,10 +540,13 @@ public class ColorGradeRenderer
                 /* 5 - Vignette (radial, smooth) */
                 if (u_vigStr > 0.001)
                 {
-                    vec2 uv = v_uv - vec2(0.5);
-                    float dist = length(uv) * 2.0 / sqrt(2.0);
-                    float inner = max(0.0, 1.0 - u_vigSmooth);
-                    float alpha = smoothstep(inner, 1.0, dist) * u_vigStr;
+                    vec2 texSize = max(vec2(1.0), vec2(textureSize(u_sampler, 0)));
+                    float aspect = texSize.x / texSize.y;
+                    vec2 uv = v_uv - u_vigCenter;
+                    float dist = u_vigRadius > 0.0001 ? length(vec2(uv.x * aspect, uv.y)) : (length(uv) * 2.0 / sqrt(2.0));
+                    float inner = u_vigRadius > 0.0001 ? u_vigRadius : max(0.0, 1.0 - u_vigSmooth);
+                    float outer = u_vigRadius > 0.0001 ? (u_vigRadius + max(0.001, u_vigSmooth)) : 1.0;
+                    float alpha = smoothstep(inner, outer, dist) * u_vigStr;
                     rgb = mix(rgb, u_vigColor, clamp(alpha, 0.0, 1.0));
                 }
 
@@ -657,7 +662,7 @@ public class ColorGradeRenderer
             }
             """;
 
-    private static final int SHADER_VERSION = 35;
+    private static final int SHADER_VERSION = 36;
     private static int loadedShaderVersion;
     private static boolean initialized;
     private static boolean failed;
@@ -678,6 +683,8 @@ public class ColorGradeRenderer
     private static int uVigStr;
     private static int uVigSmooth;
     private static int uVigColor;
+    private static int uVigRadius;
+    private static int uVigCenter;
     private static int uBrightness;
     private static int uContrast;
     private static int uSaturation;
@@ -890,6 +897,9 @@ public class ColorGradeRenderer
         float vigR = 0F;
         float vigG = 0F;
         float vigB = 0F;
+        float vigRadius = 0F;
+        float vigCenterX = 0.5F;
+        float vigCenterY = 0.5F;
         float brightness = 0F;
         float contrast = 0F;
         float saturation = 0F;
@@ -915,6 +925,9 @@ public class ColorGradeRenderer
                 vigR = ((e.vignetteColor >> 16) & 0xFF) / 255.0F;
                 vigG = ((e.vignetteColor >> 8) & 0xFF) / 255.0F;
                 vigB = (e.vignetteColor & 0xFF) / 255.0F;
+                vigRadius = e.vignetteRadius;
+                vigCenterX = e.vignetteCenterX;
+                vigCenterY = e.vignetteCenterY;
             }
 
             if (e.hasGrade)
@@ -944,6 +957,8 @@ public class ColorGradeRenderer
         GL20.glUniform1f(uVigStr, vigStr);
         GL20.glUniform1f(uVigSmooth, vigSmooth);
         GL20.glUniform3f(uVigColor, vigR, vigG, vigB);
+        GL20.glUniform1f(uVigRadius, vigRadius);
+        GL20.glUniform2f(uVigCenter, vigCenterX, 1F - vigCenterY);
         GL20.glUniform1f(uBrightness, brightness);
         GL20.glUniform1f(uContrast, contrast);
         GL20.glUniform1f(uSaturation, saturation);
@@ -1387,6 +1402,8 @@ public class ColorGradeRenderer
         uVigStr = GL20.glGetUniformLocation(program, "u_vigStr");
         uVigSmooth = GL20.glGetUniformLocation(program, "u_vigSmooth");
         uVigColor = GL20.glGetUniformLocation(program, "u_vigColor");
+        uVigRadius = GL20.glGetUniformLocation(program, "u_vigRadius");
+        uVigCenter = GL20.glGetUniformLocation(program, "u_vigCenter");
         uBrightness = GL20.glGetUniformLocation(program, "u_brightness");
         uContrast = GL20.glGetUniformLocation(program, "u_contrast");
         uSaturation = GL20.glGetUniformLocation(program, "u_saturation");

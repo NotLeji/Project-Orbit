@@ -322,7 +322,7 @@ public class ScreenClipsTest
         VignetteClip clip = new VignetteClip();
 
         check(clip.copy() instanceof VignetteClip, "VignetteClip.copy returns VignetteClip");
-        check(clip.channels.length == 3, "VignetteClip declares 3 channels");
+        check(clip.channels.length == 6, "VignetteClip declares 6 channels");
         clip.strength.insert(0F, 2D);
         clip.smoothness.insert(0F, 3D);
         clip.color.set(0xFF112233);
@@ -346,14 +346,19 @@ public class ScreenClipsTest
 
         staticVig.strengthBase.set(2D);
         staticVig.smoothnessBase.set(1D);
+        staticVig.radiusBase.set(0.35D);
+        staticVig.center.get().set(0.3D, 0.7D, 0D);
 
         ClipContext<Clip, Position> staticVigCtx = dummyContext(0, 0F);
 
         staticVig.apply(staticVigCtx, new Position());
         check(ColorClip.getEffects(staticVigCtx).size() == 1
             && Math.abs(ColorClip.getEffects(staticVigCtx).get(0).vignetteStrength - 0.5F) < 1e-4F
-            && Math.abs(ColorClip.getEffects(staticVigCtx).get(0).vignetteSmoothness - 0.25F) < 1e-4F,
-            "VignetteClip static strengthBase and smoothnessBase drive ColorEffect");
+            && Math.abs(ColorClip.getEffects(staticVigCtx).get(0).vignetteSmoothness - 0.25F) < 1e-4F
+            && Math.abs(ColorClip.getEffects(staticVigCtx).get(0).vignetteRadius - 0.35F) < 1e-4F
+            && Math.abs(ColorClip.getEffects(staticVigCtx).get(0).vignetteCenterX - 0.3F) < 1e-4F
+            && Math.abs(ColorClip.getEffects(staticVigCtx).get(0).vignetteCenterY - 0.7F) < 1e-4F,
+            "VignetteClip static strengthBase, smoothnessBase, radiusBase, and center drive ColorEffect");
 
         staticVig.colorChannel.insert(0F, Color.rgb(0xFF00AAFF));
         staticVigCtx = dummyContext(0, 0F);

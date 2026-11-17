@@ -13,7 +13,10 @@ import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.camera.utils.TimeUtils;
 import mchorse.bbs_mod.camera.clips.CameraClip;
 import mchorse.bbs_mod.camera.clips.screen.ChromaticAberrationClip;
+import mchorse.bbs_mod.camera.clips.screen.LensOpticsClip;
+import mchorse.bbs_mod.camera.clips.screen.LensRadiusSettings;
 import mchorse.bbs_mod.camera.clips.screen.RadialBlurClip;
+import mchorse.bbs_mod.camera.clips.screen.VignetteClip;
 import mchorse.bbs_mod.camera.values.ValuePoint;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.l10n.keys.IKey;
@@ -567,6 +570,7 @@ public class UIFilmPreview extends UIElement
         if (this.radialBlurDragMode != 0)
         {
             this.radialBlurDragMode = 0;
+            this.panel.cameraEditor.markLastUndoNoMerging();
 
             return true;
         }
@@ -789,40 +793,44 @@ public class UIFilmPreview extends UIElement
         if (clip instanceof RadialBlurClip radialClip && clip.enabled.get())
         {
             return new CircleGizmoTarget(
-                radialClip,
-                "Radial Blur",
-                radialClip.point,
-                RadialBlurClip.DEFAULT_CENTER_X,
-                RadialBlurClip.DEFAULT_CENTER_Y,
-                radialClip.radius,
-                RadialBlurClip.DEFAULT_RADIUS,
-                radialClip.feather,
-                RadialBlurClip.DEFAULT_FEATHER,
-                radialClip.xChannel,
-                radialClip.yChannel,
-                radialClip.radiusChannel,
-                radialClip.featherChannel,
-                true
+                radialClip, null, "Radial Blur", radialClip.point,
+                RadialBlurClip.DEFAULT_CENTER_X, RadialBlurClip.DEFAULT_CENTER_Y,
+                radialClip.radius, RadialBlurClip.DEFAULT_RADIUS, 2D,
+                radialClip.feather, RadialBlurClip.DEFAULT_FEATHER, 2D, 1D, false,
+                radialClip.xChannel, radialClip.yChannel, radialClip.radiusChannel, radialClip.featherChannel, true
             );
         }
 
         if (clip instanceof ChromaticAberrationClip caClip && clip.enabled.get())
         {
             return new CircleGizmoTarget(
-                caClip,
-                "Chromatic",
-                caClip.center,
-                ChromaticAberrationClip.DEFAULT_CENTER_X,
-                ChromaticAberrationClip.DEFAULT_CENTER_Y,
-                caClip.radius,
-                ChromaticAberrationClip.DEFAULT_RADIUS,
-                caClip.feather,
-                ChromaticAberrationClip.DEFAULT_FEATHER,
-                caClip.centerXChannel,
-                caClip.centerYChannel,
-                caClip.radiusChannel,
-                caClip.featherChannel,
-                false
+                caClip, null, "Chromatic", caClip.center,
+                ChromaticAberrationClip.DEFAULT_CENTER_X, ChromaticAberrationClip.DEFAULT_CENTER_Y,
+                caClip.radius, ChromaticAberrationClip.DEFAULT_RADIUS, 2D,
+                caClip.feather, ChromaticAberrationClip.DEFAULT_FEATHER, 2D, 1D, false,
+                caClip.centerXChannel, caClip.centerYChannel, caClip.radiusChannel, caClip.featherChannel, false
+            );
+        }
+
+        if (clip instanceof VignetteClip vigClip && clip.enabled.get())
+        {
+            return new CircleGizmoTarget(
+                vigClip, null, "Vignette", vigClip.center,
+                VignetteClip.DEFAULT_CENTER_X, VignetteClip.DEFAULT_CENTER_Y,
+                vigClip.radiusBase, VignetteClip.DEFAULT_RADIUS, 2D,
+                vigClip.smoothnessBase, VignetteClip.DEFAULT_SMOOTHNESS, 4D, 0.25D, false,
+                vigClip.centerX, vigClip.centerY, vigClip.radius, vigClip.smoothness, false
+            );
+        }
+
+        if (clip instanceof LensOpticsClip lensClip && clip.enabled.get())
+        {
+            return new CircleGizmoTarget(
+                lensClip, lensClip, "Lens", lensClip.center,
+                LensOpticsClip.DEFAULT_CENTER_X, LensOpticsClip.DEFAULT_CENTER_Y,
+                lensClip.radiusX, LensOpticsClip.DEFAULT_RADIUS, 5D,
+                lensClip.hardness, LensOpticsClip.DEFAULT_HARDNESS, 1D, 1D, true,
+                lensClip.centerXChannel, lensClip.centerYChannel, null, lensClip.hardnessChannel, false
             );
         }
 
@@ -832,7 +840,7 @@ public class UIFilmPreview extends UIElement
 
     private float circleGizmoRelativeTick(CameraClip clip, float transition)
     {
-        float cursor = this.panel.getCursor(transition);
+        float cursor = this.panel.cameraEditor.getKeyframeCursor(transition);
 
         return MathUtils.clamp(cursor - clip.tick.get(), 0F, (float) clip.duration.get());
     }
@@ -866,12 +874,46 @@ public class UIFilmPreview extends UIElement
 
     private double readCircleDouble(CircleGizmoTarget target, ValueDouble base, double def, KeyframeChannel<Double> channel, float relTick)
     {
-        if (channel.isEmpty())
+        if (channel == null || channel.isEmpty())
         {
             return base.get();
         }
 
         return target.override() ? channel.interpolate(relTick) : (base.get() - def) + channel.interpolate(relTick);
+    }
+
+
+    private double readCircleRadius(CircleGizmoTarget target, float relTick)
+    {
+        if (target.lensClip() != null)
+        {
+            LensOpticsClip lens = target.lensClip();
+
+            if (lens.radiusChannel.isEmpty())
+            {
+                return lens.radiusX.get();
+            }
+
+            LensRadiusSettings settings = lens.radiusChannel.interpolate(relTick);
+            float channelX = settings == null ? 1F : settings.x;
+
+            return Math.max(0D, (lens.radiusX.get() - LensOpticsClip.DEFAULT_RADIUS) + channelX);
+        }
+
+        return this.readCircleDouble(target, target.radius(), target.defRadius(), target.radiusChannel(), relTick);
+    }
+
+
+    private double readCircleFeather(CircleGizmoTarget target, float relTick)
+    {
+        double raw = this.readCircleDouble(target, target.feather(), target.defFeather(), target.featherChannel(), relTick);
+
+        if (target.invertFeather())
+        {
+            return MathUtils.clamp(1D - raw, 0D, 1D);
+        }
+
+        return raw;
     }
 
 
@@ -881,16 +923,63 @@ public class UIFilmPreview extends UIElement
         {
             double chVal = target.override() ? value : value - (base.get() - def);
 
-            channel.insert(relTick, chVal);
+            this.panel.cameraEditor.editMultiple(channel, (ch) -> ch.insert(relTick, chVal));
         }
         else if (!target.override() && !channel.isEmpty())
         {
-            base.set(value - (channel.interpolate(relTick) - def));
+            double chOffset = channel.interpolate(relTick) - def;
+
+            this.panel.cameraEditor.editMultiple(base, (v) -> v.set(value - chOffset));
         }
         else
         {
-            base.set(value);
+            this.panel.cameraEditor.editMultiple(base, (v) -> v.set(value));
         }
+    }
+
+
+    private void writeCircleRadius(CircleGizmoTarget target, float relTick, boolean autoKeyframe, double newRad)
+    {
+        if (target.lensClip() != null)
+        {
+            LensOpticsClip lens = target.lensClip();
+
+            if (autoKeyframe)
+            {
+                LensRadiusSettings current = lens.radiusChannel.isEmpty() ? null : lens.radiusChannel.interpolate(relTick);
+                float curRx = current == null ? 1F : current.x;
+                float curRy = current == null ? 1F : current.y;
+                float chRx = (float) (newRad - (lens.radiusX.get() - LensOpticsClip.DEFAULT_RADIUS));
+                float chRy = Math.abs(curRx - curRy) < 1.0e-4F ? chRx : curRy;
+
+                this.panel.cameraEditor.editMultiple(lens.radiusChannel, (ch) -> ch.insert(relTick, new LensRadiusSettings(chRx, chRy)));
+            }
+            else if (!lens.radiusChannel.isEmpty())
+            {
+                LensRadiusSettings settings = lens.radiusChannel.interpolate(relTick);
+                double chRx = settings == null ? 1D : settings.x;
+                double newBaseX = newRad - (chRx - LensOpticsClip.DEFAULT_RADIUS);
+
+                this.panel.cameraEditor.editMultiple(lens.radiusX, (v) -> v.set(newBaseX));
+            }
+            else
+            {
+                this.panel.cameraEditor.editMultiple(lens.radiusX, (v) -> v.set(newRad));
+                this.panel.cameraEditor.editMultiple(lens.radiusY, (v) -> v.set(newRad));
+            }
+
+            return;
+        }
+
+        this.writeCircleDouble(target, target.radius(), target.defRadius(), target.radiusChannel(), relTick, autoKeyframe, newRad);
+    }
+
+
+    private void writeCircleFeather(CircleGizmoTarget target, float relTick, boolean autoKeyframe, double newFeather)
+    {
+        double stored = target.invertFeather() ? MathUtils.clamp(1D - newFeather, 0D, 1D) : newFeather;
+
+        this.writeCircleDouble(target, target.feather(), target.defFeather(), target.featherChannel(), relTick, autoKeyframe, stored);
     }
 
 
@@ -899,12 +988,12 @@ public class UIFilmPreview extends UIElement
         float relTick = this.circleGizmoRelativeTick(target.clip(), context.getTransition());
         double cx = this.readCircleCenterX(target, relTick);
         double cy = this.readCircleCenterY(target, relTick);
-        double rad = this.readCircleDouble(target, target.radius(), target.defRadius(), target.radiusChannel(), relTick);
-        double feather = this.readCircleDouble(target, target.feather(), target.defFeather(), target.featherChannel(), relTick);
+        double rad = this.readCircleRadius(target, relTick);
+        double feather = this.readCircleFeather(target, relTick);
         int px = (int) (area.x + cx * area.w);
         int py = (int) (area.y + cy * area.h);
         int rPx = (int) Math.round(rad * area.h);
-        int fPx = (int) Math.round((rad + feather) * area.h);
+        int fPx = (int) Math.round((rad + feather * target.featherScale()) * area.h);
         int dx = context.mouseX - px;
         int dy = context.mouseY - py;
         double dist = Math.hypot(dx, dy);
@@ -944,7 +1033,7 @@ public class UIFilmPreview extends UIElement
     private void applyCircleGizmoDrag(CircleGizmoTarget target, Area area, int mouseX, int mouseY, float transition)
     {
         float relTick = this.circleGizmoRelativeTick(target.clip(), transition);
-        boolean autoKeyframe = target.clip().autoTrack.get();
+        boolean autoKeyframe = target.clip().autoTrack.get() || BBSSettings.autoKeyframe.get();
 
         if (this.radialBlurDragMode == 1)
         {
@@ -956,19 +1045,19 @@ public class UIFilmPreview extends UIElement
                 double chX = target.override() ? nx : nx - (target.point().get().x - target.defX());
                 double chY = target.override() ? ny : ny - (target.point().get().y - target.defY());
 
-                target.xChannel().insert(relTick, chX);
-                target.yChannel().insert(relTick, chY);
+                this.panel.cameraEditor.editMultiple(target.xChannel(), (ch) -> ch.insert(relTick, chX));
+                this.panel.cameraEditor.editMultiple(target.yChannel(), (ch) -> ch.insert(relTick, chY));
             }
             else if (!target.override() && (!target.xChannel().isEmpty() || !target.yChannel().isEmpty()))
             {
                 double baseX = target.xChannel().isEmpty() ? nx : nx - (target.xChannel().interpolate(relTick) - target.defX());
                 double baseY = target.yChannel().isEmpty() ? ny : ny - (target.yChannel().interpolate(relTick) - target.defY());
 
-                target.point().get().set(baseX, baseY, 0D);
+                this.panel.cameraEditor.editMultiple(target.point(), (p) -> p.get().set(baseX, baseY, 0D));
             }
             else
             {
-                target.point().get().set(nx, ny, 0D);
+                this.panel.cameraEditor.editMultiple(target.point(), (p) -> p.get().set(nx, ny, 0D));
             }
         }
         else if (area.h > 0)
@@ -981,20 +1070,18 @@ public class UIFilmPreview extends UIElement
 
             if (this.radialBlurDragMode == 2)
             {
-                double newRad = MathUtils.clamp(normDist, 0D, 2D);
+                double newRad = MathUtils.clamp(normDist, 0D, target.maxRadius());
 
-                this.writeCircleDouble(target, target.radius(), target.defRadius(), target.radiusChannel(), relTick, autoKeyframe, newRad);
+                this.writeCircleRadius(target, relTick, autoKeyframe, newRad);
             }
             else if (this.radialBlurDragMode == 3)
             {
-                double currentRad = this.readCircleDouble(target, target.radius(), target.defRadius(), target.radiusChannel(), relTick);
-                double newFeather = MathUtils.clamp(normDist - currentRad, 0D, 2D);
+                double currentRad = this.readCircleRadius(target, relTick);
+                double newFeather = MathUtils.clamp((normDist - currentRad) / target.featherScale(), 0D, target.maxFeather());
 
-                this.writeCircleDouble(target, target.feather(), target.defFeather(), target.featherChannel(), relTick, autoKeyframe, newFeather);
+                this.writeCircleFeather(target, relTick, autoKeyframe, newFeather);
             }
         }
-
-        this.panel.cameraEditor.fillData();
     }
 
 
@@ -1041,18 +1128,19 @@ public class UIFilmPreview extends UIElement
             else
             {
                 this.radialBlurDragMode = 0;
+                this.panel.cameraEditor.markLastUndoNoMerging();
             }
         }
 
         float relTick = this.circleGizmoRelativeTick(target.clip(), context.getTransition());
         double cx = this.readCircleCenterX(target, relTick);
         double cy = this.readCircleCenterY(target, relTick);
-        double rad = this.readCircleDouble(target, target.radius(), target.defRadius(), target.radiusChannel(), relTick);
-        double feather = this.readCircleDouble(target, target.feather(), target.defFeather(), target.featherChannel(), relTick);
+        double rad = this.readCircleRadius(target, relTick);
+        double feather = this.readCircleFeather(target, relTick);
         int px = (int) (area.x + cx * area.w);
         int py = (int) (area.y + cy * area.h);
         int rPx = (int) Math.round(rad * area.h);
-        int fPx = (int) Math.round((rad + feather) * area.h);
+        int fPx = (int) Math.round((rad + feather * target.featherScale()) * area.h);
         int rHandleX = px + Math.max(16, rPx);
         int fHandleY = py - Math.max(24, fPx);
         int color = BBSSettings.editorCircleGizmoColor == null ? Colors.WHITE : BBSSettings.editorCircleGizmoColor.get();
@@ -1081,14 +1169,19 @@ public class UIFilmPreview extends UIElement
 
     private static record CircleGizmoTarget(
         CameraClip clip,
+        LensOpticsClip lensClip,
         String label,
         ValuePoint point,
         double defX,
         double defY,
         ValueDouble radius,
         double defRadius,
+        double maxRadius,
         ValueDouble feather,
         double defFeather,
+        double maxFeather,
+        double featherScale,
+        boolean invertFeather,
         KeyframeChannel<Double> xChannel,
         KeyframeChannel<Double> yChannel,
         KeyframeChannel<Double> radiusChannel,

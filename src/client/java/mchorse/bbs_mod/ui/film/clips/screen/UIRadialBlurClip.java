@@ -49,14 +49,14 @@ public class UIRadialBlurClip extends UIKeyframedScreenClip<RadialBlurClip>
     protected List<TrackSpec> getTrackSpecs()
     {
         UIKeyframeSheet.Section blur = new UIKeyframeSheet.Section("radial/blur", IKey.raw("Radial Blur"), Icons.SPHERE, 0x8844aa);
-        UIKeyframeSheet.Section center = new UIKeyframeSheet.Section("radial/center", IKey.raw("Center Position"), Icons.ALL_DIRECTIONS, 0x40bfff);
+        UIKeyframeSheet.Section gizmo = new UIKeyframeSheet.Section("radial/gizmo", IKey.raw("Circle Gizmo"), Icons.CIRCLE, Colors.CYAN);
 
         return List.of(
             new TrackSpec(blur, "strength", IKey.raw("Strength"), 0x8844aa, Icons.SPHERE, this.clip.strengthChannel, null),
-            new TrackSpec(blur, "radius", IKey.raw("Radius"), Colors.CYAN, Icons.CIRCLE, this.clip.radiusChannel, null),
-            new TrackSpec(blur, "feather", IKey.raw("Feather"), Colors.YELLOW, Icons.FADING, this.clip.featherChannel, null),
-            new TrackSpec(center, "x", IKey.raw("Center X"), Colors.RED, Icons.X, this.clip.xChannel, null),
-            new TrackSpec(center, "y", IKey.raw("Center Y"), Colors.GREEN, Icons.Y, this.clip.yChannel, null)
+            new TrackSpec(gizmo, "radius", IKey.raw("Radius"), Colors.CYAN, Icons.CIRCLE, this.clip.radiusChannel, null),
+            new TrackSpec(gizmo, "feather", IKey.raw("Feather"), Colors.YELLOW, Icons.FADING, this.clip.featherChannel, null),
+            new TrackSpec(gizmo, "x", IKey.raw("Center X"), Colors.RED, Icons.X, this.clip.xChannel, null),
+            new TrackSpec(gizmo, "y", IKey.raw("Center Y"), Colors.GREEN, Icons.Y, this.clip.yChannel, null)
         );
     }
 

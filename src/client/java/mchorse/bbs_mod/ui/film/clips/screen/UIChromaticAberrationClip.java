@@ -49,13 +49,14 @@ public class UIChromaticAberrationClip extends UIKeyframedScreenClip<ChromaticAb
     protected List<TrackSpec> getTrackSpecs()
     {
         UIKeyframeSheet.Section section = new UIKeyframeSheet.Section("chromatic/aberration", IKey.raw("Chromatic Aberration"), Icons.FILTER, 0xcc3388);
+        UIKeyframeSheet.Section gizmo = new UIKeyframeSheet.Section("chromatic/gizmo", IKey.raw("Circle Gizmo"), Icons.CIRCLE, Colors.CYAN);
 
         return List.of(
             new TrackSpec(section, "chromatic_aberration", IKey.raw("Strength"), 0xcc3388, Icons.FILTER, this.clip.strengthChannel, null),
-            new TrackSpec(section, "chromatic_aberration_radius", IKey.raw("Radius"), Colors.CYAN, Icons.CIRCLE, this.clip.radiusChannel, null),
-            new TrackSpec(section, "chromatic_aberration_feather", IKey.raw("Feather"), Colors.YELLOW, Icons.FADING, this.clip.featherChannel, null),
-            new TrackSpec(section, "chromatic_aberration_center_x", IKey.raw("Center X"), Colors.RED, Icons.X, this.clip.centerXChannel, null),
-            new TrackSpec(section, "chromatic_aberration_center_y", IKey.raw("Center Y"), Colors.GREEN, Icons.Y, this.clip.centerYChannel, null)
+            new TrackSpec(gizmo, "chromatic_aberration_radius", IKey.raw("Radius"), Colors.CYAN, Icons.CIRCLE, this.clip.radiusChannel, null),
+            new TrackSpec(gizmo, "chromatic_aberration_feather", IKey.raw("Feather"), Colors.YELLOW, Icons.FADING, this.clip.featherChannel, null),
+            new TrackSpec(gizmo, "chromatic_aberration_center_x", IKey.raw("Center X"), Colors.RED, Icons.X, this.clip.centerXChannel, null),
+            new TrackSpec(gizmo, "chromatic_aberration_center_y", IKey.raw("Center Y"), Colors.GREEN, Icons.Y, this.clip.centerYChannel, null)
         );
     }
 
