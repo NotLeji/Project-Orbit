@@ -21,9 +21,6 @@ public class UILensOpticsClip extends UIKeyframedScreenClip<LensOpticsClip>
     public UITrackpad sharpen;
     public UIPointModule center;
 
-    public UITrackpad chromaticStrength;
-    public UIPointModule chromaticCenter;
-
 
     public UILensOpticsClip(LensOpticsClip clip, IUIClipsDelegate editor)
     {
@@ -74,16 +71,6 @@ public class UILensOpticsClip extends UIKeyframedScreenClip<LensOpticsClip>
         );
         this.center.x.values(0.01D, 0.001D, 0.05D);
         this.center.y.values(0.01D, 0.001D, 0.05D);
-
-        this.chromaticStrength = this.trackpad(this.clip.chromaticStrength).limit(-10D, 10D).values(0.05D, 0.01D, 0.2D);
-        this.chromaticStrength.tooltip(IKey.raw("RGB chromatic aberration edge split strength"));
-
-        this.chromaticCenter = this.bind(
-            new UIPointModule(this.editor, IKey.raw("Chromatic Center")).only2d().contextMenu(),
-            () -> this.chromaticCenter.fill(this.clip.chromaticCenter)
-        );
-        this.chromaticCenter.x.values(0.01D, 0.001D, 0.05D);
-        this.chromaticCenter.y.values(0.01D, 0.001D, 0.05D);
     }
 
 
@@ -102,13 +89,8 @@ public class UILensOpticsClip extends UIKeyframedScreenClip<LensOpticsClip>
             UI.labelRow(IKey.raw("Sharpen"), this.sharpen)
         ));
         this.panels.add(this.center);
-        this.panels.add(this.section(
-            IKey.raw("Chromatic Aberration"),
-            UI.labelRow(IKey.raw("Strength"), this.chromaticStrength)
-        ));
-        this.panels.add(this.chromaticCenter);
         this.panels.add(this.section(IKey.raw("Keyframe Tracks"), this.edit).tooltip(
-            IKey.raw("Animate lens distortion, radius, center, and chromatic aberration")
+            IKey.raw("Animate lens distortion, radius, hardness, sharpen, and center")
         ));
     }
 }

@@ -498,6 +498,7 @@
 	"bbs.ui.camera.clips.bbs:color": "Color Grade",
 	"bbs.ui.camera.clips.bbs:break_block": "Block breaking progress",
 	"bbs.ui.camera.clips.bbs:chat": "Chat message",
+	"bbs.ui.camera.clips.bbs:chromatic_aberration": "Chromatic Aberration",
 	"bbs.ui.camera.clips.bbs:cinematic": "Cinematic Effect",
 	"bbs.ui.camera.clips.bbs:command": "Command",
 	"bbs.ui.camera.clips.bbs:curve": "Curve",

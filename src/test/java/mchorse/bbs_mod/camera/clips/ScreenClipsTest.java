@@ -5,6 +5,7 @@ import mchorse.bbs_mod.camera.clips.misc.ImageOverlay;
 import mchorse.bbs_mod.camera.clips.misc.Subtitle;
 import mchorse.bbs_mod.camera.clips.screen.AspectRatioPreset;
 import mchorse.bbs_mod.camera.clips.screen.AtmosphereClip;
+import mchorse.bbs_mod.camera.clips.screen.ChromaticAberrationClip;
 import mchorse.bbs_mod.camera.clips.screen.CinematicClip;
 import mchorse.bbs_mod.camera.clips.screen.ColorClip;
 import mchorse.bbs_mod.camera.clips.screen.ColorEffect;
@@ -639,8 +640,8 @@ public class ScreenClipsTest
         LensOpticsClip lens = new LensOpticsClip();
 
         check(lens.copy() instanceof LensOpticsClip, "LensOpticsClip.copy returns LensOpticsClip");
+        check(lens.channels.length == 7, "LensOpticsClip declares 7 dedicated lens channels");
         lens.distortion.set(1.5D);
-        lens.chromaticStrength.set(-1D);
         lens.center.get().set(0.25D, 0.75D, 0D);
         lens.layer.set(2);
 
@@ -657,7 +658,7 @@ public class ScreenClipsTest
             ColorEffect e = lensEffects.get(0);
 
             check(Math.abs(e.lensDistortion - 0.30F) < 1e-4F, "LensOpticsClip scales static distortion by 0.20");
-            check(Math.abs(e.chromaticAberration - (-0.05F)) < 1e-4F, "LensOpticsClip scales static chromaticStrength by 0.05");
+            check(Math.abs(e.chromaticAberration) < 1e-4F, "LensOpticsClip leaves chromaticAberration 0");
             check(Math.abs(e.lensCenterX - 0.25F) < 1e-4F && Math.abs(e.lensCenterY - 0.75F) < 1e-4F, "LensOpticsClip uses static center");
         }
 
@@ -673,6 +674,45 @@ public class ScreenClipsTest
         check(Math.abs(lensRound.distortion.get() - 1.5D) < 1e-4D
             && Math.abs(lensRound.distortionChannel.interpolate(0F) - 0.5D) < 1e-4D,
             "LensOpticsClip round-trips static and keyframe values");
+
+        /* 1b. ChromaticAberrationClip */
+        ChromaticAberrationClip caClip = new ChromaticAberrationClip();
+
+        check(caClip.copy() instanceof ChromaticAberrationClip, "ChromaticAberrationClip.copy returns ChromaticAberrationClip");
+        check(caClip.channels.length == 3, "ChromaticAberrationClip declares 3 channels");
+        caClip.strength.set(-1D);
+        caClip.center.get().set(0.25D, 0.75D, 0D);
+
+        ClipContext<Clip, Position> caCtx = dummyContext(0, 0F);
+
+        caClip.apply(caCtx, new Position());
+
+        List<ColorEffect> caEffects = ColorClip.getEffects(caCtx);
+
+        check(caEffects.size() == 1 && caEffects.get(0).hasCinematic, "ChromaticAberrationClip emits cinematic ColorEffect");
+
+        if (caEffects.size() == 1)
+        {
+            ColorEffect e = caEffects.get(0);
+
+            check(Math.abs(e.chromaticAberration - (-0.05F)) < 1e-4F, "ChromaticAberrationClip scales static strength by 0.05");
+            check(Math.abs(e.chromaticAberrationCenterX - 0.25F) < 1e-4F
+                && Math.abs(e.chromaticAberrationCenterY - 0.75F) < 1e-4F,
+                "ChromaticAberrationClip uses static center");
+        }
+
+        caClip.strengthChannel.insert(0F, -1D);
+        caEffects.clear();
+        caClip.apply(caCtx, new Position());
+        check(caEffects.size() == 1 && Math.abs(caEffects.get(0).chromaticAberration - (-0.10F)) < 1e-4F,
+            "ChromaticAberrationClip combines static and keyframe strength");
+
+        ChromaticAberrationClip caRound = new ChromaticAberrationClip();
+
+        caRound.fromData(caClip.toData());
+        check(Math.abs(caRound.strength.get() - (-1D)) < 1e-4D
+            && Math.abs(caRound.strengthChannel.interpolate(0F) - (-1D)) < 1e-4D,
+            "ChromaticAberrationClip round-trips static and keyframe values");
 
         /* 2. RetroClip */
         RetroClip retro = new RetroClip();

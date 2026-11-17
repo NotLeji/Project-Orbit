@@ -16,7 +16,7 @@ import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 import org.joml.Vector3f;
 
 /**
- * Camera clip for lens distortion, framing overscan compensation, and chromatic aberration.
+ * Camera clip for lens distortion and framing overscan compensation.
  */
 public class LensOpticsClip extends CameraClip
 {
@@ -34,9 +34,6 @@ public class LensOpticsClip extends CameraClip
     public final ValueDouble sharpen = new ValueDouble("sharpen", DEFAULT_SHARPEN, -5D, 5D);
     public final ValuePoint center = new ValuePoint("center", new Point(DEFAULT_CENTER_X, DEFAULT_CENTER_Y, 0D));
 
-    public final ValueDouble chromaticStrength = new ValueDouble("chromaticStrength", 0D, -10D, 10D);
-    public final ValuePoint chromaticCenter = new ValuePoint("chromaticCenter", new Point(DEFAULT_CENTER_X, DEFAULT_CENTER_Y, 0D));
-
     public final KeyframeChannel<Double> distortionChannel = new KeyframeChannel<>("lensDistortion", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> distanceFactorChannel = new KeyframeChannel<>("lens_distance_factor", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<LensRadiusSettings> radiusChannel = new KeyframeChannel<>("lens_radius", KeyframeFactories.LENS_RADIUS_SETTINGS);
@@ -44,9 +41,6 @@ public class LensOpticsClip extends CameraClip
     public final KeyframeChannel<Double> sharpenChannel = new KeyframeChannel<>("lens_sharpen", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> centerXChannel = new KeyframeChannel<>("lens_center_x", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> centerYChannel = new KeyframeChannel<>("lens_center_y", KeyframeFactories.DOUBLE);
-    public final KeyframeChannel<Double> chromaticStrengthChannel = new KeyframeChannel<>("chromatic_aberration", KeyframeFactories.DOUBLE);
-    public final KeyframeChannel<Double> chromaticCenterXChannel = new KeyframeChannel<>("chromatic_aberration_center_x", KeyframeFactories.DOUBLE);
-    public final KeyframeChannel<Double> chromaticCenterYChannel = new KeyframeChannel<>("chromatic_aberration_center_y", KeyframeFactories.DOUBLE);
 
     public final KeyframeChannel<?>[] channels;
     public final ValueGroup channelsGroup = new ValueGroup("channels");
@@ -64,10 +58,7 @@ public class LensOpticsClip extends CameraClip
             this.hardnessChannel,
             this.sharpenChannel,
             this.centerXChannel,
-            this.centerYChannel,
-            this.chromaticStrengthChannel,
-            this.chromaticCenterXChannel,
-            this.chromaticCenterYChannel
+            this.centerYChannel
         };
 
         this.add(this.distortion);
@@ -77,8 +68,6 @@ public class LensOpticsClip extends CameraClip
         this.add(this.hardness);
         this.add(this.sharpen);
         this.add(this.center);
-        this.add(this.chromaticStrength);
-        this.add(this.chromaticCenter);
 
         for (KeyframeChannel<?> channel : this.channels)
         {
@@ -127,10 +116,6 @@ public class LensOpticsClip extends CameraClip
         float ls = ScreenClipUtils.resolve(this.sharpen, DEFAULT_SHARPEN, this.sharpenChannel, t);
         float lensCX = ScreenClipUtils.resolvePointX(this.center, DEFAULT_CENTER_X, this.centerXChannel, t);
         float lensCY = ScreenClipUtils.resolvePointY(this.center, DEFAULT_CENTER_Y, this.centerYChannel, t);
-
-        float ca = ScreenClipUtils.resolve(this.chromaticStrength, this.chromaticStrengthChannel, t) * 0.05F;
-        float caCX = ScreenClipUtils.resolvePointX(this.chromaticCenter, DEFAULT_CENTER_X, this.chromaticCenterXChannel, t);
-        float caCY = ScreenClipUtils.resolvePointY(this.chromaticCenter, DEFAULT_CENTER_Y, this.chromaticCenterYChannel, t);
         float lens = ld * factor;
 
         if (lens > 1.0e-6F && Math.abs(ldf) > 1.0e-6F)
@@ -150,12 +135,9 @@ public class LensOpticsClip extends CameraClip
             }
         }
 
-        if (ca != 0F || ld != 0F)
+        if (ld != 0F)
         {
             this.colorEffect.hasCinematic = true;
-            this.colorEffect.chromaticAberration = ca * factor;
-            this.colorEffect.chromaticAberrationCenterX = caCX;
-            this.colorEffect.chromaticAberrationCenterY = caCY;
             this.colorEffect.lensDistortion = lens;
             this.colorEffect.lensRadiusX = radX;
             this.colorEffect.lensRadiusY = radY;
