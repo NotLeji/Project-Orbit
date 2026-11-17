@@ -23,6 +23,13 @@ public class UIRemapperClip extends UIClip<RemapperClip>
     }
 
     @Override
+    protected boolean hasKeyframeTracks()
+    {
+        return true;
+    }
+
+
+    @Override
     protected void registerUI()
     {
         super.registerUI();

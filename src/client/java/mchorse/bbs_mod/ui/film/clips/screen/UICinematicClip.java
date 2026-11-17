@@ -33,6 +33,13 @@ public class UICinematicClip extends UIClip<CinematicClip>
 
 
     @Override
+    protected boolean hasKeyframeTracks()
+    {
+        return true;
+    }
+
+
+    @Override
     protected void registerUI()
     {
         super.registerUI();

@@ -220,9 +220,9 @@ public abstract class UIClip <T extends Clip> extends UIElement
 
         this.enabled = this.toggle(UIKeys.CAMERA_PANELS_ENABLED, clip.enabled);
 
-        if (clip instanceof CameraClip cameraClip)
+        if (clip instanceof CameraClip cameraClip && this.hasKeyframeTracks())
         {
-            this.autoTrack = this.toggle(IKey.raw("Auto Track"), cameraClip.autoTrack);
+            this.autoTrack = this.toggle(IKey.raw("Auto Keyframe"), cameraClip.autoTrack);
             this.autoTrack.tooltip(IKey.raw("Automatically insert/update keyframes at the playhead when editing controls"));
         }
 
@@ -284,6 +284,12 @@ public abstract class UIClip <T extends Clip> extends UIElement
         float cursor = this.editor.getKeyframeCursor(context == null ? 0F : context.getTransition());
 
         return MathUtils.clamp(cursor - this.clip.tick.get(), 0F, (float) this.clip.duration.get());
+    }
+
+
+    protected boolean hasKeyframeTracks()
+    {
+        return false;
     }
 
 

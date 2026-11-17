@@ -9,7 +9,7 @@ import mchorse.bbs_mod.utils.interps.Lerps;
 
 public abstract class CameraClip extends Clip
 {
-    public final ValueBoolean autoTrack = new ValueBoolean("autoTrack", true);
+    public final ValueBoolean autoTrack = new ValueBoolean("autoTrack", false);
 
 
     public CameraClip()

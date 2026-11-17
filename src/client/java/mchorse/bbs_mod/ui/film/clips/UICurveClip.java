@@ -87,6 +87,13 @@ public class UICurveClip extends UIClip<CurveClip>
     }
 
     @Override
+    protected boolean hasKeyframeTracks()
+    {
+        return true;
+    }
+
+
+    @Override
     protected void registerUI()
     {
         super.registerUI();

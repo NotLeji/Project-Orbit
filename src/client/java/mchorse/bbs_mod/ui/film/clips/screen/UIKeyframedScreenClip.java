@@ -50,6 +50,13 @@ public abstract class UIKeyframedScreenClip <T extends CameraClip> extends UICli
     }
 
 
+    @Override
+    protected boolean hasKeyframeTracks()
+    {
+        return true;
+    }
+
+
     protected abstract KeyframeChannel<?>[] getKeyframeChannels();
 
 

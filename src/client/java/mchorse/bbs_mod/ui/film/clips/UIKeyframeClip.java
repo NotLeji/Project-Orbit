@@ -34,6 +34,13 @@ public class UIKeyframeClip extends UIClip<KeyframeClip>
     }
 
     @Override
+    protected boolean hasKeyframeTracks()
+    {
+        return true;
+    }
+
+
+    @Override
     protected void addEnvelopes()
     {
         super.addEnvelopes();
@@ -159,9 +166,9 @@ public class UIKeyframeClip extends UIClip<KeyframeClip>
                 }
 
                 channel.postNotify();
-            }
 
-            return;
+                return;
+            }
         }
 
         KeyframeSegment<Double> segment = channel.findSegment(tick);
