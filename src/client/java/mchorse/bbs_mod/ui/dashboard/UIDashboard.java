@@ -11,6 +11,8 @@ import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.api.client.events.RegisterDashboardPanelsEvent;
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.l10n.keys.IKey;
+import mchorse.bbs_mod.physics.BBSPhysicsSettings;
+import mchorse.bbs_mod.physics.client.PhysicsKeybinds;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.ui.UISettingsOverlayPanel;
 import mchorse.bbs_mod.ui.Keys;
@@ -150,6 +152,10 @@ public class UIDashboard extends UIBaseMenu
             BBSSettings.ikDebug.enabled.set(enabled);
             BBSSettings.physicsDebug.enabled.set(enabled);
         }).category(category);
+        this.overlay.keys().register(PhysicsKeybinds.TOGGLE_DEBUG, () ->
+        {
+            BBSPhysicsSettings.debug.toggle();
+        }).strict().active(() -> BBSPhysicsSettings.debug != null);
         this.overlay.keys().register(Keys.TOGGLE_SHADERS, BBSRendering::toggleIrisShaders).category(category);
         this.overlay.keys().register(Keys.OPEN_SETTINGS, () ->
         {

@@ -7,6 +7,7 @@ import mchorse.bbs_mod.camera.clips.CameraClip;
 import mchorse.bbs_mod.camera.clips.ClipFactoryData;
 import mchorse.bbs_mod.camera.clips.converters.IClipConverter;
 import mchorse.bbs_mod.camera.clips.overwrite.KeyframeClip;
+import mchorse.bbs_mod.camera.data.Point;
 import mchorse.bbs_mod.camera.utils.TimeUtils;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.ListType;
@@ -18,6 +19,7 @@ import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.l10n.keys.IKey;
+import mchorse.bbs_mod.physics.actions.ImpulseActionClip;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.Keys;
 import mchorse.bbs_mod.ui.UIKeys;
@@ -371,6 +373,25 @@ public class UIClips extends UITimelineCanvas
         if (clip instanceof CameraClip)
         {
             ((CameraClip) clip).fromCamera(this.delegate.getCamera());
+        }
+
+        if (clip instanceof ImpulseActionClip impulse && this.delegate != null && this.delegate.getFilm() != null)
+        {
+            for (Replay replay : this.delegate.getFilm().replays.getList())
+            {
+                if (replay.actions == this.getClips())
+                {
+                    int replayTick = replay.getTick(tick);
+
+                    impulse.point.set(new Point(
+                        replay.keyframes.x.interpolate(replayTick),
+                        replay.keyframes.y.interpolate(replayTick),
+                        replay.keyframes.z.interpolate(replayTick)
+                    ));
+
+                    break;
+                }
+            }
         }
 
         this.addClip(clip, tick, layer, duration);

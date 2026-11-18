@@ -85,6 +85,35 @@ import mchorse.bbs_mod.morphing.Morph;
 import mchorse.bbs_mod.network.ClientNetwork;
 import mchorse.bbs_mod.network.ServerNetwork;
 import mchorse.bbs_mod.particles.ParticleManager;
+import mchorse.bbs_mod.physics.actions.ImpulseActionClip;
+import mchorse.bbs_mod.physics.actions.TearActionClip;
+import mchorse.bbs_mod.physics.balloon.BalloonForm;
+import mchorse.bbs_mod.physics.chain.ChainForm;
+import mchorse.bbs_mod.physics.chain.ChainKnob;
+import mchorse.bbs_mod.physics.client.PhysicsApiIntegration;
+import mchorse.bbs_mod.physics.client.PhysicsKeybinds;
+import mchorse.bbs_mod.physics.client.clips.PhysicsFilmTool;
+import mchorse.bbs_mod.physics.client.clips.UIImpulseActionClip;
+import mchorse.bbs_mod.physics.client.clips.UITearActionClip;
+import mchorse.bbs_mod.physics.client.collision.UICollisionFormPanel;
+import mchorse.bbs_mod.physics.client.forms.BalloonFormRenderer;
+import mchorse.bbs_mod.physics.client.forms.ChainFormRenderer;
+import mchorse.bbs_mod.physics.client.forms.ClothFormRenderer;
+import mchorse.bbs_mod.physics.client.forms.PhysicsFormSection;
+import mchorse.bbs_mod.physics.client.forms.PhysicsKeys;
+import mchorse.bbs_mod.physics.client.forms.UIBalloonFormPanel;
+import mchorse.bbs_mod.physics.client.forms.UIChainFormPanel;
+import mchorse.bbs_mod.physics.client.forms.UIClothFormPanel;
+import mchorse.bbs_mod.physics.client.forms.UIPhysicsFormPanel;
+import mchorse.bbs_mod.physics.client.forms.UISoftForm;
+import mchorse.bbs_mod.physics.client.scene.FilmBake;
+import mchorse.bbs_mod.physics.client.scene.FilmScenes;
+import mchorse.bbs_mod.physics.client.scene.SceneStatusOverlay;
+import mchorse.bbs_mod.physics.cloth.ClothForm;
+import mchorse.bbs_mod.physics.engine.JoltEngine;
+import mchorse.bbs_mod.physics.forms.BodyKnob;
+import mchorse.bbs_mod.physics.forms.PhysicsForms;
+import mchorse.bbs_mod.physics.ragdoll.RagdollKnob;
 import mchorse.bbs_mod.resources.AssetProvider;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.resources.packs.URLError;
@@ -97,6 +126,10 @@ import mchorse.bbs_mod.ui.dashboard.DashboardWarmup;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.dashboard.panels.UIDashboardPanels;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.UIFilmPreview;
+import mchorse.bbs_mod.ui.film.controller.UIFilmController;
+import mchorse.bbs_mod.ui.film.replays.UIReplayPropertiesPanel;
+import mchorse.bbs_mod.ui.forms.editors.forms.UIForm;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.ui.model_blocks.UIModelBlockEditorMenu;
@@ -523,6 +556,14 @@ public class BBSModClient implements ClientModInitializer
         this.registerLifecycleEvents(provider);
         this.registerRenderersAndDirectories();
 
+        JoltEngine.available();
+        PhysicsApiIntegration.register();
+
+        FilmEvents.CREATED.register(FilmScenes::onSetup);
+        FilmEvents.TICK_AFTER.register(FilmScenes::onTick);
+        FilmEvents.RENDER_AFTER.register(FilmScenes::onRender);
+        FilmEvents.SHUTDOWN.register(FilmScenes::onShutdown);
+
         BBSMod.events.post(new BBSClientReadyEvent());
     }
 
@@ -602,6 +643,7 @@ public class BBSModClient implements ClientModInitializer
         /* Both of these are read by the objects made right below, and both lists are rebuilt
          * on every asset reload — so the moment to add to them is before the first build. */
         BBSMod.events.post(new RegisterModelLoadersEvent());
+        FormCategories.registerSection(PhysicsFormSection::new);
         BBSMod.events.post(new RegisterFormSectionsEvent());
 
         models = new ModelManager(provider);
@@ -641,6 +683,8 @@ public class BBSModClient implements ClientModInitializer
         TrackCategories.finishRegistration();
 
         KeybindSettings.registerClasses();
+        KeybindSettings.register(PhysicsKeybinds.class);
+        KeybindSettings.registerCategoryIcon("bbs_physics", Icons.PHYSICS);
 
         BBSMod.events.post(new RegisterKeybindsEvent());
 
@@ -741,14 +785,24 @@ public class BBSModClient implements ClientModInitializer
          * They used to fill themselves in static initialisers, so the moment depended on who
          * touched the class first — a moment nobody chose and an addon could not aim at. */
         FormUtilsClient.setup();
+        FormUtilsClient.register(ClothForm.class, ClothFormRenderer::new);
+        FormUtilsClient.register(BalloonForm.class, BalloonFormRenderer::new);
+        FormUtilsClient.register(ChainForm.class, ChainFormRenderer::new);
         BBSMod.events.post(new RegisterFormRenderersEvent());
 
         UIFormEditor.setup();
+        UIFormEditor.register(ClothForm.class, () -> new UISoftForm<>(UIClothFormPanel::new, PhysicsKeys.CLOTH_TITLE, Icons.MATERIAL));
+        UIFormEditor.register(BalloonForm.class, () -> new UISoftForm<>(UIBalloonFormPanel::new, PhysicsKeys.BALLOON_TITLE, Icons.SPHERE));
+        UIFormEditor.register(ChainForm.class, () -> new UISoftForm<>(UIChainFormPanel::new, PhysicsKeys.CHAIN_TITLE, Icons.CURVES));
         BBSMod.events.post(new RegisterFormEditorsEvent());
+        this.registerPhysicsFormPanels();
         BBSMod.events.post(new RegisterFormPanelsEvent());
+        UIReplayPropertiesPanel.registerAction(FilmBake::button);
         BBSMod.events.post(new RegisterReplayActionsEvent());
 
         UIClip.setup();
+        UIClip.register(ImpulseActionClip.class, UIImpulseActionClip::new);
+        UIClip.register(TearActionClip.class, UITearActionClip::new);
         BBSMod.events.post(new RegisterClipPanelsEvent());
 
         UIKeyframeFactory.setup();
@@ -761,6 +815,7 @@ public class BBSModClient implements ClientModInitializer
         BBSMod.events.post(new RegisterClipRenderersEvent());
 
         TrackStyle.setup();
+        this.registerPhysicsTrackStyles();
         BBSMod.events.post(new RegisterTrackStylesEvent());
 
         Importers.setup();
@@ -769,8 +824,77 @@ public class BBSModClient implements ClientModInitializer
         FrameOverlays.setup();
         BBSMod.events.post(new RegisterFrameOverlaysEvent());
 
+        UIFilmPreview.registerOverlay(SceneStatusOverlay::new);
         BBSMod.events.post(new RegisterPreviewOverlaysEvent());
+        UIFilmController.registerTool(PhysicsFilmTool::new);
         BBSMod.events.post(new RegisterFilmToolsEvent());
+    }
+
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private void registerPhysicsFormPanels()
+    {
+        UIForm.registerPanelExtension((editor) ->
+        {
+            if (editor instanceof UISoftForm)
+            {
+                return;
+            }
+
+            UIForm raw = editor;
+
+            raw.registerPanel(new UICollisionFormPanel(raw), PhysicsKeys.COLLISION_TITLE, Icons.SHAPES);
+            raw.registerPanel(new UIPhysicsFormPanel(raw), PhysicsKeys.PHYSICS_TITLE, Icons.PHYSICS);
+        });
+    }
+
+
+    private void registerPhysicsTrackStyles()
+    {
+        TrackStyle.register(PhysicsForms.AUTHORITY_KEY, Icons.PHYSICS, 0x62c980);
+        TrackStyle.registerLabel(PhysicsForms.AUTHORITY_KEY, PhysicsKeys.AUTHORITY);
+
+        for (BodyKnob knob : BodyKnob.values())
+        {
+            TrackStyle.register(knob.id, Icons.BLOCK, 0xe5a45b);
+            TrackStyle.registerLabel(knob.id, switch (knob)
+            {
+                case MASS -> PhysicsKeys.MASS;
+                case FRICTION -> PhysicsKeys.FRICTION;
+                case RESTITUTION -> PhysicsKeys.RESTITUTION;
+                case LINEAR_DAMPING -> PhysicsKeys.BODY_DAMPING;
+                case ANGULAR_DAMPING -> PhysicsKeys.BODY_DAMPING;
+                case GRAVITY -> PhysicsKeys.BODY_GRAVITY;
+            });
+        }
+
+        for (RagdollKnob knob : RagdollKnob.values())
+        {
+            TrackStyle.register(knob.id, Icons.POSE, 0xb28be0);
+            TrackStyle.registerLabel(knob.id, switch (knob)
+            {
+                case MASS -> PhysicsKeys.RAGDOLL_MASS;
+                case DAMPING -> PhysicsKeys.RAGDOLL_DAMPING;
+                case FRICTION -> PhysicsKeys.RAGDOLL_FRICTION;
+                case GRAVITY -> PhysicsKeys.BODY_GRAVITY;
+                case MUSCLES -> PhysicsKeys.RAGDOLL_MUSCLES;
+                case MUSCLE_DAMPING -> PhysicsKeys.RAGDOLL_DAMPING;
+            });
+        }
+
+        for (ChainKnob knob : ChainKnob.values())
+        {
+            TrackStyle.register(knob.id, Icons.CURVES, 0x58bec9);
+            TrackStyle.registerLabel(knob.id, switch (knob)
+            {
+                case STIFFNESS -> PhysicsKeys.CHAIN_STIFFNESS_LABEL;
+                case DAMPING -> PhysicsKeys.CHAIN_DAMPING_LABEL;
+                case GRAVITY -> PhysicsKeys.BODY_GRAVITY;
+                case MASS -> PhysicsKeys.CHAIN_MASS;
+                case FALLOFF -> PhysicsKeys.CHAIN_FALLOFF_LABEL;
+                case BEND -> PhysicsKeys.CHAIN_BEND_LABEL;
+            });
+        }
     }
 
 
@@ -991,6 +1115,7 @@ public class BBSModClient implements ClientModInitializer
             ClientNetwork.resetHandshake();
             films.reset();
             cameraController.reset();
+            FilmScenes.clear();
         });
 
         HudRenderCallback.EVENT.register((drawContext, tickDelta) ->
