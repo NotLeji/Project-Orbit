@@ -89,6 +89,8 @@ import mchorse.bbs_mod.forms.forms.VanillaParticleForm;
 import mchorse.bbs_mod.items.GunItem;
 import mchorse.bbs_mod.morphing.Morph;
 import mchorse.bbs_mod.network.ServerNetwork;
+import mchorse.bbs_mod.physics.BBSPhysics;
+import mchorse.bbs_mod.physics.BBSPhysicsSettings;
 import mchorse.bbs_mod.resources.AssetProvider;
 import mchorse.bbs_mod.resources.ISourcePack;
 import mchorse.bbs_mod.resources.Link;
@@ -531,6 +533,7 @@ public class BBSMod implements ModInitializer
         events.post(new RegisterActionClipsEvent(factoryActionClips));
 
         setupConfig(Icons.SETTINGS, "bbs", new File(settingsFolder, "bbs.json"), BBSSettings::register);
+        setupConfig(Icons.PHYSICS, BBSPhysics.MOD_ID, new File(settingsFolder, "bbs_physics.json"), BBSPhysicsSettings::register);
 
         events.post(new RegisterSettingsEvent());
 

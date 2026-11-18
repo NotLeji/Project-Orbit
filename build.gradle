@@ -32,6 +32,8 @@ repositories {
 		name = "Gegy"
 		url = "https://maven.gegy.dev/"
 	}
+
+	mavenCentral()
 }
 
 loom {
@@ -59,6 +61,8 @@ tasks.named('runClient', JavaExec) {
 	}
 }
 
+def joltPlatforms = ["Windows64", "Linux64", "Linux_ARM64", "MacOSX64", "MacOSX_ARM64"]
+
 dependencies {
 	// To change the versions see the gradle.properties file
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
@@ -77,6 +81,15 @@ dependencies {
 
 	modImplementation "org.anarres:jcpp:1.4.14"
 	modImplementation "io.github.douira:glsl-transformer:2.0.0-pre13"
+
+	implementation "com.github.stephengold:jolt-jni-Windows64:${project.jolt_version}"
+	include "com.github.stephengold:jolt-jni-Windows64:${project.jolt_version}"
+
+	joltPlatforms.each { platform ->
+		def nativeVersion = platform == 'Linux_ARM64' ? project.jolt_linux_arm64_version : project.jolt_version
+		runtimeOnly "com.github.stephengold:jolt-jni-${platform}:${nativeVersion}:ReleaseSp"
+		include "com.github.stephengold:jolt-jni-${platform}:${nativeVersion}:ReleaseSp"
+	}
 }
 
 processResources {
