@@ -1,7 +1,7 @@
 package mchorse.bbs_mod.physics.client.ragdoll;
 
-import mchorse.bbs_mod.cubic.data.model.Model;
-import mchorse.bbs_mod.cubic.data.model.ModelGroup;
+import mchorse.bbs_mod.cubic.IModel;
+import mchorse.bbs_mod.cubic.RigBone;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCacheEntry;
 import mchorse.bbs_mod.physics.client.collision.CollisionCollector;
@@ -56,7 +56,7 @@ public final class RagdollAttachment
      * @return bone name → parent bone name. A bone missing from the map is the trunk: it hangs off
      *         nothing, which is correct for exactly one part per ragdoll
      */
-    public static Map<String, String> resolve(FormRagdoll config, List<CollisionCollector.Piece> pieces, Model model, MatrixCache matrices, Matrix4f actorWorld)
+    public static Map<String, String> resolve(FormRagdoll config, List<CollisionCollector.Piece> pieces, IModel model, MatrixCache matrices, Matrix4f actorWorld)
     {
         Map<String, CollisionCollector.Piece> byBone = new LinkedHashMap<>();
 
@@ -66,7 +66,6 @@ public final class RagdollAttachment
         }
 
         Map<String, String> parents = new HashMap<>();
-        List<String> loose = new ArrayList<>();
 
         for (String bone : byBone.keySet())
         {
@@ -75,89 +74,87 @@ public final class RagdollAttachment
 
             if (chosen == null)
             {
-                chosen = nearestMarkedAncestor(model == null ? null : model.getGroup(bone), byBone);
+                chosen = nearestMarkedAncestor(model == null ? null : model.getBone(bone), byBone);
             }
 
             if (chosen != null)
             {
                 parents.put(bone, chosen);
             }
-            else
-            {
-                loose.add(bone);
-            }
         }
 
         breakCycles(parents, byBone);
 
-        if (loose.isEmpty())
+        List<String> roots = new ArrayList<>();
+
+        for (String bone : byBone.keySet())
+        {
+            if (!parents.containsKey(bone))
+            {
+                roots.add(bone);
+            }
+        }
+
+        if (roots.size() <= 1)
         {
             return parents;
         }
 
-        List<String> attached = new ArrayList<>(byBone.keySet());
+        Map<String, List<String>> subtrees = new LinkedHashMap<>();
 
-        attached.removeAll(loose);
-
-        if (attached.isEmpty())
+        for (String root : roots)
         {
-            String trunk = null;
-            float best = -1F;
-
-            for (String bone : loose)
-            {
-                float volume = shapesVolume(byBone.get(bone));
-
-                if (volume > best)
-                {
-                    best = volume;
-                    trunk = bone;
-                }
-            }
-
-            loose.remove(trunk);
-            attached.add(trunk);
+            subtrees.put(root, new ArrayList<>());
         }
 
-        /* Nearest loose bone first, so a hand two steps from the torso can arrive through an arm
-         * that gets attached before it. */
-        while (!loose.isEmpty())
+        for (String bone : byBone.keySet())
         {
-            String bestBone = null;
+            subtrees.get(rootOf(bone, parents)).add(bone);
+        }
+
+        String trunk = pickTrunkRoot(roots, subtrees, byBone);
+        List<String> connected = new ArrayList<>(subtrees.get(trunk));
+
+        roots.remove(trunk);
+
+        /* Nearest unattached subtree root first, connecting components without closing loops inside a limb. */
+        while (!roots.isEmpty())
+        {
+            String bestRoot = null;
             String bestTarget = null;
             float bestDistance = Float.MAX_VALUE;
 
-            for (String bone : loose)
+            for (String root : roots)
             {
-                Vector3f pivot = pivotWorld(byBone.get(bone), matrices, actorWorld);
+                Vector3f pivot = pivotWorld(byBone.get(root), matrices, actorWorld);
 
                 if (pivot == null)
                 {
                     continue;
                 }
 
-                for (String target : attached)
+                for (String target : connected)
                 {
                     float distance = distanceToShapes(pivot, byBone.get(target), matrices, actorWorld);
 
                     if (distance < bestDistance)
                     {
                         bestDistance = distance;
-                        bestBone = bone;
+                        bestRoot = root;
                         bestTarget = target;
                     }
                 }
             }
 
-            if (bestBone == null)
+            if (bestRoot == null)
             {
-                /* Nothing measurable left — bones whose frames the matrix cache does not have. */
+                /* Nothing measurable left — roots whose frames the matrix cache does not have. */
                 break;
             }
 
-            parents.put(bestBone, bestTarget);
-            loose.remove(bestBone);
-            attached.add(bestBone);
+            parents.put(bestRoot, bestTarget);
+            roots.remove(bestRoot);
+            connected.addAll(subtrees.get(bestRoot));
         }
 
         return parents;
@@ -233,21 +230,61 @@ public final class RagdollAttachment
     }
 
     /** Walks up the model's bone tree to the first ancestor that is itself a marked part. */
-    private static String nearestMarkedAncestor(ModelGroup group, Map<String, CollisionCollector.Piece> byBone)
+    private static String nearestMarkedAncestor(RigBone bone, Map<String, CollisionCollector.Piece> byBone)
     {
-        ModelGroup parent = group == null ? null : group.parent;
+        RigBone parent = bone == null ? null : bone.getParentBone();
 
         while (parent != null)
         {
-            if (byBone.containsKey(parent.id))
+            String name = parent.getBoneName();
+
+            if (byBone.containsKey(name))
             {
-                return parent.id;
+                return name;
             }
 
-            parent = parent.parent;
+            parent = parent.getParentBone();
         }
 
         return null;
+    }
+
+
+    private static String rootOf(String bone, Map<String, String> parents)
+    {
+        String at = bone;
+
+        while (parents.containsKey(at))
+        {
+            at = parents.get(at);
+        }
+
+        return at;
+    }
+
+
+    private static String pickTrunkRoot(List<String> roots, Map<String, List<String>> subtrees, Map<String, CollisionCollector.Piece> byBone)
+    {
+        String trunk = roots.get(0);
+        float best = -1F;
+
+        for (String root : roots)
+        {
+            float volume = 0F;
+
+            for (String bone : subtrees.get(root))
+            {
+                volume += shapesVolume(byBone.get(bone));
+            }
+
+            if (volume > best)
+            {
+                best = volume;
+                trunk = root;
+            }
+        }
+
+        return trunk;
     }
 
     /**

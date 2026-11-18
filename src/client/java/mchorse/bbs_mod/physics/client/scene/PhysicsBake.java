@@ -1,8 +1,10 @@
 package mchorse.bbs_mod.physics.client.scene;
 
+import mchorse.bbs_mod.cubic.IModel;
 import mchorse.bbs_mod.cubic.ModelInstance;
-import mchorse.bbs_mod.cubic.data.model.Model;
-import mchorse.bbs_mod.cubic.data.model.ModelGroup;
+import mchorse.bbs_mod.cubic.RigBone;
+import mchorse.bbs_mod.cubic.render.CubicRenderer;
+import mchorse.bbs_mod.cubic.render.ModelPivotFrames;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.tracks.TrackId;
 import mchorse.bbs_mod.film.replays.Replay;
@@ -253,42 +255,47 @@ public final class PhysicsBake
             ModelForm form = entry.getKey();
             ModelInstance instance = ModelFormRenderer.getModel(form);
 
-            if (instance == null || !(instance.model instanceof Model cubic) || !(FormUtilsClient.getRenderer(form) instanceof ModelFormRenderer renderer))
+            if (instance == null || instance.model == null || !(FormUtilsClient.getRenderer(form) instanceof ModelFormRenderer renderer))
             {
                 continue;
             }
 
+            IModel model = instance.model;
             RagdollState ragdoll = FormRagdolls.getState(form);
             RagdollState chain = FormChains.getState(form);
             Pose combined = renderer.getPose();
-            Map<ModelGroup, Vector3f> shifts = new HashMap<>();
+            Map<RigBone, Vector3f> shifts = new HashMap<>();
 
             /* The shift each bone had before the substitution — the IK stretch's, where there was
              * one. The substitution blends on top of it, and the key has to carry only the
              * difference, since the stretch is applied again at draw time. */
-            for (String id : cubic.getAllGroupKeys())
+            for (RigBone bone : model.getRigBones())
             {
-                ModelGroup group = cubic.getGroup(id);
-
-                if (group != null)
-                {
-                    shifts.put(group, group.offset == null ? new Vector3f() : new Vector3f(group.offset));
-                }
+                shifts.put(bone, bone.getOffset() == null ? new Vector3f() : new Vector3f(bone.getOffset()));
             }
 
             RagdollPoseApplier.apply(form, instance, 1F);
 
-            for (Map.Entry<ModelGroup, Vector3f> bone : shifts.entrySet())
-            {
-                ModelGroup group = bone.getKey();
-                float weight = Math.max(weight(ragdoll, group.id), weight(chain, group.id));
+            Map<String, CubicRenderer.PivotFrame> frames = null;
 
-                if (!has(ragdoll, group.id) && !has(chain, group.id))
+            if (model.isFacingFlipped())
+            {
+                frames = new HashMap<>();
+
+                ModelPivotFrames.collect(model, new HashSet<>(model.getAllGroupKeys()), frames, null, false);
+            }
+
+            for (RigBone bone : model.getRigBones())
+            {
+                String name = bone.getBoneName();
+                float weight = Math.max(weight(ragdoll, name), weight(chain, name));
+
+                if (!has(ragdoll, name) && !has(chain, name))
                 {
                     continue;
                 }
 
-                String key = TrackId.bone(entry.getValue(), group.id).toKey();
+                String key = TrackId.bone(entry.getValue(), name).toKey();
                 PoseTransform old = this.existing(key);
                 PoseTransform value = new PoseTransform();
 
@@ -299,7 +306,7 @@ public final class PhysicsBake
 
                 if (weight > 0F)
                 {
-                    this.solve(group, combined.get(group.id), old, bone.getValue(), value);
+                    this.solve(bone, combined.get(name), old, shifts, frames, value);
                 }
 
                 this.stage(key, KeyframeFactories.POSE_TRANSFORM, value, weight > 0F);
@@ -312,21 +319,25 @@ public final class PhysicsBake
     /**
      * The one track value that composes to the bone's substituted frame.
      *
-     * @param group    the bone, holding the substituted orientation and shift
+     * @param bone     the bone, holding the substituted orientation and shift
      * @param combined the form's combined pose for the bone, the track's current value included
      * @param old      the track's current value, or null when the track is empty
-     * @param before   the bone's shift before the substitution
+     * @param shifts   each bone's shift before the substitution
+     * @param frames   the bone pivot frames when working in world stretch coordinates (BOBJ), or null
      * @param value    the key to fill, already holding the old value's colour and the like
      */
-    private void solve(ModelGroup group, PoseTransform combined, PoseTransform old, Vector3f before, PoseTransform value)
+    private void solve(RigBone bone, PoseTransform combined, PoseTransform old, Map<RigBone, Vector3f> shifts, Map<String, CubicRenderer.PivotFrame> frames, PoseTransform value)
     {
         /* The animation channels alone: applyPose added the pose's Euler readback onto the
          * channels, so it is subtracted back out. */
         Vector3f readback = combined == null ? new Vector3f() : combined.getEulerRotation(new Vector3f());
 
-        readback.set((float) Math.toDegrees(readback.x), (float) Math.toDegrees(readback.y), (float) Math.toDegrees(readback.z));
+        if (bone.isRotationInDegrees())
+        {
+            readback.set((float) Math.toDegrees(readback.x), (float) Math.toDegrees(readback.y), (float) Math.toDegrees(readback.z));
+        }
 
-        Quaternionf channels = Matrices.toLocalRotationZYXDegrees(new Vector3f(group.current.rotate).sub(readback));
+        Quaternionf channels = bone.orientFromEuler(new Vector3f(bone.getBoneTransform().rotate).sub(readback));
 
         /* The pose the track is composed onto — the combined pose with the track's own value
          * taken back out. Two Euler poses were added angle by angle, so they are separated the
@@ -352,21 +363,61 @@ public final class PhysicsBake
         }
 
         /* channels × base × key = substituted, solved for the key. */
-        Quaternionf key = channels.mul(base).invert().mul(group.evaluatedRotation()).normalize();
+        Quaternionf key = channels.mul(base).invert().mul(bone.evaluatedRotation()).normalize();
 
         value.rotationMode = Transform.RotationMode.QUATERNION;
         value.quat.set(key);
         value.rotate.set(0F, 0F, 0F);
 
-        /* The shift, in the parent frame, is applied by the renderer as a translate of the pose
-         * channels — sixteenths, with the cubic X flip — so the difference the substitution made
-         * goes into the translate on top of whatever the track already moved the bone by. */
-        Vector3f after = group.offset == null ? new Vector3f() : group.offset;
+        Vector3f before = shifts.get(bone);
+        Vector3f after = bone.getOffset() == null ? new Vector3f() : bone.getOffset();
 
-        value.translate.add(
-            -(after.x - before.x) * 16F,
-            (after.y - before.y) * 16F,
-            (after.z - before.z) * 16F);
+        if (!bone.usesWorldStretchOffset())
+        {
+            /* The shift, in the parent frame, is applied by the renderer as a translate of the pose
+             * channels — sixteenths, with the cubic X flip — so the difference the substitution made
+             * goes into the translate on top of whatever the track already moved the bone by. */
+            value.translate.add(
+                -(after.x - before.x) * 16F,
+                (after.y - before.y) * 16F,
+                (after.z - before.z) * 16F);
+        }
+        else
+        {
+            CubicRenderer.PivotFrame frame = frames == null ? null : frames.get(bone.getBoneName());
+
+            if (frame != null)
+            {
+                Vector3f share = new Vector3f(after).sub(before);
+                RigBone parent = bone.getParentBone();
+
+                if (parent != null)
+                {
+                    Vector3f parentBefore = shifts.get(parent);
+                    Vector3f parentAfter = parent.getOffset();
+
+                    if (parentAfter != null)
+                    {
+                        share.sub(parentAfter);
+                    }
+
+                    if (parentBefore != null)
+                    {
+                        share.add(parentBefore);
+                    }
+                }
+
+                Vector3f local = new Quaternionf(frame.parentRotation()).conjugate().transform(share);
+                Vector3f scale = frame.scale();
+
+                if (scale != null)
+                {
+                    local.set(divide(local.x, scale.x), divide(local.y, scale.y), divide(local.z, scale.z));
+                }
+
+                value.translate.add(local);
+            }
+        }
     }
 
     /**
@@ -611,5 +662,11 @@ public final class PhysicsBake
     private static float weight(RagdollState state, String bone)
     {
         return state == null ? 0F : state.getWeight(bone, 1F);
+    }
+
+
+    private static float divide(float value, float by)
+    {
+        return Math.abs(by) < 1.0E-6F ? value : value / by;
     }
 }

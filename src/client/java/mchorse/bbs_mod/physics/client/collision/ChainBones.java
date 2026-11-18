@@ -1,7 +1,7 @@
 package mchorse.bbs_mod.physics.client.collision;
 
-import mchorse.bbs_mod.cubic.data.model.Model;
-import mchorse.bbs_mod.cubic.data.model.ModelGroup;
+import mchorse.bbs_mod.cubic.IModel;
+import mchorse.bbs_mod.cubic.RigBone;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.forms.utils.FormBone;
@@ -30,7 +30,7 @@ public final class ChainBones
     private ChainBones()
     {}
 
-    public static Set<String> of(Form form, Model model)
+    public static Set<String> of(Form form, IModel model)
     {
         if (!(form instanceof ModelForm modelForm) || model == null)
         {
@@ -61,25 +61,27 @@ public final class ChainBones
      * that works, since a bone knows its parent and a start does not know which of its children the
      * chain went down.
      */
-    private static void collectChain(Model model, String start, String end, Set<String> bones)
+    private static void collectChain(IModel model, String start, String end, Set<String> bones)
     {
         if (end == null || end.isEmpty())
         {
             return;
         }
 
-        ModelGroup group = model.getGroup(end);
+        RigBone bone = model.getBone(end);
 
-        while (group != null)
+        while (bone != null)
         {
-            bones.add(group.id);
+            String name = bone.getBoneName();
 
-            if (group.id.equals(start))
+            bones.add(name);
+
+            if (name.equals(start))
             {
                 return;
             }
 
-            group = group.parent;
+            bone = bone.getParentBone();
         }
     }
 }

@@ -1,16 +1,23 @@
 package mchorse.bbs_mod.physics.client.ragdoll;
 
+import mchorse.bbs_mod.bobj.BOBJBone;
+import mchorse.bbs_mod.cubic.IModel;
 import mchorse.bbs_mod.cubic.ModelInstance;
 import mchorse.bbs_mod.cubic.data.model.Model;
 import mchorse.bbs_mod.cubic.data.model.ModelGroup;
+import mchorse.bbs_mod.cubic.model.bobj.BOBJModel;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.physics.chain.FormChains;
+import mchorse.bbs_mod.physics.client.collision.CollisionShapes;
 import mchorse.bbs_mod.physics.client.scene.PoseEvaluation;
 import mchorse.bbs_mod.physics.ragdoll.FormRagdolls;
 import mchorse.bbs_mod.physics.ragdoll.RagdollState;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Substitutes the ragdoll's simulated pose into a model at draw time.
@@ -87,7 +94,23 @@ public final class RagdollPoseApplier
     {
         chainStretch = false;
 
-        if (evaluating || form == null || instance == null || !(instance.model instanceof Model cubic))
+        if (evaluating || form == null || instance == null || instance.model == null)
+        {
+            return;
+        }
+
+        RagdollState ragdoll = PoseEvaluation.allows(form, PoseEvaluation.Kind.RAGDOLL) ? FormRagdolls.getState(form) : null;
+        RagdollState chain = PoseEvaluation.allows(form, PoseEvaluation.Kind.CHAIN) ? FormChains.getState(form) : null;
+
+        apply(instance.model, ragdoll, chain, transition);
+    }
+
+
+    public static void apply(IModel model, RagdollState ragdoll, RagdollState chain, float transition)
+    {
+        chainStretch = false;
+
+        if (evaluating || model == null)
         {
             return;
         }
@@ -100,19 +123,20 @@ public final class RagdollPoseApplier
          *
          * Order matters for nothing else: a bone belongs to one of them, never both (the chain
          * modifier claims bones the ragdoll does not have shapes for). */
-        if (PoseEvaluation.allows(form, PoseEvaluation.Kind.RAGDOLL))
+        if (ragdoll != null)
         {
-            walk(cubic, FormRagdolls.getState(form), transition);
+            walk(model, ragdoll, transition);
         }
 
-        if (PoseEvaluation.allows(form, PoseEvaluation.Kind.CHAIN))
+        if (chain != null)
         {
-            walk(cubic, FormChains.getState(form), transition);
+            walk(model, chain, transition);
         }
     }
 
+
     /** One state's substitution pass, when it has anything to say about this frame. */
-    private static void walk(Model cubic, RagdollState state, float transition)
+    private static void walk(IModel model, RagdollState state, float transition)
     {
         if (state == null || !state.isActive() || state.getWeight(transition) <= 0F)
         {
@@ -124,11 +148,18 @@ public final class RagdollPoseApplier
          * anchor would be read where the animation had it. */
         chainStretch = true;
 
-        Walker walker = new Walker(state, transition);
-
-        for (ModelGroup group : cubic.topGroups)
+        if (model instanceof Model cubic)
         {
-            walker.walk(group, new Matrix4f());
+            Walker walker = new Walker(state, transition);
+
+            for (ModelGroup group : cubic.topGroups)
+            {
+                walker.walk(group, new Matrix4f());
+            }
+        }
+        else if (model instanceof BOBJModel bobj)
+        {
+            new BobjWalker(state, transition).walk(bobj);
         }
     }
 
@@ -248,6 +279,102 @@ public final class RagdollPoseApplier
         private static float mix(float animated, float simulated, float weight)
         {
             return animated + (simulated - animated) * weight;
+        }
+    }
+
+
+    private static class BobjWalker
+    {
+        private final RagdollState state;
+        private final float transition;
+
+        private final Vector3f position = new Vector3f();
+        private final Quaternionf rotation = new Quaternionf();
+        private final Matrix4f scratch = new Matrix4f();
+        private final Vector3f originPos = new Vector3f();
+        private final Quaternionf parentRotation = new Quaternionf();
+        private final Quaternionf simulated = new Quaternionf();
+        private final Vector3f parentDelta = new Vector3f();
+
+        private BobjWalker(RagdollState state, float transition)
+        {
+            this.state = state;
+            this.transition = transition;
+        }
+
+
+        private void walk(BOBJModel bobj)
+        {
+            bobj.getArmature().setupMatrices();
+
+            Map<BOBJBone, Vector3f> preOffsets = new HashMap<>();
+
+            for (BOBJBone bone : bobj.getArmature().orderedBones)
+            {
+                Vector3f preOffset = bone.offset == null ? new Vector3f() : new Vector3f(bone.offset);
+
+                preOffsets.put(bone, preOffset);
+
+                this.computeParentDelta(bone, preOffsets);
+                bone.mat.set(bone.computeMatrix(this.scratch));
+
+                float weight = 0F;
+                boolean active = this.state.get(bone.name, this.transition, this.position, this.rotation);
+
+                if (active)
+                {
+                    weight = this.state.getWeight(bone.name, this.transition);
+                }
+
+                if (weight > 0F)
+                {
+                    /* RagdollState holds the bone's frame in Cubic's Y180-flipped space. */
+                    CollisionShapes.flipY180(this.position, this.rotation);
+
+                    bone.originMat.getTranslation(this.originPos);
+                    bone.originMat.getUnnormalizedRotation(this.parentRotation);
+
+                    float baseX = preOffset.x + this.parentDelta.x;
+                    float baseY = preOffset.y + this.parentDelta.y;
+                    float baseZ = preOffset.z + this.parentDelta.z;
+
+                    bone.offset = new Vector3f(
+                        Walker.mix(baseX, this.position.x - this.originPos.x, weight),
+                        Walker.mix(baseY, this.position.y - this.originPos.y, weight),
+                        Walker.mix(baseZ, this.position.z - this.originPos.z, weight));
+
+                    this.parentRotation.conjugate().mul(this.rotation, this.simulated).normalize();
+                    bone.orient = bone.evaluatedRotation().slerp(this.simulated, weight);
+                    bone.mat.set(bone.computeMatrix(this.scratch));
+                }
+                else if (this.parentDelta.lengthSquared() > 0F)
+                {
+                    bone.offset = new Vector3f(preOffset).add(this.parentDelta);
+                }
+            }
+        }
+
+
+        private void computeParentDelta(BOBJBone bone, Map<BOBJBone, Vector3f> preOffsets)
+        {
+            this.parentDelta.zero();
+
+            if (bone.parentBone == null)
+            {
+                return;
+            }
+
+            Vector3f before = preOffsets.get(bone.parentBone);
+
+            if (bone.parentBone.offset != null)
+            {
+                this.parentDelta.set(bone.parentBone.offset);
+            }
+
+            if (before != null)
+            {
+                this.parentDelta.sub(before);
+            }
         }
     }
 }

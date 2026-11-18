@@ -31,8 +31,8 @@ public final class ModelPivotFrames
 
     /**
      * @param applyStretch see {@link CubicRenderer#collectPivotFrames(Model, Set, Map, Matrix4f,
-     * boolean)}. Ignored for BOBJ: a BOBJ stretch rides the skinning matrix and leaves the skeleton
-     * frames ({@code originMat}/{@code mat}) nominal by construction, so there is nothing to fold in.
+     * boolean)}. For BOBJ, folds {@link BOBJBone#offset} into the frame positions when enabled (e.g.
+     * while ragdoll physics drives a character and chains anchor onto it).
      */
     public static void collect(IModel model, Set<String> wanted, Map<String, CubicRenderer.PivotFrame> out, Matrix4f baseTransform, boolean applyStretch)
     {
@@ -49,11 +49,11 @@ public final class ModelPivotFrames
 
         if (model instanceof BOBJModel bobj)
         {
-            collectBobjPivotFrames(bobj, wanted, out, baseTransform);
+            collectBobjPivotFrames(bobj, wanted, out, baseTransform, applyStretch);
         }
     }
 
-    private static void collectBobjPivotFrames(BOBJModel model, Set<String> wanted, Map<String, CubicRenderer.PivotFrame> out, Matrix4f baseTransform)
+    private static void collectBobjPivotFrames(BOBJModel model, Set<String> wanted, Map<String, CubicRenderer.PivotFrame> out, Matrix4f baseTransform, boolean applyStretch)
     {
         Vector3f baseTranslation = null;
         Quaternionf baseRotation = null;
@@ -78,6 +78,12 @@ public final class ModelPivotFrames
 
             /* Unnormalized: a scaled bone leaves its scale on these skeleton matrices. */
             Vector3f position = bone.originMat.getTranslation(new Vector3f());
+
+            if (applyStretch && bone.offset != null)
+            {
+                position.add(bone.offset);
+            }
+
             Quaternionf parentRotation = bone.originMat.getUnnormalizedRotation(new Quaternionf());
             Quaternionf worldRotation = bone.mat.getUnnormalizedRotation(new Quaternionf());
             Vector3f scale = bone.originMat.getScale(new Vector3f());

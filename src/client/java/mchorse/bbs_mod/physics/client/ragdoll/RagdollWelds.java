@@ -1,8 +1,8 @@
 package mchorse.bbs_mod.physics.client.ragdoll;
 
+import mchorse.bbs_mod.cubic.IModel;
 import mchorse.bbs_mod.cubic.ModelInstance;
-import mchorse.bbs_mod.cubic.data.model.Model;
-import mchorse.bbs_mod.cubic.data.model.ModelGroup;
+import mchorse.bbs_mod.cubic.RigBone;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
 import mchorse.bbs_mod.utils.StringUtils;
@@ -60,12 +60,12 @@ public final class RagdollWelds
         return !piece.path().equals(formPath) && piece.path().equals(StringUtils.combinePaths(formPath, piece.label()));
     }
 
-    /** As {@link #resolve(FormRagdoll, List, String, Model)}, for callers holding the form. */
+    /** As {@link #resolve(FormRagdoll, List, String, IModel)}, for callers holding the form. */
     public static Map<String, String> resolve(FormRagdoll config, List<CollisionCollector.Piece> pieces, String formPath, ModelForm form)
     {
         ModelInstance instance = form == null ? null : ModelFormRenderer.getModel(form);
 
-        return resolve(config, pieces, formPath, instance != null && instance.model instanceof Model cubic ? cubic : null);
+        return resolve(config, pieces, formPath, instance != null ? instance.model : null);
     }
 
     /**
@@ -74,7 +74,7 @@ public final class RagdollWelds
      * @return welded bone name → owning part's bone name. A bone absent from the map is either a
      *         falling part itself or a kinematic bone; both are somebody else's business
      */
-    public static Map<String, String> resolve(FormRagdoll config, List<CollisionCollector.Piece> pieces, String formPath, Model model)
+    public static Map<String, String> resolve(FormRagdoll config, List<CollisionCollector.Piece> pieces, String formPath, IModel model)
     {
         if (model == null || pieces == null || pieces.isEmpty())
         {
@@ -100,7 +100,7 @@ public final class RagdollWelds
                 continue;
             }
 
-            String owner = nearestPart(model.getGroup(bone), marked, config);
+            String owner = nearestPart(model.getBone(bone), marked, config);
 
             if (owner != null)
             {
@@ -116,18 +116,20 @@ public final class RagdollWelds
      * the ragdoll. Ancestors that are neither — unmarked bones, and welded ones, which are about to
      * end up in this same body — are walked straight through.
      */
-    private static String nearestPart(ModelGroup group, Set<String> marked, FormRagdoll config)
+    private static String nearestPart(RigBone bone, Set<String> marked, FormRagdoll config)
     {
-        ModelGroup parent = group == null ? null : group.parent;
+        RigBone parent = bone == null ? null : bone.getParentBone();
 
         while (parent != null)
         {
-            if (marked.contains(parent.id) && config.isPart(parent.id))
+            String name = parent.getBoneName();
+
+            if (marked.contains(name) && config.isPart(name))
             {
-                return parent.id;
+                return name;
             }
 
-            parent = parent.parent;
+            parent = parent.getParentBone();
         }
 
         return null;

@@ -15,9 +15,9 @@ import com.github.stephengold.joltjni.enumerate.EMotionQuality;
 import com.github.stephengold.joltjni.enumerate.EMotionType;
 import com.github.stephengold.joltjni.enumerate.EOverrideMassProperties;
 import com.github.stephengold.joltjni.readonly.ConstShape;
+import mchorse.bbs_mod.cubic.IModel;
 import mchorse.bbs_mod.cubic.ModelInstance;
-import mchorse.bbs_mod.cubic.data.model.Model;
-import mchorse.bbs_mod.cubic.data.model.ModelGroup;
+import mchorse.bbs_mod.cubic.RigBone;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
@@ -169,27 +169,14 @@ public class BoneChainRig implements SceneRig
 
         ModelInstance instance = ModelFormRenderer.getModel(form);
 
-        if (instance == null)
+        if (instance == null || instance.model == null)
         {
             BBSPhysics.LOGGER.info("A chain modifier is on '{}', whose model has not finished loading; the scene will be built again when it has.", form.getDisplayName());
 
             return null;
         }
 
-        if (!(instance.model instanceof Model model))
-        {
-            BBSPhysics.LOGGER.warn("A chain modifier is on '{}', but only cubic models can hand the simulated pose back to the renderer; its bones stay animated.", form.getDisplayName());
-
-            return null;
-        }
-
-        Map<String, ModelGroup> groups = new HashMap<>();
-
-        for (ModelGroup modelGroup : model.getAllGroups())
-        {
-            groups.put(modelGroup.id, modelGroup);
-        }
-
+        IModel model = instance.model;
         BoneChainRig chain = new BoneChainRig(form, formPath);
         BodyInterface bodies = physics.getBodies();
         Map<String, Segment> byBone = new HashMap<>();
@@ -197,7 +184,7 @@ public class BoneChainRig implements SceneRig
         /* The bodies first, every claimed bone that the model actually has and the pose can place. */
         for (String bone : config.bones())
         {
-            ModelGroup boneGroup = groups.get(bone);
+            RigBone boneGroup = model.getBone(bone);
             String path = StringUtils.combinePaths(formPath, bone);
             MatrixCacheEntry entry = matrices == null ? null : matrices.get(path);
 
@@ -221,7 +208,7 @@ public class BoneChainRig implements SceneRig
             List<CollisionShapes.SubShape> shapes = piece == null ? null : piece.shapes();
             boolean collides = shapes != null && !shapes.isEmpty();
 
-            Vector3f towards = childDirection(boneGroup, formPath, matrices, entry);
+            Vector3f towards = childDirection(model, bone, formPath, matrices, entry);
             float length = Math.max(towards.length(), MIN_LENGTH);
 
             towards.normalize();
@@ -333,17 +320,17 @@ public class BoneChainRig implements SceneRig
 
         for (Segment segment : chain.segments)
         {
-            ModelGroup above = groups.get(segment.bone);
+            RigBone above = model.getBone(segment.bone);
             String root = segment.bone;
             int depth = 0;
 
-            above = above == null ? null : above.parent;
+            above = above == null ? null : above.getParentBone();
 
-            while (above != null && byBone.containsKey(above.id))
+            while (above != null && byBone.containsKey(above.getBoneName()))
             {
-                root = above.id;
+                root = above.getBoneName();
                 depth += 1;
-                above = above.parent;
+                above = above.getParentBone();
             }
 
             depths.put(segment.bone, depth);
@@ -355,9 +342,9 @@ public class BoneChainRig implements SceneRig
          * kinematic body, or a pin of our own following that bone. */
         for (Segment segment : chain.segments)
         {
-            ModelGroup boneGroup = groups.get(segment.bone);
-            ModelGroup parentGroup = boneGroup == null ? null : boneGroup.parent;
-            Segment parent = parentGroup == null ? null : byBone.get(parentGroup.id);
+            RigBone boneGroup = model.getBone(segment.bone);
+            RigBone parentGroup = boneGroup == null ? null : boneGroup.getParentBone();
+            Segment parent = parentGroup == null ? null : byBone.get(parentGroup.getBoneName());
 
             Body anchorBody;
             int anchorSub;
@@ -405,13 +392,13 @@ public class BoneChainRig implements SceneRig
      * A leaf — the last bone of a strand — has nothing to point at, so it continues straight down
      * the bone's own axis, which is where a strand of hair goes anyway.
      */
-    private static Vector3f childDirection(ModelGroup group, String formPath, MatrixCache matrices, MatrixCacheEntry entry)
+    private static Vector3f childDirection(IModel model, String bone, String formPath, MatrixCache matrices, MatrixCacheEntry entry)
     {
         Matrix4f inverse = new Matrix4f(entry.matrix()).invert();
 
-        for (ModelGroup child : group.children)
+        for (String child : model.getDirectChildrenKeys(bone))
         {
-            MatrixCacheEntry childEntry = matrices.get(StringUtils.combinePaths(formPath, child.id));
+            MatrixCacheEntry childEntry = matrices.get(StringUtils.combinePaths(formPath, child));
 
             if (childEntry == null || childEntry.matrix() == null)
             {
@@ -438,14 +425,14 @@ public class BoneChainRig implements SceneRig
      * thing anyone marks up, so without it the common case — tick the hair, nothing else — would
      * leave every strand hanging from nothing.</p>
      */
-    private Anchor anchorFor(PhysicsWorld physics, ModelGroup parentGroup, String formPath, BoneRig rig, MatrixCache matrices, Matrix4f actorWorld, FilmScene scene, ActorCollisionGroup group)
+    private Anchor anchorFor(PhysicsWorld physics, RigBone parentGroup, String formPath, BoneRig rig, MatrixCache matrices, Matrix4f actorWorld, FilmScene scene, ActorCollisionGroup group)
     {
         if (parentGroup == null)
         {
             return null;
         }
 
-        String path = StringUtils.combinePaths(formPath, parentGroup.id);
+        String path = StringUtils.combinePaths(formPath, parentGroup.getBoneName());
         MatrixCacheEntry entry = matrices == null ? null : matrices.get(path);
 
         if (entry == null || entry.matrix() == null)

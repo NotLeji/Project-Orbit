@@ -3,7 +3,9 @@ package mchorse.bbs_mod.cubic.render.vao;
 import mchorse.bbs_mod.bobj.BOBJBone;
 import mchorse.bbs_mod.bobj.BOBJLoader;
 import mchorse.bbs_mod.utils.MathUtils;
+import mchorse.bbs_mod.utils.pose.Transform;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 import java.util.ArrayList;
@@ -131,7 +133,9 @@ public class BOBJModelSimpleVAO extends BOBJModelVAO
         {
             final float pi = (float) Math.PI;
 
-            float rotation = this.joint.transform.rotate.x;
+            float rotation = this.joint.orient == null && this.joint.transform.rotationMode == Transform.RotationMode.EULER
+                ? this.joint.transform.rotate.x
+                : this.joint.toCompatibleEuler(new Vector3f()).x;
             float frontFactor = MathUtils.clamp((rotation + pi / 2F) / pi, 0, 1);
             float backFactor = 1 - frontFactor;
 

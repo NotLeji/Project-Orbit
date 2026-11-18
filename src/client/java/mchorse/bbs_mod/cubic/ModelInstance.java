@@ -551,9 +551,11 @@ public class ModelInstance implements IModelInstance
             {
                 Matrix4f matrix = new Matrix4f();
                 Matrix4f origin = new Matrix4f();
+                Matrix4f mat = orderedBone.offset != null ? new Matrix4f(orderedBone.mat).translateLocal(orderedBone.offset) : orderedBone.mat;
+                Matrix4f orig = orderedBone.offset != null ? new Matrix4f(orderedBone.originMat).translateLocal(orderedBone.offset) : orderedBone.originMat;
 
-                matrix.rotateY(MathUtils.PI).mul(orderedBone.mat);
-                origin.rotateY(MathUtils.PI).mul(orderedBone.originMat);
+                matrix.rotateY(MathUtils.PI).mul(mat);
+                origin.rotateY(MathUtils.PI).mul(orig);
 
                 bones.put(orderedBone.name, matrix, origin, evaluatedChannelRotation(orderedBone.transform, orderedBone.orient, false));
             }

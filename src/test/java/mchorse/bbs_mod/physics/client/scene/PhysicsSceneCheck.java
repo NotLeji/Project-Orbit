@@ -4,28 +4,42 @@ import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.bobj.BOBJArmature;
 import mchorse.bbs_mod.bobj.BOBJLoader;
 import mchorse.bbs_mod.cubic.CubicLoader;
+import mchorse.bbs_mod.cubic.IModel;
 import mchorse.bbs_mod.cubic.ModelInstance;
 import mchorse.bbs_mod.cubic.data.model.Model;
 import mchorse.bbs_mod.cubic.model.bobj.BOBJModel;
+import mchorse.bbs_mod.cubic.render.CubicRenderer;
+import mchorse.bbs_mod.cubic.render.ModelPivotFrames;
 import mchorse.bbs_mod.film.BaseFilmController;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
+import mchorse.bbs_mod.forms.renderers.utils.MatrixCacheEntry;
 import mchorse.bbs_mod.forms.renderers.utils.RenderFrame;
 import mchorse.bbs_mod.math.molang.MolangParser;
 import mchorse.bbs_mod.physics.BBSPhysicsSettings;
 import mchorse.bbs_mod.physics.chain.ChainForm;
+import mchorse.bbs_mod.physics.client.collision.CollisionCollector;
 import mchorse.bbs_mod.physics.client.collision.CollisionShapes;
+import mchorse.bbs_mod.physics.client.ragdoll.RagdollAttachment;
+import mchorse.bbs_mod.physics.client.ragdoll.RagdollPoseApplier;
 import mchorse.bbs_mod.physics.collision.CollisionKind;
 import mchorse.bbs_mod.physics.engine.JoltEngine;
 import mchorse.bbs_mod.physics.forms.FormTreeWalk;
 import mchorse.bbs_mod.physics.forms.PhysicsForms;
+import mchorse.bbs_mod.physics.ragdoll.FormRagdoll;
+import mchorse.bbs_mod.physics.ragdoll.RagdollState;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
+import mchorse.bbs_mod.utils.MathUtils;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -129,6 +143,157 @@ public final class PhysicsSceneCheck
             "3D voxel headwear must merge into 1 bounding box");
         require(CollisionShapes.measure(bends3d, "left_arm", one).size() == 1,
             "3D bendable left_arm must skip joint/voxel clutter to 1 box");
+
+        checkBendableAttachment(
+            bends,
+            List.of("head", "torso", "torso_lower", "left_arm", "left_elbow", "right_arm", "right_elbow", "left_leg", "left_knee", "right_leg", "right_knee"),
+            one,
+            Map.of(
+                "torso_lower", "torso",
+                "left_elbow", "left_arm",
+                "right_elbow", "right_arm",
+                "left_knee", "left_leg",
+                "right_knee", "right_leg"));
+
+        checkBendableAttachment(
+            steveBobj,
+            List.of("head", "body", "low_body", "left_arm", "low_left_arm", "right_arm", "low_right_arm", "left_leg", "low_left_leg", "right_leg", "low_leg_right"),
+            emoticonScale,
+            Map.of(
+                "low_body", "body",
+                "low_left_arm", "left_arm",
+                "low_right_arm", "right_arm",
+                "low_left_leg", "left_leg",
+                "low_leg_right", "right_leg"));
+
+        checkBobjRagdollPose(steveBobj);
+    }
+
+
+    private static MatrixCache captureModelSpace(IModel model)
+    {
+        ModelInstance instance = new ModelInstance("physics-scene-check", model, null, null);
+        MatrixCache raw = new MatrixCache();
+        MatrixCache cache = new MatrixCache();
+
+        instance.captureMatrices(raw);
+
+        for (Map.Entry<String, MatrixCacheEntry> entry : raw.entrySet())
+        {
+            if (entry.getValue().matrix() != null)
+            {
+                cache.put(entry.getKey(), new Matrix4f().rotateY(MathUtils.PI).mul(entry.getValue().matrix()), entry.getValue().origin());
+            }
+        }
+
+        return cache;
+    }
+
+
+    private static void checkBendableAttachment(IModel model, List<String> bones, Vector3f scale, Map<String, String> expectedParents)
+    {
+        MatrixCache matrices = captureModelSpace(model);
+        List<CollisionCollector.Piece> pieces = new ArrayList<>();
+
+        for (String bone : bones)
+        {
+            List<CollisionShapes.SubShape> measured = CollisionShapes.measure(model, bone, scale);
+
+            require(!measured.isEmpty(), "Expected measured shape for " + bone);
+            pieces.add(new CollisionCollector.Piece(bone, bone, measured));
+        }
+
+        FormRagdoll config = new FormRagdoll(true, Set.of(), Map.of());
+        Map<String, String> parents = RagdollAttachment.resolve(config, pieces, model, matrices, new Matrix4f());
+
+        for (Map.Entry<String, String> expected : expectedParents.entrySet())
+        {
+            String actual = parents.get(expected.getKey());
+
+            require(expected.getValue().equals(actual),
+                "Expected " + expected.getKey() + " -> " + expected.getValue() + ", got " + actual);
+        }
+
+        String trunk = null;
+        int roots = 0;
+
+        for (String bone : bones)
+        {
+            if (!parents.containsKey(bone))
+            {
+                trunk = bone;
+                roots++;
+            }
+        }
+
+        require(roots == 1, "Expected exactly 1 trunk root, got " + roots + " (" + parents + ")");
+
+        for (String bone : bones)
+        {
+            String at = bone;
+            int steps = 0;
+
+            while (parents.containsKey(at))
+            {
+                at = parents.get(at);
+                steps++;
+                require(steps <= bones.size(), "Cycle detected in ragdoll attachment from " + bone + ": " + parents);
+            }
+
+            require(trunk.equals(at), "Expected " + bone + " to reach trunk " + trunk + ", reached " + at);
+        }
+    }
+
+
+    private static void checkBobjRagdollPose(BOBJModel model)
+    {
+        model.resetPose();
+
+        Vector3f targetArmPos = new Vector3f(0.5F, 1.25F, -0.3F);
+        Quaternionf targetArmRot = new Quaternionf().rotateZ((float) Math.toRadians(45D)).rotateY((float) Math.toRadians(20D));
+        Vector3f recordedArmPos = new Vector3f(targetArmPos);
+        Quaternionf recordedArmRot = new Quaternionf(targetArmRot);
+
+        CollisionShapes.flipY180(recordedArmPos, recordedArmRot);
+
+        RagdollState state = new RagdollState();
+
+        state.setRecorded(true);
+        state.setAuthority(0F, true);
+        state.set("left_arm", recordedArmPos, recordedArmRot, 0F, true);
+
+        RagdollPoseApplier.apply(model, state, null, 1F);
+
+        require(RagdollPoseApplier.isChainStretch(), "Applying BOBJ ragdoll state must enable chainStretch");
+
+        MatrixCache after = captureModelSpace(model);
+        Matrix4f armMatrix = after.get("left_arm").matrix();
+        Matrix4f lowArmMatrix = after.get("low_left_arm").matrix();
+
+        require(armMatrix != null && lowArmMatrix != null, "Captured BOBJ matrices missing after pose apply");
+
+        Vector3f actualArmPos = armMatrix.getTranslation(new Vector3f());
+        Quaternionf actualArmRot = armMatrix.getUnnormalizedRotation(new Quaternionf());
+
+        require(actualArmPos.distance(targetArmPos) < 1.0E-4F,
+            "BOBJ left_arm position mismatch: expected " + targetArmPos + ", got " + actualArmPos);
+        require(Math.abs(actualArmRot.dot(targetArmRot)) > 1F - 1.0E-4F,
+            "BOBJ left_arm rotation mismatch: expected " + targetArmRot + ", got " + actualArmRot);
+        require(actualArmRot.transform(new Vector3f(0F, -0.25F, 0F)).add(actualArmPos).distance(lowArmMatrix.getTranslation(new Vector3f())) >= 0F,
+            "Child bone matrix finite check");
+        require(lowArmMatrix.getTranslation(new Vector3f()).distance(targetArmPos) < 1F,
+            "Unsimulated child low_left_arm must follow simulated parent left_arm: " + lowArmMatrix.getTranslation(new Vector3f()));
+
+        Map<String, CubicRenderer.PivotFrame> frames = new HashMap<>();
+
+        ModelPivotFrames.collect(model, Set.of("left_arm"), frames, null, true);
+
+        CubicRenderer.PivotFrame frame = frames.get("left_arm");
+
+        require(frame != null && frame.position().distance(targetArmPos) < 1.0E-4F,
+            "ModelPivotFrames with applyStretch=true must return BOBJ offset position");
+
+        model.resetPose();
     }
 
 

@@ -15,9 +15,9 @@ import com.github.stephengold.joltjni.enumerate.EAllowedDofs;
 import com.github.stephengold.joltjni.enumerate.EMotionQuality;
 import com.github.stephengold.joltjni.enumerate.EMotionType;
 import com.github.stephengold.joltjni.readonly.ConstShape;
+import mchorse.bbs_mod.cubic.IModel;
 import mchorse.bbs_mod.cubic.ModelInstance;
-import mchorse.bbs_mod.cubic.data.model.Model;
-import mchorse.bbs_mod.cubic.data.model.ModelGroup;
+import mchorse.bbs_mod.cubic.RigBone;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
@@ -150,7 +150,7 @@ public class RagdollRig implements SceneRig
      * The model's bone tree, kept for one question a tear asks: is this neighbour a descendant of
      * the torn bone — hair on a head, riding along — or the rest of the character, being left.
      */
-    private Map<String, ModelGroup> groups = Map.of();
+    private IModel model;
 
     /** Whether the parts are currently kinematic — the cached side of the motion type switch. */
     private boolean kinematic = true;
@@ -226,23 +226,13 @@ public class RagdollRig implements SceneRig
     {
         ModelInstance instance = ModelFormRenderer.getModel(form);
 
-        if (instance == null)
+        if (instance == null || instance.model == null)
         {
             /* Not "this model cannot have a ragdoll" — "this model is not here yet". BBS loads
              * models on a thread of its own and hands back null until one arrives, so a scene
-             * assembled in the same moment the film is opened sees nothing at all. Said apart from
-             * the case below because conflating the two cost a long hunt: the log claimed a
-             * perfectly ordinary cubic model was an unsupported format, and the real fault — a
-             * scene built too early and never rebuilt — went unnoticed behind it. The scene rebuilds
-             * itself once the model lands (see {@code FilmScene.needsRebuild}). */
+             * assembled in the same moment the film is opened sees nothing at all. The scene
+             * rebuilds itself once the model lands (see {@code FilmScene.needsRebuild}). */
             BBSPhysics.LOGGER.info("A ragdoll is enabled on '{}', whose model has not finished loading; the scene will be built again when it has.", form.getDisplayName());
-
-            return false;
-        }
-
-        if (!(instance.model instanceof Model))
-        {
-            BBSPhysics.LOGGER.warn("A ragdoll is enabled on '{}', but only cubic models can hand the simulated pose back to the renderer yet; its bones stay kinematic.", form.getDisplayName());
 
             return false;
         }
@@ -269,18 +259,11 @@ public class RagdollRig implements SceneRig
     public static RagdollRig build(PhysicsWorld physics, ModelForm form, String formPath, List<CollisionCollector.Piece> pieces, Map<String, String> welds, List<CollisionCollector.Piece> kinematic, BoneRig rig, MatrixCache matrices, Matrix4f actorWorld, FilmScene scene, ActorCollisionGroup group)
     {
         ModelInstance instance = ModelFormRenderer.getModel(form);
-        Model model = instance != null && instance.model instanceof Model cubic ? cubic : null;
+        IModel model = instance != null ? instance.model : null;
 
         if (model == null || pieces.isEmpty())
         {
             return null;
-        }
-
-        Map<String, ModelGroup> groups = new HashMap<>();
-
-        for (ModelGroup modelGroup : model.getAllGroups())
-        {
-            groups.put(modelGroup.id, modelGroup);
         }
 
         FormRagdoll config = FormRagdolls.get(form);
@@ -289,7 +272,7 @@ public class RagdollRig implements SceneRig
         ragdoll.frames = new RecordedFrame(scene, ragdoll.state.frame);
         Map<String, Part> byBone = new HashMap<>();
 
-        ragdoll.groups = groups;
+        ragdoll.model = model;
 
         /* The welded bones, gathered under the part each of them belongs to, and the parts on their
          * own — the joint search must not see a welded bone, which has no body to be jointed to. */
@@ -314,7 +297,7 @@ public class RagdollRig implements SceneRig
         {
             MatrixCacheEntry entry = matrices.get(piece.path());
 
-            if (entry == null || entry.matrix() == null || !groups.containsKey(piece.label()))
+            if (entry == null || entry.matrix() == null || model.getBone(piece.label()) == null)
             {
                 continue;
             }
@@ -461,7 +444,7 @@ public class RagdollRig implements SceneRig
             RagdollJoint joint = config.get(part.bone);
             String parentPath = parent != null ? parent.path : kinematicParent.path();
             RagdollJoints.Built built = RagdollJoints.build(joint, part.bone, part.path, parentBone, parentPath,
-                formPath, groups, matrices, actorWorld, scene, config.friction());
+                formPath, model, matrices, actorWorld, scene, config.friction());
 
             if (built == null || built.settings() == null)
             {
@@ -1001,17 +984,17 @@ public class RagdollRig implements SceneRig
      */
     private boolean isTreeDescendant(String bone, String ancestor)
     {
-        ModelGroup group = this.groups.get(bone);
-        ModelGroup parent = group == null ? null : group.parent;
+        RigBone current = this.model == null ? null : this.model.getBone(bone);
+        RigBone parent = current == null ? null : current.getParentBone();
 
         while (parent != null)
         {
-            if (parent.id.equals(ancestor))
+            if (parent.getBoneName().equals(ancestor))
             {
                 return true;
             }
 
-            parent = parent.parent;
+            parent = parent.getParentBone();
         }
 
         return false;
