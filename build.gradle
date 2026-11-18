@@ -174,8 +174,16 @@ tasks.register('audioImportTest', JavaExec) {
 	mainClass = 'mchorse.bbs_mod.importers.AudioImportTest'
 }
 
+tasks.register('physicsCacheCheck', JavaExec) {
+	group = 'verification'
+	description = 'Checks physics simulation cache invalidation without starting Minecraft.'
+	dependsOn tasks.named('testClasses')
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = 'mchorse.bbs_mod.physics.engine.PhysicsCacheCheck'
+}
+
 tasks.named('check') {
-	dependsOn tasks.named('migrationTest'), tasks.named('anchorInterpolationTest'), tasks.named('lookTrackTest'), tasks.named('previewSnapTest'), tasks.named('perfTest'), tasks.named('editorToolsTest'), tasks.named('videoEncoderTest'), tasks.named('audioImportTest')
+	dependsOn tasks.named('migrationTest'), tasks.named('anchorInterpolationTest'), tasks.named('lookTrackTest'), tasks.named('previewSnapTest'), tasks.named('perfTest'), tasks.named('editorToolsTest'), tasks.named('videoEncoderTest'), tasks.named('audioImportTest'), tasks.named('physicsCacheCheck')
 }
 
 java {

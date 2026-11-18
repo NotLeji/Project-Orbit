@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.physics;
 
+import mchorse.bbs_mod.physics.engine.PhysicsWorld;
 import mchorse.bbs_mod.settings.SettingsBuilder;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
@@ -13,8 +14,6 @@ import mchorse.bbs_mod.ui.utils.icons.Icons;
  */
 public class BBSPhysicsSettings
 {
-    public static final int DEFAULT_COLLISION_STEPS = 3;
-
     public static ValueBoolean enabled;
     public static ValueBoolean debug;
 
@@ -71,7 +70,7 @@ public class BBSPhysicsSettings
 
         gravity = builder.getFloat("gravity", 9.81F, 0F, 40F);
         speed = builder.getFloat("speed", 1F, 0.1F, 4F);
-        collisionSteps = builder.getInt("collision_steps", DEFAULT_COLLISION_STEPS, 1, 8);
+        collisionSteps = builder.getInt("collision_steps", PhysicsWorld.COLLISION_STEPS, 1, 8);
 
         worldRadius = builder.getInt("world_radius", 32, 8, 96);
         worldBelow = builder.getInt("world_below", 32, 4, 128);
