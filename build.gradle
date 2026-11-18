@@ -198,8 +198,38 @@ tasks.register('physicsPoseCheck', JavaExec) {
 	mainClass = 'mchorse.bbs_mod.physics.engine.PoseFrameCheck'
 }
 
+tasks.register('physicsSceneCheck', JavaExec) {
+	group = 'verification'
+	description = 'Checks dormant scene lifecycle, pose cache, and edit filtering without starting Minecraft.'
+	dependsOn tasks.named('testClasses'), tasks.named('clientClasses')
+	classpath = sourceSets.test.runtimeClasspath + sourceSets.client.runtimeClasspath
+	mainClass = 'mchorse.bbs_mod.physics.client.scene.PhysicsSceneCheck'
+	workingDir layout.buildDirectory.dir('physicsSceneCheck')
+	doFirst { workingDir.mkdirs() }
+}
+
+tasks.register('physicsSpeedCheck', JavaExec) {
+	group = 'verification'
+	description = 'Checks physical time scaling and kinematic/dynamic release without starting Minecraft.'
+	dependsOn tasks.named('testClasses'), tasks.named('clientClasses')
+	classpath = sourceSets.test.runtimeClasspath + sourceSets.client.runtimeClasspath
+	mainClass = 'mchorse.bbs_mod.physics.client.scene.PhysicsSpeedCheck'
+	workingDir layout.buildDirectory.dir('physicsSpeedCheck')
+	doFirst { workingDir.mkdirs() }
+}
+
+tasks.register('physicsDestructionCheck', JavaExec) {
+	group = 'verification'
+	description = 'Checks structure block destruction, Jolt release, and cached playback without starting Minecraft.'
+	dependsOn tasks.named('testClasses'), tasks.named('clientClasses')
+	classpath = sourceSets.test.runtimeClasspath + sourceSets.client.runtimeClasspath
+	mainClass = 'mchorse.bbs_mod.physics.client.scene.StructureDestructionCheck'
+	workingDir layout.buildDirectory.dir('physicsDestructionCheck')
+	doFirst { workingDir.mkdirs() }
+}
+
 tasks.named('check') {
-	dependsOn tasks.named('migrationTest'), tasks.named('anchorInterpolationTest'), tasks.named('lookTrackTest'), tasks.named('previewSnapTest'), tasks.named('perfTest'), tasks.named('editorToolsTest'), tasks.named('videoEncoderTest'), tasks.named('audioImportTest'), tasks.named('physicsCacheCheck'), tasks.named('physicsSettingsCheck'), tasks.named('physicsPoseCheck')
+	dependsOn tasks.named('migrationTest'), tasks.named('anchorInterpolationTest'), tasks.named('lookTrackTest'), tasks.named('previewSnapTest'), tasks.named('perfTest'), tasks.named('editorToolsTest'), tasks.named('videoEncoderTest'), tasks.named('audioImportTest'), tasks.named('physicsCacheCheck'), tasks.named('physicsSettingsCheck'), tasks.named('physicsPoseCheck'), tasks.named('physicsSceneCheck'), tasks.named('physicsSpeedCheck'), tasks.named('physicsDestructionCheck')
 }
 
 java {
