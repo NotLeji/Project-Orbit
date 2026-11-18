@@ -189,7 +189,7 @@ public class ClothRig extends SoftBodyRig
             settings.setCollisionGroup(proxy.sheetGroup(group));
         }
 
-        Body body = physics.getBodies().createSoftBody(settings);
+        Body body = physics.createSoftBody(settings);
 
         physics.getBodies().addBody(body.getId(), EActivation.Activate);
 

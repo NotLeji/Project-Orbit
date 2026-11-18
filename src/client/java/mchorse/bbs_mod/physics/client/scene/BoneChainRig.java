@@ -275,7 +275,7 @@ public class BoneChainRig implements SceneRig
 
             settings.setCollisionGroup(group.of(sub));
 
-            Body body = bodies.createBody(settings);
+            Body body = physics.createBody(settings);
 
             bodies.addBody(body.getId(), EActivation.Activate);
 
@@ -491,7 +491,7 @@ public class BoneChainRig implements SceneRig
 
         settings.setCollisionGroup(group.of(sub));
 
-        Body body = physics.getBodies().createBody(settings);
+        Body body = physics.createBody(settings);
 
         physics.getBodies().addBody(body.getId(), EActivation.Activate);
 

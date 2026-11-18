@@ -255,7 +255,7 @@ public final class WorldCollider
 
         settings.setFriction(0.6F);
 
-        physics.getBodies().createAndAddBody(settings, EActivation.DontActivate);
+        physics.createAndAddBody(settings, EActivation.DontActivate);
 
         int[] first = accepted.get(0);
 

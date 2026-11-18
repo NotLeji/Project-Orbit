@@ -1,9 +1,11 @@
 package mchorse.bbs_mod.physics.engine;
 
+import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.physics.chain.ChainIO;
 import mchorse.bbs_mod.physics.chain.FormChain;
 import mchorse.bbs_mod.physics.forms.BodyIO;
 import mchorse.bbs_mod.physics.forms.FormBody;
+import mchorse.bbs_mod.physics.forms.PhysicsForms;
 import mchorse.bbs_mod.physics.ragdoll.FormRagdoll;
 import mchorse.bbs_mod.physics.ragdoll.RagdollIO;
 
@@ -45,7 +47,28 @@ public final class PhysicsSettingsCheck
         require(BodyIO.toData(FormBody.EMPTY).isEmpty() && RagdollIO.toData(FormRagdoll.EMPTY).isEmpty()
             && ChainIO.toData(FormChain.EMPTY).isEmpty(), "Unused forms must not gain settings");
 
-        System.out.println("PhysicsSettingsCheck passed: disabled settings, flags, bones and defaults survive serialization.");
+        checkAuthorityPersistence();
+
+        System.out.println("PhysicsSettingsCheck passed: disabled settings, flags, bones, defaults and authority persistence survive serialization.");
+    }
+
+
+    private static void checkAuthorityPersistence()
+    {
+        PlainForm plain = new PlainForm();
+
+        require(!plain.persists("bbs_physics:authority"),
+            "Untouched non-physics form must not persist authority");
+
+        PhysicsForms.setAuthority(plain, 0.35F);
+        require(plain.persists("bbs_physics:authority"),
+            "Modified authority must persist even when physics is off");
+
+        PlainForm simulated = new PlainForm();
+
+        PhysicsForms.setBody(simulated, FormBody.added());
+        require(simulated.persists("bbs_physics:authority"),
+            "Simulated form must persist authority");
     }
 
 
@@ -54,6 +77,15 @@ public final class PhysicsSettingsCheck
         if (!condition)
         {
             throw new AssertionError(message);
+        }
+    }
+
+
+    private static final class PlainForm extends Form
+    {
+        boolean persists(String key)
+        {
+            return this.canPersist(this.get(key));
         }
     }
 }

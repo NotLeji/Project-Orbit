@@ -120,7 +120,7 @@ public class BoneRig implements SceneRig
             /* Created and added in two steps rather than createAndAddBody, because the Body
              * reference has a consumer now: a ragdoll jointed to a kinematic bone — "the head
              * falls, the torso walks on" — hands this very body to the constraint. */
-            Body body = bodies.createBody(settings);
+            Body body = physics.createBody(settings);
             int id = body.getId();
 
             bodies.addBody(id, EActivation.Activate);

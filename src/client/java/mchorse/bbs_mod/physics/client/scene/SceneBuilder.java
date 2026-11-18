@@ -108,7 +108,8 @@ final class SceneBuilder
 
         /* The blocks the film is actually shot among. Not drawn as debug boxes — there are thousands
          * of them and they are already visible as, well, the world. */
-        WorldCollider.Window window = WorldCollider.build(this.world, MinecraftClient.getInstance().world,
+        MinecraftClient client = MinecraftClient.getInstance();
+        WorldCollider.Window window = WorldCollider.build(this.world, client == null ? null : client.world,
             this.scene.getOriginX(), this.scene.getOriginY(), this.scene.getOriginZ(), centers);
 
         if (window.boxes() == 0)
@@ -120,7 +121,7 @@ final class SceneBuilder
                 new BoxShape(16F, 0.5F, 16F), new RVec3(0D, -0.5D, 0D), Quat.sIdentity(),
                 EMotionType.Static, PhysicsLayers.STATIC);
 
-            int floorId = this.world.getBodies().createAndAddBody(floor, EActivation.DontActivate);
+            int floorId = this.world.createAndAddBody(floor, EActivation.DontActivate);
 
             this.scene.addFloor(new SceneBody(floorId, 16F, 0.5F, 16F, 0.35F, 0.35F, 0.4F));
         }
@@ -136,19 +137,31 @@ final class SceneBuilder
     {
         List<SceneActor> actors = new ArrayList<>();
 
-        for (SceneCast.Member member : cast)
+        try
         {
-            SceneActor actor = this.buildActor(member.entity);
-
-            if (actor != null)
+            for (SceneCast.Member member : cast)
             {
-                actors.add(actor);
+                SceneActor actor = this.buildActor(member.entity);
+
+                if (actor != null)
+                {
+                    actors.add(actor);
+                }
             }
+
+            this.linkChainTargets(actors);
+
+            return actors;
         }
+        catch (Throwable e)
+        {
+            for (SceneActor actor : actors)
+            {
+                actor.release();
+            }
 
-        this.linkChainTargets(actors);
-
-        return actors;
+            throw e;
+        }
     }
 
     private SceneActor buildActor(IEntity entity)
@@ -205,78 +218,99 @@ final class SceneBuilder
         List<ClaimedRagdoll> ragdolls = this.claimRagdolls(root, pieces);
 
         /* Whatever is left of the markup: the bones the animation keeps. */
-        BoneRig bones = BoneRig.build(this.world, root, matrices, this.scene, pieces, actorGroup);
+        SceneActor actor = null;
 
-        if (bones != null)
+        try
         {
-            rigs.add(bones);
-        }
+            BoneRig bones = BoneRig.build(this.world, root, matrices, this.scene, pieces, actorGroup);
 
-        for (ClaimedRagdoll claim : ragdolls)
-        {
-            /* The bones of this form the animation kept — what a part with no falling parent can be
-             * attached to. Gathered from what is left after every claim, so a bone claimed by
-             * another ragdoll of the same actor is never offered. */
-            List<CollisionCollector.Piece> kinematic = new ArrayList<>(0);
-
-            for (CollisionCollector.Piece piece : pieces)
+            if (bones != null)
             {
-                if (RagdollWelds.isBonePiece(piece, claim.formPath()))
+                rigs.add(bones);
+            }
+
+            for (ClaimedRagdoll claim : ragdolls)
+            {
+                /* The bones of this form the animation kept — what a part with no falling parent can be
+                 * attached to. Gathered from what is left after every claim, so a bone claimed by
+                 * another ragdoll of the same actor is never offered. */
+                List<CollisionCollector.Piece> kinematic = new ArrayList<>(0);
+
+                for (CollisionCollector.Piece piece : pieces)
                 {
-                    kinematic.add(piece);
+                    if (RagdollWelds.isBonePiece(piece, claim.formPath()))
+                    {
+                        kinematic.add(piece);
+                    }
+                }
+
+                RagdollRig ragdoll = RagdollRig.build(this.world, claim.form(), claim.formPath(), claim.claimed(),
+                    claim.welds(), kinematic, bones, matrices, actorWorld, this.scene, actorGroup);
+
+                if (ragdoll == null)
+                {
+                    /* Every claimed piece failed to become a body — a pose broken enough that no frame
+                     * or shape came out of it. The bones are simply absent until the cast is next
+                     * rebuilt; said out loud because absent collision is otherwise invisible. */
+                    BBSPhysics.LOGGER.warn("No ragdoll part of '{}' could be built; its bones have no bodies until the scene is rebuilt.", claim.form().getDisplayName());
+                }
+                else
+                {
+                    rigs.add(ragdoll);
                 }
             }
 
-            RagdollRig ragdoll = RagdollRig.build(this.world, claim.form(), claim.formPath(), claim.claimed(),
-                claim.welds(), kinematic, bones, matrices, actorWorld, this.scene, actorGroup);
+            this.buildFormRigs(root, matrices, actorWorld, rigs);
 
-            if (ragdoll == null)
+            /* After the kinematic bones, like the ragdolls: a strand hangs off the bone above it, and
+             * that bone is usually one the animation kept. */
+            for (ClaimedChain claim : chains)
             {
-                /* Every claimed piece failed to become a body — a pose broken enough that no frame
-                 * or shape came out of it. The bones are simply absent until the cast is next
-                 * rebuilt; said out loud because absent collision is otherwise invisible. */
-                BBSPhysics.LOGGER.warn("No ragdoll part of '{}' could be built; its bones have no bodies until the scene is rebuilt.", claim.form().getDisplayName());
+                BoneChainRig chain = BoneChainRig.build(this.world, claim.form(), claim.formPath(), claim.claimed(),
+                    bones, matrices, actorWorld, this.scene, actorGroup);
+
+                if (chain != null)
+                {
+                    rigs.add(chain);
+                }
+            }
+
+            if (rigs.isEmpty())
+            {
+                return null;
+            }
+
+            /* Both halves of the actor exist now, which is the first moment anything knows every ragdoll
+             * part and every kinematic bone at once. */
+            actorGroup.seal();
+
+            actor = new SceneActor(entity, rigs, actorGroup, new RigUpdate(this.world, this.scene));
+
+            /* Placed outright rather than steered: bodies are created at the origin, and letting them
+             * travel to their real spots would sweep them through the scene on the first tick. Simulated
+             * bodies too — a crate that is already released at the film's opening frame has only its
+             * keyframes to say where it starts, and without this it would begin its fall from the
+             * scene's origin instead, with the author's coordinates never read at all. */
+            actor.drive(this.scene, true);
+
+            return actor;
+        }
+        catch (Throwable e)
+        {
+            if (actor != null)
+            {
+                actor.release();
             }
             else
             {
-                rigs.add(ragdoll);
+                for (SceneRig rig : rigs)
+                {
+                    rig.release();
+                }
             }
+
+            throw e;
         }
-
-        this.buildFormRigs(root, matrices, actorWorld, rigs);
-
-        /* After the kinematic bones, like the ragdolls: a strand hangs off the bone above it, and
-         * that bone is usually one the animation kept. */
-        for (ClaimedChain claim : chains)
-        {
-            BoneChainRig chain = BoneChainRig.build(this.world, claim.form(), claim.formPath(), claim.claimed(),
-                bones, matrices, actorWorld, this.scene, actorGroup);
-
-            if (chain != null)
-            {
-                rigs.add(chain);
-            }
-        }
-
-        if (rigs.isEmpty())
-        {
-            return null;
-        }
-
-        /* Both halves of the actor exist now, which is the first moment anything knows every ragdoll
-         * part and every kinematic bone at once. */
-        actorGroup.seal();
-
-        SceneActor actor = new SceneActor(entity, rigs, actorGroup, new RigUpdate(this.world, this.scene));
-
-        /* Placed outright rather than steered: bodies are created at the origin, and letting them
-         * travel to their real spots would sweep them through the scene on the first tick. Simulated
-         * bodies too — a crate that is already released at the film's opening frame has only its
-         * keyframes to say where it starts, and without this it would begin its fall from the
-         * scene's origin instead, with the author's coordinates never read at all. */
-        actor.drive(this.scene, true);
-
-        return actor;
     }
 
     /**

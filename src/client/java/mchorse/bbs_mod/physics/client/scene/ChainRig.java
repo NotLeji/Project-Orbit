@@ -283,7 +283,7 @@ public class ChainRig implements SceneRig
 
             settings.setCollisionGroup(new CollisionGroup(filter, group, i));
 
-            Body body = bodies.createBody(settings);
+            Body body = physics.createBody(settings);
 
             bodies.addBody(body.getId(), EActivation.Activate);
 
@@ -344,7 +344,7 @@ public class ChainRig implements SceneRig
                 EMotionType.Kinematic,
                 PhysicsLayers.GHOST);
 
-            Body root = bodies.createBody(settings);
+            Body root = physics.createBody(settings);
 
             bodies.addBody(root.getId(), EActivation.Activate);
 
@@ -366,7 +366,7 @@ public class ChainRig implements SceneRig
             EMotionType.Kinematic,
             PhysicsLayers.GHOST);
 
-        Body pin = bodies.createBody(pinSettings);
+        Body pin = physics.createBody(pinSettings);
 
         bodies.addBody(pin.getId(), EActivation.Activate);
 

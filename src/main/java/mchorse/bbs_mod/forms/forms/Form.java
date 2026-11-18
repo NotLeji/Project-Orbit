@@ -671,7 +671,17 @@ public abstract class Form extends ValueGroup implements IPhysicsForm
     @Override
     protected boolean canPersist(BaseValue value)
     {
-        return !(value instanceof PhysicsKnobValue knob) || knob.isWorthStoring();
+        if (value instanceof PhysicsKnobValue knob)
+        {
+            return knob.isWorthStoring();
+        }
+
+        if (value instanceof PhysicsAuthorityValue authority)
+        {
+            return authority.isWorthStoring();
+        }
+
+        return true;
     }
 
 

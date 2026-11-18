@@ -106,8 +106,7 @@ public final class StructureRig implements SceneRig
             settings.setFriction(0.6F);
             settings.setRestitution(0.05F);
             settings.setMotionQuality(EMotionQuality.LinearCast);
-            ids[i] = physics.getBodies().createAndAddBody(settings, EActivation.DontActivate);
-            if (ids[i] == -1) throw new IllegalStateException("Jolt could not allocate a structure block body.");
+            ids[i] = physics.createAndAddBody(settings, EActivation.DontActivate);
             channels[i] = scene.addChannel();
         }
         DestructionState state = new DestructionState(form.structure.get(), positions, offset, scale);

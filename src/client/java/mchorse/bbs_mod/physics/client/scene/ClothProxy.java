@@ -136,7 +136,6 @@ public class ClothProxy
         int[] bodies = new int[slabs];
         int[] corners = new int[slabs * 4];
 
-        BodyInterface bodyInterface = physics.getBodies();
         int down = patches(rows, stride);
         int across = patches(columns, stride);
         int i = 0;
@@ -168,7 +167,7 @@ public class ClothProxy
 
                 settings.setCollisionGroup(new CollisionGroup(filter, group, 1));
 
-                bodies[i] = bodyInterface.createAndAddBody(settings, EActivation.Activate);
+                bodies[i] = physics.createAndAddBody(settings, EActivation.Activate);
 
                 i += 1;
             }

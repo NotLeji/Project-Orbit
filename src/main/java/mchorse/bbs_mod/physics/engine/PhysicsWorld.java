@@ -1,5 +1,7 @@
 package mchorse.bbs_mod.physics.engine;
 
+import com.github.stephengold.joltjni.Body;
+import com.github.stephengold.joltjni.BodyCreationSettings;
 import com.github.stephengold.joltjni.BodyInterface;
 import com.github.stephengold.joltjni.BroadPhaseLayerInterfaceTable;
 import com.github.stephengold.joltjni.JobSystem;
@@ -7,8 +9,10 @@ import com.github.stephengold.joltjni.JobSystemSingleThreaded;
 import com.github.stephengold.joltjni.ObjectLayerPairFilterTable;
 import com.github.stephengold.joltjni.ObjectVsBroadPhaseLayerFilterTable;
 import com.github.stephengold.joltjni.PhysicsSystem;
+import com.github.stephengold.joltjni.SoftBodyCreationSettings;
 import com.github.stephengold.joltjni.TempAllocator;
 import com.github.stephengold.joltjni.TempAllocatorImpl;
+import com.github.stephengold.joltjni.enumerate.EActivation;
 
 /**
  * One Jolt world. Everything physical in a scene lives in a single one of these and is stepped
@@ -101,6 +105,45 @@ public class PhysicsWorld implements AutoCloseable
     public BodyInterface getBodies()
     {
         return this.bodies;
+    }
+
+
+    public Body createBody(BodyCreationSettings settings)
+    {
+        Body body = this.bodies.createBody(settings);
+
+        if (body == null)
+        {
+            throw new IllegalStateException("Jolt could not allocate a physics body.");
+        }
+
+        return body;
+    }
+
+
+    public Body createSoftBody(SoftBodyCreationSettings settings)
+    {
+        Body body = this.bodies.createSoftBody(settings);
+
+        if (body == null)
+        {
+            throw new IllegalStateException("Jolt could not allocate a soft physics body.");
+        }
+
+        return body;
+    }
+
+
+    public int createAndAddBody(BodyCreationSettings settings, EActivation activation)
+    {
+        int id = this.bodies.createAndAddBody(settings, activation);
+
+        if (id == -1)
+        {
+            throw new IllegalStateException("Jolt could not allocate a physics body.");
+        }
+
+        return id;
     }
 
 

@@ -63,12 +63,23 @@ public final class SceneCast implements Iterable<SceneCast.Member>
 
     public SceneCast(BaseFilmController controller)
     {
+        Map<String, IEntity> entities = controller.getEntities();
+
         if (controller.film == null)
         {
+            if (entities != null)
+            {
+                for (IEntity entity : entities.values())
+                {
+                    if (entity != null)
+                    {
+                        this.members.add(new Member(entity, null));
+                    }
+                }
+            }
+
             return;
         }
-
-        Map<String, IEntity> entities = controller.getEntities();
 
         for (Replay replay : controller.film.replays.getList())
         {

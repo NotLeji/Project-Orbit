@@ -28,4 +28,10 @@ public class PhysicsAuthorityValue extends ValueFloat
         return super.isVisible() && this.getParent() instanceof Form form && PhysicsForms.isSimulated(form)
             && PhysicsForms.getType(form) != PhysicsType.DESTRUCTION;
     }
+
+
+    public boolean isWorthStoring()
+    {
+        return this.isVisible() || this.getOriginalValue() != 1F;
+    }
 }

@@ -371,7 +371,7 @@ public class RagdollRig implements SceneRig
             /* Dynamic-capable from birth even though it starts kinematic: the body has to carry
              * proper mass and inertia for the moment the handle lets it go. Jolt weighs the shape
              * by volume at water's density, which for body parts is the right ballpark. */
-            Body body = bodies.createBody(settings);
+            Body body = physics.createBody(settings);
 
             bodies.addBody(body.getId(), EActivation.Activate);
 

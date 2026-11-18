@@ -239,7 +239,7 @@ public class BodyRig implements SceneRig
          * second while the solver finds its rest, and a body the animation still owns is woken by
          * the handle anyway. */
         boolean asleep = body.asleep() && !kinematic;
-        int id = physics.getBodies().createAndAddBody(settings, asleep ? EActivation.DontActivate : EActivation.Activate);
+        int id = physics.createAndAddBody(settings, asleep ? EActivation.DontActivate : EActivation.Activate);
 
         /* An unmarked body is drawn in a colour of its own: it is about to fall through the floor,
          * and the overlay is the only place that can say "nothing was marked up here" before it

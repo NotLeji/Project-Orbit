@@ -10,24 +10,35 @@ import com.github.stephengold.joltjni.enumerate.EActivation;
 import com.github.stephengold.joltjni.enumerate.EMotionType;
 import com.github.stephengold.joltjni.readonly.ConstShape;
 import mchorse.bbs_mod.BBSSettings;
+import mchorse.bbs_mod.film.BaseFilmController;
+import mchorse.bbs_mod.forms.entities.IEntity;
+import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.StructureForm;
+import mchorse.bbs_mod.forms.renderers.FormRenderer;
+import mchorse.bbs_mod.physics.BBSPhysicsSettings;
+import mchorse.bbs_mod.physics.chain.ChainForm;
 import mchorse.bbs_mod.physics.engine.PhysicsCache;
 import mchorse.bbs_mod.physics.engine.PhysicsLayers;
 import mchorse.bbs_mod.physics.engine.PhysicsWorld;
 import mchorse.bbs_mod.physics.structure.DestructionState;
 import mchorse.bbs_mod.physics.structure.StructureDestruction;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
+import mchorse.bbs_mod.ui.framework.UIContext;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.io.InputStream;
+import java.lang.reflect.Field;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /** Exercises actual Jolt block release and cached playback without an interactive Minecraft client. */
 public final class StructureDestructionCheck
@@ -39,7 +50,8 @@ public final class StructureDestructionCheck
         loadJolt();
         nativeRelease();
         playback();
-        System.out.println("StructureDestructionCheck passed: threshold, radius, release, falling, ground, slab, reset, scrub, moving/scaled parent and interpolation.");
+        allocationAndCleanup();
+        System.out.println("StructureDestructionCheck passed: threshold, radius, release, falling, ground, slab, reset, scrub, moving/scaled parent, allocation and cleanup.");
     }
 
 
@@ -163,6 +175,162 @@ public final class StructureDestructionCheck
 
         state.read(cache, new int[] {channel}, 50, true);
         require(!state.isBroken(), "Unrecorded frame must show original structure");
+    }
+
+
+    private static void allocationAndCleanup() throws Exception
+    {
+        try (PhysicsWorld world = new PhysicsWorld())
+        {
+            BodyInterface bodies = world.getBodies();
+            BoxShape box = new BoxShape(0.5F, 0.5F, 0.5F);
+            int capacity = world.remainingBodyCapacity();
+
+            for (int i = 0; i < capacity; i++)
+            {
+                bodies.createAndAddBody(new BodyCreationSettings(box, new RVec3(i * 2D, 0D, 0D),
+                    Quat.sIdentity(), EMotionType.Static, PhysicsLayers.STATIC), EActivation.DontActivate);
+            }
+
+            boolean threw = false;
+
+            try
+            {
+                ClothProxy.build(world, 4, 4, 1);
+            }
+            catch (IllegalStateException expected)
+            {
+                threw = true;
+            }
+
+            require(threw, "Exhausted world must reject ClothProxy body allocation with IllegalStateException");
+        }
+
+        BBSPhysicsSettings.worldRadius = new ValueInt("world_radius", 16, 4, 48);
+        BBSPhysicsSettings.worldBelow = new ValueInt("world_below", 8, 2, 32);
+        BBSPhysicsSettings.worldAbove = new ValueInt("world_above", 16, 4, 48);
+
+        BaseFilmController controller = new BaseFilmController(null)
+        {
+            @Override
+            public Map<String, Integer> getActors()
+            {
+                return Map.of();
+            }
+
+
+            @Override
+            public int getTick()
+            {
+                return 0;
+            }
+        };
+        ChainForm firstChain = null;
+        IEntity firstEntity = null;
+
+        for (int i = 0; i < 65; i++)
+        {
+            ChainForm chain = new ChainForm();
+
+            chain.segments.set(64);
+            attachDummyRenderer(chain);
+
+            IEntity entity = stubEntity(chain);
+
+            controller.entities.put("actor" + i, entity);
+
+            if (i == 0)
+            {
+                firstChain = chain;
+                firstEntity = entity;
+            }
+        }
+
+        boolean threw = false;
+
+        try (FilmScene unused = new FilmScene(controller))
+        {}
+        catch (IllegalStateException expected)
+        {
+            threw = true;
+        }
+
+        require(threw, "Mid-build Jolt capacity exhaustion must fail with IllegalStateException");
+        require(firstChain.state == null, "Earlier actor chain state must be released on mid-build failure");
+        require(!liveActors().containsKey(firstEntity), "Earlier actor must be removed from SceneActor.LIVE on mid-build failure");
+    }
+
+
+    private static IEntity stubEntity(Form form)
+    {
+        return (IEntity) Proxy.newProxyInstance(
+            StructureDestructionCheck.class.getClassLoader(),
+            new Class<?>[] {IEntity.class},
+            (proxy, method, args) ->
+            {
+                String name = method.getName();
+
+                if ("getForm".equals(name))
+                {
+                    return form;
+                }
+
+                if ("getVelocity".equals(name))
+                {
+                    return Vec3d.ZERO;
+                }
+
+                if ("equals".equals(name))
+                {
+                    return proxy == args[0];
+                }
+
+                if ("hashCode".equals(name))
+                {
+                    return System.identityHashCode(proxy);
+                }
+
+                if ("toString".equals(name))
+                {
+                    return "StubEntity";
+                }
+
+                Class<?> type = method.getReturnType();
+
+                if (type == double.class) return 0D;
+
+                if (type == float.class) return 0F;
+
+                if (type == int.class) return 0;
+
+                if (type == long.class) return 0L;
+
+                if (type == boolean.class) return false;
+
+                return null;
+            });
+    }
+
+
+    private static void attachDummyRenderer(Form form)
+    {
+        form.setRenderer(new FormRenderer<Form>(form)
+        {
+            @Override
+            protected void renderInUI(UIContext context, int x1, int y1, int x2, int y2)
+            {}
+        });
+    }
+
+
+    @SuppressWarnings("unchecked")
+    private static Map<IEntity, SceneActor> liveActors() throws Exception
+    {
+        Field field = SceneActor.class.getDeclaredField("LIVE");
+
+        field.setAccessible(true);
+
+        return (Map<IEntity, SceneActor>) field.get(null);
     }
 
 

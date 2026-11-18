@@ -153,7 +153,7 @@ public class BalloonRig extends SoftBodyRig
         settings.setRestitution(form.restitution.get());
         settings.setNumIterations(SoftBodyRig.SOLVER_ITERATIONS);
 
-        Body body = physics.getBodies().createSoftBody(settings);
+        Body body = physics.createSoftBody(settings);
 
         physics.getBodies().addBody(body.getId(), EActivation.Activate);
 
