@@ -19,6 +19,14 @@ import mchorse.bbs_mod.forms.states.AnimationState;
 import mchorse.bbs_mod.forms.states.AnimationStates;
 import mchorse.bbs_mod.forms.states.StatePlayer;
 import mchorse.bbs_mod.forms.values.ValueAnchor;
+import mchorse.bbs_mod.physics.collision.FormCollisions;
+import mchorse.bbs_mod.physics.forms.BodyKnob;
+import mchorse.bbs_mod.physics.forms.IPhysicsForm;
+import mchorse.bbs_mod.physics.forms.PhysicsAuthorityValue;
+import mchorse.bbs_mod.physics.forms.PhysicsBodyState;
+import mchorse.bbs_mod.physics.forms.PhysicsForms;
+import mchorse.bbs_mod.physics.forms.PhysicsKnobValue;
+import mchorse.bbs_mod.physics.forms.ValueData;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.forms.forms.utils.Illusion;
 import mchorse.bbs_mod.forms.forms.utils.ValueIllusion;
@@ -46,7 +54,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 
-public abstract class Form extends ValueGroup
+public abstract class Form extends ValueGroup implements IPhysicsForm
 {
     /** Sentinel in {@link #disabledTracks} meaning every track of this form is hidden on the timeline. */
     public static final String DISABLED_ALL = "*";
@@ -107,6 +115,12 @@ public abstract class Form extends ValueGroup
     protected String cachedID;
 
     private final List<StatePlayer> statePlayers = new ArrayList<>();
+
+    private ValueData collision;
+    private ValueData body;
+    private ValueFloat authority;
+    private PhysicsBodyState bodyState;
+    private PhysicsKnobValue[] bodyKnobs;
 
     /**
      * Bumped whenever anything that can move this form's evaluated pose changes: every value
@@ -199,6 +213,30 @@ public abstract class Form extends ValueGroup
 
         this.add(this.parts);
         this.add(this.states);
+
+        this.collision = new ValueData(FormCollisions.KEY);
+        this.body = new ValueData(PhysicsForms.BODY_KEY);
+        this.authority = new PhysicsAuthorityValue(PhysicsForms.AUTHORITY_KEY);
+
+        this.collision.invisible();
+        this.body.invisible();
+        this.authority.slider();
+
+        this.add(this.collision);
+        this.add(this.body);
+        this.add(this.authority);
+
+        BodyKnob[] knobs = BodyKnob.values();
+
+        this.bodyKnobs = new PhysicsKnobValue[knobs.length];
+
+        for (BodyKnob knob : knobs)
+        {
+            PhysicsKnobValue value = new PhysicsKnobValue(knob.id, knob.fallback, knob.min, knob.max, PhysicsForms::isBody);
+
+            this.bodyKnobs[knob.ordinal()] = value;
+            this.add(value);
+        }
     }
 
     /** Apply the global overlay counts to existing forms as well as newly created ones. */
@@ -627,5 +665,54 @@ public abstract class Form extends ValueGroup
         }
 
         return data;
+    }
+
+
+    @Override
+    protected boolean canPersist(BaseValue value)
+    {
+        return !(value instanceof PhysicsKnobValue knob) || knob.isWorthStoring();
+    }
+
+
+    @Override
+    public PhysicsKnobValue bbs_physics$getBodyKnob(BodyKnob knob)
+    {
+        return this.bodyKnobs[knob.ordinal()];
+    }
+
+
+    @Override
+    public ValueData bbs_physics$getCollision()
+    {
+        return this.collision;
+    }
+
+
+    @Override
+    public ValueData bbs_physics$getBody()
+    {
+        return this.body;
+    }
+
+
+    @Override
+    public ValueFloat bbs_physics$getAuthority()
+    {
+        return this.authority;
+    }
+
+
+    @Override
+    public PhysicsBodyState bbs_physics$getBodyState()
+    {
+        return this.bodyState;
+    }
+
+
+    @Override
+    public void bbs_physics$setBodyState(PhysicsBodyState state)
+    {
+        this.bodyState = state;
     }
 }

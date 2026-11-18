@@ -182,8 +182,24 @@ tasks.register('physicsCacheCheck', JavaExec) {
 	mainClass = 'mchorse.bbs_mod.physics.engine.PhysicsCacheCheck'
 }
 
+tasks.register('physicsSettingsCheck', JavaExec) {
+	group = 'verification'
+	description = 'Checks disabled physics settings serialization without starting Minecraft.'
+	dependsOn tasks.named('testClasses')
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = 'mchorse.bbs_mod.physics.engine.PhysicsSettingsCheck'
+}
+
+tasks.register('physicsPoseCheck', JavaExec) {
+	group = 'verification'
+	description = 'Checks PoseFrame world interpolation and anchor release without starting Minecraft.'
+	dependsOn tasks.named('testClasses')
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = 'mchorse.bbs_mod.physics.engine.PoseFrameCheck'
+}
+
 tasks.named('check') {
-	dependsOn tasks.named('migrationTest'), tasks.named('anchorInterpolationTest'), tasks.named('lookTrackTest'), tasks.named('previewSnapTest'), tasks.named('perfTest'), tasks.named('editorToolsTest'), tasks.named('videoEncoderTest'), tasks.named('audioImportTest'), tasks.named('physicsCacheCheck')
+	dependsOn tasks.named('migrationTest'), tasks.named('anchorInterpolationTest'), tasks.named('lookTrackTest'), tasks.named('previewSnapTest'), tasks.named('perfTest'), tasks.named('editorToolsTest'), tasks.named('videoEncoderTest'), tasks.named('audioImportTest'), tasks.named('physicsCacheCheck'), tasks.named('physicsSettingsCheck'), tasks.named('physicsPoseCheck')
 }
 
 java {

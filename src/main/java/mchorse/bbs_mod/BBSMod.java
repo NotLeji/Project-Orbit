@@ -61,6 +61,7 @@ import mchorse.bbs_mod.entity.ActorEntity;
 import mchorse.bbs_mod.entity.GunProjectileEntity;
 import mchorse.bbs_mod.api.BBSAddonMod;
 import mchorse.bbs_mod.api.EventBus;
+import mchorse.bbs_mod.api.FormPropertyAliases;
 import mchorse.bbs_mod.api.events.BBSReadyEvent;
 import mchorse.bbs_mod.api.events.RegisterActionClipsEvent;
 import mchorse.bbs_mod.api.events.RegisterCameraClipsEvent;
@@ -91,6 +92,11 @@ import mchorse.bbs_mod.morphing.Morph;
 import mchorse.bbs_mod.network.ServerNetwork;
 import mchorse.bbs_mod.physics.BBSPhysics;
 import mchorse.bbs_mod.physics.BBSPhysicsSettings;
+import mchorse.bbs_mod.physics.actions.ImpulseActionClip;
+import mchorse.bbs_mod.physics.actions.TearActionClip;
+import mchorse.bbs_mod.physics.balloon.BalloonForm;
+import mchorse.bbs_mod.physics.chain.ChainForm;
+import mchorse.bbs_mod.physics.cloth.ClothForm;
 import mchorse.bbs_mod.resources.AssetProvider;
 import mchorse.bbs_mod.resources.ISourcePack;
 import mchorse.bbs_mod.resources.Link;
@@ -448,6 +454,8 @@ public class BBSMod implements ModInitializer
         events.post(new RegisterKeyframeFactoriesEvent());
 
         settings = new SettingsManager();
+        registerPhysicsAliases();
+
         forms = new FormArchitect();
         forms
             .register(Link.bbs("billboard"), BillboardForm.class, null)
@@ -463,7 +471,10 @@ public class BBSMod implements ModInitializer
             .register(Link.bbs("vanilla_particles"), VanillaParticleForm.class, null)
             .register(Link.bbs("trail"), TrailForm.class, null)
             .register(Link.bbs("framebuffer"), FramebufferForm.class, null)
-            .register(Link.bbs("structure"), StructureForm.class, null);
+            .register(Link.bbs("structure"), StructureForm.class, null)
+            .register(new Link(BBSPhysics.MOD_ID, "cloth"), ClothForm.class, null)
+            .register(new Link(BBSPhysics.MOD_ID, "balloon"), BalloonForm.class, null)
+            .register(new Link(BBSPhysics.MOD_ID, "chain"), ChainForm.class, null);
 
         events.post(new RegisterFormsEvent(forms));
         events.post(new RegisterFormModifiersEvent());
@@ -528,7 +539,9 @@ public class BBSMod implements ModInitializer
             .register(Link.bbs("drop_item"), ItemDropActionClip.class, new ClipFactoryData(Icons.ARROW_DOWN, Colors.DEEP_PINK))
             .register(Link.bbs("attack"), AttackActionClip.class, new ClipFactoryData(Icons.DROP, Colors.RED))
             .register(Link.bbs("damage"), DamageActionClip.class, new ClipFactoryData(Icons.SKULL, Colors.CURSOR))
-            .register(Link.bbs("swipe"), SwipeActionClip.class, new ClipFactoryData(Icons.LIMB, Colors.ORANGE));
+            .register(Link.bbs("swipe"), SwipeActionClip.class, new ClipFactoryData(Icons.LIMB, Colors.ORANGE))
+            .register(new Link(BBSPhysics.MOD_ID, "impulse"), ImpulseActionClip.class, new ClipFactoryData(Icons.SHARD, 0xff9500))
+            .register(new Link(BBSPhysics.MOD_ID, "tear"), TearActionClip.class, new ClipFactoryData(Icons.CUT, 0xff4444));
 
         events.post(new RegisterActionClipsEvent(factoryActionClips));
 
@@ -672,5 +685,34 @@ public class BBSMod implements ModInitializer
         BBSMod.settings.load(settings, settings.file);
 
         return settings;
+    }
+
+
+    private static void registerPhysicsAliases()
+    {
+        FormPropertyAliases.register("bbs_physics_authority", "bbs_physics:authority");
+        FormPropertyAliases.register("bbs_physics_body", "bbs_physics:body");
+        FormPropertyAliases.register("bbs_physics_body_angular_damping", "bbs_physics:body_angular_damping");
+        FormPropertyAliases.register("bbs_physics_body_friction", "bbs_physics:body_friction");
+        FormPropertyAliases.register("bbs_physics_body_gravity", "bbs_physics:body_gravity");
+        FormPropertyAliases.register("bbs_physics_body_linear_damping", "bbs_physics:body_linear_damping");
+        FormPropertyAliases.register("bbs_physics_body_mass", "bbs_physics:body_mass");
+        FormPropertyAliases.register("bbs_physics_body_restitution", "bbs_physics:body_restitution");
+        FormPropertyAliases.register("bbs_physics_chain", "bbs_physics:chain");
+        FormPropertyAliases.register("bbs_physics_chain_bend", "bbs_physics:chain_bend");
+        FormPropertyAliases.register("bbs_physics_chain_damping", "bbs_physics:chain_damping");
+        FormPropertyAliases.register("bbs_physics_chain_falloff", "bbs_physics:chain_falloff");
+        FormPropertyAliases.register("bbs_physics_chain_gravity", "bbs_physics:chain_gravity");
+        FormPropertyAliases.register("bbs_physics_chain_mass", "bbs_physics:chain_mass");
+        FormPropertyAliases.register("bbs_physics_chain_stiffness", "bbs_physics:chain_stiffness");
+        FormPropertyAliases.register("bbs_physics_collision", "bbs_physics:collision");
+        FormPropertyAliases.register("bbs_physics_destruction", "bbs_physics:destruction");
+        FormPropertyAliases.register("bbs_physics_ragdoll", "bbs_physics:ragdoll");
+        FormPropertyAliases.register("bbs_physics_ragdoll_damping", "bbs_physics:ragdoll_damping");
+        FormPropertyAliases.register("bbs_physics_ragdoll_friction", "bbs_physics:ragdoll_friction");
+        FormPropertyAliases.register("bbs_physics_ragdoll_gravity", "bbs_physics:ragdoll_gravity");
+        FormPropertyAliases.register("bbs_physics_ragdoll_mass", "bbs_physics:ragdoll_mass");
+        FormPropertyAliases.register("bbs_physics_ragdoll_muscle_damping", "bbs_physics:ragdoll_muscle_damping");
+        FormPropertyAliases.register("bbs_physics_ragdoll_muscles", "bbs_physics:ragdoll_muscles");
     }
 }

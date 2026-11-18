@@ -1,5 +1,9 @@
 package mchorse.bbs_mod.forms.forms;
 
+import mchorse.bbs_mod.physics.forms.ValueData;
+import mchorse.bbs_mod.physics.structure.DestructionState;
+import mchorse.bbs_mod.physics.structure.IStructurePhysicsForm;
+import mchorse.bbs_mod.physics.structure.StructureDestruction;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.core.ValueColor;
 import mchorse.bbs_mod.settings.values.core.ValueString;
@@ -12,7 +16,7 @@ import org.joml.Vector3f;
  * block into {@code world/generated/<ns>/structures}) as a model, with a selectable biome that
  * drives grass/foliage/water tinting.
  */
-public class StructureForm extends Form
+public class StructureForm extends Form implements IStructurePhysicsForm
 {
     public static final Link FORM_ID = Link.bbs("structure");
 
@@ -45,12 +49,20 @@ public class StructureForm extends Form
      */
     public final ValueVector3f origin = new ValueVector3f("origin", new Vector3f());
 
+    private ValueData destruction;
+    private DestructionState destructionState;
+
+
     public StructureForm()
     {
         this.add(this.structure);
         this.add(this.biome);
         this.add(this.color);
         this.add(this.origin);
+
+        this.destruction = new ValueData(StructureDestruction.KEY);
+        this.destruction.invisible();
+        this.add(this.destruction);
     }
 
     /**
@@ -64,5 +76,26 @@ public class StructureForm extends Form
         String id = this.structure.get();
 
         return id.isEmpty() ? "Structure" : id;
+    }
+
+
+    @Override
+    public ValueData bbs_physics$getDestruction()
+    {
+        return this.destruction;
+    }
+
+
+    @Override
+    public DestructionState bbs_physics$getDestructionState()
+    {
+        return this.destructionState;
+    }
+
+
+    @Override
+    public void bbs_physics$setDestructionState(DestructionState state)
+    {
+        this.destructionState = state;
     }
 }

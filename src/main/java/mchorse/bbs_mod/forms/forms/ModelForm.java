@@ -14,6 +14,14 @@ import mchorse.bbs_mod.forms.forms.utils.ValueMaterials;
 import mchorse.bbs_mod.forms.values.ValueActionsConfig;
 import mchorse.bbs_mod.forms.values.ValueShapeKeys;
 import mchorse.bbs_mod.obj.shapes.ShapeKeys;
+import mchorse.bbs_mod.physics.chain.ChainKnob;
+import mchorse.bbs_mod.physics.chain.FormChains;
+import mchorse.bbs_mod.physics.forms.IModelPhysicsForm;
+import mchorse.bbs_mod.physics.forms.PhysicsKnobValue;
+import mchorse.bbs_mod.physics.forms.ValueData;
+import mchorse.bbs_mod.physics.ragdoll.FormRagdolls;
+import mchorse.bbs_mod.physics.ragdoll.RagdollKnob;
+import mchorse.bbs_mod.physics.ragdoll.RagdollState;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.core.ValueColor;
 import mchorse.bbs_mod.settings.values.core.ValueLink;
@@ -30,7 +38,7 @@ import org.joml.Vector3f;
 import java.util.HashMap;
 import java.util.Map;
 
-public class ModelForm extends Form implements IPosedForm
+public class ModelForm extends Form implements IPosedForm, IModelPhysicsForm
 {
     /** Also what its main tab in the form editor wears — see {@link Form#getIcon()}. */
     public static final Icon ICON = Icons.POSE;
@@ -96,6 +104,13 @@ public class ModelForm extends Form implements IPosedForm
     public final transient Map<String, Vector3f> physicsTargetOverrides = new HashMap<>();
     public final transient Map<String, Float> physicsTargetWeights = new HashMap<>();
 
+    private ValueData ragdoll;
+    private RagdollState ragdollState;
+    private ValueData chain;
+    private RagdollState chainState;
+    private PhysicsKnobValue[] chainKnobs;
+    private PhysicsKnobValue[] ragdollKnobs;
+
     public ModelForm()
     {
         super();
@@ -133,6 +148,34 @@ public class ModelForm extends Form implements IPosedForm
         this.add(this.cemClimbing);
         this.add(this.cemCrawling);
         this.add(this.cemHealth);
+
+        this.ragdoll = new ValueData(FormRagdolls.KEY);
+        this.chain = new ValueData(FormChains.KEY);
+
+        this.ragdoll.invisible();
+        this.chain.invisible();
+
+        this.add(this.ragdoll);
+        this.add(this.chain);
+
+        this.chainKnobs = new PhysicsKnobValue[ChainKnob.values().length];
+        this.ragdollKnobs = new PhysicsKnobValue[RagdollKnob.values().length];
+
+        for (ChainKnob knob : ChainKnob.values())
+        {
+            PhysicsKnobValue value = new PhysicsKnobValue(knob.id, knob.fallback, knob.min, knob.max, FormChains::isEnabled);
+
+            this.chainKnobs[knob.ordinal()] = value;
+            this.add(value);
+        }
+
+        for (RagdollKnob knob : RagdollKnob.values())
+        {
+            PhysicsKnobValue value = new PhysicsKnobValue(knob.id, knob.fallback, knob.min, knob.max, FormRagdolls::isEnabled);
+
+            this.ragdollKnobs[knob.ordinal()] = value;
+            this.add(value);
+        }
     }
 
     @Override
@@ -191,4 +234,59 @@ public class ModelForm extends Form implements IPosedForm
         return ICON;
     }
 
+
+    @Override
+    public PhysicsKnobValue bbs_physics$getChainKnob(ChainKnob knob)
+    {
+        return this.chainKnobs[knob.ordinal()];
+    }
+
+
+    @Override
+    public PhysicsKnobValue bbs_physics$getRagdollKnob(RagdollKnob knob)
+    {
+        return this.ragdollKnobs[knob.ordinal()];
+    }
+
+
+    @Override
+    public ValueData bbs_physics$getChain()
+    {
+        return this.chain;
+    }
+
+
+    @Override
+    public RagdollState bbs_physics$getChainState()
+    {
+        return this.chainState;
+    }
+
+
+    @Override
+    public void bbs_physics$setChainState(RagdollState state)
+    {
+        this.chainState = state;
+    }
+
+
+    @Override
+    public ValueData bbs_physics$getRagdoll()
+    {
+        return this.ragdoll;
+    }
+
+
+    @Override
+    public RagdollState bbs_physics$getRagdollState()
+    {
+        return this.ragdollState;
+    }
+
+
+    @Override
+    public void bbs_physics$setRagdollState(RagdollState state)
+    {
+        this.ragdollState = state;
+    }
 }
