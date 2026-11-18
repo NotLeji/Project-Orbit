@@ -30,48 +30,111 @@ public final class PhysicsFilmTool extends FilmEditorTool
         this.setVisible(false);
     }
 
-    @Override public FilmTarget target(FilmTarget original)
+    @Override
+    public FilmTarget target(FilmTarget original)
     {
         ImpulseActionClip clip = ImpulseGizmo.selected(this.controller.panel);
+
         return clip == null ? null : this.gizmo.select(clip);
     }
 
-    @Override public Boolean startGizmo(UIContext context, int stencilIndex)
+    @Override
+    public Boolean startGizmo(UIContext context, int stencilIndex)
     {
         ImpulseActionClip clip = ImpulseGizmo.selected(this.controller.panel);
-        if (clip == null) return null;
+
+        if (clip == null)
+        {
+            return null;
+        }
+
         this.gizmo.select(clip);
+
         GizmoDrag drag = GizmoDrag.fromRenderedGizmo(this.controller.panel.getCamera(), this.controller.panel.preview.getViewport());
+
         return !this.controller.panel.isFlying() && drag != null
             && Gizmo.INSTANCE.start(stencilIndex, context.mouseX, context.mouseY, this.gizmo, drag) && this.gizmo.isEditing();
     }
 
-    @Override public boolean click(UIContext context) { return this.radius.click(context); }
-    @Override public boolean release(UIContext context) { return this.radius.release(context); }
-    @Override public boolean key(UIContext context) { return this.radius.key(context); }
-    @Override public void updateTool(UIContext context) { this.radius.update(context); }
-    @Override public void renderTool(WorldRenderContext context) { this.radius.render(context); }
-    @Override public void stopTool() { this.radius.finish(false); }
+    @Override
+    public boolean click(UIContext context)
+    {
+        return this.radius.click(context);
+    }
+
+    @Override
+    public boolean release(UIContext context)
+    {
+        return this.radius.release(context);
+    }
+
+    @Override
+    public boolean key(UIContext context)
+    {
+        return this.radius.key(context);
+    }
+
+    @Override
+    public void updateTool(UIContext context)
+    {
+        this.radius.update(context);
+    }
+
+    @Override
+    public void renderTool(WorldRenderContext context)
+    {
+        this.radius.render(context);
+    }
+
+    @Override
+    public void stopTool()
+    {
+        this.radius.finish(false);
+    }
 
     public static boolean drawGizmo(FilmControllerContext context, StencilMap stencil, MatrixStack stack)
     {
         String target = context.gizmoTarget.bone();
-        if (target == null || !target.startsWith(ImpulseGizmo.TARGET_PREFIX) || context.replay == null) return false;
+
+        if (target == null || !target.startsWith(ImpulseGizmo.TARGET_PREFIX) || context.replay == null)
+        {
+            return false;
+        }
+
         for (ImpulseActionClip clip : context.replay.actions.getClips(ImpulseActionClip.class))
         {
-            if (!target.equals(ImpulseGizmo.TARGET_PREFIX + clip.getId())) continue;
+            if (!target.equals(ImpulseGizmo.TARGET_PREFIX + clip.getId()))
+            {
+                continue;
+            }
+
             Point point = clip.point.get();
+
             stack.push();
+
             try
             {
                 stack.translate(point.x - context.camera.getPos().x, point.y - context.camera.getPos().y, point.z - context.camera.getPos().z);
-                if (stencil == null) Gizmo.INSTANCE.captureVisual(stack, ImpulseGizmo.MASK);
-                else Gizmo.INSTANCE.renderStencil(stack, ImpulseGizmo.MASK);
+
+                if (stencil == null)
+                {
+                    Gizmo.INSTANCE.captureVisual(stack, ImpulseGizmo.MASK);
+                }
+                else
+                {
+                    Gizmo.INSTANCE.renderStencil(stack, ImpulseGizmo.MASK);
+                }
             }
-            finally { stack.pop(); }
+            finally
+            {
+                stack.pop();
+            }
+
             RenderSystem.enableDepthTest();
+
             return true;
         }
+
         return true;
     }
 }

@@ -135,6 +135,12 @@ public final class RagdollPoseApplier
     }
 
 
+    private static float mix(float animated, float simulated, float weight)
+    {
+        return animated + (simulated - animated) * weight;
+    }
+
+
     /** One state's substitution pass, when it has anything to say about this frame. */
     private static void walk(IModel model, RagdollState state, float transition)
     {
@@ -275,11 +281,6 @@ public final class RagdollPoseApplier
              * round rather than through the character. */
             group.orient = group.evaluatedRotation().slerp(this.simulated, this.weight);
         }
-
-        private static float mix(float animated, float simulated, float weight)
-        {
-            return animated + (simulated - animated) * weight;
-        }
     }
 
 
@@ -339,9 +340,9 @@ public final class RagdollPoseApplier
                     float baseZ = preOffset.z + this.parentDelta.z;
 
                     bone.offset = new Vector3f(
-                        Walker.mix(baseX, this.position.x - this.originPos.x, weight),
-                        Walker.mix(baseY, this.position.y - this.originPos.y, weight),
-                        Walker.mix(baseZ, this.position.z - this.originPos.z, weight));
+                        mix(baseX, this.position.x - this.originPos.x, weight),
+                        mix(baseY, this.position.y - this.originPos.y, weight),
+                        mix(baseZ, this.position.z - this.originPos.z, weight));
 
                     this.parentRotation.conjugate().mul(this.rotation, this.simulated).normalize();
                     bone.orient = bone.evaluatedRotation().slerp(this.simulated, weight);

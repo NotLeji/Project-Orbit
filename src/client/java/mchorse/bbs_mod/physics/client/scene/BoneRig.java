@@ -173,19 +173,7 @@ public class BoneRig implements SceneRig
                 continue;
             }
 
-            this.worldMatrix.set(actorWorld).mul(entry.matrix());
-            this.worldMatrix.getTranslation(this.translation);
-
-            /* Unnormalized: the matrix carries the model's scale, and JOML's normalized variant
-             * assumes it does not — on a scaled model it returns a wrong rotation that also jumps
-             * as the model turns. BBS hit exactly this in its own bone physics. */
-            this.worldMatrix.getUnnormalizedRotation(this.orientation);
-
-            this.target.set(
-                this.translation.x - scene.getOriginX(),
-                this.translation.y - scene.getOriginY(),
-                this.translation.z - scene.getOriginZ());
-            this.targetRotation.set(this.orientation.x, this.orientation.y, this.orientation.z, this.orientation.w);
+            SceneMath.toScenePose(actorWorld, entry.matrix(), scene, this.worldMatrix, this.translation, this.orientation, this.target, this.targetRotation);
 
             if (place)
             {

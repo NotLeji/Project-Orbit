@@ -161,6 +161,28 @@ public class UICollisionFormPanel extends UIFormPanel<Form> implements FormEdito
         this.slotTitle = UI.label(IKey.EMPTY, UIConstants.LIST_ITEM_HEIGHT, Colors.LIGHTER_GRAY);
         this.slotTitle.labelAnchor(0F, 0.5F);
 
+        this.initBoneList();
+        this.initModeControls();
+        this.modeRow = UI.labelRow(PhysicsKeys.COLLISION_MODE, this.mode);
+        this.thicknessRow = UI.labelRow(PhysicsKeys.COLLISION_THICKNESS, UI.row(this.thickness, this.plate));
+        this.primitives = this.section(PhysicsKeys.COLLISION_SHAPES, "collision.shapes", false);
+        this.initPrimitiveSection(this.primitives);
+
+        this.autoThreshold = new UITrackpad((v) -> threshold = v.floatValue());
+        this.autoThreshold.limit(0D, 8D).increment(PIXEL).values(PIXEL, PIXEL, PIXEL * 4);
+        this.autoThreshold.tooltip(PhysicsKeys.COLLISION_AUTO_THRESHOLD_TOOLTIP);
+        this.thresholdRow = UI.labelRow(PhysicsKeys.COLLISION_AUTO_THRESHOLD, this.autoThreshold);
+
+        this.autoMark = new UIButton(PhysicsKeys.COLLISION_AUTO_MARK, (b) -> this.autoMark());
+        this.autoMark.tooltip(PhysicsKeys.COLLISION_AUTO_MARK_TOOLTIP);
+        this.fitBounds = new UIButton(PhysicsKeys.COLLISION_FIT, (b) -> this.fitBounds());
+        this.fitBounds.tooltip(PhysicsKeys.COLLISION_FIT_TOOLTIP);
+        this.clearAll = new UIButton(PhysicsKeys.COLLISION_CLEAR, (b) -> this.clearAll());
+    }
+
+
+    private void initBoneList()
+    {
         this.bones = new UIPhysicsBoneList((l) ->
         {
             if (this.model != null)
@@ -193,7 +215,11 @@ public class UICollisionFormPanel extends UIFormPanel<Form> implements FormEdito
             PhysicsKeys.COLLISION_CONTEXT_SAVE,
             PhysicsKeys.COLLISION_CONTEXT_NAME
         ));
+    }
 
+
+    private void initModeControls()
+    {
         this.mode = new ModeCirculate((b) ->
         {
             if (this.syncing)
@@ -211,7 +237,6 @@ public class UICollisionFormPanel extends UIFormPanel<Form> implements FormEdito
         this.mode.addLabel(PhysicsKeys.COLLISION_MODE_PIXELS);
         this.mode.addLabel(PhysicsKeys.COLLISION_MODE_SHAPES);
         this.mode.tooltip(PhysicsKeys.COLLISION_MODE_TOOLTIP);
-        this.modeRow = UI.labelRow(PhysicsKeys.COLLISION_MODE, this.mode);
 
         this.thickness = new UICirculate((b) ->
         {
@@ -241,8 +266,11 @@ public class UICollisionFormPanel extends UIFormPanel<Form> implements FormEdito
         });
         this.plate.limit(CollisionSlot.MIN_PLATE, CollisionSlot.MAX_PLATE).increment(0.25D).values(0.0625D, 0.0625D, 0.5D);
         this.plate.tooltip(PhysicsKeys.COLLISION_PLATE_TOOLTIP);
-        this.thicknessRow = UI.labelRow(PhysicsKeys.COLLISION_THICKNESS, UI.row(this.thickness, this.plate));
+    }
 
+
+    private void initPrimitiveSection(UISection primitives)
+    {
         this.shapes = new UIStringList((l) -> this.updateLabels());
         this.shapes.background();
         this.shapes.h(UIConstants.LIST_ITEM_HEIGHT * 4);
@@ -282,23 +310,7 @@ public class UICollisionFormPanel extends UIFormPanel<Form> implements FormEdito
             return formEditor == null ? null : formEditor.buildHotkeyDrag(this.placement);
         });
 
-        this.autoThreshold = new UITrackpad((v) -> threshold = v.floatValue());
-        this.autoThreshold.limit(0D, 8D).increment(PIXEL).values(PIXEL, PIXEL, PIXEL * 4);
-        this.autoThreshold.tooltip(PhysicsKeys.COLLISION_AUTO_THRESHOLD_TOOLTIP);
-        this.thresholdRow = UI.labelRow(PhysicsKeys.COLLISION_AUTO_THRESHOLD, this.autoThreshold);
-
-        this.autoMark = new UIButton(PhysicsKeys.COLLISION_AUTO_MARK, (b) -> this.autoMark());
-        this.autoMark.tooltip(PhysicsKeys.COLLISION_AUTO_MARK_TOOLTIP);
-        this.fitBounds = new UIButton(PhysicsKeys.COLLISION_FIT, (b) -> this.fitBounds());
-        this.fitBounds.tooltip(PhysicsKeys.COLLISION_FIT_TOOLTIP);
-        this.clearAll = new UIButton(PhysicsKeys.COLLISION_CLEAR, (b) -> this.clearAll());
-
-        /* Folded, and below the automatic pass: automation is the answer for the common case, hand
-         * placement is the correction. One level of folding and no deeper — a panel with sections
-         * inside sections is a panel nobody can find anything in. */
-        this.primitives = this.section(PhysicsKeys.COLLISION_SHAPES, "collision.shapes", false);
-
-        this.primitives.fields.add(
+        primitives.fields.add(
             this.shapes,
             UI.row(this.addShape, this.removeShape),
             UI.labelRow(PhysicsKeys.COLLISION_SHAPE_KIND, this.kind),

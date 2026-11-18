@@ -227,90 +227,15 @@ public class ChainRig implements SceneRig
         boolean kinematic = PhysicsForms.isKinematic(form);
 
         BodyInterface bodies = physics.getBodies();
-
-        /* Segments and their two service pins, excused pair by pair below. */
         GroupFilterTable filter = new GroupFilterTable(segments);
-
         int[] ids = new int[segments];
         int[] channels = new int[segments];
-        Body[] built = new Body[segments];
+        Body[] built = createSegments(physics, form, scene, group, formWorld, formRotation, segments, segmentLength, radius, segmentMass, kinematic, filter, ids, channels);
 
-        /* The capsule stands along its local Y; at rest the strand hangs straight down the form's
-         * own -Y, so every segment starts with the form's rotation. */
-        CollisionShapes.SubShape capsule = new CollisionShapes.SubShape(
-            CollisionKind.CAPSULE,
-            new Vector3f(radius, Math.max(segmentLength / 2F - radius, 0.005F), radius),
-            new Vector3f(),
-            new Quaternionf());
-
-        Vector3f center = new Vector3f();
-
-        for (int i = 0; i < segments; i++)
-        {
-            center.set(0F, form.restY(i), 0F);
-            formWorld.transformPosition(center);
-
-            BodyCreationSettings settings = new BodyCreationSettings(
-                JoltShapes.leaf(capsule),
-                new RVec3(
-                    center.x - scene.getOriginX(),
-                    center.y - scene.getOriginY(),
-                    center.z - scene.getOriginZ()),
-                new Quat(formRotation.x, formRotation.y, formRotation.z, formRotation.w),
-                kinematic ? EMotionType.Kinematic : EMotionType.Dynamic,
-                PhysicsLayers.MOVING);
-
-            settings.setFriction(form.friction.get());
-            settings.setRestitution(0.05F);
-            settings.setGravityFactor(form.gravity.get());
-            /* Both axes off the one knob, through the scale conversion — a strand's swing is its
-             * segments turning about their joints as much as it is them travelling, and damping
-             * only the travel leaves the swing to ring on. The rate the knob means is spelled out in
-             * {@link PhysicsMath#bodyDamping}; read raw, as it was, it bit some thirty times too
-             * softly — 0.7% of a segment's speed per tick where the knob said 20% — and nothing the
-             * strand did ever settled. */
-            settings.setAngularDamping(PhysicsMath.bodyDamping(form.damping.get(), physics.getCollisionSteps()));
-            settings.setLinearDamping(PhysicsMath.bodyDamping(form.damping.get(), physics.getCollisionSteps()));
-
-            /* A film tick is fifty milliseconds; a swung rope end covers many times its own
-             * thickness in one, and tested only at the ends it passes through what it whipped. */
-            settings.setMotionQuality(EMotionQuality.LinearCast);
-
-            /* The author gives the strand's mass; Jolt would weigh the capsule by volume and make
-             * a thin rope weightless. Inertia still comes from the shape, scaled to the mass. */
-            settings.setMassPropertiesOverride(new MassProperties().setMass(segmentMass));
-            settings.setOverrideMassProperties(EOverrideMassProperties.CalculateInertia);
-
-            settings.setCollisionGroup(new CollisionGroup(filter, group, i));
-
-            Body body = physics.createBody(settings);
-
-            bodies.addBody(body.getId(), EActivation.Activate);
-
-            built[i] = body;
-            ids[i] = body.getId();
-            channels[i] = scene.addChannel();
-
-            SceneBody debug = new SceneBody(body.getId(), 0.35F, 0.9F, 0.6F);
-
-            debug.addShapes(List.of(capsule));
-            scene.addDebugBody(debug);
-        }
-
-        /* The strand's down direction in the world — every joint's twist axis at rest. */
-        Vector3f down = formWorld.transformDirection(new Vector3f(0F, -1F, 0F));
-
-        if (down.lengthSquared() < 1e-12F)
-        {
-            down.set(0F, -1F, 0F);
-        }
-
-        down.normalize();
-
+        Vector3f down = restDownDirection(formWorld);
         Vector3f plane = PhysicsMath.perpendicular(down).negate();
         float stiffness = form.stiffness.get();
         float damping = form.damping.get();
-
         SwingTwistConstraint[] joints = new SwingTwistConstraint[Math.max(segments - 1, 0)];
 
         for (int i = 1; i < segments; i++)
@@ -320,9 +245,6 @@ public class ChainRig implements SceneRig
             formWorld.transformPosition(at);
 
             joints[i - 1] = cone(physics, built[i - 1], built[i], at, down, plane, scene, stiffness, damping, i, segments);
-
-            /* Neighbours share a joint and their capsules meet at it by design; letting them also
-             * collide would have every joint permanently fighting its own limits. */
             filter.disableCollision(i - 1, i);
         }
 
@@ -337,42 +259,19 @@ public class ChainRig implements SceneRig
 
             formWorld.transformPosition(at);
 
-            BodyCreationSettings settings = new BodyCreationSettings(
-                new SphereShape(0.02F),
-                new RVec3(at.x - scene.getOriginX(), at.y - scene.getOriginY(), at.z - scene.getOriginZ()),
-                new Quat(formRotation.x, formRotation.y, formRotation.z, formRotation.w),
-                EMotionType.Kinematic,
-                PhysicsLayers.GHOST);
-
-            Body root = physics.createBody(settings);
-
-            bodies.addBody(root.getId(), EActivation.Activate);
+            Body root = createGhostPin(physics, bodies, at, formRotation, scene);
 
             rootId = root.getId();
             rootJoint = cone(physics, root, built[0], at, down, plane, scene, stiffness, damping, 0, segments);
         }
 
-        /* The bottom end's pin: another kinematic speck, and one point constraint to the last
-         * segment, disabled until the anchor track names something. Created now rather than when
-         * needed, so the recording's world never changes shape. */
+        /* The bottom end's pin: another kinematic speck, disabled until the anchor track names
+         * something. Created now rather than when needed, so the recording's world never changes shape. */
         Vector3f tipRest = new Vector3f(0F, -segments * segmentLength, 0F);
 
         formWorld.transformPosition(tipRest);
 
-        BodyCreationSettings pinSettings = new BodyCreationSettings(
-            new SphereShape(0.02F),
-            new RVec3(tipRest.x - scene.getOriginX(), tipRest.y - scene.getOriginY(), tipRest.z - scene.getOriginZ()),
-            Quat.sIdentity(),
-            EMotionType.Kinematic,
-            PhysicsLayers.GHOST);
-
-        Body pin = physics.createBody(pinSettings);
-
-        bodies.addBody(pin.getId(), EActivation.Activate);
-
-        /* Anchored in each body's own space, once, for good: "the last segment's tip end sits on
-         * the pin's centre". The live constraint offers no way to re-anchor its points, and none
-         * is needed — where the tip is held is wherever the pin is driven, and the pin is ours. */
+        Body pin = createGhostPin(physics, bodies, tipRest, null, scene);
         PointConstraintSettings pinJointSettings = new PointConstraintSettings();
 
         pinJointSettings.setSpace(EConstraintSpace.LocalToBodyCom);
@@ -387,6 +286,88 @@ public class ChainRig implements SceneRig
         form.state = new ChainState(segments);
 
         return new ChainRig(form, path, ids, built, channels, joints, built[segments - 1], rootId, rootJoint, pin.getId(), pinJoint, filter, kinematic);
+    }
+
+
+    private static Body[] createSegments(PhysicsWorld physics, ChainForm form, FilmScene scene, int group, Matrix4f formWorld, Quaternionf formRotation, int segments, float segmentLength, float radius, float segmentMass, boolean kinematic, GroupFilterTable filter, int[] ids, int[] channels)
+    {
+        BodyInterface bodies = physics.getBodies();
+        Body[] built = new Body[segments];
+        CollisionShapes.SubShape capsule = new CollisionShapes.SubShape(
+            CollisionKind.CAPSULE,
+            new Vector3f(radius, Math.max(segmentLength / 2F - radius, 0.005F), radius),
+            new Vector3f(),
+            new Quaternionf());
+        Vector3f center = new Vector3f();
+
+        for (int i = 0; i < segments; i++)
+        {
+            center.set(0F, form.restY(i), 0F);
+            formWorld.transformPosition(center);
+
+            BodyCreationSettings settings = new BodyCreationSettings(
+                JoltShapes.leaf(capsule),
+                new RVec3(center.x - scene.getOriginX(), center.y - scene.getOriginY(), center.z - scene.getOriginZ()),
+                new Quat(formRotation.x, formRotation.y, formRotation.z, formRotation.w),
+                kinematic ? EMotionType.Kinematic : EMotionType.Dynamic,
+                PhysicsLayers.MOVING);
+
+            settings.setFriction(form.friction.get());
+            settings.setRestitution(0.05F);
+            settings.setGravityFactor(form.gravity.get());
+            settings.setAngularDamping(PhysicsMath.bodyDamping(form.damping.get(), physics.getCollisionSteps()));
+            settings.setLinearDamping(PhysicsMath.bodyDamping(form.damping.get(), physics.getCollisionSteps()));
+            settings.setMotionQuality(EMotionQuality.LinearCast);
+            settings.setMassPropertiesOverride(new MassProperties().setMass(segmentMass));
+            settings.setOverrideMassProperties(EOverrideMassProperties.CalculateInertia);
+            settings.setCollisionGroup(new CollisionGroup(filter, group, i));
+
+            Body body = physics.createBody(settings);
+
+            bodies.addBody(body.getId(), EActivation.Activate);
+            built[i] = body;
+            ids[i] = body.getId();
+            channels[i] = scene.addChannel();
+
+            SceneBody debug = new SceneBody(body.getId(), 0.35F, 0.9F, 0.6F);
+
+            debug.addShapes(List.of(capsule));
+            scene.addDebugBody(debug);
+        }
+
+        return built;
+    }
+
+
+    private static Vector3f restDownDirection(Matrix4f formWorld)
+    {
+        Vector3f down = formWorld.transformDirection(new Vector3f(0F, -1F, 0F));
+
+        if (down.lengthSquared() < 1e-12F)
+        {
+            down.set(0F, -1F, 0F);
+        }
+
+        return down.normalize();
+    }
+
+
+    private static Body createGhostPin(PhysicsWorld physics, BodyInterface bodies, Vector3f position, Quaternionf rotation, FilmScene scene)
+    {
+        Quat quat = rotation == null
+            ? Quat.sIdentity()
+            : new Quat(rotation.x, rotation.y, rotation.z, rotation.w);
+        BodyCreationSettings settings = new BodyCreationSettings(
+            new SphereShape(0.02F),
+            new RVec3(position.x - scene.getOriginX(), position.y - scene.getOriginY(), position.z - scene.getOriginZ()),
+            quat,
+            EMotionType.Kinematic,
+            PhysicsLayers.GHOST);
+        Body pin = physics.createBody(settings);
+
+        bodies.addBody(pin.getId(), EActivation.Activate);
+
+        return pin;
     }
 
     /**
@@ -904,12 +885,8 @@ public class ChainRig implements SceneRig
             sumY += y;
             sumZ += z;
 
-            /* Scene coordinates → world → the form's own frame. */
-            this.point.set(
-                (float) (x + scene.getOriginX()),
-                (float) (y + scene.getOriginY()),
-                (float) (z + scene.getOriginZ()));
-            this.formWorldInverse.transformPosition(this.point);
+            /* Scene coordinates -> world -> the form's own frame. */
+            SceneMath.toFormPoint(scene, this.formWorldInverse, x, y, z, this.point);
 
             this.currentQuat.set(qx, qy, qz, qw);
             inverseRotation.mul(this.currentQuat, this.currentQuat);

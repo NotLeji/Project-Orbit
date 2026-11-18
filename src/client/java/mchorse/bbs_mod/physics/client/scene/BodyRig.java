@@ -414,19 +414,7 @@ public class BodyRig implements SceneRig
             return;
         }
 
-        this.bodyWorld.set(this.actorWorld).mul(entry.matrix());
-        this.bodyWorld.getTranslation(this.position);
-
-        /* Unnormalized, deliberately: the chain may carry scale, and JOML's normalized variant
-         * assumes an orthonormal basis — on a scaled matrix it returns a wrong rotation that also
-         * jumps as the model turns. BBS hit exactly this in its own bone physics. */
-        this.bodyWorld.getUnnormalizedRotation(this.rotation);
-
-        this.scratchPosition.set(
-            this.position.x - scene.getOriginX(),
-            this.position.y - scene.getOriginY(),
-            this.position.z - scene.getOriginZ());
-        this.scratchRotation.set(this.rotation.x, this.rotation.y, this.rotation.z, this.rotation.w);
+        SceneMath.toScenePose(this.actorWorld, entry.matrix(), scene, this.bodyWorld, this.position, this.rotation, this.scratchPosition, this.scratchRotation);
 
         if (put)
         {

@@ -204,7 +204,12 @@ public class FilmScenes
             boolean impulse = false;
             for (BaseValue parent = value; parent != null && parent != film; parent = parent.getParent())
             {
-                if (parent instanceof ImpulseActionClip) { impulse = true; break; }
+                if (parent instanceof ImpulseActionClip)
+                {
+                    impulse = true;
+
+                    break;
+                }
             }
             impulseEdit &= impulse;
         }

@@ -268,13 +268,22 @@ public final class CollisionShapes
             }
         }
 
-        Vector3f half = new Vector3f(
-            Math.max((max.x - min.x) * 0.5F, MIN_HALF),
-            Math.max((max.y - min.y) * 0.5F, MIN_HALF),
-            Math.max((max.z - min.z) * 0.5F, MIN_HALF));
-        Vector3f offset = new Vector3f(min).add(max).mul(0.5F);
+        return List.of(aabbBox(min, max, new Vector3f(1F, 1F, 1F)));
+    }
 
-        return List.of(new SubShape(CollisionKind.BOX, half, offset, new Quaternionf()));
+
+    private static SubShape aabbBox(Vector3f min, Vector3f max, Vector3f scale)
+    {
+        Vector3f half = new Vector3f(
+            Math.max((max.x - min.x) * 0.5F * scale.x, MIN_HALF),
+            Math.max((max.y - min.y) * 0.5F * scale.y, MIN_HALF),
+            Math.max((max.z - min.z) * 0.5F * scale.z, MIN_HALF));
+        Vector3f offset = new Vector3f(
+            (min.x + max.x) * 0.5F * scale.x,
+            (min.y + max.y) * 0.5F * scale.y,
+            (min.z + max.z) * 0.5F * scale.z);
+
+        return new SubShape(CollisionKind.BOX, half, offset, new Quaternionf());
     }
 
     /**
@@ -426,19 +435,7 @@ public final class CollisionShapes
 
             for (int v = 0; v < count; v++)
             {
-                float weight = 0F;
-
-                for (int k = 0; k < 4; k++)
-                {
-                    int bi = mesh.boneIndexData[v * 4 + k];
-
-                    if (bi == bone.index || (endIndex >= 0 && bi == endIndex))
-                    {
-                        weight += mesh.weightData[v * 4 + k];
-                    }
-                }
-
-                if (weight < BOBJ_WEIGHT_THRESHOLD)
+                if (boneVertexWeight(mesh, v, bone.index, endIndex) < BOBJ_WEIGHT_THRESHOLD)
                 {
                     continue;
                 }
@@ -452,21 +449,25 @@ public final class CollisionShapes
             }
         }
 
-        if (countVertices == 0)
+        return countVertices == 0 ? null : aabbBox(min, max, scale);
+    }
+
+
+    private static float boneVertexWeight(BOBJLoader.CompiledData mesh, int vertex, int boneIndex, int endIndex)
+    {
+        float weight = 0F;
+
+        for (int k = 0; k < 4; k++)
         {
-            return null;
+            int bi = mesh.boneIndexData[vertex * 4 + k];
+
+            if (bi == boneIndex || (endIndex >= 0 && bi == endIndex))
+            {
+                weight += mesh.weightData[vertex * 4 + k];
+            }
         }
 
-        Vector3f half = new Vector3f(
-            Math.max((max.x - min.x) * 0.5F * scale.x, MIN_HALF),
-            Math.max((max.y - min.y) * 0.5F * scale.y, MIN_HALF),
-            Math.max((max.z - min.z) * 0.5F * scale.z, MIN_HALF));
-        Vector3f offset = new Vector3f(
-            (min.x + max.x) * 0.5F * scale.x,
-            (min.y + max.y) * 0.5F * scale.y,
-            (min.z + max.z) * 0.5F * scale.z);
-
-        return new SubShape(CollisionKind.BOX, half, offset, new Quaternionf());
+        return weight;
     }
 
     /* Placing */

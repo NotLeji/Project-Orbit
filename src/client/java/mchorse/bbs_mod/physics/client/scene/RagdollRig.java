@@ -8,7 +8,6 @@ import com.github.stephengold.joltjni.MassProperties;
 import com.github.stephengold.joltjni.RVec3;
 import com.github.stephengold.joltjni.SwingTwistConstraint;
 import com.github.stephengold.joltjni.TwoBodyConstraint;
-import com.github.stephengold.joltjni.TwoBodyConstraintSettings;
 import com.github.stephengold.joltjni.Vec3;
 import com.github.stephengold.joltjni.enumerate.EActivation;
 import com.github.stephengold.joltjni.enumerate.EAllowedDofs;
@@ -93,12 +92,8 @@ import java.util.Set;
  * to be a weight rather than a threshold in both places or the fade has a cliff at whichever end
  * the threshold sits — which it did, at the top, where a ragdoll being taken back by the animation
  * jerked the last of the way home. Blending rather than overruling also settles what happens to IK
- * on a ragdolled bone for free: it is faded out with everything else instead of being muted, and
- * the pose the parts are pulled towards includes it either way.</p>
- *
- * <p><b>Cubic models only, for now.</b> The simulated pose is handed back through the model's
- * group frames ({@code orient}/{@code offset}), which BOBJ models do not have — a BOBJ model would
- * fall invisibly, so it does not get a ragdoll at all and its bones stay kinematic.</p>
+ * blend is faded out with everything else instead of being muted, and the pose the parts are
+ * pulled towards includes it either way.</p>
  */
 public class RagdollRig implements SceneRig
 {
@@ -267,18 +262,39 @@ public class RagdollRig implements SceneRig
         }
 
         FormRagdoll config = FormRagdolls.get(form);
-        BodyInterface bodies = physics.getBodies();
         RagdollRig ragdoll = new RagdollRig(form, formPath);
-        ragdoll.frames = new RecordedFrame(scene, ragdoll.state.frame);
-        Map<String, Part> byBone = new HashMap<>();
-
-        ragdoll.model = model;
-
-        /* The welded bones, gathered under the part each of them belongs to, and the parts on their
-         * own — the joint search must not see a welded bone, which has no body to be jointed to. */
         Map<String, List<CollisionCollector.Piece>> welded = new HashMap<>();
         List<CollisionCollector.Piece> partPieces = new ArrayList<>(pieces.size());
 
+        ragdoll.frames = new RecordedFrame(scene, ragdoll.state.frame);
+        ragdoll.model = model;
+        partitionPieces(pieces, welds, partPieces, welded);
+
+        Map<String, Part> byBone = ragdoll.buildParts(physics, config, model, partPieces, welded, matrices, actorWorld, scene, group);
+
+        if (ragdoll.parts.isEmpty())
+        {
+            return null;
+        }
+
+        scaleMasses(ragdoll.parts, config.mass());
+        excuseSelfCollision(config, ragdoll.parts, group);
+        ragdoll.buildJoints(physics, config, formPath, model, partPieces, kinematic, rig, byBone, matrices, actorWorld, scene, group);
+
+        FormRagdolls.setState(form, ragdoll.state);
+
+        ragdoll.dampedSteps = physics.getCollisionSteps();
+        ragdoll.lastDamping = config.damping();
+        ragdoll.lastGravity = config.gravity();
+        ragdoll.lastFriction = config.friction();
+        ragdoll.applyMuscles(config.muscles(), config.muscleDamping());
+
+        return ragdoll;
+    }
+
+
+    private static void partitionPieces(List<CollisionCollector.Piece> pieces, Map<String, String> welds, List<CollisionCollector.Piece> partPieces, Map<String, List<CollisionCollector.Piece>> welded)
+    {
         for (CollisionCollector.Piece piece : pieces)
         {
             String owner = welds.get(piece.label());
@@ -292,6 +308,13 @@ public class RagdollRig implements SceneRig
                 welded.computeIfAbsent(owner, key -> new ArrayList<>(1)).add(piece);
             }
         }
+    }
+
+
+    private Map<String, Part> buildParts(PhysicsWorld physics, FormRagdoll config, IModel model, List<CollisionCollector.Piece> partPieces, Map<String, List<CollisionCollector.Piece>> welded, MatrixCache matrices, Matrix4f actorWorld, FilmScene scene, ActorCollisionGroup group)
+    {
+        BodyInterface bodies = physics.getBodies();
+        Map<String, Part> byBone = new HashMap<>();
 
         for (CollisionCollector.Piece piece : partPieces)
         {
@@ -302,8 +325,6 @@ public class RagdollRig implements SceneRig
                 continue;
             }
 
-            /* Everything this part collides as: its own markup, plus the markup of every bone nailed
-             * to it, carried into its frame. */
             List<CollisionShapes.SubShape> shapes = weld(piece, welded.get(piece.label()), entry, matrices);
             ConstShape shape = JoltShapes.build(shapes);
 
@@ -312,55 +333,36 @@ public class RagdollRig implements SceneRig
                 continue;
             }
 
-            /* Where the animation has this bone right now — the parts must exist exactly where
-             * their first drive would put them, or the first tick sweeps them across the set. */
-            ragdoll.worldMatrix.set(actorWorld).mul(entry.matrix());
-            ragdoll.worldMatrix.getTranslation(ragdoll.translation);
-            ragdoll.worldMatrix.getUnnormalizedRotation(ragdoll.orientation);
-            ragdoll.scratchPosition.set(
-                ragdoll.translation.x - scene.getOriginX(),
-                ragdoll.translation.y - scene.getOriginY(),
-                ragdoll.translation.z - scene.getOriginZ());
-            ragdoll.scratchRotation.set(ragdoll.orientation.x, ragdoll.orientation.y, ragdoll.orientation.z, ragdoll.orientation.w);
+            SceneMath.toScenePose(actorWorld, entry.matrix(), scene, this.worldMatrix, this.translation, this.orientation, this.scratchPosition, this.scratchRotation);
 
-            if (!ragdoll.targetFinite(piece.label()))
+            if (!this.targetFinite(piece.label()))
             {
                 continue;
             }
 
             BodyCreationSettings settings = new BodyCreationSettings(
                 shape,
-                new RVec3(ragdoll.scratchPosition.xx(), ragdoll.scratchPosition.yy(), ragdoll.scratchPosition.zz()),
-                new Quat(ragdoll.scratchRotation.getX(), ragdoll.scratchRotation.getY(), ragdoll.scratchRotation.getZ(), ragdoll.scratchRotation.getW()),
+                new RVec3(this.scratchPosition),
+                new Quat(this.scratchRotation),
                 EMotionType.Kinematic,
                 PhysicsLayers.BONE);
 
             settings.setFriction(0.6F);
             settings.setAngularDamping(PhysicsMath.bodyDamping(config.damping(), physics.getCollisionSteps()));
             settings.setGravityFactor(config.gravity());
-
-            /* A film tick is fifty milliseconds; a flailing hand covers more than its own size in
-             * one, and tested only at the ends it passes through the floor it slapped. */
             settings.setMotionQuality(EMotionQuality.LinearCast);
 
-            /* The actor's own group, which the kinematic bones are in too — see
-             * {@link ActorCollisionGroup} for which pairs it excuses and what each of them would
-             * otherwise do. Another actor's bodies are in a different group and collide normally,
-             * so two fallen characters land on each other rather than through. */
             int sub = group.claimPart();
 
             settings.setCollisionGroup(group.of(sub));
 
-            /* Dynamic-capable from birth even though it starts kinematic: the body has to carry
-             * proper mass and inertia for the moment the handle lets it go. Jolt weighs the shape
-             * by volume at water's density, which for body parts is the right ballpark. */
             Body body = physics.createBody(settings);
 
             bodies.addBody(body.getId(), EActivation.Activate);
 
             Part part = new Part(piece.label(), piece.path(), body.getId(), body, sub, scene.addChannel());
 
-            ragdoll.parts.add(part);
+            this.parts.add(part);
             byBone.put(piece.label(), part);
 
             SceneBody debug = new SceneBody(body.getId(), 0.75F, 0.4F, 1F);
@@ -369,54 +371,58 @@ public class RagdollRig implements SceneRig
             scene.addDebugBody(debug);
         }
 
-        if (ragdoll.parts.isEmpty())
+        return byBone;
+    }
+
+
+    private static void scaleMasses(List<Part> parts, float targetMass)
+    {
+        if (targetMass <= 0F)
         {
-            return null;
+            return;
         }
 
-        /* The author's weight for the whole body, shared out by volume: Jolt weighed every part at
-         * water's density, which keeps the proportions right, and here the total is scaled to what
-         * was asked. 0 leaves Jolt's answer alone. */
-        if (config.mass() > 0F)
+        float total = 0F;
+
+        for (Part part : parts)
         {
-            float total = 0F;
-
-            for (Part part : ragdoll.parts)
-            {
-                total += part.body.getShape().getMassProperties().getMass();
-            }
-
-            if (total > 0F)
-            {
-                for (Part part : ragdoll.parts)
-                {
-                    MassProperties properties = part.body.getShape().getMassProperties();
-
-                    properties.scaleToMass(config.mass() * properties.getMass() / total);
-                    part.body.getMotionProperties().setMassProperties(EAllowedDofs.All, properties);
-                }
-            }
+            total += part.body.getShape().getMassProperties().getMass();
         }
 
-        /* Parts that share no joint collide with each other unless the author says otherwise —
-         * off is cheaper, and fine for a body that only ever lies down. The neighbours are
-         * excused below either way. */
-        if (!config.selfCollide())
+        if (total <= 0F)
         {
-            for (int i = 0; i < ragdoll.parts.size(); i++)
-            {
-                for (int j = i + 1; j < ragdoll.parts.size(); j++)
-                {
-                    group.excuse(ragdoll.parts.get(i).sub, ragdoll.parts.get(j).sub);
-                }
-            }
+            return;
         }
 
-        /* Who hangs off whom — the three-step answer, shared with the viewport preview so that the
-         * lines an author sees are the joints that will actually be built (§7.6). The bones the
-         * animation kept are in the candidate list too: a part whose tree parent is not falling —
-         * "the ragdoll is only on the head" — attaches to that kinematic bone and dangles from the
-         * walking body instead of dropping free. */
+        for (Part part : parts)
+        {
+            MassProperties properties = part.body.getShape().getMassProperties();
+
+            properties.scaleToMass(targetMass * properties.getMass() / total);
+            part.body.getMotionProperties().setMassProperties(EAllowedDofs.All, properties);
+        }
+    }
+
+
+    private static void excuseSelfCollision(FormRagdoll config, List<Part> parts, ActorCollisionGroup group)
+    {
+        if (config.selfCollide())
+        {
+            return;
+        }
+
+        for (int i = 0; i < parts.size(); i++)
+        {
+            for (int j = i + 1; j < parts.size(); j++)
+            {
+                group.excuse(parts.get(i).sub, parts.get(j).sub);
+            }
+        }
+    }
+
+
+    private void buildJoints(PhysicsWorld physics, FormRagdoll config, String formPath, IModel model, List<CollisionCollector.Piece> partPieces, List<CollisionCollector.Piece> kinematic, BoneRig rig, Map<String, Part> byBone, MatrixCache matrices, Matrix4f actorWorld, FilmScene scene, ActorCollisionGroup group)
+    {
         List<CollisionCollector.Piece> candidates = new ArrayList<>(partPieces);
 
         candidates.addAll(kinematic);
@@ -429,7 +435,7 @@ public class RagdollRig implements SceneRig
             kinematicByBone.put(piece.label(), piece);
         }
 
-        for (Part part : ragdoll.parts)
+        for (Part part : this.parts)
         {
             String parentBone = attachment.get(part.bone);
             Part parent = byBone.get(parentBone);
@@ -451,15 +457,10 @@ public class RagdollRig implements SceneRig
                 continue;
             }
 
-            TwoBodyConstraintSettings settings = built.settings();
-            TwoBodyConstraint constraint = settings.create(parent != null ? parent.body : rigParent.body(), part.body);
+            TwoBodyConstraint constraint = built.settings().create(parent != null ? parent.body : rigParent.body(), part.body);
 
             physics.getSystem().addConstraint(constraint);
 
-            /* A cone gets a muscle: the two rotations that carry a target from "child relative to
-             * parent, in the parent's frame" — which the animated pose gives — into the joint's own
-             * space, which is what Jolt wants it in. Fixed at build, from the same rotations the
-             * bodies were created with. */
             Quaternionf toParent = null;
             Quaternionf toChild = null;
 
@@ -478,24 +479,9 @@ public class RagdollRig implements SceneRig
                 }
             }
 
-            ragdoll.joints.add(new Joint(part.bone, part.path, parentBone, parentPath, constraint, toParent, toChild));
-
-            /* Neighbours share a joint; their shapes meet at it by design and always will. Letting
-             * them also collide would have every joint permanently fighting its own limits. A
-             * kinematic parent needs the excuse more than anyone: it cannot give way, so the
-             * overlap at the joint would otherwise shove the hanging part out every step. */
+            this.joints.add(new Joint(part.bone, part.path, parentBone, parentPath, constraint, toParent, toChild));
             group.excuse(part.sub, parent != null ? parent.sub : rigParent.sub());
         }
-
-        FormRagdolls.setState(form, ragdoll.state);
-
-        ragdoll.dampedSteps = physics.getCollisionSteps();
-        ragdoll.lastDamping = config.damping();
-        ragdoll.lastGravity = config.gravity();
-        ragdoll.lastFriction = config.friction();
-        ragdoll.applyMuscles(config.muscles(), config.muscleDamping());
-
-        return ragdoll;
     }
 
     /**
@@ -799,15 +785,7 @@ public class RagdollRig implements SceneRig
             boolean torn = this.torn.contains(part.bone);
             float effective = torn ? 0F : authority;
 
-            this.worldMatrix.set(actorWorld).mul(entry.matrix());
-            this.worldMatrix.getTranslation(this.translation);
-            this.worldMatrix.getUnnormalizedRotation(this.orientation);
-
-            this.scratchPosition.set(
-                this.translation.x - scene.getOriginX(),
-                this.translation.y - scene.getOriginY(),
-                this.translation.z - scene.getOriginZ());
-            this.scratchRotation.set(this.orientation.x, this.orientation.y, this.orientation.z, this.orientation.w);
+            SceneMath.toScenePose(actorWorld, entry.matrix(), scene, this.worldMatrix, this.translation, this.orientation, this.scratchPosition, this.scratchRotation);
 
             if (!this.targetFinite(part.bone))
             {
@@ -1109,8 +1087,7 @@ public class RagdollRig implements SceneRig
         {
             bodies.getPositionAndRotation(part.id, this.scratchPosition, this.scratchRotation);
 
-            if (!PhysicsMath.finite(this.scratchPosition.xx()) || !PhysicsMath.finite(this.scratchPosition.yy()) || !PhysicsMath.finite(this.scratchPosition.zz())
-                || !PhysicsMath.finite(this.scratchRotation.getX()) || !PhysicsMath.finite(this.scratchRotation.getY()) || !PhysicsMath.finite(this.scratchRotation.getZ()) || !PhysicsMath.finite(this.scratchRotation.getW()))
+            if (!SceneMath.isPoseFinite(this.scratchPosition, this.scratchRotation))
             {
                 /* The simulation lost this part — an impossible impulse or a poisoned velocity is
                  * the way that happens, sometimes over a few ticks of doubling and sometimes in a
@@ -1146,23 +1123,7 @@ public class RagdollRig implements SceneRig
              * to draw the torn head from the simulation while the body walks its keyframes. */
             float effective = this.torn.contains(part.bone) ? 0F : authority;
 
-            this.orientation.set(this.scratchRotation.getX(), this.scratchRotation.getY(), this.scratchRotation.getZ(), this.scratchRotation.getW());
-            this.poseFrame.translationRotate(
-                (float) (this.scratchPosition.xx() + scene.getOriginX()),
-                (float) (this.scratchPosition.yy() + scene.getOriginY()),
-                (float) (this.scratchPosition.zz() + scene.getOriginZ()),
-                this.orientation);
-
-            /* The body follows the bone's cache frame, which carries the cubic flip on its right
-             * (§10.1: frame = G × T(pivot/16) × Ry(π)) — multiplying the flip back on undoes it,
-             * and the base inverse then peels the actor and the form off the left. What is left is
-             * the bone's pivot frame in the model's flipped group space: exactly the thing the
-             * render walk composes, so the renderer can solve for its local rotation and shift. */
-            this.poseFrame.rotateY(MathUtils.PI);
-            this.baseInverse.mul(this.poseFrame, this.poseFrame);
-
-            this.poseFrame.getTranslation(this.translation);
-            this.poseFrame.getUnnormalizedRotation(this.orientation);
+            SceneMath.toBonePivotFrame(scene, this.scratchPosition, this.scratchRotation, this.baseInverse, this.poseFrame, this.translation, this.orientation);
 
             cache.write(tick, part.channel, this.translation, this.orientation, effective);
         }

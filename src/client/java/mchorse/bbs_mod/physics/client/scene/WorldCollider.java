@@ -115,6 +115,57 @@ public final class WorldCollider
             return new Window(radius, below, above, 0, areas);
         }
 
+        List<int[]> accepted = collectAreas(world, centers, radius, below, above);
+
+        if (accepted.isEmpty())
+        {
+            return new Window(radius, below, above, 0, areas);
+        }
+
+        StaticCompoundShapeSettings compound = new StaticCompoundShapeSettings();
+        BlockPos.Mutable pos = new BlockPos.Mutable();
+        BlockPos.Mutable probe = new BlockPos.Mutable();
+        int boxes = 0;
+
+        for (int at = 0; at < accepted.size(); at++)
+        {
+            int[] area = accepted.get(at);
+
+            boxes += collectAreaBoxes(world, originX, originY, originZ, radius, accepted, at, area, compound, pos, probe);
+            areas.add(new int[] {area[0] - (int) Math.floor(originX), area[1] - (int) Math.floor(originY), area[2] - (int) Math.floor(originZ)});
+        }
+
+        if (boxes == 0)
+        {
+            return new Window(radius, below, above, 0, areas);
+        }
+
+        ShapeResult result = compound.create();
+
+        if (result.hasError())
+        {
+            BBSPhysics.LOGGER.error("Could not build world collision for a physics scene: {}", result.getError());
+
+            return new Window(radius, below, above, 0, new ArrayList<>(0));
+        }
+
+        /* One body at the scene's origin; every block sits inside it as a child shape. */
+        BodyCreationSettings settings = new BodyCreationSettings(result.get(), new RVec3(0D, 0D, 0D), Quat.sIdentity(), EMotionType.Static, PhysicsLayers.STATIC);
+
+        settings.setFriction(0.6F);
+        physics.createAndAddBody(settings, EActivation.DontActivate);
+
+        int[] first = accepted.get(0);
+
+        BBSPhysics.LOGGER.debug("World collision built from {} boxes in {} area(s), the first around ({}, {}, {}).",
+            boxes, accepted.size(), first[0], first[1], first[2]);
+
+        return new Window(radius, below, above, boxes, areas);
+    }
+
+
+    private static List<int[]> collectAreas(World world, List<double[]> centers, int radius, int below, int above)
+    {
         /* Which centres deserve a region of their own: [baseX, baseY, baseZ, minY, maxY] each. */
         List<int[]> accepted = new ArrayList<>(1);
 
@@ -138,131 +189,89 @@ public final class WorldCollider
             }
         }
 
-        if (accepted.isEmpty())
+        return accepted;
+    }
+
+
+    private static int collectAreaBoxes(World world, double originX, double originY, double originZ, int radius, List<int[]> accepted, int at, int[] area, StaticCompoundShapeSettings compound, BlockPos.Mutable pos, BlockPos.Mutable probe)
+    {
+        int baseX = area[0];
+        int baseZ = area[2];
+        int minY = area[3];
+        int maxY = area[4];
+        int spanX = radius * 2 + 1;
+        int spanY = maxY - minY + 1;
+        int spanZ = radius * 2 + 1;
+
+        /* Which blocks of the region are full cubes, measured once before burial checks. */
+        boolean[] full = new boolean[spanX * spanY * spanZ];
+
+        for (int y = minY; y <= maxY; y++)
         {
-            return new Window(radius, below, above, 0, areas);
-        }
-
-        StaticCompoundShapeSettings compound = new StaticCompoundShapeSettings();
-        BlockPos.Mutable pos = new BlockPos.Mutable();
-        BlockPos.Mutable probe = new BlockPos.Mutable();
-        int boxes = 0;
-
-        for (int at = 0; at < accepted.size(); at++)
-        {
-            int[] area = accepted.get(at);
-            int baseX = area[0];
-            int baseZ = area[2];
-            int minY = area[3];
-            int maxY = area[4];
-
-            int spanX = radius * 2 + 1;
-            int spanY = maxY - minY + 1;
-            int spanZ = radius * 2 + 1;
-
-            /* Which blocks of the region are full cubes, measured once. The burial test asks about
-             * six neighbours per block, and asking the world for them would re-read and re-shape
-             * most of the region six times over — a million lookups for a region this size, every
-             * time a scene is built, which in the editor is every change to the cast. */
-            boolean[] full = new boolean[spanX * spanY * spanZ];
-
-            for (int y = minY; y <= maxY; y++)
+            for (int x = baseX - radius; x <= baseX + radius; x++)
             {
-                for (int x = baseX - radius; x <= baseX + radius; x++)
+                for (int z = baseZ - radius; z <= baseZ + radius; z++)
                 {
-                    for (int z = baseZ - radius; z <= baseZ + radius; z++)
+                    pos.set(x, y, z);
+
+                    BlockState state = world.getBlockState(pos);
+
+                    if (!state.isAir())
                     {
-                        pos.set(x, y, z);
-
-                        BlockState state = world.getBlockState(pos);
-
-                        if (state.isAir())
-                        {
-                            continue;
-                        }
-
                         full[index(x - baseX, y - minY, z - baseZ, spanX, spanZ, radius)] = Block.isShapeFullCube(state.getCollisionShape(world, pos));
                     }
                 }
             }
+        }
 
-            for (int y = minY; y <= maxY; y++)
+        int boxes = 0;
+
+        for (int y = minY; y <= maxY; y++)
+        {
+            for (int x = baseX - radius; x <= baseX + radius; x++)
             {
-                for (int x = baseX - radius; x <= baseX + radius; x++)
+                for (int z = baseZ - radius; z <= baseZ + radius; z++)
                 {
-                    for (int z = baseZ - radius; z <= baseZ + radius; z++)
+                    /* An earlier region already collected this block: once is enough. */
+                    if (claimedEarlier(accepted, at, x, y, z, radius))
                     {
-                        /* An earlier region already collected this block: once is enough. */
-                        if (claimedEarlier(accepted, at, x, y, z, radius))
+                        continue;
+                    }
+
+                    if (full[index(x - baseX, y - minY, z - baseZ, spanX, spanZ, radius)]
+                        && isBuried(world, probe, full, baseX, minY, baseZ, x, y, z, spanX, spanY, spanZ, radius))
+                    {
+                        continue;
+                    }
+
+                    pos.set(x, y, z);
+
+                    BlockState state = world.getBlockState(pos);
+
+                    if (state.isAir())
+                    {
+                        continue;
+                    }
+
+                    VoxelShape shape = state.getCollisionShape(world, pos);
+
+                    if (shape.isEmpty())
+                    {
+                        continue;
+                    }
+
+                    for (Box box : shape.getBoundingBoxes())
+                    {
+                        if (addBox(compound, box, x - originX, y - originY, z - originZ))
                         {
-                            continue;
-                        }
-
-                        if (full[index(x - baseX, y - minY, z - baseZ, spanX, spanZ, radius)]
-                            && isBuried(world, probe, full, baseX, minY, baseZ, x, y, z, spanX, spanY, spanZ, radius))
-                        {
-                            continue;
-                        }
-
-                        pos.set(x, y, z);
-
-                        BlockState state = world.getBlockState(pos);
-
-                        if (state.isAir())
-                        {
-                            continue;
-                        }
-
-                        VoxelShape shape = state.getCollisionShape(world, pos);
-
-                        if (shape.isEmpty())
-                        {
-                            continue;
-                        }
-
-                        List<Box> parts = shape.getBoundingBoxes();
-
-                        for (Box box : parts)
-                        {
-                            if (addBox(compound, box, x - originX, y - originY, z - originZ))
-                            {
-                                boxes += 1;
-                            }
+                            boxes += 1;
                         }
                     }
                 }
             }
-
-            areas.add(new int[] {baseX - (int) Math.floor(originX), area[1] - (int) Math.floor(originY), baseZ - (int) Math.floor(originZ)});
         }
 
-        if (boxes == 0)
-        {
-            return new Window(radius, below, above, 0, areas);
-        }
-
-        ShapeResult result = compound.create();
-
-        if (result.hasError())
-        {
-            BBSPhysics.LOGGER.error("Could not build world collision for a physics scene: {}", result.getError());
-
-            return new Window(radius, below, above, 0, new ArrayList<>(0));
-        }
-
-        /* One body at the scene's origin; every block sits inside it as a child shape. */
-        BodyCreationSettings settings = new BodyCreationSettings(result.get(), new RVec3(0D, 0D, 0D), Quat.sIdentity(), EMotionType.Static, PhysicsLayers.STATIC);
-
-        settings.setFriction(0.6F);
-
-        physics.createAndAddBody(settings, EActivation.DontActivate);
-
-        int[] first = accepted.get(0);
-
-        BBSPhysics.LOGGER.debug("World collision built from {} boxes in {} area(s), the first around ({}, {}, {}).",
-            boxes, accepted.size(), first[0], first[1], first[2]);
-
-        return new Window(radius, below, above, boxes, areas);
+        return boxes;
     }
 
     /**

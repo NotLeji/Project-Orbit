@@ -415,12 +415,8 @@ public abstract class SoftBodyRig implements SceneRig
             sumY += y;
             sumZ += z;
 
-            /* Scene coordinates → world → the form's own frame. */
-            this.point.set(
-                (float) (x + scene.getOriginX()),
-                (float) (y + scene.getOriginY()),
-                (float) (z + scene.getOriginZ()));
-            this.formWorldInverse.transformPosition(this.point);
+            /* Scene coordinates -> world -> the form's own frame. */
+            SceneMath.toFormPoint(scene, this.formWorldInverse, x, y, z, this.point);
 
             this.record[i * 3] = this.point.x;
             this.record[i * 3 + 1] = this.point.y;

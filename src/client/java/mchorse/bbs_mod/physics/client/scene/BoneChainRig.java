@@ -158,15 +158,6 @@ public class BoneChainRig implements SceneRig
             return null;
         }
 
-        /* What each claimed bone collides as, by the bone's name — straight from the Collision tab
-         * and nowhere else. A bone the author has not shaped is absent here and gets no collision. */
-        Map<String, CollisionCollector.Piece> marked = new HashMap<>();
-
-        for (CollisionCollector.Piece piece : claimed)
-        {
-            marked.put(piece.label(), piece);
-        }
-
         ModelInstance instance = ModelFormRenderer.getModel(form);
 
         if (instance == null || instance.model == null)
@@ -178,10 +169,38 @@ public class BoneChainRig implements SceneRig
 
         IModel model = instance.model;
         BoneChainRig chain = new BoneChainRig(form, formPath);
+        Map<String, CollisionCollector.Piece> marked = new HashMap<>();
+
+        for (CollisionCollector.Piece piece : claimed)
+        {
+            marked.put(piece.label(), piece);
+        }
+
+        Map<String, Segment> byBone = chain.buildSegments(physics, model, config, formPath, marked, matrices, actorWorld, scene, group);
+
+        if (chain.segments.isEmpty())
+        {
+            return null;
+        }
+
+        chain.kinematic = PhysicsForms.isKinematic(form);
+        excuseSelfCollision(config, chain.segments, group);
+        chain.buildJoints(physics, model, config, formPath, rig, matrices, actorWorld, scene, group, byBone);
+
+        FormChains.setState(form, chain.state);
+        chain.dampedSteps = physics.getCollisionSteps();
+
+        return chain;
+    }
+
+
+    private Map<String, Segment> buildSegments(PhysicsWorld physics, IModel model, FormChain config, String formPath, Map<String, CollisionCollector.Piece> marked, MatrixCache matrices, Matrix4f actorWorld, FilmScene scene, ActorCollisionGroup group)
+    {
         BodyInterface bodies = physics.getBodies();
         Map<String, Segment> byBone = new HashMap<>();
+        boolean kinematic = PhysicsForms.isKinematic(this.form);
+        float boneMass = Math.max(config.mass(), 0.01F) / config.bones().size();
 
-        /* The bodies first, every claimed bone that the model actually has and the pose can place. */
         for (String bone : config.bones())
         {
             RigBone boneGroup = model.getBone(bone);
@@ -193,69 +212,32 @@ public class BoneChainRig implements SceneRig
                 continue;
             }
 
-            /* 🔴 The strand describes no shapes of its own — the Collision tab does, exactly as it
-             * does for the ragdoll. The modifier used to build a capsule from a "thickness" knob,
-             * and an author's first live run said why that is wrong: the capsule was thicker than
-             * the hair it stood for, so the strands floated off the shoulders they were supposed to
-             * lie on, and colliders appeared on a model nobody had marked up at all (against Р6).
-             *
-             * A claimed bone the author has not shaped still hangs and swings — it simply meets
-             * nothing until it is given a shape, which is the same bargain a rigid body without a
-             * collider gets (§5.1). Its invisible stand-in exists only so Jolt can weigh the bone:
-             * a body has to have some shape, and inertia taken from a speck would make the strand
-             * spin like a compass needle. */
             CollisionCollector.Piece piece = marked.get(bone);
             List<CollisionShapes.SubShape> shapes = piece == null ? null : piece.shapes();
             boolean collides = shapes != null && !shapes.isEmpty();
-
-            Vector3f towards = childDirection(model, bone, formPath, matrices, entry);
-            float length = Math.max(towards.length(), MIN_LENGTH);
-
-            towards.normalize();
-
-            ConstShape shape = collides ? JoltShapes.build(shapes) : JoltShapes.leaf(new CollisionShapes.SubShape(
-                CollisionKind.CAPSULE,
-                new Vector3f(INERTIA_RADIUS, Math.max(length / 2F - INERTIA_RADIUS, 0.005F), INERTIA_RADIUS),
-                new Vector3f(towards).mul(length / 2F),
-                new Quaternionf().rotationTo(new Vector3f(0F, 1F, 0F), towards)));
+            ConstShape shape = segmentShape(model, bone, formPath, matrices, entry, shapes, collides);
 
             if (shape == null)
             {
                 continue;
             }
 
-            chain.worldMatrix.set(actorWorld).mul(entry.matrix());
-            chain.worldMatrix.getTranslation(chain.translation);
-            chain.worldMatrix.getUnnormalizedRotation(chain.orientation);
-
-            boolean kinematic = PhysicsForms.isKinematic(form);
+            SceneMath.toScenePose(actorWorld, entry.matrix(), scene, this.worldMatrix, this.translation, this.orientation, this.scratchPosition, this.scratchRotation);
 
             BodyCreationSettings settings = new BodyCreationSettings(
                 shape,
-                new RVec3(
-                    chain.translation.x - scene.getOriginX(),
-                    chain.translation.y - scene.getOriginY(),
-                    chain.translation.z - scene.getOriginZ()),
-                new Quat(chain.orientation.x, chain.orientation.y, chain.orientation.z, chain.orientation.w),
+                new RVec3(this.scratchPosition),
+                new Quat(this.scratchRotation),
                 kinematic ? EMotionType.Kinematic : EMotionType.Dynamic,
                 layer(collides, kinematic));
 
             settings.setFriction(0.4F);
             settings.setRestitution(0.05F);
             settings.setGravityFactor(config.gravity());
-            /* Both axes off the one knob, through the scale conversion — a strand's swing is its
-             * bones turning about their joints as much as it is them travelling, and damping only
-             * the travel leaves the swing to ring on. What the knob means as a rate is spelled out
-             * in {@link PhysicsMath#bodyDamping}; read raw, as it was, it bit some thirty times too
-             * softly — 0.7% of a strand's speed per tick where the knob said 20% — which is most of
-             * why hair never calmed down. */
             settings.setAngularDamping(PhysicsMath.bodyDamping(config.damping(), physics.getCollisionSteps()));
             settings.setLinearDamping(PhysicsMath.bodyDamping(config.damping(), physics.getCollisionSteps()));
             settings.setMotionQuality(EMotionQuality.LinearCast);
-
-            /* The author gives the strand's weight; Jolt would weigh a thin capsule by volume and
-             * make hair weightless. Inertia still comes from the shape, scaled to the mass. */
-            settings.setMassPropertiesOverride(new MassProperties().setMass(Math.max(config.mass(), 0.01F) / config.bones().size()));
+            settings.setMassPropertiesOverride(new MassProperties().setMass(boneMass));
             settings.setOverrideMassProperties(EOverrideMassProperties.CalculateInertia);
 
             int sub = group.claimChain();
@@ -268,12 +250,9 @@ public class BoneChainRig implements SceneRig
 
             Segment segment = new Segment(bone, path, body.getId(), body, sub, scene.addChannel(), collides);
 
-            chain.segments.add(segment);
+            this.segments.add(segment);
             byBone.put(bone, segment);
 
-            /* Only what really collides is drawn: the invisible stand-in of an unshaped bone is not
-             * a collider, and drawing it would be the overlay claiming a shape the author never
-             * described — which is how the thickness capsules read in the first place. */
             if (collides)
             {
                 SceneBody debug = new SceneBody(body.getId(), 0.4F, 1F, 0.75F);
@@ -283,42 +262,54 @@ public class BoneChainRig implements SceneRig
             }
         }
 
-        if (chain.segments.isEmpty())
+        return byBone;
+    }
+
+
+    private static ConstShape segmentShape(IModel model, String bone, String formPath, MatrixCache matrices, MatrixCacheEntry entry, List<CollisionShapes.SubShape> shapes, boolean collides)
+    {
+        if (collides)
         {
-            return null;
+            return JoltShapes.build(shapes);
         }
 
-        chain.kinematic = PhysicsForms.isKinematic(form);
+        Vector3f towards = childDirection(model, bone, formPath, matrices, entry);
+        float length = Math.max(towards.length(), MIN_LENGTH);
 
-        /* 🔴 The "strands collide with each other" switch, which until now was stored and never
-         * read — so strands always collided, whatever it said. Off means every pair of this
-         * modifier's segments is excused: not only the far ones, but the segments of one strand
-         * against each other, which is what a strand curling onto itself is. On, only neighbours
-         * are excused (below, where the joints are made), because those overlap by construction.
-         *
-         * Per modifier rather than per actor: the switch sits on this form and describes its own
-         * hair — two models on one character each answer for their own. */
-        if (!config.selfCollision())
+        towards.normalize();
+
+        return JoltShapes.leaf(new CollisionShapes.SubShape(
+            CollisionKind.CAPSULE,
+            new Vector3f(INERTIA_RADIUS, Math.max(length / 2F - INERTIA_RADIUS, 0.005F), INERTIA_RADIUS),
+            new Vector3f(towards).mul(length / 2F),
+            new Quaternionf().rotationTo(new Vector3f(0F, 1F, 0F), towards)));
+    }
+
+
+    private static void excuseSelfCollision(FormChain config, List<Segment> segments, ActorCollisionGroup group)
+    {
+        if (config.selfCollision())
         {
-            for (int i = 0; i < chain.segments.size(); i++)
+            return;
+        }
+
+        for (int i = 0; i < segments.size(); i++)
+        {
+            for (int j = i + 1; j < segments.size(); j++)
             {
-                for (int j = i + 1; j < chain.segments.size(); j++)
-                {
-                    group.excuse(chain.segments.get(i).sub, chain.segments.get(j).sub);
-                }
+                group.excuse(segments.get(i).sub, segments.get(j).sub);
             }
         }
+    }
 
-        /* Where every bone sits along its own strand, and how long that strand is — what the
-         * spring's falloff towards the tip is measured on. The modifier's bones are a forest and
-         * not a list: an author ticks two pigtails and a fringe in one go, and each of those has
-         * its own root and its own tip. A bone's depth is how many ticked bones stand above it in
-         * an unbroken line; its strand is named by the topmost of them. */
+
+    private void buildJoints(PhysicsWorld physics, IModel model, FormChain config, String formPath, BoneRig rig, MatrixCache matrices, Matrix4f actorWorld, FilmScene scene, ActorCollisionGroup group, Map<String, Segment> byBone)
+    {
         Map<String, Integer> depths = new HashMap<>();
         Map<String, String> roots = new HashMap<>();
         Map<String, Integer> lengths = new HashMap<>();
 
-        for (Segment segment : chain.segments)
+        for (Segment segment : this.segments)
         {
             RigBone above = model.getBone(segment.bone);
             String root = segment.bone;
@@ -338,9 +329,7 @@ public class BoneChainRig implements SceneRig
             lengths.merge(root, depth + 1, Math::max);
         }
 
-        /* Then the joints: each segment onto its parent bone — a fellow segment, the parent's
-         * kinematic body, or a pin of our own following that bone. */
-        for (Segment segment : chain.segments)
+        for (Segment segment : this.segments)
         {
             RigBone boneGroup = model.getBone(segment.bone);
             RigBone parentGroup = boneGroup == null ? null : boneGroup.getParentBone();
@@ -356,13 +345,10 @@ public class BoneChainRig implements SceneRig
             }
             else
             {
-                Anchor made = chain.anchorFor(physics, parentGroup, formPath, rig, matrices, actorWorld, scene, group);
+                Anchor made = this.anchorFor(physics, parentGroup, formPath, rig, matrices, actorWorld, scene, group);
 
                 if (made == null)
                 {
-                    /* Nothing to hang this strand from — a claimed bone whose parent the pose
-                     * cannot place. Left as a free body would look like hair falling off, so it is
-                     * simply not jointed and stays wherever the drive puts it. */
                     continue;
                 }
 
@@ -373,18 +359,9 @@ public class BoneChainRig implements SceneRig
             int index = depths.getOrDefault(segment.bone, 0);
             int count = lengths.getOrDefault(roots.get(segment.bone), index + 1);
 
-            chain.joints.add(new Joint(chain.joint(physics, scene, anchorBody, segment, matrices, actorWorld, config, index, count), index, count));
-
-            /* Neighbours meet at the joint by construction, and the anchor bone especially: it
-             * cannot give way, so the overlap would shove the strand out of the head every step. */
+            this.joints.add(new Joint(this.joint(physics, scene, anchorBody, segment, matrices, actorWorld, config, index, count), index, count));
             group.excuse(segment.sub, anchorSub);
         }
-
-        FormChains.setState(form, chain.state);
-
-        chain.dampedSteps = physics.getCollisionSteps();
-
-        return chain;
     }
 
     /**
@@ -458,9 +435,7 @@ public class BoneChainRig implements SceneRig
             }
         }
 
-        this.worldMatrix.set(actorWorld).mul(entry.matrix());
-        this.worldMatrix.getTranslation(this.translation);
-        this.worldMatrix.getUnnormalizedRotation(this.orientation);
+        SceneMath.toScenePose(actorWorld, entry.matrix(), scene, this.worldMatrix, this.translation, this.orientation, this.scratchPosition, this.scratchRotation);
 
         int sub = group.claimChain();
 
@@ -468,11 +443,8 @@ public class BoneChainRig implements SceneRig
          * handle, not a collider the author never described. */
         BodyCreationSettings settings = new BodyCreationSettings(
             new SphereShape(0.02F),
-            new RVec3(
-                this.translation.x - scene.getOriginX(),
-                this.translation.y - scene.getOriginY(),
-                this.translation.z - scene.getOriginZ()),
-            new Quat(this.orientation.x, this.orientation.y, this.orientation.z, this.orientation.w),
+            new RVec3(this.scratchPosition),
+            new Quat(this.scratchRotation),
             EMotionType.Kinematic,
             PhysicsLayers.GHOST);
 
@@ -582,16 +554,7 @@ public class BoneChainRig implements SceneRig
                 continue;
             }
 
-            this.worldMatrix.set(actorWorld).mul(entry.matrix());
-
-            this.worldMatrix.getTranslation(this.translation);
-            this.worldMatrix.getUnnormalizedRotation(this.orientation);
-
-            this.scratchPosition.set(
-                this.translation.x - scene.getOriginX(),
-                this.translation.y - scene.getOriginY(),
-                this.translation.z - scene.getOriginZ());
-            this.scratchRotation.set(this.orientation.x, this.orientation.y, this.orientation.z, this.orientation.w);
+            SceneMath.toScenePose(actorWorld, entry.matrix(), scene, this.worldMatrix, this.translation, this.orientation, this.scratchPosition, this.scratchRotation);
 
             if (reset)
             {
@@ -631,16 +594,7 @@ public class BoneChainRig implements SceneRig
             /* The same parent pose as the pins: the drive's target — the combed rest shape — moves with
              * the fallen bone the strand grows from, or the strand is pulled towards a hairstyle
              * hanging in mid-air. */
-            this.worldMatrix.set(actorWorld).mul(entry.matrix());
-
-            this.worldMatrix.getTranslation(this.translation);
-            this.worldMatrix.getUnnormalizedRotation(this.orientation);
-
-            this.scratchPosition.set(
-                this.translation.x - scene.getOriginX(),
-                this.translation.y - scene.getOriginY(),
-                this.translation.z - scene.getOriginZ());
-            this.scratchRotation.set(this.orientation.x, this.orientation.y, this.orientation.z, this.orientation.w);
+            SceneMath.toScenePose(actorWorld, entry.matrix(), scene, this.worldMatrix, this.translation, this.orientation, this.scratchPosition, this.scratchRotation);
 
             if (put)
             {
@@ -807,9 +761,7 @@ public class BoneChainRig implements SceneRig
         {
             bodies.getPositionAndRotation(segment.id, this.scratchPosition, this.scratchRotation);
 
-            if (!PhysicsMath.finite(this.scratchPosition.xx()) || !PhysicsMath.finite(this.scratchPosition.yy()) || !PhysicsMath.finite(this.scratchPosition.zz())
-                || !PhysicsMath.finite(this.scratchRotation.getX()) || !PhysicsMath.finite(this.scratchRotation.getY())
-                || !PhysicsMath.finite(this.scratchRotation.getZ()) || !PhysicsMath.finite(this.scratchRotation.getW()))
+            if (!SceneMath.isPoseFinite(this.scratchPosition, this.scratchRotation))
             {
                 if (!this.lost)
                 {
@@ -826,20 +778,7 @@ public class BoneChainRig implements SceneRig
                 continue;
             }
 
-            this.orientation.set(this.scratchRotation.getX(), this.scratchRotation.getY(), this.scratchRotation.getZ(), this.scratchRotation.getW());
-            this.poseFrame.translationRotate(
-                (float) (this.scratchPosition.xx() + scene.getOriginX()),
-                (float) (this.scratchPosition.yy() + scene.getOriginY()),
-                (float) (this.scratchPosition.zz() + scene.getOriginZ()),
-                this.orientation);
-
-            /* The cubic flip back off the right, the actor and the form off the left — what is left
-             * is the bone's pivot frame in the model's flipped group space (§10.1). */
-            this.poseFrame.rotateY(MathUtils.PI);
-            this.baseInverse.mul(this.poseFrame, this.poseFrame);
-
-            this.poseFrame.getTranslation(this.translation);
-            this.poseFrame.getUnnormalizedRotation(this.orientation);
+            SceneMath.toBonePivotFrame(scene, this.scratchPosition, this.scratchRotation, this.baseInverse, this.poseFrame, this.translation, this.orientation);
 
             cache.write(tick, segment.channel, this.translation, this.orientation, authority);
         }
