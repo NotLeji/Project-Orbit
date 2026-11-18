@@ -328,6 +328,6 @@ public class BlockFormRenderer extends FormRenderer<BlockForm>
             this.blockEntity.setWorld(mc.world);
         }
 
-        return mc.getBlockEntityRenderDispatcher().renderEntity(this.blockEntity, matrices, consumers, light, overlay);
+        return !mc.getBlockEntityRenderDispatcher().renderEntity(this.blockEntity, matrices, consumers, light, overlay);
     }
 }

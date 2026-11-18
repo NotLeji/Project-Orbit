@@ -1,20 +1,31 @@
 package mchorse.bbs_mod.physics.client.scene;
 
 import mchorse.bbs_mod.BBSSettings;
+import mchorse.bbs_mod.bobj.BOBJArmature;
+import mchorse.bbs_mod.bobj.BOBJLoader;
+import mchorse.bbs_mod.cubic.CubicLoader;
 import mchorse.bbs_mod.cubic.ModelInstance;
+import mchorse.bbs_mod.cubic.data.model.Model;
+import mchorse.bbs_mod.cubic.model.bobj.BOBJModel;
 import mchorse.bbs_mod.film.BaseFilmController;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.utils.RenderFrame;
+import mchorse.bbs_mod.math.molang.MolangParser;
 import mchorse.bbs_mod.physics.BBSPhysicsSettings;
 import mchorse.bbs_mod.physics.chain.ChainForm;
+import mchorse.bbs_mod.physics.client.collision.CollisionShapes;
+import mchorse.bbs_mod.physics.collision.CollisionKind;
 import mchorse.bbs_mod.physics.engine.JoltEngine;
 import mchorse.bbs_mod.physics.forms.FormTreeWalk;
 import mchorse.bbs_mod.physics.forms.PhysicsForms;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
+import org.joml.Vector3f;
 
+import java.io.InputStream;
 import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -72,8 +83,92 @@ public final class PhysicsSceneCheck
         require(SceneEdits.matters(List.of("replays", "actor", "form", "visible")), "Visibility affects collisions");
         require(SceneEdits.matters(List.of("replays", "actor", "properties", "nested/transform", "0")), "Transform affects physics");
 
+        checkCollisionShapes();
+
         FilmScenes.clear();
-        System.out.println("PhysicsSceneCheck passed: absent films, form presence, lifecycle cleanup and edit filtering.");
+        System.out.println("PhysicsSceneCheck passed: absent films, form presence, lifecycle cleanup, edit filtering and bend bounds.");
+    }
+
+
+    private static void checkCollisionShapes() throws Exception
+    {
+        BOBJModel steveBobj = loadBobj("/assets/bbs/assets/models/emoticons/steve/default.bobj");
+        Vector3f emoticonScale = new Vector3f(0.9375F);
+
+        require(CollisionShapes.measure(steveBobj, "anchor", emoticonScale).isEmpty(),
+            "BOBJ anchor must have no collision shape");
+        require(CollisionShapes.measure(steveBobj, "misc_bone_1", emoticonScale).isEmpty(),
+            "BOBJ misc control bone must have no collision shape");
+        require(CollisionShapes.measure(steveBobj, "low_left_arm.end", emoticonScale).isEmpty(),
+            "BOBJ .end tip bone must not emit a separate collider");
+
+        for (String limb : List.of("head", "body", "low_body", "left_arm", "low_left_arm", "right_arm", "low_right_arm", "left_leg", "low_left_leg", "right_leg", "low_leg_right"))
+        {
+            List<CollisionShapes.SubShape> measured = CollisionShapes.measure(steveBobj, limb, emoticonScale);
+
+            require(measured.size() == 1 && measured.get(0).kind() == CollisionKind.BOX,
+                "BOBJ limb " + limb + " must measure to one BOX");
+            require(CollisionShapes.boneSize(steveBobj, limb, emoticonScale) >= 0.25F,
+                "BOBJ limb " + limb + " must clear auto-mark threshold");
+        }
+
+        Model bends = loadCubic("/assets/bbs/assets/models/player/steve_bends/model.bbs.json");
+        Vector3f one = new Vector3f(1F);
+
+        for (String bone : List.of("head", "torso", "torso_lower", "left_arm", "left_elbow", "right_arm", "right_elbow", "left_leg", "left_knee", "right_leg", "right_knee"))
+        {
+            List<CollisionShapes.SubShape> measured = CollisionShapes.measure(bends, bone, one);
+
+            require(measured.size() == 1,
+                "Bendable cubic bone " + bone + " must collapse sleeve/joint slices into 1 box, got " + measured.size());
+        }
+
+        Model bends3d = loadCubic("/assets/bbs/assets/models/player/steve_bends_3d/model.bbs.json");
+
+        require(CollisionShapes.measure(bends3d, "headwear", one).size() == 1,
+            "3D voxel headwear must merge into 1 bounding box");
+        require(CollisionShapes.measure(bends3d, "left_arm", one).size() == 1,
+            "3D bendable left_arm must skip joint/voxel clutter to 1 box");
+    }
+
+
+    private static BOBJModel loadBobj(String resource) throws Exception
+    {
+        try (InputStream stream = PhysicsSceneCheck.class.getResourceAsStream(resource))
+        {
+            require(stream != null, "Missing test resource: " + resource);
+
+            BOBJLoader.BOBJData data = BOBJLoader.readData(stream);
+            BOBJArmature armature = data.armatures.values().iterator().next();
+            List<BOBJLoader.CompiledData> compiled = new ArrayList<>();
+
+            for (BOBJLoader.BOBJMesh mesh : data.meshes)
+            {
+                if (mesh.armature == armature)
+                {
+                    compiled.add(BOBJLoader.compileMesh(data, mesh));
+                }
+            }
+
+            data.initiateArmatures();
+
+            return new BOBJModel(armature, compiled, false);
+        }
+    }
+
+
+    private static Model loadCubic(String resource) throws Exception
+    {
+        try (InputStream stream = PhysicsSceneCheck.class.getResourceAsStream(resource))
+        {
+            require(stream != null, "Missing test resource: " + resource);
+
+            CubicLoader.LoadingInfo info = new CubicLoader().load(new MolangParser(), stream, resource);
+
+            require(info.model != null, "Failed to parse cubic model: " + resource);
+
+            return info.model;
+        }
     }
 
 

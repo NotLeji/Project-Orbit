@@ -8,7 +8,17 @@ import mchorse.bbs_mod.forms.forms.ItemForm;
 import mchorse.bbs_mod.forms.forms.MobForm;
 import mchorse.bbs_mod.physics.collision.CollisionKind;
 import mchorse.bbs_mod.physics.collision.CollisionShape;
+import mchorse.bbs_mod.utils.MathUtils;
+import net.minecraft.block.BannerBlock;
+import net.minecraft.block.BedBlock;
+import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
+import net.minecraft.block.ChestBlock;
+import net.minecraft.block.FluidBlock;
+import net.minecraft.block.HangingSignBlock;
+import net.minecraft.block.SignBlock;
+import net.minecraft.block.SkullBlock;
+import net.minecraft.block.WallBannerBlock;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.model.BakedModel;
 import net.minecraft.client.render.model.BakedQuad;
@@ -19,6 +29,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.RotationPropertyHelper;
 import net.minecraft.util.math.random.Random;
 import net.minecraft.util.shape.VoxelShape;
 import net.minecraft.world.EmptyBlockView;
@@ -120,12 +131,62 @@ public final class FormBounds
         return shapes;
     }
 
-    /** The block's own outline, a box per piece of it, or null when it has none to give. */
+    /** The block's own outline or rendered bounds, a box per piece of it, or null when it has none. */
     private static List<CollisionShape> ofBlock(BlockState state)
     {
         if (state == null)
         {
             return null;
+        }
+
+        Block block = state.getBlock();
+
+        if (block instanceof BedBlock)
+        {
+            /* BlockFormRenderer renders BedBlockEntity with world == null, which always draws
+             * both bed halves facing south (z: -1.5..0.5, height 0.5625) in form space. */
+            return List.of(box(-BLOCK_SHIFT, 0F, -1.5F, BLOCK_SHIFT, 0.5625F, BLOCK_SHIFT));
+        }
+
+        if (block instanceof ChestBlock)
+        {
+            /* Built-in item rendering always draws a single centered chest regardless of type. */
+            return List.of(box(1F / 16F - BLOCK_SHIFT, 0F, 1F / 16F - BLOCK_SHIFT, 15F / 16F - BLOCK_SHIFT, 14F / 16F, 15F / 16F - BLOCK_SHIFT));
+        }
+
+        if (block instanceof FluidBlock)
+        {
+            float height = Math.max(state.getFluidState().getHeight(), 1F / 16F);
+
+            return List.of(box(-BLOCK_SHIFT, 0F, -BLOCK_SHIFT, BLOCK_SHIFT, height, BLOCK_SHIFT));
+        }
+
+        if (block instanceof SignBlock)
+        {
+            float yaw = -RotationPropertyHelper.toDegrees(state.get(SignBlock.ROTATION));
+
+            return List.of(
+                rotatedBox(new Vector3f(0F, 5F / 6F, 0F), yaw, new Vector3f(1F, 0.5F, 1F / 12F)),
+                rotatedBox(new Vector3f(0F, 7F / 24F, 0F), yaw, new Vector3f(1F / 12F, 7F / 12F, 1F / 12F)));
+        }
+
+        if (block instanceof HangingSignBlock)
+        {
+            float yaw = -RotationPropertyHelper.toDegrees(state.get(HangingSignBlock.ROTATION));
+
+            return List.of(
+                rotatedBox(new Vector3f(0F, 0.3125F, 0F), yaw, new Vector3f(0.875F, 0.625F, 0.125F)),
+                rotatedBox(new Vector3f(0F, 0.8125F, 0F), yaw, new Vector3f(0.75F, 0.375F, 0.125F)));
+        }
+
+        if (block instanceof BannerBlock)
+        {
+            float yaw = -RotationPropertyHelper.toDegrees(state.get(BannerBlock.ROTATION));
+            Vector3f flagOffset = new Vector3f(0F, 1F, 1F / 48F).rotateY(MathUtils.toRad(yaw));
+
+            return List.of(
+                rotatedBox(new Vector3f(0F, 0.875F, 0F), yaw, new Vector3f(1F / 12F, 1.75F, 1F / 12F)),
+                rotatedBox(flagOffset, yaw, new Vector3f(5F / 6F, 5F / 3F, 0.125F)));
         }
 
         VoxelShape outline = state.getOutlineShape(EmptyBlockView.INSTANCE, BlockPos.ORIGIN);
@@ -136,12 +197,25 @@ public final class FormBounds
         }
 
         List<CollisionShape> shapes = new ArrayList<>();
+        float yaw = block instanceof SkullBlock ? -RotationPropertyHelper.toDegrees(state.get(SkullBlock.ROTATION)) : 0F;
 
         for (Box box : outline.getBoundingBoxes())
         {
-            shapes.add(box(
-                (float) box.minX - BLOCK_SHIFT, (float) box.minY, (float) box.minZ - BLOCK_SHIFT,
-                (float) box.maxX - BLOCK_SHIFT, (float) box.maxY, (float) box.maxZ - BLOCK_SHIFT));
+            if (block instanceof WallBannerBlock)
+            {
+                /* Wall banners hang below the block cell to y = -0.8125F and top out at 0.8542F. */
+                shapes.add(box(
+                    (float) box.minX - BLOCK_SHIFT, -0.8125F, (float) box.minZ - BLOCK_SHIFT,
+                    (float) box.maxX - BLOCK_SHIFT, 41F / 48F, (float) box.maxZ - BLOCK_SHIFT));
+            }
+            else
+            {
+                CollisionShape shape = box(
+                    (float) box.minX - BLOCK_SHIFT, (float) box.minY, (float) box.minZ - BLOCK_SHIFT,
+                    (float) box.maxX - BLOCK_SHIFT, (float) box.maxY, (float) box.maxZ - BLOCK_SHIFT);
+
+                shapes.add(yaw == 0F ? shape : rotatedBox(shape.offset(), yaw, shape.size()));
+            }
         }
 
         return shapes;
@@ -353,5 +427,11 @@ public final class FormBounds
             new Vector3f((x0 + x1) * 0.5F, (y0 + y1) * 0.5F, (z0 + z1) * 0.5F),
             new Vector3f(),
             new Vector3f(x1 - x0, y1 - y0, z1 - z0));
+    }
+
+
+    private static CollisionShape rotatedBox(Vector3f offset, float yaw, Vector3f size)
+    {
+        return new CollisionShape(CollisionKind.BOX, offset, new Vector3f(0F, yaw, 0F), size);
     }
 }

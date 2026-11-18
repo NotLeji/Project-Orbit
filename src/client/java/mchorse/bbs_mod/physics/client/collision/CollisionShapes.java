@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.physics.client.collision;
 
 import mchorse.bbs_mod.bobj.BOBJBone;
+import mchorse.bbs_mod.bobj.BOBJLoader;
 import mchorse.bbs_mod.cubic.IModel;
 import mchorse.bbs_mod.cubic.data.model.Model;
 import mchorse.bbs_mod.cubic.data.model.ModelCube;
@@ -77,6 +78,12 @@ public final class CollisionShapes
      * which exists to keep a <em>volume</em> solvable — a plate is not trying to be one.
      */
     static final float PLATE_MIN_HALF = 0.004F;
+
+    /** Minimum smallest cube extent (in model pixels) that counts as structural on composite bones. */
+    private static final float STRUCTURAL_MIN_PIXELS = 1.5F;
+
+    /** Minimum dominant skinning weight when measuring BOBJ bone geometry from mesh vertices. */
+    private static final float BOBJ_WEIGHT_THRESHOLD = 0.35F;
 
     private static final float EPS = 1.0e-6F;
 
@@ -175,8 +182,41 @@ public final class CollisionShapes
             return Collections.emptyList();
         }
 
-        List<SubShape> shapes = new ArrayList<>(group.cubes.size());
         Vector3f pivot = group.initial.translate;
+        List<ModelCube> structural = new ArrayList<>();
+
+        for (ModelCube cube : group.cubes)
+        {
+            float minDim = Math.min(Math.abs(cube.size.x), Math.min(Math.abs(cube.size.y), Math.abs(cube.size.z)));
+
+            if (minDim >= STRUCTURAL_MIN_PIXELS)
+            {
+                structural.add(cube);
+            }
+        }
+
+        if (!structural.isEmpty())
+        {
+            /* Bendable limbs mix the main limb cube (plus outer sleeve) with ~11 thin rotated
+             * joint-wedge filler slices, and 3D-skin models add ~100+ 1px surface cubes. Keeping
+             * structural cubes and merging concentric sleeve layers gives one clean box per limb. */
+            List<SubShape> shapes = new ArrayList<>(structural.size());
+
+            for (ModelCube cube : structural)
+            {
+                addMergedBox(shapes, ofCube(cube, pivot, scale));
+            }
+
+            return shapes;
+        }
+
+        if (group.cubes.size() > 16)
+        {
+            /* Dense voxel-extruded groups with no single structural core (e.g. 3D headwear). */
+            return mergeCubicAabb(group.cubes, pivot, scale);
+        }
+
+        List<SubShape> shapes = new ArrayList<>(group.cubes.size());
 
         for (ModelCube cube : group.cubes)
         {
@@ -184,6 +224,57 @@ public final class CollisionShapes
         }
 
         return shapes;
+    }
+
+
+    private static void addMergedBox(List<SubShape> shapes, SubShape candidate)
+    {
+        for (SubShape existing : shapes)
+        {
+            float distSq = existing.offset().distanceSquared(candidate.offset());
+            float dot = Math.abs(existing.rotation().dot(candidate.rotation()));
+
+            if (distSq <= 0.0001F && dot >= 0.999F)
+            {
+                existing.half().max(candidate.half());
+
+                return;
+            }
+        }
+
+        shapes.add(candidate);
+    }
+
+
+    private static List<SubShape> mergeCubicAabb(List<ModelCube> cubes, Vector3f bonePivot, Vector3f scale)
+    {
+        Vector3f min = new Vector3f(Float.MAX_VALUE);
+        Vector3f max = new Vector3f(-Float.MAX_VALUE);
+        Vector3f corner = new Vector3f();
+
+        for (ModelCube cube : cubes)
+        {
+            SubShape sub = ofCube(cube, bonePivot, scale);
+
+            for (int i = 0; i < 8; i++)
+            {
+                corner.set(
+                    (i & 1) == 0 ? -sub.half().x : sub.half().x,
+                    (i & 2) == 0 ? -sub.half().y : sub.half().y,
+                    (i & 4) == 0 ? -sub.half().z : sub.half().z);
+                sub.rotation().transform(corner).add(sub.offset());
+                min.min(corner);
+                max.max(corner);
+            }
+        }
+
+        Vector3f half = new Vector3f(
+            Math.max((max.x - min.x) * 0.5F, MIN_HALF),
+            Math.max((max.y - min.y) * 0.5F, MIN_HALF),
+            Math.max((max.z - min.z) * 0.5F, MIN_HALF));
+        Vector3f offset = new Vector3f(min).add(max).mul(0.5F);
+
+        return List.of(new SubShape(CollisionKind.BOX, half, offset, new Quaternionf()));
     }
 
     /**
@@ -247,9 +338,9 @@ public final class CollisionShapes
     }
 
     /**
-     * A BOBJ bone as a capsule reaching toward its first child — the bone's rest geometry, the same
-     * source BBS's own chain solver measures rest lengths from. A bone with no offset child keeps a
-     * small sphere: better a bead than a guess about geometry that is not there.
+     * A BOBJ bone measured from the vertices weighted to it (plus its {@code .end} tip bone), or
+     * empty when no mesh vertex is bound to it (anchor / control bones). Falls back to a capsule
+     * reaching toward its first child only when compiled mesh data is absent.
      */
     private static List<SubShape> measureBobj(BOBJModel model, String bone, Vector3f scale)
     {
@@ -258,6 +349,22 @@ public final class CollisionShapes
         if (bobjBone == null)
         {
             return Collections.emptyList();
+        }
+
+        List<BOBJLoader.CompiledData> meshes = model.getMeshes();
+
+        if (meshes != null && !meshes.isEmpty())
+        {
+            if (bone.endsWith(".end") || !model.boneDeformsMesh(bobjBone.index))
+            {
+                return Collections.emptyList();
+            }
+
+            BOBJBone endBone = model.getArmature().bones.get(bone + ".end");
+            int endIndex = endBone == null ? -1 : endBone.index;
+            SubShape box = measureBobjMesh(meshes, bobjBone, endIndex, scale);
+
+            return box == null ? Collections.emptyList() : List.of(box);
         }
 
         Vector3f direction = null;
@@ -303,6 +410,63 @@ public final class CollisionShapes
         shapes.add(new SubShape(CollisionKind.CAPSULE, new Vector3f(radius, halfHeight, radius), offset, rotation));
 
         return shapes;
+    }
+
+
+    private static SubShape measureBobjMesh(List<BOBJLoader.CompiledData> meshes, BOBJBone bone, int endIndex, Vector3f scale)
+    {
+        Vector3f min = new Vector3f(Float.MAX_VALUE);
+        Vector3f max = new Vector3f(-Float.MAX_VALUE);
+        Vector3f point = new Vector3f();
+        int countVertices = 0;
+
+        for (BOBJLoader.CompiledData mesh : meshes)
+        {
+            int count = mesh.posData.length / 3;
+
+            for (int v = 0; v < count; v++)
+            {
+                float weight = 0F;
+
+                for (int k = 0; k < 4; k++)
+                {
+                    int bi = mesh.boneIndexData[v * 4 + k];
+
+                    if (bi == bone.index || (endIndex >= 0 && bi == endIndex))
+                    {
+                        weight += mesh.weightData[v * 4 + k];
+                    }
+                }
+
+                if (weight < BOBJ_WEIGHT_THRESHOLD)
+                {
+                    continue;
+                }
+
+                point.set(mesh.posData[v * 3], mesh.posData[v * 3 + 1], mesh.posData[v * 3 + 2]);
+                bone.invBoneMat.transformPosition(point);
+
+                min.min(point);
+                max.max(point);
+                countVertices++;
+            }
+        }
+
+        if (countVertices == 0)
+        {
+            return null;
+        }
+
+        Vector3f half = new Vector3f(
+            Math.max((max.x - min.x) * 0.5F * scale.x, MIN_HALF),
+            Math.max((max.y - min.y) * 0.5F * scale.y, MIN_HALF),
+            Math.max((max.z - min.z) * 0.5F * scale.z, MIN_HALF));
+        Vector3f offset = new Vector3f(
+            (min.x + max.x) * 0.5F * scale.x,
+            (min.y + max.y) * 0.5F * scale.y,
+            (min.z + max.z) * 0.5F * scale.z);
+
+        return new SubShape(CollisionKind.BOX, half, offset, new Quaternionf());
     }
 
     /* Placing */

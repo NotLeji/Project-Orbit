@@ -49,6 +49,11 @@ public class BOBJModel implements IModel
         return this.armature;
     }
 
+    public List<BOBJLoader.CompiledData> getMeshes()
+    {
+        return this.meshes;
+    }
+
     /**
      * Whether any mesh vertex is weighted to this bone. A bone with no skin is a bare reach marker
      * (an end bone), so IK stretch ends the chain at the last deforming bone instead — the marker
