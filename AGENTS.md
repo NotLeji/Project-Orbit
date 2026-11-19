@@ -1,29 +1,34 @@
 # Repository Guidelines
 
 ## Project Overview
-BBS FS mod (`bbs`) is an in-engine cinematic animation and video production mod for Minecraft 1.21.1 using Fabric Loader and Yarn mappings. It provides keyframe timelines, camera tracks, actor replays, model editing (Cubic/BOBJ/OBJ/VOX), Jolt-powered physics simulation, custom particles, and an extensible addon API.
+BBS FS mod (`bbs`) is an in-engine cinematic animation and video production mod for Minecraft 1.21.1 using Fabric Loader and Yarn mappings. It provides keyframe timelines, camera tracks and screen post-processing clips, actor replays, model editing (Cubic/BOBJ/OBJ/VOX/JEM with IK/constraints), Jolt-powered physics simulation, dynamic deferred/volumetric lighting (`LezyLight`) with Iris shaderpack patching, custom particles, and an extensible addon API (`mchorse.bbs_mod.api`).
 
 ## Architecture & Data Flow
 - **Split Environment (`src/main` vs `src/client`)**:
-  - `src/main`: Common & server logic (`BBSMod`, actions, blocks, films, forms, models, network serialization, physics core/state).
-  - `src/client`: Client UI framework, timeline/dope sheet editors, camera controllers, OpenGL shaders, physics scene simulation (`Jolt` via `jolt-jni`), collision markup, and Iris/Sodium integration.
-  - `src/addonApiChecks`: Headless Fabric pre-launch verification suite asserting `mchorse.bbs_mod.api` contracts (`AddonApiCheck`) without opening a game window.
-  - `api/`: Canonical public API bytecode snapshot (`api/bbs-api.txt`) enforced by Gradle `apiCheck`.
-- **Film & Replays (`film/`, `ui/film/`)**: `FilmManager` serializes timeline data; `BaseFilmController` and `WorldFilmController` drive animation ticks and replay keyframes (`ReplayKeyframes`, `ReplayItemUse`). `Recorder` captures actor replay actions.
-- **Camera System (`camera/`, `camera/clips/`)**: `CameraController` evaluates overwrite clips (`IdleClip`, `PathClip`, `DollyClip`, `KeyframeClip`), modifier clips (`AngleClip`, `LookClip`, `OrbitClip`, `ShakeClip`, `TrackerClip`, `DollyZoomClip`, etc.), and media clips (`AudioClip`, `SubtitleClip`).
-- **Forms & Models (`forms/`, `cubic/`, `bobj/`)**: Polymorphic visual components (`ModelForm`, `BlockForm`, `ItemForm`, `StructureForm`, `BillboardForm`, `ParticleForm`, etc.) plus unified `IModel` / `RigBone` abstractions over Cubic `Model` and `BOBJModel` skeletons.
+  - `src/main`: Common & server logic (`BBSMod`, actions, blocks, films, forms, models, network serialization, physics core/state, `LezyLight` core data/API).
+  - `src/client`: Client UI framework, timeline/dope sheet editors, camera controllers, OpenGL shaders, physics scene simulation (`Jolt` via `jolt-jni`), collision markup, `LezyLight` shadow/composite/volumetric passes, and Iris/Sodium integration.
+  - `src/addonApiChecks`: Headless Fabric pre-launch verification suite asserting `mchorse.bbs_mod.api` contracts (`AddonApiCheck`, mod id `bbs_api_check`) without opening a game window.
+  - `api/`: Canonical public API bytecode snapshot (`api/bbs-api.txt`, `javap -protected` signatures) enforced by Gradle `apiCheck`.
+- **Film & Replays (`film/`, `ui/film/`)**: `FilmManager` serializes timeline data; `BaseFilmController` and `WorldFilmController` drive animation ticks and replay keyframes (`ReplayKeyframes`, `ReplayItemUse`); `Recorder` captures actor actions. On client, `LodEngine` (`film/lod/`) and `PerfPolicy` (`film/perf/`) schedule LOD and frame budgets.
+- **Camera System (`camera/`, `camera/clips/`)**: `CameraController` evaluates overwrite clips (`IdleClip`, `PathClip`, `DollyClip`, `KeyframeClip`), modifier clips (`AngleClip`, `LookClip`, `OrbitClip`, `ShakeClip`, `TrackerClip`, `DollyZoomClip`, etc.), media clips (`AudioClip`, `SubtitleClip`), and screen post-effect clips (`camera/clips/screen/`, `ColorGradeRenderer`).
+- **Forms & Models (`forms/`, `cubic/`, `bobj/`)**: Polymorphic visual components (`ModelForm`, `BlockForm`, `ItemForm`, `StructureForm`, `BillboardForm`, `ParticleForm`, `LightForm` variants, etc.) plus unified `IModel` / `RigBone` abstractions over Cubic `Model` (with `cubic/ik/`, `cubic/constraints/`, `cubic/jem/`, `cubic/weld/`) and `BOBJModel` skeletons.
 - **Physics Subsystem (`physics/`, `physics/client/`)**:
   - Common state & Jolt wrapper in `physics/engine/` (`JoltEngine`, `PhysicsWorld`, `PhysicsCache`, `BodyDrive`, `KinematicDrive`, `SwingWindow`) and form state/modifiers (`FormBody`, `FormCollision`, `FormRagdoll`, `FormChain`, `ClothForm`, `BalloonForm`, `DestructionState`).
   - Client scene orchestration (`FilmScene`, `FilmScenes`, `SceneBuilder`, `SceneMath`), rigs (`BodyRig`, `BoneRig`, `RagdollRig`, `BoneChainRig`, `ChainRig`, `ClothRig`, `BalloonRig`, `StructureRig`), collision measurement (`CollisionShapes`, `FormBounds`), pose substitution (`RagdollPoseApplier`), and film baking (`PhysicsBake`).
-- **Network Pipeline (`network/`)**: `PacketCrusher` fragments large payloads (30,000-byte chunks) over `bbs:bbs` and `bbs:bbs_large` using BBS binary serialization (`BaseType`, `MapType`, `ListType`).
-- **Render & Shader Interop**: Client mixins (`bbs.client.mixins.json`) interface with Iris and Sodium rendering pipelines.
+- **LezyLight Subsystem (`lezylight/`, `forms/forms/lights/`)**:
+  - Common light model (`Light`, `LightRegistry`, `LezyLightAPI`), `LightForm` hierarchy (`PointLightForm`, `SpotLightForm`, `AreaLightForm`, `AmbientLightForm`), and keyframeable struct values (`LightAir`, `LightBarn`, `LightStyle`, `LightToon`, `LightFactories`).
+  - Client pipeline (`LezyLightRenderer` hooked via `BBSModClient` & Fabric `WorldRenderEvents`): collectors (`FormLightCollector`, `FilmLightTracker`, `ModelBlockRenderTracker`, `GlassDispersion`, `BounceLight`, `WaterLight`), time-sliced shadow atlas & caches (`ShadowAtlas`, `ShadowTileAllocator`, `ShadowMapper`, `ShadowStateCache`, `ShadowCandidates`, `ShadowCasters`, `ShadowBudget`, `OccluderCache`, `ActorShadowTiles`), screen-space masks & deferred/air passes (`RenderPassHelper`, `CharacterMask`, `CategoryMask`, `GroupMask`, `LightCompositor`, `VolumetricPass`, `PackLightSnapshot`, `DustPass`, `FlarePass`, `GizmoPass`), and Iris SSBO/patcher integration (`IrisCompat`, `PackPatcher`, `PackLightUploader` binding 5, `ClusterGridUploader` binding 8).
+- **Network Pipeline (`network/`)**: `PacketCrusher` fragments payloads into 30,000-byte chunks (`BUFFER_SIZE = 30_000`) over per-packet Fabric `CustomPayload` channels registered in `ServerNetwork` (`bbs:c1`–`bbs:c20` S2C, `bbs:s1`–`bbs:s16` C2S) using BBS binary serialization (`BaseType`, `MapType`, `ListType`).
+- **Render & Shader Interop (`mixin/client/`, `BBSShaders`)**: 13 common mixins (`bbs.mixins.json`) and 57 client mixins (`bbs.client.mixins.json`, including `iris/*` and `sodium.ColorAttributeMixin`). `IrisSourceMixin` and `IrisSamplersMixin` wire `PackPatcher` (`/lib/lezylight_lights.glsl` splicing `lezylight_model.glsl` + `.lezypatch` hooks) and dynamic shadow/mask samplers into Iris packs, while `BBSShaders` loads standalone `light_*` programs for non-pack / volumetric rendering.
 
 ## Key Directories
-- `src/main/java/mchorse/bbs_mod/`: Core entry point (`BBSMod`), `actions/`, `api/`, `audio/`, `blocks/`, `bobj/`, `camera/`, `cubic/`, `data/`, `entity/`, `film/`, `forms/`, `items/`, `l10n/`, `math/`, `mixin/`, `morphing/`, `network/`, `obj/`, `physics/`, `resources/`, `settings/`, `ui/`, `utils/`, `vox/`.
-- `src/client/java/mchorse/bbs_mod/`: Client entry point (`BBSModClient`), `api/`, `audio/`, `camera/`, `client/`, `cubic/`, `film/`, `fonts/`, `forms/`, `graphics/`, `importers/`, `l10n/`, `mixin/`, `network/`, `particles/`, `physics/`, `selectors/`, `settings/`, `ui/`, `utils/`, `video/`.
-- `src/addonApiChecks/`: Fabric pre-launch API contract test suite.
-- `src/test/java/mchorse/bbs_mod/`: Headless verification `main` suites (`camera/`, `client/`, `cubic/`, `data/`, `editor/`, `film/`, `forms/`, `importers/`, `physics/`, `utils/`, `video/`).
+- `src/main/java/mchorse/bbs_mod/`: Core entry point (`BBSMod`), `actions/`, `api/`, `audio/`, `blocks/`, `bobj/`, `camera/`, `cubic/`, `data/`, `entity/`, `film/`, `forms/`, `items/`, `l10n/`, `lezylight/`, `math/`, `mixin/`, `morphing/`, `network/`, `obj/`, `physics/`, `resources/`, `settings/`, `ui/`, `utils/`, `vox/`.
+- `src/client/java/mchorse/bbs_mod/`: Client entry point (`BBSModClient`), `api/`, `audio/`, `camera/`, `client/`, `cubic/`, `film/`, `fonts/`, `forms/`, `graphics/`, `importers/`, `l10n/`, `lezylight/` (`collect/`, `iris/`, `render/`, `shadow/`), `mixin/client/` (`iris/`, `sodium/`), `network/`, `particles/`, `physics/`, `selectors/`, `settings/`, `ui/`, `utils/`, `video/`.
+- `src/main/resources/assets/bbs/shaders/`: Core shaders (`core/light_*.fsh`), shared includes (`include/lezylight_model.glsl`, `bbs_pixelart.glsl`), and Iris pack patches (`lezylight/patches/*.lezypatch`, `lezylight_lights.glsl`).
+- `src/addonApiChecks/`: Fabric pre-launch API contract test suite (`AddonApiCheck`).
+- `src/test/java/mchorse/bbs_mod/`: Headless verification `main` suites (`camera/`, `client/`, `cubic/`, `data/`, `editor/`, `film/`, `forms/`, `importers/`, `lezylight/`, `physics/`, `utils/`, `video/`).
 - `api/`: Canonical API dump (`bbs-api.txt`).
+- `docs/`: Developer documentation (`ADDONS.md` at root, `docs/addon-template/`, `docs/third-party/`, `docs/superpowers/`).
 
 ## Development Commands
 ```bash
@@ -68,21 +73,26 @@ Strict adherence to `CONTRIBUTING.md` is mandatory:
 
 ## Important Files
 - `src/main/resources/fabric.mod.json`: Mod metadata, entrypoints (`BBSMod`, `BBSModClient`), and Fabric Loader dependencies.
-- `src/main/resources/bbs.mixins.json`: Common Mixin config.
-- `src/client/resources/bbs.client.mixins.json`: Client Mixin config.
-- `src/main/resources/bbs.accesswidener`: Access widener for Minecraft internals.
-- `build.gradle` & `gradle.properties`: Split Loom source sets, Jolt native dependencies (`jolt-jni` 6.0.0 / Linux ARM64 6.0.2), `apiCheck`, and headless test tasks.
-- `api/bbs-api.txt`: Public API bytecode snapshot.
+- `src/main/resources/bbs.mixins.json`: Common Mixin config (13 mixins in `mchorse.bbs_mod.mixin`).
+- `src/client/resources/bbs.client.mixins.json`: Client Mixin config (57 mixins in `mchorse.bbs_mod.mixin.client`, including Iris & Sodium).
+- `src/main/resources/bbs.accesswidener`: Access widener for Minecraft internals (`RenderSystem`, `GlStateManager`, `MinecraftClient.framebuffer`, `Mouse`, `LivingEntity`).
+- `build.gradle` & `gradle.properties`: Split Loom source sets, Jolt native dependencies (`jolt-jni` 6.0.0 / Linux ARM64 6.0.2), Sodium/Iris/JCPP/glsl-transformer deps, `apiCheck`, and headless test tasks.
+- `api/bbs-api.txt`: Public API bytecode snapshot (`javap -protected` across `mchorse.bbs_mod.api`).
 - `src/addonApiChecks/java/mchorse/bbs_mod/api/AddonApiCheck.java`: Pre-launch contract entrypoint.
+- `src/main/java/mchorse/bbs_mod/network/ServerNetwork.java`: Authoritative `CustomPayload` channel IDs and server packet handlers.
+- `src/client/java/mchorse/bbs_mod/client/BBSShaders.java` & `src/client/java/mchorse/bbs_mod/lezylight/LezyLightRenderer.java`: Shader program loader and client LezyLight bootstrap/constant check.
+- `src/main/resources/assets/bbs/shaders/include/lezylight_model.glsl`: Shared GLSL lighting/shadow/toon model (its `LEZY_TILE`/`LEZY_NEAR` defaults must stay synced with `ShadowAtlas`).
+- `CONTRIBUTING.md` & `ADDONS.md`: Mandatory code style rules and public addon API guide.
 
 ## Runtime/Tooling Preferences
 - **Java**: Java 21 (`options.release = 21`).
 - **Gradle**: 9.2.0 (`./gradlew`).
 - **Fabric Loom**: `1.15-SNAPSHOT`.
-- **Minecraft**: `1.21.1` (Yarn `1.21.1+build.3`, Fabric Loader `0.16.14`, Fabric API `0.116.12+1.21.1`).
+- **Minecraft**: `1.21.1` (Yarn `1.21.1+build.3`, Fabric Loader `0.16.14`, Fabric API `0.116.12+1.21.1`, Sodium `0.6.13`, Iris `1.8.8`).
 
 ## Testing & QA
-- **Standalone Check Mains**: `src/test` does not use JUnit (`test.failOnNoDiscoveredTests = false`); verification suites run via dedicated `JavaExec` Gradle tasks listed under `./gradlew check`.
+- **Standalone Check Mains**: `src/test` does not use JUnit (`test.failOnNoDiscoveredTests = false`); `./gradlew check` runs the 14 `JavaExec` tasks above plus `addonApiCheck`.
+- **Unwired Standalone Suites**: Six additional `main` test classes in `src/test/java/mchorse/bbs_mod/` are not yet wired into `build.gradle` `check` (`lezylight.LezyLightTest`, `camera.clips.ProceduralShakeClipTest`, `camera.clips.ScreenClipsTest`, `cubic.jem.CemTest`, `forms.MaterialVisibilityTest`, `utils.pose.PoseVisibilityTest`) and must be compiled (`./gradlew testClasses clientClasses`) and run with `java -cp <client+test runtime classpath> <MainClass>` when touching those subsystems.
 - **Full Runtime Verification**: Avoid interactive `./gradlew runClient` in automated loops; use `mc-runtime-test` (`https://github.com/headlesshq/mc-runtime-test`) for headless full client/server integration testing.
 
 ## Contribution & Privacy Rules
