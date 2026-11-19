@@ -5,6 +5,7 @@ import java.util.HashSet;
 import java.util.List;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.l10n.keys.IKey;
+import mchorse.bbs_mod.lezylight.LezyLightAPI;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.SettingsBuilder;
@@ -271,6 +272,10 @@ public class BBSSettings {
 	public static ValueInt videoCodec;
 	public static ValueBoolean hardwareAcceleration;
 	public static ValueInt gpuVendor;
+
+	public static ValueBoolean lezyLightEnabled;
+	public static ValueInt lezyLightQualityPreset;
+	public static ValueInt lezyLightActorPreset;
 
 	private static final int DEFAULT_PRIMARY_COLOR = 0xff3242;
 	private static final float DEFAULT_OVERLAY_BACKGROUND_OPACITY = 0.5F;
@@ -1016,5 +1021,21 @@ public class BBSSettings {
 		builder.category("ui_perf", Icons.FOLDER);
 		uiAsyncKeys = builder.getBoolean("async_keys", true);
 		uiWorldSkip = builder.getBoolean("world_skip", false);
+
+		/* LezyLight */
+		builder.category("lezylight", Icons.LIGHT);
+		lezyLightEnabled = builder.getBoolean("enabled", true);
+		lezyLightQualityPreset = builder.getInt("quality_preset", LezyLightAPI.DEFAULT_QUALITY_PRESET, 0, LezyLightAPI.MAX_QUALITY_PRESET).modes(
+			IKey.constant("Low"),
+			IKey.constant("Medium"),
+			IKey.constant("High"),
+			IKey.constant("Ultra")
+		);
+		lezyLightActorPreset = builder.getInt("actor_preset", LezyLightAPI.DEFAULT_ACTOR_PRESET, 0, LezyLightAPI.MAX_ACTOR_PRESET).modes(
+			IKey.constant("Off"),
+			IKey.constant("Medium"),
+			IKey.constant("High"),
+			IKey.constant("Ultra")
+		);
 	}
 }

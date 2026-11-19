@@ -14,6 +14,11 @@ import mchorse.bbs_mod.forms.forms.StructureForm;
 import mchorse.bbs_mod.forms.forms.TrailForm;
 import mchorse.bbs_mod.forms.forms.VanillaParticleForm;
 import mchorse.bbs_mod.forms.forms.VideoForm;
+import mchorse.bbs_mod.forms.forms.lights.AmbientLightForm;
+import mchorse.bbs_mod.forms.forms.lights.AreaLightForm;
+import mchorse.bbs_mod.forms.forms.lights.PointLightForm;
+import mchorse.bbs_mod.forms.forms.lights.SpotLightForm;
+import mchorse.bbs_mod.lezylight.LezyLightAPI;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
@@ -74,6 +79,14 @@ public class ExtraFormSection extends FormSection
         extra.addForm(trail);
         extra.addForm(video);
         extra.addForm(new FramebufferForm());
+
+        if (LezyLightAPI.isEnabled())
+        {
+            extra.addForm(new AreaLightForm());
+            extra.addForm(new AmbientLightForm());
+            extra.addForm(new PointLightForm());
+            extra.addForm(new SpotLightForm());
+        }
 
         this.mobsAnimals = new FormCategory(UIKeys.FORMS_CATEGORIES_MOBS_ANIMALS, this.parent.preferences.visible("mobs_animals")).icon(Icons.CHICKEN);
         this.mobsNeutral = new FormCategory(UIKeys.FORMS_CATEGORIES_MOBS_NEUTRAL, this.parent.preferences.visible("mobs_neutral")).icon(Icons.PLAYER);

@@ -497,6 +497,12 @@ public abstract class BaseFilmController
      * owning form's path and the bone ({@code 0/1/pose.bones.head} &rarr; {@code 0/1/head}), which is
      * how {@link MatrixCache} keys its entries. A path that is not a bone track passes through.
      */
+    public float getRenderTransition(IEntity entity, float transition)
+    {
+        return this.getTransition(entity, transition);
+    }
+
+
     protected float getTransition(IEntity entity, float transition)
     {
         return this.paused ? 0F : transition;

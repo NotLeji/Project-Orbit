@@ -6,6 +6,7 @@ import mchorse.bbs_mod.l10n.keys.IKey;
 
 import mchorse.bbs_mod.forms.entities.EntityState;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.lezylight.LightIcons;
 import mchorse.bbs_mod.ui.utils.icons.Icon;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.StringUtils;
@@ -108,6 +109,16 @@ public class TrackStyle
         COLORS.put("model", MODEL_TRACK);
         COLORS.put("illusion", Colors.DEEP_PINK);
         COLORS.put("illusion_transform", 0xdd66ff);
+
+        putColors(0xffcc55, "intensity", "range");
+        putColors(0xff9955, "temperature", "flicker");
+        putColors(0x8899aa, "shadows", "shadow_softness");
+        COLORS.put("air", 0x66ccff);
+        COLORS.put("style", 0x88dd88);
+        COLORS.put("toon", 0xff88cc);
+        COLORS.put("barn", 0xccaa66);
+        putColors(0xffdd88, "source_radius", "angle", "inner_angle", "width", "height", "spread");
+        COLORS.put("flare", 0xffee99);
     }
 
     /**
@@ -255,6 +266,21 @@ public class TrackStyle
         ICONS.put("physics_targets", Icons.PHYSICS);
         ICONS.put("illusion", Icons.POSE);
         ICONS.put("illusion_transform", Icons.ALL_DIRECTIONS);
+
+        ICONS.put("intensity", Icons.LIGHT);
+        ICONS.put("range", Icons.SPHERE);
+        putIcons(Icons.DROP, "temperature", "shadow_softness");
+        ICONS.put("flicker", Icons.STOPWATCH);
+        ICONS.put("shadows", Icons.INVISIBLE);
+        ICONS.put("air", Icons.SPRAY);
+        ICONS.put("style", Icons.SHAPES);
+        ICONS.put("toon", Icons.BRUSH);
+        ICONS.put("barn", Icons.SLAB);
+        ICONS.put("source_radius", LightIcons.POINT);
+        putIcons(LightIcons.SPOT, "angle", "inner_angle");
+        putIcons(LightIcons.AREA, "width", "height");
+        ICONS.put("spread", Icons.FRUSTUM);
+        ICONS.put("flare", Icons.TRI_STAR);
     }
 
     private static void setupItemIcons()

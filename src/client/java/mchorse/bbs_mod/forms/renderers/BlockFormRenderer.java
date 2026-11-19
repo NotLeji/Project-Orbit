@@ -148,6 +148,8 @@ public class BlockFormRenderer extends FormRenderer<BlockForm>
     @Override
     protected void render3D(FormRenderingContext context)
     {
+        mchorse.bbs_mod.lezylight.collect.GlassFormCollector.collect(this.form, context);
+
         CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();
         int light = context.light;
 

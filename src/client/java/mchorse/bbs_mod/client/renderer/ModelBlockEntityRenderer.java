@@ -18,6 +18,7 @@ import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.graphics.Draw;
+import mchorse.bbs_mod.lezylight.collect.ModelBlockRenderTracker;
 import mchorse.bbs_mod.mixin.client.EntityRendererDispatcherInvoker;
 import mchorse.bbs_mod.mixin.client.WorldRendererAccessor;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
@@ -161,9 +162,19 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
             Camera camera = mc.gameRenderer.getCamera();
 
             RenderSystem.enableDepthTest();
-            FormUtilsClient.render(properties.getForm(), new FormRenderingContext()
-                .set(FormRenderType.MODEL_BLOCK, entity.getEntity(), matrices, lightAbove, overlay, tickDelta)
-                .camera(camera));
+            ModelBlockRenderTracker.set(pos);
+
+            try
+            {
+                FormUtilsClient.render(properties.getForm(), new FormRenderingContext()
+                    .set(FormRenderType.MODEL_BLOCK, entity.getEntity(), matrices, lightAbove, overlay, tickDelta)
+                    .camera(camera));
+            }
+            finally
+            {
+                ModelBlockRenderTracker.clear();
+            }
+
             RenderSystem.disableDepthTest();
 
             if (this.canRenderAxes(entity) && UIBaseMenu.shouldRenderAxes())

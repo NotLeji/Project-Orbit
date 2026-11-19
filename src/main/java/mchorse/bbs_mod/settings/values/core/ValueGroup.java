@@ -2,6 +2,8 @@ package mchorse.bbs_mod.settings.values.core;
 
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
+import mchorse.bbs_mod.forms.forms.lights.LightForm;
+import mchorse.bbs_mod.lezylight.LightRegistry;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.settings.values.base.BaseValueBasic;
 import mchorse.bbs_mod.settings.values.base.BaseValueGroup;
@@ -59,6 +61,16 @@ public class ValueGroup extends BaseValueGroup
         if (baseValue == child)
         {
             this.children.remove(child.getId());
+
+            if (child instanceof LightForm lightForm)
+            {
+                LightRegistry.clearPersisted(child);
+
+                if (!lightForm.vfxId.get().isEmpty())
+                {
+                    LightRegistry.clearByFormId(lightForm.vfxId.get());
+                }
+            }
         }
     }
 

@@ -930,6 +930,8 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
     @Override
     public void render(UIContext context)
     {
+        mchorse.bbs_mod.lezylight.render.GizmoPass.renderInUI(context, this.getGizmoArea());
+
         if (this.canOrbit())
         {
             this.orbit.handleOrbiting(context);

@@ -81,6 +81,8 @@ import mchorse.bbs_mod.items.GunProperties;
 import mchorse.bbs_mod.items.GunZoom;
 import mchorse.bbs_mod.l10n.L10n;
 import mchorse.bbs_mod.l10n.keys.IKey;
+import mchorse.bbs_mod.lezylight.LezyLightRenderer;
+import mchorse.bbs_mod.lezylight.LightRegistry;
 import mchorse.bbs_mod.morphing.Morph;
 import mchorse.bbs_mod.network.ClientNetwork;
 import mchorse.bbs_mod.network.ServerNetwork;
@@ -769,6 +771,19 @@ public class BBSModClient implements ClientModInitializer
 
         UIKeys.C_KEYBIND_CATGORIES.load(KeyCombo.getCategoryKeys());
         UIKeys.C_KEYBIND_CATGORIES_TOOLTIP.load(KeyCombo.getCategoryKeys());
+
+        BBSSettings.lezyLightEnabled.postCallback((v, f) ->
+        {
+            if (formCategories != null)
+            {
+                formCategories.setup();
+            }
+
+            if (!BBSSettings.lezyLightEnabled.get())
+            {
+                LightRegistry.clearAllPersisted();
+            }
+        });
     }
 
 
@@ -806,6 +821,7 @@ public class BBSModClient implements ClientModInitializer
         BBSMod.events.post(new RegisterClipPanelsEvent());
 
         UIKeyframeFactory.setup();
+        LezyLightRenderer.register();
         BBSMod.events.post(new RegisterKeyframeEditorsEvent());
 
         UIValueMap.setup();

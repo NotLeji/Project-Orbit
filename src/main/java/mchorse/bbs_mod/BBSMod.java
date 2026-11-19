@@ -87,6 +87,11 @@ import mchorse.bbs_mod.forms.forms.ParticleForm;
 import mchorse.bbs_mod.forms.forms.StructureForm;
 import mchorse.bbs_mod.forms.forms.TrailForm;
 import mchorse.bbs_mod.forms.forms.VanillaParticleForm;
+import mchorse.bbs_mod.forms.forms.lights.AmbientLightForm;
+import mchorse.bbs_mod.forms.forms.lights.AreaLightForm;
+import mchorse.bbs_mod.forms.forms.lights.PointLightForm;
+import mchorse.bbs_mod.forms.forms.lights.SpotLightForm;
+import mchorse.bbs_mod.forms.forms.lights.values.LightFactories;
 import mchorse.bbs_mod.items.GunItem;
 import mchorse.bbs_mod.morphing.Morph;
 import mchorse.bbs_mod.network.ServerNetwork;
@@ -450,6 +455,7 @@ public class BBSMod implements ModInitializer
         /* Before the forms, because a form of an addon's may well animate a value type of
          * the same addon's. */
         KeyframeFactories.setup();
+        LightFactories.register();
 
         events.post(new RegisterKeyframeFactoriesEvent());
 
@@ -472,6 +478,10 @@ public class BBSMod implements ModInitializer
             .register(Link.bbs("trail"), TrailForm.class, null)
             .register(Link.bbs("framebuffer"), FramebufferForm.class, null)
             .register(Link.bbs("structure"), StructureForm.class, null)
+            .register(Link.bbs("point_light"), PointLightForm.class, null)
+            .register(Link.bbs("spot_light"), SpotLightForm.class, null)
+            .register(Link.bbs("area_light"), AreaLightForm.class, null)
+            .register(Link.bbs("ambient_light"), AmbientLightForm.class, null)
             .register(new Link(BBSPhysics.MOD_ID, "cloth"), ClothForm.class, null)
             .register(new Link(BBSPhysics.MOD_ID, "balloon"), BalloonForm.class, null)
             .register(new Link(BBSPhysics.MOD_ID, "chain"), ChainForm.class, null);

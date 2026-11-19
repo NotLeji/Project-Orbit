@@ -93,6 +93,11 @@ public class UIPickableFormRenderer extends UIFormRenderer implements GizmoViewp
     @Override
     public boolean subMouseClicked(UIContext context)
     {
+        if (mchorse.bbs_mod.lezylight.LightGuideDrag.tryStart(this, context))
+        {
+            return true;
+        }
+
         if (this.formEditor.clickViewport(context, this.stencil))
         {
             return true;
@@ -104,6 +109,11 @@ public class UIPickableFormRenderer extends UIFormRenderer implements GizmoViewp
     @Override
     public boolean subMouseReleased(UIContext context)
     {
+        if (mchorse.bbs_mod.lezylight.LightGuideDrag.mouseReleased())
+        {
+            return true;
+        }
+
         if (this.gizmo.mouseReleased(context))
         {
             return true;
@@ -236,6 +246,7 @@ public class UIPickableFormRenderer extends UIFormRenderer implements GizmoViewp
         }
 
         this.gizmo.update(context);
+        mchorse.bbs_mod.lezylight.LightGuideDrag.update(this, context);
     }
 
     private void renderAxes(UIContext context)

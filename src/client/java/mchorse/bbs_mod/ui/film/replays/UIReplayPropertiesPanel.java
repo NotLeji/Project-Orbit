@@ -8,6 +8,9 @@ import java.util.function.Supplier;
 
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.forms.forms.lights.LightForm;
+import mchorse.bbs_mod.lezylight.LightKeys;
+import mchorse.bbs_mod.lezylight.LightRegistry;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
@@ -18,10 +21,15 @@ import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.UIAnchorKeyframeFactory;
+import mchorse.bbs_mod.ui.framework.elements.input.list.UIStringList;
 import mchorse.bbs_mod.ui.framework.elements.input.text.UITextbox;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.UIConstants;
+import mchorse.bbs_mod.utils.categories.Category;
 
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.function.Consumer;
 
 public class UIReplayPropertiesPanel extends UIElement
@@ -56,6 +64,11 @@ public class UIReplayPropertiesPanel extends UIElement
     public UITrackpad relativeOffsetZ;
     public UIToggle axesPreview;
     public UIButton pickAxesPreviewBone;
+
+    private UISection lightGroupsSection;
+    private UIStringList lightGroupsList;
+    private UIToggle lightGroupsFilter;
+    private LightForm lightForm;
 
     private UIReplayList list;
 
@@ -197,6 +210,44 @@ public class UIReplayPropertiesPanel extends UIElement
             if (action != null) this.properties.add(action);
         }
 
+        this.lightGroupsList = new UIStringList((selected) ->
+        {
+            if (this.lightForm != null)
+            {
+                this.lightForm.groups.set(new HashSet<>(selected));
+                LightRegistry.clearPersisted(this.lightForm);
+            }
+
+            if (filmPanel != null && filmPanel.getController() != null)
+            {
+                filmPanel.getController().createEntities();
+            }
+        });
+        this.lightGroupsList.multi();
+        this.lightGroupsList.h(UIStringList.DEFAULT_HEIGHT);
+        this.lightGroupsList.tooltip(LightKeys.GROUPS_TOOLTIP);
+
+        this.lightGroupsFilter = new UIToggle(LightKeys.GROUPS_FILTER, (t) ->
+        {
+            if (this.lightForm != null)
+            {
+                this.lightForm.groupFilter.set(t.getValue());
+                LightRegistry.clearPersisted(this.lightForm);
+
+                if (filmPanel != null && filmPanel.getController() != null)
+                {
+                    filmPanel.getController().createEntities();
+                }
+            }
+        });
+        this.lightGroupsFilter.tooltip(LightKeys.GROUPS_FILTER_TOOLTIP);
+
+        this.lightGroupsSection = new UISection(LightKeys.GROUPS);
+        this.lightGroupsSection.fields.add(this.lightGroupsList, this.lightGroupsFilter);
+        this.lightGroupsSection.setVisible(false);
+        this.properties.add(this.lightGroupsSection);
+        this.properties.resize();
+
         this.add(this.properties);
         this.setReplay(null);
     }
@@ -230,6 +281,53 @@ public class UIReplayPropertiesPanel extends UIElement
         if (replay != null)
         {
             this.pickEdit.setForm(replay.form.get());
+        }
+
+        this.lightForm = replay != null && replay.form.get() instanceof LightForm light ? light : null;
+
+        if (this.lightGroupsSection != null)
+        {
+            this.lightGroupsSection.setVisible(this.lightForm != null);
+
+            if (this.lightForm != null)
+            {
+                this.refillLightGroups();
+            }
+
+            this.properties.resize();
+        }
+    }
+
+    private void refillLightGroups()
+    {
+        Set<String> categories = new LinkedHashSet<>();
+
+        if (this.filmPanel.getData() != null)
+        {
+            for (Category category : this.filmPanel.getData().replayCategories.getList())
+            {
+                addLightCategory(categories, category.path.get());
+            }
+
+            for (Replay r : this.filmPanel.getData().replays.getList())
+            {
+                addLightCategory(categories, r.category.get());
+            }
+        }
+
+        this.lightGroupsList.clear();
+        this.lightGroupsList.add(new ArrayList<>(categories));
+        this.lightGroupsList.setCurrent(new ArrayList<>(this.lightForm.groups.get()));
+        this.lightGroupsFilter.setValue(this.lightForm.groupFilter.get());
+    }
+
+    private static void addLightCategory(Set<String> categories, String name)
+    {
+        String normalized = Replay.normalizeCategory(name);
+
+        if (!normalized.isEmpty())
+        {
+            categories.add(normalized);
         }
     }
 }

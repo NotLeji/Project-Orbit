@@ -183,6 +183,9 @@ public class FilmControllerHud
             BBSProfiler.end(BBSProfiler.Timer.GIZMO);
         }
 
+        mchorse.bbs_mod.lezylight.render.GizmoPass.renderInUI(context, area);
+        mchorse.bbs_mod.lezylight.LightGuideDrag.update(this.controller, context);
+
         BBSProfiler.begin(BBSProfiler.Timer.PICK_PREVIEW);
         this.controller.picker.renderPreview(context, area);
         BBSProfiler.end(BBSProfiler.Timer.PICK_PREVIEW);

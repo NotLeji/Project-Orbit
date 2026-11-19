@@ -554,6 +554,11 @@ public class UIFilmController extends UIElement implements GizmoViewport
     @Override
     protected boolean subMouseClicked(UIContext context)
     {
+        if (mchorse.bbs_mod.lezylight.LightGuideDrag.tryStartFilm(this, context))
+        {
+            return true;
+        }
+
         for (var tool : this.addonTools) if (tool.click(context)) return true;
 
         if (this.canControl())
@@ -654,6 +659,11 @@ public class UIFilmController extends UIElement implements GizmoViewport
     @Override
     protected boolean subMouseReleased(UIContext context)
     {
+        if (mchorse.bbs_mod.lezylight.LightGuideDrag.mouseReleased())
+        {
+            return true;
+        }
+
         for (var tool : this.addonTools) if (tool.release(context)) return true;
 
         if (this.canControl())
