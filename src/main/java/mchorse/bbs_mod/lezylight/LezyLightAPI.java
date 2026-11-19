@@ -23,6 +23,8 @@ public final class LezyLightAPI
     private static final int[] PRESET_TILE = {512, 1024, 2048, 2048};
     private static final int[] PRESET_MEMORY = {0, 2, 2, 2};
     private static final int[] PRESET_FILTER = {0, 1, 2, 3};
+    private static final int[] PRESET_SHADOW_BUDGET = {4, 8, Integer.MAX_VALUE, Integer.MAX_VALUE};
+    private static final float[] PRESET_POINT_SHADOW_DIST = {24F, Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE};
     private static final float[] PRESET_VOL_DENSITY = {2F, 4F, 6F, 8F};
     private static final float[] PRESET_VOL_MIN = {8F, 16F, 24F, 32F};
     private static final float[] PRESET_VOL_MAX = {24F, 64F, 96F, 128F};
@@ -147,6 +149,24 @@ public final class LezyLightAPI
     public static int shadowFilterStep()
     {
         return PRESET_FILTER[qualityPreset()];
+    }
+
+
+    /**
+     * Returns the maximum number of shadowed lights allowed for the active quality preset.
+     */
+    public static int shadowBudget()
+    {
+        return PRESET_SHADOW_BUDGET[qualityPreset()];
+    }
+
+
+    /**
+     * Returns the maximum camera distance at which cube/point lights cast shadows.
+     */
+    public static float pointShadowMaxDistance()
+    {
+        return PRESET_POINT_SHADOW_DIST[qualityPreset()];
     }
 
 

@@ -116,6 +116,8 @@ public final class ShadowMapper
     private static final List<EntityEntry> LIGHT_ENTITIES = new ArrayList<>(32);
     private static final List<ActorEntry> LIGHT_ACTORS = new ArrayList<>(16);
     private static final List<ModelBlockEntry> LIGHT_MODEL_BLOCKS = new ArrayList<>(32);
+    private static final List<Light> SHADOW_CANDIDATES = new ArrayList<>(64);
+    private static final Set<Long> BUDGETED_IDS = new HashSet<>();
     private static final FrustumIntersection FRUSTUM = new FrustumIntersection();
     private static final Map<Long, Persisted> PERSISTED = new HashMap<>();
     private static final Set<Long> PENDING_IDS = new HashSet<>();
@@ -322,6 +324,74 @@ public final class ShadowMapper
     }
 
 
+    private static int prepareShadowCandidates(List<Light> lights, Vec3d cam)
+    {
+        SHADOW_CANDIDATES.clear();
+
+        float maxPointDist = LezyLightAPI.pointShadowMaxDistance();
+        double maxPointDistSq = maxPointDist < Float.MAX_VALUE ? (double) maxPointDist * maxPointDist : Double.MAX_VALUE;
+
+        for (Light light : lights)
+        {
+            light.shadowTile = -1;
+            Arrays.fill(light.actorTile, -1);
+
+            if (!castsShadow(light))
+            {
+                continue;
+            }
+
+            if (!NO_CULL && isCulled(light))
+            {
+                applyPersisted(light);
+
+                continue;
+            }
+
+            if (maxPointDist < Float.MAX_VALUE && usesCube(light))
+            {
+                double dx = light.x - cam.x;
+                double dy = light.y - cam.y;
+                double dz = light.z - cam.z;
+
+                if (dx * dx + dy * dy + dz * dz > maxPointDistSq)
+                {
+                    continue;
+                }
+            }
+
+            SHADOW_CANDIDATES.add(light);
+        }
+
+        if (SHADOW_CANDIDATES.isEmpty())
+        {
+            ShadowBudget.select(Collections.emptyList(), 0, ShadowMapper::idOf, BUDGETED_IDS);
+
+            return 0;
+        }
+
+        if (!NO_LEASE_PRIO && SHADOW_CANDIDATES.size() > 1)
+        {
+            leaseCamX = cam.x;
+            leaseCamY = cam.y;
+            leaseCamZ = cam.z;
+            SHADOW_CANDIDATES.sort(LEASE_PRIO);
+        }
+
+        ShadowBudget.select(SHADOW_CANDIDATES, LezyLightAPI.shadowBudget(), ShadowMapper::idOf, BUDGETED_IDS);
+        SHADOW_CANDIDATES.removeIf(light -> !BUDGETED_IDS.contains(idOf(light)));
+
+        int neededTiles = 0;
+
+        for (Light light : SHADOW_CANDIDATES)
+        {
+            neededTiles += usesCube(light) ? 6 : 1;
+        }
+
+        return neededTiles;
+    }
+
+
     private static void renderAll(List<Light> lights, int previousFbo, int[] previousViewport)
     {
         MinecraftClient mc = MinecraftClient.getInstance();
@@ -332,31 +402,11 @@ public final class ShadowMapper
             return;
         }
 
-        boolean any = false;
-        int neededTiles = 0;
+        Vec3d cam = mc.gameRenderer.getCamera().getPos();
+        int neededTiles = prepareShadowCandidates(lights, cam);
 
-        for (Light light : lights)
+        if (SHADOW_CANDIDATES.isEmpty())
         {
-            if (castsShadow(light) && (NO_CULL || !isCulled(light)))
-            {
-                any = true;
-                neededTiles += usesCube(light) ? 6 : 1;
-            }
-        }
-
-        if (!any)
-        {
-            for (Light light : lights)
-            {
-                light.shadowTile = -1;
-                Arrays.fill(light.actorTile, -1);
-
-                if (castsShadow(light))
-                {
-                    applyPersisted(light);
-                }
-            }
-
             return;
         }
 
@@ -392,17 +442,7 @@ public final class ShadowMapper
         RenderSystem.disableBlend();
         RenderSystem.colorMask(false, false, false, false);
 
-        List<Light> snapshot = new ArrayList<>(lights);
-
-        if (!NO_LEASE_PRIO && snapshot.size() > 1)
-        {
-            Vec3d cam = mc.gameRenderer.getCamera().getPos();
-
-            leaseCamX = cam.x;
-            leaseCamY = cam.y;
-            leaseCamZ = cam.z;
-            snapshot.sort(LEASE_PRIO);
-        }
+        List<Light> snapshot = new ArrayList<>(SHADOW_CANDIDATES);
 
         if (useFastShadows() && !PENDING_IDS.isEmpty())
         {
@@ -434,14 +474,6 @@ public final class ShadowMapper
         {
             for (Light light : snapshot)
             {
-                light.shadowTile = -1;
-                Arrays.fill(light.actorTile, -1);
-
-                if (!castsShadow(light))
-                {
-                    continue;
-                }
-
                 renderLight(light, world, shader);
             }
         }
@@ -500,8 +532,8 @@ public final class ShadowMapper
         double dbx = b.x - leaseCamX;
         double dby = b.y - leaseCamY;
         double dbz = b.z - leaseCamZ;
-        double pa = a.range / Math.max(Math.sqrt(dax * dax + day * day + daz * daz), 1D);
-        double pb = b.range / Math.max(Math.sqrt(dbx * dbx + dby * dby + dbz * dbz), 1D);
+        double pa = (a.intensity * a.range) / Math.max(Math.sqrt(dax * dax + day * day + daz * daz), 1D);
+        double pb = (b.intensity * b.range) / Math.max(Math.sqrt(dbx * dbx + dby * dby + dbz * dbz), 1D);
 
         return Double.compare(pb, pa);
     }

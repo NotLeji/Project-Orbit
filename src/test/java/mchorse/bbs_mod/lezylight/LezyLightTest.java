@@ -30,8 +30,12 @@ import org.joml.Vector4f;
 import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.function.ToLongFunction;
 
 /**
  * Headless Part 1 verification for LezyLight core model, registry, forms, presets, icons, and 1.21.1 transforms.
@@ -58,6 +62,7 @@ public class LezyLightTest
             testStep4ClusterGridPart4();
             testPart4ReviewRegressions();
             testToonDepthGateAndPhase1();
+            testShadowBudgetPhase2();
         }
 
         System.out.println("LezyLightTest: all checks passed!");
@@ -594,6 +599,76 @@ public class LezyLightTest
             "Padded volume with r=20 must enclose shifted sphere at (2,2,2) r=16 (dist 3.46 <= 4)");
         check(!(Boolean) encloses.invoke(null, 4, 0, 0, 17, 0, 0, 0, 20),
             "Volume must reject shifted sphere exceeding margin");
+    }
+
+
+    private static void testShadowBudgetPhase2() throws Exception
+    {
+        int prevPreset = BBSSettings.lezyLightQualityPreset.get();
+
+        try
+        {
+            BBSSettings.lezyLightQualityPreset.set(0);
+            check(LezyLightAPI.shadowBudget() == 4, "Low preset shadow budget must be 4");
+            checkNear(LezyLightAPI.pointShadowMaxDistance(), 24F, "Low preset far point distance must be 24");
+
+            BBSSettings.lezyLightQualityPreset.set(1);
+            check(LezyLightAPI.shadowBudget() == 8, "Medium preset shadow budget must be 8");
+            check(LezyLightAPI.pointShadowMaxDistance() > 1000F, "Medium preset has no far point distance cutoff");
+
+            BBSSettings.lezyLightQualityPreset.set(2);
+            check(LezyLightAPI.shadowBudget() == Integer.MAX_VALUE, "High preset shadow budget must be unlimited");
+        }
+        finally
+        {
+            BBSSettings.lezyLightQualityPreset.set(prevPreset);
+        }
+
+        Class<?> budgetClass = Class.forName("mchorse.bbs_mod.lezylight.shadow.ShadowBudget");
+        Method select = budgetClass.getMethod("select",
+            List.class, int.class, ToLongFunction.class, Set.class);
+        Method reset = budgetClass.getMethod("resetForTest");
+
+        reset.invoke(null);
+
+        List<Light> lights = new ArrayList<>();
+
+        for (int i = 0; i < 20; i++)
+        {
+            Light l = new Light();
+
+            l.formId = "L" + i;
+            lights.add(l);
+        }
+
+        ToLongFunction<Light> idFn = l -> Long.parseLong(l.formId.substring(1));
+        Set<Long> selected = new HashSet<>();
+
+        select.invoke(null, lights, 8, idFn, selected);
+        check(selected.size() == 8, "Budget 8 over 20 lights must select exactly 8");
+        check(selected.contains(7L) && !selected.contains(8L), "Initial selection must match top-8 ranks");
+
+        /* Swap rank 7 and rank 8: light 7 at rank 8 (< 8 + 2) must stay shadowed without popping. */
+        Collections.swap(lights, 7, 8);
+        select.invoke(null, lights, 8, idFn, selected);
+        check(selected.size() == 8 && selected.contains(7L) && !selected.contains(8L),
+            "Hysteresis must retain previously shadowed light at rank 9");
+
+        /* Push light 7 below rank 10 (>= 8 + 2) for 20 frames until hold expires. */
+        Light l7 = lights.remove(8);
+
+        lights.add(12, l7);
+
+        for (int f = 0; f < 19; f++)
+        {
+            select.invoke(null, lights, 8, idFn, selected);
+            check(selected.contains(7L), "Hold window must retain newly promoted light for 20 frames");
+        }
+
+        select.invoke(null, lights, 8, idFn, selected);
+        check(selected.size() == 8 && !selected.contains(7L) && selected.contains(8L),
+            "Once hold expires and rank drops below budget+2, higher-ranked light takes slot");
+        reset.invoke(null);
     }
 
 
