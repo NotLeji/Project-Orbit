@@ -333,7 +333,13 @@ public final class LightRegistry
 
         for (Object key : keys)
         {
-            clearPersisted(key);
+            if (DEBUG)
+            {
+                LOG.info("clearPersisted: {}", keyName(key));
+            }
+
+            PERSIST.remove(key);
+            PERSIST_TTL.remove(key);
         }
 
         ACTIVE.removeIf(light -> formId.equals(light.formId));
@@ -429,7 +435,7 @@ public final class LightRegistry
                 if (entry.getKey().equals(light.key)
                     || (entry.getKey() instanceof LampKey lampKey && lampKey.stableHost())
                     || persisted.type != light.type
-                    || !withinHalfBlock(persisted, light))
+                    || !within(persisted, light, 0.5D))
                 {
                     continue;
                 }
@@ -493,7 +499,7 @@ public final class LightRegistry
                     continue;
                 }
 
-                boolean sameSpot = withinHalfBlock(persisted, light);
+                boolean sameSpot = within(persisted, light, 0.5D);
                 boolean recreated = light.formId != null && !light.formId.isEmpty()
                     && light.formId.equals(persisted.formId)
                     && !SEEN.contains(entry.getKey());
@@ -509,11 +515,11 @@ public final class LightRegistry
     }
 
 
-    private static boolean withinHalfBlock(Light a, Light b)
+    private static boolean within(Light a, Light b, double epsilon)
     {
-        return Math.abs(a.x - b.x) < 0.5D
-            && Math.abs(a.y - b.y) < 0.5D
-            && Math.abs(a.z - b.z) < 0.5D;
+        return Math.abs(a.x - b.x) < epsilon
+            && Math.abs(a.y - b.y) < epsilon
+            && Math.abs(a.z - b.z) < epsilon;
     }
 
 
@@ -560,15 +566,9 @@ public final class LightRegistry
 
     private static boolean hasActiveAtSamePosition(Light light)
     {
-        double epsilon = 0.001D;
-
         for (int i = 0; i < ACTIVE.size(); i++)
         {
-            Light other = ACTIVE.get(i);
-
-            if (Math.abs(light.x - other.x) < epsilon
-                && Math.abs(light.y - other.y) < epsilon
-                && Math.abs(light.z - other.z) < epsilon)
+            if (within(light, ACTIVE.get(i), 0.001D))
             {
                 return true;
             }

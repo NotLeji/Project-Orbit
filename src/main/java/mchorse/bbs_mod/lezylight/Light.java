@@ -18,6 +18,7 @@ public class Light
     public static final int ACTOR_SLOTS = 4;
 
     private static final float CAUSTIC_WRAP = (float) (1000D * Math.PI / 3D);
+    private static final Light DEFAULTS = new Light();
 
     private static float effectSeconds;
 
@@ -180,86 +181,7 @@ public class Light
      */
     public Light reset()
     {
-        this.key = null;
-        this.formId = null;
-        this.type = Type.POINT;
-        this.x = 0D;
-        this.y = 0D;
-        this.z = 0D;
-        this.dirX = 0F;
-        this.dirY = -1F;
-        this.dirZ = 0F;
-        this.upX = 0F;
-        this.upY = 0F;
-        this.upZ = 1F;
-        this.r = 1F;
-        this.g = 1F;
-        this.b = 1F;
-        this.intensity = 1F;
-        this.range = 12F;
-        this.sourceRadius = 0F;
-        this.falloffMode = 0;
-        this.cosOuter = 0.7F;
-        this.cosInner = 0.85F;
-        this.coneScaleX = 1F;
-        this.coneScaleY = 1F;
-        this.areaShape = AreaShape.RECT;
-        this.width = 1F;
-        this.height = 1F;
-        this.thickness = 0.1F;
-        this.twoSided = false;
-        this.spread = 1F;
-        this.barnTop = 0F;
-        this.barnBottom = 0F;
-        this.barnLeft = 0F;
-        this.barnRight = 0F;
-        this.barnSoftness = 0F;
-        this.hemisphere = false;
-        this.boxVolume = false;
-        this.sizeX = 8F;
-        this.sizeY = 4F;
-        this.sizeZ = 8F;
-        this.edgeFalloff = 0.35F;
-        this.groundR = 0.25F;
-        this.groundG = 0.22F;
-        this.groundB = 0.18F;
-        this.occlusion = 1F;
-        this.shadows = true;
-        this.shadowSoft = 0F;
-        this.affectBlocks = true;
-        this.affectEntities = true;
-        this.volumetric = 0F;
-        this.haze = 0F;
-        this.dust = 0F;
-        this.dustSize = 1F;
-        this.sourceBlock = null;
-        this.dispersion = 0F;
-        this.dispersionScale = 1F;
-        this.bounce = 0F;
-        this.waterDist = -1F;
-        this.waterY = 0F;
-        this.reflected = false;
-        this.flare = 0F;
-        this.flareStyle = 0;
-        this.translucency = 0F;
-        this.iesProfile = 0;
-        this.rim = 0F;
-        this.rimWidth = 0.35F;
-        this.specRim = 1F;
-        this.outline = 0F;
-        this.outlineWidth = 2F;
-        this.outlineInner = 0F;
-        this.outlineTarget = 0;
-        this.outlineBlend = 0;
-        this.outlineBlur = 0.3F;
-        this.cel = false;
-        this.celSoftness = 0.03F;
-        this.celShadowShift = 0.6F;
-        this.celShadowLevel = 0.22F;
-        this.flicker = 0F;
-        this.flickerSpeed = 1F;
-        this.groups.clear();
-        this.groupFilter = false;
+        this.copyFrom(DEFAULTS);
         this.shadowTile = -1;
         Arrays.fill(this.actorTile, -1);
 
@@ -390,6 +312,15 @@ public class Light
         this.dirX /= len;
         this.dirY /= len;
         this.dirZ /= len;
+    }
+
+
+    /**
+     * Returns whether this light restricts illumination or shadows to specific actor categories.
+     */
+    public boolean isGroupFiltered()
+    {
+        return this.groupFilter && !this.groups.isEmpty();
     }
 
 

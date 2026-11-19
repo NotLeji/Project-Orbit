@@ -93,10 +93,7 @@ public final class LezyLightAPI
             return 0L;
         }
 
-        int previewPreset = BBSSettings.lezyLightQualityPreset == null ? DEFAULT_QUALITY_PRESET
-            : Math.max(0, Math.min(BBSSettings.lezyLightQualityPreset.get(), MAX_QUALITY_PRESET));
-
-        return Math.min(exportPreset - 1, MAX_QUALITY_PRESET) != previewPreset ? EXPORT_WARMUP_MS : 0L;
+        return clampPreset(exportPreset - 1) != previewPreset() ? EXPORT_WARMUP_MS : 0L;
     }
 
 
@@ -120,12 +117,24 @@ public final class LezyLightAPI
 
             if (exportPreset > 0)
             {
-                return Math.max(0, Math.min(exportPreset - 1, MAX_QUALITY_PRESET));
+                return clampPreset(exportPreset - 1);
             }
         }
 
-        return BBSSettings.lezyLightQualityPreset == null ? DEFAULT_QUALITY_PRESET
-            : Math.max(0, Math.min(BBSSettings.lezyLightQualityPreset.get(), MAX_QUALITY_PRESET));
+        return previewPreset();
+    }
+
+
+    private static int previewPreset()
+    {
+        return BBSSettings.lezyLightQualityPreset == null
+            ? DEFAULT_QUALITY_PRESET : clampPreset(BBSSettings.lezyLightQualityPreset.get());
+    }
+
+
+    private static int clampPreset(int preset)
+    {
+        return Math.max(0, Math.min(preset, MAX_QUALITY_PRESET));
     }
 
 
@@ -316,24 +325,7 @@ public final class LezyLightAPI
      */
     public static Light point(double x, double y, double z, float r, float g, float b, float intensity, float range)
     {
-        Light light = LightRegistry.submit();
-
-        if (light == null)
-        {
-            return null;
-        }
-
-        light.type = Light.Type.POINT;
-        light.x = x;
-        light.y = y;
-        light.z = z;
-        light.r = r;
-        light.g = g;
-        light.b = b;
-        light.intensity = intensity;
-        light.range = range;
-
-        return light;
+        return submitBase(Light.Type.POINT, x, y, z, r, g, b, intensity, range);
     }
 
 
@@ -342,24 +334,13 @@ public final class LezyLightAPI
      */
     public static Light sphere(double x, double y, double z, float radius, float r, float g, float b, float intensity, float range)
     {
-        Light light = LightRegistry.submit();
+        Light light = submitBase(Light.Type.AREA, x, y, z, r, g, b, intensity, range);
 
-        if (light == null)
+        if (light != null)
         {
-            return null;
+            light.areaShape = Light.AreaShape.SPHERE;
+            light.width = Math.max(0.01F, radius * 2F);
         }
-
-        light.type = Light.Type.AREA;
-        light.areaShape = Light.AreaShape.SPHERE;
-        light.x = x;
-        light.y = y;
-        light.z = z;
-        light.width = Math.max(0.01F, radius * 2F);
-        light.r = r;
-        light.g = g;
-        light.b = b;
-        light.intensity = intensity;
-        light.range = range;
 
         return light;
     }
@@ -371,27 +352,12 @@ public final class LezyLightAPI
     public static Light spot(double x, double y, double z, float dirX, float dirY, float dirZ,
         float angle, float innerAngle, float r, float g, float b, float intensity, float range)
     {
-        Light light = LightRegistry.submit();
+        Light light = submitOriented(Light.Type.SPOT, x, y, z, dirX, dirY, dirZ, r, g, b, intensity, range);
 
-        if (light == null)
+        if (light != null)
         {
-            return null;
+            light.setCone(angle, innerAngle);
         }
-
-        light.type = Light.Type.SPOT;
-        light.x = x;
-        light.y = y;
-        light.z = z;
-        light.dirX = dirX;
-        light.dirY = dirY;
-        light.dirZ = dirZ;
-        light.normaliseDirection();
-        light.setCone(angle, innerAngle);
-        light.r = r;
-        light.g = g;
-        light.b = b;
-        light.intensity = intensity;
-        light.range = range;
 
         return light;
     }
@@ -403,29 +369,14 @@ public final class LezyLightAPI
     public static Light rect(double x, double y, double z, float dirX, float dirY, float dirZ,
         float width, float height, float r, float g, float b, float intensity, float range)
     {
-        Light light = LightRegistry.submit();
+        Light light = submitOriented(Light.Type.AREA, x, y, z, dirX, dirY, dirZ, r, g, b, intensity, range);
 
-        if (light == null)
+        if (light != null)
         {
-            return null;
+            light.areaShape = Light.AreaShape.RECT;
+            light.width = width;
+            light.height = height;
         }
-
-        light.type = Light.Type.AREA;
-        light.areaShape = Light.AreaShape.RECT;
-        light.x = x;
-        light.y = y;
-        light.z = z;
-        light.dirX = dirX;
-        light.dirY = dirY;
-        light.dirZ = dirZ;
-        light.normaliseDirection();
-        light.width = width;
-        light.height = height;
-        light.r = r;
-        light.g = g;
-        light.b = b;
-        light.intensity = intensity;
-        light.range = range;
 
         return light;
     }
@@ -437,29 +388,14 @@ public final class LezyLightAPI
     public static Light tube(double x, double y, double z, float dirX, float dirY, float dirZ,
         float length, float thickness, float r, float g, float b, float intensity, float range)
     {
-        Light light = LightRegistry.submit();
+        Light light = submitOriented(Light.Type.AREA, x, y, z, dirX, dirY, dirZ, r, g, b, intensity, range);
 
-        if (light == null)
+        if (light != null)
         {
-            return null;
+            light.areaShape = Light.AreaShape.TUBE;
+            light.width = length;
+            light.thickness = thickness;
         }
-
-        light.type = Light.Type.AREA;
-        light.areaShape = Light.AreaShape.TUBE;
-        light.x = x;
-        light.y = y;
-        light.z = z;
-        light.dirX = dirX;
-        light.dirY = dirY;
-        light.dirZ = dirZ;
-        light.normaliseDirection();
-        light.width = length;
-        light.thickness = thickness;
-        light.r = r;
-        light.g = g;
-        light.b = b;
-        light.intensity = intensity;
-        light.range = range;
 
         return light;
     }
@@ -470,6 +406,37 @@ public final class LezyLightAPI
      */
     public static Light ambientZone(double x, double y, double z, float radius, float r, float g, float b, float intensity)
     {
+        Light light = submitBase(Light.Type.AMBIENT, x, y, z, r, g, b, intensity, radius);
+
+        if (light != null)
+        {
+            light.shadows = false;
+        }
+
+        return light;
+    }
+
+
+    private static Light submitOriented(Light.Type type, double x, double y, double z,
+        float dirX, float dirY, float dirZ, float r, float g, float b, float intensity, float range)
+    {
+        Light light = submitBase(type, x, y, z, r, g, b, intensity, range);
+
+        if (light != null)
+        {
+            light.dirX = dirX;
+            light.dirY = dirY;
+            light.dirZ = dirZ;
+            light.normaliseDirection();
+        }
+
+        return light;
+    }
+
+
+    private static Light submitBase(Light.Type type, double x, double y, double z,
+        float r, float g, float b, float intensity, float range)
+    {
         Light light = LightRegistry.submit();
 
         if (light == null)
@@ -477,16 +444,15 @@ public final class LezyLightAPI
             return null;
         }
 
-        light.type = Light.Type.AMBIENT;
+        light.type = type;
         light.x = x;
         light.y = y;
         light.z = z;
-        light.range = radius;
         light.r = r;
         light.g = g;
         light.b = b;
         light.intensity = intensity;
-        light.shadows = false;
+        light.range = range;
 
         return light;
     }

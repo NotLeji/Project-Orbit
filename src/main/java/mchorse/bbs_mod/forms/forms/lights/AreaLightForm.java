@@ -48,31 +48,6 @@ public class AreaLightForm extends LightForm
     }
 
 
-    /**
-     * Returns emitter surface area in square blocks.
-     */
-    public float surfaceArea()
-    {
-        float w = this.width.get();
-
-        switch (this.getShape())
-        {
-            case RECT:
-                return w * this.height.get();
-
-            case DISC:
-                return (float) Math.PI * (w * 0.5F) * (w * 0.5F);
-
-            case TUBE:
-                return (float) Math.PI * this.thickness.get() * w;
-
-            case SPHERE:
-            default:
-                return (float) Math.PI * w * w;
-        }
-    }
-
-
     @Override
     protected String getDefaultDisplayName()
     {
