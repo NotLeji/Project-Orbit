@@ -65,6 +65,7 @@ public class LezyLightTest
             testShadowBudgetPhase2();
             testTimeSlicingPhase3();
             testAutoSplitPhase4();
+            testEffectBudgetsPhase5();
         }
 
         System.out.println("LezyLightTest: all checks passed!");
@@ -749,6 +750,41 @@ public class LezyLightTest
             "OPT_OFF must keep direct path");
         check((Boolean) split.invoke(null, LezyLightAPI.OPT_ON, false, 1),
             "OPT_ON must always activate split path");
+    }
+
+
+    private static void testEffectBudgetsPhase5()
+    {
+        int prevPreset = BBSSettings.lezyLightQualityPreset.get();
+        int prevExport = BBSSettings.lezyLightExportQualityPreset.get();
+
+        try
+        {
+            BBSSettings.lezyLightExportQualityPreset.set(0);
+            LezyLightAPI.setExportCheck(() -> false);
+
+            BBSSettings.lezyLightQualityPreset.set(0);
+            check(LezyLightAPI.maxBeams() == 4, "Low preset maxBeams must be 4");
+            check(LezyLightAPI.effectLights() == 4, "Low preset effectLights must be 4");
+
+            BBSSettings.lezyLightQualityPreset.set(1);
+            check(LezyLightAPI.maxBeams() == 8, "Medium preset maxBeams must be 8");
+            check(LezyLightAPI.effectLights() == 8, "Medium preset effectLights must be 8");
+
+            BBSSettings.lezyLightQualityPreset.set(2);
+            check(LezyLightAPI.maxBeams() == 14, "High preset maxBeams must be 14");
+            check(LezyLightAPI.effectLights() == Integer.MAX_VALUE, "High preset effectLights must be unlimited");
+
+            BBSSettings.lezyLightQualityPreset.set(3);
+            check(LezyLightAPI.maxBeams() == 14, "Ultra preset maxBeams must be 14");
+            check(LezyLightAPI.effectLights() == Integer.MAX_VALUE, "Ultra preset effectLights must be unlimited");
+        }
+        finally
+        {
+            LezyLightAPI.setExportCheck(null);
+            BBSSettings.lezyLightQualityPreset.set(prevPreset);
+            BBSSettings.lezyLightExportQualityPreset.set(prevExport);
+        }
     }
 
 

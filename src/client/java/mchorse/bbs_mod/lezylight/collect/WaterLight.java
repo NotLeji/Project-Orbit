@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.lezylight.collect;
 
+import mchorse.bbs_mod.lezylight.LezyLightAPI;
 import mchorse.bbs_mod.lezylight.Light;
 import mchorse.bbs_mod.lezylight.LightRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
@@ -43,12 +44,26 @@ public final class WaterLight
 
         frame++;
 
-        List<Light> lights = LightRegistry.getLights();
+        Vec3d cam = context.camera().getPos();
+        List<Light> lights = LightRegistry.getLights(cam.x, cam.y, cam.z, Integer.MAX_VALUE);
         int count = lights.size();
+        int budget = LezyLightAPI.effectLights();
 
         for (int i = 0; i < count; i++)
         {
-            processLight(world, mc, lights.get(i));
+            Light light = lights.get(i);
+
+            if (light.type == Light.Type.AMBIENT || light.intensity <= 0F || light.reflected)
+            {
+                continue;
+            }
+
+            if (budget-- <= 0)
+            {
+                break;
+            }
+
+            processLight(world, mc, light);
         }
 
         pruneCache();

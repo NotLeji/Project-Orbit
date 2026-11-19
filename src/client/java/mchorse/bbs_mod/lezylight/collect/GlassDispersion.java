@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.lezylight.collect;
 
+import mchorse.bbs_mod.lezylight.LezyLightAPI;
 import mchorse.bbs_mod.lezylight.Light;
 import mchorse.bbs_mod.lezylight.LightRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
@@ -43,8 +44,10 @@ public final class GlassDispersion
             return;
         }
 
-        List<Light> lights = LightRegistry.getLights();
+        Vec3d cam = context.camera().getPos();
+        List<Light> lights = LightRegistry.getLights(cam.x, cam.y, cam.z, Integer.MAX_VALUE);
         int count = lights.size();
+        int budget = LezyLightAPI.effectLights();
 
         for (int i = 0; i < count; i++)
         {
@@ -54,6 +57,11 @@ public final class GlassDispersion
                 || light.dispersion <= 0.001F || light.intensity <= 0F)
             {
                 continue;
+            }
+
+            if (budget-- <= 0)
+            {
+                break;
             }
 
             processLight(world, mc, light);

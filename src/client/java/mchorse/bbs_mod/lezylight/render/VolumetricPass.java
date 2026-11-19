@@ -47,7 +47,6 @@ import java.util.List;
  */
 public final class VolumetricPass
 {
-    private static final int MAX_BEAMS = 14;
     private static final boolean BEAM_DEBUG = System.getProperty("lezylight.beam.debug") != null;
     private static final boolean NO_HAND_MASK = System.getProperty("lezylight.beam.nohandmask") != null;
     private static final Logger LOG = LoggerFactory.getLogger("lezylight");
@@ -461,7 +460,7 @@ public final class VolumetricPass
         GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
         GL11.glDisable(GL11.GL_DEPTH_TEST);
 
-        int budget = MAX_BEAMS;
+        int budget = LezyLightAPI.maxBeams();
 
         for (Light light : ordered)
         {
