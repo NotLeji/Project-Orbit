@@ -94,6 +94,7 @@ public final class ShadowMapper
     private static final float ACTOR_FIT_RADIUS = 1.6F;
     private static final int MAX_CASTERS = 64;
     private static final int RECT_PAD = 4;
+    private static final int AUTO_SPLIT_THRESHOLD = Integer.getInteger("lezylight.shadow.splitthreshold", 6);
 
     private static final boolean DEBUG = System.getProperty("lezylight.shadow.debug") != null;
     private static final boolean NO_SKIP = System.getProperty("lezylight.shadow.noskip") != null;
@@ -133,6 +134,7 @@ public final class ShadowMapper
     private static int frame;
     private static int rebakeBudget;
     private static int mandatoryBudget;
+    private static int frameShadowedCount;
     private static int staticRebaked;
     private static int blitted;
     private static int pending;
@@ -409,6 +411,7 @@ public final class ShadowMapper
             return;
         }
 
+        frameShadowedCount = SHADOW_CANDIDATES.size();
         frame++;
         boolean exporting = LezyLightAPI.isExporting();
         float td = tickDelta();
@@ -495,26 +498,28 @@ public final class ShadowMapper
     }
 
 
-    private static boolean useFastShadows()
+    /**
+     * Exposes AUTO split-cache threshold logic for headless verification.
+     */
+    public static boolean shouldUseSplitForTest(int mode, boolean dedicatedGpu, int shadowedCount)
     {
-        if (FAST_SHADOWS_PROP)
-        {
-            return true;
-        }
-
-        int mode = LezyLightAPI.fastShadowsMode();
-
-        if (mode == LezyLightAPI.OPT_ON)
+        if (FAST_SHADOWS_PROP || mode == LezyLightAPI.OPT_ON)
         {
             return true;
         }
 
         if (mode == LezyLightAPI.OPT_AUTO)
         {
-            return ShadowAtlas.isDedicatedGpu();
+            return dedicatedGpu || shadowedCount >= AUTO_SPLIT_THRESHOLD;
         }
 
         return false;
+    }
+
+
+    private static boolean useFastShadows()
+    {
+        return shouldUseSplitForTest(LezyLightAPI.fastShadowsMode(), ShadowAtlas.isDedicatedGpu(), frameShadowedCount);
     }
 
 

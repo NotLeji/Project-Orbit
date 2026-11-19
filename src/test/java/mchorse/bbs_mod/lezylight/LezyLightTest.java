@@ -64,6 +64,7 @@ public class LezyLightTest
             testToonDepthGateAndPhase1();
             testShadowBudgetPhase2();
             testTimeSlicingPhase3();
+            testAutoSplitPhase4();
         }
 
         System.out.println("LezyLightTest: all checks passed!");
@@ -730,6 +731,24 @@ public class LezyLightTest
         check(updatesId0 == 2 && updatesId1 == 2, "Cadence 3 must update twice across 6 frames");
         check(!(Boolean) skip.invoke(null, 1, 0L, 3, true, false), "Export flag must disable cadence skips");
         check(!(Boolean) skip.invoke(null, 1, 0L, 1, false, false), "Cadence 1 must never skip");
+    }
+
+
+    private static void testAutoSplitPhase4() throws Exception
+    {
+        Class<?> mapper = Class.forName("mchorse.bbs_mod.lezylight.shadow.ShadowMapper");
+        Method split = mapper.getMethod("shouldUseSplitForTest", int.class, boolean.class, int.class);
+
+        check(!(Boolean) split.invoke(null, LezyLightAPI.OPT_AUTO, false, 5),
+            "iGPU AUTO with < 6 shadowed lights must stay on direct path");
+        check((Boolean) split.invoke(null, LezyLightAPI.OPT_AUTO, false, 6),
+            "iGPU AUTO with 6+ shadowed lights must activate split static-cache path");
+        check((Boolean) split.invoke(null, LezyLightAPI.OPT_AUTO, true, 1),
+            "Dedicated GPU AUTO must keep split path active");
+        check(!(Boolean) split.invoke(null, LezyLightAPI.OPT_OFF, false, 16),
+            "OPT_OFF must keep direct path");
+        check((Boolean) split.invoke(null, LezyLightAPI.OPT_ON, false, 1),
+            "OPT_ON must always activate split path");
     }
 
 
