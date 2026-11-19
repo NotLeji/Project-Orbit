@@ -5,6 +5,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -32,12 +34,18 @@ public final class LightRegistry
     private static final Map<Object, Light> PERSIST = new LinkedHashMap<>();
     private static final Map<Object, Integer> PERSIST_TTL = new HashMap<>();
     private static final List<Light> MERGED = new ArrayList<>();
+    private static final List<Light> SORTED = new ArrayList<>();
+    private static final Comparator<Light> BY_IMPORTANCE = (a, b) -> Float.compare(b.cachedImportance, a.cachedImportance);
 
     private static int poolCursor;
     private static int dropped;
     private static int mutation;
     private static int mergedStamp = -1;
     private static List<Light> mergedCache = ACTIVE;
+    private static int sortedStamp = -1;
+    private static double sortedCamX;
+    private static double sortedCamY;
+    private static double sortedCamZ;
     private static int clearPendingFrames;
     private static BlockPos killedBlock;
     private static int killedFrames;
@@ -172,18 +180,42 @@ public final class LightRegistry
      */
     public static List<Light> getLights(double camX, double camY, double camZ, int limit)
     {
+        if (limit <= 0)
+        {
+            return Collections.emptyList();
+        }
+
         List<Light> all = merged();
 
-        if (all.size() <= limit)
+        if (all.isEmpty())
         {
             return all;
         }
 
-        List<Light> sorted = new ArrayList<>(all);
+        if (sortedStamp != mutation || sortedCamX != camX || sortedCamY != camY || sortedCamZ != camZ)
+        {
+            SORTED.clear();
 
-        sorted.sort((a, b) -> Float.compare(b.importance(camX, camY, camZ), a.importance(camX, camY, camZ)));
+            for (int i = 0; i < all.size(); i++)
+            {
+                Light light = all.get(i);
 
-        return sorted.subList(0, limit);
+                light.cachedImportance = light.importance(camX, camY, camZ);
+                SORTED.add(light);
+            }
+
+            if (SORTED.size() > 1)
+            {
+                SORTED.sort(BY_IMPORTANCE);
+            }
+
+            sortedStamp = mutation;
+            sortedCamX = camX;
+            sortedCamY = camY;
+            sortedCamZ = camZ;
+        }
+
+        return limit >= SORTED.size() ? SORTED : SORTED.subList(0, limit);
     }
 
 

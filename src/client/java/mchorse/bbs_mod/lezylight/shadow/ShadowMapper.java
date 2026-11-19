@@ -47,6 +47,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.chunk.WorldChunk;
+import org.joml.FrustumIntersection;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
 import org.joml.Quaternionf;
@@ -111,6 +112,11 @@ public final class ShadowMapper
     private static final Logger LOG = LoggerFactory.getLogger("lezylight");
 
     private static final List<Entity> FRAME_ENTITIES = new ArrayList<>(256);
+    private static final List<ActorEntry> FRAME_ACTORS = new ArrayList<>(32);
+    private static final List<EntityEntry> LIGHT_ENTITIES = new ArrayList<>(32);
+    private static final List<ActorEntry> LIGHT_ACTORS = new ArrayList<>(16);
+    private static final List<ModelBlockEntry> LIGHT_MODEL_BLOCKS = new ArrayList<>(32);
+    private static final FrustumIntersection FRUSTUM = new FrustumIntersection();
     private static final Map<Long, Persisted> PERSISTED = new HashMap<>();
     private static final Set<Long> PENDING_IDS = new HashSet<>();
     private static final int[] ACTOR_SLOT_TARGET = new int[Light.ACTOR_SLOTS];
@@ -132,12 +138,18 @@ public final class ShadowMapper
     private static int casterCount;
     private static boolean casterOverflow;
     private static boolean active;
+    private static boolean hasFrustum;
     private static ShaderProgram glassShader;
     private static int tilesSkipped;
     private static int tilesRendered;
     private static long lastActorDebug;
     private static int mbCacheFrame = -1;
     private static VertexBuffer glassFormScratch;
+    private static int glassFormsFrame = -1;
+    private static int glassFormsOriginX;
+    private static int glassFormsOriginY;
+    private static int glassFormsOriginZ;
+    private static Set<Integer> currentAllowedIds;
     private static boolean actorDepthOffset;
     private static boolean suppressActorOffset;
 
@@ -269,11 +281,38 @@ public final class ShadowMapper
      */
     public static void renderAll(List<Light> lights)
     {
+        renderAll(lights, null);
+    }
+
+
+    /**
+     * Renders shadow maps for all active shadow-casting lights using {@code viewProj} for frustum culling.
+     */
+    public static void renderAll(List<Light> lights, Matrix4f viewProj)
+    {
         int previousFbo = GL11.glGetInteger(GL30.GL_FRAMEBUFFER_BINDING);
         int[] previousViewport = new int[4];
 
         GL11.glGetIntegerv(GL11.GL_VIEWPORT, previousViewport);
-        renderAll(lights, previousFbo, previousViewport);
+
+        if (viewProj != null)
+        {
+            FRUSTUM.set(viewProj);
+            hasFrustum = true;
+        }
+        else
+        {
+            hasFrustum = false;
+        }
+
+        try
+        {
+            renderAll(lights, previousFbo, previousViewport);
+        }
+        finally
+        {
+            hasFrustum = false;
+        }
     }
 
 
@@ -298,7 +337,7 @@ public final class ShadowMapper
 
         for (Light light : lights)
         {
-            if (castsShadow(light))
+            if (castsShadow(light) && (NO_CULL || !isCulled(light)))
             {
                 any = true;
                 neededTiles += usesCube(light) ? 6 : 1;
@@ -307,15 +346,29 @@ public final class ShadowMapper
 
         if (!any)
         {
+            for (Light light : lights)
+            {
+                light.shadowTile = -1;
+                Arrays.fill(light.actorTile, -1);
+
+                if (castsShadow(light))
+                {
+                    applyPersisted(light);
+                }
+            }
+
             return;
         }
 
         frame++;
         boolean exporting = LezyLightAPI.isExporting();
+        float td = tickDelta();
+
         rebakeBudget = exporting ? Integer.MAX_VALUE : MAX_STATIC_REBAKES;
         mandatoryBudget = exporting ? Integer.MAX_VALUE : MAX_STATIC_REBAKES;
         FRAME_ENTITIES.clear();
         world.getEntities().forEach(FRAME_ENTITIES::add);
+        collectFrameActors(td);
 
         ShadowAtlas.ensure();
         ShadowAtlas.beginFrame();
@@ -497,10 +550,33 @@ public final class ShadowMapper
     }
 
 
+    /**
+     * Exposes view-frustum sphere culling for headless verification.
+     */
+    public static boolean isCulledForTest(double camX, double camY, double camZ, Matrix4f viewProj, Light light)
+    {
+        if (light.range <= 0F || !Float.isFinite(light.range))
+        {
+            return false;
+        }
+
+        FrustumIntersection frustum = new FrustumIntersection(viewProj);
+
+        return !frustum.testSphere((float) (light.x - camX), (float) (light.y - camY),
+            (float) (light.z - camZ), light.range * 1.05F);
+    }
+
+
     private static boolean isCulled(Light light)
     {
         Camera camera = MinecraftClient.getInstance().gameRenderer.getCamera();
         Vec3d cam = camera.getPos();
+
+        if (hasFrustum && light.range > 0F && Float.isFinite(light.range))
+        {
+            return !FRUSTUM.testSphere((float) (light.x - cam.x), (float) (light.y - cam.y),
+                (float) (light.z - cam.z), light.range * 1.05F);
+        }
 
         return isCulledForTest(cam.x, cam.y, cam.z, camera.getRotation(), light);
     }
@@ -519,9 +595,6 @@ public final class ShadowMapper
 
         boolean point = usesCube(light);
         int baseTiles = point ? 6 : 1;
-        Persisted sticky = PERSISTED.get(id);
-        List<double[]> actors = !light.affectEntities || NO_ACTOR_TILE || !LezyLightAPI.qualityActorTiles()
-            ? Collections.emptyList() : nearestActors(world, light, sticky);
         int first = ShadowAtlas.lease(id, baseTiles);
         boolean leaseKept = ShadowAtlas.lastLeaseWasExisting();
 
@@ -536,10 +609,16 @@ public final class ShadowMapper
             return;
         }
 
+        Persisted sticky = PERSISTED.get(id);
+
+        gatherLightCasters(world, light);
+
+        List<double[]> actors = !light.affectEntities || NO_ACTOR_TILE || !LezyLightAPI.qualityActorTiles()
+            ? Collections.emptyList() : nearestActors(light, sticky);
         OccluderCache.Entry occluders = OccluderCache.get(id, world,
             light.x, light.y, light.z, Math.min(light.range, 48F), frame);
         Persisted saved = PERSISTED.computeIfAbsent(id, (k) -> new Persisted());
-        int dynMask = dynamicFaceMask(world, light);
+        int dynMask = dynamicFaceMask(light);
 
         if (!point)
         {
@@ -620,7 +699,7 @@ public final class ShadowMapper
             ShadowAtlas.setSubRect(null);
             ShadowAtlas.beginTile(first + i);
             drawOccluders(occluders, views[i], projections[i], shader);
-            renderEntities(world, views[i], projections[i], first + i,
+            renderEntities(views[i], projections[i], first + i,
                 occluders.originX, occluders.originY, occluders.originZ,
                 light, light.range, tickDelta(), point ? FACE_DIR[i] : null);
             reassertPassState(first + i, false);
@@ -819,7 +898,7 @@ public final class ShadowMapper
                 }
 
                 reassertPassState(first + i, false);
-                renderEntities(world, views[i], projections[i], first + i,
+                renderEntities(views[i], projections[i], first + i,
                     occluders.originX, occluders.originY, occluders.originZ,
                     light, light.range, tickDelta(), baseTiles == 6 ? FACE_DIR[i] : null);
                 reassertPassState(first + i, false);
@@ -895,119 +974,186 @@ public final class ShadowMapper
     }
 
 
-    private static List<double[]> nearestActors(ClientWorld world, Light light, Persisted saved)
+    private static void collectFrameActors(float tickDelta)
     {
-        double candReach = light.range + 1.2D;
-        double candReachSq = candReach * candReach;
-        List<double[]> result = new ArrayList<>(Light.ACTOR_SLOTS + 1);
-        float tickDelta = tickDelta();
-        Set<Integer> allowedIds = !light.groupFilter || light.groups.isEmpty()
-            ? null : allowedEntityIds(light.groups);
-
-        for (Entity entity : FRAME_ENTITIES)
-        {
-            if (entity.isSpectator()
-                || (allowedIds != null && !allowedIds.contains(entity.getId())))
-            {
-                continue;
-            }
-
-            double ex = MathHelper.lerp(tickDelta, entity.prevX, entity.getX());
-            double ey = MathHelper.lerp(tickDelta, entity.prevY, entity.getY()) + entity.getHeight() * 0.5D;
-            double ez = MathHelper.lerp(tickDelta, entity.prevZ, entity.getZ());
-            double dx = ex - light.x;
-            double dy = ey - light.y;
-            double dz = ez - light.z;
-            double d2 = dx * dx + dy * dy + dz * dz;
-
-            if (d2 > 0.02D && d2 <= candReachSq)
-            {
-                insertCandidate(result, ex, ey, ez, d2, 1D, orderKey(saved, d2, ex, ey, ez));
-            }
-        }
+        FRAME_ACTORS.clear();
 
         for (BaseFilmController controller : FilmLightTracker.controllers())
         {
             for (Map.Entry<String, IEntity> entry : controller.getEntities().entrySet())
             {
                 IEntity actor = entry.getValue();
+                Form form = actor == null ? null : actor.getForm();
 
-                if (actor == null || actor.getForm() == null || (light.groupFilter
-                    && !light.groups.isEmpty()
-                    && !ActorCategories.allowed(light.groups,
-                        ActorCategories.categoryOf(controller, entry.getKey()))))
+                if (form == null)
                 {
                     continue;
                 }
 
                 float transition = controller.getRenderTransition(actor, tickDelta);
-                Transform actorTransform = actor.getForm().transform.get();
-                double ex = MathHelper.lerp(transition, actor.getPrevX(), actor.getX()) + actorTransform.translate.x;
-                double ey = MathHelper.lerp(transition, actor.getPrevY(), actor.getY()) + 0.9D + actorTransform.translate.y;
-                double ez = MathHelper.lerp(transition, actor.getPrevZ(), actor.getZ()) + actorTransform.translate.z;
-                double dx = ex - light.x;
-                double dy = ey - light.y;
-                double dz = ez - light.z;
-                double d2 = dx * dx + dy * dy + dz * dz;
+                Transform actorTransform = form.transform.get();
+                double x = MathHelper.lerp(transition, actor.getPrevX(), actor.getX());
+                double y = MathHelper.lerp(transition, actor.getPrevY(), actor.getY());
+                double z = MathHelper.lerp(transition, actor.getPrevZ(), actor.getZ());
+                double maxScale = Math.max(Math.abs(actorTransform.scale.x),
+                    Math.max(Math.abs(actorTransform.scale.y), Math.abs(actorTransform.scale.z)));
+                double margin = Math.max(1.8D, maxScale * 2.2D);
+                String category = ActorCategories.categoryOf(controller, entry.getKey());
 
-                if (d2 > 0.02D && d2 <= candReachSq)
-                {
-                    insertCandidate(result, ex, ey, ez, d2, 0D, orderKey(saved, d2, ex, ey, ez));
-                }
+                FRAME_ACTORS.add(new ActorEntry(controller, actor, form, category, transition,
+                    x, y, z,
+                    x + actorTransform.translate.x,
+                    y + 0.9D + actorTransform.translate.y,
+                    z + actorTransform.translate.z,
+                    margin));
+            }
+        }
+    }
+
+
+    private static void gatherLightCasters(ClientWorld world, Light light)
+    {
+        float td = tickDelta();
+        double lightX = light.x;
+        double lightY = light.y;
+        double lightZ = light.z;
+        float range = light.range;
+        double rangeSq = (double) range * range;
+        double candReach = range + 1.2D;
+        double candReachSq = candReach * candReach;
+        boolean groupFiltered = light.groupFilter && !light.groups.isEmpty();
+
+        currentAllowedIds = groupFiltered ? allowedEntityIds(light.groups) : null;
+        LIGHT_ENTITIES.clear();
+
+        for (Entity entity : FRAME_ENTITIES)
+        {
+            if (entity.isSpectator()
+                || (currentAllowedIds != null && !currentAllowedIds.contains(entity.getId())))
+            {
+                continue;
+            }
+
+            double ex = MathHelper.lerp(td, entity.prevX, entity.getX());
+            double ey = MathHelper.lerp(td, entity.prevY, entity.getY());
+            double ez = MathHelper.lerp(td, entity.prevZ, entity.getZ());
+            double cy = ey + entity.getHeight() * 0.5D;
+            double dx = ex - lightX;
+            double dy = ey - lightY;
+            double dcy = cy - lightY;
+            double dz = ez - lightZ;
+            double distSq = dx * dx + dy * dy + dz * dz;
+            double centerDistSq = dx * dx + dcy * dcy + dz * dz;
+
+            if (distSq <= rangeSq || centerDistSq <= candReachSq)
+            {
+                double margin = Math.max(entity.getWidth(), entity.getHeight()) + 0.5D;
+
+                LIGHT_ENTITIES.add(new EntityEntry(entity, ex, ey, ez, cy, margin, distSq, centerDistSq));
             }
         }
 
-        int minChunkX = ((int) Math.floor(light.x - light.range)) >> 4;
-        int maxChunkX = ((int) Math.floor(light.x + light.range)) >> 4;
-        int minChunkZ = ((int) Math.floor(light.z - light.range)) >> 4;
-        int maxChunkZ = ((int) Math.floor(light.z + light.range)) >> 4;
+        LIGHT_ACTORS.clear();
+
+        for (ActorEntry actor : FRAME_ACTORS)
+        {
+            if (groupFiltered && !ActorCategories.allowed(light.groups, actor.category))
+            {
+                continue;
+            }
+
+            double dx = actor.tx - lightX;
+            double dy = actor.ty - lightY;
+            double dz = actor.tz - lightZ;
+            double reach = range + actor.margin;
+            double d2 = dx * dx + dy * dy + dz * dz;
+
+            if (d2 <= reach * reach)
+            {
+                LIGHT_ACTORS.add(actor);
+            }
+        }
+
+        LIGHT_MODEL_BLOCKS.clear();
+
+        int minChunkX = ((int) Math.floor(lightX - range)) >> 4;
+        int maxChunkX = ((int) Math.floor(lightX + range)) >> 4;
+        int minChunkZ = ((int) Math.floor(lightZ - range)) >> 4;
+        int maxChunkZ = ((int) Math.floor(lightZ + range)) >> 4;
 
         for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++)
         {
             for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++)
             {
-                WorldChunk chunk = world.getChunkManager().getWorldChunk(chunkX, chunkZ, false);
-
-                if (chunk == null)
+                for (ModelBlockEntry entry : modelBlocksInChunk(world, chunkX, chunkZ))
                 {
-                    continue;
-                }
+                    double dx = entry.x - lightX;
+                    double dy = entry.y - lightY;
+                    double dz = entry.z - lightZ;
+                    Transform t = entry.props.getTransform();
+                    double maxScale = Math.max(Math.abs(t.scale.x),
+                        Math.max(Math.abs(t.scale.y), Math.abs(t.scale.z)));
+                    double blockMargin = Math.max(2D, maxScale * 2.5D);
+                    double reach = range + blockMargin;
 
-                for (BlockEntity blockEntity : chunk.getBlockEntities().values())
-                {
-                    if (!(blockEntity instanceof ModelBlockEntity modelBlock))
+                    if (dx * dx + dy * dy + dz * dz <= reach * reach)
                     {
-                        continue;
-                    }
-
-                    ModelProperties properties = modelBlock.getProperties();
-
-                    if (properties == null || properties.getForm() == null || !properties.isEnabled())
-                    {
-                        continue;
-                    }
-
-                    BlockPos pos = modelBlock.getPos();
-
-                    if (pos.equals(light.sourceBlock) || properties.getForm() instanceof LightForm)
-                    {
-                        continue;
-                    }
-
-                    Transform blockTransform = properties.getTransform();
-                    double ex = pos.getX() + 0.5D + blockTransform.translate.x;
-                    double ey = pos.getY() + 0.9D + blockTransform.translate.y;
-                    double ez = pos.getZ() + 0.5D + blockTransform.translate.z;
-                    double dx = ex - light.x;
-                    double dy = ey - light.y;
-                    double dz = ez - light.z;
-                    double d2 = dx * dx + dy * dy + dz * dz;
-
-                    if (d2 > 0.02D && d2 <= candReachSq)
-                    {
-                        insertCandidate(result, ex, ey, ez, d2, 0D, orderKey(saved, d2, ex, ey, ez));
+                        LIGHT_MODEL_BLOCKS.add(entry);
                     }
                 }
+            }
+        }
+    }
+
+
+    private static List<double[]> nearestActors(Light light, Persisted saved)
+    {
+        double candReach = light.range + 1.2D;
+        double candReachSq = candReach * candReach;
+        List<double[]> result = new ArrayList<>(Light.ACTOR_SLOTS + 1);
+
+        for (EntityEntry entity : LIGHT_ENTITIES)
+        {
+            if (entity.centerDistSq > 0.02D && entity.centerDistSq <= candReachSq)
+            {
+                insertCandidate(result, entity.x, entity.centerY, entity.z,
+                    entity.centerDistSq, 1D, orderKey(saved, entity.centerDistSq, entity.x, entity.centerY, entity.z));
+            }
+        }
+
+        for (ActorEntry actor : LIGHT_ACTORS)
+        {
+            double dx = actor.tx - light.x;
+            double dy = actor.ty - light.y;
+            double dz = actor.tz - light.z;
+            double d2 = dx * dx + dy * dy + dz * dz;
+
+            if (d2 > 0.02D && d2 <= candReachSq)
+            {
+                insertCandidate(result, actor.tx, actor.ty, actor.tz,
+                    d2, 0D, orderKey(saved, d2, actor.tx, actor.ty, actor.tz));
+            }
+        }
+
+        for (ModelBlockEntry entry : LIGHT_MODEL_BLOCKS)
+        {
+            BlockPos pos = entry.block.getPos();
+
+            if (pos.equals(light.sourceBlock) || entry.props.getForm() instanceof LightForm)
+            {
+                continue;
+            }
+
+            double ey = entry.y + 0.4D;
+            double dx = entry.x - light.x;
+            double dy = ey - light.y;
+            double dz = entry.z - light.z;
+            double d2 = dx * dx + dy * dy + dz * dz;
+
+            if (d2 > 0.02D && d2 <= candReachSq)
+            {
+                insertCandidate(result, entry.x, ey, entry.z,
+                    d2, 0D, orderKey(saved, d2, entry.x, ey, entry.z));
             }
         }
 
@@ -1251,7 +1397,7 @@ public final class ShadowMapper
 
         try
         {
-            renderEntities(world, view, projection, tile,
+            renderEntities(view, projection, tile,
                 occluders.originX, occluders.originY, occluders.originZ,
                 light, light.range, tickDelta(), null);
         }
@@ -1436,7 +1582,7 @@ public final class ShadowMapper
     }
 
 
-    private static int dynamicFaceMask(ClientWorld world, Light light)
+    private static int dynamicFaceMask(Light light)
     {
         double lightX = light.x;
         double lightY = light.y;
@@ -1448,55 +1594,26 @@ public final class ShadowMapper
         casterCount = 0;
         casterOverflow = false;
 
-        for (Entity entity : FRAME_ENTITIES)
+        for (EntityEntry entity : LIGHT_ENTITIES)
         {
-            if (entity.isSpectator())
+            if (entity.distSq <= rangeSq)
             {
-                continue;
-            }
-
-            double dx = entity.getX() - lightX;
-            double dy = entity.getY() - lightY;
-            double dz = entity.getZ() - lightZ;
-
-            if (dx * dx + dy * dy + dz * dz <= rangeSq)
-            {
-                double margin = Math.max(entity.getWidth(), entity.getHeight()) + 0.5D;
-
-                mask |= faceBits(dx, dy, dz, margin);
-                recordCaster(entity.getX(), entity.getY(), entity.getZ(), margin);
+                mask |= faceBits(entity.x - lightX, entity.y - lightY, entity.z - lightZ, entity.margin);
+                recordCaster(entity.x, entity.y, entity.z, entity.margin);
             }
         }
 
-        float td = tickDelta();
-
-        for (BaseFilmController controller : FilmLightTracker.controllers())
+        for (ActorEntry actor : LIGHT_ACTORS)
         {
-            for (IEntity actor : controller.getEntities().values())
+            double dx = actor.tx - lightX;
+            double dy = actor.ty - lightY;
+            double dz = actor.tz - lightZ;
+            double actorReach = range + actor.margin;
+
+            if (dx * dx + dy * dy + dz * dz <= actorReach * actorReach)
             {
-                if (actor == null || actor.getForm() == null)
-                {
-                    continue;
-                }
-
-                Transform actorTransform = actor.getForm().transform.get();
-                float transition = controller.getRenderTransition(actor, td);
-                double ax = MathHelper.lerp(transition, actor.getPrevX(), actor.getX()) + actorTransform.translate.x;
-                double ay = MathHelper.lerp(transition, actor.getPrevY(), actor.getY()) + 0.9D + actorTransform.translate.y;
-                double az = MathHelper.lerp(transition, actor.getPrevZ(), actor.getZ()) + actorTransform.translate.z;
-                double dx = ax - lightX;
-                double dy = ay - lightY;
-                double dz = az - lightZ;
-                double maxScale = Math.max(Math.abs(actorTransform.scale.x),
-                    Math.max(Math.abs(actorTransform.scale.y), Math.abs(actorTransform.scale.z)));
-                double actorMargin = Math.max(1.8D, maxScale * 2.2D);
-                double actorReach = range + actorMargin;
-
-                if (dx * dx + dy * dy + dz * dz <= actorReach * actorReach)
-                {
-                    mask |= faceBits(dx, dy, dz, actorMargin);
-                    recordCaster(ax, ay, az, actorMargin);
-                }
+                mask |= faceBits(dx, dy, dz, actor.margin);
+                recordCaster(actor.tx, actor.ty, actor.tz, actor.margin);
             }
         }
 
@@ -1517,32 +1634,21 @@ public final class ShadowMapper
             }
         }
 
-        int minChunkX = ((int) Math.floor(lightX - range)) >> 4;
-        int maxChunkX = ((int) Math.floor(lightX + range)) >> 4;
-        int minChunkZ = ((int) Math.floor(lightZ - range)) >> 4;
-        int maxChunkZ = ((int) Math.floor(lightZ + range)) >> 4;
-
-        for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++)
+        for (ModelBlockEntry entry : LIGHT_MODEL_BLOCKS)
         {
-            for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++)
-            {
-                for (ModelBlockEntry entry : modelBlocksInChunk(world, chunkX, chunkZ))
-                {
-                    double dx = entry.x - lightX;
-                    double dy = entry.y - lightY;
-                    double dz = entry.z - lightZ;
-                    Transform blockTransform = entry.props.getTransform();
-                    double maxScale = Math.max(Math.abs(blockTransform.scale.x),
-                        Math.max(Math.abs(blockTransform.scale.y), Math.abs(blockTransform.scale.z)));
-                    double blockMargin = Math.max(2D, maxScale * 2.5D);
-                    double blockReach = range + blockMargin;
+            double dx = entry.x - lightX;
+            double dy = entry.y - lightY;
+            double dz = entry.z - lightZ;
+            Transform blockTransform = entry.props.getTransform();
+            double maxScale = Math.max(Math.abs(blockTransform.scale.x),
+                Math.max(Math.abs(blockTransform.scale.y), Math.abs(blockTransform.scale.z)));
+            double blockMargin = Math.max(2D, maxScale * 2.5D);
+            double blockReach = range + blockMargin;
 
-                    if (dx * dx + dy * dy + dz * dz <= blockReach * blockReach)
-                    {
-                        mask |= faceBits(dx, dy, dz, blockMargin);
-                        recordCaster(entry.x, entry.y, entry.z, blockMargin);
-                    }
-                }
+            if (dx * dx + dy * dy + dz * dz <= blockReach * blockReach)
+            {
+                mask |= faceBits(dx, dy, dz, blockMargin);
+                recordCaster(entry.x, entry.y, entry.z, blockMargin);
             }
         }
 
@@ -1668,7 +1774,7 @@ public final class ShadowMapper
 
         if (world)
         {
-            drawGlassImmediate(occluders, view, projection);
+            draw(occluders.glassBuffer, view, projection, glassShader);
         }
 
         if (!forms.isEmpty())
@@ -1684,51 +1790,19 @@ public final class ShadowMapper
     }
 
 
-    private static void drawGlassImmediate(OccluderCache.Entry occluders, Matrix4f view, Matrix4f projection)
-    {
-        if (occluders.glassPositions.isEmpty())
-        {
-            return;
-        }
-
-        BufferBuilder builder = Tessellator.getInstance().begin(
-            VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
-
-        for (int i = 0; i < occluders.glassPositions.size(); i++)
-        {
-            long packed = occluders.glassPositions.getLong(i);
-            int tint = occluders.glassTints.getInt(i);
-            float x0 = BlockPos.unpackLongX(packed) - occluders.originX;
-            float y0 = BlockPos.unpackLongY(packed) - occluders.originY;
-            float z0 = BlockPos.unpackLongZ(packed) - occluders.originZ;
-
-            OccluderCache.emitColoredBox(builder, x0 - 0.01F, y0 - 0.01F, z0 - 0.01F,
-                x0 + 1.01F, y0 + 1.01F, z0 + 1.01F,
-                (tint >> 16) & 0xFF, (tint >> 8) & 0xFF, tint & 0xFF);
-        }
-
-        BuiltBuffer built = builder.endNullable();
-
-        if (built == null)
-        {
-            return;
-        }
-
-        if (glassFormScratch == null)
-        {
-            glassFormScratch = new VertexBuffer(VertexBuffer.Usage.DYNAMIC);
-        }
-
-        glassFormScratch.bind();
-        glassFormScratch.upload(built);
-        VertexBuffer.unbind();
-        draw(glassFormScratch, view, projection, glassShader);
-    }
-
-
     private static void drawGlassForms(List<GlassFormCollector.GlassBox> forms,
         OccluderCache.Entry occluders, Matrix4f view, Matrix4f projection)
     {
+        if (glassFormScratch != null && glassFormsFrame == frame
+            && glassFormsOriginX == occluders.originX
+            && glassFormsOriginY == occluders.originY
+            && glassFormsOriginZ == occluders.originZ)
+        {
+            draw(glassFormScratch, view, projection, glassShader);
+
+            return;
+        }
+
         BufferBuilder builder = Tessellator.getInstance().begin(
             VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
         Vector4f corner = new Vector4f();
@@ -1775,6 +1849,10 @@ public final class ShadowMapper
         glassFormScratch.bind();
         glassFormScratch.upload(built);
         VertexBuffer.unbind();
+        glassFormsFrame = frame;
+        glassFormsOriginX = occluders.originX;
+        glassFormsOriginY = occluders.originY;
+        glassFormsOriginZ = occluders.originZ;
         draw(glassFormScratch, view, projection, glassShader);
     }
 
@@ -1900,7 +1978,7 @@ public final class ShadowMapper
     }
 
 
-    private static void renderEntities(ClientWorld world, Matrix4f view, Matrix4f projection, int tile,
+    private static void renderEntities(Matrix4f view, Matrix4f projection, int tile,
         double originX, double originY, double originZ, Light light,
         float range, float tickDelta, Vector3f faceDir)
     {
@@ -1928,38 +2006,23 @@ public final class ShadowMapper
         double lightX = light.x;
         double lightY = light.y;
         double lightZ = light.z;
-        Set<Integer> allowedIds = !light.groupFilter || light.groups.isEmpty()
-            ? null : allowedEntityIds(light.groups);
 
-        for (Entity entity : FRAME_ENTITIES)
+        for (EntityEntry entry : LIGHT_ENTITIES)
         {
-            if (entity.isSpectator()
-                || (allowedIds != null && !allowedIds.contains(entity.getId())))
+            if (entry.distSq > rangeSq)
             {
                 continue;
             }
 
-            double ex = MathHelper.lerp(tickDelta, entity.prevX, entity.getX());
-            double ey = MathHelper.lerp(tickDelta, entity.prevY, entity.getY());
-            double ez = MathHelper.lerp(tickDelta, entity.prevZ, entity.getZ());
-            double dx = ex - lightX;
-            double dy = ey - lightY;
-            double dz = ez - lightZ;
-
-            if (dx * dx + dy * dy + dz * dz > rangeSq)
-            {
-                continue;
-            }
-
-            if (!facesDir(dx, dy, dz, Math.max(entity.getWidth(), entity.getHeight()) + 0.5D, faceDir))
+            if (!facesDir(entry.x - lightX, entry.y - lightY, entry.z - lightZ, entry.margin, faceDir))
             {
                 continue;
             }
 
             try
             {
-                dispatcher.render(entity, ex - originX, ey - originY, ez - originZ,
-                    entity.getYaw(), tickDelta, matrices, consumers, FULL_BRIGHT);
+                dispatcher.render(entry.entity, entry.x - originX, entry.y - originY, entry.z - originZ,
+                    entry.entity.getYaw(), tickDelta, matrices, consumers, FULL_BRIGHT);
             }
             catch (Throwable ignored)
             {}
@@ -1968,7 +2031,7 @@ public final class ShadowMapper
         try
         {
             consumers.draw();
-            renderBbsForms(world, matrices, tile, originX, originY, originZ, light, rangeSq, tickDelta, faceDir);
+            renderBbsForms(matrices, tile, originX, originY, originZ, light, rangeSq, tickDelta, faceDir);
         }
         finally
         {
@@ -2017,14 +2080,14 @@ public final class ShadowMapper
     }
 
 
-    private static void renderBbsForms(ClientWorld world, MatrixStack matrices, int tile,
+    private static void renderBbsForms(MatrixStack matrices, int tile,
         double originX, double originY, double originZ, Light light,
         float rangeSq, float tickDelta, Vector3f faceDir)
     {
         double lightX = light.x;
         double lightY = light.y;
         double lightZ = light.z;
-        List<BaseFilmController> controllers = FilmLightTracker.controllers();
+        double range = Math.sqrt(rangeSq);
         boolean previousIris = BBSRendering.isIris();
 
         BBSRendering.setIris(false);
@@ -2033,120 +2096,92 @@ public final class ShadowMapper
         {
             reassertPassState(tile);
 
-            for (BaseFilmController controller : controllers)
+            for (ActorEntry actor : LIGHT_ACTORS)
             {
-                for (Map.Entry<String, IEntity> entry : controller.getEntities().entrySet())
+                double dx = actor.x - lightX;
+                double dy = actor.y - lightY;
+                double dz = actor.z - lightZ;
+                double actorMargin = 1.6D;
+                double actorReach = range + actorMargin;
+
+                if (dx * dx + dy * dy + dz * dz > actorReach * actorReach)
                 {
-                    IEntity actor = entry.getValue();
-                    Form form = actor == null ? null : actor.getForm();
-
-                    if (form == null || (light.groupFilter
-                        && !ActorCategories.allowed(light.groups,
-                            ActorCategories.categoryOf(controller, entry.getKey()))))
-                    {
-                        continue;
-                    }
-
-                    float transition = controller.getRenderTransition(actor, tickDelta);
-                    double ex = MathHelper.lerp(transition, actor.getPrevX(), actor.getX());
-                    double ey = MathHelper.lerp(transition, actor.getPrevY(), actor.getY());
-                    double ez = MathHelper.lerp(transition, actor.getPrevZ(), actor.getZ());
-                    double dx = ex - lightX;
-                    double dy = ey - lightY;
-                    double dz = ez - lightZ;
-                    double actorMargin = 1.6D;
-                    double actorReach = Math.sqrt(rangeSq) + actorMargin;
-
-                    if (dx * dx + dy * dy + dz * dz > actorReach * actorReach)
-                    {
-                        continue;
-                    }
-
-                    if (!facesDir(dx, dy, dz, actorMargin, faceDir))
-                    {
-                        continue;
-                    }
-
-                    try
-                    {
-                        Matrix4f model = FilmMatrices.getMatrixForRenderWithRotation(
-                            actor, originX, originY, originZ, transition);
-
-                        matrices.push();
-                        matrices.multiplyPositionMatrix(model);
-
-                        FormRenderingContext context = new FormRenderingContext()
-                            .set(FormRenderType.ENTITY, actor, matrices, FULL_BRIGHT,
-                                OverlayTexture.DEFAULT_UV, transition);
-
-                        FormUtilsClient.render(form, context);
-                    }
-                    catch (Throwable ignored)
-                    {}
-                    finally
-                    {
-                        matrices.pop();
-                    }
-
-                    reassertPassState(tile);
+                    continue;
                 }
+
+                if (!facesDir(dx, dy, dz, actorMargin, faceDir))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    Matrix4f model = FilmMatrices.getMatrixForRenderWithRotation(
+                        actor.actor, originX, originY, originZ, actor.transition);
+
+                    matrices.push();
+                    matrices.multiplyPositionMatrix(model);
+
+                    FormRenderingContext context = new FormRenderingContext()
+                        .set(FormRenderType.ENTITY, actor.actor, matrices, FULL_BRIGHT,
+                            OverlayTexture.DEFAULT_UV, actor.transition);
+
+                    FormUtilsClient.render(actor.form, context);
+                }
+                catch (Throwable ignored)
+                {}
+                finally
+                {
+                    matrices.pop();
+                }
+
+                reassertPassState(tile);
             }
 
-            int minChunkX = ((int) Math.floor(lightX - Math.sqrt(rangeSq))) >> 4;
-            int maxChunkX = ((int) Math.floor(lightX + Math.sqrt(rangeSq))) >> 4;
-            int minChunkZ = ((int) Math.floor(lightZ - Math.sqrt(rangeSq))) >> 4;
-            int maxChunkZ = ((int) Math.floor(lightZ + Math.sqrt(rangeSq))) >> 4;
-
-            for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++)
+            for (ModelBlockEntry entry : LIGHT_MODEL_BLOCKS)
             {
-                for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++)
+                Form form = entry.props.getForm();
+                double dx = entry.x - lightX;
+                double dy = entry.y - lightY;
+                double dz = entry.z - lightZ;
+                double blockMargin = 2D;
+                double blockReach = range + blockMargin;
+
+                if (dx * dx + dy * dy + dz * dz > blockReach * blockReach)
                 {
-                    for (ModelBlockEntry entry : modelBlocksInChunk(world, chunkX, chunkZ))
-                    {
-                        Form form = entry.props.getForm();
-                        double dx = entry.x - lightX;
-                        double dy = entry.y - lightY;
-                        double dz = entry.z - lightZ;
-                        double blockMargin = 2D;
-                        double blockReach = Math.sqrt(rangeSq) + blockMargin;
-
-                        if (dx * dx + dy * dy + dz * dz > blockReach * blockReach)
-                        {
-                            continue;
-                        }
-
-                        if (!facesDir(dx, dy, dz, blockMargin, faceDir))
-                        {
-                            continue;
-                        }
-
-                        try
-                        {
-                            BlockPos pos = entry.block.getPos();
-
-                            matrices.push();
-                            matrices.translate(
-                                pos.getX() + 0.5F - originX,
-                                pos.getY() - originY,
-                                pos.getZ() + 0.5F - originZ);
-                            MatrixStackUtils.applyTransform(matrices, entry.props.getTransform());
-
-                            FormRenderingContext context = new FormRenderingContext()
-                                .set(FormRenderType.MODEL_BLOCK, entry.block.getEntity(), matrices,
-                                    FULL_BRIGHT, OverlayTexture.DEFAULT_UV, tickDelta);
-
-                            FormUtilsClient.render(form, context);
-                        }
-                        catch (Throwable ignored)
-                        {}
-                        finally
-                        {
-                            matrices.pop();
-                        }
-
-                        reassertPassState(tile);
-                    }
+                    continue;
                 }
+
+                if (!facesDir(dx, dy, dz, blockMargin, faceDir))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    BlockPos pos = entry.block.getPos();
+
+                    matrices.push();
+                    matrices.translate(
+                        pos.getX() + 0.5F - originX,
+                        pos.getY() - originY,
+                        pos.getZ() + 0.5F - originZ);
+                    MatrixStackUtils.applyTransform(matrices, entry.props.getTransform());
+
+                    FormRenderingContext context = new FormRenderingContext()
+                        .set(FormRenderType.MODEL_BLOCK, entry.block.getEntity(), matrices,
+                            FULL_BRIGHT, OverlayTexture.DEFAULT_UV, tickDelta);
+
+                    FormUtilsClient.render(form, context);
+                }
+                catch (Throwable ignored)
+                {}
+                finally
+                {
+                    matrices.pop();
+                }
+
+                reassertPassState(tile);
             }
 
             FormUtilsClient.getProvider().draw();
@@ -2260,6 +2295,69 @@ public final class ShadowMapper
                     }
                 }
             }
+        }
+    }
+
+
+    private static final class EntityEntry
+    {
+        final Entity entity;
+        final double x;
+        final double y;
+        final double z;
+        final double centerY;
+        final double margin;
+        final double distSq;
+        final double centerDistSq;
+
+
+        EntityEntry(Entity entity, double x, double y, double z, double centerY,
+            double margin, double distSq, double centerDistSq)
+        {
+            this.entity = entity;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.centerY = centerY;
+            this.margin = margin;
+            this.distSq = distSq;
+            this.centerDistSq = centerDistSq;
+        }
+    }
+
+
+    private static final class ActorEntry
+    {
+        final BaseFilmController controller;
+        final IEntity actor;
+        final Form form;
+        final String category;
+        final float transition;
+        final double x;
+        final double y;
+        final double z;
+        final double tx;
+        final double ty;
+        final double tz;
+        final double margin;
+
+
+        ActorEntry(BaseFilmController controller, IEntity actor, Form form, String category,
+            float transition, double x, double y, double z,
+            double tx, double ty, double tz, double margin)
+        {
+            this.controller = controller;
+            this.actor = actor;
+            this.form = form;
+            this.category = category;
+            this.transition = transition;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.tx = tx;
+            this.ty = ty;
+            this.tz = tz;
+            this.margin = margin;
         }
     }
 

@@ -53,6 +53,8 @@ import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.UIKeyfram
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.world.ClientWorld;
+import net.minecraft.util.math.Vec3d;
+import org.joml.Matrix4f;
 
 /**
  * Client lifecycle bootstrap for LezyLight renderers, UI editors, collectors, and world-render hooks.
@@ -127,14 +129,17 @@ public final class LezyLightRenderer
 
             if (IrisCompat.packInUse())
             {
-                List<Light> startLights = LightRegistry.getLights();
+                Vec3d cam = context.camera().getPos();
+                List<Light> startLights = LightRegistry.getLights(cam.x, cam.y, cam.z, PackLightUploader.MAX_LIGHTS);
                 boolean enabled = LezyLightAPI.isEnabled();
                 boolean activePackLights = enabled && !startLights.isEmpty();
 
                 if (activePackLights && !PerfProfiler.skip(PerfProfiler.Feature.SHADOWS))
                 {
+                    Matrix4f viewProj = new Matrix4f(context.projectionMatrix()).mul(context.positionMatrix());
+
                     PerfProfiler.begin(PerfProfiler.Section.SHADOWS);
-                    ShadowMapper.renderAll(startLights);
+                    ShadowMapper.renderAll(startLights, viewProj);
                     PerfProfiler.end(PerfProfiler.Section.SHADOWS);
                 }
 

@@ -38,8 +38,10 @@ public final class OccluderCache
     private static final int MAX_BOXES = 20000;
     private static final int MAX_CUTOUTS = 16384;
     private static final int MAX_GLASS = 20000;
+    private static final int CELL_SIZE = 4;
 
-    private static final Map<Long, Entry> CACHE = new HashMap<>();
+    private static final Map<Long, LightSlot> CACHE = new HashMap<>();
+    private static final Map<Long, Entry> VOLUMES = new HashMap<>();
     private static final Logger LOG = LoggerFactory.getLogger("lezylight");
     private static final Direction[] DIRECTIONS = Direction.values();
     private static final BlockPos.Mutable NEIGHBOUR = new BlockPos.Mutable();
@@ -56,7 +58,7 @@ public final class OccluderCache
      */
     public static void invalidateAt(int x, int y, int z)
     {
-        for (Entry entry : CACHE.values())
+        for (Entry entry : VOLUMES.values())
         {
             int dx = x - entry.centreX;
             int dy = y - entry.centreY;
@@ -72,7 +74,26 @@ public final class OccluderCache
 
 
     /**
-     * Returns baked occluders for {@code lightId}, rebuilding when position, radius, or blocks changed.
+     * Returns whether a cached volume at {@code (cx, cy, cz, cr)} encloses {@code (bx, by, bz, r)}.
+     */
+    public static boolean encloses(int bx, int by, int bz, int r, int cx, int cy, int cz, int cr)
+    {
+        if (r > cr)
+        {
+            return false;
+        }
+
+        int dx = bx - cx;
+        int dy = by - cy;
+        int dz = bz - cz;
+        int margin = cr - r;
+
+        return dx * dx + dy * dy + dz * dz <= margin * margin;
+    }
+
+
+    /**
+     * Returns baked occluders for {@code lightId}, reusing shared quantized volumes with hysteresis.
      */
     public static Entry get(long lightId, World world, double x, double y, double z, float radius, int frame)
     {
@@ -80,35 +101,61 @@ public final class OccluderCache
         int by = (int) Math.floor(y);
         int bz = (int) Math.floor(z);
         int r = (int) Math.ceil(radius);
-        long key = key(bx, by, bz, r);
+        LightSlot slot = CACHE.get(lightId);
 
-        Entry entry = CACHE.get(lightId);
-
-        if (entry != null && entry.key == key && entry.built)
+        if (slot != null && slot.volume != null && slot.volume.built && slot.volume.key != 0L
+            && encloses(bx, by, bz, r, slot.volume.centreX, slot.volume.centreY, slot.volume.centreZ,
+                slot.volume.radius))
         {
-            entry.lastUsed = frame;
+            slot.lastUsed = frame;
+            slot.volume.lastUsed = frame;
 
-            return entry;
+            return slot.volume;
         }
 
-        if (entry == null)
+        int qx = Math.floorDiv(bx, CELL_SIZE) * CELL_SIZE + CELL_SIZE / 2;
+        int qy = Math.floorDiv(by, CELL_SIZE) * CELL_SIZE + CELL_SIZE / 2;
+        int qz = Math.floorDiv(bz, CELL_SIZE) * CELL_SIZE + CELL_SIZE / 2;
+        int bucketR = ((r + CELL_SIZE - 1) / CELL_SIZE) * CELL_SIZE + CELL_SIZE;
+        long vKey = key(qx, qy, qz, bucketR);
+
+        if (vKey == 0L)
         {
-            entry = new Entry();
-            CACHE.put(lightId, entry);
+            vKey = 1L;
         }
 
-        entry.key = key;
+        Entry entry = VOLUMES.get(vKey);
+
+        if (entry == null || !entry.built || entry.key != vKey)
+        {
+            if (entry == null)
+            {
+                entry = new Entry();
+                VOLUMES.put(vKey, entry);
+            }
+
+            entry.key = vKey;
+            entry.originX = qx;
+            entry.originY = qy;
+            entry.originZ = qz;
+            entry.centreX = qx;
+            entry.centreY = qy;
+            entry.centreZ = qz;
+            entry.radius = bucketR;
+            build(entry, world, qx, qy, qz, bucketR);
+            entry.builtFrame = frame;
+        }
+
         entry.lastUsed = frame;
-        entry.originX = bx;
-        entry.originY = by;
-        entry.originZ = bz;
-        entry.centreX = bx;
-        entry.centreY = by;
-        entry.centreZ = bz;
-        entry.radius = r;
 
-        build(entry, world, bx, by, bz, r);
-        entry.builtFrame = frame;
+        if (slot == null)
+        {
+            slot = new LightSlot();
+            CACHE.put(lightId, slot);
+        }
+
+        slot.volume = entry;
+        slot.lastUsed = frame;
 
         return entry;
     }
@@ -199,10 +246,6 @@ public final class OccluderCache
     private static void buildGlass(Entry entry, int bx, int by, int bz)
     {
         entry.glassEmpty = GLASS_SCRATCH.isEmpty();
-        entry.glassPositions.clear();
-        entry.glassTints.clear();
-        entry.glassPositions.addAll(GLASS_SCRATCH);
-        entry.glassTints.addAll(GLASS_TINT_SCRATCH);
 
         if (entry.glassEmpty)
         {
@@ -498,36 +541,30 @@ public final class OccluderCache
      */
     public static void prune(int frame, int maxAge)
     {
-        Iterator<Map.Entry<Long, Entry>> it = CACHE.entrySet().iterator();
+        Iterator<Map.Entry<Long, LightSlot>> slotIt = CACHE.entrySet().iterator();
 
-        while (it.hasNext())
+        while (slotIt.hasNext())
         {
-            Map.Entry<Long, Entry> e = it.next();
+            Map.Entry<Long, LightSlot> e = slotIt.next();
 
             if (frame - e.getValue().lastUsed > maxAge)
             {
-                VertexBuffer buffer = e.getValue().buffer;
-                VertexBuffer cutout = e.getValue().cutoutBuffer;
-                VertexBuffer glass = e.getValue().glassBuffer;
-
-                if (buffer != null)
-                {
-                    RenderSystem.recordRenderCall(buffer::close);
-                }
-
-                if (cutout != null)
-                {
-                    RenderSystem.recordRenderCall(cutout::close);
-                }
-
-                if (glass != null)
-                {
-                    RenderSystem.recordRenderCall(glass::close);
-                }
-
                 ShadowAtlas.release(e.getKey());
                 ShadowMapper.forget(e.getKey());
-                it.remove();
+                slotIt.remove();
+            }
+        }
+
+        Iterator<Map.Entry<Long, Entry>> volIt = VOLUMES.entrySet().iterator();
+
+        while (volIt.hasNext())
+        {
+            Map.Entry<Long, Entry> e = volIt.next();
+
+            if (frame - e.getValue().lastUsed > maxAge)
+            {
+                closeEntry(e.getValue(), true);
+                volIt.remove();
             }
         }
     }
@@ -538,25 +575,57 @@ public final class OccluderCache
      */
     public static void clear()
     {
-        for (Entry entry : CACHE.values())
+        for (Entry entry : VOLUMES.values())
         {
-            if (entry.buffer != null)
-            {
-                entry.buffer.close();
-            }
+            closeEntry(entry, false);
+        }
 
-            if (entry.cutoutBuffer != null)
-            {
-                entry.cutoutBuffer.close();
-            }
+        VOLUMES.clear();
+        CACHE.clear();
+    }
 
-            if (entry.glassBuffer != null)
+
+    private static void closeEntry(Entry entry, boolean deferToRender)
+    {
+        VertexBuffer buffer = entry.buffer;
+        VertexBuffer cutout = entry.cutoutBuffer;
+        VertexBuffer glass = entry.glassBuffer;
+
+        if (buffer != null)
+        {
+            if (deferToRender)
             {
-                entry.glassBuffer.close();
+                RenderSystem.recordRenderCall(buffer::close);
+            }
+            else
+            {
+                buffer.close();
             }
         }
 
-        CACHE.clear();
+        if (cutout != null)
+        {
+            if (deferToRender)
+            {
+                RenderSystem.recordRenderCall(cutout::close);
+            }
+            else
+            {
+                cutout.close();
+            }
+        }
+
+        if (glass != null)
+        {
+            if (deferToRender)
+            {
+                RenderSystem.recordRenderCall(glass::close);
+            }
+            else
+            {
+                glass.close();
+            }
+        }
     }
 
 
@@ -577,8 +646,15 @@ public final class OccluderCache
     {}
 
 
+    private static final class LightSlot
+    {
+        Entry volume;
+        int lastUsed;
+    }
+
+
     /**
-     * Cached occluder, cutout, and stained-glass buffers belonging to one light.
+     * Cached occluder, cutout, and stained-glass buffers shared by lights in the same cell.
      */
     public static class Entry
     {
@@ -587,8 +663,6 @@ public final class OccluderCache
         public boolean cutoutEmpty = true;
         public VertexBuffer glassBuffer;
         public boolean glassEmpty = true;
-        public final LongArrayList glassPositions = new LongArrayList();
-        public final IntArrayList glassTints = new IntArrayList();
         public int originX;
         public int originY;
         public int originZ;

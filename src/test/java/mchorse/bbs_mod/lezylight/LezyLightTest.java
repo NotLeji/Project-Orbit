@@ -25,6 +25,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
+import org.joml.Vector4f;
 
 import java.io.InputStream;
 import java.lang.reflect.Method;
@@ -56,6 +57,7 @@ public class LezyLightTest
             testStep3ShadowCachingAndSettingsPart4();
             testStep4ClusterGridPart4();
             testPart4ReviewRegressions();
+            testToonDepthGateAndPhase1();
         }
 
         System.out.println("LezyLightTest: all checks passed!");
@@ -491,6 +493,107 @@ public class LezyLightTest
 
         check((Boolean) driftTest.invoke(null, 3e-5D, 10),
             "Dynamic reuse of cached static layer must not ratchet cached coords over slow sub-epsilon movement");
+    }
+
+
+    private static void testToonDepthGateAndPhase1() throws Exception
+    {
+        try (InputStream stream = LezyLightTest.class.getResourceAsStream("/assets/bbs/shaders/lezylight/patches/lezylight_lights.glsl"))
+        {
+            check(stream != null, "lezylight_lights.glsl must exist on classpath");
+            String adapter = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+
+            check(adapter.contains("lezyCamFwd") && adapter.contains("charViewZ <= fragViewZ + charTol"),
+                "Iris celMask must compare character view depth against fragment view depth");
+        }
+
+        try (InputStream stream = LezyLightTest.class.getResourceAsStream("/assets/bbs/shaders/core/light_composite.fsh"))
+        {
+            check(stream != null, "light_composite.fsh must exist on classpath");
+            String composite = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+
+            check(composite.contains("charDist <= fragDist"),
+                "Vanilla celMask must compare character distance against fragment distance");
+        }
+
+        /* Verify linear view-depth recovery matches JOML perspective projection. */
+        Matrix4f proj = new Matrix4f().perspective((float) Math.toRadians(70D), 16F / 9F, 0.05F, 256F);
+        float zDist = 6.5F;
+        Vector4f clip = new Vector4f(0F, 0F, -zDist, 1F);
+
+        proj.transform(clip);
+
+        float charDepth = (clip.z / clip.w) * 0.5F + 0.5F;
+        float denom = (2F * charDepth - 1F) + proj.m22();
+        float recovered = proj.m32() / denom;
+
+        checkNear(recovered, zDist, "Linear view-depth recovery must match camera distance");
+
+        /* Cached sorted light list check. */
+        LightRegistry.clearAllPersisted();
+
+        for (int i = 0; i < 4; i++)
+        {
+            LightRegistry.beginFrame();
+        }
+
+        Light far = LightRegistry.submit();
+
+        far.x = 0D;
+        far.y = 0D;
+        far.z = -15D;
+        far.range = 20F;
+        far.intensity = 1F;
+
+        Light near = LightRegistry.submit();
+
+        near.x = 0D;
+        near.y = 0D;
+        near.z = -3D;
+        near.range = 20F;
+        near.intensity = 1F;
+
+        List<Light> top1 = LightRegistry.getLights(0D, 0D, 0D, 1);
+        List<Light> top2 = LightRegistry.getLights(0D, 0D, 0D, 2);
+
+        check(top1.size() == 1 && top1.get(0) == near, "Top-1 light must be nearest by importance");
+        check(top2.size() == 2 && top2.get(0) == near && top2.get(1) == far,
+            "Cached sorted list must preserve importance order");
+        LightRegistry.clearAllPersisted();
+
+        /* Frustum-sphere culling check. */
+        Class<?> mapper = Class.forName("mchorse.bbs_mod.lezylight.shadow.ShadowMapper");
+        Method frustumCull = mapper.getMethod("isCulledForTest",
+            double.class, double.class, double.class, Matrix4f.class, Light.class);
+        Matrix4f viewProj = new Matrix4f().perspective((float) Math.toRadians(70D), 16F / 9F, 0.05F, 256F);
+
+        Light sideOutside = new Light();
+
+        sideOutside.x = 50D;
+        sideOutside.y = 0D;
+        sideOutside.z = -10D;
+        sideOutside.range = 2F;
+        check((Boolean) frustumCull.invoke(null, 0D, 0D, 0D, viewProj, sideOutside),
+            "Light strictly outside side frustum plane must be culled");
+
+        Light frontInside = new Light();
+
+        frontInside.x = 0D;
+        frontInside.y = 0D;
+        frontInside.z = -10D;
+        frontInside.range = 2F;
+        check(!(Boolean) frustumCull.invoke(null, 0D, 0D, 0D, viewProj, frontInside),
+            "Light inside frustum must not be culled");
+
+        /* OccluderCache enclosure hysteresis check. */
+        Class<?> occluder = Class.forName("mchorse.bbs_mod.lezylight.shadow.OccluderCache");
+        Method encloses = occluder.getMethod("encloses",
+            int.class, int.class, int.class, int.class, int.class, int.class, int.class, int.class);
+
+        check((Boolean) encloses.invoke(null, 2, 2, 2, 16, 0, 0, 0, 20),
+            "Padded volume with r=20 must enclose shifted sphere at (2,2,2) r=16 (dist 3.46 <= 4)");
+        check(!(Boolean) encloses.invoke(null, 4, 0, 0, 17, 0, 0, 0, 20),
+            "Volume must reject shifted sphere exceeding margin");
     }
 
 

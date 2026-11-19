@@ -127,6 +127,7 @@ public class Light
     public final float[] actorFar = new float[ACTOR_SLOTS];
     public final float[] actorTan = new float[ACTOR_SLOTS];
     public final Matrix4f[] actorMatrix = {new Matrix4f(), new Matrix4f(), new Matrix4f(), new Matrix4f()};
+    public float cachedImportance;
 
 
     /**

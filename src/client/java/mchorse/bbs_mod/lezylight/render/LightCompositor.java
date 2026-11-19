@@ -88,7 +88,11 @@ public final class LightCompositor
             return;
         }
 
-        ShadowMapper.renderAll(lights);
+        Matrix4f proj = context.projectionMatrix() != null
+            ? context.projectionMatrix() : RenderSystem.getProjectionMatrix();
+        Matrix4f viewProj = new Matrix4f(proj).mul(context.positionMatrix());
+
+        ShadowMapper.renderAll(lights, viewProj);
     }
 
 
