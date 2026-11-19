@@ -50,9 +50,9 @@ public class UILightStylePanel <T extends LightForm> extends UILightPanelBase<T>
     public final UIButton flareStyle;
 
 
-    private static IKey styleLabel(int index)
+    private static IKey choiceLabel(List<IKey> choices, int index)
     {
-        return FLARE_STYLES.get(Math.max(0, Math.min(FLARE_STYLES.size() - 1, index)));
+        return choices.get(Math.max(0, Math.min(choices.size() - 1, index)));
     }
 
 
@@ -60,37 +60,14 @@ public class UILightStylePanel <T extends LightForm> extends UILightPanelBase<T>
     {
         super(editor);
 
-        this.rim = new UISliderTrackpad(this.dial((f) -> f.style, (v) -> this.form.style.getOriginalValue().rim = v.floatValue()));
-        this.rim.limit(0F, 2F).values(0.02F);
-        this.rim.tooltip(LightKeys.RIM_TOOLTIP);
-
-        this.rimWidth = new UISliderTrackpad(this.dial((f) -> f.style, (v) -> this.form.style.getOriginalValue().rimWidth = v.floatValue()));
-        this.rimWidth.limit(0F, 1F).values(0.02F);
-        this.rimWidth.tooltip(LightKeys.RIM_WIDTH_TOOLTIP);
-
-        this.specRim = new UISliderTrackpad(this.dial((f) -> f.style, (v) -> this.form.style.getOriginalValue().sheen = v.floatValue()));
-        this.specRim.limit(0F, 2F).values(0.02F);
-        this.specRim.tooltip(LightKeys.GRAZING_SHEEN_TOOLTIP);
-
-        this.translucency = new UISliderTrackpad(this.dial((f) -> f.style, (v) -> this.form.style.getOriginalValue().translucency = v.floatValue()));
-        this.translucency.limit(0F, 1F).values(0.02F);
-        this.translucency.tooltip(LightKeys.TRANSLUCENCY_TOOLTIP);
-
-        this.outline = new UITrackpad(this.dial((f) -> f.style, (v) -> this.form.style.getOriginalValue().outline = v.floatValue()));
-        this.outline.limit(0F).values(0.02F);
-        this.outline.tooltip(LightKeys.OUTLINE_TOOLTIP);
-
-        this.outlineWidth = new UITrackpad(this.dial((f) -> f.style, (v) -> this.form.style.getOriginalValue().outlineWidth = v.floatValue()));
-        this.outlineWidth.limit(1F, 4F).values(0.5F);
-        this.outlineWidth.tooltip(LightKeys.OUTLINE_WIDTH_TOOLTIP);
-
-        this.outlineBlur = new UISliderTrackpad(this.dial((f) -> f.style, (v) -> this.form.style.getOriginalValue().outlineBlur = v.floatValue()));
-        this.outlineBlur.limit(0F, 1F).values(0.02F);
-        this.outlineBlur.tooltip(LightKeys.OUTLINE_BLUR_TOOLTIP);
-
-        this.outlineInner = new UITrackpad(this.dial((f) -> f.style, (v) -> this.form.style.getOriginalValue().outlineInner = v.floatValue()));
-        this.outlineInner.limit(0F).values(0.02F);
-        this.outlineInner.tooltip(LightKeys.OUTLINE_INNER_TOOLTIP);
+        this.rim = this.slider((f) -> f.style, (v) -> this.form.style.getOriginalValue().rim = v.floatValue(), 0F, 2F, 0.02F, LightKeys.RIM_TOOLTIP);
+        this.rimWidth = this.slider((f) -> f.style, (v) -> this.form.style.getOriginalValue().rimWidth = v.floatValue(), 0F, 1F, 0.02F, LightKeys.RIM_WIDTH_TOOLTIP);
+        this.specRim = this.slider((f) -> f.style, (v) -> this.form.style.getOriginalValue().sheen = v.floatValue(), 0F, 2F, 0.02F, LightKeys.GRAZING_SHEEN_TOOLTIP);
+        this.translucency = this.slider((f) -> f.style, (v) -> this.form.style.getOriginalValue().translucency = v.floatValue(), 0F, 1F, 0.02F, LightKeys.TRANSLUCENCY_TOOLTIP);
+        this.outline = this.trackpad((f) -> f.style, (v) -> this.form.style.getOriginalValue().outline = v.floatValue(), 0F, 0.02F, LightKeys.OUTLINE_TOOLTIP);
+        this.outlineWidth = this.trackpad((f) -> f.style, (v) -> this.form.style.getOriginalValue().outlineWidth = v.floatValue(), 1F, 4F, 0.5F, LightKeys.OUTLINE_WIDTH_TOOLTIP);
+        this.outlineBlur = this.slider((f) -> f.style, (v) -> this.form.style.getOriginalValue().outlineBlur = v.floatValue(), 0F, 1F, 0.02F, LightKeys.OUTLINE_BLUR_TOOLTIP);
+        this.outlineInner = this.trackpad((f) -> f.style, (v) -> this.form.style.getOriginalValue().outlineInner = v.floatValue(), 0F, 0.02F, LightKeys.OUTLINE_INNER_TOOLTIP);
 
         this.outlineTarget = new UIButton(OUTLINE_TARGETS.get(0), (b) ->
             this.openChoiceList(LightKeys.OUTLINE_TARGET_TITLE, OUTLINE_TARGETS,
@@ -106,24 +83,11 @@ public class UILightStylePanel <T extends LightForm> extends UILightPanelBase<T>
                 b));
         this.outlineBlend.tooltip(LightKeys.OUTLINE_BLEND_TOOLTIP);
 
-        this.cel = new UIToggle(LightKeys.TOON_SHADING, this.dial((f) -> f.toon, (t) -> this.form.toon.getOriginalValue().enabled = t.getValue()));
-        this.cel.tooltip(LightKeys.TOON_SHADING_TOOLTIP);
-
-        this.celSoftness = new UISliderTrackpad(this.dial((f) -> f.toon, (v) -> this.form.toon.getOriginalValue().softness = v.floatValue()));
-        this.celSoftness.limit(0F, 0.5F).values(0.01F);
-        this.celSoftness.tooltip(LightKeys.EDGE_SOFTNESS_TOOLTIP);
-
-        this.celShadowShift = new UISliderTrackpad(this.dial((f) -> f.toon, (v) -> this.form.toon.getOriginalValue().shadowTint = v.floatValue()));
-        this.celShadowShift.limit(0F, 1F).values(0.02F);
-        this.celShadowShift.tooltip(LightKeys.SHADOW_TINT_TOOLTIP);
-
-        this.celShadowLevel = new UISliderTrackpad(this.dial((f) -> f.toon, (v) -> this.form.toon.getOriginalValue().shadowLevel = v.floatValue()));
-        this.celShadowLevel.limit(0F, 1F).values(0.02F);
-        this.celShadowLevel.tooltip(LightKeys.SHADOW_BRIGHTNESS_TOOLTIP);
-
-        this.flare = new UITrackpad(this.dial((v) -> this.form.flare.set(v.floatValue())));
-        this.flare.limit(0F, 1F).values(0.02F);
-        this.flare.tooltip(LightKeys.LENS_FLARE_TOOLTIP);
+        this.cel = this.toggle(LightKeys.TOON_SHADING, (f) -> f.toon, (t) -> this.form.toon.getOriginalValue().enabled = t.getValue(), LightKeys.TOON_SHADING_TOOLTIP);
+        this.celSoftness = this.slider((f) -> f.toon, (v) -> this.form.toon.getOriginalValue().softness = v.floatValue(), 0F, 0.5F, 0.01F, LightKeys.EDGE_SOFTNESS_TOOLTIP);
+        this.celShadowShift = this.slider((f) -> f.toon, (v) -> this.form.toon.getOriginalValue().shadowTint = v.floatValue(), 0F, 1F, 0.02F, LightKeys.SHADOW_TINT_TOOLTIP);
+        this.celShadowLevel = this.slider((f) -> f.toon, (v) -> this.form.toon.getOriginalValue().shadowLevel = v.floatValue(), 0F, 1F, 0.02F, LightKeys.SHADOW_BRIGHTNESS_TOOLTIP);
+        this.flare = this.trackpad((v) -> this.form.flare.set(v.floatValue()), 0F, 1F, 0.02F, LightKeys.LENS_FLARE_TOOLTIP);
 
         this.flareStyle = new UIButton(FLARE_STYLES.get(0), (b) ->
             this.openChoiceList(LightKeys.FLARE_STYLE_TITLE, FLARE_STYLES,
@@ -177,14 +141,14 @@ public class UILightStylePanel <T extends LightForm> extends UILightPanelBase<T>
         this.outlineWidth.setValue(style.outlineWidth);
         this.outlineBlur.setValue(style.outlineBlur);
         this.outlineInner.setValue(style.outlineInner);
-        this.outlineTarget.label = OUTLINE_TARGETS.get(Math.max(0, Math.min(2, style.outlineTarget)));
-        this.outlineBlend.label = OUTLINE_BLENDS.get(Math.max(0, Math.min(2, style.outlineBlend)));
+        this.outlineTarget.label = choiceLabel(OUTLINE_TARGETS, style.outlineTarget);
+        this.outlineBlend.label = choiceLabel(OUTLINE_BLENDS, style.outlineBlend);
         this.cel.setValue(toon.enabled);
         this.celSoftness.setValue(toon.softness);
         this.celShadowShift.setValue(toon.shadowTint);
         this.celShadowLevel.setValue(toon.shadowLevel);
         this.flare.setValue(form.flare.get());
-        this.flareStyle.label = styleLabel(form.flareStyle.get());
+        this.flareStyle.label = choiceLabel(FLARE_STYLES, form.flareStyle.get());
 
         super.startEdit(form);
     }
@@ -216,10 +180,8 @@ public class UILightStylePanel <T extends LightForm> extends UILightPanelBase<T>
             }
         });
 
-        int clamped = Math.max(0, Math.min(choices.size() - 1, currentIndex));
-
         list.addValues(names);
-        list.setValue(choices.get(clamped).get());
+        list.setValue(choiceLabel(choices, currentIndex).get());
 
         UIOverlay.addOverlay(this.getContext(), list, 200, 0.6F);
     }

@@ -19,9 +19,7 @@ public class UIPointLightFormPanel extends UILightFormPanel<PointLightForm> impl
     {
         super(editor);
 
-        this.sourceRadius = new UITrackpad(this.dial((v) -> this.form.sourceRadius.set(v.floatValue())));
-        this.sourceRadius.limit(0F, 16F).values(0.01F);
-        this.sourceRadius.tooltip(LightKeys.BULB_SIZE_TOOLTIP);
+        this.sourceRadius = this.trackpad((v) -> this.form.sourceRadius.set(v.floatValue()), 0F, 16F, 0.01F, LightKeys.BULB_SIZE_TOOLTIP);
 
         UILightSection bulb = this.section(LightKeys.SECTION_BULB);
 

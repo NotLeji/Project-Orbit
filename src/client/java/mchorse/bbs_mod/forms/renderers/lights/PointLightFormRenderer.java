@@ -33,17 +33,17 @@ public class PointLightFormRenderer extends LightFormRenderer<PointLightForm>
     {
         float radius = Math.max(Light.capSourceRadius(this.form.sourceRadius.get(), this.form.range.get()), 0.15F);
 
-        sphere(buffer, matrix, 0F, 0F, 0F, radius, r, g, b, a);
+        LightGuide.sphere(buffer, matrix, 0F, 0F, 0F, radius, r, g, b, a);
 
         float inner = radius * 1.4F;
         float outer = radius * 2.6F;
 
-        line(buffer, matrix, inner, 0F, 0F, outer, 0F, 0F, r, g, b, a);
-        line(buffer, matrix, -inner, 0F, 0F, -outer, 0F, 0F, r, g, b, a);
-        line(buffer, matrix, 0F, inner, 0F, 0F, outer, 0F, r, g, b, a);
-        line(buffer, matrix, 0F, -inner, 0F, 0F, -outer, 0F, r, g, b, a);
-        line(buffer, matrix, 0F, 0F, inner, 0F, 0F, outer, r, g, b, a);
-        line(buffer, matrix, 0F, 0F, -inner, 0F, 0F, -outer, r, g, b, a);
+        LightGuide.wireLine(buffer, matrix, inner, 0F, 0F, outer, 0F, 0F, r, g, b, a);
+        LightGuide.wireLine(buffer, matrix, -inner, 0F, 0F, -outer, 0F, 0F, r, g, b, a);
+        LightGuide.wireLine(buffer, matrix, 0F, inner, 0F, 0F, outer, 0F, r, g, b, a);
+        LightGuide.wireLine(buffer, matrix, 0F, -inner, 0F, 0F, -outer, 0F, r, g, b, a);
+        LightGuide.wireLine(buffer, matrix, 0F, 0F, inner, 0F, 0F, outer, r, g, b, a);
+        LightGuide.wireLine(buffer, matrix, 0F, 0F, -inner, 0F, 0F, -outer, r, g, b, a);
     }
 
 
@@ -51,18 +51,7 @@ public class PointLightFormRenderer extends LightFormRenderer<PointLightForm>
     protected void buildGrabHandles(BufferBuilder buffer, Matrix4f matrix, FormRenderingContext context)
     {
         float radius = Math.max(Light.capSourceRadius(this.form.sourceRadius.get(), this.form.range.get()), 0.15F);
-        float grab = LightGuide.grabThickness(radius);
-        int index = context.getPickingIndex();
 
-        LightGuide.ring(buffer, matrix, 0F, 0F, 0F, radius, grab, 1F, 0F, 0F, 0F, 1F, 0F, stencilR(index), stencilG(index), stencilB(index), 1F);
-        context.stencilMap.addPicking(this.form, LightGuideDrag.HANDLE_RADIUS);
-
-        index = context.getPickingIndex();
-        LightGuide.ring(buffer, matrix, 0F, 0F, 0F, radius, grab, 1F, 0F, 0F, 0F, 0F, 1F, stencilR(index), stencilG(index), stencilB(index), 1F);
-        context.stencilMap.addPicking(this.form, LightGuideDrag.HANDLE_RADIUS);
-
-        index = context.getPickingIndex();
-        LightGuide.ring(buffer, matrix, 0F, 0F, 0F, radius, grab, 0F, 1F, 0F, 0F, 0F, 1F, stencilR(index), stencilG(index), stencilB(index), 1F);
-        context.stencilMap.addPicking(this.form, LightGuideDrag.HANDLE_RADIUS);
+        this.sphereGrabHandles(buffer, matrix, context, radius, LightGuide.grabThickness(radius), LightGuideDrag.HANDLE_RADIUS);
     }
 }

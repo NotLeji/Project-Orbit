@@ -10,6 +10,10 @@ import mchorse.bbs_mod.ui.forms.editors.forms.UIForm;
 import mchorse.bbs_mod.ui.forms.editors.panels.UIFormPanel;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
+import mchorse.bbs_mod.ui.framework.elements.buttons.UICirculate;
+import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
+import mchorse.bbs_mod.ui.framework.elements.input.UISliderTrackpad;
+import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.framework.elements.utils.UILabel;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.UIConstants;
@@ -114,6 +118,130 @@ public abstract class UILightPanelBase <T extends LightForm> extends UIFormPanel
 
             value.postNotify();
         });
+    }
+
+
+    protected UITrackpad trackpad(Consumer<Double> setter, double min, double step, IKey tooltip)
+    {
+        return this.trackpad(setter, min, Double.POSITIVE_INFINITY, step, tooltip);
+    }
+
+
+    protected UITrackpad trackpad(Function<T, ? extends BaseValue> group, Consumer<Double> setter,
+        double min, double step, IKey tooltip)
+    {
+        return this.trackpad(this.dial(group, setter), min, Double.POSITIVE_INFINITY, step, tooltip, false);
+    }
+
+
+    protected UITrackpad trackpad(Consumer<Double> setter, double min, double max, double step, IKey tooltip)
+    {
+        return this.trackpad(setter, min, max, step, tooltip, true);
+    }
+
+
+    protected UITrackpad trackpad(Function<T, ? extends BaseValue> group, Consumer<Double> setter,
+        double min, double max, double step, IKey tooltip)
+    {
+        return this.trackpad(this.dial(group, setter), min, max, step, tooltip, false);
+    }
+
+
+    private UITrackpad trackpad(Consumer<Double> callback, double min, double max, double step, IKey tooltip, boolean wrap)
+    {
+        UITrackpad element = new UITrackpad(wrap ? this.dial(callback) : callback);
+
+        if (Double.isFinite(max))
+        {
+            element.limit(min, max);
+        }
+        else
+        {
+            element.limit(min);
+        }
+
+        if (step > 0D)
+        {
+            element.values(step);
+        }
+
+        if (tooltip != null)
+        {
+            element.tooltip(tooltip);
+        }
+
+        return element;
+    }
+
+
+    protected UISliderTrackpad slider(Consumer<Double> setter, double min, double max, double step, IKey tooltip)
+    {
+        return this.slider(setter, min, max, step, tooltip, true);
+    }
+
+
+    protected UISliderTrackpad slider(Function<T, ? extends BaseValue> group, Consumer<Double> setter,
+        double min, double max, double step, IKey tooltip)
+    {
+        return this.slider(this.dial(group, setter), min, max, step, tooltip, false);
+    }
+
+
+    private UISliderTrackpad slider(Consumer<Double> callback, double min, double max, double step, IKey tooltip, boolean wrap)
+    {
+        UISliderTrackpad element = new UISliderTrackpad(wrap ? this.dial(callback) : callback);
+
+        element.limit(min, max).values(step);
+
+        if (tooltip != null)
+        {
+            element.tooltip(tooltip);
+        }
+
+        return element;
+    }
+
+
+    protected UIToggle toggle(IKey label, Consumer<UIToggle> setter, IKey tooltip)
+    {
+        return this.toggle(label, setter, tooltip, true);
+    }
+
+
+    protected UIToggle toggle(IKey label, Function<T, ? extends BaseValue> group, Consumer<UIToggle> setter, IKey tooltip)
+    {
+        return this.toggle(label, this.dial(group, setter), tooltip, false);
+    }
+
+
+    private UIToggle toggle(IKey label, Consumer<UIToggle> callback, IKey tooltip, boolean wrap)
+    {
+        UIToggle element = new UIToggle(label, wrap ? this.dial(callback) : callback);
+
+        if (tooltip != null)
+        {
+            element.tooltip(tooltip);
+        }
+
+        return element;
+    }
+
+
+    protected UICirculate circulate(Consumer<UICirculate> setter, IKey tooltip, IKey... labels)
+    {
+        UICirculate element = new UICirculate(this.dial(setter));
+
+        for (IKey label : labels)
+        {
+            element.addLabel(label);
+        }
+
+        if (tooltip != null)
+        {
+            element.tooltip(tooltip);
+        }
+
+        return element;
     }
 
 

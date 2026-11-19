@@ -17,14 +17,14 @@ public class SpotLightFormRenderer extends LightFormRenderer<SpotLightForm>
     private static void cone(BufferBuilder buffer, Matrix4f matrix, float length, float angleDegrees,
         float r, float g, float b, float a)
     {
-        float radius = (float) (Math.tan(Math.toRadians(angleDegrees * 0.5F)) * length);
+        float radius = coneMouth(angleDegrees, length);
 
-        circle(buffer, matrix, 0F, 0F, length, radius, 1F, 0F, 0F, 0F, 1F, 0F, r, g, b, a);
+        LightGuide.circle(buffer, matrix, 0F, 0F, length, radius, 1F, 0F, 0F, 0F, 1F, 0F, r, g, b, a);
 
-        line(buffer, matrix, 0F, 0F, 0F, radius, 0F, length, r, g, b, a);
-        line(buffer, matrix, 0F, 0F, 0F, -radius, 0F, length, r, g, b, a);
-        line(buffer, matrix, 0F, 0F, 0F, 0F, radius, length, r, g, b, a);
-        line(buffer, matrix, 0F, 0F, 0F, 0F, -radius, length, r, g, b, a);
+        LightGuide.wireLine(buffer, matrix, 0F, 0F, 0F, radius, 0F, length, r, g, b, a);
+        LightGuide.wireLine(buffer, matrix, 0F, 0F, 0F, -radius, 0F, length, r, g, b, a);
+        LightGuide.wireLine(buffer, matrix, 0F, 0F, 0F, 0F, radius, length, r, g, b, a);
+        LightGuide.wireLine(buffer, matrix, 0F, 0F, 0F, 0F, -radius, length, r, g, b, a);
     }
 
 
@@ -44,7 +44,7 @@ public class SpotLightFormRenderer extends LightFormRenderer<SpotLightForm>
     @Override
     protected void buildGizmo(BufferBuilder buffer, Matrix4f matrix, float r, float g, float b, float a)
     {
-        float length = Math.min(this.form.range.get(), 12F);
+        float length = this.gizmoReach();
 
         cone(buffer, matrix, length, this.form.angle.get(), r, g, b, a);
         cone(buffer, matrix, length, this.form.effectiveInnerAngle(), r, g, b, a * 0.35F);
@@ -54,9 +54,9 @@ public class SpotLightFormRenderer extends LightFormRenderer<SpotLightForm>
     @Override
     protected void buildGrabHandles(BufferBuilder buffer, Matrix4f matrix, FormRenderingContext context)
     {
-        float length = Math.min(this.form.range.get(), 12F);
+        float length = this.gizmoReach();
         float grab = LightGuide.grabThickness(length);
-        float outerR = (float) (Math.tan(Math.toRadians(this.form.angle.get() * 0.5F)) * length);
+        float outerR = coneMouth(this.form.angle.get(), length);
         int index = context.getPickingIndex();
 
         LightGuide.ringZ(buffer, matrix, 0F, 0F, length, outerR, grab, stencilR(index), stencilG(index), stencilB(index), 1F);
@@ -66,7 +66,7 @@ public class SpotLightFormRenderer extends LightFormRenderer<SpotLightForm>
 
         if (inner < this.form.angle.get())
         {
-            float innerR = (float) (Math.tan(Math.toRadians(inner * 0.5F)) * length);
+            float innerR = coneMouth(inner, length);
 
             index = context.getPickingIndex();
             LightGuide.ringZ(buffer, matrix, 0F, 0F, length, innerR, grab, stencilR(index), stencilG(index), stencilB(index), 1F);

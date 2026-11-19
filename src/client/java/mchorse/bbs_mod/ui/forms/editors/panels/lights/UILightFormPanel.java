@@ -52,53 +52,19 @@ public abstract class UILightFormPanel <T extends LightForm> extends UILightPane
         this.color = new UIColor(this.dial((v) -> this.form.color.set(new Color().set(v)))).withAlpha();
         this.color.tooltip(LightKeys.COLOUR_TOOLTIP);
 
-        this.intensity = new UITrackpad(this.dial((v) -> this.form.intensity.set(v.floatValue())));
-        this.intensity.limit(0F, 50F).values(0.05F);
-        this.intensity.tooltip(LightKeys.INTENSITY_TOOLTIP);
-
-        this.range = new UITrackpad(this.dial((v) -> this.form.range.set(v.floatValue())));
-        this.range.limit(0.1F, 256F).values(0.5F);
-        this.range.tooltip(LightKeys.RANGE_TOOLTIP);
-
-        this.falloffPhysical = new UIToggle(LightKeys.FALLOFF,
-            this.dial((t) -> this.form.falloffPhysical.set(t.getValue())));
-        this.falloffPhysical.tooltip(LightKeys.FALLOFF_TOOLTIP);
-
-        this.flicker = new UISliderTrackpad(this.dial((v) -> this.form.flicker.set(v.floatValue())));
-        this.flicker.limit(0F, 1F).values(0.02F);
-        this.flicker.tooltip(LightKeys.FLICKER_TOOLTIP);
-
-        this.flickerSpeed = new UITrackpad(this.dial((v) -> this.form.flickerSpeed.set(v.floatValue())));
-        this.flickerSpeed.limit(0.05F, 20F).values(0.05F);
-        this.flickerSpeed.tooltip(LightKeys.FLICKER_TEMPO_TOOLTIP);
-
-        this.useTemperature = new UIToggle(LightKeys.USE_TEMPERATURE,
-            this.dial((t) -> this.form.useTemperature.set(t.getValue())));
-        this.useTemperature.tooltip(LightKeys.USE_TEMPERATURE_TOOLTIP);
-
-        this.temperature = new UITrackpad(this.dial((v) -> this.form.temperature.set(v.floatValue())));
-        this.temperature.limit(1000F, 15000F).values(50F);
-        this.temperature.tooltip(LightKeys.TEMPERATURE_TOOLTIP);
-
-        this.shadows = new UIToggle(LightKeys.CAST_SHADOWS, this.dial((t) -> this.form.shadows.set(t.getValue())));
-        this.shadows.tooltip(LightKeys.CAST_SHADOWS_TOOLTIP);
-
-        this.shadowSoftness = new UITrackpad(this.dial((v) -> this.form.shadowSoftness.set(v.floatValue())));
-        this.shadowSoftness.limit(0F, 2F).values(0.02F);
-        this.shadowSoftness.tooltip(LightKeys.SOFTNESS_TOOLTIP);
-
-        this.iesProfile = new UICirculate(this.dial((b) -> this.form.iesProfile.set(b.getValue())));
-        this.iesProfile.addLabel(LightKeys.IES_NONE);
-        this.iesProfile.addLabel(LightKeys.IES_DOWNLIGHT);
-        this.iesProfile.addLabel(LightKeys.IES_BATWING);
-        this.iesProfile.addLabel(LightKeys.IES_RING);
-        this.iesProfile.tooltip(LightKeys.BEAM_PROFILE_TOOLTIP);
-
-        this.affectBlocks = new UIToggle(LightKeys.LIGHT_BLOCKS, this.dial((t) -> this.form.affectBlocks.set(t.getValue())));
-        this.affectBlocks.tooltip(LightKeys.LIGHT_BLOCKS_TOOLTIP);
-
-        this.affectEntities = new UIToggle(LightKeys.LIGHT_ENTITIES, this.dial((t) -> this.form.affectEntities.set(t.getValue())));
-        this.affectEntities.tooltip(LightKeys.LIGHT_ENTITIES_TOOLTIP);
+        this.intensity = this.trackpad((v) -> this.form.intensity.set(v.floatValue()), 0F, 50F, 0.05F, LightKeys.INTENSITY_TOOLTIP);
+        this.range = this.trackpad((v) -> this.form.range.set(v.floatValue()), 0.1F, 256F, 0.5F, LightKeys.RANGE_TOOLTIP);
+        this.falloffPhysical = this.toggle(LightKeys.FALLOFF, (t) -> this.form.falloffPhysical.set(t.getValue()), LightKeys.FALLOFF_TOOLTIP);
+        this.flicker = this.slider((v) -> this.form.flicker.set(v.floatValue()), 0F, 1F, 0.02F, LightKeys.FLICKER_TOOLTIP);
+        this.flickerSpeed = this.trackpad((v) -> this.form.flickerSpeed.set(v.floatValue()), 0.05F, 20F, 0.05F, LightKeys.FLICKER_TEMPO_TOOLTIP);
+        this.useTemperature = this.toggle(LightKeys.USE_TEMPERATURE, (t) -> this.form.useTemperature.set(t.getValue()), LightKeys.USE_TEMPERATURE_TOOLTIP);
+        this.temperature = this.trackpad((v) -> this.form.temperature.set(v.floatValue()), 1000F, 15000F, 50F, LightKeys.TEMPERATURE_TOOLTIP);
+        this.shadows = this.toggle(LightKeys.CAST_SHADOWS, (t) -> this.form.shadows.set(t.getValue()), LightKeys.CAST_SHADOWS_TOOLTIP);
+        this.shadowSoftness = this.trackpad((v) -> this.form.shadowSoftness.set(v.floatValue()), 0F, 2F, 0.02F, LightKeys.SOFTNESS_TOOLTIP);
+        this.iesProfile = this.circulate((b) -> this.form.iesProfile.set(b.getValue()), LightKeys.BEAM_PROFILE_TOOLTIP,
+            LightKeys.IES_NONE, LightKeys.IES_DOWNLIGHT, LightKeys.IES_BATWING, LightKeys.IES_RING);
+        this.affectBlocks = this.toggle(LightKeys.LIGHT_BLOCKS, (t) -> this.form.affectBlocks.set(t.getValue()), LightKeys.LIGHT_BLOCKS_TOOLTIP);
+        this.affectEntities = this.toggle(LightKeys.LIGHT_ENTITIES, (t) -> this.form.affectEntities.set(t.getValue()), LightKeys.LIGHT_ENTITIES_TOOLTIP);
     }
 
 

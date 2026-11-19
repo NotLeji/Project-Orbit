@@ -31,33 +31,17 @@ public class UIAmbientLightFormPanel extends UILightFormPanel<AmbientLightForm> 
     {
         super(editor);
 
-        this.mode = new UICirculate(this.dial((b) -> this.form.mode.set(b.getValue())));
-        this.mode.addLabel(LightKeys.MODE_ZONE);
-        this.mode.addLabel(LightKeys.MODE_HEMISPHERE);
-        this.mode.tooltip(LightKeys.MODE_TOOLTIP);
-
-        this.volume = new UICirculate(this.dial((b) -> this.form.volume.set(b.getValue())));
-        this.volume.addLabel(LightKeys.VOLUME_SPHERE);
-        this.volume.addLabel(LightKeys.VOLUME_BOX);
-        this.volume.tooltip(LightKeys.VOLUME_TOOLTIP);
-
-        this.sizeX = new UITrackpad(this.dial((v) -> this.form.sizeX.set(v.floatValue())));
-        this.sizeX.limit(0.1F, 256F).values(0.5F);
-        this.sizeY = new UITrackpad(this.dial((v) -> this.form.sizeY.set(v.floatValue())));
-        this.sizeY.limit(0.1F, 256F).values(0.5F);
-        this.sizeZ = new UITrackpad(this.dial((v) -> this.form.sizeZ.set(v.floatValue())));
-        this.sizeZ.limit(0.1F, 256F).values(0.5F);
-
-        this.edgeFalloff = new UISliderTrackpad(this.dial((v) -> this.form.edgeFalloff.set(v.floatValue())));
-        this.edgeFalloff.limit(0F, 1F).values(0.01F);
-        this.edgeFalloff.tooltip(LightKeys.EDGE_FALLOFF_TOOLTIP);
+        this.mode = this.circulate((b) -> this.form.mode.set(b.getValue()), LightKeys.MODE_TOOLTIP, LightKeys.MODE_ZONE, LightKeys.MODE_HEMISPHERE);
+        this.volume = this.circulate((b) -> this.form.volume.set(b.getValue()), LightKeys.VOLUME_TOOLTIP, LightKeys.VOLUME_SPHERE, LightKeys.VOLUME_BOX);
+        this.sizeX = this.trackpad((v) -> this.form.sizeX.set(v.floatValue()), 0.1F, 256F, 0.5F, null);
+        this.sizeY = this.trackpad((v) -> this.form.sizeY.set(v.floatValue()), 0.1F, 256F, 0.5F, null);
+        this.sizeZ = this.trackpad((v) -> this.form.sizeZ.set(v.floatValue()), 0.1F, 256F, 0.5F, null);
+        this.edgeFalloff = this.slider((v) -> this.form.edgeFalloff.set(v.floatValue()), 0F, 1F, 0.01F, LightKeys.EDGE_FALLOFF_TOOLTIP);
 
         this.groundColor = new UIColor(this.dial((v) -> this.form.groundColor.set(Color.rgba(v)))).withAlpha();
         this.groundColor.tooltip(LightKeys.GROUND_BOUNCE_TOOLTIP);
 
-        this.occlusion = new UISliderTrackpad(this.dial((v) -> this.form.occlusion.set(v.floatValue())));
-        this.occlusion.limit(0F, 1F).values(0.01F);
-        this.occlusion.tooltip(LightKeys.OCCLUSION_TOOLTIP);
+        this.occlusion = this.slider((v) -> this.form.occlusion.set(v.floatValue()), 0F, 1F, 0.01F, LightKeys.OCCLUSION_TOOLTIP);
 
         UILightSection ambience = this.section(LightKeys.SECTION_AMBIENCE);
 

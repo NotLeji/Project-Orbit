@@ -21,17 +21,9 @@ public class UISpotLightFormPanel extends UILightFormPanel<SpotLightForm> implem
     {
         super(editor);
 
-        this.angle = new UITrackpad(this.dial((v) -> this.form.angle.set(v.floatValue())));
-        this.angle.degrees().limit(1F, 179F);
-        this.angle.tooltip(LightKeys.OUTER_ANGLE_TOOLTIP);
-
-        this.innerAngle = new UITrackpad(this.dial((v) -> this.form.innerAngle.set(v.floatValue())));
-        this.innerAngle.degrees().limit(0F, 179F);
-        this.innerAngle.tooltip(LightKeys.INNER_ANGLE_TOOLTIP);
-
-        this.sourceRadius = new UITrackpad(this.dial((v) -> this.form.sourceRadius.set(v.floatValue())));
-        this.sourceRadius.limit(0F, 16F).values(0.01F);
-        this.sourceRadius.tooltip(LightKeys.BULB_SIZE_TOOLTIP);
+        this.angle = this.trackpad((v) -> this.form.angle.set(v.floatValue()), 1F, 179F, 0D, LightKeys.OUTER_ANGLE_TOOLTIP).degrees();
+        this.innerAngle = this.trackpad((v) -> this.form.innerAngle.set(v.floatValue()), 0F, 179F, 0D, LightKeys.INNER_ANGLE_TOOLTIP).degrees();
+        this.sourceRadius = this.trackpad((v) -> this.form.sourceRadius.set(v.floatValue()), 0F, 16F, 0.01F, LightKeys.BULB_SIZE_TOOLTIP);
 
         UILightSection cone = this.section(LightKeys.SECTION_CONE);
 

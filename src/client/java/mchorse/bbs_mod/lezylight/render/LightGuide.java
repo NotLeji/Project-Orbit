@@ -9,6 +9,13 @@ import org.joml.Matrix4f;
 public final class LightGuide
 {
     public static final int SEGMENTS = 48;
+    public static final int CIRCLE_SEGMENTS = 32;
+    public static final float[][] SPHERE_AXES =
+    {
+        {1F, 0F, 0F, 0F, 1F, 0F},
+        {1F, 0F, 0F, 0F, 0F, 1F},
+        {0F, 1F, 0F, 0F, 0F, 1F}
+    };
 
 
     /**
@@ -157,6 +164,118 @@ public final class LightGuide
         quad(b, m, x1 + vx, y1 + vy, z1 + vz, x2 + vx, y2 + vy, z2 + vz, x2 - vx, y2 - vy, z2 - vz, x1 - vx, y1 - vy, z1 - vz, r, g, bl, a);
         quad(b, m, x1 + ux, y1 + uy, z1 + uz, x1 + vx, y1 + vy, z1 + vz, x1 - ux, y1 - uy, z1 - uz, x1 - vx, y1 - vy, z1 - vz, r, g, bl, a);
         quad(b, m, x2 + ux, y2 + uy, z2 + uz, x2 + vx, y2 + vy, z2 + vz, x2 - ux, y2 - uy, z2 - uz, x2 - vx, y2 - vy, z2 - vz, r, g, bl, a);
+    }
+
+
+    /**
+     * Emits a wire line with thickness scaled by segment length.
+     */
+    public static void wireLine(BufferBuilder b, Matrix4f m, float x1, float y1, float z1,
+        float x2, float y2, float z2, float r, float g, float bl, float a)
+    {
+        float dx = x2 - x1;
+        float dy = y2 - y1;
+        float dz = z2 - z1;
+        float length = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+
+        line(b, m, x1, y1, z1, x2, y2, z2, wireThickness(length), r, g, bl, a);
+    }
+
+
+    /**
+     * Emits a wireframe ring with automatic wire thickness.
+     */
+    public static void circle(BufferBuilder b, Matrix4f m, float cx, float cy, float cz, float radius,
+        float ax, float ay, float az, float bx, float by, float bz, float r, float g, float bl, float a)
+    {
+        ring(b, m, cx, cy, cz, radius, wireThickness(radius), ax, ay, az, bx, by, bz, r, g, bl, a);
+    }
+
+
+    /**
+     * Emits a 3-ring wireframe sphere.
+     */
+    public static void sphere(BufferBuilder b, Matrix4f m, float cx, float cy, float cz, float radius,
+        float r, float g, float bl, float a)
+    {
+        for (float[] axes : SPHERE_AXES)
+        {
+            circle(b, m, cx, cy, cz, radius, axes[0], axes[1], axes[2], axes[3], axes[4], axes[5], r, g, bl, a);
+        }
+    }
+
+
+    /**
+     * Emits a wireframe axis-aligned box with half-extents {@code (hx, hy, hz)}.
+     */
+    public static void box(BufferBuilder b, Matrix4f m, float hx, float hy, float hz,
+        float r, float g, float bl, float a)
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            float s0 = (i & 1) == 0 ? -1F : 1F;
+            float s1 = (i & 2) == 0 ? -1F : 1F;
+
+            wireLine(b, m, -hx, hy * s0, hz * s1, hx, hy * s0, hz * s1, r, g, bl, a);
+            wireLine(b, m, hx * s0, -hy, hz * s1, hx * s0, hy, hz * s1, r, g, bl, a);
+            wireLine(b, m, hx * s0, hy * s1, -hz, hx * s0, hy * s1, hz, r, g, bl, a);
+        }
+    }
+
+
+    /**
+     * Emits a radial quad fan from {@code (cx, cy, cz)} fading from alpha {@code a} at center to {@code 0} at edge.
+     */
+    public static void fan(BufferBuilder b, Matrix4f m, float cx, float cy, float cz, float radius,
+        float ax, float ay, float az, float bx, float by, float bz, float r, float g, float bl, float a)
+    {
+        radialFan(b, m, cx, cy, cz, cx, cy, cz, radius, ax, ay, az, bx, by, bz, r, g, bl, a);
+    }
+
+
+    /**
+     * Emits three orthogonal radial fans centered at origin.
+     */
+    public static void threePlaneFan(BufferBuilder b, Matrix4f m, float radius,
+        float r, float g, float bl, float a)
+    {
+        for (float[] axes : SPHERE_AXES)
+        {
+            fan(b, m, 0F, 0F, 0F, radius, axes[0], axes[1], axes[2], axes[3], axes[4], axes[5], r, g, bl, a);
+        }
+    }
+
+
+    /**
+     * Emits a conical quad fan from origin to a disc at {@code z = length} of radius {@code mouth}.
+     */
+    public static void coneFan(BufferBuilder b, Matrix4f m, float length, float mouth,
+        float r, float g, float bl, float a)
+    {
+        radialFan(b, m, 0F, 0F, 0F, 0F, 0F, length, mouth, 1F, 0F, 0F, 0F, 1F, 0F, r, g, bl, a);
+    }
+
+
+    private static void radialFan(BufferBuilder b, Matrix4f m, float apexX, float apexY, float apexZ,
+        float cx, float cy, float cz, float radius, float ax, float ay, float az,
+        float bx, float by, float bz, float r, float g, float bl, float a)
+    {
+        for (int i = 0; i < CIRCLE_SEGMENTS; i++)
+        {
+            double a0 = i / (double) CIRCLE_SEGMENTS * Math.PI * 2D;
+            double a1 = (i + 1) / (double) CIRCLE_SEGMENTS * Math.PI * 2D;
+            float x0 = cx + ax * (float) Math.cos(a0) * radius + bx * (float) Math.sin(a0) * radius;
+            float y0 = cy + ay * (float) Math.cos(a0) * radius + by * (float) Math.sin(a0) * radius;
+            float z0 = cz + az * (float) Math.cos(a0) * radius + bz * (float) Math.sin(a0) * radius;
+            float x1 = cx + ax * (float) Math.cos(a1) * radius + bx * (float) Math.sin(a1) * radius;
+            float y1 = cy + ay * (float) Math.cos(a1) * radius + by * (float) Math.sin(a1) * radius;
+            float z1 = cz + az * (float) Math.cos(a1) * radius + bz * (float) Math.sin(a1) * radius;
+
+            vertex(b, m, apexX, apexY, apexZ, r, g, bl, a);
+            vertex(b, m, x0, y0, z0, r, g, bl, 0F);
+            vertex(b, m, x1, y1, z1, r, g, bl, 0F);
+            vertex(b, m, x1, y1, z1, r, g, bl, 0F);
+        }
     }
 
 

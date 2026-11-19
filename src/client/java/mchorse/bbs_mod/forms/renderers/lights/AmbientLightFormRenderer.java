@@ -33,12 +33,12 @@ public class AmbientLightFormRenderer extends LightFormRenderer<AmbientLightForm
     {
         if (this.form.getMode() == AmbientLightForm.Mode.HEMISPHERE)
         {
-            sphere(buffer, matrix, 0F, 0F, 0F, 0.5F, r, g, b, a);
-            line(buffer, matrix, 0F, 0F, 0F, 0F, 1.2F, 0F, r, g, b, a);
+            LightGuide.sphere(buffer, matrix, 0F, 0F, 0F, 0.5F, r, g, b, a);
+            LightGuide.wireLine(buffer, matrix, 0F, 0F, 0F, 0F, 1.2F, 0F, r, g, b, a);
 
             Color ground = this.form.groundColor.get();
 
-            line(buffer, matrix, 0F, 0F, 0F, 0F, -1.2F, 0F, ground.r, ground.g, ground.b, a);
+            LightGuide.wireLine(buffer, matrix, 0F, 0F, 0F, 0F, -1.2F, 0F, ground.r, ground.g, ground.b, a);
 
             return;
         }
@@ -50,11 +50,11 @@ public class AmbientLightFormRenderer extends LightFormRenderer<AmbientLightForm
             float hz = this.form.sizeZ.get();
             float f = 1F - this.form.edgeFalloff.get();
 
-            box(buffer, matrix, hx, hy, hz, r, g, b, a);
+            LightGuide.box(buffer, matrix, hx, hy, hz, r, g, b, a);
 
             if (f < 0.999F)
             {
-                box(buffer, matrix, hx * f, hy * f, hz * f, r, g, b, a * 0.4F);
+                LightGuide.box(buffer, matrix, hx * f, hy * f, hz * f, r, g, b, a * 0.4F);
             }
         }
         else
@@ -62,11 +62,11 @@ public class AmbientLightFormRenderer extends LightFormRenderer<AmbientLightForm
             float radius = this.form.range.get();
             float f = 1F - this.form.edgeFalloff.get();
 
-            sphere(buffer, matrix, 0F, 0F, 0F, radius, r, g, b, a);
+            LightGuide.sphere(buffer, matrix, 0F, 0F, 0F, radius, r, g, b, a);
 
             if (f < 0.999F)
             {
-                sphere(buffer, matrix, 0F, 0F, 0F, radius * f, r, g, b, a * 0.4F);
+                LightGuide.sphere(buffer, matrix, 0F, 0F, 0F, radius * f, r, g, b, a * 0.4F);
             }
         }
     }
@@ -82,18 +82,7 @@ public class AmbientLightFormRenderer extends LightFormRenderer<AmbientLightForm
         }
 
         float radius = this.form.range.get();
-        float grab = LightGuide.grabThickness(radius);
-        int index = context.getPickingIndex();
 
-        LightGuide.ring(buffer, matrix, 0F, 0F, 0F, radius, grab, 1F, 0F, 0F, 0F, 1F, 0F, stencilR(index), stencilG(index), stencilB(index), 1F);
-        context.stencilMap.addPicking(this.form, LightGuideDrag.HANDLE_RADIUS);
-
-        index = context.getPickingIndex();
-        LightGuide.ring(buffer, matrix, 0F, 0F, 0F, radius, grab, 1F, 0F, 0F, 0F, 0F, 1F, stencilR(index), stencilG(index), stencilB(index), 1F);
-        context.stencilMap.addPicking(this.form, LightGuideDrag.HANDLE_RADIUS);
-
-        index = context.getPickingIndex();
-        LightGuide.ring(buffer, matrix, 0F, 0F, 0F, radius, grab, 0F, 1F, 0F, 0F, 0F, 1F, stencilR(index), stencilG(index), stencilB(index), 1F);
-        context.stencilMap.addPicking(this.form, LightGuideDrag.HANDLE_RADIUS);
+        this.sphereGrabHandles(buffer, matrix, context, radius, LightGuide.grabThickness(radius), LightGuideDrag.HANDLE_RADIUS);
     }
 }

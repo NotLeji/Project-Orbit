@@ -38,32 +38,32 @@ public class AreaLightFormRenderer extends LightFormRenderer<AreaLightForm>
         switch (this.form.getShape())
         {
             case RECT:
-                line(buffer, matrix, -hw, -hh, 0F, hw, -hh, 0F, r, g, b, a);
-                line(buffer, matrix, hw, -hh, 0F, hw, hh, 0F, r, g, b, a);
-                line(buffer, matrix, hw, hh, 0F, -hw, hh, 0F, r, g, b, a);
-                line(buffer, matrix, -hw, hh, 0F, -hw, -hh, 0F, r, g, b, a);
+                LightGuide.wireLine(buffer, matrix, -hw, -hh, 0F, hw, -hh, 0F, r, g, b, a);
+                LightGuide.wireLine(buffer, matrix, hw, -hh, 0F, hw, hh, 0F, r, g, b, a);
+                LightGuide.wireLine(buffer, matrix, hw, hh, 0F, -hw, hh, 0F, r, g, b, a);
+                LightGuide.wireLine(buffer, matrix, -hw, hh, 0F, -hw, -hh, 0F, r, g, b, a);
                 break;
 
             case DISC:
-                circle(buffer, matrix, 0F, 0F, 0F, hw, 1F, 0F, 0F, 0F, 1F, 0F, r, g, b, a);
+                LightGuide.circle(buffer, matrix, 0F, 0F, 0F, hw, 1F, 0F, 0F, 0F, 1F, 0F, r, g, b, a);
                 break;
 
             case TUBE:
             {
                 float t = this.form.thickness.get() * 0.5F;
 
-                circle(buffer, matrix, -hw, 0F, 0F, t, 0F, 1F, 0F, 0F, 0F, 1F, r, g, b, a);
-                circle(buffer, matrix, hw, 0F, 0F, t, 0F, 1F, 0F, 0F, 0F, 1F, r, g, b, a);
-                line(buffer, matrix, -hw, t, 0F, hw, t, 0F, r, g, b, a);
-                line(buffer, matrix, -hw, -t, 0F, hw, -t, 0F, r, g, b, a);
-                line(buffer, matrix, -hw, 0F, t, hw, 0F, t, r, g, b, a);
-                line(buffer, matrix, -hw, 0F, -t, hw, 0F, -t, r, g, b, a);
+                LightGuide.circle(buffer, matrix, -hw, 0F, 0F, t, 0F, 1F, 0F, 0F, 0F, 1F, r, g, b, a);
+                LightGuide.circle(buffer, matrix, hw, 0F, 0F, t, 0F, 1F, 0F, 0F, 0F, 1F, r, g, b, a);
+                LightGuide.wireLine(buffer, matrix, -hw, t, 0F, hw, t, 0F, r, g, b, a);
+                LightGuide.wireLine(buffer, matrix, -hw, -t, 0F, hw, -t, 0F, r, g, b, a);
+                LightGuide.wireLine(buffer, matrix, -hw, 0F, t, hw, 0F, t, r, g, b, a);
+                LightGuide.wireLine(buffer, matrix, -hw, 0F, -t, hw, 0F, -t, r, g, b, a);
                 break;
             }
 
             case SPHERE:
             default:
-                sphere(buffer, matrix, 0F, 0F, 0F, hw, r, g, b, a);
+                LightGuide.sphere(buffer, matrix, 0F, 0F, 0F, hw, r, g, b, a);
                 break;
         }
 
@@ -72,25 +72,25 @@ public class AreaLightFormRenderer extends LightFormRenderer<AreaLightForm>
             float len = Math.min(this.form.range.get() * 0.25F, Math.max(w, h) * 1.5F);
             float tip = len * 0.15F;
 
-            line(buffer, matrix, 0F, 0F, 0F, 0F, 0F, len, r, g, b, a);
-            line(buffer, matrix, 0F, 0F, len, tip, 0F, len - tip, r, g, b, a);
-            line(buffer, matrix, 0F, 0F, len, -tip, 0F, len - tip, r, g, b, a);
-            line(buffer, matrix, 0F, 0F, len, 0F, tip, len - tip, r, g, b, a);
-            line(buffer, matrix, 0F, 0F, len, 0F, -tip, len - tip, r, g, b, a);
+            LightGuide.wireLine(buffer, matrix, 0F, 0F, 0F, 0F, 0F, len, r, g, b, a);
+            LightGuide.wireLine(buffer, matrix, 0F, 0F, len, tip, 0F, len - tip, r, g, b, a);
+            LightGuide.wireLine(buffer, matrix, 0F, 0F, len, -tip, 0F, len - tip, r, g, b, a);
+            LightGuide.wireLine(buffer, matrix, 0F, 0F, len, 0F, tip, len - tip, r, g, b, a);
+            LightGuide.wireLine(buffer, matrix, 0F, 0F, len, 0F, -tip, len - tip, r, g, b, a);
 
             if (this.form.twoSided.get())
             {
-                line(buffer, matrix, 0F, 0F, 0F, 0F, 0F, -len * 0.5F, r, g, b, a * 0.5F);
+                LightGuide.wireLine(buffer, matrix, 0F, 0F, 0F, 0F, 0F, -len * 0.5F, r, g, b, a * 0.5F);
             }
 
-            float reach = Math.min(this.form.range.get(), 12F);
+            float reach = this.gizmoReach();
 
             if (reach > len)
             {
-                line(buffer, matrix, 0F, 0F, len, 0F, 0F, reach, r, g, b, a * 0.35F);
+                LightGuide.wireLine(buffer, matrix, 0F, 0F, len, 0F, 0F, reach, r, g, b, a * 0.35F);
             }
 
-            circle(buffer, matrix, 0F, 0F, reach, Math.max(reach * 0.008F, 0.04F),
+            LightGuide.circle(buffer, matrix, 0F, 0F, reach, Math.max(reach * 0.008F, 0.04F),
                 1F, 0F, 0F, 0F, 1F, 0F, r, g, b, a * 0.35F);
         }
     }
@@ -141,23 +141,13 @@ public class AreaLightFormRenderer extends LightFormRenderer<AreaLightForm>
 
             case SPHERE:
             default:
-                index = context.getPickingIndex();
-                LightGuide.ring(buffer, matrix, 0F, 0F, 0F, hw, grab, 1F, 0F, 0F, 0F, 1F, 0F, stencilR(index), stencilG(index), stencilB(index), 1F);
-                context.stencilMap.addPicking(this.form, LightGuideDrag.HANDLE_WIDTH);
-
-                index = context.getPickingIndex();
-                LightGuide.ring(buffer, matrix, 0F, 0F, 0F, hw, grab, 1F, 0F, 0F, 0F, 0F, 1F, stencilR(index), stencilG(index), stencilB(index), 1F);
-                context.stencilMap.addPicking(this.form, LightGuideDrag.HANDLE_WIDTH);
-
-                index = context.getPickingIndex();
-                LightGuide.ring(buffer, matrix, 0F, 0F, 0F, hw, grab, 0F, 1F, 0F, 0F, 0F, 1F, stencilR(index), stencilG(index), stencilB(index), 1F);
-                context.stencilMap.addPicking(this.form, LightGuideDrag.HANDLE_WIDTH);
+                this.sphereGrabHandles(buffer, matrix, context, hw, grab, LightGuideDrag.HANDLE_WIDTH);
                 break;
         }
 
         if (this.form.getShape() != AreaLightForm.Shape.SPHERE)
         {
-            float reach = Math.min(this.form.range.get(), 12F);
+            float reach = this.gizmoReach();
 
             index = context.getPickingIndex();
             LightGuide.discZ(buffer, matrix, 0F, 0F, reach, Math.max(reach * 0.08F, 0.08F),

@@ -34,57 +34,24 @@ public class UIAreaLightFormPanel extends UILightFormPanel<AreaLightForm> implem
     {
         super(editor);
 
-        this.shape = new UICirculate(this.dial((b) ->
+        this.shape = this.circulate((b) ->
         {
             this.form.shape.set(b.getValue());
             this.updateShapeLabel();
-        }));
-        this.shape.addLabel(LightKeys.SHAPE_RECT);
-        this.shape.addLabel(LightKeys.SHAPE_DISC);
-        this.shape.addLabel(LightKeys.SHAPE_TUBE);
-        this.shape.addLabel(LightKeys.SHAPE_SPHERE);
-        this.shape.tooltip(LightKeys.SHAPE_TOOLTIP);
+        }, LightKeys.SHAPE_TOOLTIP, LightKeys.SHAPE_RECT, LightKeys.SHAPE_DISC, LightKeys.SHAPE_TUBE, LightKeys.SHAPE_SPHERE);
 
         this.widthLabel = label(LightKeys.WIDTH);
 
-        this.width = new UITrackpad(this.dial((v) -> this.form.width.set(v.floatValue())));
-        this.width.limit(0.01F, 128F).values(0.05F);
-        this.width.tooltip(LightKeys.WIDTH_TOOLTIP);
-
-        this.height = new UITrackpad(this.dial((v) -> this.form.height.set(v.floatValue())));
-        this.height.limit(0.01F, 128F).values(0.05F);
-        this.height.tooltip(LightKeys.HEIGHT_TOOLTIP);
-
-        this.thickness = new UITrackpad(this.dial((v) -> this.form.thickness.set(v.floatValue())));
-        this.thickness.limit(0.001F, 16F).values(0.01F);
-        this.thickness.tooltip(LightKeys.TUBE_RADIUS_TOOLTIP);
-
-        this.twoSided = new UIToggle(LightKeys.TWO_SIDED, this.dial((t) -> this.form.twoSided.set(t.getValue())));
-        this.twoSided.tooltip(LightKeys.TWO_SIDED_TOOLTIP);
-
-        this.spread = new UITrackpad(this.dial((v) -> this.form.spread.set(v.floatValue())));
-        this.spread.limit(0.01F, 1F).values(0.01F);
-        this.spread.tooltip(LightKeys.SPREAD_TOOLTIP);
-
-        this.barnTop = new UITrackpad(this.dial((f) -> f.barn, (v) -> this.form.barn.getOriginalValue().top = v.floatValue()));
-        this.barnTop.limit(0F, 1F).values(0.01F);
-        this.barnTop.tooltip(LightKeys.BARN_TOP_TOOLTIP);
-
-        this.barnBottom = new UITrackpad(this.dial((f) -> f.barn, (v) -> this.form.barn.getOriginalValue().bottom = v.floatValue()));
-        this.barnBottom.limit(0F, 1F).values(0.01F);
-        this.barnBottom.tooltip(LightKeys.BARN_BOTTOM_TOOLTIP);
-
-        this.barnLeft = new UITrackpad(this.dial((f) -> f.barn, (v) -> this.form.barn.getOriginalValue().left = v.floatValue()));
-        this.barnLeft.limit(0F, 1F).values(0.01F);
-        this.barnLeft.tooltip(LightKeys.BARN_LEFT_TOOLTIP);
-
-        this.barnRight = new UITrackpad(this.dial((f) -> f.barn, (v) -> this.form.barn.getOriginalValue().right = v.floatValue()));
-        this.barnRight.limit(0F, 1F).values(0.01F);
-        this.barnRight.tooltip(LightKeys.BARN_RIGHT_TOOLTIP);
-
-        this.barnSoftness = new UITrackpad(this.dial((f) -> f.barn, (v) -> this.form.barn.getOriginalValue().softness = v.floatValue()));
-        this.barnSoftness.limit(0F, 8F).values(0.05F);
-        this.barnSoftness.tooltip(LightKeys.BARN_SOFTNESS_TOOLTIP);
+        this.width = this.trackpad((v) -> this.form.width.set(v.floatValue()), 0.01F, 128F, 0.05F, LightKeys.WIDTH_TOOLTIP);
+        this.height = this.trackpad((v) -> this.form.height.set(v.floatValue()), 0.01F, 128F, 0.05F, LightKeys.HEIGHT_TOOLTIP);
+        this.thickness = this.trackpad((v) -> this.form.thickness.set(v.floatValue()), 0.001F, 16F, 0.01F, LightKeys.TUBE_RADIUS_TOOLTIP);
+        this.twoSided = this.toggle(LightKeys.TWO_SIDED, (t) -> this.form.twoSided.set(t.getValue()), LightKeys.TWO_SIDED_TOOLTIP);
+        this.spread = this.trackpad((v) -> this.form.spread.set(v.floatValue()), 0.01F, 1F, 0.01F, LightKeys.SPREAD_TOOLTIP);
+        this.barnTop = this.trackpad((f) -> f.barn, (v) -> this.form.barn.getOriginalValue().top = v.floatValue(), 0F, 1F, 0.01F, LightKeys.BARN_TOP_TOOLTIP);
+        this.barnBottom = this.trackpad((f) -> f.barn, (v) -> this.form.barn.getOriginalValue().bottom = v.floatValue(), 0F, 1F, 0.01F, LightKeys.BARN_BOTTOM_TOOLTIP);
+        this.barnLeft = this.trackpad((f) -> f.barn, (v) -> this.form.barn.getOriginalValue().left = v.floatValue(), 0F, 1F, 0.01F, LightKeys.BARN_LEFT_TOOLTIP);
+        this.barnRight = this.trackpad((f) -> f.barn, (v) -> this.form.barn.getOriginalValue().right = v.floatValue(), 0F, 1F, 0.01F, LightKeys.BARN_RIGHT_TOOLTIP);
+        this.barnSoftness = this.trackpad((f) -> f.barn, (v) -> this.form.barn.getOriginalValue().softness = v.floatValue(), 0F, 8F, 0.05F, LightKeys.BARN_SOFTNESS_TOOLTIP);
 
         UILightSection emitter = this.section(LightKeys.SECTION_EMITTER);
 

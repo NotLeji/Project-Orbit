@@ -46,7 +46,7 @@ import org.joml.Vector4f;
  */
 public abstract class LightFormRenderer <T extends LightForm> extends FormRenderer<T>
 {
-    protected static final int CIRCLE_SEGMENTS = 32;
+    protected static final float MAX_GIZMO_REACH = 12F;
     private static final int LARGE_CELL = 56;
 
 
@@ -68,102 +68,20 @@ public abstract class LightFormRenderer <T extends LightForm> extends FormRender
     }
 
 
-    protected static void line(BufferBuilder b, Matrix4f m, float x1, float y1, float z1,
-        float x2, float y2, float z2, float r, float g, float bl, float a)
+    protected static float coneMouth(float angleDegrees, float length)
     {
-        float dx = x2 - x1;
-        float dy = y2 - y1;
-        float dz = z2 - z1;
-        float length = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
-
-        LightGuide.line(b, m, x1, y1, z1, x2, y2, z2, LightGuide.wireThickness(length), r, g, bl, a);
+        return (float) (Math.tan(Math.toRadians(angleDegrees * 0.5F)) * length);
     }
 
 
-    protected static void circle(BufferBuilder b, Matrix4f m, float cx, float cy, float cz, float radius,
-        float ax, float ay, float az, float bx, float by, float bz, float r, float g, float bl, float a)
+    private static void drawBuilt(BuiltBuffer built)
     {
-        LightGuide.ring(b, m, cx, cy, cz, radius, LightGuide.wireThickness(radius), ax, ay, az, bx, by, bz, r, g, bl, a);
-    }
+        RenderSystem.setShader(GameRenderer::getPositionColorProgram);
+        RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
+        RenderSystem.disableCull();
+        RenderSystem.depthMask(false);
 
-
-    protected static void box(BufferBuilder b, Matrix4f m, float hx, float hy, float hz,
-        float r, float g, float bl, float a)
-    {
-        for (int i = 0; i < 4; i++)
-        {
-            float sy = (i & 1) == 0 ? -hy : hy;
-            float sz = (i & 2) == 0 ? -hz : hz;
-
-            line(b, m, -hx, sy, sz, hx, sy, sz, r, g, bl, a);
-        }
-
-        for (int i = 0; i < 4; i++)
-        {
-            float sx = (i & 1) == 0 ? -hx : hx;
-            float sz = (i & 2) == 0 ? -hz : hz;
-
-            line(b, m, sx, -hy, sz, sx, hy, sz, r, g, bl, a);
-        }
-
-        for (int i = 0; i < 4; i++)
-        {
-            float sx = (i & 1) == 0 ? -hx : hx;
-            float sy = (i & 2) == 0 ? -hy : hy;
-
-            line(b, m, sx, sy, -hz, sx, sy, hz, r, g, bl, a);
-        }
-    }
-
-
-    protected static void fan(BufferBuilder b, Matrix4f m, float cx, float cy, float cz, float radius,
-        float ax, float ay, float az, float bx, float by, float bz, float r, float g, float bl, float a)
-    {
-        for (int i = 0; i < CIRCLE_SEGMENTS; i++)
-        {
-            double a0 = i / (double) CIRCLE_SEGMENTS * Math.PI * 2D;
-            double a1 = (i + 1) / (double) CIRCLE_SEGMENTS * Math.PI * 2D;
-            float x0 = cx + ax * (float) Math.cos(a0) * radius + bx * (float) Math.sin(a0) * radius;
-            float y0 = cy + ay * (float) Math.cos(a0) * radius + by * (float) Math.sin(a0) * radius;
-            float z0 = cz + az * (float) Math.cos(a0) * radius + bz * (float) Math.sin(a0) * radius;
-            float x1 = cx + ax * (float) Math.cos(a1) * radius + bx * (float) Math.sin(a1) * radius;
-            float y1 = cy + ay * (float) Math.cos(a1) * radius + by * (float) Math.sin(a1) * radius;
-            float z1 = cz + az * (float) Math.cos(a1) * radius + bz * (float) Math.sin(a1) * radius;
-
-            b.vertex(m, cx, cy, cz).color(r, g, bl, a);
-            b.vertex(m, x0, y0, z0).color(r, g, bl, 0F);
-            b.vertex(m, x1, y1, z1).color(r, g, bl, 0F);
-            b.vertex(m, x1, y1, z1).color(r, g, bl, 0F);
-        }
-    }
-
-
-    protected static void sphere(BufferBuilder b, Matrix4f m, float cx, float cy, float cz, float radius,
-        float r, float g, float bl, float a)
-    {
-        circle(b, m, cx, cy, cz, radius, 1F, 0F, 0F, 0F, 1F, 0F, r, g, bl, a);
-        circle(b, m, cx, cy, cz, radius, 1F, 0F, 0F, 0F, 0F, 1F, r, g, bl, a);
-        circle(b, m, cx, cy, cz, radius, 0F, 1F, 0F, 0F, 0F, 1F, r, g, bl, a);
-    }
-
-
-    private static void coneFan(BufferBuilder b, Matrix4f m, float length, float mouth,
-        float r, float g, float bl, float a)
-    {
-        for (int i = 0; i < CIRCLE_SEGMENTS; i++)
-        {
-            double a0 = i / (double) CIRCLE_SEGMENTS * Math.PI * 2D;
-            double a1 = (i + 1) / (double) CIRCLE_SEGMENTS * Math.PI * 2D;
-            float x0 = (float) Math.cos(a0) * mouth;
-            float y0 = (float) Math.sin(a0) * mouth;
-            float x1 = (float) Math.cos(a1) * mouth;
-            float y1 = (float) Math.sin(a1) * mouth;
-
-            b.vertex(m, 0F, 0F, 0F).color(r, g, bl, a);
-            b.vertex(m, x0, y0, length).color(r, g, bl, 0F);
-            b.vertex(m, x1, y1, length).color(r, g, bl, 0F);
-            b.vertex(m, x1, y1, length).color(r, g, bl, 0F);
-        }
+        BufferRenderer.drawWithGlobalProgram(built);
     }
 
 
@@ -317,18 +235,14 @@ public abstract class LightFormRenderer <T extends LightForm> extends FormRender
         float glowA = Math.min(0.85F, 0.1F + intensity * 0.07F);
         float glowR = 0.45F + Math.min(intensity, 10F) * 0.05F;
 
-        fan(b, m, 0F, 0F, 0F, glowR, 1F, 0F, 0F, 0F, 1F, 0F, r, g, bl, glowA);
-        fan(b, m, 0F, 0F, 0F, glowR, 1F, 0F, 0F, 0F, 0F, 1F, r, g, bl, glowA);
-        fan(b, m, 0F, 0F, 0F, glowR, 0F, 1F, 0F, 0F, 0F, 1F, r, g, bl, glowA);
+        LightGuide.threePlaneFan(b, m, glowR, r, g, bl, glowA);
 
         if (air.haze > 0.001F)
         {
             float hazeR = Math.min(range * 0.6F, 8F);
             float hazeA = Math.min(0.22F, air.haze * 0.05F);
 
-            fan(b, m, 0F, 0F, 0F, hazeR, 1F, 0F, 0F, 0F, 1F, 0F, r, g, bl, hazeA);
-            fan(b, m, 0F, 0F, 0F, hazeR, 1F, 0F, 0F, 0F, 0F, 1F, r, g, bl, hazeA);
-            fan(b, m, 0F, 0F, 0F, hazeR, 0F, 1F, 0F, 0F, 0F, 1F, r, g, bl, hazeA);
+            LightGuide.threePlaneFan(b, m, hazeR, r, g, bl, hazeA);
         }
 
         /* Place ground pool on camera-unrotated preview floor plane (y = 0.02) via sceneToView so rotating the lamp never tilts the pool. */
@@ -341,16 +255,36 @@ public abstract class LightFormRenderer <T extends LightForm> extends FormRender
             float poolR = Math.min(range, 24F);
             float poolA = Math.min(0.3F, 0.04F + intensity * 0.025F);
 
-            fan(b, sceneToView, scenePos.x, 0.02F, scenePos.z, poolR, 1F, 0F, 0F, 0F, 0F, 1F, r, g, bl, poolA);
+            LightGuide.fan(b, sceneToView, scenePos.x, 0.02F, scenePos.z, poolR, 1F, 0F, 0F, 0F, 0F, 1F, r, g, bl, poolA);
         }
 
         if (this.form instanceof SpotLightForm spot && air.beam > 0.001F)
         {
-            float length = Math.min(range, 12F);
-            float mouth = (float) Math.tan(Math.toRadians(spot.angle.get() * 0.5F)) * length;
+            float length = this.gizmoReach();
+            float mouth = coneMouth(spot.angle.get(), length);
             float coneA = Math.min(0.28F, 0.05F + air.beam * 0.05F);
 
-            coneFan(b, m, length, mouth, r, g, bl, coneA);
+            LightGuide.coneFan(b, m, length, mouth, r, g, bl, coneA);
+        }
+    }
+
+
+    protected float gizmoReach()
+    {
+        return Math.min(this.form.range.get(), MAX_GIZMO_REACH);
+    }
+
+
+    protected void sphereGrabHandles(BufferBuilder buffer, Matrix4f matrix, FormRenderingContext context,
+        float radius, float grab, String handle)
+    {
+        for (float[] axes : LightGuide.SPHERE_AXES)
+        {
+            int index = context.getPickingIndex();
+
+            LightGuide.ring(buffer, matrix, 0F, 0F, 0F, radius, grab, axes[0], axes[1], axes[2], axes[3], axes[4], axes[5],
+                stencilR(index), stencilG(index), stencilB(index), 1F);
+            context.stencilMap.addPicking(this.form, handle);
         }
     }
 
@@ -375,14 +309,10 @@ public abstract class LightFormRenderer <T extends LightForm> extends FormRender
 
         if (built != null)
         {
-            RenderSystem.setShader(GameRenderer::getPositionColorProgram);
-            RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
             RenderSystem.disableBlend();
-            RenderSystem.disableCull();
-            RenderSystem.depthMask(false);
             RenderSystem.disableDepthTest();
 
-            BufferRenderer.drawWithGlobalProgram(built);
+            drawBuilt(built);
 
             RenderSystem.enableDepthTest();
             RenderSystem.depthMask(true);
@@ -403,15 +333,11 @@ public abstract class LightFormRenderer <T extends LightForm> extends FormRender
 
         if (fxBuilt != null)
         {
-            RenderSystem.setShader(GameRenderer::getPositionColorProgram);
-            RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
             RenderSystem.enableBlend();
             RenderSystem.blendFunc(GlStateManager.SrcFactor.SRC_ALPHA, GlStateManager.DstFactor.ONE);
             RenderSystem.enableDepthTest();
-            RenderSystem.depthMask(false);
-            RenderSystem.disableCull();
 
-            BufferRenderer.drawWithGlobalProgram(fxBuilt);
+            drawBuilt(fxBuilt);
         }
 
         BufferBuilder gizmo = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLES, VertexFormats.POSITION_COLOR);
@@ -422,15 +348,11 @@ public abstract class LightFormRenderer <T extends LightForm> extends FormRender
 
         if (gizmoBuilt != null)
         {
-            RenderSystem.setShader(GameRenderer::getPositionColorProgram);
-            RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
             RenderSystem.enableBlend();
             RenderSystem.defaultBlendFunc();
-            RenderSystem.disableCull();
-            RenderSystem.depthMask(false);
             RenderSystem.disableDepthTest();
 
-            BufferRenderer.drawWithGlobalProgram(gizmoBuilt);
+            drawBuilt(gizmoBuilt);
         }
 
         RenderSystem.enableDepthTest();

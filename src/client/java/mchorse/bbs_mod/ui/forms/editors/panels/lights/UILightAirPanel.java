@@ -25,33 +25,13 @@ public class UILightAirPanel <T extends LightForm> extends UILightPanelBase<T>
     {
         super(editor);
 
-        this.volumetric = new UITrackpad(this.dial((f) -> f.air, (v) -> this.form.air.getOriginalValue().beam = v.floatValue()));
-        this.volumetric.limit(0F).values(0.05F);
-        this.volumetric.tooltip(LightKeys.BEAM_TOOLTIP);
-
-        this.haze = new UITrackpad(this.dial((f) -> f.air, (v) -> this.form.air.getOriginalValue().haze = v.floatValue()));
-        this.haze.limit(0F).values(0.05F);
-        this.haze.tooltip(LightKeys.HAZE_TOOLTIP);
-
-        this.dust = new UISliderTrackpad(this.dial((f) -> f.air, (v) -> this.form.air.getOriginalValue().dust = v.floatValue()));
-        this.dust.limit(0F, 1F).values(0.02F);
-        this.dust.tooltip(LightKeys.DUST_TOOLTIP);
-
-        this.dustSize = new UITrackpad(this.dial((f) -> f.air, (v) -> this.form.air.getOriginalValue().dustSize = v.floatValue()));
-        this.dustSize.limit(0.1F, 8F).values(0.05F);
-        this.dustSize.tooltip(LightKeys.MOTE_SIZE_TOOLTIP);
-
-        this.dispersion = new UISliderTrackpad(this.dial((f) -> f.air, (v) -> this.form.air.getOriginalValue().prism = v.floatValue()));
-        this.dispersion.limit(0F, 1F).values(0.02F);
-        this.dispersion.tooltip(LightKeys.PRISM_TOOLTIP);
-
-        this.dispersionScale = new UITrackpad(this.dial((f) -> f.air, (v) -> this.form.air.getOriginalValue().prismScale = v.floatValue()));
-        this.dispersionScale.limit(0.1F, 4F).values(0.05F);
-        this.dispersionScale.tooltip(LightKeys.PRISM_SCALE_TOOLTIP);
-
-        this.bounce = new UISliderTrackpad(this.dial((f) -> f.air, (v) -> this.form.air.getOriginalValue().bounce = v.floatValue()));
-        this.bounce.limit(0F, 1F).values(0.02F);
-        this.bounce.tooltip(LightKeys.BOUNCE_TOOLTIP);
+        this.volumetric = this.trackpad((f) -> f.air, (v) -> this.form.air.getOriginalValue().beam = v.floatValue(), 0F, 0.05F, LightKeys.BEAM_TOOLTIP);
+        this.haze = this.trackpad((f) -> f.air, (v) -> this.form.air.getOriginalValue().haze = v.floatValue(), 0F, 0.05F, LightKeys.HAZE_TOOLTIP);
+        this.dust = this.slider((f) -> f.air, (v) -> this.form.air.getOriginalValue().dust = v.floatValue(), 0F, 1F, 0.02F, LightKeys.DUST_TOOLTIP);
+        this.dustSize = this.trackpad((f) -> f.air, (v) -> this.form.air.getOriginalValue().dustSize = v.floatValue(), 0.1F, 8F, 0.05F, LightKeys.MOTE_SIZE_TOOLTIP);
+        this.dispersion = this.slider((f) -> f.air, (v) -> this.form.air.getOriginalValue().prism = v.floatValue(), 0F, 1F, 0.02F, LightKeys.PRISM_TOOLTIP);
+        this.dispersionScale = this.trackpad((f) -> f.air, (v) -> this.form.air.getOriginalValue().prismScale = v.floatValue(), 0.1F, 4F, 0.05F, LightKeys.PRISM_SCALE_TOOLTIP);
+        this.bounce = this.slider((f) -> f.air, (v) -> this.form.air.getOriginalValue().bounce = v.floatValue(), 0F, 1F, 0.02F, LightKeys.BOUNCE_TOOLTIP);
 
         UILightSection air = this.section(LightKeys.SECTION_AIR);
 
