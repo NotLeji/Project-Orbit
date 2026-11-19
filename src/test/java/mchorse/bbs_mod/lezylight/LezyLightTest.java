@@ -63,6 +63,7 @@ public class LezyLightTest
             testPart4ReviewRegressions();
             testToonDepthGateAndPhase1();
             testShadowBudgetPhase2();
+            testTimeSlicingPhase3();
         }
 
         System.out.println("LezyLightTest: all checks passed!");
@@ -669,6 +670,66 @@ public class LezyLightTest
         check(selected.size() == 8 && !selected.contains(7L) && selected.contains(8L),
             "Once hold expires and rank drops below budget+2, higher-ranked light takes slot");
         reset.invoke(null);
+    }
+
+
+    private static void testTimeSlicingPhase3() throws Exception
+    {
+        int prevPreset = BBSSettings.lezyLightQualityPreset.get();
+        int prevExport = BBSSettings.lezyLightExportQualityPreset.get();
+
+        try
+        {
+            BBSSettings.lezyLightExportQualityPreset.set(0);
+            LezyLightAPI.setExportCheck(() -> false);
+
+            BBSSettings.lezyLightQualityPreset.set(0);
+            check(LezyLightAPI.dynCadence() == 3, "Low preset dynamic cadence must be 3");
+            check(LezyLightAPI.rebakeBudget() == 1, "Low preset rebake budget must be 1");
+
+            BBSSettings.lezyLightQualityPreset.set(1);
+            check(LezyLightAPI.dynCadence() == 2, "Medium preset dynamic cadence must be 2");
+            check(LezyLightAPI.rebakeBudget() == 2, "Medium preset rebake budget must be 2");
+
+            BBSSettings.lezyLightQualityPreset.set(2);
+            check(LezyLightAPI.dynCadence() == 1, "High preset dynamic cadence must be 1");
+            check(LezyLightAPI.rebakeBudget() == 4, "High preset rebake budget must be 4");
+
+            BBSSettings.lezyLightQualityPreset.set(0);
+            LezyLightAPI.setExportCheck(() -> true);
+            check(LezyLightAPI.dynCadence() == 1, "Export must force dynamic cadence 1 regardless of preset");
+        }
+        finally
+        {
+            LezyLightAPI.setExportCheck(null);
+            BBSSettings.lezyLightQualityPreset.set(prevPreset);
+            BBSSettings.lezyLightExportQualityPreset.set(prevExport);
+        }
+
+        Class<?> mapper = Class.forName("mchorse.bbs_mod.lezylight.shadow.ShadowMapper");
+        Method skip = mapper.getMethod("isCadenceSkipForTest",
+            int.class, long.class, int.class, boolean.class, boolean.class);
+
+        /* With cadence 3, each light updates on exactly 1 of every 3 frames, staggered by id. */
+        int updatesId0 = 0;
+        int updatesId1 = 0;
+
+        for (int f = 0; f < 6; f++)
+        {
+            if (!(Boolean) skip.invoke(null, f, 0L, 3, false, false))
+            {
+                updatesId0++;
+            }
+
+            if (!(Boolean) skip.invoke(null, f, 1L, 3, false, false))
+            {
+                updatesId1++;
+            }
+        }
+
+        check(updatesId0 == 2 && updatesId1 == 2, "Cadence 3 must update twice across 6 frames");
+        check(!(Boolean) skip.invoke(null, 1, 0L, 3, true, false), "Export flag must disable cadence skips");
+        check(!(Boolean) skip.invoke(null, 1, 0L, 1, false, false), "Cadence 1 must never skip");
     }
 
 

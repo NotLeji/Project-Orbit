@@ -25,6 +25,8 @@ public final class LezyLightAPI
     private static final int[] PRESET_FILTER = {0, 1, 2, 3};
     private static final int[] PRESET_SHADOW_BUDGET = {4, 8, Integer.MAX_VALUE, Integer.MAX_VALUE};
     private static final float[] PRESET_POINT_SHADOW_DIST = {24F, Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE};
+    private static final int[] PRESET_DYN_CADENCE = {3, 2, 1, 1};
+    private static final int[] PRESET_REBAKE_BUDGET = {1, 2, 4, 4};
     private static final float[] PRESET_VOL_DENSITY = {2F, 4F, 6F, 8F};
     private static final float[] PRESET_VOL_MIN = {8F, 16F, 24F, 32F};
     private static final float[] PRESET_VOL_MAX = {24F, 64F, 96F, 128F};
@@ -167,6 +169,24 @@ public final class LezyLightAPI
     public static float pointShadowMaxDistance()
     {
         return PRESET_POINT_SHADOW_DIST[qualityPreset()];
+    }
+
+
+    /**
+     * Returns the frame cadence for dynamic shadow and actor-tile redraws (1 during export).
+     */
+    public static int dynCadence()
+    {
+        return isExporting() ? 1 : PRESET_DYN_CADENCE[qualityPreset()];
+    }
+
+
+    /**
+     * Returns the maximum number of static shadow rebakes and occluder builds per frame.
+     */
+    public static int rebakeBudget()
+    {
+        return PRESET_REBAKE_BUDGET[qualityPreset()];
     }
 
 

@@ -93,9 +93,9 @@ public final class OccluderCache
 
 
     /**
-     * Returns baked occluders for {@code lightId}, reusing shared quantized volumes with hysteresis.
+     * Returns whether obtaining occluders for {@code lightId} requires a synchronous world scan.
      */
-    public static Entry get(long lightId, World world, double x, double y, double z, float radius, int frame)
+    public static boolean needsBuild(long lightId, double x, double y, double z, float radius)
     {
         int bx = (int) Math.floor(x);
         int by = (int) Math.floor(y);
@@ -103,9 +103,40 @@ public final class OccluderCache
         int r = (int) Math.ceil(radius);
         LightSlot slot = CACHE.get(lightId);
 
-        if (slot != null && slot.volume != null && slot.volume.built && slot.volume.key != 0L
-            && encloses(bx, by, bz, r, slot.volume.centreX, slot.volume.centreY, slot.volume.centreZ,
-                slot.volume.radius))
+        if (enclosedBySlot(slot, bx, by, bz, r))
+        {
+            return false;
+        }
+
+        long vKey = volumeKey(bx, by, bz, r);
+        Entry entry = VOLUMES.get(vKey);
+
+        return entry == null || !entry.built || entry.key != vKey;
+    }
+
+
+    /**
+     * Returns baked occluders for {@code lightId}, reusing shared quantized volumes with hysteresis.
+     */
+    public static Entry get(long lightId, World world, double x, double y, double z, float radius, int frame)
+    {
+        return get(lightId, world, x, y, z, radius, frame, true);
+    }
+
+
+    /**
+     * Returns baked occluders for {@code lightId}, optionally skipping uncached builds when over budget.
+     */
+    public static Entry get(long lightId, World world, double x, double y, double z, float radius,
+        int frame, boolean allowBuild)
+    {
+        int bx = (int) Math.floor(x);
+        int by = (int) Math.floor(y);
+        int bz = (int) Math.floor(z);
+        int r = (int) Math.ceil(radius);
+        LightSlot slot = CACHE.get(lightId);
+
+        if (enclosedBySlot(slot, bx, by, bz, r))
         {
             slot.lastUsed = frame;
             slot.volume.lastUsed = frame;
@@ -128,6 +159,19 @@ public final class OccluderCache
 
         if (entry == null || !entry.built || entry.key != vKey)
         {
+            if (!allowBuild)
+            {
+                if (slot != null && slot.volume != null && slot.volume.built)
+                {
+                    slot.lastUsed = frame;
+                    slot.volume.lastUsed = frame;
+
+                    return slot.volume;
+                }
+
+                return null;
+            }
+
             if (entry == null)
             {
                 entry = new Entry();
@@ -158,6 +202,26 @@ public final class OccluderCache
         slot.lastUsed = frame;
 
         return entry;
+    }
+
+
+    private static boolean enclosedBySlot(LightSlot slot, int bx, int by, int bz, int r)
+    {
+        return slot != null && slot.volume != null && slot.volume.built && slot.volume.key != 0L
+            && encloses(bx, by, bz, r, slot.volume.centreX, slot.volume.centreY, slot.volume.centreZ,
+                slot.volume.radius);
+    }
+
+
+    private static long volumeKey(int bx, int by, int bz, int r)
+    {
+        int qx = Math.floorDiv(bx, CELL_SIZE) * CELL_SIZE + CELL_SIZE / 2;
+        int qy = Math.floorDiv(by, CELL_SIZE) * CELL_SIZE + CELL_SIZE / 2;
+        int qz = Math.floorDiv(bz, CELL_SIZE) * CELL_SIZE + CELL_SIZE / 2;
+        int bucketR = ((r + CELL_SIZE - 1) / CELL_SIZE) * CELL_SIZE + CELL_SIZE;
+        long vKey = key(qx, qy, qz, bucketR);
+
+        return vKey == 0L ? 1L : vKey;
     }
 
 

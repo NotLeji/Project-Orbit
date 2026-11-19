@@ -92,7 +92,6 @@ public final class ShadowMapper
     private static final int FULL_BRIGHT = LightmapTextureManager.pack(15, 15);
     private static final float WIDE_SPOT_COS = 0.5F;
     private static final float ACTOR_FIT_RADIUS = 1.6F;
-    private static final int MAX_STATIC_REBAKES = 4;
     private static final int MAX_CASTERS = 64;
     private static final int RECT_PAD = 4;
 
@@ -413,9 +412,10 @@ public final class ShadowMapper
         frame++;
         boolean exporting = LezyLightAPI.isExporting();
         float td = tickDelta();
+        int presetRebake = LezyLightAPI.rebakeBudget();
 
-        rebakeBudget = exporting ? Integer.MAX_VALUE : MAX_STATIC_REBAKES;
-        mandatoryBudget = exporting ? Integer.MAX_VALUE : MAX_STATIC_REBAKES;
+        rebakeBudget = exporting ? Integer.MAX_VALUE : presetRebake;
+        mandatoryBudget = exporting ? Integer.MAX_VALUE : presetRebake;
         FRAME_ENTITIES.clear();
         world.getEntities().forEach(FRAME_ENTITIES::add);
         collectFrameActors(td);
@@ -444,7 +444,7 @@ public final class ShadowMapper
 
         List<Light> snapshot = new ArrayList<>(SHADOW_CANDIDATES);
 
-        if (useFastShadows() && !PENDING_IDS.isEmpty())
+        if (!PENDING_IDS.isEmpty())
         {
             List<Light> ordered = new ArrayList<>(snapshot.size());
 
@@ -614,6 +614,40 @@ public final class ShadowMapper
     }
 
 
+    /**
+     * Exposes round-robin dynamic cadence skip logic for headless verification.
+     */
+    public static boolean isCadenceSkipForTest(int frameIndex, long lightId, int cadence,
+        boolean exporting, boolean noDynCadence)
+    {
+        return !noDynCadence && !exporting && cadence > 1 && Math.floorMod(frameIndex + (int) lightId, cadence) != 0;
+    }
+
+
+    private static boolean reuseDynamicAndActors(Light light, Persisted saved, List<double[]> actors,
+        int first, long id)
+    {
+        if (saved.lastActorCount != actors.size())
+        {
+            return false;
+        }
+
+        for (int slot = 0; slot < Light.ACTOR_SLOTS; slot++)
+        {
+            if (saved.actorTile[slot] >= 0
+                && ShadowAtlas.lease(actorId(id, slot), 1) != saved.actorTile[slot])
+            {
+                return false;
+            }
+        }
+
+        applyPersisted(light);
+        tilesSkipped++;
+
+        return light.shadowTile == first;
+    }
+
+
     private static void renderLight(Light light, ClientWorld world, ShaderProgram shader)
     {
         long id = idOf(light);
@@ -642,13 +676,34 @@ public final class ShadowMapper
         }
 
         Persisted sticky = PERSISTED.get(id);
+        float occRadius = Math.min(light.range, 48F);
+        boolean paidBudget = false;
+        boolean allowOccBuild = true;
+
+        if (!NO_BUDGET && !LezyLightAPI.isExporting()
+            && OccluderCache.needsBuild(id, light.x, light.y, light.z, occRadius))
+        {
+            allowOccBuild = consumeRebakeBudget(id, sticky == null);
+            paidBudget = allowOccBuild;
+        }
+
+        OccluderCache.Entry occluders = OccluderCache.get(id, world,
+            light.x, light.y, light.z, occRadius, frame, allowOccBuild);
+
+        if (occluders == null)
+        {
+            if (sticky != null)
+            {
+                reuseStaleMap(light, sticky, first, leaseKept);
+            }
+
+            return;
+        }
 
         gatherLightCasters(world, light);
 
         List<double[]> actors = !light.affectEntities || NO_ACTOR_TILE || !LezyLightAPI.qualityActorTiles()
             ? Collections.emptyList() : nearestActors(light, sticky);
-        OccluderCache.Entry occluders = OccluderCache.get(id, world,
-            light.x, light.y, light.z, Math.min(light.range, 48F), frame);
         Persisted saved = PERSISTED.computeIfAbsent(id, (k) -> new Persisted());
         int dynMask = dynamicFaceMask(light);
 
@@ -659,69 +714,41 @@ public final class ShadowMapper
 
         boolean hasDynamic = dynMask != 0;
         float far = Math.max(light.range, ShadowAtlas.NEAR + 0.15F);
-        float lx = (float) (light.x - occluders.originX);
-        float ly = (float) (light.y - occluders.originY);
-        float lz = (float) (light.z - occluders.originZ);
-
         Matrix4f[] views = new Matrix4f[baseTiles];
         Matrix4f[] projections = new Matrix4f[baseTiles];
 
-        if (point)
-        {
-            Matrix4f projection = new Matrix4f().perspective(2F * (float) Math.atan(1.03D), 1F,
-                ShadowAtlas.NEAR, far);
+        setupFaceMatrices(light, occluders, point, far, views, projections);
 
-            for (int face = 0; face < 6; face++)
-            {
-                Vector3f dir = FACE_DIR[face];
-                Vector3f up = FACE_UP[face];
-
-                views[face] = new Matrix4f().lookAt(
-                    lx, ly, lz,
-                    lx + dir.x, ly + dir.y, lz + dir.z,
-                    up.x, up.y, up.z);
-                projections[face] = projection;
-            }
-        }
-        else
-        {
-            float cosEdge = light.dispersion > 0.001F ? light.cosOuter - 0.35F : light.cosOuter;
-            float angle = (float) Math.toDegrees(Math.acos(Math.max(-0.999F, Math.min(0.999F, cosEdge)))) * 2F;
-            Matrix4f projection = new Matrix4f().perspective(
-                (float) Math.toRadians(Math.max(10F, Math.min(170F, angle))), 1F, ShadowAtlas.NEAR, far);
-
-            Vector3f dir = new Vector3f(light.dirX, light.dirY, light.dirZ).normalize();
-            Vector3f up = Math.abs(dir.y) > 0.99F ? new Vector3f(0F, 0F, 1F) : new Vector3f(0F, 1F, 0F);
-
-            views[0] = new Matrix4f().lookAt(
-                lx, ly, lz,
-                lx + dir.x, ly + dir.y, lz + dir.z,
-                up.x, up.y, up.z);
-            projections[0] = projection;
-
-            light.shadowMatrix.set(projection).mul(views[0]).translate(
-                -occluders.originX, -occluders.originY, -occluders.originZ);
-        }
+        boolean cadenceSkip = isCadenceSkipForTest(frame, id, LezyLightAPI.dynCadence(),
+            LezyLightAPI.isExporting(), NO_DYNCADENCE);
 
         if (useFastShadows() && !NO_STATIC_LIVE)
         {
             renderLightSplit(light, world, occluders, shader, saved, actors, first, leaseKept,
-                id, baseTiles, far, hasDynamic, dynMask, views, projections);
+                id, baseTiles, far, hasDynamic, dynMask, views, projections, paidBudget, cadenceSkip);
 
             return;
         }
 
-        /* Un-split baseline: redraw all base tiles unless completely static and unchanged. */
+        /* Un-split baseline: redraw all base tiles unless static/unchanged or cadence-skipped. */
         if (!NO_SKIP && leaseKept && saved.valid && saved.tile == first
             && occluders.builtFrame != frame
-            && !hasDynamic && !saved.hadDynamic
             && saved.sameState(light, baseTiles))
         {
-            light.shadowTile = first;
-            light.shadowMatrix.set(saved.matrix);
-            tilesSkipped++;
+            if (!hasDynamic && !saved.hadDynamic)
+            {
+                light.shadowTile = first;
+                light.shadowMatrix.set(saved.matrix);
+                tilesSkipped++;
 
-            return;
+                return;
+            }
+
+            if (hasDynamic && saved.hadDynamic && cadenceSkip
+                && reuseDynamicAndActors(light, saved, actors, first, id))
+            {
+                return;
+            }
         }
 
         tilesRendered++;
@@ -743,10 +770,54 @@ public final class ShadowMapper
     }
 
 
+    private static void setupFaceMatrices(Light light, OccluderCache.Entry occluders, boolean point,
+        float far, Matrix4f[] views, Matrix4f[] projections)
+    {
+        float lx = (float) (light.x - occluders.originX);
+        float ly = (float) (light.y - occluders.originY);
+        float lz = (float) (light.z - occluders.originZ);
+
+        if (point)
+        {
+            Matrix4f projection = new Matrix4f().perspective(2F * (float) Math.atan(1.03D), 1F,
+                ShadowAtlas.NEAR, far);
+
+            for (int face = 0; face < 6; face++)
+            {
+                Vector3f dir = FACE_DIR[face];
+                Vector3f up = FACE_UP[face];
+
+                views[face] = new Matrix4f().lookAt(
+                    lx, ly, lz,
+                    lx + dir.x, ly + dir.y, lz + dir.z,
+                    up.x, up.y, up.z);
+                projections[face] = projection;
+            }
+
+            return;
+        }
+
+        float cosEdge = light.dispersion > 0.001F ? light.cosOuter - 0.35F : light.cosOuter;
+        float angle = (float) Math.toDegrees(Math.acos(Math.max(-0.999F, Math.min(0.999F, cosEdge)))) * 2F;
+        Matrix4f projection = new Matrix4f().perspective(
+            (float) Math.toRadians(Math.max(10F, Math.min(170F, angle))), 1F, ShadowAtlas.NEAR, far);
+        Vector3f dir = new Vector3f(light.dirX, light.dirY, light.dirZ).normalize();
+        Vector3f up = Math.abs(dir.y) > 0.99F ? new Vector3f(0F, 0F, 1F) : new Vector3f(0F, 1F, 0F);
+
+        views[0] = new Matrix4f().lookAt(
+            lx, ly, lz,
+            lx + dir.x, ly + dir.y, lz + dir.z,
+            up.x, up.y, up.z);
+        projections[0] = projection;
+        light.shadowMatrix.set(projection).mul(views[0]).translate(
+            -occluders.originX, -occluders.originY, -occluders.originZ);
+    }
+
+
     private static void renderLightSplit(Light light, ClientWorld world, OccluderCache.Entry occluders,
         ShaderProgram shader, Persisted saved, List<double[]> actors, int first, boolean leaseKept,
         long id, int baseTiles, float far, boolean hasDynamic, int dynMask,
-        Matrix4f[] views, Matrix4f[] projections)
+        Matrix4f[] views, Matrix4f[] projections, boolean paidBudget, boolean cadenceSkip)
     {
         int[] dynRects = computeDynRects(views, projections, occluders, baseTiles);
         boolean mapValid = hasDynamic ? saved.staticValid : saved.valid;
@@ -780,11 +851,8 @@ public final class ShadowMapper
         {
             light.shadowMatrix.set(saved.matrix);
 
-            if (!NO_DYNCADENCE && !LezyLightAPI.isExporting() && actors.isEmpty() && ((frame + (int) id) & 1) == 1)
+            if (cadenceSkip && reuseDynamicAndActors(light, saved, actors, first, id))
             {
-                finishLight(light, world, occluders, shader, saved, actors, first, id, baseTiles,
-                    true, saved.lastDynMask, saved.lastDynRects, false);
-
                 return;
             }
 
@@ -804,7 +872,7 @@ public final class ShadowMapper
 
         boolean mandatory = !leaseKept || saved.tile != first || (!saved.valid && !saved.staticValid);
 
-        if (!NO_BUDGET && !consumeRebakeBudget(id, mandatory))
+        if (!paidBudget && !NO_BUDGET && !consumeRebakeBudget(id, mandatory))
         {
             reuseStaleMap(light, saved, first, leaseKept);
 
@@ -991,6 +1059,8 @@ public final class ShadowMapper
             saved.actorTan[slot] = light.actorTan[slot];
             saved.actorMatrix[slot].set(light.actorMatrix[slot]);
         }
+
+        saved.lastActorCount = actors.size();
 
         if (updateStatic)
         {
@@ -2267,6 +2337,7 @@ public final class ShadowMapper
         boolean groupFilter;
         int groupsHash;
         int occludersFrame = -1;
+        int lastActorCount = -1;
 
 
         boolean sameState(Light light, int tileCount)
