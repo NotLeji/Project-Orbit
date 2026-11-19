@@ -317,6 +317,9 @@ public final class LightKeys
     static
     {
         config("title", "LezyLight", "LezyLight");
+        config("tooltip",
+            "Dynamic point, spot, area, and ambient lighting, shadows, and volumetric beams.",
+            "Динамическое освещение, тени и объёмные лучи LezyLight.");
         config("enabled", "Enabled", "Включено");
         config("enabled-comment",
             "Master toggle for LezyLight collection, rendering, and shadows.",
@@ -329,6 +332,10 @@ public final class LightKeys
         config("quality_preset-comment",
             "Shadow map resolution (512/1024/2048 texels), shadow atlas memory, edge filtering and volumetric beam density.",
             "Разрешение теневых карт (512/1024/2048), память атласа, фильтрация краёв и плотность объёмных лучей.");
+        config("export_quality_preset", "Quality while Export", "Качество при экспорте");
+        config("export_quality_preset-comment",
+            "Quality preset used automatically during video export or recording. Match Preview keeps the active preview preset.",
+            "Пресет качества, автоматически применяемый при экспорте или записи видео. Как в превью — оставляет текущий пресет.");
         config("depth16", "16-bit shadow depth", "16-бит глубина теней");
         config("depth16-comment",
             "Uses GL_DEPTH_COMPONENT16 instead of 24-bit depth for the shadow atlas to save VRAM and bandwidth on iGPUs.",

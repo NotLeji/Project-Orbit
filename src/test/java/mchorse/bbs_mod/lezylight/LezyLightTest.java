@@ -1,6 +1,9 @@
 package mchorse.bbs_mod.lezylight;
 
+import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.data.types.MapType;
+import mchorse.bbs_mod.settings.SettingsBuilder;
+import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.forms.FormArchitect;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.lights.AmbientLightForm;
@@ -506,6 +509,10 @@ public class LezyLightTest
             "BBSSettings.lezyLightDepth16 field must exist");
         check(settingsClass.getField("lezyLightFastShadows") != null,
             "BBSSettings.lezyLightFastShadows field must exist");
+        check(settingsClass.getField("lezyLightExportQualityPreset") != null,
+            "BBSSettings.lezyLightExportQualityPreset field must exist");
+
+        testExportQualityAndSettingsMigration();
 
         Class<?> mapper = Class.forName("mchorse.bbs_mod.lezylight.shadow.ShadowMapper");
         Method sameState = mapper.getMethod("isSameCachedStateForTest", Light.class, Light.class, int.class);
@@ -836,6 +843,70 @@ public class LezyLightTest
 
         check(missing <= maxAllowedMissing,
             "Synthetic patch for " + pathStr + " had " + missing + " missing anchors (max " + maxAllowedMissing + ")");
+    }
+
+
+    private static void testExportQualityAndSettingsMigration()
+    {
+        BBSSettings.register(new SettingsBuilder(Icons.GEAR, "bbs", null));
+        BBSSettings.lezyLightQualityPreset.set(0);
+        BBSSettings.lezyLightExportQualityPreset.set(3);
+        LezyLightAPI.setExportCheck(() -> false);
+        check(LezyLightAPI.qualityPreset() == 0, "Preview must use lezyLightQualityPreset (Low=0)");
+
+        LezyLightAPI.setExportCheck(() -> true);
+        check(LezyLightAPI.qualityPreset() == 2, "Export must override to High (2) when export preset is 3");
+
+        BBSSettings.lezyLightExportQualityPreset.set(0);
+        check(LezyLightAPI.qualityPreset() == 0, "Export preset 0 (Match Preview) must keep preview preset");
+        LezyLightAPI.setExportCheck(null);
+
+        MapType legacy = new MapType();
+        MapType guides = new MapType();
+        MapType snap = new MapType();
+        MapType lighting = new MapType();
+        MapType lod = new MapType();
+        MapType perf = new MapType();
+        MapType uiPerf = new MapType();
+        MapType video = new MapType();
+
+        guides.putBool("action_safe", true);
+        guides.putInt("color", 0x11223344);
+        snap.putBool("player_to_preview", true);
+        lighting.putBool("night_vision", true);
+        lod.putInt("render_limit", 42);
+        perf.putInt("throttle_ticks", 7);
+        uiPerf.putBool("world_skip", true);
+        video.putBool("open_folder_on_import", false);
+        video.putInt("baking_batch_percent", 25);
+
+        legacy.put("guides", guides);
+        legacy.put("snap", snap);
+        legacy.put("lighting", lighting);
+        legacy.put("lod", lod);
+        legacy.put("perf", perf);
+        legacy.put("ui_perf", uiPerf);
+        legacy.put("video", video);
+
+        check(BBSSettings.migrateLegacySettings(legacy),
+            "Legacy post-1.21.1 categories must migrate");
+        check(legacy.getMap("viewport").getBool("guides_action_safe"),
+            "guides.action_safe must migrate to viewport.guides_action_safe");
+        check(legacy.getMap("viewport").getInt("framing_guides_color") == 0x11223344,
+            "guides.color must migrate to viewport.framing_guides_color");
+        check(legacy.getMap("viewport").getBool("snap_player_to_preview"),
+            "snap.player_to_preview must migrate to viewport.snap_player_to_preview");
+        check(legacy.getMap("viewport").getBool("night_vision"),
+            "lighting.night_vision must migrate to viewport.night_vision");
+        check(legacy.getMap("performance").getInt("lod_render_limit") == 42,
+            "lod.render_limit must migrate to performance.lod_render_limit");
+        check(legacy.getMap("performance").getInt("perf_throttle_ticks") == 7,
+            "perf.throttle_ticks must migrate to performance.perf_throttle_ticks");
+        check(legacy.getMap("performance").getBool("ui_world_skip"),
+            "ui_perf.world_skip must migrate to performance.ui_world_skip");
+        check(!legacy.getMap("workspace").getBool("open_folder_on_import")
+            && legacy.getMap("workspace").getInt("baking_batch_percent") == 25,
+            "video import/baking settings must migrate to workspace");
     }
 
 

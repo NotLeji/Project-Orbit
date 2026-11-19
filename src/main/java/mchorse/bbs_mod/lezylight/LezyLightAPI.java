@@ -2,6 +2,8 @@ package mchorse.bbs_mod.lezylight;
 
 import mchorse.bbs_mod.BBSSettings;
 
+import java.util.function.BooleanSupplier;
+
 /**
  * Public per-frame light submission API and shared quality preset accessors.
  */
@@ -9,6 +11,8 @@ public final class LezyLightAPI
 {
     public static final int DEFAULT_QUALITY_PRESET = 1;
     public static final int MAX_QUALITY_PRESET = 3;
+    public static final int DEFAULT_EXPORT_QUALITY_PRESET = 3;
+    public static final int MAX_EXPORT_QUALITY_PRESET = 4;
     public static final int DEFAULT_ACTOR_PRESET = 1;
     public static final int MAX_ACTOR_PRESET = 3;
     public static final int OPT_OFF = 0;
@@ -24,6 +28,26 @@ public final class LezyLightAPI
     private static final float[] PRESET_VOL_MAX_BRIGHT = {32F, 96F, 128F, 160F};
     private static final int[] PRESET_VOL_DIVISOR = {4, 2, 2, 2};
 
+    private static BooleanSupplier exportCheck = () -> false;
+
+
+    /**
+     * Registers a client predicate reporting whether video export or recording is active.
+     */
+    public static void setExportCheck(BooleanSupplier check)
+    {
+        exportCheck = check == null ? () -> false : check;
+    }
+
+
+    /**
+     * Returns whether video export or recording is currently active.
+     */
+    public static boolean isExporting()
+    {
+        return exportCheck.getAsBoolean();
+    }
+
 
     /**
      * Returns whether LezyLight rendering and collection are enabled.
@@ -35,10 +59,20 @@ public final class LezyLightAPI
 
 
     /**
-     * Returns the clamped quality preset index.
+     * Returns the clamped quality preset index, honoring export preset override while exporting.
      */
     public static int qualityPreset()
     {
+        if (isExporting() && BBSSettings.lezyLightExportQualityPreset != null)
+        {
+            int exportPreset = BBSSettings.lezyLightExportQualityPreset.get();
+
+            if (exportPreset > 0)
+            {
+                return Math.max(0, Math.min(exportPreset - 1, MAX_QUALITY_PRESET));
+            }
+        }
+
         return BBSSettings.lezyLightQualityPreset == null ? DEFAULT_QUALITY_PRESET
             : Math.max(0, Math.min(BBSSettings.lezyLightQualityPreset.get(), MAX_QUALITY_PRESET));
     }

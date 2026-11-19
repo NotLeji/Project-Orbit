@@ -275,6 +275,7 @@ public class BBSSettings {
 
 	public static ValueBoolean lezyLightEnabled;
 	public static ValueInt lezyLightQualityPreset;
+	public static ValueInt lezyLightExportQualityPreset;
 	public static ValueInt lezyLightActorPreset;
 	public static ValueBoolean lezyLightDepth16;
 	public static ValueInt lezyLightFastShadows;
@@ -630,6 +631,28 @@ public class BBSSettings {
 			migrated = true;
 		}
 
+		/* Consolidate post-1.21.1 settings into their semantic categories */
+		migrated |= migrateLegacyValue(root, "guides", "action_safe", "viewport", "guides_action_safe");
+		migrated |= migrateLegacyValue(root, "guides", "title_safe", "viewport", "guides_title_safe");
+		migrated |= migrateLegacyValue(root, "guides", "vertical", "viewport", "guides_vertical");
+		migrated |= migrateLegacyValue(root, "guides", "cinematic", "viewport", "guides_cinematic");
+		migrated |= migrateLegacyValue(root, "guides", "color", "viewport", "framing_guides_color");
+		migrated |= migrateLegacyValue(root, "guides", "show_labels", "viewport", "guides_show_labels");
+		migrated |= migrateLegacyValue(root, "snap", "player_to_preview", "viewport", "snap_player_to_preview");
+		migrated |= migrateLegacyValue(root, "lighting", "night_vision", "viewport", "night_vision");
+
+		migrated |= migrateLegacyValue(root, "lod", "enabled", "performance", "lod_enabled");
+		migrated |= migrateLegacyValue(root, "lod", "render_limit", "performance", "lod_render_limit");
+		migrated |= migrateLegacyValue(root, "lod", "focus_distance", "performance", "lod_focus_distance");
+		migrated |= migrateLegacyValue(root, "perf", "enabled", "performance", "perf_enabled");
+		migrated |= migrateLegacyValue(root, "perf", "throttle_distance", "performance", "perf_throttle_distance");
+		migrated |= migrateLegacyValue(root, "perf", "skip_distance", "performance", "perf_skip_distance");
+		migrated |= migrateLegacyValue(root, "perf", "throttle_ticks", "performance", "perf_throttle_ticks");
+		migrated |= migrateLegacyValue(root, "ui_perf", "async_keys", "performance", "ui_async_keys");
+		migrated |= migrateLegacyValue(root, "ui_perf", "world_skip", "performance", "ui_world_skip");
+
+		migrated |= migrateLegacyCategory(root, "video", "workspace", "open_folder_on_import", "baking_batch_percent");
+
 		return migrated;
 	}
 
@@ -847,6 +870,14 @@ public class BBSSettings {
 		 * IK and physics panels - stored here, no row of their own in the settings */
 		builder.register(ikDebug = new ValueIKDebug("ik_debug"));
 		builder.register(physicsDebug = new ValuePhysicsDebug("physics_debug"));
+		guidesActionSafe = builder.getBoolean("guides_action_safe", false);
+		guidesTitleSafe = builder.getBoolean("guides_title_safe", false);
+		guidesVertical = builder.getBoolean("guides_vertical", false);
+		guidesCinematic = builder.getBoolean("guides_cinematic", false);
+		guidesColor = builder.getInt("framing_guides_color", 0x80FFFFFF).colorAlpha();
+		guidesShowLabels = builder.getBoolean("guides_show_labels", true);
+		snapPlayerToPreview = builder.getBoolean("snap_player_to_preview", false);
+		editorNightVision = builder.getBoolean("night_vision", false);
 
 		/* Everything that trades work for frames: what the editor renders at all, at what
 		 * resolution and how often, what it computes in parallel, plus the counters that
@@ -860,6 +891,15 @@ public class BBSSettings {
 		profilerOverlay = builder.getBoolean("profiler_overlay", false);
 		framePoseCache = builder.getBoolean("frame_pose_cache", true);
 		framePoseCache.invisible();
+		lodEnabled = builder.getBoolean("lod_enabled", true);
+		lodRenderLimit = builder.getInt("lod_render_limit", 100, 0, 1000);
+		lodFocusDistance = builder.getDouble("lod_focus_distance", 16.0D, 0.0D, 128.0D);
+		perfEnabled = builder.getBoolean("perf_enabled", true);
+		perfThrottleDistance = builder.getDouble("perf_throttle_distance", 32.0D);
+		perfSkipDistance = builder.getDouble("perf_skip_distance", 96.0D);
+		perfThrottleTicks = builder.getInt("perf_throttle_ticks", 4, 0, 20);
+		uiAsyncKeys = builder.getBoolean("ui_async_keys", true);
+		uiWorldSkip = builder.getBoolean("ui_world_skip", false);
 
 		builder.category("background", Icons.IMAGE);
 		backgroundImage = builder.getRL("image", null);
@@ -903,6 +943,8 @@ public class BBSSettings {
 		editorMinutesBackup = builder.getBoolean("minutes_backup", true);
 		editorKeepFrameOnExit = builder.getBoolean("keep_frame_on_exit", false);
 		editorClipAutoName = builder.getBoolean("clip_auto_name", true);
+		openFolderOnImport = builder.getBoolean("open_folder_on_import", true);
+		bakingBatchPercent = builder.getInt("baking_batch_percent", 5, 1, 100);
 
 		builder.category("recording", Icons.FILM);
 		recordingCountdown = builder.getFloat("countdown", 1.5F, 0F, 30F);
@@ -942,8 +984,6 @@ public class BBSSettings {
 		videoArgumentsAudio = builder.getString("arguments_audio", DEFAULT_AUDIO_FFMPEG_ARGUMENTS);
 		videoArgumentsMux = builder.getString("arguments_mux", DEFAULT_MUX_FFMPEG_ARGUMENTS);
 		separateAudioTracks = builder.getBoolean("separate_audio_tracks", false);
-		openFolderOnImport = builder.getBoolean("open_folder_on_import", true);
-		bakingBatchPercent = builder.getInt("baking_batch_percent", 5, 1, 100);
 		videoCqp = builder.getInt("video_cqp", 18, 0, 51).slider();
 		videoCodec = builder.getInt("video_codec", 0, 0, 3).modes(
 			IKey.constant("H.264 (MP4)"),
@@ -989,45 +1029,17 @@ public class BBSSettings {
 
 	private static void registerLodAndFeatureSettings(SettingsBuilder builder)
 	{
-		/* LOD & Distance Culling */
-		builder.category("lod", Icons.PROCESSOR);
-		lodEnabled = builder.getBoolean("enabled", true);
-		lodRenderLimit = builder.getInt("render_limit", 100, 0, 1000);
-		lodFocusDistance = builder.getDouble("focus_distance", 16.0D, 0.0D, 128.0D);
-
-		/* Replay Performance Budgeting */
-		builder.category("perf", Icons.PROCESSOR);
-		perfEnabled = builder.getBoolean("enabled", true);
-		perfThrottleDistance = builder.getDouble("throttle_distance", 32.0D);
-		perfSkipDistance = builder.getDouble("skip_distance", 96.0D);
-		perfThrottleTicks = builder.getInt("throttle_ticks", 4, 0, 20);
-
-		/* F6 Camera Snap */
-		builder.category("snap", Icons.CAMERA);
-		snapPlayerToPreview = builder.getBoolean("player_to_preview", false);
-
-		/* Lighting */
-		builder.category("lighting", Icons.SUN);
-		editorNightVision = builder.getBoolean("night_vision", false);
-
-		/* Framing Guides */
-		builder.category("guides", Icons.FRUSTUM);
-		guidesActionSafe = builder.getBoolean("action_safe", false);
-		guidesTitleSafe = builder.getBoolean("title_safe", false);
-		guidesVertical = builder.getBoolean("vertical", false);
-		guidesCinematic = builder.getBoolean("cinematic", false);
-		guidesColor = builder.getInt("color", 0x80FFFFFF).colorAlpha();
-		guidesShowLabels = builder.getBoolean("show_labels", true);
-
-		/* UI Performance */
-		builder.category("ui_perf", Icons.FOLDER);
-		uiAsyncKeys = builder.getBoolean("async_keys", true);
-		uiWorldSkip = builder.getBoolean("world_skip", false);
-
 		/* LezyLight */
 		builder.category("lezylight", Icons.LIGHT);
 		lezyLightEnabled = builder.getBoolean("enabled", true);
 		lezyLightQualityPreset = builder.getInt("quality_preset", LezyLightAPI.DEFAULT_QUALITY_PRESET, 0, LezyLightAPI.MAX_QUALITY_PRESET).modes(
+			IKey.constant("Low"),
+			IKey.constant("Medium"),
+			IKey.constant("High"),
+			IKey.constant("Ultra")
+		);
+		lezyLightExportQualityPreset = builder.getInt("export_quality_preset", LezyLightAPI.DEFAULT_EXPORT_QUALITY_PRESET, 0, LezyLightAPI.MAX_EXPORT_QUALITY_PRESET).modes(
+			IKey.constant("Match Preview"),
 			IKey.constant("Low"),
 			IKey.constant("Medium"),
 			IKey.constant("High"),

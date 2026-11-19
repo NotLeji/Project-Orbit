@@ -107,6 +107,9 @@ public final class LezyLightRenderer
      */
     public static void register()
     {
+        LezyLightAPI.setExportCheck(() -> BBSModClient.isCapturingFrames()
+            || (BBSModClient.getVideoRecorder() != null && BBSModClient.getVideoRecorder().isRecording()));
+
         WorldRenderEvents.START.register((context) ->
         {
             PerfProfiler.frame();
