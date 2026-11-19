@@ -277,13 +277,21 @@ void main()
         discard;
     }
 
-    /* Character mask: just "is a character drawn here", NOT a depth comparison against the scene.
-       Comparing to the scene depth flipped across the whole model under the pack's TAA (sub-pixel
-       jitter on slanted surfaces moves the depth more than any sane bias) — the actor MERZALO,
-       flickered. The 0.9999 threshold sits far from that jitter, so the mask is rock-steady. A
-       character behind a wall marks the wall, but portraits never occlude. */
+    /* Linear distance gate on the character mask: blocks/walls in front of an actor must not
+       inherit celMask = 1.0, while a generous linear tolerance avoids sub-pixel slant flicker. */
     float charDepth = texture(CharMask, texCoord).r;
-    float celMask = HasCharMask > 0.5 && charDepth < 0.9999 ? 1.0 : 0.0;
+    float celMask = 0.0;
+
+    if (HasCharMask > 0.5 && charDepth < 0.9999)
+    {
+        float fragDist = length(pos - CameraPos);
+        float charDist = length(worldPosition(charDepth) - CameraPos);
+
+        if (charDist <= fragDist + max(0.15, charDist * 0.02))
+        {
+            celMask = 1.0;
+        }
+    }
 
     /* "Light blocks / entities" toggles: bit 1 = blocks (world), bit 2 = entities (characters). Skip
        the whole lamp on a surface it is not allowed to touch. */

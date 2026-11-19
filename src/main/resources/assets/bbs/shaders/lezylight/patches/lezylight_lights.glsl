@@ -7,6 +7,8 @@ layout(std430, binding = 5) readonly buffer LezyLightData
 {
     vec4 lezyCount;
     vec4 lezyAtlas;
+    vec4 lezyCamFwd;
+    vec4 lezyProj;
     vec4 lezyL[];
 };
 
@@ -152,7 +154,20 @@ void lezylight_run(vec3 playerPos, vec3 shadowPos, vec3 nWorld, vec3 geoNWorld,
 
                 if (mod(floor(lezyAtlas.w + 0.5), 2.0) > 0.5)
                 {
-                    celMask = texture2D(lezyCharMask, lezySuv).r < 0.9999 ? 1.0 : 0.0;
+                    float charDepth = texture2D(lezyCharMask, lezySuv).r;
+
+                    if (charDepth < 0.9999)
+                    {
+                        float denom = (2.0 * charDepth - 1.0) + lezyCamFwd.w;
+                        float charViewZ = abs(denom) > 1e-6 ? lezyProj.x / denom : 1e6;
+                        float fragViewZ = dot(lezyCamFwd.xyz, playerPos);
+                        float charTol = max(0.15, charViewZ * 0.02);
+
+                        if (charViewZ <= fragViewZ + charTol)
+                        {
+                            celMask = 1.0;
+                        }
+                    }
                 }
 
                 if (lezyClusterHeader.w > 0.5)

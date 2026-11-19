@@ -31,7 +31,7 @@ public final class PackLightUploader
     public static final int MAX_LIGHTS = 64;
 
     private static final int VEC4_PER_LIGHT = 38;
-    private static final int HEADER_VEC4 = 2;
+    private static final int HEADER_VEC4 = 4;
 
     private static int buffer = -1;
     private static FloatBuffer scratch;
@@ -109,6 +109,11 @@ public final class PackLightUploader
         scratch.put(count).put((float) fb.textureWidth).put((float) fb.textureHeight).put(LightCompositor.PROBE);
         scratch.put(ShadowAtlas.TILES_ACROSS).put(ShadowAtlas.TILE_SIZE)
             .put(LezyLightAPI.shadowFilterStep()).put((hasChar ? 1F : 0F) + (hasOutline ? 2F : 0F));
+        scratch.put(view != null ? -view.m02() : 0F)
+            .put(view != null ? -view.m12() : 0F)
+            .put(view != null ? -view.m22() : -1F)
+            .put(projection != null ? projection.m22() : -1F);
+        scratch.put(projection != null ? projection.m32() : -0.1F).put(0F).put(0F).put(0F);
 
         ClusterGridUploader.begin();
 
