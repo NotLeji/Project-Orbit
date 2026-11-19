@@ -88,6 +88,41 @@ public final class CategoryMask
 
 
     /**
+     * Returns whether any active light filters actors by replay category.
+     */
+    public static boolean anyGroupFilteredLight(List<Light> lights)
+    {
+        if (lights == null || lights.isEmpty())
+        {
+            return false;
+        }
+
+        for (Light light : lights)
+        {
+            if (light.groupFilter && !light.groups.isEmpty())
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+
+    /**
+     * Clears cached category state when no group-filtered lights are active.
+     */
+    public static void clearIfDirty()
+    {
+        if (captured || !CATEGORIES.isEmpty())
+        {
+            captured = false;
+            CATEGORIES.clear();
+        }
+    }
+
+
+    /**
      * Encodes {@code light}'s permitted replay categories as a 24-bit exact float bitmask.
      */
     public static float groupBits(Light light)

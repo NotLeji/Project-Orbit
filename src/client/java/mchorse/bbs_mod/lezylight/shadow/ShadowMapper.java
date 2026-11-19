@@ -89,6 +89,9 @@ public final class ShadowMapper
     private static final int FULL_BRIGHT = LightmapTextureManager.pack(15, 15);
     private static final float WIDE_SPOT_COS = 0.5F;
     private static final float ACTOR_FIT_RADIUS = 1.6F;
+    private static final int MAX_STATIC_REBAKES = 4;
+    private static final int MAX_CASTERS = 64;
+    private static final int RECT_PAD = 4;
 
     private static final boolean DEBUG = System.getProperty("lezylight.shadow.debug") != null;
     private static final boolean NO_SKIP = System.getProperty("lezylight.shadow.noskip") != null;
@@ -96,13 +99,22 @@ public final class ShadowMapper
     private static final boolean NO_ACTOR_TILE = System.getProperty("lezylight.shadow.noactor") != null;
     private static final boolean NO_CULL = System.getProperty("lezylight.opt.nocull") != null;
     private static final boolean NO_LEASE_PRIO = System.getProperty("lezylight.shadow.noleaseprio") != null;
+    private static final boolean NO_STATIC_LIVE = System.getProperty("lezylight.opt.nostaticlive") != null;
+    private static final boolean NO_BUDGET = System.getProperty("lezylight.opt.nobudget") != null;
+    private static final boolean NO_PARTIAL = System.getProperty("lezylight.shadow.nopartial") != null;
+    private static final boolean NO_DYNCADENCE = System.getProperty("lezylight.shadow.nodyncadence") != null;
+    private static final boolean FAST_SHADOWS_PROP = Boolean.getBoolean("lezylight.shadow.fast");
     private static final boolean ACTOR_STATIC = System.getProperty("lezylight.shadow.actorstatic") != null;
     private static final boolean ACTOR_DEBUG = System.getProperty("lezylight.shadow.actordebug") != null;
     private static final Logger LOG = LoggerFactory.getLogger("lezylight");
 
     private static final List<Entity> FRAME_ENTITIES = new ArrayList<>(256);
     private static final Map<Long, Persisted> PERSISTED = new HashMap<>();
+    private static final Set<Long> PENDING_IDS = new HashSet<>();
     private static final int[] ACTOR_SLOT_TARGET = new int[Light.ACTOR_SLOTS];
+    private static final int[] SUB_RECT = new int[4];
+    private static final double[][] CASTERS = new double[MAX_CASTERS][4];
+    private static final Vector4f RECT_CORNER = new Vector4f();
     private static final Map<Long, List<ModelBlockEntry>> MB_CACHE = new HashMap<>();
     private static final Comparator<Light> LEASE_PRIO = ShadowMapper::compareLeasePriority;
 
@@ -110,6 +122,13 @@ public final class ShadowMapper
     private static double leaseCamY;
     private static double leaseCamZ;
     private static int frame;
+    private static int rebakeBudget;
+    private static int mandatoryBudget;
+    private static int staticRebaked;
+    private static int blitted;
+    private static int pending;
+    private static int casterCount;
+    private static boolean casterOverflow;
     private static boolean active;
     private static ShaderProgram glassShader;
     private static int tilesSkipped;
@@ -183,11 +202,63 @@ public final class ShadowMapper
     public static void forget(long lightId)
     {
         PERSISTED.remove(lightId);
+        PENDING_IDS.remove(lightId);
 
         for (int slot = 0; slot < Light.ACTOR_SLOTS; slot++)
         {
             ShadowAtlas.release(actorId(lightId, slot));
         }
+    }
+
+
+    /**
+     * Returns whether two lights match within cached epsilon tolerance for headless verification.
+     */
+    public static boolean isSameCachedStateForTest(Light a, Light b, int tileCount)
+    {
+        Persisted state = new Persisted();
+
+        state.record(a, tileCount, false, 0, null);
+
+        return state.sameState(b, tileCount);
+    }
+
+
+    /**
+     * Exposes per-face caster rectangle union logic for headless verification.
+     */
+    public static int[] mergeRectsForTest(int[] cur, int curMask, int[] saved, int savedMask,
+        int baseTiles, int tileSize)
+    {
+        return mergeRectsWithTile(cur, curMask, saved, savedMask, baseTiles, tileSize);
+    }
+
+
+    /**
+     * Verifies dynamic-only cache reuse does not ratchet cached static transform state across frames.
+     */
+    public static boolean detectCumulativeDriftOnDynamicReuseForTest(double step, int steps)
+    {
+        Light light = new Light();
+
+        light.type = Light.Type.POINT;
+        light.range = 12F;
+
+        Persisted state = new Persisted();
+
+        state.record(light, 6, true, 1, null);
+
+        for (int i = 0; i < steps; i++)
+        {
+            if (state.sameState(light, 6))
+            {
+                state.recordDynamic(true, 1, null);
+            }
+
+            light.x += step;
+        }
+
+        return !state.sameState(light, 6);
     }
 
 
@@ -238,6 +309,8 @@ public final class ShadowMapper
         }
 
         frame++;
+        rebakeBudget = MAX_STATIC_REBAKES;
+        mandatoryBudget = MAX_STATIC_REBAKES;
         FRAME_ENTITIES.clear();
         world.getEntities().forEach(FRAME_ENTITIES::add);
 
@@ -274,6 +347,30 @@ public final class ShadowMapper
             snapshot.sort(LEASE_PRIO);
         }
 
+        if (useFastShadows() && !PENDING_IDS.isEmpty())
+        {
+            List<Light> ordered = new ArrayList<>(snapshot.size());
+
+            for (Light light : snapshot)
+            {
+                if (PENDING_IDS.contains(idOf(light)))
+                {
+                    ordered.add(light);
+                }
+            }
+
+            for (Light light : snapshot)
+            {
+                if (!PENDING_IDS.contains(idOf(light)))
+                {
+                    ordered.add(light);
+                }
+            }
+
+            snapshot = ordered;
+            PENDING_IDS.clear();
+        }
+
         active = true;
 
         try
@@ -303,8 +400,15 @@ public final class ShadowMapper
 
         if (DEBUG && frame % 300 == 0)
         {
-            LOG.info("shadow tiles: {} skipped / {} rendered since start", tilesSkipped, tilesRendered);
+            LOG.info("shadow tiles: {} skipped / {} rendered (static={}, blits={}, pending={})",
+                tilesSkipped, tilesRendered, staticRebaked, blitted, pending);
         }
+    }
+
+
+    private static boolean useFastShadows()
+    {
+        return LezyLightAPI.fastShadows() || FAST_SHADOWS_PROP;
     }
 
 
@@ -441,6 +545,14 @@ public final class ShadowMapper
                 -occluders.originX, -occluders.originY, -occluders.originZ);
         }
 
+        if (useFastShadows() && !NO_STATIC_LIVE)
+        {
+            renderLightSplit(light, world, occluders, shader, saved, actors, first, leaseKept,
+                id, baseTiles, far, hasDynamic, dynMask, views, projections);
+
+            return;
+        }
+
         /* Un-split baseline: redraw all base tiles unless completely static and unchanged. */
         if (!NO_SKIP && leaseKept && saved.valid && saved.tile == first
             && occluders.builtFrame != frame
@@ -464,17 +576,219 @@ public final class ShadowMapper
             renderEntities(world, views[i], projections[i], first + i,
                 occluders.originX, occluders.originY, occluders.originZ,
                 light, light.range, tickDelta(), point ? FACE_DIR[i] : null);
-            reassertPassState(first + i);
-            renderGlass(occluders, views[i], projections[i], first + i, far, true, true);
+            reassertPassState(first + i, false);
+            renderGlass(occluders, views[i], projections[i], first + i, far, false, true, true);
         }
 
-        finishLight(light, world, occluders, shader, saved, actors, first, id, baseTiles, hasDynamic);
+        finishLight(light, world, occluders, shader, saved, actors, first, id, baseTiles,
+            hasDynamic, dynMask, null, true);
+    }
+
+
+    private static void renderLightSplit(Light light, ClientWorld world, OccluderCache.Entry occluders,
+        ShaderProgram shader, Persisted saved, List<double[]> actors, int first, boolean leaseKept,
+        long id, int baseTiles, float far, boolean hasDynamic, int dynMask,
+        Matrix4f[] views, Matrix4f[] projections)
+    {
+        int[] dynRects = computeDynRects(views, projections, occluders, baseTiles);
+        boolean mapValid = hasDynamic ? saved.staticValid : saved.valid;
+        boolean staticDirty = NO_SKIP || !leaseKept || saved.tile != first
+            || occluders.builtFrame != saved.occludersFrame || !mapValid
+            || (saved.hadDynamic && !saved.staticValid)
+            || !saved.sameState(light, baseTiles);
+
+        if (!staticDirty && !hasDynamic && !saved.hadDynamic)
+        {
+            light.shadowTile = first;
+            light.shadowMatrix.set(saved.matrix);
+            tilesSkipped++;
+
+            return;
+        }
+
+        if (!staticDirty && !hasDynamic)
+        {
+            light.shadowMatrix.set(saved.matrix);
+            ShadowAtlas.blitStaticToLive(first, baseTiles, saved.lastDynMask, saved.lastDynRects);
+            blitted++;
+            tilesRendered++;
+            finishLight(light, world, occluders, shader, saved, actors, first, id, baseTiles,
+                false, 0, null, false);
+
+            return;
+        }
+
+        if (!staticDirty)
+        {
+            light.shadowMatrix.set(saved.matrix);
+
+            if (!NO_DYNCADENCE && actors.isEmpty() && ((frame + (int) id) & 1) == 1)
+            {
+                finishLight(light, world, occluders, shader, saved, actors, first, id, baseTiles,
+                    true, saved.lastDynMask, saved.lastDynRects, false);
+
+                return;
+            }
+
+            int[] merged = mergeRectsWithTile(dynRects, dynMask, saved.lastDynRects, saved.lastDynMask,
+                baseTiles, ShadowAtlas.TILE_SIZE);
+
+            ShadowAtlas.blitStaticToLive(first, baseTiles, dynMask | saved.lastDynMask, merged);
+            blitted++;
+            tilesRendered++;
+            renderDynamic(world, occluders, views, projections, first, baseTiles, light, far, dynMask,
+                dynRects);
+            finishLight(light, world, occluders, shader, saved, actors, first, id, baseTiles,
+                true, dynMask, dynRects, false);
+
+            return;
+        }
+
+        boolean mandatory = !leaseKept || saved.tile != first || (!saved.valid && !saved.staticValid);
+
+        if (!NO_BUDGET && !consumeRebakeBudget(id, mandatory))
+        {
+            reuseStaleMap(light, saved, first, leaseKept);
+
+            return;
+        }
+
+        staticRebaked++;
+        tilesRendered++;
+
+        boolean toStaticLayer = (hasDynamic || ShadowAtlas.staticAllocated())
+            && ShadowAtlas.TILES_ACROSS * ShadowAtlas.TILE_SIZE <= 16384;
+
+        if (toStaticLayer)
+        {
+            ShadowAtlas.ensureStatic();
+            toStaticLayer = ShadowAtlas.staticAllocated();
+        }
+
+        if (toStaticLayer)
+        {
+            for (int i = 0; i < baseTiles; i++)
+            {
+                ShadowAtlas.setSubRect(null);
+                ShadowAtlas.beginStaticTile(first + i);
+                drawOccluders(occluders, views[i], projections[i], shader);
+                reassertPassState(first + i, true);
+                renderGlass(occluders, views[i], projections[i], first + i, far, true, true, false);
+            }
+
+            ShadowAtlas.blitStaticToLive(first, baseTiles);
+        }
+        else
+        {
+            for (int i = 0; i < baseTiles; i++)
+            {
+                ShadowAtlas.setSubRect(null);
+                ShadowAtlas.beginTile(first + i);
+                drawOccluders(occluders, views[i], projections[i], shader);
+                reassertPassState(first + i, false);
+                renderGlass(occluders, views[i], projections[i], first + i, far, false, true, false);
+            }
+        }
+
+        saved.staticValid = toStaticLayer;
+
+        if (hasDynamic)
+        {
+            renderDynamic(world, occluders, views, projections, first, baseTiles, light, far, dynMask,
+                dynRects);
+        }
+
+        finishLight(light, world, occluders, shader, saved, actors, first, id, baseTiles,
+            hasDynamic, dynMask, dynRects, true);
+    }
+
+
+    private static boolean consumeRebakeBudget(long id, boolean mandatory)
+    {
+        if (mandatory)
+        {
+            if (mandatoryBudget <= 0)
+            {
+                PENDING_IDS.add(id);
+                pending++;
+
+                return false;
+            }
+
+            mandatoryBudget--;
+
+            return true;
+        }
+
+        if (rebakeBudget <= 0)
+        {
+            PENDING_IDS.add(id);
+            pending++;
+
+            return false;
+        }
+
+        rebakeBudget--;
+
+        return true;
+    }
+
+
+    private static void reuseStaleMap(Light light, Persisted saved, int first, boolean leaseKept)
+    {
+        if (leaseKept && saved.valid && saved.tile == first)
+        {
+            for (int slot = 0; slot < Light.ACTOR_SLOTS; slot++)
+            {
+                if (saved.actorTile[slot] >= 0
+                    && ShadowAtlas.lease(actorId(idOf(light), slot), 1) != saved.actorTile[slot])
+                {
+                    saved.actorTile[slot] = -1;
+                }
+            }
+
+            applyPersisted(light);
+        }
+    }
+
+
+    private static void renderDynamic(ClientWorld world, OccluderCache.Entry occluders,
+        Matrix4f[] views, Matrix4f[] projections, int first, int baseTiles, Light light, float far,
+        int faceMask, int[] rects)
+    {
+        try
+        {
+            for (int i = 0; i < baseTiles; i++)
+            {
+                if ((faceMask & (1 << i)) == 0)
+                {
+                    continue;
+                }
+
+                if (rects != null)
+                {
+                    System.arraycopy(rects, i * 4, SUB_RECT, 0, 4);
+                    ShadowAtlas.setSubRect(SUB_RECT);
+                }
+
+                reassertPassState(first + i, false);
+                renderEntities(world, views[i], projections[i], first + i,
+                    occluders.originX, occluders.originY, occluders.originZ,
+                    light, light.range, tickDelta(), baseTiles == 6 ? FACE_DIR[i] : null);
+                reassertPassState(first + i, false);
+                renderGlass(occluders, views[i], projections[i], first + i, far, false, false, true);
+            }
+        }
+        finally
+        {
+            ShadowAtlas.setSubRect(null);
+        }
     }
 
 
     private static void finishLight(Light light, ClientWorld world, OccluderCache.Entry occluders,
         ShaderProgram shader, Persisted saved, List<double[]> actors, int first,
-        long id, int stateTiles, boolean hasDynamic)
+        long id, int stateTiles, boolean hasDynamic, int dynMask, int[] dynRects, boolean updateStatic)
     {
         light.shadowTile = first;
         Arrays.fill(light.actorTile, -1);
@@ -511,9 +825,6 @@ public final class ShadowMapper
             Arrays.fill(saved.snapValid, false);
         }
 
-        saved.tile = first;
-        saved.matrix.set(light.shadowMatrix);
-
         for (int slot = 0; slot < Light.ACTOR_SLOTS; slot++)
         {
             saved.actorTile[slot] = light.actorTile[slot];
@@ -523,8 +834,17 @@ public final class ShadowMapper
             saved.actorMatrix[slot].set(light.actorMatrix[slot]);
         }
 
-        saved.occludersFrame = occluders.builtFrame;
-        saved.record(light, stateTiles, hasDynamic);
+        if (updateStatic)
+        {
+            saved.tile = first;
+            saved.matrix.set(light.shadowMatrix);
+            saved.occludersFrame = occluders.builtFrame;
+            saved.record(light, stateTiles, hasDynamic, dynMask, dynRects);
+        }
+        else
+        {
+            saved.recordDynamic(hasDynamic, dynMask, dynRects);
+        }
     }
 
 
@@ -923,6 +1243,152 @@ public final class ShadowMapper
     }
 
 
+    private static void recordCaster(double x, double y, double z, double margin)
+    {
+        if (casterCount >= MAX_CASTERS)
+        {
+            casterOverflow = true;
+
+            return;
+        }
+
+        CASTERS[casterCount][0] = x;
+        CASTERS[casterCount][1] = y;
+        CASTERS[casterCount][2] = z;
+        CASTERS[casterCount][3] = margin;
+        casterCount++;
+    }
+
+
+    private static int[] computeDynRects(Matrix4f[] views, Matrix4f[] projections,
+        OccluderCache.Entry occluders, int baseTiles)
+    {
+        if (NO_PARTIAL || casterOverflow || casterCount == 0)
+        {
+            return null;
+        }
+
+        int[] rects = new int[24];
+        int tile = ShadowAtlas.TILE_SIZE;
+
+        for (int f = 0; f < 6; f++)
+        {
+            rects[f * 4 + 2] = tile;
+            rects[f * 4 + 3] = tile;
+        }
+
+        for (int f = 0; f < baseTiles; f++)
+        {
+            float minU = tile;
+            float minV = tile;
+            float maxU = 0F;
+            float maxV = 0F;
+            boolean full = false;
+
+            for (int c = 0; c < casterCount && !full; c++)
+            {
+                double cx = CASTERS[c][0] - occluders.originX;
+                double cy = CASTERS[c][1] - occluders.originY;
+                double cz = CASTERS[c][2] - occluders.originZ;
+                double r = CASTERS[c][3];
+
+                for (int corner = 0; corner < 8; corner++)
+                {
+                    RECT_CORNER.set(
+                        (float) (cx + ((corner & 1) == 0 ? -r : r)),
+                        (float) (cy + ((corner & 2) == 0 ? -r : r)),
+                        (float) (cz + ((corner & 4) == 0 ? -r : r)),
+                        1F);
+                    views[f].transform(RECT_CORNER);
+                    projections[f].transform(RECT_CORNER);
+
+                    if (RECT_CORNER.w < 0.001F)
+                    {
+                        full = true;
+
+                        break;
+                    }
+
+                    float u = (RECT_CORNER.x / RECT_CORNER.w * 0.5F + 0.5F) * tile;
+                    float v = (RECT_CORNER.y / RECT_CORNER.w * 0.5F + 0.5F) * tile;
+
+                    minU = Math.min(minU, u);
+                    minV = Math.min(minV, v);
+                    maxU = Math.max(maxU, u);
+                    maxV = Math.max(maxV, v);
+                }
+            }
+
+            if (!full)
+            {
+                int x0 = Math.max(0, (int) Math.floor(minU) - RECT_PAD);
+                int y0 = Math.max(0, (int) Math.floor(minV) - RECT_PAD);
+                int x1 = Math.min(tile, (int) Math.ceil(maxU) + RECT_PAD);
+                int y1 = Math.min(tile, (int) Math.ceil(maxV) + RECT_PAD);
+
+                if (x1 <= x0 || y1 <= y0)
+                {
+                    rects[f * 4] = 0;
+                    rects[f * 4 + 1] = 0;
+                    rects[f * 4 + 2] = 0;
+                    rects[f * 4 + 3] = 0;
+                }
+                else if ((long) (x1 - x0) * (y1 - y0) < (long) tile * tile * 15L / 16L)
+                {
+                    rects[f * 4] = x0;
+                    rects[f * 4 + 1] = y0;
+                    rects[f * 4 + 2] = x1;
+                    rects[f * 4 + 3] = y1;
+                }
+            }
+        }
+
+        return rects;
+    }
+
+
+    private static int[] mergeRectsWithTile(int[] cur, int curMask, int[] saved, int savedMask,
+        int baseTiles, int tile)
+    {
+        if (cur == null)
+        {
+            return null;
+        }
+
+        int[] out = new int[24];
+
+        for (int f = 0; f < 6; f++)
+        {
+            out[f * 4 + 2] = tile;
+            out[f * 4 + 3] = tile;
+        }
+
+        for (int f = 0; f < baseTiles; f++)
+        {
+            boolean hasCur = (curMask & (1 << f)) != 0;
+            boolean hasSaved = saved != null && (savedMask & (1 << f)) != 0;
+
+            if (hasCur && hasSaved)
+            {
+                out[f * 4] = Math.min(cur[f * 4], saved[f * 4]);
+                out[f * 4 + 1] = Math.min(cur[f * 4 + 1], saved[f * 4 + 1]);
+                out[f * 4 + 2] = Math.max(cur[f * 4 + 2], saved[f * 4 + 2]);
+                out[f * 4 + 3] = Math.max(cur[f * 4 + 3], saved[f * 4 + 3]);
+            }
+            else if (hasCur)
+            {
+                System.arraycopy(cur, f * 4, out, f * 4, 4);
+            }
+            else if (hasSaved)
+            {
+                System.arraycopy(saved, f * 4, out, f * 4, 4);
+            }
+        }
+
+        return out;
+    }
+
+
     private static int dynamicFaceMask(ClientWorld world, Light light)
     {
         double lightX = light.x;
@@ -931,6 +1397,9 @@ public final class ShadowMapper
         float range = light.range;
         double rangeSq = (double) range * range;
         int mask = 0;
+
+        casterCount = 0;
+        casterOverflow = false;
 
         for (Entity entity : FRAME_ENTITIES)
         {
@@ -945,9 +1414,14 @@ public final class ShadowMapper
 
             if (dx * dx + dy * dy + dz * dz <= rangeSq)
             {
-                mask |= faceBits(dx, dy, dz, Math.max(entity.getWidth(), entity.getHeight()) + 0.5D);
+                double margin = Math.max(entity.getWidth(), entity.getHeight()) + 0.5D;
+
+                mask |= faceBits(dx, dy, dz, margin);
+                recordCaster(entity.getX(), entity.getY(), entity.getZ(), margin);
             }
         }
+
+        float td = tickDelta();
 
         for (BaseFilmController controller : FilmLightTracker.controllers())
         {
@@ -958,15 +1432,23 @@ public final class ShadowMapper
                     continue;
                 }
 
-                double dx = actor.getX() - lightX;
-                double dy = actor.getY() - lightY;
-                double dz = actor.getZ() - lightZ;
-                double actorMargin = 1.6D;
+                Transform actorTransform = actor.getForm().transform.get();
+                float transition = controller.getRenderTransition(actor, td);
+                double ax = MathHelper.lerp(transition, actor.getPrevX(), actor.getX()) + actorTransform.translate.x;
+                double ay = MathHelper.lerp(transition, actor.getPrevY(), actor.getY()) + 0.9D + actorTransform.translate.y;
+                double az = MathHelper.lerp(transition, actor.getPrevZ(), actor.getZ()) + actorTransform.translate.z;
+                double dx = ax - lightX;
+                double dy = ay - lightY;
+                double dz = az - lightZ;
+                double maxScale = Math.max(Math.abs(actorTransform.scale.x),
+                    Math.max(Math.abs(actorTransform.scale.y), Math.abs(actorTransform.scale.z)));
+                double actorMargin = Math.max(1.8D, maxScale * 2.2D);
                 double actorReach = range + actorMargin;
 
                 if (dx * dx + dy * dy + dz * dz <= actorReach * actorReach)
                 {
                     mask |= faceBits(dx, dy, dz, actorMargin);
+                    recordCaster(ax, ay, az, actorMargin);
                 }
             }
         }
@@ -979,10 +1461,12 @@ public final class ShadowMapper
             double dx = box.matrix.m30() - lightX;
             double dy = box.matrix.m31() - lightY;
             double dz = box.matrix.m32() - lightZ;
+            double glassMargin = 2D;
 
             if (dx * dx + dy * dy + dz * dz <= glassReachSq)
             {
-                mask |= faceBits(dx, dy, dz, 1.5D);
+                mask |= faceBits(dx, dy, dz, glassMargin);
+                recordCaster(box.matrix.m30(), box.matrix.m31(), box.matrix.m32(), glassMargin);
             }
         }
 
@@ -1000,12 +1484,16 @@ public final class ShadowMapper
                     double dx = entry.x - lightX;
                     double dy = entry.y - lightY;
                     double dz = entry.z - lightZ;
-                    double blockMargin = 2D;
+                    Transform blockTransform = entry.props.getTransform();
+                    double maxScale = Math.max(Math.abs(blockTransform.scale.x),
+                        Math.max(Math.abs(blockTransform.scale.y), Math.abs(blockTransform.scale.z)));
+                    double blockMargin = Math.max(2D, maxScale * 2.5D);
                     double blockReach = range + blockMargin;
 
                     if (dx * dx + dy * dy + dz * dz <= blockReach * blockReach)
                     {
                         mask |= faceBits(dx, dy, dz, blockMargin);
+                        recordCaster(entry.x, entry.y, entry.z, blockMargin);
                     }
                 }
             }
@@ -1091,7 +1579,7 @@ public final class ShadowMapper
 
 
     private static void renderGlass(OccluderCache.Entry occluders, Matrix4f view, Matrix4f projection,
-        int tile, float far, boolean includeWorld, boolean includeForms)
+        int tile, float far, boolean staticLayer, boolean includeWorld, boolean includeForms)
     {
         boolean world = includeWorld && !occluders.glassEmpty && occluders.glassBuffer != null;
         List<GlassFormCollector.GlassBox> forms = includeForms
@@ -1107,7 +1595,15 @@ public final class ShadowMapper
             glassShader.getUniform("Range").set(far);
         }
 
-        ShadowAtlas.rebindTile(tile);
+        if (staticLayer)
+        {
+            ShadowAtlas.rebindStaticTile(tile);
+        }
+        else
+        {
+            ShadowAtlas.rebindTile(tile);
+        }
+
         GL11.glDrawBuffer(GL30.GL_COLOR_ATTACHMENT0);
         RenderSystem.colorMask(true, true, true, true);
         RenderSystem.disableDepthTest();
@@ -1137,7 +1633,7 @@ public final class ShadowMapper
         RenderSystem.defaultBlendFunc();
         RenderSystem.disableBlend();
         GL11.glDrawBuffer(GL11.GL_NONE);
-        reassertPassState(tile);
+        reassertPassState(tile, staticLayer);
     }
 
 
@@ -1315,7 +1811,21 @@ public final class ShadowMapper
 
     private static void reassertPassState(int tile)
     {
-        ShadowAtlas.rebindTile(tile);
+        reassertPassState(tile, false);
+    }
+
+
+    private static void reassertPassState(int tile, boolean staticLayer)
+    {
+        if (staticLayer)
+        {
+            ShadowAtlas.rebindStaticTile(tile);
+        }
+        else
+        {
+            ShadowAtlas.rebindTile(tile);
+        }
+
         RenderSystem.enableDepthTest();
         RenderSystem.depthFunc(GL11.GL_LEQUAL);
         RenderSystem.depthMask(true);
@@ -1625,8 +2135,11 @@ public final class ShadowMapper
         final double[] snapZ = new double[Light.ACTOR_SLOTS];
         final double[] snapDist = new double[Light.ACTOR_SLOTS];
 
+        final int[] lastDynRects = new int[24];
         boolean valid;
+        boolean staticValid;
         boolean hadDynamic;
+        int lastDynMask;
         int tiles;
         double x;
         double y;
@@ -1659,10 +2172,10 @@ public final class ShadowMapper
         }
 
 
-        void record(Light light, int tileCount, boolean dynamic)
+        void record(Light light, int tileCount, boolean dynamic, int dynMask, int[] dynRects)
         {
             this.valid = true;
-            this.hadDynamic = dynamic;
+            this.recordDynamic(dynamic, dynMask, dynRects);
             this.tiles = tileCount;
             this.x = light.x;
             this.y = light.y;
@@ -1675,6 +2188,31 @@ public final class ShadowMapper
             this.dispersed = light.dispersion > 0.001F;
             this.groupFilter = light.groupFilter;
             this.groupsHash = light.groups.hashCode();
+        }
+
+
+        void recordDynamic(boolean dynamic, int dynMask, int[] dynRects)
+        {
+            this.hadDynamic = dynamic;
+            this.lastDynMask = dynMask;
+
+            if (dynamic)
+            {
+                if (dynRects != null)
+                {
+                    System.arraycopy(dynRects, 0, this.lastDynRects, 0, 24);
+                }
+                else
+                {
+                    for (int f = 0; f < 6; f++)
+                    {
+                        this.lastDynRects[f * 4] = 0;
+                        this.lastDynRects[f * 4 + 1] = 0;
+                        this.lastDynRects[f * 4 + 2] = ShadowAtlas.TILE_SIZE;
+                        this.lastDynRects[f * 4 + 3] = ShadowAtlas.TILE_SIZE;
+                    }
+                }
+            }
         }
     }
 

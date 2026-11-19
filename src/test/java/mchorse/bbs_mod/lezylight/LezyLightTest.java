@@ -25,6 +25,8 @@ import org.joml.Matrix4f;
 import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.List;
 
 /**
  * Headless Part 1 verification for LezyLight core model, registry, forms, presets, icons, and 1.21.1 transforms.
@@ -46,6 +48,10 @@ public class LezyLightTest
             testLightScreenRect();
             testShaderConstantsParity();
             testPackPatcherPart3();
+            testStep1IdleBypassesPart4();
+            testStep3ShadowCachingAndSettingsPart4();
+            testStep4ClusterGridPart4();
+            testPart4ReviewRegressions();
         }
 
         System.out.println("LezyLightTest: all checks passed!");
@@ -405,6 +411,236 @@ public class LezyLightTest
             check(glsl.contains("const float LEZY_NEAR = " + near + ";"),
                 "LEZY_NEAR must match ShadowAtlas.NEAR");
         }
+    }
+
+
+    private static void testStep4ClusterGridPart4() throws Exception
+    {
+        Class<?> cluster = Class.forName("mchorse.bbs_mod.lezylight.iris.ClusterGridUploader");
+        Method begin = cluster.getMethod("begin");
+        Method record = cluster.getMethod("record", float.class, float.class, float.class, float.class, int.class);
+        Method rasterize = cluster.getMethod("rasterizeForTest", Matrix4f.class, Matrix4f.class);
+        Method tileMaskWord = cluster.getMethod("tileWordForTest", int.class, int.class, int.class);
+
+        Matrix4f view = new Matrix4f().identity();
+        Matrix4f proj = new Matrix4f().perspective((float) Math.toRadians(70D), 16F / 9F, 0.05F, 256F);
+
+        begin.invoke(null);
+
+        for (int i = 0; i < 64; i++)
+        {
+            if (i == 0)
+            {
+                record.invoke(null, 0F, 0F, -15F, 2F, i);
+            }
+            else if (i == 24 || i == 63)
+            {
+                record.invoke(null, 0F, 0F, -0.5F, 2F, i);
+            }
+            else
+            {
+                record.invoke(null, 0F, 0F, 10F, 2F, i);
+            }
+        }
+
+        rasterize.invoke(null, view, proj);
+
+        int centerBit0 = (Integer) tileMaskWord.invoke(null, 16, 9, 0);
+        int cornerBit0 = (Integer) tileMaskWord.invoke(null, 0, 0, 0);
+        int farCornerBit1 = (Integer) tileMaskWord.invoke(null, 31, 17, 1);
+        int farCornerBit2 = (Integer) tileMaskWord.invoke(null, 31, 17, 2);
+
+        check((centerBit0 & 1) == 1, "Center tile must include light 0 ahead of camera");
+        check((cornerBit0 & 1) == 0, "Corner tile (0,0) must cull small light 0 at center");
+        check((centerBit0 & 2) == 0 && (cornerBit0 & 2) == 0,
+            "Light 1 strictly behind camera must be culled from all tiles");
+        check((farCornerBit1 & 1) == 1 && (farCornerBit2 & (1 << 15)) != 0,
+            "Near-plane crossing lights must flood all tiles and map bits 24 & 63 into chunks 1 & 2");
+
+        int cornerChunk1 = (Integer) tileMaskWord.invoke(null, 0, 0, 1);
+        float floatChunk1 = (float) cornerChunk1;
+
+        check((Math.floor(floatChunk1 / Math.pow(2D, 0)) % 2D) >= 0.5D,
+            "24-bit float chunk encoding must decode bit 24 accurately in GLSL");
+        begin.invoke(null);
+    }
+
+
+    private static void testPart4ReviewRegressions() throws Exception
+    {
+        Class<?> mapper = Class.forName("mchorse.bbs_mod.lezylight.shadow.ShadowMapper");
+        Method driftTest = mapper.getMethod("detectCumulativeDriftOnDynamicReuseForTest",
+            double.class, int.class);
+
+        check((Boolean) driftTest.invoke(null, 3e-5D, 10),
+            "Dynamic reuse of cached static layer must not ratchet cached coords over slow sub-epsilon movement");
+    }
+
+
+    private static void testStep3ShadowCachingAndSettingsPart4() throws Exception
+    {
+        check(!LezyLightAPI.shadowDepth16(), "LezyLightAPI.shadowDepth16 default must be false");
+        check(!LezyLightAPI.fastShadows(), "LezyLightAPI.fastShadows default must be false");
+
+        Class<?> settingsClass = Class.forName("mchorse.bbs_mod.BBSSettings");
+
+        check(settingsClass.getField("lezyLightDepth16") != null,
+            "BBSSettings.lezyLightDepth16 field must exist");
+        check(settingsClass.getField("lezyLightFastShadows") != null,
+            "BBSSettings.lezyLightFastShadows field must exist");
+
+        Class<?> mapper = Class.forName("mchorse.bbs_mod.lezylight.shadow.ShadowMapper");
+        Method sameState = mapper.getMethod("isSameCachedStateForTest", Light.class, Light.class, int.class);
+
+        Light base = new Light();
+
+        base.type = Light.Type.POINT;
+        base.x = 10D;
+        base.y = 65D;
+        base.z = -12D;
+        base.dirX = 0F;
+        base.dirY = -1F;
+        base.dirZ = 0F;
+        base.range = 16F;
+        base.cosOuter = 0.7F;
+
+        Light drifted = new Light();
+
+        drifted.copyFrom(base);
+        drifted.x += 5e-5D;
+        drifted.y -= 5e-5D;
+        drifted.z += 5e-5D;
+        drifted.dirX += 5e-5F;
+        drifted.range += 5e-5F;
+        drifted.cosOuter -= 5e-5F;
+
+        check((Boolean) sameState.invoke(null, base, drifted, 6),
+            "5e-5 ULP drift must preserve shadow cache");
+
+        Light moved = new Light();
+
+        moved.copyFrom(base);
+        moved.x += 2e-4D;
+        check(!(Boolean) sameState.invoke(null, base, moved, 6),
+            "2e-4 position movement must invalidate shadow cache");
+
+        Light regressedGroup = new Light();
+
+        regressedGroup.copyFrom(base);
+        regressedGroup.groupFilter = true;
+        regressedGroup.groups.add("a");
+        check(!(Boolean) sameState.invoke(null, base, regressedGroup, 6),
+            "Group filter toggle must invalidate shadow cache");
+
+        Method mergeRects = mapper.getMethod("mergeRectsForTest",
+            int[].class, int.class, int[].class, int.class, int.class, int.class);
+
+        int[] cur = new int[24];
+        int[] saved = new int[24];
+
+        cur[0] = 100;
+        cur[1] = 120;
+        cur[2] = 300;
+        cur[3] = 350;
+        saved[0] = 80;
+        saved[1] = 140;
+        saved[2] = 260;
+        saved[3] = 400;
+        saved[4] = 10;
+        saved[5] = 20;
+        saved[6] = 50;
+        saved[7] = 60;
+
+        int[] merged = (int[]) mergeRects.invoke(null, cur, 1, saved, 3, 6, 1024);
+
+        check(merged[0] == 80 && merged[1] == 120 && merged[2] == 300 && merged[3] == 400,
+            "Merged face 0 must equal union bbox");
+        check(merged[4] == 10 && merged[5] == 20 && merged[6] == 50 && merged[7] == 60,
+            "Merged face 1 must retain previous frame bbox for clean restore blit");
+    }
+
+
+    private static void testStep1IdleBypassesPart4() throws Exception
+    {
+        Class<?> charMask = Class.forName("mchorse.bbs_mod.lezylight.render.CharacterMask");
+        Class<?> catMask = Class.forName("mchorse.bbs_mod.lezylight.render.CategoryMask");
+        Class<?> groupMask = Class.forName("mchorse.bbs_mod.lezylight.render.GroupMask");
+        Class<?> dustPass = Class.forName("mchorse.bbs_mod.lezylight.render.DustPass");
+        Class<?> flarePass = Class.forName("mchorse.bbs_mod.lezylight.render.FlarePass");
+        Class<?> volPass = Class.forName("mchorse.bbs_mod.lezylight.render.VolumetricPass");
+
+        Method needsCapture = charMask.getMethod("needsCapture", List.class);
+        Method anyGroup = catMask.getMethod("anyGroupFilteredLight", List.class);
+        Method dustEligible = dustPass.getMethod("hasEligible", List.class);
+        Method flareEligible = flarePass.getMethod("hasEligible", List.class);
+        Method volEligible = volPass.getMethod("anyVolumetricEligible", List.class);
+
+        Light plain = new Light();
+
+        plain.type = Light.Type.POINT;
+        plain.range = 10F;
+        plain.affectBlocks = true;
+        plain.affectEntities = true;
+
+        List<Light> empty = Collections.emptyList();
+        List<Light> plainList = Collections.singletonList(plain);
+
+        check(!(Boolean) needsCapture.invoke(null, empty), "CharacterMask.needsCapture empty must be false");
+        check(!(Boolean) needsCapture.invoke(null, plainList), "CharacterMask.needsCapture plain light must be false");
+        check(!(Boolean) anyGroup.invoke(null, empty), "CategoryMask.anyGroupFilteredLight empty must be false");
+        check(!(Boolean) anyGroup.invoke(null, plainList), "CategoryMask.anyGroupFilteredLight plain light must be false");
+        check(!(Boolean) dustEligible.invoke(null, empty), "DustPass.hasEligible empty must be false");
+        check(!(Boolean) dustEligible.invoke(null, plainList), "DustPass.hasEligible plain must be false");
+        check(!(Boolean) flareEligible.invoke(null, empty), "FlarePass.hasEligible empty must be false");
+        check(!(Boolean) flareEligible.invoke(null, plainList), "FlarePass.hasEligible plain must be false");
+        check(!(Boolean) volEligible.invoke(null, empty), "VolumetricPass.anyVolumetricEligible empty must be false");
+        check(!(Boolean) volEligible.invoke(null, plainList), "VolumetricPass.anyVolumetricEligible plain must be false");
+
+        Light cel = new Light();
+
+        cel.cel = true;
+        check((Boolean) needsCapture.invoke(null, Collections.singletonList(cel)),
+            "CharacterMask.needsCapture cel must be true");
+
+        Light targetOutline = new Light();
+
+        targetOutline.outline = 0.5F;
+        targetOutline.outlineTarget = 1;
+        check((Boolean) needsCapture.invoke(null, Collections.singletonList(targetOutline)),
+            "CharacterMask.needsCapture actor-targeted outline must be true");
+
+        Light noEntities = new Light();
+
+        noEntities.affectEntities = false;
+        check((Boolean) needsCapture.invoke(null, Collections.singletonList(noEntities)),
+            "CharacterMask.needsCapture affectEntities=false must be true");
+
+        Light grouped = new Light();
+
+        grouped.groupFilter = true;
+        grouped.groups.add("actors");
+        check((Boolean) anyGroup.invoke(null, Collections.singletonList(grouped)),
+            "CategoryMask.anyGroupFilteredLight grouped must be true");
+        check((Boolean) needsCapture.invoke(null, Collections.singletonList(grouped)),
+            "CharacterMask.needsCapture grouped must be true");
+
+        Light fx = new Light();
+
+        fx.type = Light.Type.POINT;
+        fx.dust = 0.5F;
+        fx.flare = 0.5F;
+        fx.volumetric = 0.5F;
+        check((Boolean) dustEligible.invoke(null, Collections.singletonList(fx)),
+            "DustPass.hasEligible dust must be true");
+        check((Boolean) flareEligible.invoke(null, Collections.singletonList(fx)),
+            "FlarePass.hasEligible flare must be true");
+        check((Boolean) volEligible.invoke(null, Collections.singletonList(fx)),
+            "VolumetricPass.anyVolumetricEligible volumetric must be true");
+
+        charMask.getMethod("clearIfDirty").invoke(null);
+        catMask.getMethod("clearIfDirty").invoke(null);
+        groupMask.getMethod("clearIfDirty").invoke(null);
+        volPass.getMethod("clearPackSnapshot").invoke(null);
     }
 
 

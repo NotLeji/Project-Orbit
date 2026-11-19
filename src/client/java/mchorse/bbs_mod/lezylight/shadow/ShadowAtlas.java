@@ -39,6 +39,7 @@ public final class ShadowAtlas
     private static int requestedTile = DEFAULT_TILE_SIZE;
     private static int sideStep;
     private static int budgetStep = LezyLightAPI.shadowMemoryStep();
+    private static boolean depth16 = LezyLightAPI.shadowDepth16();
     private static int driverMax = SIDE_LADDER[0];
     private static boolean measured;
     private static int refusedSide = Integer.MAX_VALUE;
@@ -47,10 +48,14 @@ public final class ShadowAtlas
     private static boolean nvxMeasured;
     private static boolean nvxAvailable;
     private static int lastVramLogSide;
+    private static int lastStaticVramLogSize;
 
     private static int texture = -1;
     private static int colorTexture = -1;
     private static int fbo = -1;
+    private static int staticTexture = -1;
+    private static int staticColorTexture = -1;
+    private static int staticFbo = -1;
 
     private static long[] OWNER = new long[0];
     private static int[] LAST_USED = new int[0];
@@ -126,9 +131,11 @@ public final class ShadowAtlas
 
         if (budget > 0L)
         {
+            long bytesPerTexel = depth16 ? 10L : 12L;
+
             for (int side : SIDE_LADDER)
             {
-                if ((long) side * side * 12L / 1024L <= budget)
+                if ((long) side * side * bytesPerTexel / 1024L <= budget)
                 {
                     fit = side;
                 }
@@ -210,6 +217,7 @@ public final class ShadowAtlas
         measure();
         requestedTile = LezyLightAPI.shadowTileSize();
         budgetStep = LezyLightAPI.shadowMemoryStep();
+        depth16 = LezyLightAPI.shadowDepth16();
         TILE_SIZE = clampTile(requestedTile);
         sideStep = Math.max(sideStep, startStep());
 
@@ -241,7 +249,13 @@ public final class ShadowAtlas
 
     private static long megabytes(int side)
     {
-        return (long) side * side * 12L / (1024L * 1024L);
+        return (long) side * side * (depth16 ? 10L : 12L) / (1024L * 1024L);
+    }
+
+
+    private static int depthInternalFormat()
+    {
+        return depth16 ? GL14.GL_DEPTH_COMPONENT16 : GL14.GL_DEPTH_COMPONENT24;
     }
 
 
@@ -259,7 +273,7 @@ public final class ShadowAtlas
         GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL13.GL_CLAMP_TO_BORDER);
         GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL13.GL_CLAMP_TO_BORDER);
         GL11.glTexParameterfv(GL11.GL_TEXTURE_2D, GL13.GL_TEXTURE_BORDER_COLOR, new float[] {1F, 1F, 1F, 1F});
-        GlStateManager._texImage2D(GL11.GL_TEXTURE_2D, 0, GL14.GL_DEPTH_COMPONENT24,
+        GlStateManager._texImage2D(GL11.GL_TEXTURE_2D, 0, depthInternalFormat(),
             size, size, 0, GL11.GL_DEPTH_COMPONENT, GL11.GL_FLOAT, null);
 
         colorTexture = TextureUtil.generateTextureId();
@@ -324,12 +338,109 @@ public final class ShadowAtlas
             GlStateManager._glDeleteFramebuffers(fbo);
         }
 
+        if (staticTexture != -1)
+        {
+            GlStateManager._deleteTexture(staticTexture);
+        }
+
+        if (staticColorTexture != -1)
+        {
+            GlStateManager._deleteTexture(staticColorTexture);
+        }
+
+        if (staticFbo != -1)
+        {
+            GlStateManager._glDeleteFramebuffers(staticFbo);
+        }
+
+        staticTexture = -1;
+        staticColorTexture = -1;
+        staticFbo = -1;
         texture = -1;
         colorTexture = -1;
         fbo = -1;
         LEASES.clear();
         OWNER = new long[0];
         LAST_USED = new int[0];
+    }
+
+
+    /**
+     * Returns whether the mirrored static shadow layer is allocated.
+     */
+    public static boolean staticAllocated()
+    {
+        return staticFbo != -1;
+    }
+
+
+    /**
+     * Lazily allocates the static mirror layer matching the live atlas formats and dimensions.
+     */
+    public static void ensureStatic()
+    {
+        if (staticFbo != -1 || texture == -1)
+        {
+            return;
+        }
+
+        int previousFbo = GL11.glGetInteger(GL30.GL_FRAMEBUFFER_BINDING);
+        int size = TILE_SIZE * TILES_ACROSS;
+
+        if ((long) size * size * (depth16 ? 10L : 12L) / 1024L > availableKb() - RESERVE_KB)
+        {
+            if (size != lastStaticVramLogSize)
+            {
+                lastStaticVramLogSize = size;
+                log("shadow atlas: VRAM budget refused static layer (" + size + "^2)");
+            }
+
+            return;
+        }
+
+        for (int i = 0; i < 32 && GL11.glGetError() != GL11.GL_NO_ERROR; i++)
+        {}
+
+        staticTexture = TextureUtil.generateTextureId();
+        GlStateManager._bindTexture(staticTexture);
+        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
+        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
+        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL13.GL_CLAMP_TO_BORDER);
+        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL13.GL_CLAMP_TO_BORDER);
+        GL11.glTexParameterfv(GL11.GL_TEXTURE_2D, GL13.GL_TEXTURE_BORDER_COLOR, new float[] {1F, 1F, 1F, 1F});
+        GlStateManager._texImage2D(GL11.GL_TEXTURE_2D, 0, depthInternalFormat(),
+            size, size, 0, GL11.GL_DEPTH_COMPONENT, GL11.GL_FLOAT, null);
+
+        staticColorTexture = TextureUtil.generateTextureId();
+        GlStateManager._bindTexture(staticColorTexture);
+        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
+        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
+        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL13.GL_CLAMP_TO_BORDER);
+        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL13.GL_CLAMP_TO_BORDER);
+        GL11.glTexParameterfv(GL11.GL_TEXTURE_2D, GL13.GL_TEXTURE_BORDER_COLOR, new float[] {1F, 1F, 1F, 1F});
+        GlStateManager._texImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA16,
+            size, size, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_SHORT, null);
+
+        if (GL11.glGetError() != GL11.GL_NO_ERROR)
+        {
+            GlStateManager._deleteTexture(staticTexture);
+            GlStateManager._deleteTexture(staticColorTexture);
+            staticTexture = -1;
+            staticColorTexture = -1;
+            log("shadow atlas: driver refused static layer (" + size + "^2)");
+
+            return;
+        }
+
+        staticFbo = GlStateManager.glGenFramebuffers();
+        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, staticFbo);
+        GlStateManager._glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_DEPTH_ATTACHMENT,
+            GL11.GL_TEXTURE_2D, staticTexture, 0);
+        GlStateManager._glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0,
+            GL11.GL_TEXTURE_2D, staticColorTexture, 0);
+        GL11.glDrawBuffer(GL11.GL_NONE);
+        GL11.glReadBuffer(GL11.GL_NONE);
+        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, previousFbo);
     }
 
 
@@ -342,14 +453,17 @@ public final class ShadowAtlas
 
         int wanted = LezyLightAPI.shadowTileSize();
         int wantedBudget = LezyLightAPI.shadowMemoryStep();
+        boolean wantedDepth16 = LezyLightAPI.shadowDepth16();
 
-        if (wanted != requestedTile || wantedBudget != budgetStep)
+        if (wanted != requestedTile || wantedBudget != budgetStep || wantedDepth16 != depth16)
         {
             log("shadow quality changed: tile " + requestedTile + "px -> " + wanted
-                + "px, memory cap " + SIDE_LADDER[budgetStep] + "^2 -> " + SIDE_LADDER[wantedBudget] + "^2");
+                + "px, memory cap " + SIDE_LADDER[budgetStep] + "^2 -> " + SIDE_LADDER[wantedBudget]
+                + "^2, depth16=" + wantedDepth16);
 
             requestedTile = wanted;
             budgetStep = wantedBudget;
+            depth16 = wantedDepth16;
             sideStep = 0;
             growPending = false;
             outOfMemory = false;
@@ -560,7 +674,7 @@ public final class ShadowAtlas
         GL11.glDrawBuffer(GL30.GL_COLOR_ATTACHMENT0);
         GlStateManager._colorMask(true, true, true, true);
         GlStateManager._clearColor(1F, 1F, 1F, 1F);
-        GlStateManager._clearDepth(1.0D);
+        GlStateManager._clearDepth(1D);
         GlStateManager._clear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT, false);
         GL11.glDrawBuffer(GL11.GL_NONE);
         GlStateManager._colorMask(false, false, false, false);
@@ -614,6 +728,109 @@ public final class ShadowAtlas
         GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, previousFbo);
         GlStateManager._viewport(previousViewport[0], previousViewport[1],
             previousViewport[2], previousViewport[3]);
+    }
+
+
+    /**
+     * Binds and clears {@code tile} in the static mirror layer.
+     */
+    public static void beginStaticTile(int tile)
+    {
+        rebindStaticTile(tile);
+        GL11.glDrawBuffer(GL30.GL_COLOR_ATTACHMENT0);
+        GlStateManager._colorMask(true, true, true, true);
+        GlStateManager._clearColor(1F, 1F, 1F, 1F);
+        GlStateManager._clearDepth(1D);
+        GlStateManager._clear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT, false);
+        GL11.glDrawBuffer(GL11.GL_NONE);
+        GlStateManager._colorMask(false, false, false, false);
+    }
+
+
+    /**
+     * Rebinds the static mirror framebuffer, viewport, and scissor for {@code tile}.
+     */
+    public static void rebindStaticTile(int tile)
+    {
+        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, staticFbo);
+
+        int x = (tile % TILES_ACROSS) * TILE_SIZE;
+        int y = (tile / TILES_ACROSS) * TILE_SIZE;
+
+        GlStateManager._viewport(x, y, TILE_SIZE, TILE_SIZE);
+        GlStateManager._enableScissorTest();
+        GlStateManager._scissorBox(x, y, TILE_SIZE, TILE_SIZE);
+    }
+
+
+    /**
+     * Copies {@code count} static mirror tiles over the live atlas (depth and colour transmittance).
+     */
+    public static void blitStaticToLive(int firstTile, int count)
+    {
+        blitStaticToLive(firstTile, count, -1, null);
+    }
+
+
+    /**
+     * Copies static mirror tiles for faces in {@code faceMask}, optionally clipped per face by {@code rects}.
+     */
+    public static void blitStaticToLive(int firstTile, int count, int faceMask, int[] rects)
+    {
+        if (staticFbo == -1)
+        {
+            return;
+        }
+
+        int previousRead = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+        int previousDraw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+        boolean scissorWas = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
+
+        GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, staticFbo);
+        GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, fbo);
+        GL11.glReadBuffer(GL30.GL_COLOR_ATTACHMENT0);
+        GL11.glDrawBuffer(GL30.GL_COLOR_ATTACHMENT0);
+
+        if (scissorWas)
+        {
+            GlStateManager._disableScissorTest();
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            if ((faceMask & (1 << i)) == 0)
+            {
+                continue;
+            }
+
+            int tile = firstTile + i;
+            int x = (tile % TILES_ACROSS) * TILE_SIZE;
+            int y = (tile / TILES_ACROSS) * TILE_SIZE;
+            int x0 = rects == null ? 0 : Math.max(0, Math.min(TILE_SIZE, rects[i * 4]));
+            int y0 = rects == null ? 0 : Math.max(0, Math.min(TILE_SIZE, rects[i * 4 + 1]));
+            int x1 = rects == null ? TILE_SIZE : Math.max(x0, Math.min(TILE_SIZE, rects[i * 4 + 2]));
+            int y1 = rects == null ? TILE_SIZE : Math.max(y0, Math.min(TILE_SIZE, rects[i * 4 + 3]));
+
+            if (x1 == x0 || y1 == y0)
+            {
+                continue;
+            }
+
+            GL30.glBlitFramebuffer(x + x0, y + y0, x + x1, y + y1,
+                x + x0, y + y0, x + x1, y + y1,
+                GL11.GL_DEPTH_BUFFER_BIT | GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
+        }
+
+        GL11.glReadBuffer(GL11.GL_NONE);
+        GL11.glDrawBuffer(GL11.GL_NONE);
+
+        if (scissorWas)
+        {
+            GlStateManager._enableScissorTest();
+        }
+
+        GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, previousRead);
+        GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previousDraw);
     }
 
 

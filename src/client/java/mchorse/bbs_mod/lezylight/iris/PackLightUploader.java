@@ -28,16 +28,13 @@ import java.util.List;
 public final class PackLightUploader
 {
     public static final int BINDING = 5;
-    public static final int CLUSTER_HEADER_BINDING = 8;
     public static final int MAX_LIGHTS = 64;
 
     private static final int VEC4_PER_LIGHT = 38;
     private static final int HEADER_VEC4 = 2;
 
     private static int buffer = -1;
-    private static int clusterHeaderBuffer = -1;
     private static FloatBuffer scratch;
-    private static FloatBuffer clusterHeaderScratch;
     private static Boolean supported;
 
 
@@ -64,9 +61,9 @@ public final class PackLightUploader
 
 
     /**
-     * Uploads {@code lights} into SSBO binding 5 and mask header metadata into binding 8.
+     * Uploads {@code lights} into SSBO binding 5 and the cluster culling grid into binding 8.
      */
-    public static void upload(List<Light> lights, Vec3d camera)
+    public static void upload(List<Light> lights, Vec3d camera, Matrix4f view, Matrix4f projection)
     {
         if (!isSupported())
         {
@@ -77,8 +74,6 @@ public final class PackLightUploader
         {
             buffer = GL15.glGenBuffers();
             scratch = BufferUtils.createFloatBuffer(HEADER_VEC4 * 4 + MAX_LIGHTS * VEC4_PER_LIGHT * 4);
-            clusterHeaderBuffer = GL15.glGenBuffers();
-            clusterHeaderScratch = BufferUtils.createFloatBuffer(4);
         }
 
         int count = LezyLightAPI.isEnabled() ? Math.min(lights.size(), MAX_LIGHTS) : 0;
@@ -102,9 +97,15 @@ public final class PackLightUploader
         scratch.put(ShadowAtlas.TILES_ACROSS).put(ShadowAtlas.TILE_SIZE)
             .put(LezyLightAPI.shadowFilterStep()).put(hasChar ? 1F : 0F);
 
+        ClusterGridUploader.begin();
+
         for (int i = 0; i < count; i++)
         {
-            writeLight(lights.get(i), camera);
+            Light light = lights.get(i);
+
+            ClusterGridUploader.record((float) (light.x - camera.x), (float) (light.y - camera.y),
+                (float) (light.z - camera.z), light.range, i);
+            writeLight(light, camera);
         }
 
         scratch.flip();
@@ -112,16 +113,9 @@ public final class PackLightUploader
         GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, buffer);
         GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, scratch, GL15.GL_STREAM_DRAW);
         GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, BINDING, buffer);
-
-        /* Provide inactive cluster header (w = hasGroup) until Part 4 populates tile masks. */
-        clusterHeaderScratch.clear();
-        clusterHeaderScratch.put(0F).put(0F).put(0F).put(hasGroup ? 1F : 0F);
-        clusterHeaderScratch.flip();
-
-        GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, clusterHeaderBuffer);
-        GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, clusterHeaderScratch, GL15.GL_STREAM_DRAW);
-        GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, CLUSTER_HEADER_BINDING, clusterHeaderBuffer);
         GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, 0);
+
+        ClusterGridUploader.upload(view, projection, hasGroup);
     }
 
 

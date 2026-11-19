@@ -12,6 +12,7 @@ import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.FormRenderType;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import mchorse.bbs_mod.lezylight.LezyLightAPI;
+import mchorse.bbs_mod.lezylight.Light;
 import mchorse.bbs_mod.lezylight.collect.FilmLightTracker;
 import mchorse.bbs_mod.utils.MatrixStackUtils;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
@@ -28,6 +29,8 @@ import net.minecraft.world.chunk.WorldChunk;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30;
+
+import java.util.List;
 
 /**
  * Screen-space depth buffer of film actors and model blocks for cel shading and contour masks.
@@ -77,6 +80,40 @@ public final class CharacterMask
     public static boolean hasCharacters()
     {
         return present && fbo != null;
+    }
+
+
+    /**
+     * Returns whether any light requires character depth separation (cel, outline target, affect filter, or groups).
+     */
+    public static boolean needsCapture(List<Light> lights)
+    {
+        if (lights == null || lights.isEmpty())
+        {
+            return false;
+        }
+
+        for (Light light : lights)
+        {
+            if (light.cel
+                || ((light.outline > 0.001F || light.outlineInner > 0.001F) && light.outlineTarget > 0)
+                || !light.affectBlocks || !light.affectEntities
+                || (light.groupFilter && !light.groups.isEmpty()))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+
+    /**
+     * Clears character mask presence when transitioning to an idle frame with no GPU work.
+     */
+    public static void clearIfDirty()
+    {
+        present = false;
     }
 
 

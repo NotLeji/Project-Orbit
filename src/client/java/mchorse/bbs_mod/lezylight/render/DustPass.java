@@ -56,11 +56,38 @@ public final class DustPass
 
 
     /**
+     * Returns whether any light in {@code lights} emits volumetric dust motes.
+     */
+    public static boolean hasEligible(List<Light> lights)
+    {
+        if (lights == null || lights.isEmpty())
+        {
+            return false;
+        }
+
+        for (Light light : lights)
+        {
+            if (eligible(light))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+
+    /**
      * Draws dust motes for eligible lights in post-world composition.
      */
     public static void draw(List<Light> lights, Matrix4f viewProj, Vec3d cameraPos,
         int depthTexture, int width, int height, float timeSec)
     {
+        if (!hasEligible(lights))
+        {
+            return;
+        }
+
         if (shader == null)
         {
             shader = BBSShaders.getLightDustProgram();

@@ -104,6 +104,24 @@ public final class LezyLightAPI
 
 
     /**
+     * Returns whether 16-bit depth storage is requested for the shadow atlas.
+     */
+    public static boolean shadowDepth16()
+    {
+        return BBSSettings.lezyLightDepth16 != null && BBSSettings.lezyLightDepth16.get();
+    }
+
+
+    /**
+     * Returns whether optional aggressive shadow caching (static/live split, partial scissor, parity cadence, budget) is enabled.
+     */
+    public static boolean fastShadows()
+    {
+        return BBSSettings.lezyLightFastShadows != null && BBSSettings.lezyLightFastShadows.get();
+    }
+
+
+    /**
      * Returns the clamped actor second-layer shadow preset (0..3).
      */
     public static int actorPreset()

@@ -21,6 +21,7 @@ import mchorse.bbs_mod.lezylight.collect.GlassFormCollector;
 import mchorse.bbs_mod.lezylight.collect.WaterLight;
 import mchorse.bbs_mod.lezylight.iris.IrisCompat;
 import mchorse.bbs_mod.lezylight.iris.PackLightUploader;
+import mchorse.bbs_mod.lezylight.iris.PackPatcher;
 import mchorse.bbs_mod.lezylight.render.CategoryMask;
 import mchorse.bbs_mod.lezylight.render.CharacterMask;
 import mchorse.bbs_mod.lezylight.render.GizmoPass;
@@ -37,6 +38,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import mchorse.bbs_mod.ui.forms.editors.UIFormEditor;
@@ -119,40 +121,63 @@ public final class LezyLightRenderer
 
             if (IrisCompat.packInUse())
             {
+                List<Light> startLights = LightRegistry.getLights();
                 boolean enabled = LezyLightAPI.isEnabled();
+                boolean activePackLights = enabled && !startLights.isEmpty();
 
-                if (enabled && !PerfProfiler.skip(PerfProfiler.Feature.SHADOWS))
+                if (activePackLights && !PerfProfiler.skip(PerfProfiler.Feature.SHADOWS))
                 {
                     PerfProfiler.begin(PerfProfiler.Section.SHADOWS);
-                    ShadowMapper.renderAll(LightRegistry.getLights());
+                    ShadowMapper.renderAll(startLights);
                     PerfProfiler.end(PerfProfiler.Section.SHADOWS);
                 }
 
-                PerfProfiler.begin(PerfProfiler.Section.PACK_UPLOAD);
-                PackLightUploader.upload(
-                    PerfProfiler.skip(PerfProfiler.Feature.PACK_LIGHTS)
-                        ? Collections.emptyList()
-                        : LightRegistry.getLights(),
-                    context.camera().getPos());
-                PerfProfiler.end(PerfProfiler.Section.PACK_UPLOAD);
-
-                if (enabled)
+                if (activePackLights)
                 {
-                    VolumetricPass.snapshotPackLights(LightRegistry.getLights());
+                    VolumetricPass.snapshotPackLights(startLights);
 
                     if (!PerfProfiler.skip(PerfProfiler.Feature.MASKS))
                     {
                         PerfProfiler.begin(PerfProfiler.Section.MASKS);
-                        CategoryMask.capture(context);
 
-                        if (mchorse.bbs_mod.lezylight.iris.PackPatcher.isCurrentPackPatched())
+                        if (CategoryMask.anyGroupFilteredLight(startLights))
+                        {
+                            CategoryMask.capture(context);
+                        }
+                        else
+                        {
+                            CategoryMask.clearIfDirty();
+                        }
+
+                        if (PackPatcher.isCurrentPackPatched()
+                            && CharacterMask.needsCapture(startLights))
                         {
                             CharacterMask.capture(context);
+                        }
+                        else
+                        {
+                            CharacterMask.clearIfDirty();
                         }
 
                         PerfProfiler.end(PerfProfiler.Section.MASKS);
                     }
                 }
+                else
+                {
+                    VolumetricPass.clearPackSnapshot();
+                    CategoryMask.clearIfDirty();
+                    CharacterMask.clearIfDirty();
+                }
+
+                PerfProfiler.begin(PerfProfiler.Section.PACK_UPLOAD);
+                PackLightUploader.upload(
+                    !activePackLights || PerfProfiler.skip(PerfProfiler.Feature.PACK_LIGHTS)
+                        ? Collections.emptyList()
+                        : startLights,
+                    context.camera().getPos(),
+                    context.positionMatrix(),
+                    context.projectionMatrix());
+                PerfProfiler.end(PerfProfiler.Section.PACK_UPLOAD);
             }
 
             PerfProfiler.begin(PerfProfiler.Section.REGISTRY);
@@ -166,17 +191,36 @@ public final class LezyLightRenderer
 
         WorldRenderEvents.LAST.register((context) ->
         {
+            if (!LezyLightAPI.isEnabled() || LightRegistry.getLights().isEmpty())
+            {
+                CharacterMask.clearIfDirty();
+                CategoryMask.clearIfDirty();
+                GroupMask.clearIfDirty();
+                PerfProfiler.endFrame();
+
+                return;
+            }
+
             PerfProfiler.begin(PerfProfiler.Section.EFFECTS);
             GlassDispersion.process(context);
             BounceLight.process(context);
             WaterLight.process(context);
             PerfProfiler.end(PerfProfiler.Section.EFFECTS);
 
+            List<Light> lastLights = LightRegistry.getLights();
+
             PerfProfiler.begin(PerfProfiler.Section.MASKS);
 
-            if (!IrisCompat.packInUse() || !mchorse.bbs_mod.lezylight.iris.PackPatcher.isCurrentPackPatched())
+            if (!IrisCompat.packInUse() || !PackPatcher.isCurrentPackPatched())
             {
-                CharacterMask.capture(context);
+                if (CharacterMask.needsCapture(lastLights))
+                {
+                    CharacterMask.capture(context);
+                }
+                else
+                {
+                    CharacterMask.clearIfDirty();
+                }
             }
 
             GroupMask.capture(context);
@@ -193,6 +237,13 @@ public final class LezyLightRenderer
         });
 
         WorldRenderEvents.AFTER_TRANSLUCENT.register(GizmoPass::renderAndClear);
+
+        registerFormRenderersAndUI();
+    }
+
+
+    private static void registerFormRenderersAndUI()
+    {
 
         FormUtilsClient.register(AreaLightForm.class, AreaLightFormRenderer::new);
         FormUtilsClient.register(AmbientLightForm.class, AmbientLightFormRenderer::new);

@@ -51,11 +51,38 @@ public final class FlarePass
 
 
     /**
+     * Returns whether any light in {@code lights} carries an enabled lens flare.
+     */
+    public static boolean hasEligible(List<Light> lights)
+    {
+        if (lights == null || lights.isEmpty())
+        {
+            return false;
+        }
+
+        for (Light light : lights)
+        {
+            if (eligible(light))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+
+    /**
      * Renders depth-occluded lens flares for eligible lights in the frame.
      */
     public static void draw(List<Light> lights, Matrix4f viewProj, Vec3d cameraPos,
         int depthTexture, int width, int height)
     {
+        if (!hasEligible(lights))
+        {
+            return;
+        }
+
         if (shader == null)
         {
             shader = BBSShaders.getLightFlareProgram();

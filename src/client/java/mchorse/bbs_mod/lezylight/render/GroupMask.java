@@ -65,6 +65,18 @@ public final class GroupMask
     }
 
 
+    /**
+     * Clears tracked light slots when transitioning to an idle frame.
+     */
+    public static void clearIfDirty()
+    {
+        if (!BY_LIGHT.isEmpty())
+        {
+            BY_LIGHT.clear();
+        }
+    }
+
+
     private static void ensureSize(int w, int h)
     {
         if (width == w && height == h)

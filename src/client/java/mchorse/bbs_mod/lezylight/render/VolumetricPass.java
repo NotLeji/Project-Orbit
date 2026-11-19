@@ -92,6 +92,37 @@ public final class VolumetricPass
 
 
     /**
+     * Clears the Iris pack light snapshot when no lights are active or LezyLight is disabled.
+     */
+    public static void clearPackSnapshot()
+    {
+        PACK_SNAPSHOT.clear();
+    }
+
+
+    /**
+     * Returns whether any light in {@code lights} casts volumetric beams or ambient haze.
+     */
+    public static boolean anyVolumetricEligible(List<Light> lights)
+    {
+        if (lights == null || lights.isEmpty())
+        {
+            return false;
+        }
+
+        for (Light light : lights)
+        {
+            if (volumetricEligible(light))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+
+    /**
      * Captures the exact light snapshot uploaded for Iris packs so air passes stay frame-synced.
      */
     public static void snapshotPackLights(List<Light> lights)
@@ -166,6 +197,12 @@ public final class VolumetricPass
         MinecraftClient mc = MinecraftClient.getInstance();
         Framebuffer main = mc.getFramebuffer();
         List<Light> lights = airPassLights();
+
+        if (lights.isEmpty())
+        {
+            return;
+        }
+
         boolean fallback = !IrisCompat.packInUse() || !PackPatcher.isCurrentPackPatched();
         int drawn = 0;
 
@@ -261,17 +298,81 @@ public final class VolumetricPass
                 depthCopy.getDepthAttachment());
         }
 
-        main.beginWrite(false);
-        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, main.fbo);
-        GL11.glDisable(GL11.GL_DEPTH_TEST);
-        GL11.glDisable(GL11.GL_SCISSOR_TEST);
+        boolean hasBeams = anyVolumetricEligible(ordered);
+        boolean hasDust = DustPass.hasEligible(ordered);
+        boolean hasFlares = FlarePass.hasEligible(ordered);
 
+        if (hasBeams || hasDust || hasFlares)
+        {
+            main.beginWrite(false);
+            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, main.fbo);
+            GL11.glDisable(GL11.GL_DEPTH_TEST);
+            GL11.glDisable(GL11.GL_SCISSOR_TEST);
+
+            RenderSystem.enableBlend();
+            RenderSystem.blendFunc(GlStateManager.SrcFactor.ONE, GlStateManager.DstFactor.ONE);
+            RenderSystem.depthMask(false);
+            RenderSystem.disableDepthTest();
+            RenderSystem.disableCull();
+
+            if (hasBeams)
+            {
+                ensureBeamBuffer(main.textureWidth, main.textureHeight);
+                bindVolumetricSamplers();
+
+                if (beamFbo != -1)
+                {
+                    marchAndUpsample(main, ordered, cameraPos);
+                }
+            }
+
+            if (hasDust)
+            {
+                DustPass.draw(ordered, SNAP_VIEW_PROJ, cameraPos,
+                    depthCopy.getDepthAttachment(), main.textureWidth, main.textureHeight,
+                    Light.effectClock());
+            }
+
+            if (hasFlares)
+            {
+                FlarePass.draw(ordered, SNAP_VIEW_PROJ, cameraPos,
+                    depthCopy.getDepthAttachment(), main.textureWidth, main.textureHeight);
+            }
+        }
+
+        RenderSystem.disableDepthTest();
+        RenderSystem.enableDepthTest();
+        RenderSystem.disableCull();
+        RenderSystem.enableCull();
+        RenderSystem.depthMask(false);
+        RenderSystem.depthMask(true);
+        RenderSystem.colorMask(false, false, false, false);
+        RenderSystem.colorMask(true, true, true, true);
+        RenderSystem.disableBlend();
         RenderSystem.enableBlend();
         RenderSystem.blendFunc(GlStateManager.SrcFactor.ONE, GlStateManager.DstFactor.ONE);
-        RenderSystem.depthMask(false);
-        RenderSystem.disableDepthTest();
-        RenderSystem.disableCull();
+        RenderSystem.blendFunc(GlStateManager.SrcFactor.ZERO, GlStateManager.DstFactor.ZERO);
+        RenderSystem.defaultBlendFunc();
+        GlStateManager._blendEquation(GL14.GL_MIN);
+        GlStateManager._blendEquation(GL14.GL_FUNC_ADD);
+        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, main.fbo);
 
+        RenderSystem.viewport(savedViewport[0], savedViewport[1], savedViewport[2], savedViewport[3]);
+        GL11.glScissor(savedScissor[0], savedScissor[1], savedScissor[2], savedScissor[3]);
+
+        if (savedScissorOn)
+        {
+            GL11.glEnable(GL11.GL_SCISSOR_TEST);
+        }
+        else
+        {
+            GL11.glDisable(GL11.GL_SCISSOR_TEST);
+        }
+    }
+
+
+    private static void bindVolumetricSamplers()
+    {
         shader.addSampler("DepthSampler", depthCopy.getDepthAttachment());
 
         if (ShadowAtlas.getTexture() != -1)
@@ -326,48 +427,6 @@ public final class VolumetricPass
         setMatrix("InvViewProj", SNAP_INV_VIEW_PROJ);
         setVec3("CameraPos", (float) snapEye.x, (float) snapEye.y, (float) snapEye.z);
         setFloat("GameTime", Light.effectClock());
-
-        ensureBeamBuffer(main.textureWidth, main.textureHeight);
-
-        if (beamFbo != -1)
-        {
-            marchAndUpsample(main, ordered, cameraPos);
-        }
-
-        DustPass.draw(ordered, SNAP_VIEW_PROJ, cameraPos,
-            depthCopy.getDepthAttachment(), main.textureWidth, main.textureHeight,
-            Light.effectClock());
-        FlarePass.draw(ordered, SNAP_VIEW_PROJ, cameraPos,
-            depthCopy.getDepthAttachment(), main.textureWidth, main.textureHeight);
-
-        RenderSystem.disableDepthTest();
-        RenderSystem.enableDepthTest();
-        RenderSystem.disableCull();
-        RenderSystem.enableCull();
-        RenderSystem.depthMask(false);
-        RenderSystem.depthMask(true);
-        RenderSystem.colorMask(false, false, false, false);
-        RenderSystem.colorMask(true, true, true, true);
-        RenderSystem.disableBlend();
-        RenderSystem.enableBlend();
-        RenderSystem.blendFunc(GlStateManager.SrcFactor.ONE, GlStateManager.DstFactor.ONE);
-        RenderSystem.blendFunc(GlStateManager.SrcFactor.ZERO, GlStateManager.DstFactor.ZERO);
-        RenderSystem.defaultBlendFunc();
-        GlStateManager._blendEquation(GL14.GL_MIN);
-        GlStateManager._blendEquation(GL14.GL_FUNC_ADD);
-        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, main.fbo);
-
-        RenderSystem.viewport(savedViewport[0], savedViewport[1], savedViewport[2], savedViewport[3]);
-        GL11.glScissor(savedScissor[0], savedScissor[1], savedScissor[2], savedScissor[3]);
-
-        if (savedScissorOn)
-        {
-            GL11.glEnable(GL11.GL_SCISSOR_TEST);
-        }
-        else
-        {
-            GL11.glDisable(GL11.GL_SCISSOR_TEST);
-        }
     }
 
 
