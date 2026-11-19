@@ -1,0 +1,58 @@
+# LEZY LIGHTS patch for photon.
+
+@target photon
+
+@patch program/d4_deferred_shading.fsh
+@after #include "/include/global.glsl"
+<<<
+#include "/lib/lezylight_lights.glsl"
+>>>
+@after // Specular highlight
+<<<
+	{
+		vec3 lezyDiffuse; vec3 lezySpec;
+		float lezyEdge2 = 0.0;
+		float lezyEdge4 = 0.0;
+		float lezyEdgeIn = 0.0;
+		{
+			ivec2 lezyTc = ivec2(gl_FragCoord.xy);
+			float lezyZc = linearize_depth(texelFetch(depthtex1, lezyTc, 0).x);
+			float lezyZ1 = linearize_depth(texelFetch(depthtex1, lezyTc + ivec2(2, 0), 0).x);
+			float lezyZ2 = linearize_depth(texelFetch(depthtex1, lezyTc - ivec2(2, 0), 0).x);
+			float lezyZ3 = linearize_depth(texelFetch(depthtex1, lezyTc + ivec2(0, 2), 0).x);
+			float lezyZ4 = linearize_depth(texelFetch(depthtex1, lezyTc - ivec2(0, 2), 0).x);
+			float lezyZ5 = linearize_depth(texelFetch(depthtex1, lezyTc + ivec2(1, 1), 0).x);
+			float lezyZ6 = linearize_depth(texelFetch(depthtex1, lezyTc - ivec2(1, 1), 0).x);
+			float lezyZ7 = linearize_depth(texelFetch(depthtex1, lezyTc + ivec2(1, -1), 0).x);
+			float lezyZ8 = linearize_depth(texelFetch(depthtex1, lezyTc - ivec2(1, -1), 0).x);
+
+			lezyEdge2 += smoothstep(0.05, 0.10, (lezyZ1 + lezyZ2 - 2.0 * lezyZc) / lezyZc);
+			lezyEdge2 += smoothstep(0.05, 0.10, (lezyZ3 + lezyZ4 - 2.0 * lezyZc) / lezyZc);
+			lezyEdge2 += smoothstep(0.05, 0.10, (lezyZ5 + lezyZ6 - 2.0 * lezyZc) / lezyZc);
+			lezyEdge2 += smoothstep(0.05, 0.10, (lezyZ7 + lezyZ8 - 2.0 * lezyZc) / lezyZc);
+
+			float lezyW1 = linearize_depth(texelFetch(depthtex1, lezyTc + ivec2(4, 0), 0).x);
+			float lezyW2 = linearize_depth(texelFetch(depthtex1, lezyTc - ivec2(4, 0), 0).x);
+			float lezyW3 = linearize_depth(texelFetch(depthtex1, lezyTc + ivec2(0, 4), 0).x);
+			float lezyW4 = linearize_depth(texelFetch(depthtex1, lezyTc - ivec2(0, 4), 0).x);
+			float lezyW5 = linearize_depth(texelFetch(depthtex1, lezyTc + ivec2(2, 2), 0).x);
+			float lezyW6 = linearize_depth(texelFetch(depthtex1, lezyTc - ivec2(2, 2), 0).x);
+			float lezyW7 = linearize_depth(texelFetch(depthtex1, lezyTc + ivec2(2, -2), 0).x);
+			float lezyW8 = linearize_depth(texelFetch(depthtex1, lezyTc - ivec2(2, -2), 0).x);
+
+			lezyEdge4 += smoothstep(0.05, 0.10, (lezyW1 + lezyW2 - 2.0 * lezyZc) / lezyZc);
+			lezyEdge4 += smoothstep(0.05, 0.10, (lezyW3 + lezyW4 - 2.0 * lezyZc) / lezyZc);
+			lezyEdge4 += smoothstep(0.05, 0.10, (lezyW5 + lezyW6 - 2.0 * lezyZc) / lezyZc);
+			lezyEdge4 += smoothstep(0.05, 0.10, (lezyW7 + lezyW8 - 2.0 * lezyZc) / lezyZc);
+
+			lezyEdgeIn += lezyInteriorPair(lezyZ1, lezyZ2, lezyZc);
+			lezyEdgeIn += lezyInteriorPair(lezyZ3, lezyZ4, lezyZc);
+			lezyEdgeIn += lezyInteriorPair(lezyZ5, lezyZ6, lezyZc);
+			lezyEdgeIn += lezyInteriorPair(lezyZ7, lezyZ8, lezyZc);
+		}
+		lezylight_apply(position_scene, position_scene, normal, flat_normal,
+			1.0 - sqrt(clamp(material.roughness, 0.0, 1.0)), lezyEdge2, lezyEdge4, lezyEdgeIn, fragment_color, lezyDiffuse, lezySpec);
+		fragment_color += lezyDiffuse * material.albedo * rcp_pi;
+		fragment_color += lezySpec;
+	}
+>>>

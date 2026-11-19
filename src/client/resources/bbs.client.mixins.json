@@ -49,6 +49,8 @@
         "iris.HandRendererMixin",
         "iris.SliderElementWidgetMixin",
         "iris.StringElementWidgetInvoker",
+        "iris.IrisSourceMixin",
+        "iris.IrisSamplersMixin",
         "SimpleOptionMixin",
         "BlockEntityRenderDispatcherMixin",
         "WorldMixin",

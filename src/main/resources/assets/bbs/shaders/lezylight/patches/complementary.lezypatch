@@ -1,0 +1,111 @@
+# LEZY LIGHTS patch for Complementary Reimagined / Unbound r5.8.1+.
+
+@target Complementary
+
+@patch lib/lighting/mainLighting.glsl
+@after #include "/lib/lighting/ggx.glsl"
+<<<
+#include "/lib/lezylight_lights.glsl"
+>>>
+@after     finalDiffuse = sqrt(max(finalDiffuse, vec3(0.0))); // sqrt() for a bit more realistic light mix, max() to prevent NaNs
+<<<
+
+    vec3 lezyDiffuse; vec3 lezySpec;
+#if !defined DH_TERRAIN && !defined DH_WATER && !defined VOXY
+    {
+        vec4 lezyPrj = vec4(gbufferProjectionInverse[0].x, gbufferProjectionInverse[1].y,
+            gbufferProjectionInverse[2].zw);
+        vec2 lezyPx = 1.0 / vec2(viewWidth, viewHeight);
+        vec2 lezyUv0 = (floor(gl_FragCoord.xy) + 0.5) * lezyPx;
+        vec4 lezyV0 = lezyPrj * (vec3(lezyUv0, 1.0) * 2.0 - 1.0).xyzz + gbufferProjectionInverse[3];
+        vec4 lezyV1 = lezyPrj * (vec3(lezyUv0 + vec2(lezyPx.x, 0.0), 1.0) * 2.0 - 1.0).xyzz
+            + gbufferProjectionInverse[3];
+        vec3 lezyRay = normalize(mat3(gbufferModelViewInverse) * (lezyV0.xyz / lezyV0.w));
+        vec3 lezyN = mat3(gbufferModelViewInverse) * geoNormal;
+        float lezyDen = dot(lezyRay, lezyN);
+
+        if (abs(lezyDen) > 0.15)
+        {
+            vec3 lezyCanon = lezyRay * (dot(playerPos, lezyN) / lezyDen);
+            vec3 lezyDelta = lezyCanon - playerPos;
+            float lezyCorr = length(lezyDelta);
+            float lezyPixAng = length(normalize(lezyV1.xyz / lezyV1.w) - normalize(lezyV0.xyz / lezyV0.w));
+            float lezyLimit = max(0.003, length(playerPos) * lezyPixAng * 2.5);
+            float lezyScale = lezyCorr > 0.0001 ? min(lezyCorr, lezyLimit) / lezyCorr : 0.0;
+
+            playerPos += lezyDelta * lezyScale;
+        }
+    }
+#endif
+
+    lezylight_apply(playerPos, playerPos, mat3(gbufferModelViewInverse) * normalM,
+        mat3(gbufferModelViewInverse) * geoNormal, smoothnessG, 0.0, 0.0, 0.0, vec3(0.0), lezyDiffuse, lezySpec);
+    finalDiffuse += lezyDiffuse;
+>>>
+@after     color.rgb += lightHighlight;
+<<<
+    color.rgb += lezySpec;
+>>>
+
+@patch program/deferred1.glsl
+@after #include "/lib/util/spaceConversion.glsl"
+<<<
+#include "/lib/lezylight_lights.glsl"
+>>>
+@after         color.rgb *= ssao;
+<<<
+    {
+        float lezyZc = GetLinearDepth(texelFetch(depthtex1, texelCoord, 0).x) * far;
+        float lezyZ1 = GetLinearDepth(texelFetch(depthtex1, texelCoord + ivec2(2, 0), 0).x) * far;
+        float lezyZ2 = GetLinearDepth(texelFetch(depthtex1, texelCoord - ivec2(2, 0), 0).x) * far;
+        float lezyZ3 = GetLinearDepth(texelFetch(depthtex1, texelCoord + ivec2(0, 2), 0).x) * far;
+        float lezyZ4 = GetLinearDepth(texelFetch(depthtex1, texelCoord - ivec2(0, 2), 0).x) * far;
+        float lezyZ5 = GetLinearDepth(texelFetch(depthtex1, texelCoord + ivec2(1, 1), 0).x) * far;
+        float lezyZ6 = GetLinearDepth(texelFetch(depthtex1, texelCoord - ivec2(1, 1), 0).x) * far;
+        float lezyZ7 = GetLinearDepth(texelFetch(depthtex1, texelCoord + ivec2(1, -1), 0).x) * far;
+        float lezyZ8 = GetLinearDepth(texelFetch(depthtex1, texelCoord - ivec2(1, -1), 0).x) * far;
+        float lezyEdge2 = 0.0;
+        float lezyEdge4 = 0.0;
+        float lezyEdgeIn = 0.0;
+
+        lezyEdge2 += smoothstep(0.05, 0.10, (lezyZ1 + lezyZ2 - 2.0 * lezyZc) / lezyZc);
+        lezyEdge2 += smoothstep(0.05, 0.10, (lezyZ3 + lezyZ4 - 2.0 * lezyZc) / lezyZc);
+        lezyEdge2 += smoothstep(0.05, 0.10, (lezyZ5 + lezyZ6 - 2.0 * lezyZc) / lezyZc);
+        lezyEdge2 += smoothstep(0.05, 0.10, (lezyZ7 + lezyZ8 - 2.0 * lezyZc) / lezyZc);
+
+        float lezyW1 = GetLinearDepth(texelFetch(depthtex1, texelCoord + ivec2(4, 0), 0).x) * far;
+        float lezyW2 = GetLinearDepth(texelFetch(depthtex1, texelCoord - ivec2(4, 0), 0).x) * far;
+        float lezyW3 = GetLinearDepth(texelFetch(depthtex1, texelCoord + ivec2(0, 4), 0).x) * far;
+        float lezyW4 = GetLinearDepth(texelFetch(depthtex1, texelCoord - ivec2(0, 4), 0).x) * far;
+        float lezyW5 = GetLinearDepth(texelFetch(depthtex1, texelCoord + ivec2(2, 2), 0).x) * far;
+        float lezyW6 = GetLinearDepth(texelFetch(depthtex1, texelCoord - ivec2(2, 2), 0).x) * far;
+        float lezyW7 = GetLinearDepth(texelFetch(depthtex1, texelCoord + ivec2(2, -2), 0).x) * far;
+        float lezyW8 = GetLinearDepth(texelFetch(depthtex1, texelCoord - ivec2(2, -2), 0).x) * far;
+
+        lezyEdge4 += smoothstep(0.05, 0.10, (lezyW1 + lezyW2 - 2.0 * lezyZc) / lezyZc);
+        lezyEdge4 += smoothstep(0.05, 0.10, (lezyW3 + lezyW4 - 2.0 * lezyZc) / lezyZc);
+        lezyEdge4 += smoothstep(0.05, 0.10, (lezyW5 + lezyW6 - 2.0 * lezyZc) / lezyZc);
+        lezyEdge4 += smoothstep(0.05, 0.10, (lezyW7 + lezyW8 - 2.0 * lezyZc) / lezyZc);
+
+        lezyEdgeIn += lezyInteriorPair(lezyZ1, lezyZ2, lezyZc);
+        lezyEdgeIn += lezyInteriorPair(lezyZ3, lezyZ4, lezyZc);
+        lezyEdgeIn += lezyInteriorPair(lezyZ5, lezyZ6, lezyZc);
+        lezyEdgeIn += lezyInteriorPair(lezyZ7, lezyZ8, lezyZc);
+
+        #ifdef PBR_REFLECTIONS
+            vec3 lezyN = texelFetch(colortex4, texelCoord, 0).rgb;
+        #else
+            vec3 lezyN = normalize(cross(dFdx(playerPos), dFdy(playerPos)));
+
+            if (dot(lezyN, -normalize(playerPos)) < 0.0)
+            {
+                lezyN = -lezyN;
+            }
+        #endif
+
+        vec3 lezyInk;
+
+        lezylight_ink_only(playerPos, lezyN, lezyEdge2, lezyEdge4, lezyEdgeIn, color.rgb, lezyInk);
+        color.rgb += lezyInk;
+    }
+>>>

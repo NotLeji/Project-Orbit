@@ -19,6 +19,9 @@ import mchorse.bbs_mod.lezylight.collect.FilmLightTracker;
 import mchorse.bbs_mod.lezylight.collect.GlassDispersion;
 import mchorse.bbs_mod.lezylight.collect.GlassFormCollector;
 import mchorse.bbs_mod.lezylight.collect.WaterLight;
+import mchorse.bbs_mod.lezylight.iris.IrisCompat;
+import mchorse.bbs_mod.lezylight.iris.PackLightUploader;
+import mchorse.bbs_mod.lezylight.render.CategoryMask;
 import mchorse.bbs_mod.lezylight.render.CharacterMask;
 import mchorse.bbs_mod.lezylight.render.GizmoPass;
 import mchorse.bbs_mod.lezylight.render.GroupMask;
@@ -33,6 +36,7 @@ import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import mchorse.bbs_mod.ui.forms.editors.UIFormEditor;
@@ -113,6 +117,44 @@ public final class LezyLightRenderer
                 Light.updateEffectClock((world.getTime() % 100_000L + context.tickCounter().getTickDelta(false)) / 20F);
             }
 
+            if (IrisCompat.packInUse())
+            {
+                boolean enabled = LezyLightAPI.isEnabled();
+
+                if (enabled && !PerfProfiler.skip(PerfProfiler.Feature.SHADOWS))
+                {
+                    PerfProfiler.begin(PerfProfiler.Section.SHADOWS);
+                    ShadowMapper.renderAll(LightRegistry.getLights());
+                    PerfProfiler.end(PerfProfiler.Section.SHADOWS);
+                }
+
+                PerfProfiler.begin(PerfProfiler.Section.PACK_UPLOAD);
+                PackLightUploader.upload(
+                    PerfProfiler.skip(PerfProfiler.Feature.PACK_LIGHTS)
+                        ? Collections.emptyList()
+                        : LightRegistry.getLights(),
+                    context.camera().getPos());
+                PerfProfiler.end(PerfProfiler.Section.PACK_UPLOAD);
+
+                if (enabled)
+                {
+                    VolumetricPass.snapshotPackLights(LightRegistry.getLights());
+
+                    if (!PerfProfiler.skip(PerfProfiler.Feature.MASKS))
+                    {
+                        PerfProfiler.begin(PerfProfiler.Section.MASKS);
+                        CategoryMask.capture(context);
+
+                        if (mchorse.bbs_mod.lezylight.iris.PackPatcher.isCurrentPackPatched())
+                        {
+                            CharacterMask.capture(context);
+                        }
+
+                        PerfProfiler.end(PerfProfiler.Section.MASKS);
+                    }
+                }
+            }
+
             PerfProfiler.begin(PerfProfiler.Section.REGISTRY);
             LightRegistry.beginFrame();
             GlassFormCollector.beginFrame();
@@ -131,7 +173,12 @@ public final class LezyLightRenderer
             PerfProfiler.end(PerfProfiler.Section.EFFECTS);
 
             PerfProfiler.begin(PerfProfiler.Section.MASKS);
-            CharacterMask.capture(context);
+
+            if (!IrisCompat.packInUse() || !mchorse.bbs_mod.lezylight.iris.PackPatcher.isCurrentPackPatched())
+            {
+                CharacterMask.capture(context);
+            }
+
             GroupMask.capture(context);
             PerfProfiler.end(PerfProfiler.Section.MASKS);
 

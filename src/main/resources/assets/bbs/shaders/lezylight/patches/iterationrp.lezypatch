@@ -1,0 +1,134 @@
+# LEZY LIGHTS patch for IterationRP.
+
+@target IterationRP
+
+@patch Lib/Programs/Composite/Soild_FS.glsl
+@after #include "/Lib/BasicFunctions/HeldLight.glsl"
+<<<
+vec3 lezyJitterStable(vec3 worldPos, vec3 nWorld, vec2 lezyTexCoord, ivec2 lezyTexel, out float lezyCorrMag)
+{
+    lezyCorrMag = -1.0;
+
+    vec3 lezyViewRay0 = ViewPos_From_ScreenPos_Raw(lezyTexCoord, 1.0);
+    vec3 lezyRay = normalize(mat3(gbufferModelViewInverse) * lezyViewRay0);
+    float lezyDen = dot(lezyRay, nWorld);
+
+    if (abs(lezyDen) <= 0.15)
+    {
+        return worldPos;
+    }
+
+    vec3 lezyCanon = lezyRay * (dot(worldPos, nWorld) / lezyDen);
+    vec3 lezyDelta = lezyCanon - worldPos;
+    float lezyCorr = length(lezyDelta);
+    float lezyPixAng = max(
+        length(ViewPos_From_ScreenPos_Raw(lezyTexCoord + vec2(UNIFORM_PIXEL_SIZE.x, 0.0), 1.0) - lezyViewRay0),
+        length(ViewPos_From_ScreenPos_Raw(lezyTexCoord + vec2(0.0, UNIFORM_PIXEL_SIZE.y), 1.0) - lezyViewRay0))
+        / length(lezyViewRay0);
+    float lezyWalk = length(worldPos) * lezyPixAng;
+    float lezyLimit = max(0.003, lezyWalk * 2.5);
+    float lezyScale = lezyCorr > 0.0001 ? min(lezyCorr, lezyLimit) / lezyCorr : 0.0;
+
+    lezyCorrMag = lezyCorr * lezyScale;
+
+    return worldPos + lezyDelta * lezyScale;
+}
+
+#include "/lib/lezylight_lights.glsl"
+>>>
+@after if (isMetal) imageStore(colorimg4, texelCoord, vec4(sunlightSpecular + textureLighting * gbuffer.albedo, 0.0));
+<<<
+			vec3 lezyDiffuse; vec3 lezySpec;
+			float lezyEdge2 = 0.0;
+			float lezyEdge4 = 0.0;
+			float lezyEdgeIn = 0.0;
+			{
+				float lezyZc = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord, 0).x);
+				float lezyZ1 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord + ivec2(2, 0), 0).x);
+				float lezyZ2 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord - ivec2(2, 0), 0).x);
+				float lezyZ3 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord + ivec2(0, 2), 0).x);
+				float lezyZ4 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord - ivec2(0, 2), 0).x);
+				float lezyZ5 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord + ivec2(1, 1), 0).x);
+				float lezyZ6 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord - ivec2(1, 1), 0).x);
+				float lezyZ7 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord + ivec2(1, -1), 0).x);
+				float lezyZ8 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord - ivec2(1, -1), 0).x);
+
+				lezyEdge2 += smoothstep(0.05, 0.10, (lezyZ1 + lezyZ2 - 2.0 * lezyZc) / lezyZc);
+				lezyEdge2 += smoothstep(0.05, 0.10, (lezyZ3 + lezyZ4 - 2.0 * lezyZc) / lezyZc);
+				lezyEdge2 += smoothstep(0.05, 0.10, (lezyZ5 + lezyZ6 - 2.0 * lezyZc) / lezyZc);
+				lezyEdge2 += smoothstep(0.05, 0.10, (lezyZ7 + lezyZ8 - 2.0 * lezyZc) / lezyZc);
+
+				float lezyW1 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord + ivec2(4, 0), 0).x);
+				float lezyW2 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord - ivec2(4, 0), 0).x);
+				float lezyW3 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord + ivec2(0, 4), 0).x);
+				float lezyW4 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord - ivec2(0, 4), 0).x);
+				float lezyW5 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord + ivec2(2, 2), 0).x);
+				float lezyW6 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord - ivec2(2, 2), 0).x);
+				float lezyW7 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord + ivec2(2, -2), 0).x);
+				float lezyW8 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord - ivec2(2, -2), 0).x);
+
+				lezyEdge4 += smoothstep(0.05, 0.10, (lezyW1 + lezyW2 - 2.0 * lezyZc) / lezyZc);
+				lezyEdge4 += smoothstep(0.05, 0.10, (lezyW3 + lezyW4 - 2.0 * lezyZc) / lezyZc);
+				lezyEdge4 += smoothstep(0.05, 0.10, (lezyW5 + lezyW6 - 2.0 * lezyZc) / lezyZc);
+				lezyEdge4 += smoothstep(0.05, 0.10, (lezyW7 + lezyW8 - 2.0 * lezyZc) / lezyZc);
+
+				lezyEdgeIn += lezyInteriorPair(lezyZ1, lezyZ2, lezyZc);
+				lezyEdgeIn += lezyInteriorPair(lezyZ3, lezyZ4, lezyZc);
+				lezyEdgeIn += lezyInteriorPair(lezyZ5, lezyZ6, lezyZc);
+				lezyEdgeIn += lezyInteriorPair(lezyZ7, lezyZ8, lezyZc);
+			}
+			float lezyCorr;
+			vec3 lezyPos = lezyJitterStable(worldPos, gbuffer.vertexNormal, texCoord, texelCoord, lezyCorr) + gbufferModelViewInverse[3].xyz;
+			lezylight_apply(lezyPos, lezyPos, gbuffer.worldNormal, gbuffer.vertexNormal,
+				1.0 - sqrt(clamp(gbuffer.material.roughness, 0.0, 1.0)), lezyEdge2, lezyEdge4, lezyEdgeIn, color * gbuffer.albedo, lezyDiffuse, lezySpec);
+			color += lezyDiffuse;
+			sunlightSpecular += lezySpec;
+>>>
+@after if (isMetal) imageStore(FBIMG_SST_TEMPORAL, texelCoord, vec4(sunlightSpecular + textureLighting * gbuffer.albedo, 0.0));
+<<<
+			vec3 lezyDiffuse; vec3 lezySpec;
+			float lezyEdge2 = 0.0;
+			float lezyEdge4 = 0.0;
+			float lezyEdgeIn = 0.0;
+			{
+				float lezyZc = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord, 0).x);
+				float lezyZ1 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord + ivec2(2, 0), 0).x);
+				float lezyZ2 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord - ivec2(2, 0), 0).x);
+				float lezyZ3 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord + ivec2(0, 2), 0).x);
+				float lezyZ4 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord - ivec2(0, 2), 0).x);
+				float lezyZ5 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord + ivec2(1, 1), 0).x);
+				float lezyZ6 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord - ivec2(1, 1), 0).x);
+				float lezyZ7 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord + ivec2(1, -1), 0).x);
+				float lezyZ8 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord - ivec2(1, -1), 0).x);
+
+				lezyEdge2 += smoothstep(0.05, 0.10, (lezyZ1 + lezyZ2 - 2.0 * lezyZc) / lezyZc);
+				lezyEdge2 += smoothstep(0.05, 0.10, (lezyZ3 + lezyZ4 - 2.0 * lezyZc) / lezyZc);
+				lezyEdge2 += smoothstep(0.05, 0.10, (lezyZ5 + lezyZ6 - 2.0 * lezyZc) / lezyZc);
+				lezyEdge2 += smoothstep(0.05, 0.10, (lezyZ7 + lezyZ8 - 2.0 * lezyZc) / lezyZc);
+
+				float lezyW1 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord + ivec2(4, 0), 0).x);
+				float lezyW2 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord - ivec2(4, 0), 0).x);
+				float lezyW3 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord + ivec2(0, 4), 0).x);
+				float lezyW4 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord - ivec2(0, 4), 0).x);
+				float lezyW5 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord + ivec2(2, 2), 0).x);
+				float lezyW6 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord - ivec2(2, 2), 0).x);
+				float lezyW7 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord + ivec2(2, -2), 0).x);
+				float lezyW8 = LinearDepth_From_ScreenDepth(texelFetch(depthtex1, texelCoord - ivec2(2, -2), 0).x);
+
+				lezyEdge4 += smoothstep(0.05, 0.10, (lezyW1 + lezyW2 - 2.0 * lezyZc) / lezyZc);
+				lezyEdge4 += smoothstep(0.05, 0.10, (lezyW3 + lezyW4 - 2.0 * lezyZc) / lezyZc);
+				lezyEdge4 += smoothstep(0.05, 0.10, (lezyW5 + lezyW6 - 2.0 * lezyZc) / lezyZc);
+				lezyEdge4 += smoothstep(0.05, 0.10, (lezyW7 + lezyW8 - 2.0 * lezyZc) / lezyZc);
+
+				lezyEdgeIn += lezyInteriorPair(lezyZ1, lezyZ2, lezyZc);
+				lezyEdgeIn += lezyInteriorPair(lezyZ3, lezyZ4, lezyZc);
+				lezyEdgeIn += lezyInteriorPair(lezyZ5, lezyZ6, lezyZc);
+				lezyEdgeIn += lezyInteriorPair(lezyZ7, lezyZ8, lezyZc);
+			}
+			float lezyCorr;
+			vec3 lezyPos = lezyJitterStable(worldPos, gbuffer.vertexNormal, texCoord, texelCoord, lezyCorr) + gbufferModelViewInverse[3].xyz;
+			lezylight_apply(lezyPos, lezyPos, gbuffer.worldNormal, gbuffer.vertexNormal,
+				1.0 - sqrt(clamp(gbuffer.material.roughness, 0.0, 1.0)), lezyEdge2, lezyEdge4, lezyEdgeIn, color * gbuffer.albedo, lezyDiffuse, lezySpec);
+			color += lezyDiffuse;
+			sunlightSpecular += lezySpec;
+>>>

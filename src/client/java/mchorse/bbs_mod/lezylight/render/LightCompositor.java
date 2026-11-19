@@ -7,6 +7,7 @@ import mchorse.bbs_mod.client.BBSShaders;
 import mchorse.bbs_mod.lezylight.LezyLightAPI;
 import mchorse.bbs_mod.lezylight.Light;
 import mchorse.bbs_mod.lezylight.LightRegistry;
+import mchorse.bbs_mod.lezylight.iris.IrisCompat;
 import mchorse.bbs_mod.lezylight.shadow.ShadowAtlas;
 import mchorse.bbs_mod.lezylight.shadow.ShadowMapper;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
@@ -73,7 +74,8 @@ public final class LightCompositor
             shader = BBSShaders.getLightCompositeProgram();
         }
 
-        if (!LezyLightAPI.isEnabled() || shader == null || BBSRendering.isIrisShadersEnabled())
+        if (!LezyLightAPI.isEnabled() || shader == null
+            || IrisCompat.packInUse() || BBSRendering.isIrisShadersEnabled())
         {
             return;
         }
@@ -124,7 +126,8 @@ public final class LightCompositor
             0, 0, scratch.textureWidth, scratch.textureHeight,
             GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
 
-        boolean maskHand = !BBSRendering.isIrisShadersEnabled()
+        boolean maskHand = !IrisCompat.packInUse()
+            && !BBSRendering.isIrisShadersEnabled()
             && mc.options.getPerspective().isFirstPerson();
 
         if (maskHand)

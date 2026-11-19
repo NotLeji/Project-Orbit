@@ -5,6 +5,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.BBSShaders;
 import mchorse.bbs_mod.lezylight.Light;
+import mchorse.bbs_mod.lezylight.iris.IrisCompat;
 import net.minecraft.client.gl.GlUniform;
 import net.minecraft.client.gl.ShaderProgram;
 import net.minecraft.client.render.BufferBuilder;
@@ -70,7 +71,7 @@ public final class DustPass
             return;
         }
 
-        boolean maskHand = !BBSRendering.isIrisShadersEnabled();
+        boolean maskHand = !IrisCompat.packInUse() && !BBSRendering.isIrisShadersEnabled();
 
         if (maskHand)
         {

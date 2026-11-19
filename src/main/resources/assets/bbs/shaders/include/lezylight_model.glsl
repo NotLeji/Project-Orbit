@@ -1,7 +1,7 @@
 // LEZY LIGHTS — THE light model. One source of truth, three consumers:
 //
 //   1. light_composite.fsh   (no-pack fallback)  — pulls this in with #moj_import <lezylights:...>;
-//   2. lezylights_lights.glsl (pack patch)        — PackPatcher splices this file over //@LEZY_MODEL@;
+//   2. lezylight_lights.glsl (pack patch)         — PackPatcher splices this file at its model marker;
 //   3. light_volumetric.fsh  (beams)             — imports the leaf functions for its march.
 //
 // Before this file existed the model lived TWICE — light_composite.fsh and the pack patch were

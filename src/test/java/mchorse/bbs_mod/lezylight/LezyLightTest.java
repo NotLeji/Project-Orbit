@@ -45,6 +45,7 @@ public class LezyLightTest
             testShadowMapperUsesCube();
             testLightScreenRect();
             testShaderConstantsParity();
+            testPackPatcherPart3();
         }
 
         System.out.println("LezyLightTest: all checks passed!");
@@ -404,6 +405,180 @@ public class LezyLightTest
             check(glsl.contains("const float LEZY_NEAR = " + near + ";"),
                 "LEZY_NEAR must match ShadowAtlas.NEAR");
         }
+    }
+
+
+    private static void testPackPatcherPart3() throws Exception
+    {
+        try (InputStream stream = LezyLightTest.class.getResourceAsStream("/assets/bbs/shaders/lezylight/patches/lezylight_lights.glsl"))
+        {
+            check(stream != null, "lezylight_lights.glsl must exist on classpath");
+            String adapter = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+
+            check(adapter.contains("//@LEZY_MODEL@"), "lezylight_lights.glsl must contain //@LEZY_MODEL@ marker");
+            check(adapter.contains("lezyAtlas.w"), "lezylight_lights.glsl must guard character mask via lezyAtlas.w");
+            check(adapter.contains("lezyClusterHeader.w"), "lezylight_lights.glsl must guard group mask via lezyClusterHeader.w");
+            check(adapter.contains("if (count <= 0)"), "lezylight_lights.glsl must early-return when count <= 0");
+        }
+
+        Class<?> patcher = Class.forName("mchorse.bbs_mod.lezylight.iris.PackPatcher");
+        Method setSsbo = patcher.getMethod("setSsboOverrideForTest", Boolean.class);
+        Method targetCount = patcher.getMethod("getLoadedTargetCount");
+        Method serveVirtual = patcher.getMethod("serveVirtual", java.nio.file.Path.class);
+        Method transform = patcher.getMethod("transform", java.nio.file.Path.class, String.class);
+        Method isPatched = patcher.getMethod("isCurrentPackPatched");
+        Method resetState = patcher.getMethod("resetStateForTest");
+
+        setSsbo.invoke(null, Boolean.TRUE);
+
+        try
+        {
+            check((Integer) targetCount.invoke(null) == 5,
+                "PackPatcher must load all 5 bundled .lezypatch targets (Complementary, IterationRP, Eclipse, Photon, Mellow)");
+
+            java.nio.file.Path mellowZip = java.nio.file.Paths.get("run/shaderpacks/Mellow Edited v3.2.zip");
+
+            if (!java.nio.file.Files.exists(mellowZip))
+            {
+                mellowZip = java.nio.file.Paths.get("Plan/Shader/Mellow Edited v3.2.zip");
+            }
+
+            check(java.nio.file.Files.exists(mellowZip), "Mellow Edited v3.2.zip test fixture must exist");
+            verifyZipPack(mellowZip, patcher, serveVirtual, transform, isPatched, resetState, true);
+
+            java.nio.file.Path compZip = java.nio.file.Paths.get("run/shaderpacks/ComplementaryUnbound_r5.10.zip");
+
+            if (java.nio.file.Files.exists(compZip))
+            {
+                verifyZipPack(compZip, patcher, serveVirtual, transform, isPatched, resetState, false);
+            }
+
+            /* Synthetic anchor checks for IterationRP (both 0.8.9 and 0.8.23+ variants), Eclipse, and Photon. */
+            checkSyntheticPatch(patcher, transform, resetState,
+                "IterationRP_v0.8.9/shaders/Lib/Programs/Composite/Soild_FS.glsl",
+                "#include \"/Lib/BasicFunctions/HeldLight.glsl\"\n"
+                + "if (isMetal) imageStore(colorimg4, texelCoord, vec4(sunlightSpecular + textureLighting * gbuffer.albedo, 0.0));\n",
+                "lezylight_apply(", 1);
+            checkSyntheticPatch(patcher, transform, resetState,
+                "IterationRP_v0.8.23/shaders/Lib/Programs/Composite/Soild_FS.glsl",
+                "#include \"/Lib/BasicFunctions/HeldLight.glsl\"\n"
+                + "if (isMetal) imageStore(FBIMG_SST_TEMPORAL, texelCoord, vec4(sunlightSpecular + textureLighting * gbuffer.albedo, 0.0));\n",
+                "lezylight_apply(", 1);
+            checkSyntheticPatch(patcher, transform, resetState,
+                "Eclipse_Unstable/shaders/dimensions/composite1.fsh",
+                "#include \"/lib/settings.glsl\"\n#include \"/lib/Shadow_Params.glsl\"\n"
+                + "vec3 FINAL_COLOR = (Indirect_lighting + Direct_lighting) * albedo;\ngl_FragData[0].rgb = FINAL_COLOR;\n",
+                "lezylight_apply(", 0);
+            checkSyntheticPatch(patcher, transform, resetState,
+                "photon_v1.3b/shaders/program/d4_deferred_shading.fsh",
+                "#include \"/include/global.glsl\"\n// Specular highlight\n",
+                "lezylight_apply(", 0);
+        }
+        finally
+        {
+            setSsbo.invoke(null, new Object[] {null});
+            resetState.invoke(null);
+        }
+    }
+
+
+    private static void verifyZipPack(java.nio.file.Path zipPath, Class<?> patcher, Method serveVirtual,
+        Method transform, Method isPatched, Method resetState, boolean isMellow) throws Exception
+    {
+        resetState.invoke(null);
+
+        try (java.nio.file.FileSystem fs = java.nio.file.FileSystems.newFileSystem(zipPath))
+        {
+            String virtual = (String) serveVirtual.invoke(null, fs.getPath("shaders/lib/lezylight_lights.glsl"));
+
+            check(virtual != null && !virtual.contains("//@LEZY_MODEL@") && virtual.contains("lezyShadeLight"),
+                zipPath.getFileName() + " must serve spliced /lib/lezylight_lights.glsl");
+
+            int patchedFiles = 0;
+            String[] unlitNames = {"gbuffers_clouds.fsh", "gbuffers_damagedblock.fsh",
+                "gbuffers_spidereyes.fsh", "gbuffers_weather.fsh", "gbuffers_basic.fsh"};
+            int unlitMatched = 0;
+            boolean sawVsh = false;
+            boolean sawDeferred1 = false;
+
+            try (java.util.stream.Stream<java.nio.file.Path> walk = java.nio.file.Files.walk(fs.getPath("/")))
+            {
+                java.util.List<java.nio.file.Path> files = walk
+                    .filter(java.nio.file.Files::isRegularFile)
+                    .toList();
+
+                for (java.nio.file.Path file : files)
+                {
+                    String norm = file.toString().replace('\\', '/');
+
+                    if (!norm.endsWith(".glsl") && !norm.endsWith(".vsh") && !norm.endsWith(".fsh"))
+                    {
+                        continue;
+                    }
+
+                    String original = java.nio.file.Files.readString(file, StandardCharsets.UTF_8);
+                    String updated = (String) transform.invoke(null, file, original);
+
+                    if (!updated.equals(original))
+                    {
+                        patchedFiles++;
+                    }
+
+                    if (isMellow)
+                    {
+                        if (norm.endsWith("global/gbuffers.vsh"))
+                        {
+                            sawVsh = updated.contains("#define LEZYLIGHT_VSH");
+                        }
+                        else if (norm.endsWith("program/deferred1.fsh"))
+                        {
+                            sawDeferred1 = !updated.contains("LEZYLIGHT_SKIP") && updated.contains("lezylight_ink_only(");
+                        }
+                        else
+                        {
+                            for (String unlit : unlitNames)
+                            {
+                                if (norm.endsWith("program/" + unlit) && updated.contains("#define LEZYLIGHT_SKIP"))
+                                {
+                                    unlitMatched++;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            check(patchedFiles > 0, zipPath.getFileName() + " must patch at least 1 shader file");
+            check((Boolean) isPatched.invoke(null), zipPath.getFileName() + " must mark isCurrentPackPatched() true");
+
+            Method missingMethod = patcher.getMethod("getMissingAnchorCountForTest");
+            check((Integer) missingMethod.invoke(null) == 0,
+                zipPath.getFileName() + " had missing anchors: " + missingMethod.invoke(null));
+
+            if (isMellow)
+            {
+                check(sawVsh, "Mellow global/gbuffers.vsh must define LEZYLIGHT_VSH");
+                check(unlitMatched == unlitNames.length,
+                    "Mellow must define LEZYLIGHT_SKIP on all 5 unlit targets (got " + unlitMatched + ")");
+                check(sawDeferred1, "Mellow program/deferred1.fsh must apply lezylight_ink_only without LEZYLIGHT_SKIP");
+            }
+        }
+    }
+
+
+    private static void checkSyntheticPatch(Class<?> patcher, Method transform, Method resetState,
+        String pathStr, String source, String expectedToken, int maxAllowedMissing) throws Exception
+    {
+        resetState.invoke(null);
+        String out = (String) transform.invoke(null, java.nio.file.Paths.get(pathStr), source);
+
+        check(out.contains(expectedToken), "Synthetic patch for " + pathStr + " must inject " + expectedToken);
+
+        Method missingMethod = patcher.getMethod("getMissingAnchorCountForTest");
+        int missing = (Integer) missingMethod.invoke(null);
+
+        check(missing <= maxAllowedMissing,
+            "Synthetic patch for " + pathStr + " had " + missing + " missing anchors (max " + maxAllowedMissing + ")");
     }
 
 

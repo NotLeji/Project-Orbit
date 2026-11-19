@@ -16,6 +16,8 @@ import mchorse.bbs_mod.lezylight.LezyLightAPI;
 import mchorse.bbs_mod.lezylight.Light;
 import mchorse.bbs_mod.lezylight.LightRegistry;
 import mchorse.bbs_mod.lezylight.collect.FilmLightTracker;
+import mchorse.bbs_mod.lezylight.iris.IrisCompat;
+import mchorse.bbs_mod.lezylight.iris.PackPatcher;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.Framebuffer;
@@ -110,7 +112,7 @@ public final class GroupMask
 
         MinecraftClient mc = MinecraftClient.getInstance();
 
-        if (mc.world == null)
+        if (mc.world == null || (IrisCompat.packInUse() && PackPatcher.isCurrentPackPatched()))
         {
             return;
         }

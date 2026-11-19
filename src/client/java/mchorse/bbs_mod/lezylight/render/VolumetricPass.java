@@ -7,6 +7,8 @@ import mchorse.bbs_mod.client.BBSShaders;
 import mchorse.bbs_mod.lezylight.LezyLightAPI;
 import mchorse.bbs_mod.lezylight.Light;
 import mchorse.bbs_mod.lezylight.LightRegistry;
+import mchorse.bbs_mod.lezylight.iris.IrisCompat;
+import mchorse.bbs_mod.lezylight.iris.PackPatcher;
 import mchorse.bbs_mod.lezylight.shadow.ShadowAtlas;
 import mchorse.bbs_mod.lezylight.shadow.ShadowMapper;
 import mchorse.bbs_mod.mixin.client.GameRendererInvoker;
@@ -52,6 +54,8 @@ public final class VolumetricPass
 
     private static final Matrix4f SNAP_INV_VIEW_PROJ = new Matrix4f();
     private static final Matrix4f SNAP_VIEW_PROJ = new Matrix4f();
+    private static final List<Light> PACK_SNAPSHOT = new ArrayList<>();
+    private static final List<Light> PACK_SNAPSHOT_POOL = new ArrayList<>();
 
     private static ShaderProgram shader;
     private static ShaderProgram upShader;
@@ -88,6 +92,61 @@ public final class VolumetricPass
 
 
     /**
+     * Captures the exact light snapshot uploaded for Iris packs so air passes stay frame-synced.
+     */
+    public static void snapshotPackLights(List<Light> lights)
+    {
+        PACK_SNAPSHOT.clear();
+
+        int used = 0;
+
+        for (Light light : lights)
+        {
+            if (!volumetricEligible(light) && !DustPass.eligible(light) && !FlarePass.eligible(light))
+            {
+                continue;
+            }
+
+            Light copy;
+
+            if (used < PACK_SNAPSHOT_POOL.size())
+            {
+                copy = PACK_SNAPSHOT_POOL.get(used);
+            }
+            else
+            {
+                copy = new Light();
+                PACK_SNAPSHOT_POOL.add(copy);
+            }
+
+            used++;
+            copy.copyFrom(light);
+            copy.shadowTile = light.shadowTile;
+            copy.shadowMatrix.set(light.shadowMatrix);
+
+            for (int slot = 0; slot < Light.ACTOR_SLOTS; slot++)
+            {
+                copy.actorTile[slot] = light.actorTile[slot];
+                copy.actorNear[slot] = light.actorNear[slot];
+                copy.actorFar[slot] = light.actorFar[slot];
+                copy.actorTan[slot] = light.actorTan[slot];
+                copy.actorMatrix[slot].set(light.actorMatrix[slot]);
+            }
+
+            PACK_SNAPSHOT.add(copy);
+        }
+    }
+
+
+    private static List<Light> airPassLights()
+    {
+        boolean packPatched = IrisCompat.packInUse() && PackPatcher.isCurrentPackPatched();
+
+        return packPatched ? PACK_SNAPSHOT : LightRegistry.getLights();
+    }
+
+
+    /**
      * Captures scene depth and view-projection matrices at the end of world rendering.
      */
     public static void render(WorldRenderContext context)
@@ -106,8 +165,8 @@ public final class VolumetricPass
 
         MinecraftClient mc = MinecraftClient.getInstance();
         Framebuffer main = mc.getFramebuffer();
-        List<Light> lights = LightRegistry.getLights();
-        boolean fallback = !BBSRendering.isIrisShadersEnabled();
+        List<Light> lights = airPassLights();
+        boolean fallback = !IrisCompat.packInUse() || !PackPatcher.isCurrentPackPatched();
         int drawn = 0;
 
         for (Light light : lights)
@@ -182,7 +241,7 @@ public final class VolumetricPass
         MinecraftClient mc = MinecraftClient.getInstance();
         Framebuffer main = mc.getFramebuffer();
         Vec3d cameraPos = snapCamera;
-        List<Light> ordered = new ArrayList<>(LightRegistry.getLights());
+        List<Light> ordered = new ArrayList<>(airPassLights());
 
         ordered.sort((a, b) -> Float.compare(beamWeight(b, cameraPos), beamWeight(a, cameraPos)));
 
@@ -196,7 +255,7 @@ public final class VolumetricPass
         RenderSystem.viewport(0, 0, main.textureWidth, main.textureHeight);
         RenderSystem.colorMask(true, true, true, true);
 
-        if (!BBSRendering.isIrisShadersEnabled())
+        if (!IrisCompat.packInUse() || !PackPatcher.isCurrentPackPatched())
         {
             LightCompositor.renderFallback(SNAP_INV_VIEW_PROJ, SNAP_VIEW_PROJ, cameraPos,
                 depthCopy.getDepthAttachment());
@@ -380,7 +439,7 @@ public final class VolumetricPass
 
         GL11.glDisable(GL11.GL_SCISSOR_TEST);
 
-        boolean maskHand = !BBSRendering.isIrisShadersEnabled() && !NO_HAND_MASK;
+        boolean maskHand = !IrisCompat.packInUse() && !BBSRendering.isIrisShadersEnabled() && !NO_HAND_MASK;
 
         if (maskHand)
         {
