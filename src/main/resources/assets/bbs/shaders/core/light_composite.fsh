@@ -266,6 +266,16 @@ void main()
     gl_FragDepth = depth;
 
     vec3 pos = worldPosition(depth);
+    float intensity = LightParams.x;
+    float range = LightParams.y;
+    float type = LightParams.w;
+    vec3 toLight = LightPos - pos;
+    float dist = length(toLight);
+
+    if (type <= 2.5 && dist > range)
+    {
+        discard;
+    }
 
     /* Character mask: just "is a character drawn here", NOT a depth comparison against the scene.
        Comparing to the scene depth flipped across the whole model under the pack's TAA (sub-pixel
@@ -286,79 +296,84 @@ void main()
         discard;
     }
 
-    /* No G-buffer without a shaderpack — the normal comes from depth, but EDGE-AWARE (see
-       reconstructNormal): the naive derivative version spiked at every facet edge and the rim turned
-       it into an outline over the whole subject with black seams where the normal flipped. */
-    float seam;
-    vec3 normal = reconstructNormal(pos, depth, 1.0, seam);
-    /* A wider (2px) stencil for the RIM only: the grazing rim is hypersensitive to normal noise, and
-       the last specks sat on genuine model corners where both 1px axes step onto different faces.
-       Sampling further out averages past those corners — the rim reads a touch softer, the specks go.
-       Diffuse and specular keep the sharp 1px normal. */
-    float rimSeam;
-    vec3 rimNormal = reconstructNormal(pos, depth, 2.0, rimSeam);
-
-    /* Reconstruction gives an unsigned normal; flip it to face the viewer. */
     vec3 toEye = normalize(CameraPos - pos);
+    bool needNormal = type <= 2.5 || LightShape.w > 1.5;
+    float seam = 0.0;
+    vec3 normal = toEye;
 
-    if (dot(normal, toEye) < 0.0)
+    if (needNormal)
     {
-        normal = -normal;
+        /* No G-buffer without a shaderpack — the normal comes from depth, but EDGE-AWARE. */
+        normal = reconstructNormal(pos, depth, 1.0, seam);
+
+        /* Reconstruction gives an unsigned normal; flip it to face the viewer. */
+        if (dot(normal, toEye) < 0.0)
+        {
+            normal = -normal;
+        }
+
+        /* AXIS-SNAP: Minecraft geometry — the world AND an actor's cuboids — is axis-aligned, so a normal
+           CLOSE to an axis IS that axis. */
+        vec3 an = abs(normal);
+        float mx = max(an.x, max(an.y, an.z));
+
+        if (mx > 0.9)
+        {
+            normal = an.x == mx ? vec3(sign(normal.x), 0.0, 0.0)
+                : (an.y == mx ? vec3(0.0, sign(normal.y), 0.0) : vec3(0.0, 0.0, sign(normal.z)));
+        }
+
+        /* At a seam the reconstructed normal is garbage; steer it toward the camera. */
+        normal = normalize(mix(normal, toEye, seam * 0.7));
     }
 
-    if (dot(rimNormal, toEye) < 0.0)
+    bool needRim = type <= 2.5 && LEZY_FILTER >= 0.5 && (LightExtra.w > 0.001 || SpecRim > 0.001);
+    vec3 rimNormal = normal;
+
+    if (needRim)
     {
-        rimNormal = -rimNormal;
+        /* A wider (2px) stencil for the RIM only on Medium+. */
+        float rimSeam;
+
+        rimNormal = reconstructNormal(pos, depth, 2.0, rimSeam);
+
+        if (dot(rimNormal, toEye) < 0.0)
+        {
+            rimNormal = -rimNormal;
+        }
+
+        rimNormal = normalize(mix(rimNormal, toEye, seam * 0.7));
     }
 
-    /* AXIS-SNAP: Minecraft geometry — the world AND an actor's cuboids — is axis-aligned, so a normal
-       CLOSE to an axis IS that axis. Snapping it there kills the reconstruction noise the pack's TAA
-       injects into the actor's depth (the fallback flicker and dither): a face reads one rock-steady
-       normal instead of a per-frame, per-pixel wobble. A genuinely slanted surface (a posed limb) sits
-       far from every axis and keeps its reconstructed normal. This is the diffuse's stability; the rim
-       keeps the smooth reconstructed normal so its grazing edge stays continuous. */
-    vec3 an = abs(normal);
-    float mx = max(an.x, max(an.y, an.z));
+    bool needActor = type <= 2.5 && LEZY_FILTER >= 0.5
+        && (ActorSlot0.x >= 0.0 || ActorSlot1.x >= 0.0 || ActorSlot2.x >= 0.0 || ActorSlot3.x >= 0.0);
+    vec3 actorNormal = normal;
 
-    if (mx > 0.9)
+    if (needActor)
     {
-        normal = an.x == mx ? vec3(sign(normal.x), 0.0, 0.0)
-            : (an.y == mx ? vec3(0.0, sign(normal.y), 0.0) : vec3(0.0, 0.0, sign(normal.z)));
+        /* An even wider (3px) stencil for the ACTOR-fitted shadow sampling on Medium+. */
+        float actSeam;
+
+        actorNormal = reconstructNormal(pos, depth, 3.0, actSeam);
+
+        if (dot(actorNormal, toEye) < 0.0)
+        {
+            actorNormal = -actorNormal;
+        }
+
+        vec3 aan = abs(actorNormal);
+        float amx = max(aan.x, max(aan.y, aan.z));
+
+        if (amx > 0.9)
+        {
+            actorNormal = aan.x == amx ? vec3(sign(actorNormal.x), 0.0, 0.0)
+                : (aan.y == amx ? vec3(0.0, sign(actorNormal.y), 0.0) : vec3(0.0, 0.0, sign(actorNormal.z)));
+        }
+
+        actorNormal = normalize(mix(actorNormal, toEye, actSeam * 0.7));
     }
-
-    /* At a seam the reconstructed normal is garbage; steer it toward the camera, a stable moderate
-       shade rather than a black crack that dances under TAA. Faces (seam ~ 0) are untouched. */
-    normal = normalize(mix(normal, toEye, seam * 0.7));
-    rimNormal = normalize(mix(rimNormal, toEye, seam * 0.7));
-
-    /* An even wider (3px) stencil for the ACTOR-fitted shadow sampling, with the diffuse's axis
-       snap: the fitted map's bias/eps/contact weights all key off the surface facing, and on
-       slanted skin (posed limbs) the 1-2px normals staircased per row — the "линии". Cuboid faces
-       snap rock-steady, limbs read smooth. */
-    float actSeam;
-    vec3 actorNormal = reconstructNormal(pos, depth, 3.0, actSeam);
-
-    if (dot(actorNormal, toEye) < 0.0)
-    {
-        actorNormal = -actorNormal;
-    }
-
-    vec3 aan = abs(actorNormal);
-    float amx = max(aan.x, max(aan.y, aan.z));
-
-    if (amx > 0.9)
-    {
-        actorNormal = aan.x == amx ? vec3(sign(actorNormal.x), 0.0, 0.0)
-            : (aan.y == amx ? vec3(0.0, sign(actorNormal.y), 0.0) : vec3(0.0, 0.0, sign(actorNormal.z)));
-    }
-
-    actorNormal = normalize(mix(actorNormal, toEye, actSeam * 0.7));
 
     vec3 albedo = texture(DiffuseSampler, texCoord).rgb;
-
-    float intensity = LightParams.x;
-    float range = LightParams.y;
-    float type = LightParams.w;
 
     vec3 contribution = vec3(0.0);
     /* Dev probe channels (LightAffect.y): R shadow, G range headroom, B angular reach. -1 = unset. */
@@ -375,7 +390,7 @@ void main()
     /* Interior contour (LightOutlineX.x) — the in-geometry crease/overlap lines. */
     float contourIn = LightOutlineX.x > 0.001
         ? contourEdgeInner(pos, max(round(LightAffect.w), 1.0), clamp(LightContour.x, 0.0, 1.0)) : 0.0;
-    vec3 viewDir = normalize(CameraPos - pos);
+    vec3 viewDir = toEye;
 
     if (type > 2.5)
     {
@@ -445,14 +460,6 @@ void main()
     }
     else
     {
-        vec3 toLight = LightPos - pos;
-        float dist = length(toLight);
-
-        if (dist > range)
-        {
-            discard;
-        }
-
         /* Everything below is the shared model — this block only TRANSLATES the uniforms. */
         LezyLightDesc Ld;
 

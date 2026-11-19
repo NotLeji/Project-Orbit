@@ -498,6 +498,7 @@ public class LezyLightTest
         check(LezyLightAPI.fastShadowsMode() == LezyLightAPI.OPT_AUTO,
             "LezyLightAPI.fastShadowsMode default must be OPT_AUTO");
         check(!LezyLightAPI.fastShadows(), "LezyLightAPI.fastShadows default must be false");
+        check(LezyLightAPI.volDivisor() == 2, "LezyLightAPI.volDivisor default must be 2");
 
         Class<?> settingsClass = Class.forName("mchorse.bbs_mod.BBSSettings");
 
@@ -670,6 +671,7 @@ public class LezyLightTest
 
             check(adapter.contains("//@LEZY_MODEL@"), "lezylight_lights.glsl must contain //@LEZY_MODEL@ marker");
             check(adapter.contains("lezyAtlas.w"), "lezylight_lights.glsl must guard character mask via lezyAtlas.w");
+            check(adapter.contains("lezyHasOutline"), "lezylight_lights.glsl must define lezyHasOutline");
             check(adapter.contains("lezyClusterHeader.w"), "lezylight_lights.glsl must guard group mask via lezyClusterHeader.w");
             check(adapter.contains("if (count <= 0)"), "lezylight_lights.glsl must early-return when count <= 0");
         }
@@ -785,7 +787,9 @@ public class LezyLightTest
                         }
                         else if (norm.endsWith("program/deferred1.fsh"))
                         {
-                            sawDeferred1 = !updated.contains("LEZYLIGHT_SKIP") && updated.contains("lezylight_ink_only(");
+                            sawDeferred1 = !updated.contains("LEZYLIGHT_SKIP")
+                                && updated.contains("lezylight_ink_only(")
+                                && updated.contains("lezyHasOutline()");
                         }
                         else
                         {

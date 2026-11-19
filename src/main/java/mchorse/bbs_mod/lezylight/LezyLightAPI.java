@@ -20,8 +20,9 @@ public final class LezyLightAPI
     private static final int[] PRESET_FILTER = {0, 1, 2, 3};
     private static final float[] PRESET_VOL_DENSITY = {2F, 4F, 6F, 8F};
     private static final float[] PRESET_VOL_MIN = {8F, 16F, 24F, 32F};
-    private static final float[] PRESET_VOL_MAX = {32F, 64F, 96F, 128F};
-    private static final float[] PRESET_VOL_MAX_BRIGHT = {48F, 96F, 128F, 160F};
+    private static final float[] PRESET_VOL_MAX = {24F, 64F, 96F, 128F};
+    private static final float[] PRESET_VOL_MAX_BRIGHT = {32F, 96F, 128F, 160F};
+    private static final int[] PRESET_VOL_DIVISOR = {4, 2, 2, 2};
 
 
     /**
@@ -103,6 +104,15 @@ public final class LezyLightAPI
     public static float volMaxStepsBright()
     {
         return PRESET_VOL_MAX_BRIGHT[qualityPreset()];
+    }
+
+
+    /**
+     * Returns the volumetric framebuffer resolution divisor for the active quality preset.
+     */
+    public static int volDivisor()
+    {
+        return PRESET_VOL_DIVISOR[qualityPreset()];
     }
 
 

@@ -794,8 +794,9 @@ public final class VolumetricPass
 
     private static void ensureBeamBuffer(int width, int height)
     {
-        int w = Math.max(width / 2, 1);
-        int h = Math.max(height / 2, 1);
+        int div = LezyLightAPI.volDivisor();
+        int w = Math.max(width / div, 1);
+        int h = Math.max(height / div, 1);
 
         if (beamFbo != -1 && beamWidth == w && beamHeight == h)
         {

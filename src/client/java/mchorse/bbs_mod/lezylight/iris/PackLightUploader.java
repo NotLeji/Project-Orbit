@@ -91,11 +91,24 @@ public final class PackLightUploader
         Framebuffer fb = MinecraftClient.getInstance().getFramebuffer();
         boolean hasChar = CharacterMask.hasCharacters() && CharacterMask.getDepthTexture() > 0;
         boolean hasGroup = CategoryMask.hasCategories() && CategoryMask.getColorTexture() > 0;
+        boolean hasOutline = false;
+
+        for (int i = 0; i < count; i++)
+        {
+            Light light = lights.get(i);
+
+            if (light.outline > 0.001F || light.outlineInner > 0.001F)
+            {
+                hasOutline = true;
+
+                break;
+            }
+        }
 
         scratch.clear();
         scratch.put(count).put((float) fb.textureWidth).put((float) fb.textureHeight).put(LightCompositor.PROBE);
         scratch.put(ShadowAtlas.TILES_ACROSS).put(ShadowAtlas.TILE_SIZE)
-            .put(LezyLightAPI.shadowFilterStep()).put(hasChar ? 1F : 0F);
+            .put(LezyLightAPI.shadowFilterStep()).put((hasChar ? 1F : 0F) + (hasOutline ? 2F : 0F));
 
         ClusterGridUploader.begin();
 

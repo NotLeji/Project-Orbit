@@ -23,6 +23,11 @@ uniform sampler2D lezyGroupTex;
 
 //@LEZY_MODEL@
 
+bool lezyHasOutline()
+{
+    return int(lezyCount.x) > 0 && lezyAtlas.w >= 1.5;
+}
+
 #ifdef LEZY_OUTLINE_DEBUG
 float lezyInnerDbg = 0.0;
 float lezyInnerDbg2 = 0.0;
@@ -71,12 +76,8 @@ void lezylight_run(vec3 playerPos, vec3 shadowPos, vec3 nWorld, vec3 geoNWorld,
     LEZY_FILTER = lezyAtlas.z;
 
     vec3 inkAcc = vec3(0.0);
-    vec3 n = normalize(nWorld);
-    vec3 geoN = normalize(geoNWorld);
-    vec3 viewDir = normalize(-playerPos);
-
     float clusterActive = lezyCount.y > 0.5 ? lezyClusterHeader.z : 0.0;
-    int clusterTile = 0;
+    vec4 cbits = vec4(0.0);
 
     if (clusterActive > 0.5)
     {
@@ -84,26 +85,21 @@ void lezylight_run(vec3 playerPos, vec3 shadowPos, vec3 nWorld, vec3 geoNWorld,
         int cx = min(int(clusterUv.x * lezyClusterHeader.x), int(lezyClusterHeader.x) - 1);
         int cy = min(int(clusterUv.y * lezyClusterHeader.y), int(lezyClusterHeader.y) - 1);
 
-        clusterTile = cy * int(lezyClusterHeader.x) + cx;
+        cbits = lezyCluster[cy * int(lezyClusterHeader.x) + cx];
+
+        if (cbits.x < 0.5 && cbits.y < 0.5 && cbits.z < 0.5)
+        {
+            return;
+        }
     }
 
+    vec3 n = normalize(nWorld);
+    vec3 geoN = normalize(geoNWorld);
+    vec3 viewDir = normalize(-playerPos);
+
+    bool masksLoaded = false;
     float celMask = 0.0;
     int lezyCat = 0;
-
-    if (lezyCount.y > 0.5)
-    {
-        vec2 lezySuv = gl_FragCoord.xy / lezyCount.yz;
-
-        if (lezyAtlas.w > 0.5)
-        {
-            celMask = texture2D(lezyCharMask, lezySuv).r < 0.9999 ? 1.0 : 0.0;
-        }
-
-        if (lezyClusterHeader.w > 0.5)
-        {
-            lezyCat = int(texture2D(lezyGroupTex, lezySuv).r * 255.0 + 0.5);
-        }
-    }
 
     LezySurface S;
 
@@ -125,7 +121,6 @@ void lezylight_run(vec3 playerPos, vec3 shadowPos, vec3 nWorld, vec3 geoNWorld,
         if (clusterActive > 0.5)
         {
             int cw = i / 24;
-            vec4 cbits = lezyCluster[clusterTile];
             float cword = cw == 0 ? cbits.x : (cw == 1 ? cbits.y : cbits.z);
 
             if (mod(floor(cword / exp2(float(i - cw * 24))), 2.0) < 0.5)
@@ -145,6 +140,26 @@ void lezylight_run(vec3 playerPos, vec3 shadowPos, vec3 nWorld, vec3 geoNWorld,
         if (type <= 2.5 && dist > range)
         {
             continue;
+        }
+
+        if (!masksLoaded)
+        {
+            masksLoaded = true;
+
+            if (lezyCount.y > 0.5)
+            {
+                vec2 lezySuv = gl_FragCoord.xy / lezyCount.yz;
+
+                if (mod(floor(lezyAtlas.w + 0.5), 2.0) > 0.5)
+                {
+                    celMask = texture2D(lezyCharMask, lezySuv).r < 0.9999 ? 1.0 : 0.0;
+                }
+
+                if (lezyClusterHeader.w > 0.5)
+                {
+                    lezyCat = int(texture2D(lezyGroupTex, lezySuv).r * 255.0 + 0.5);
+                }
+            }
         }
 
         float lezyAffect = lezyL[b + 7].w;

@@ -582,21 +582,42 @@ float lezyActorShadow(sampler2D atlas,
     float contactRadius = (2.0 + lezyPenumbra * 0.5) / LEZY_TILE;
     float mean = 0.0;
     float m2 = 0.0;
+    float occ = 0.0;
 
-    for (int gy = 0; gy < 5; gy++)
+    if (LEZY_FILTER < 0.5)
     {
-        for (int gx = 0; gx < 5; gx++)
+        for (int gy = -1; gy <= 1; gy++)
         {
-            vec2 off = vec2(float(gx) - 2.0, float(gy) - 2.0) * (radiusUv * 0.5);
-            float z = lezyLinearDepth(lezyStoredSmooth(atlas, rect, uv + off), near, far);
+            for (int gx = -1; gx <= 1; gx++)
+            {
+                vec2 off = vec2(float(gx), float(gy)) * radiusUv;
+                float z = lezyLinearDepth(lezyStored(atlas, rect, uv + off), near, far);
 
-            mean += z;
-            m2 += z * z;
+                mean += z;
+                m2 += z * z;
+            }
         }
-    }
 
-    mean /= 25.0;
-    m2 /= 25.0;
+        mean /= 9.0;
+        m2 /= 9.0;
+    }
+    else
+    {
+        for (int gy = 0; gy < 5; gy++)
+        {
+            for (int gx = 0; gx < 5; gx++)
+            {
+                vec2 off = vec2(float(gx) - 2.0, float(gy) - 2.0) * (radiusUv * 0.5);
+                float z = lezyLinearDepth(lezyStoredSmooth(atlas, rect, uv + off), near, far);
+
+                mean += z;
+                m2 += z * z;
+            }
+        }
+
+        mean /= 25.0;
+        m2 /= 25.0;
+    }
 
     /* Variance floor: sub-texel depth staircases read as zero-variance and would poke the
        receiver through (VSM light leak); (0.3mm)² swallows them, and the sharpen remap below
@@ -621,22 +642,28 @@ float lezyActorShadow(sampler2D atlas,
        them in here painted wavy iso-contours ("полосы") and sharp clipped wedges around every
        silhouette on the walls and floor. The ramp from zero keeps the surface itself untouched. */
     float eps = 0.0008 + texWorld * 0.5 * span;
-    float occ = 0.0;
+    int contactN = LEZY_FILTER < 0.5 ? 4 : 16;
 
     for (int i = 0; i < 16; i++)
     {
+        if (i >= contactN)
+        {
+            break;
+        }
+
         float fi = float(i);
         vec2 off = vec2(cos(fi * 2.39996), sin(fi * 2.39996))
-            * sqrt((fi + 0.5) / 16.0) * contactRadius;
-        float storedLin = lezyLinearDepth(lezyStoredSmooth(atlas, rect, uv + off), near, far);
+            * sqrt((fi + 0.5) / float(contactN)) * contactRadius;
+        float rawD = LEZY_FILTER < 0.5
+            ? lezyStored(atlas, rect, uv + off) : lezyStoredSmooth(atlas, rect, uv + off);
+        float storedLin = lezyLinearDepth(rawD, near, far);
         float gap = recvDist - storedLin - eps;
 
         occ += clamp(gap * 1250.0, 0.0, 1.0) * clamp(1.0 - gap * 250.0, 0.0, 1.0);
     }
 
-    /* occ is a SUM over the taps — the 16-tap spiral doubles it, so the weight halves: 0.045
-       keeps the contact shadow's depth exactly where the 8-tap 0.09 left it. */
-    float soft = exp(-occ * 0.045);
+    /* occ is a SUM over the taps — scale weight inversely with tap count so 4-tap Low matches 16-tap. */
+    float soft = exp(-occ * (LEZY_FILTER < 0.5 ? 0.18 : 0.045));
 
     /* Feather the cone's edge: outside it this map has no opinion, and a hard UV cutoff carves a
        visible elliptical boundary into the shadow (the "weird shadow" blob). Fade the combine in
