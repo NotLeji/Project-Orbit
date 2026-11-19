@@ -5,13 +5,14 @@
 @patch lib/lighting/mainLighting.glsl
 @after #include "/lib/lighting/ggx.glsl"
 <<<
+#if !defined DH_TERRAIN && !defined DH_WATER && !defined VOXY && !defined VOXY_OPAQUE && !defined VOXY_TRANSLUCENT && !defined GBUFFERS_BASIC && !defined GBUFFERS_LIGHTNING
 #include "/lib/lezylight_lights.glsl"
+#endif
 >>>
 @after     finalDiffuse = sqrt(max(finalDiffuse, vec3(0.0))); // sqrt() for a bit more realistic light mix, max() to prevent NaNs
 <<<
-
+#if !defined DH_TERRAIN && !defined DH_WATER && !defined VOXY && !defined VOXY_OPAQUE && !defined VOXY_TRANSLUCENT && !defined GBUFFERS_BASIC && !defined GBUFFERS_LIGHTNING
     vec3 lezyDiffuse; vec3 lezySpec;
-#if !defined DH_TERRAIN && !defined DH_WATER && !defined VOXY
     {
         vec4 lezyPrj = vec4(gbufferProjectionInverse[0].x, gbufferProjectionInverse[1].y,
             gbufferProjectionInverse[2].zw);
@@ -36,20 +37,23 @@
             playerPos += lezyDelta * lezyScale;
         }
     }
-#endif
 
     lezylight_apply(playerPos, playerPos, mat3(gbufferModelViewInverse) * normalM,
         mat3(gbufferModelViewInverse) * geoNormal, smoothnessG, 0.0, 0.0, 0.0, vec3(0.0), lezyDiffuse, lezySpec);
     finalDiffuse += lezyDiffuse;
+#endif
 >>>
 @after     color.rgb += lightHighlight;
 <<<
+#if !defined DH_TERRAIN && !defined DH_WATER && !defined VOXY && !defined VOXY_OPAQUE && !defined VOXY_TRANSLUCENT && !defined GBUFFERS_BASIC && !defined GBUFFERS_LIGHTNING
     color.rgb += lezySpec;
+#endif
 >>>
 
 @patch program/deferred1.glsl
 @after #include "/lib/util/spaceConversion.glsl"
 <<<
+#define LEZY_INK_ONLY 1
 #include "/lib/lezylight_lights.glsl"
 >>>
 @after         color.rgb *= ssao;

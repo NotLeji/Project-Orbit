@@ -41,13 +41,13 @@
 @patch global/lighting.glsl
 @after // Never include this file directly. Use gbuffers.fsh/vsh instead
 <<<
-#if !defined LEZYLIGHT_VSH && !defined LEZYLIGHT_SKIP && !defined VOXY_TERRAIN && !defined DH_TERRAIN
+#if !defined LEZYLIGHT_VSH && !defined LEZYLIGHT_SKIP && !defined VOXY_TERRAIN && !defined DH_TERRAIN && !defined DH_WATER
 #include "/lib/lezylight_lights.glsl"
 #endif
 >>>
 @after     LightColorFinal *= Albedo;
 <<<
-#if !defined LEZYLIGHT_VSH && !defined LEZYLIGHT_SKIP && !defined VOXY_TERRAIN && !defined DH_TERRAIN
+#if !defined LEZYLIGHT_VSH && !defined LEZYLIGHT_SKIP && !defined VOXY_TERRAIN && !defined DH_TERRAIN && !defined DH_WATER && !defined LEZY_INK_ONLY
     {
         vec3 lezyDiffuse;
         vec3 lezySpec;
@@ -66,6 +66,10 @@
 >>>
 
 @patch program/deferred1.fsh
+@after #define DEFERRED
+<<<
+#define LEZY_INK_ONLY 1
+>>>
 @after     if (Depth >= 0.56) { // Skip JUST the hand
 <<<
         if (Depth < 1.0 && !IsDH)

@@ -359,22 +359,18 @@ vec3 lezyShadow(sampler2D atlas, sampler2D glassMap,
     float ca = cos(ang);
     float sa = sin(ang);
 
+    bool doDisc = false;
+    int discN = 1;
+    float discR = radiusUv;
+
     if (softness > 0.003)
     {
         /* SOFT, opt-in per lamp: a golden-angle blocker search sets the penumbra RADIUS (depth only),
-           then the PCF fills it. The old 5-tap MIN search banded; an AVERAGE is smooth.
-           This search alone stays UNROTATED, deliberately: it decides a WIDTH, and a per-pixel
-           rotation would jitter that width — noise in the shadow's SHAPE, not in its sampling. The
-           averaging already keeps it smooth. Rotation belongs on the taps that read visibility. */
+           then the PCF fills it. The old 5-tap MIN search banded; an AVERAGE is smooth. */
         float blocksToUv = 1.0 / max(2.0 * tanHalf * recvDist, 0.05);
         float searchUv = clamp(softness * blocksToUv, 1.5 / LEZY_TILE, 14.0 / LEZY_TILE);
         float blockerSum = 0.0;
         float blockerCount = 0.0;
-
-        /* Tap counts ride the filter dial. Constant loop BOUNDS with a dynamic break, not a dynamic
-           bound: a #version 120 pack is the floor this file compiles to, and a constant-bounded loop
-           is the form every driver unrolls the same way. The spiral's normalisation uses the live
-           count, so the disc keeps its RADIUS at every step — only its density changes. */
         int searchN = LEZY_FILTER >= 2.5 ? 24 : (LEZY_FILTER >= 1.5 ? 16 : (LEZY_FILTER >= 0.5 ? 8 : 4));
 
         for (int i = 0; i < 24; i++)
@@ -398,19 +394,14 @@ vec3 lezyShadow(sampler2D atlas, sampler2D glassMap,
 
         if (blockerCount > 0.5)
         {
-            /* Penumbra the physical way: source size scaled by receiver-past-blocker separation —
-               crisp at contact, widening with distance. */
+            /* Penumbra the physical way: source size scaled by receiver-past-blocker separation. */
             float blockerDist = lezyLinearDepth(blockerSum / blockerCount, near, far);
             float penumbra = softness * (recvDist - blockerDist) / max(blockerDist, 0.1);
 
             radiusUv = clamp(penumbra * blocksToUv, 1.2 / LEZY_TILE, 12.0 / LEZY_TILE);
+            discR = radiusUv;
         }
 
-        /* Classify before paying the PCF fill: open ground (no blocker anywhere in the search
-           footprint, centre included) is the majority of any lit scene, and a fully-blocked
-           footprint cannot come out soft-lit — the kernel radius never exceeds the search's.
-           Both answers are as conservative as the map itself: anything the spiral could have
-           missed is thinner than one shadow texel and the map does not hold it either way. */
         if (blockerCount < 0.5 && lezyTap(atlas, rect, uv, reference) > 0.999)
         {
             vis = 1.0;
@@ -421,115 +412,69 @@ vec3 lezyShadow(sampler2D atlas, sampler2D glassMap,
         }
         else
         {
-            float sum = 0.0;
-            int pcfN = LEZY_FILTER >= 2.5 ? 40 : (LEZY_FILTER >= 1.5 ? 24 : (LEZY_FILTER >= 0.5 ? 12 : 6));
-
-            for (int i = 0; i < 40; i++)
-            {
-                if (i >= pcfN)
-                {
-                    break;
-                }
-
-                float fi = float(i);
-                vec2 off = vec2(cos(fi * 2.39996 + ang), sin(fi * 2.39996 + ang))
-                    * sqrt((fi + 0.5) / float(pcfN)) * radiusUv;
-
-                sum += lezyTap(atlas, rect, uv + off, reference);
-            }
-
-            vis = sum / float(pcfN);
+            doDisc = true;
+            discN = LEZY_FILTER >= 2.5 ? 40 : (LEZY_FILTER >= 1.5 ? 24 : (LEZY_FILTER >= 0.5 ? 12 : 6));
         }
+    }
+    else if (LEZY_FILTER < 0.5)
+    {
+        vis = lezyTap(atlas, rect, uv, reference);
     }
     else
     {
-        /* CRISP by decree (the default). Three shapes, picked by the filter dial, and step 1 is
-           deliberately the ORIGINAL code unchanged — the shipped look was signed off against it.
+        /* CRISP step 1 (rotated 3x3) and unanimity gate for dense steps 2-3 share one 3x3 loop. */
+        float grid = 0.0;
 
-           Step 1: one 3x3 of bilinear compares at 1.2 texels, the grid ROTATED per pixel. An
-           axis-aligned 3x3 is the worst case for the beat described above — its offsets are
-           parallel to the texel grid at every pixel, so the pattern it leaves is perfectly coherent.
-
-           Steps 2-3: a golden-angle disc of 24 / 48 compares over a kernel 30% NARROWER. Both
-           halves matter. More taps at the same width would only be blurrier; a narrower width alone
-           would bring back the aliasing those 1.2 texels were buying off. Denser AND tighter is
-           what reads as a harder, cleaner edge — this is the dial for "the shadow is soft and I
-           don't want it to be". A disc rather than a bigger grid because the grid's coherence is
-           exactly what the rotation is fighting, and it gets worse the more rows it has.
-
-           Step 0: the single centre compare, still bilinear. */
-        if (LEZY_FILTER >= 1.5)
+        for (int gy = 0; gy < 3; gy++)
         {
-            int discN = LEZY_FILTER >= 2.5 ? 48 : 24;
-            float discR = radiusUv * 0.7;
-
-            /* Classify on the step-1 grid first — its 1.2-texel footprint CONTAINS the disc's
-               0.84, so a unanimous verdict there is the disc's verdict: all-lit skips the disc
-               (open ground, most of any lit scene), all-blocked is exact black. The thresholds
-               demand unanimity, so bilinear edge fractions still pay for the disc they need. */
-            float grid = 0.0;
-
-            for (int gy = 0; gy < 3; gy++)
+            for (int gx = 0; gx < 3; gx++)
             {
-                for (int gx = 0; gx < 3; gx++)
-                {
-                    vec2 g = vec2(float(gx) - 1.0, float(gy) - 1.0);
-                    vec2 off = vec2(g.x * ca - g.y * sa, g.x * sa + g.y * ca) * radiusUv;
+                vec2 g = vec2(float(gx) - 1.0, float(gy) - 1.0);
+                vec2 off = vec2(g.x * ca - g.y * sa, g.x * sa + g.y * ca) * radiusUv;
 
-                    grid += lezyTap(atlas, rect, uv + off, reference);
-                }
-            }
-
-            if (grid > 8.999)
-            {
-                vis = 1.0;
-            }
-            else if (grid < 0.001)
-            {
-                return vec3(0.0);
-            }
-            else
-            {
-                float sum = 0.0;
-
-                for (int i = 0; i < 48; i++)
-                {
-                    if (i >= discN)
-                    {
-                        break;
-                    }
-
-                    float fi = float(i);
-                    vec2 off = vec2(cos(fi * 2.39996 + ang), sin(fi * 2.39996 + ang))
-                        * sqrt((fi + 0.5) / float(discN)) * discR;
-
-                    sum += lezyTap(atlas, rect, uv + off, reference);
-                }
-
-                vis = sum / float(discN);
+                grid += lezyTap(atlas, rect, uv + off, reference);
             }
         }
-        else if (LEZY_FILTER >= 0.5)
+
+        if (LEZY_FILTER < 1.5)
         {
-            float sum = 0.0;
-
-            for (int gy = 0; gy < 3; gy++)
-            {
-                for (int gx = 0; gx < 3; gx++)
-                {
-                    vec2 g = vec2(float(gx) - 1.0, float(gy) - 1.0);
-                    vec2 off = vec2(g.x * ca - g.y * sa, g.x * sa + g.y * ca) * radiusUv;
-
-                    sum += lezyTap(atlas, rect, uv + off, reference);
-                }
-            }
-
-            vis = sum / 9.0;
+            vis = grid / 9.0;
+        }
+        else if (grid > 8.999)
+        {
+            vis = 1.0;
+        }
+        else if (grid < 0.001)
+        {
+            return vec3(0.0);
         }
         else
         {
-            vis = lezyTap(atlas, rect, uv, reference);
+            doDisc = true;
+            discN = LEZY_FILTER >= 2.5 ? 48 : 24;
+            discR = radiusUv * 0.7;
         }
+    }
+
+    if (doDisc)
+    {
+        float sum = 0.0;
+
+        for (int i = 0; i < 48; i++)
+        {
+            if (i >= discN)
+            {
+                break;
+            }
+
+            float fi = float(i);
+            vec2 off = vec2(cos(fi * 2.39996 + ang), sin(fi * 2.39996 + ang))
+                * sqrt((fi + 0.5) / float(discN)) * discR;
+
+            sum += lezyTap(atlas, rect, uv + off, reference);
+        }
+
+        vis = sum / float(discN);
     }
 
     /* Feather the tint over a disc at least as wide as the shadow's, so the colour never snaps. */
@@ -790,10 +735,10 @@ float lezyThickness(sampler2D atlas,
 float lezyQuad(vec3 p, vec3 n, vec3 c0, vec3 c1, vec3 c2, vec3 c3)
 {
     vec3 q0 = c0 - p; vec3 q1 = c1 - p; vec3 q2 = c2 - p; vec3 q3 = c3 - p;
-    vec3 poly[5];
+    vec3 p0 = vec3(0.0); vec3 p1 = vec3(0.0); vec3 p2 = vec3(0.0); vec3 p3 = vec3(0.0); vec3 p4 = vec3(0.0);
     int cnt = 0;
 
-    /* Clip against the horizon plane dot(v, n) = 0 — a quad crossing it becomes up to a pentagon. */
+    /* Clip against the horizon plane dot(v, n) = 0 using scalar slots to avoid local array spilling. */
     for (int i = 0; i < 4; i++)
     {
         vec3 a = i == 0 ? q0 : (i == 1 ? q1 : (i == 2 ? q2 : q3));
@@ -801,8 +746,27 @@ float lezyQuad(vec3 p, vec3 n, vec3 c0, vec3 c1, vec3 c2, vec3 c3)
         float da = dot(a, n);
         float db = dot(b, n);
 
-        if (da >= 0.0 && cnt < 5) { poly[cnt] = a; cnt++; }
-        if (da * db < 0.0 && cnt < 5) { poly[cnt] = mix(a, b, da / (da - db)); cnt++; }
+        if (da >= 0.0 && cnt < 5)
+        {
+            if (cnt == 0) p0 = a;
+            else if (cnt == 1) p1 = a;
+            else if (cnt == 2) p2 = a;
+            else if (cnt == 3) p3 = a;
+            else p4 = a;
+            cnt++;
+        }
+
+        if (da * db < 0.0 && cnt < 5)
+        {
+            vec3 c = mix(a, b, da / (da - db));
+
+            if (cnt == 0) p0 = c;
+            else if (cnt == 1) p1 = c;
+            else if (cnt == 2) p2 = c;
+            else if (cnt == 3) p3 = c;
+            else p4 = c;
+            cnt++;
+        }
     }
 
     if (cnt < 3)
@@ -814,8 +778,11 @@ float lezyQuad(vec3 p, vec3 n, vec3 c0, vec3 c1, vec3 c2, vec3 c3)
 
     for (int i = 0; i < cnt; i++)
     {
-        vec3 a = normalize(poly[i]);
-        vec3 b = normalize(poly[i + 1 < cnt ? i + 1 : 0]);
+        vec3 pi = i == 0 ? p0 : (i == 1 ? p1 : (i == 2 ? p2 : (i == 3 ? p3 : p4)));
+        int j = i + 1 < cnt ? i + 1 : 0;
+        vec3 pj = j == 0 ? p0 : (j == 1 ? p1 : (j == 2 ? p2 : (j == 3 ? p3 : p4)));
+        vec3 a = normalize(pi);
+        vec3 b = normalize(pj);
         float ct = clamp(dot(a, b), -0.9999, 0.9999);
         vec3 cr = cross(a, b);
         float cl = length(cr);
@@ -1560,39 +1527,26 @@ void lezyShadeLight(sampler2D atlas, sampler2D glassMap,
             Ld.type, Ld.cube, Ld.firstTile, Ld.across, Ld.near, far,
             Ld.shadowMatrix, Ld.cosOuter, srcSize * Ld.softDial, S.slopeMax);
 
-        /* Actor-fitted maps, one slot per tracked actor: within its narrow cone each slot is
-           simply the better map on its own target (mm texels) — the second skin layer's shadow
-           survives on the body. Outside its cone a slot answers "lit", and keeping the DARKER
-           of all maps preserves the main map's word everywhere else. */
-        /* The actor-sampling normal (actN): the widest stencil of the three, axis-snapped —
-           the fitted maps' bias/eps/contact weights all key off surface facing, and on
-           slanted skin (posed limbs) the narrower normals staircased per row — the "линии". */
-        if (Ld.actorTile0 >= 0.0)
+        /* Single-loop actor-fitted evaluation avoids 4x inlined shadow IR explosion on Mesa. */
+        for (int slot = 0; slot < 4; slot++)
         {
-            shade = min(shade, vec3(lezyActorShadow(atlas, S.shadowPos, S.actN, Ld.pos,
-                Ld.actorTile0, Ld.across, Ld.actorNear0, Ld.actorFar0, Ld.actorTan0,
-                Ld.actorMatrix0, S.slopeMax)));
-        }
+            float aTile = slot == 0 ? Ld.actorTile0
+                : (slot == 1 ? Ld.actorTile1 : (slot == 2 ? Ld.actorTile2 : Ld.actorTile3));
 
-        if (Ld.actorTile1 >= 0.0)
-        {
-            shade = min(shade, vec3(lezyActorShadow(atlas, S.shadowPos, S.actN, Ld.pos,
-                Ld.actorTile1, Ld.across, Ld.actorNear1, Ld.actorFar1, Ld.actorTan1,
-                Ld.actorMatrix1, S.slopeMax)));
-        }
+            if (aTile >= 0.0)
+            {
+                float aNear = slot == 0 ? Ld.actorNear0
+                    : (slot == 1 ? Ld.actorNear1 : (slot == 2 ? Ld.actorNear2 : Ld.actorNear3));
+                float aFar = slot == 0 ? Ld.actorFar0
+                    : (slot == 1 ? Ld.actorFar1 : (slot == 2 ? Ld.actorFar2 : Ld.actorFar3));
+                float aTan = slot == 0 ? Ld.actorTan0
+                    : (slot == 1 ? Ld.actorTan1 : (slot == 2 ? Ld.actorTan2 : Ld.actorTan3));
+                mat4 aMat = slot == 0 ? Ld.actorMatrix0
+                    : (slot == 1 ? Ld.actorMatrix1 : (slot == 2 ? Ld.actorMatrix2 : Ld.actorMatrix3));
 
-        if (Ld.actorTile2 >= 0.0)
-        {
-            shade = min(shade, vec3(lezyActorShadow(atlas, S.shadowPos, S.actN, Ld.pos,
-                Ld.actorTile2, Ld.across, Ld.actorNear2, Ld.actorFar2, Ld.actorTan2,
-                Ld.actorMatrix2, S.slopeMax)));
-        }
-
-        if (Ld.actorTile3 >= 0.0)
-        {
-            shade = min(shade, vec3(lezyActorShadow(atlas, S.shadowPos, S.actN, Ld.pos,
-                Ld.actorTile3, Ld.across, Ld.actorNear3, Ld.actorFar3, Ld.actorTan3,
-                Ld.actorMatrix3, S.slopeMax)));
+                shade = min(shade, vec3(lezyActorShadow(atlas, S.shadowPos, S.actN, Ld.pos,
+                    aTile, Ld.across, aNear, aFar, aTan, aMat, S.slopeMax)));
+            }
         }
 
         /* Dissolve the shadow across the light's last stretch: the map's far plane IS the range,
@@ -1605,10 +1559,12 @@ void lezyShadeLight(sampler2D atlas, sampler2D glassMap,
         shade = mix(vec3(1.0), shade, 1.0 - smoothstep(Ld.range * 0.8, Ld.range, dist));
     }
 
+#ifndef LEZY_INK_ONLY
     if (!inkOnly)
     {
         shade *= lezyWater(S.pos, dist, Ld.pos, Ld.dir, Ld.up, Ld.waterDist, Ld.dispPhase, Ld.waterY);
     }
+#endif
 
     float shadeMax = max(shade.r, max(shade.g, shade.b));
     vec3 tint = Ld.color * Ld.intensity;
@@ -1623,6 +1579,7 @@ void lezyShadeLight(sampler2D atlas, sampler2D glassMap,
         R.atten = factor;
     }
 
+#ifndef LEZY_INK_ONLY
     if (!inkOnly)
     {
         /* Cel / toon: hard TWO-TONE terminator instead of the smooth ramp. Warm lit tone (light
@@ -1692,6 +1649,7 @@ void lezyShadeLight(sampler2D atlas, sampler2D glassMap,
             }
         }
     }
+#endif
 
     /* Contour ink, IRLite LocalLightOutline semantics (ported from the iterationrp contour patch):
        the line lives on GRAZING surface — a Fresnel limb term (1−|n·v|)^2.2 — and only where this

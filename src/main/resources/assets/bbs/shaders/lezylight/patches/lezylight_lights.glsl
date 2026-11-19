@@ -170,6 +170,9 @@ void lezylight_run(vec3 playerPos, vec3 shadowPos, vec3 nWorld, vec3 geoNWorld,
 
         if (type > 2.5)
         {
+#ifdef LEZY_INK_ONLY
+            continue;
+#else
             if (inkOnly)
             {
                 continue;
@@ -190,6 +193,7 @@ void lezylight_run(vec3 playerPos, vec3 shadowPos, vec3 nWorld, vec3 geoNWorld,
             outDiffuse += fill * dCol.a * fall * 0.25 * mix(1.0, crevice, occlusion);
 
             continue;
+#endif
         }
 
         LezyLightDesc Ld;
@@ -264,8 +268,10 @@ void lezylight_run(vec3 playerPos, vec3 shadowPos, vec3 nWorld, vec3 geoNWorld,
             continue;
         }
 
+#ifndef LEZY_INK_ONLY
         outDiffuse += R.diffuse;
         outSpec += R.spec;
+#endif
 
         float outline = lezyL[b + 15].x;
         float outlineInner = lezyL[b + 37].x;
@@ -313,6 +319,7 @@ void lezylight_run(vec3 playerPos, vec3 shadowPos, vec3 nWorld, vec3 geoNWorld,
 #endif
 }
 
+#ifndef LEZY_INK_ONLY
 void lezylight_apply(vec3 playerPos, vec3 shadowPos, vec3 nWorld, vec3 geoNWorld,
     float smoothness, float edgeMask2, float edgeMask4, float edgeMaskIn,
     vec3 lezyDest, out vec3 outDiffuse, out vec3 outSpec)
@@ -320,6 +327,7 @@ void lezylight_apply(vec3 playerPos, vec3 shadowPos, vec3 nWorld, vec3 geoNWorld
     lezylight_run(playerPos, shadowPos, nWorld, geoNWorld, smoothness,
         edgeMask2, edgeMask4, edgeMaskIn, lezyDest, false, outDiffuse, outSpec);
 }
+#endif
 
 void lezylight_ink_only(vec3 playerPos, vec3 nWorld,
     float edgeMask2, float edgeMask4, float edgeMaskIn, vec3 lezyDest, out vec3 outInk)
