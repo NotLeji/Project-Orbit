@@ -333,10 +333,10 @@ public final class LightKeys
         config("depth16-comment",
             "Uses GL_DEPTH_COMPONENT16 instead of 24-bit depth for the shadow atlas to save VRAM and bandwidth on iGPUs.",
             "Использует 16-битный буфер глубины для теневого атласа ради экономии видеопамяти.");
-        config("fast_shadows", "Fast shadow split cache", "Быстрый раздельный кэш теней");
+        config("fast_shadows", "Optimization mode", "Режим оптимизации");
         config("fast_shadows-comment",
-            "Enables static/live shadow layer splitting, partial-tile scissoring, dynamic parity cadence, and rebake budgeting.",
-            "Включает разделение статики/динамики теней, частичный scissor, чётность кадров и бюджет перепекания.");
+            "Off keeps direct 24-bit rendering; Auto enables tile culling at 6+ lights and avoids heavy static blits on iGPUs; On forces static/live shadow caching.",
+            "Выкл — прямой 24-битный рендер; Авто — кластерная отсечка от 6+ ламп без тяжёлого блита на iGPU; Вкл — принудительный кэш статики/динамики.");
     }
 
 

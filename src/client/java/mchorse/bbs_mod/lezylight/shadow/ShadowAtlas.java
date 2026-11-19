@@ -67,6 +67,20 @@ public final class ShadowAtlas
 
 
     /**
+     * Returns whether dedicated GPU memory telemetry is available (false on integrated iGPUs like Intel UHD).
+     */
+    public static boolean isDedicatedGpu()
+    {
+        if (!nvxMeasured)
+        {
+            availableKb();
+        }
+
+        return nvxAvailable;
+    }
+
+
+    /**
      * Returns whether the last {@link #lease} call kept an existing tile assignment.
      */
     public static boolean lastLeaseWasExisting()

@@ -462,6 +462,19 @@ public class LezyLightTest
 
         check((Math.floor(floatChunk1 / Math.pow(2D, 0)) % 2D) >= 0.5D,
             "24-bit float chunk encoding must decode bit 24 accurately in GLSL");
+
+        Method shouldActivate = cluster.getMethod("shouldActivate", int.class, int.class);
+
+        check(!(Boolean) shouldActivate.invoke(null, 64, LezyLightAPI.OPT_OFF),
+            "ClusterGridUploader must stay inactive in OPT_OFF mode");
+        check(!(Boolean) shouldActivate.invoke(null, 0, LezyLightAPI.OPT_AUTO),
+            "ClusterGridUploader must stay inactive in OPT_AUTO with 0 lights");
+        check(!(Boolean) shouldActivate.invoke(null, 5, LezyLightAPI.OPT_AUTO),
+            "ClusterGridUploader must stay inactive in OPT_AUTO below 6 lights");
+        check((Boolean) shouldActivate.invoke(null, 6, LezyLightAPI.OPT_AUTO),
+            "ClusterGridUploader must activate in OPT_AUTO at 6+ lights");
+        check((Boolean) shouldActivate.invoke(null, 1, LezyLightAPI.OPT_ON),
+            "ClusterGridUploader must activate in OPT_ON at 1+ lights");
         begin.invoke(null);
     }
 
@@ -480,6 +493,10 @@ public class LezyLightTest
     private static void testStep3ShadowCachingAndSettingsPart4() throws Exception
     {
         check(!LezyLightAPI.shadowDepth16(), "LezyLightAPI.shadowDepth16 default must be false");
+        check(LezyLightAPI.OPT_OFF == 0 && LezyLightAPI.OPT_AUTO == 1 && LezyLightAPI.OPT_ON == 2,
+            "LezyLightAPI optimization mode constants must be 0/1/2");
+        check(LezyLightAPI.fastShadowsMode() == LezyLightAPI.OPT_AUTO,
+            "LezyLightAPI.fastShadowsMode default must be OPT_AUTO");
         check(!LezyLightAPI.fastShadows(), "LezyLightAPI.fastShadows default must be false");
 
         Class<?> settingsClass = Class.forName("mchorse.bbs_mod.BBSSettings");

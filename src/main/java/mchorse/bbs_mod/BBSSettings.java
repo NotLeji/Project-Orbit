@@ -277,7 +277,7 @@ public class BBSSettings {
 	public static ValueInt lezyLightQualityPreset;
 	public static ValueInt lezyLightActorPreset;
 	public static ValueBoolean lezyLightDepth16;
-	public static ValueBoolean lezyLightFastShadows;
+	public static ValueInt lezyLightFastShadows;
 
 	private static final int DEFAULT_PRIMARY_COLOR = 0xff3242;
 	private static final float DEFAULT_OVERLAY_BACKGROUND_OPACITY = 0.5F;
@@ -1040,6 +1040,10 @@ public class BBSSettings {
 			IKey.constant("Ultra")
 		);
 		lezyLightDepth16 = builder.getBoolean("depth16", false);
-		lezyLightFastShadows = builder.getBoolean("fast_shadows", false);
+		lezyLightFastShadows = builder.getInt("fast_shadows", LezyLightAPI.OPT_AUTO, 0, LezyLightAPI.OPT_ON).modes(
+			IKey.constant("Off"),
+			IKey.constant("Auto"),
+			IKey.constant("On")
+		);
 	}
 }

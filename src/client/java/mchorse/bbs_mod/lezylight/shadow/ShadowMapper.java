@@ -408,7 +408,24 @@ public final class ShadowMapper
 
     private static boolean useFastShadows()
     {
-        return LezyLightAPI.fastShadows() || FAST_SHADOWS_PROP;
+        if (FAST_SHADOWS_PROP)
+        {
+            return true;
+        }
+
+        int mode = LezyLightAPI.fastShadowsMode();
+
+        if (mode == LezyLightAPI.OPT_ON)
+        {
+            return true;
+        }
+
+        if (mode == LezyLightAPI.OPT_AUTO)
+        {
+            return ShadowAtlas.isDedicatedGpu();
+        }
+
+        return false;
     }
 
 

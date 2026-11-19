@@ -11,6 +11,9 @@ public final class LezyLightAPI
     public static final int MAX_QUALITY_PRESET = 3;
     public static final int DEFAULT_ACTOR_PRESET = 1;
     public static final int MAX_ACTOR_PRESET = 3;
+    public static final int OPT_OFF = 0;
+    public static final int OPT_AUTO = 1;
+    public static final int OPT_ON = 2;
 
     private static final int[] PRESET_TILE = {512, 1024, 2048, 2048};
     private static final int[] PRESET_MEMORY = {0, 2, 2, 2};
@@ -113,11 +116,21 @@ public final class LezyLightAPI
 
 
     /**
-     * Returns whether optional aggressive shadow caching (static/live split, partial scissor, parity cadence, budget) is enabled.
+     * Returns the shadow & culling optimization mode (0 = Off, 1 = Auto, 2 = On).
+     */
+    public static int fastShadowsMode()
+    {
+        return BBSSettings.lezyLightFastShadows == null ? OPT_AUTO
+            : Math.max(OPT_OFF, Math.min(BBSSettings.lezyLightFastShadows.get(), OPT_ON));
+    }
+
+
+    /**
+     * Returns whether aggressive shadow caching is explicitly forced on.
      */
     public static boolean fastShadows()
     {
-        return BBSSettings.lezyLightFastShadows != null && BBSSettings.lezyLightFastShadows.get();
+        return fastShadowsMode() == OPT_ON;
     }
 
 

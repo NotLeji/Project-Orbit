@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.lezylight.iris;
 
+import mchorse.bbs_mod.lezylight.LezyLightAPI;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 import org.lwjgl.BufferUtils;
@@ -23,6 +24,7 @@ public final class ClusterGridUploader
     private static final int CHUNKS = 3;
     private static final float NEAR_FLOOD_MARGIN = 1F;
     private static final int TILE_SLACK = 1;
+    private static final int AUTO_LIGHT_THRESHOLD = 6;
     private static final boolean OFF = System.getProperty("lezylight.cluster.off") != null;
 
     private static final float[] POS_X = new float[PackLightUploader.MAX_LIGHTS];
@@ -83,6 +85,25 @@ public final class ClusterGridUploader
 
 
     /**
+     * Returns whether cluster tile culling should activate for {@code lightCount} under {@code mode}.
+     */
+    public static boolean shouldActivate(int lightCount, int mode)
+    {
+        if (OFF || lightCount <= 0 || mode == LezyLightAPI.OPT_OFF)
+        {
+            return false;
+        }
+
+        if (mode == LezyLightAPI.OPT_AUTO)
+        {
+            return lightCount >= AUTO_LIGHT_THRESHOLD;
+        }
+
+        return true;
+    }
+
+
+    /**
      * Builds the screen-tile bitmasks and uploads header plus tiles to SSBO binding {@value #BINDING}.
      */
     public static void upload(Matrix4f view, Matrix4f projection, boolean hasGroup)
@@ -98,7 +119,8 @@ public final class ClusterGridUploader
             scratch = BufferUtils.createFloatBuffer(4 + TILES * 4);
         }
 
-        boolean active = !OFF && count > 0 && view != null && projection != null;
+        boolean active = shouldActivate(count, LezyLightAPI.fastShadowsMode())
+            && view != null && projection != null;
 
         if (active)
         {
