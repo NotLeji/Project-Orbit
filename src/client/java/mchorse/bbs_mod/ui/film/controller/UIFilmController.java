@@ -32,6 +32,7 @@ import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.graphics.Draw;
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.l10n.keys.IKey;
+import mchorse.bbs_mod.lezylight.LightGuideDrag;
 import mchorse.bbs_mod.morphing.Morph;
 import mchorse.bbs_mod.network.ClientNetwork;
 import mchorse.bbs_mod.settings.values.ui.ValueMotionPath;
@@ -554,7 +555,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
     @Override
     protected boolean subMouseClicked(UIContext context)
     {
-        if (mchorse.bbs_mod.lezylight.LightGuideDrag.tryStartFilm(this, context))
+        if (LightGuideDrag.tryStartFilm(this, context))
         {
             return true;
         }
@@ -659,7 +660,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
     @Override
     protected boolean subMouseReleased(UIContext context)
     {
-        if (mchorse.bbs_mod.lezylight.LightGuideDrag.mouseReleased())
+        if (LightGuideDrag.mouseReleased())
         {
             return true;
         }

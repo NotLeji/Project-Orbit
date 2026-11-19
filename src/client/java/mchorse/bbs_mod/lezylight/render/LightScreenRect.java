@@ -21,10 +21,6 @@ public final class LightScreenRect
     private static final Vector4f CORNER = new Vector4f();
 
 
-    private LightScreenRect()
-    {}
-
-
     /**
      * Classifies {@code light}'s projected range sphere on a {@code width}x{@code height} target.
      */
@@ -102,4 +98,8 @@ public final class LightScreenRect
 
         return PARTIAL;
     }
+
+
+    private LightScreenRect()
+    {}
 }

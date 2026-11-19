@@ -3,6 +3,7 @@ package mchorse.bbs_mod.lezylight.render;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.client.BBSShaders;
 import mchorse.bbs_mod.lezylight.LezyLightAPI;
 import mchorse.bbs_mod.lezylight.Light;
 import mchorse.bbs_mod.lezylight.LightRegistry;
@@ -68,10 +69,6 @@ public final class VolumetricPass
     private static boolean framePrepared;
 
 
-    private VolumetricPass()
-    {}
-
-
     /**
      * Registers the loaded volumetric raymarch shader program.
      */
@@ -96,6 +93,11 @@ public final class VolumetricPass
     public static void render(WorldRenderContext context)
     {
         framePrepared = false;
+
+        if (shader == null)
+        {
+            shader = BBSShaders.getLightVolumetricProgram();
+        }
 
         if (!LezyLightAPI.isEnabled() || shader == null)
         {
@@ -143,8 +145,8 @@ public final class VolumetricPass
         SNAP_INV_VIEW_PROJ.set(viewProj).invert();
         snapCamera = context.camera().getPos();
 
-        float tickDelta = context.tickCounter().getTickDelta(false);
-        double fov = ((GameRendererInvoker) mc.gameRenderer).bbs$getFov(context.camera(), tickDelta, true);
+        float fovTickDelta = context.tickCounter().getTickDelta(true);
+        double fov = ((GameRendererInvoker) mc.gameRenderer).bbs$getFov(context.camera(), fovTickDelta, true);
         Matrix4f basicInv = new Matrix4f(mc.gameRenderer.getBasicProjectionMatrix(fov)).invert();
         Matrix4f bobTransform = basicInv.mul(viewProj);
         Vector3f bobT = new Vector3f(bobTransform.m30(), bobTransform.m31(), bobTransform.m32());
@@ -160,6 +162,16 @@ public final class VolumetricPass
      */
     public static void renderPost()
     {
+        if (shader == null)
+        {
+            shader = BBSShaders.getLightVolumetricProgram();
+        }
+
+        if (upShader == null)
+        {
+            upShader = BBSShaders.getLightVolumetricUpProgram();
+        }
+
         if (!framePrepared || shader == null || upShader == null)
         {
             return;
@@ -711,4 +723,8 @@ public final class VolumetricPass
         beamWidth = w;
         beamHeight = h;
     }
+
+
+    private VolumetricPass()
+    {}
 }

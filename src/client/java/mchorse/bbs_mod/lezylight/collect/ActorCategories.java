@@ -3,7 +3,6 @@ package mchorse.bbs_mod.lezylight.collect;
 import mchorse.bbs_mod.film.BaseFilmController;
 import mchorse.bbs_mod.film.replays.Replay;
 
-import java.util.List;
 import java.util.Set;
 
 /**
@@ -11,27 +10,6 @@ import java.util.Set;
  */
 public final class ActorCategories
 {
-    /**
-     * Returns the normalized category string for replay {@code index}, or empty string.
-     */
-    public static String categoryOf(BaseFilmController controller, int index)
-    {
-        if (controller == null || controller.film == null)
-        {
-            return "";
-        }
-
-        List<Replay> replays = controller.film.replays.getList();
-
-        if (index < 0 || index >= replays.size())
-        {
-            return "";
-        }
-
-        return Replay.normalizeCategory(replays.get(index).category.get());
-    }
-
-
     /**
      * Returns the normalized category string for replay {@code replayId}, or empty string.
      */

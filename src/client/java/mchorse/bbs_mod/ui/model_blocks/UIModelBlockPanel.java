@@ -15,6 +15,7 @@ import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.graphics.Draw;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.l10n.keys.IKey;
+import mchorse.bbs_mod.lezylight.render.GizmoPass;
 import mchorse.bbs_mod.network.ClientNetwork;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.Keys;
@@ -930,7 +931,7 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
     @Override
     public void render(UIContext context)
     {
-        mchorse.bbs_mod.lezylight.render.GizmoPass.renderInUI(context, this.getGizmoArea());
+        GizmoPass.renderInUI(context, this.getGizmoArea());
 
         if (this.canOrbit())
         {

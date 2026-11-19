@@ -3,6 +3,7 @@ package mchorse.bbs_mod.lezylight.render;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.client.BBSShaders;
 import mchorse.bbs_mod.lezylight.Light;
 import net.minecraft.client.gl.GlUniform;
 import net.minecraft.client.gl.ShaderProgram;
@@ -34,10 +35,6 @@ public final class DustPass
     private static ShaderProgram shader;
 
 
-    private DustPass()
-    {}
-
-
     /**
      * Registers the loaded dust billboard shader program.
      */
@@ -63,6 +60,11 @@ public final class DustPass
     public static void draw(List<Light> lights, Matrix4f viewProj, Vec3d cameraPos,
         int depthTexture, int width, int height, float timeSec)
     {
+        if (shader == null)
+        {
+            shader = BBSShaders.getLightDustProgram();
+        }
+
         if (shader == null)
         {
             return;
@@ -294,4 +296,8 @@ public final class DustPass
 
         return (h & 0xFFFFFF) / (float) 0xFFFFFF;
     }
+
+
+    private DustPass()
+    {}
 }

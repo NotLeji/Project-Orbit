@@ -10,6 +10,7 @@ import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.FormRenderType;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import mchorse.bbs_mod.graphics.Draw;
+import mchorse.bbs_mod.lezylight.LightGuideDrag;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.forms.editors.UIFormEditor;
@@ -93,7 +94,7 @@ public class UIPickableFormRenderer extends UIFormRenderer implements GizmoViewp
     @Override
     public boolean subMouseClicked(UIContext context)
     {
-        if (mchorse.bbs_mod.lezylight.LightGuideDrag.tryStart(this, context))
+        if (LightGuideDrag.tryStart(this, context))
         {
             return true;
         }
@@ -109,7 +110,7 @@ public class UIPickableFormRenderer extends UIFormRenderer implements GizmoViewp
     @Override
     public boolean subMouseReleased(UIContext context)
     {
-        if (mchorse.bbs_mod.lezylight.LightGuideDrag.mouseReleased())
+        if (LightGuideDrag.mouseReleased())
         {
             return true;
         }
@@ -246,7 +247,7 @@ public class UIPickableFormRenderer extends UIFormRenderer implements GizmoViewp
         }
 
         this.gizmo.update(context);
-        mchorse.bbs_mod.lezylight.LightGuideDrag.update(this, context);
+        LightGuideDrag.update(this, context);
     }
 
     private void renderAxes(UIContext context)

@@ -5,6 +5,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.blocks.entities.ModelBlockEntity;
+import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.forms.forms.lights.LightForm;
 import mchorse.bbs_mod.forms.forms.lights.SpotLightForm;
 import mchorse.bbs_mod.forms.forms.lights.values.LightAir;
@@ -245,7 +246,7 @@ public abstract class LightFormRenderer <T extends LightForm> extends FormRender
     {
         FormLightCollector.collect(this.form, context);
 
-        if (mchorse.bbs_mod.client.BBSRendering.isIrisShadowPass())
+        if (BBSRendering.isIrisShadowPass())
         {
             return;
         }
@@ -293,7 +294,7 @@ public abstract class LightFormRenderer <T extends LightForm> extends FormRender
     {
         return LezyLightAPI.isEnabled()
             && MinecraftClient.getInstance().currentScreen instanceof UIScreen
-            && !mchorse.bbs_mod.client.BBSRendering.isCustomSize()
+            && !BBSRendering.isCustomSize()
             && !LezyLightRenderer.isShadowPassActive()
             && !FilmLightTracker.isMaskCapturing()
             && UIBaseMenu.shouldRenderAxes()

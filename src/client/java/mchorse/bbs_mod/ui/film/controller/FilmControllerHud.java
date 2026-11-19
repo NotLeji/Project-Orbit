@@ -7,6 +7,8 @@ import mchorse.bbs_mod.film.FilmTarget;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.lezylight.LightGuideDrag;
+import mchorse.bbs_mod.lezylight.render.GizmoPass;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.PreviewHud;
 import mchorse.bbs_mod.ui.framework.UIContext;
@@ -183,8 +185,8 @@ public class FilmControllerHud
             BBSProfiler.end(BBSProfiler.Timer.GIZMO);
         }
 
-        mchorse.bbs_mod.lezylight.render.GizmoPass.renderInUI(context, area);
-        mchorse.bbs_mod.lezylight.LightGuideDrag.update(this.controller, context);
+        GizmoPass.renderInUI(context, area);
+        LightGuideDrag.update(this.controller, context);
 
         BBSProfiler.begin(BBSProfiler.Timer.PICK_PREVIEW);
         this.controller.picker.renderPreview(context, area);

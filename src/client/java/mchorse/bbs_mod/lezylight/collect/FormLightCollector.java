@@ -25,6 +25,7 @@ import mchorse.bbs_mod.utils.colors.Color;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.World;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 
@@ -188,7 +189,7 @@ public final class FormLightCollector
 
         if (light.flicker > 0.001F)
         {
-            net.minecraft.world.World world = MinecraftClient.getInstance().world;
+            World world = MinecraftClient.getInstance().world;
             float t = (world == null ? 0L : world.getTime()) * 0.15F * light.flickerSpeed;
             int i = (int) Math.floor(t);
             float f = t - i;
@@ -260,7 +261,7 @@ public final class FormLightCollector
         if (form instanceof AreaLightForm area)
         {
             light.type = Light.Type.AREA;
-            light.areaShape = Light.AreaShape.values()[area.shape.get()];
+            light.areaShape = Light.AreaShape.values()[area.getShape().ordinal()];
             light.width = area.width.get();
             light.height = area.height.get();
             light.thickness = area.thickness.get();

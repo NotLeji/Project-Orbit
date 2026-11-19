@@ -52,10 +52,6 @@ public final class GroupMask
     private static int height;
 
 
-    private GroupMask()
-    {}
-
-
     /**
      * Returns the depth attachment texture id for {@code light}, or {@code -1} if unfiltered.
      */
@@ -144,6 +140,10 @@ public final class GroupMask
 
         int prevDraw = GL30.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         int prevRead = GL30.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+        int[] prevViewport = new int[4];
+
+        GL11.glGetIntegerv(GL11.GL_VIEWPORT, prevViewport);
+
         boolean previousIris = BBSRendering.isIris();
 
         BBSRendering.setIris(false);
@@ -210,9 +210,17 @@ public final class GroupMask
 
         RenderSystem.enableCull();
         RenderSystem.colorMask(true, true, true, true);
-        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDraw);
-        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevRead);
-        main.beginWrite(false);
+
+        if (prevDraw == main.fbo || prevDraw == 0)
+        {
+            main.beginWrite(false);
+        }
+        else
+        {
+            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDraw);
+            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevRead);
+            RenderSystem.viewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
+        }
     }
 
 
@@ -322,9 +330,16 @@ public final class GroupMask
                     OverlayTexture.DEFAULT_UV, tickDelta);
 
             FormUtilsClient.render(form, renderContext);
-            matrices.pop();
         }
         catch (Throwable ignored)
         {}
+        finally
+        {
+            matrices.pop();
+        }
     }
+
+
+    private GroupMask()
+    {}
 }

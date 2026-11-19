@@ -2,6 +2,7 @@ package mchorse.bbs_mod.lezylight.render;
 
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
+import mchorse.bbs_mod.client.BBSShaders;
 import mchorse.bbs_mod.lezylight.Light;
 import net.minecraft.client.gl.GlUniform;
 import net.minecraft.client.gl.ShaderProgram;
@@ -31,10 +32,6 @@ public final class FlarePass
     private static ShaderProgram shader;
 
 
-    private FlarePass()
-    {}
-
-
     /**
      * Registers the loaded flare shader program.
      */
@@ -59,6 +56,11 @@ public final class FlarePass
     public static void draw(List<Light> lights, Matrix4f viewProj, Vec3d cameraPos,
         int depthTexture, int width, int height)
     {
+        if (shader == null)
+        {
+            shader = BBSShaders.getLightFlareProgram();
+        }
+
         if (shader == null)
         {
             return;
@@ -169,4 +171,8 @@ public final class FlarePass
             uniform.set(x, y, z, w);
         }
     }
+
+
+    private FlarePass()
+    {}
 }

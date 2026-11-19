@@ -209,6 +209,36 @@ public class BBSShaders
         return pickerModels;
     }
 
+    public static ShaderProgram getLightCompositeProgram()
+    {
+        return lightComposite;
+    }
+
+    public static ShaderProgram getLightVolumetricProgram()
+    {
+        return lightVolumetric;
+    }
+
+    public static ShaderProgram getLightVolumetricUpProgram()
+    {
+        return lightVolumetricUp;
+    }
+
+    public static ShaderProgram getLightGlassProgram()
+    {
+        return lightGlass;
+    }
+
+    public static ShaderProgram getLightDustProgram()
+    {
+        return lightDust;
+    }
+
+    public static ShaderProgram getLightFlareProgram()
+    {
+        return lightFlare;
+    }
+
     private static class ProxyResourceFactory implements ResourceFactory
     {
         private ResourceManager manager;

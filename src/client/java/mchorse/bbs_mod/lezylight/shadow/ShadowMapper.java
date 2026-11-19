@@ -6,6 +6,7 @@ import com.mojang.blaze3d.systems.VertexSorter;
 import mchorse.bbs_mod.blocks.entities.ModelBlockEntity;
 import mchorse.bbs_mod.blocks.entities.ModelProperties;
 import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.client.BBSShaders;
 import mchorse.bbs_mod.film.BaseFilmController;
 import mchorse.bbs_mod.film.FilmMatrices;
 import mchorse.bbs_mod.film.replays.Replay;
@@ -103,25 +104,11 @@ public final class ShadowMapper
     private static final Map<Long, Persisted> PERSISTED = new HashMap<>();
     private static final int[] ACTOR_SLOT_TARGET = new int[Light.ACTOR_SLOTS];
     private static final Map<Long, List<ModelBlockEntry>> MB_CACHE = new HashMap<>();
+    private static final Comparator<Light> LEASE_PRIO = ShadowMapper::compareLeasePriority;
 
     private static double leaseCamX;
     private static double leaseCamY;
     private static double leaseCamZ;
-
-    private static final Comparator<Light> LEASE_PRIO = (a, b) ->
-    {
-        double dax = a.x - leaseCamX;
-        double day = a.y - leaseCamY;
-        double daz = a.z - leaseCamZ;
-        double dbx = b.x - leaseCamX;
-        double dby = b.y - leaseCamY;
-        double dbz = b.z - leaseCamZ;
-        double pa = a.range / Math.max(Math.sqrt(dax * dax + day * day + daz * daz), 1D);
-        double pb = b.range / Math.max(Math.sqrt(dbx * dbx + dby * dby + dbz * dbz), 1D);
-
-        return Double.compare(pb, pa);
-    };
-
     private static int frame;
     private static boolean active;
     private static ShaderProgram glassShader;
@@ -132,10 +119,6 @@ public final class ShadowMapper
     private static VertexBuffer glassFormScratch;
     private static boolean actorDepthOffset;
     private static boolean suppressActorOffset;
-
-
-    private ShadowMapper()
-    {}
 
 
     /**
@@ -261,6 +244,11 @@ public final class ShadowMapper
         ShadowAtlas.ensure();
         ShadowAtlas.beginFrame();
 
+        if (glassShader == null)
+        {
+            glassShader = BBSShaders.getLightGlassProgram();
+        }
+
         ShaderProgram shader = GameRenderer.getPositionProgram();
 
         if (shader == null)
@@ -323,6 +311,21 @@ public final class ShadowMapper
     private static boolean castsShadow(Light light)
     {
         return light.shadows && light.type != Light.Type.AMBIENT && light.intensity > 0.001F;
+    }
+
+
+    private static int compareLeasePriority(Light a, Light b)
+    {
+        double dax = a.x - leaseCamX;
+        double day = a.y - leaseCamY;
+        double daz = a.z - leaseCamZ;
+        double dbx = b.x - leaseCamX;
+        double dby = b.y - leaseCamY;
+        double dbz = b.z - leaseCamZ;
+        double pa = a.range / Math.max(Math.sqrt(dax * dax + day * day + daz * daz), 1D);
+        double pb = b.range / Math.max(Math.sqrt(dbx * dbx + dby * dby + dbz * dbz), 1D);
+
+        return Double.compare(pb, pa);
     }
 
 
@@ -1520,10 +1523,13 @@ public final class ShadowMapper
                                 OverlayTexture.DEFAULT_UV, transition);
 
                         FormUtilsClient.render(form, context);
-                        matrices.pop();
                     }
                     catch (Throwable ignored)
                     {}
+                    finally
+                    {
+                        matrices.pop();
+                    }
 
                     reassertPassState(tile);
                 }
@@ -1573,10 +1579,13 @@ public final class ShadowMapper
                                     FULL_BRIGHT, OverlayTexture.DEFAULT_UV, tickDelta);
 
                             FormUtilsClient.render(form, context);
-                            matrices.pop();
                         }
                         catch (Throwable ignored)
                         {}
+                        finally
+                        {
+                            matrices.pop();
+                        }
 
                         reassertPassState(tile);
                     }
@@ -1591,6 +1600,10 @@ public final class ShadowMapper
             reassertPassState(tile);
         }
     }
+
+
+    private ShadowMapper()
+    {}
 
 
     private static final class Persisted

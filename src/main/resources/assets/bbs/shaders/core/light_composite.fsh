@@ -1,7 +1,7 @@
 #version 150
 
 /* The no-pack backend: one fullscreen pass per lamp over the finished frame. All the light MATH
-   lives in the shared model (shaders/include/lezylights_model.glsl — one source for this file, the
+   lives in the shared model (shaders/include/lezylight_model.glsl — one source for this file, the
    pack patch and the beams); this file is the FALLBACK ADAPTER: depth-reconstructed normals, the
    uniform-per-light plumbing, the albedo-floor compose against an already tone-mapped frame. */
 

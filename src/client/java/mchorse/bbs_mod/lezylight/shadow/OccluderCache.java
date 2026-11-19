@@ -51,10 +51,6 @@ public final class OccluderCache
     private static boolean sawUnloadedChunk;
 
 
-    private OccluderCache()
-    {}
-
-
     /**
      * Marks any cached light occluder volume touching {@code (x, y, z)} for rebuild.
      */
@@ -575,6 +571,10 @@ public final class OccluderCache
 
         return h;
     }
+
+
+    private OccluderCache()
+    {}
 
 
     /**

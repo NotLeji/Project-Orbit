@@ -44,10 +44,6 @@ public final class CharacterMask
     private static boolean capturing;
 
 
-    private CharacterMask()
-    {}
-
-
     /**
      * Returns whether character or group mask depth capture is currently executing.
      */
@@ -128,6 +124,9 @@ public final class CharacterMask
 
         int prevDraw = GL30.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         int prevRead = GL30.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+        int[] prevViewport = new int[4];
+
+        GL11.glGetIntegerv(GL11.GL_VIEWPORT, prevViewport);
 
         fbo.clear(MinecraftClient.IS_SYSTEM_MAC);
         fbo.beginWrite(false);
@@ -169,9 +168,17 @@ public final class CharacterMask
 
         RenderSystem.enableCull();
         RenderSystem.colorMask(true, true, true, true);
-        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDraw);
-        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevRead);
-        main.beginWrite(false);
+
+        if (prevDraw == main.fbo || prevDraw == 0)
+        {
+            main.beginWrite(false);
+        }
+        else
+        {
+            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDraw);
+            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevRead);
+            RenderSystem.viewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
+        }
     }
 
 
@@ -204,11 +211,14 @@ public final class CharacterMask
                             OverlayTexture.DEFAULT_UV, transition);
 
                     FormUtilsClient.render(form, renderContext);
-                    matrices.pop();
                     present = true;
                 }
                 catch (Throwable ignored)
                 {}
+                finally
+                {
+                    matrices.pop();
+                }
             }
         }
 
@@ -269,13 +279,20 @@ public final class CharacterMask
                                 FULL_BRIGHT, OverlayTexture.DEFAULT_UV, tickDelta);
 
                         FormUtilsClient.render(form, renderContext);
-                        matrices.pop();
                         present = true;
                     }
                     catch (Throwable ignored)
                     {}
+                    finally
+                    {
+                        matrices.pop();
+                    }
                 }
             }
         }
     }
+
+
+    private CharacterMask()
+    {}
 }

@@ -61,10 +61,6 @@ public final class ShadowAtlas
     private static int[] subRect;
 
 
-    private ShadowAtlas()
-    {}
-
-
     /**
      * Returns whether the last {@link #lease} call kept an existing tile assignment.
      */
@@ -641,4 +637,8 @@ public final class ShadowAtlas
             }
         }
     }
+
+
+    private ShadowAtlas()
+    {}
 }

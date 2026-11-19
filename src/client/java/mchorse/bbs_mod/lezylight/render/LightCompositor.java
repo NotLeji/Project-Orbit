@@ -3,6 +3,7 @@ package mchorse.bbs_mod.lezylight.render;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.client.BBSShaders;
 import mchorse.bbs_mod.lezylight.LezyLightAPI;
 import mchorse.bbs_mod.lezylight.Light;
 import mchorse.bbs_mod.lezylight.LightRegistry;
@@ -53,10 +54,6 @@ public final class LightCompositor
     private static int handDepthTexForFrame = -1;
 
 
-    private LightCompositor()
-    {}
-
-
     /**
      * Registers the loaded composite surface shader program.
      */
@@ -71,6 +68,11 @@ public final class LightCompositor
      */
     public static void render(WorldRenderContext context)
     {
+        if (shader == null)
+        {
+            shader = BBSShaders.getLightCompositeProgram();
+        }
+
         if (!LezyLightAPI.isEnabled() || shader == null || BBSRendering.isIrisShadersEnabled())
         {
             return;
@@ -93,6 +95,11 @@ public final class LightCompositor
      */
     public static void renderFallback(Matrix4f invViewProj, Matrix4f viewProj, Vec3d cameraPos, int depthTexture)
     {
+        if (shader == null)
+        {
+            shader = BBSShaders.getLightCompositeProgram();
+        }
+
         if (shader == null)
         {
             return;
@@ -514,4 +521,8 @@ public final class LightCompositor
         handDepthWidth = width;
         handDepthHeight = height;
     }
+
+
+    private LightCompositor()
+    {}
 }

@@ -210,6 +210,17 @@ public class UIReplayPropertiesPanel extends UIElement
             if (action != null) this.properties.add(action);
         }
 
+        this.initLightGroups(filmPanel);
+        this.properties.add(this.lightGroupsSection);
+        this.properties.resize();
+
+        this.add(this.properties);
+        this.setReplay(null);
+    }
+
+
+    private void initLightGroups(UIFilmPanel filmPanel)
+    {
         this.lightGroupsList = new UIStringList((selected) ->
         {
             if (this.lightForm != null)
@@ -245,11 +256,6 @@ public class UIReplayPropertiesPanel extends UIElement
         this.lightGroupsSection = new UISection(LightKeys.GROUPS);
         this.lightGroupsSection.fields.add(this.lightGroupsList, this.lightGroupsFilter);
         this.lightGroupsSection.setVisible(false);
-        this.properties.add(this.lightGroupsSection);
-        this.properties.resize();
-
-        this.add(this.properties);
-        this.setReplay(null);
     }
 
     public void attachReplayList(UIReplayList list)
