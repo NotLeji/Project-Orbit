@@ -144,16 +144,11 @@ public final class OccluderCache
             return slot.volume;
         }
 
-        int qx = Math.floorDiv(bx, CELL_SIZE) * CELL_SIZE + CELL_SIZE / 2;
-        int qy = Math.floorDiv(by, CELL_SIZE) * CELL_SIZE + CELL_SIZE / 2;
-        int qz = Math.floorDiv(bz, CELL_SIZE) * CELL_SIZE + CELL_SIZE / 2;
-        int bucketR = ((r + CELL_SIZE - 1) / CELL_SIZE) * CELL_SIZE + CELL_SIZE;
-        long vKey = key(qx, qy, qz, bucketR);
-
-        if (vKey == 0L)
-        {
-            vKey = 1L;
-        }
+        int qx = quantizeCoord(bx);
+        int qy = quantizeCoord(by);
+        int qz = quantizeCoord(bz);
+        int bucketR = quantizeRadius(r);
+        long vKey = normalizedKey(qx, qy, qz, bucketR);
 
         Entry entry = VOLUMES.get(vKey);
 
@@ -213,15 +208,29 @@ public final class OccluderCache
     }
 
 
-    private static long volumeKey(int bx, int by, int bz, int r)
+    private static int quantizeCoord(int coord)
     {
-        int qx = Math.floorDiv(bx, CELL_SIZE) * CELL_SIZE + CELL_SIZE / 2;
-        int qy = Math.floorDiv(by, CELL_SIZE) * CELL_SIZE + CELL_SIZE / 2;
-        int qz = Math.floorDiv(bz, CELL_SIZE) * CELL_SIZE + CELL_SIZE / 2;
-        int bucketR = ((r + CELL_SIZE - 1) / CELL_SIZE) * CELL_SIZE + CELL_SIZE;
+        return Math.floorDiv(coord, CELL_SIZE) * CELL_SIZE + CELL_SIZE / 2;
+    }
+
+
+    private static int quantizeRadius(int r)
+    {
+        return ((r + CELL_SIZE - 1) / CELL_SIZE) * CELL_SIZE + CELL_SIZE;
+    }
+
+
+    private static long normalizedKey(int qx, int qy, int qz, int bucketR)
+    {
         long vKey = key(qx, qy, qz, bucketR);
 
         return vKey == 0L ? 1L : vKey;
+    }
+
+
+    private static long volumeKey(int bx, int by, int bz, int r)
+    {
+        return normalizedKey(quantizeCoord(bx), quantizeCoord(by), quantizeCoord(bz), quantizeRadius(r));
     }
 
 
@@ -651,44 +660,26 @@ public final class OccluderCache
 
     private static void closeEntry(Entry entry, boolean deferToRender)
     {
-        VertexBuffer buffer = entry.buffer;
-        VertexBuffer cutout = entry.cutoutBuffer;
-        VertexBuffer glass = entry.glassBuffer;
+        closeBuffer(entry.buffer, deferToRender);
+        closeBuffer(entry.cutoutBuffer, deferToRender);
+        closeBuffer(entry.glassBuffer, deferToRender);
+    }
 
-        if (buffer != null)
+
+    private static void closeBuffer(VertexBuffer buffer, boolean deferToRender)
+    {
+        if (buffer == null)
         {
-            if (deferToRender)
-            {
-                RenderSystem.recordRenderCall(buffer::close);
-            }
-            else
-            {
-                buffer.close();
-            }
+            return;
         }
 
-        if (cutout != null)
+        if (deferToRender)
         {
-            if (deferToRender)
-            {
-                RenderSystem.recordRenderCall(cutout::close);
-            }
-            else
-            {
-                cutout.close();
-            }
+            RenderSystem.recordRenderCall(buffer::close);
         }
-
-        if (glass != null)
+        else
         {
-            if (deferToRender)
-            {
-                RenderSystem.recordRenderCall(glass::close);
-            }
-            else
-            {
-                glass.close();
-            }
+            buffer.close();
         }
     }
 

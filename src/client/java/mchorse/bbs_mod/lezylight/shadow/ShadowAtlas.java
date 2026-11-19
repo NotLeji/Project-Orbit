@@ -11,9 +11,6 @@ import org.lwjgl.opengl.GL30;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.HashMap;
-import java.util.Map;
-
 /**
  * Single 2D depth and colour-transmittance atlas holding every shadowed light's tiles.
  */
@@ -25,12 +22,14 @@ public final class ShadowAtlas
     public static final float NEAR = 0.05F;
 
     private static final int[] SIDE_LADDER = {8192, 12288, 16384, 24576, 32768};
+    private static final float[] BORDER_COLOR = {1F, 1F, 1F, 1F};
     private static final int STALE_FRAMES = 2;
     private static final int GL_GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX = 0x9049;
     private static final long RESERVE_KB = Long.getLong("lezylight.shadow.vramreserve", 2560L) * 1024L;
     private static final boolean NO_VRAM_BUDGET = System.getProperty("lezylight.shadow.novram") != null;
     private static final boolean DEBUG = System.getProperty("lezylight.shadow.debug") != null;
     private static final Logger LOG = LoggerFactory.getLogger("lezylight");
+    private static final ShadowTileAllocator ALLOCATOR = new ShadowTileAllocator();
 
     public static int TILE_SIZE = DEFAULT_TILE_SIZE;
     public static int TILES_ACROSS = SIDE_LADDER[0] / DEFAULT_TILE_SIZE;
@@ -57,12 +56,6 @@ public final class ShadowAtlas
     private static int staticColorTexture = -1;
     private static int staticFbo = -1;
 
-    private static long[] OWNER = new long[0];
-    private static int[] LAST_USED = new int[0];
-    private static final Map<Long, Integer> LEASES = new HashMap<>();
-
-    private static int frame;
-    private static boolean lastLeaseExisting;
     private static int[] subRect;
 
 
@@ -85,7 +78,7 @@ public final class ShadowAtlas
      */
     public static boolean lastLeaseWasExisting()
     {
-        return lastLeaseExisting;
+        return ALLOCATOR.lastLeaseWasExisting();
     }
 
 
@@ -239,12 +232,7 @@ public final class ShadowAtlas
         {
             TILES_ACROSS = Math.max(1, sideFor(sideStep) / TILE_SIZE);
             TILE_COUNT = TILES_ACROSS * TILES_ACROSS;
-
-            if (OWNER.length < TILE_COUNT)
-            {
-                OWNER = new long[TILE_COUNT];
-                LAST_USED = new int[TILE_COUNT];
-            }
+            ALLOCATOR.ensureCapacity(TILE_COUNT);
 
             if (TILES_ACROSS * TILE_SIZE < refusedSide && allocate())
             {
@@ -276,36 +264,10 @@ public final class ShadowAtlas
     private static boolean allocate()
     {
         int size = TILE_SIZE * TILES_ACROSS;
+        int[] layer = allocateLayer(size, true);
 
-        for (int i = 0; i < 32 && GL11.glGetError() != GL11.GL_NO_ERROR; i++)
-        {}
-
-        texture = TextureUtil.generateTextureId();
-        GlStateManager._bindTexture(texture);
-        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
-        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
-        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL13.GL_CLAMP_TO_BORDER);
-        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL13.GL_CLAMP_TO_BORDER);
-        GL11.glTexParameterfv(GL11.GL_TEXTURE_2D, GL13.GL_TEXTURE_BORDER_COLOR, new float[] {1F, 1F, 1F, 1F});
-        GlStateManager._texImage2D(GL11.GL_TEXTURE_2D, 0, depthInternalFormat(),
-            size, size, 0, GL11.GL_DEPTH_COMPONENT, GL11.GL_FLOAT, null);
-
-        colorTexture = TextureUtil.generateTextureId();
-        GlStateManager._bindTexture(colorTexture);
-        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
-        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
-        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL13.GL_CLAMP_TO_BORDER);
-        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL13.GL_CLAMP_TO_BORDER);
-        GL11.glTexParameterfv(GL11.GL_TEXTURE_2D, GL13.GL_TEXTURE_BORDER_COLOR, new float[] {1F, 1F, 1F, 1F});
-        GlStateManager._texImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA16,
-            size, size, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_SHORT, null);
-
-        if (GL11.glGetError() != GL11.GL_NO_ERROR)
+        if (layer == null)
         {
-            GlStateManager._deleteTexture(texture);
-            GlStateManager._deleteTexture(colorTexture);
-            texture = -1;
-            colorTexture = -1;
             refusedSide = Math.min(refusedSide, size);
             log("shadow atlas: driver refused " + size + "^2 (~" + megabytes(size)
                 + " MiB) — stepping down");
@@ -313,20 +275,10 @@ public final class ShadowAtlas
             return false;
         }
 
-        fbo = GlStateManager.glGenFramebuffers();
-        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo);
-        GlStateManager._glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_DEPTH_ATTACHMENT,
-            GL11.GL_TEXTURE_2D, texture, 0);
-        GlStateManager._glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0,
-            GL11.GL_TEXTURE_2D, colorTexture, 0);
-        GL11.glDrawBuffer(GL11.GL_NONE);
-        GL11.glReadBuffer(GL11.GL_NONE);
-        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, 0);
-
-        for (int i = 0; i < TILE_COUNT; i++)
-        {
-            OWNER[i] = Long.MIN_VALUE;
-        }
+        texture = layer[0];
+        colorTexture = layer[1];
+        fbo = layer[2];
+        ALLOCATOR.clearOwners();
 
         log("shadow atlas: " + TILES_ACROSS + "x" + TILES_ACROSS + " tiles of " + TILE_SIZE + "px ("
             + size + "^2, ~" + megabytes(size) + " MiB), ceiling " + maxSide());
@@ -335,37 +287,62 @@ public final class ShadowAtlas
     }
 
 
+    private static int[] allocateLayer(int size, boolean bindZeroAfter)
+    {
+        for (int i = 0; i < 32 && GL11.glGetError() != GL11.GL_NO_ERROR; i++)
+        {}
+
+        int depthTex = createAtlasTexture(size, depthInternalFormat(), GL11.GL_DEPTH_COMPONENT, GL11.GL_FLOAT);
+        int colorTex = createAtlasTexture(size, GL11.GL_RGBA16, GL11.GL_RGBA, GL11.GL_UNSIGNED_SHORT);
+
+        if (GL11.glGetError() != GL11.GL_NO_ERROR)
+        {
+            GlStateManager._deleteTexture(depthTex);
+            GlStateManager._deleteTexture(colorTex);
+
+            return null;
+        }
+
+        int previousFbo = bindZeroAfter ? 0 : GL11.glGetInteger(GL30.GL_FRAMEBUFFER_BINDING);
+        int layerFbo = GlStateManager.glGenFramebuffers();
+
+        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, layerFbo);
+        GlStateManager._glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_DEPTH_ATTACHMENT,
+            GL11.GL_TEXTURE_2D, depthTex, 0);
+        GlStateManager._glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0,
+            GL11.GL_TEXTURE_2D, colorTex, 0);
+        GL11.glDrawBuffer(GL11.GL_NONE);
+        GL11.glReadBuffer(GL11.GL_NONE);
+        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, previousFbo);
+
+        return new int[] {depthTex, colorTex, layerFbo};
+    }
+
+
+    private static int createAtlasTexture(int size, int internalFormat, int format, int type)
+    {
+        int tex = TextureUtil.generateTextureId();
+
+        GlStateManager._bindTexture(tex);
+        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
+        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
+        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL13.GL_CLAMP_TO_BORDER);
+        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL13.GL_CLAMP_TO_BORDER);
+        GL11.glTexParameterfv(GL11.GL_TEXTURE_2D, GL13.GL_TEXTURE_BORDER_COLOR, BORDER_COLOR);
+        GlStateManager._texImage2D(GL11.GL_TEXTURE_2D, 0, internalFormat, size, size, 0, format, type, null);
+
+        return tex;
+    }
+
+
     private static void discard()
     {
-        if (texture != -1)
-        {
-            GlStateManager._deleteTexture(texture);
-        }
-
-        if (colorTexture != -1)
-        {
-            GlStateManager._deleteTexture(colorTexture);
-        }
-
-        if (fbo != -1)
-        {
-            GlStateManager._glDeleteFramebuffers(fbo);
-        }
-
-        if (staticTexture != -1)
-        {
-            GlStateManager._deleteTexture(staticTexture);
-        }
-
-        if (staticColorTexture != -1)
-        {
-            GlStateManager._deleteTexture(staticColorTexture);
-        }
-
-        if (staticFbo != -1)
-        {
-            GlStateManager._glDeleteFramebuffers(staticFbo);
-        }
+        deleteIfValid(texture, false);
+        deleteIfValid(colorTexture, false);
+        deleteIfValid(fbo, true);
+        deleteIfValid(staticTexture, false);
+        deleteIfValid(staticColorTexture, false);
+        deleteIfValid(staticFbo, true);
 
         staticTexture = -1;
         staticColorTexture = -1;
@@ -373,9 +350,25 @@ public final class ShadowAtlas
         texture = -1;
         colorTexture = -1;
         fbo = -1;
-        LEASES.clear();
-        OWNER = new long[0];
-        LAST_USED = new int[0];
+        ALLOCATOR.reset();
+    }
+
+
+    private static void deleteIfValid(int id, boolean isFbo)
+    {
+        if (id == -1)
+        {
+            return;
+        }
+
+        if (isFbo)
+        {
+            GlStateManager._glDeleteFramebuffers(id);
+        }
+        else
+        {
+            GlStateManager._deleteTexture(id);
+        }
     }
 
 
@@ -398,7 +391,6 @@ public final class ShadowAtlas
             return;
         }
 
-        int previousFbo = GL11.glGetInteger(GL30.GL_FRAMEBUFFER_BINDING);
         int size = TILE_SIZE * TILES_ACROSS;
 
         if ((long) size * size * (depth16 ? 10L : 12L) / 1024L > availableKb() - RESERVE_KB)
@@ -412,49 +404,18 @@ public final class ShadowAtlas
             return;
         }
 
-        for (int i = 0; i < 32 && GL11.glGetError() != GL11.GL_NO_ERROR; i++)
-        {}
+        int[] layer = allocateLayer(size, false);
 
-        staticTexture = TextureUtil.generateTextureId();
-        GlStateManager._bindTexture(staticTexture);
-        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
-        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
-        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL13.GL_CLAMP_TO_BORDER);
-        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL13.GL_CLAMP_TO_BORDER);
-        GL11.glTexParameterfv(GL11.GL_TEXTURE_2D, GL13.GL_TEXTURE_BORDER_COLOR, new float[] {1F, 1F, 1F, 1F});
-        GlStateManager._texImage2D(GL11.GL_TEXTURE_2D, 0, depthInternalFormat(),
-            size, size, 0, GL11.GL_DEPTH_COMPONENT, GL11.GL_FLOAT, null);
-
-        staticColorTexture = TextureUtil.generateTextureId();
-        GlStateManager._bindTexture(staticColorTexture);
-        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
-        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
-        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL13.GL_CLAMP_TO_BORDER);
-        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL13.GL_CLAMP_TO_BORDER);
-        GL11.glTexParameterfv(GL11.GL_TEXTURE_2D, GL13.GL_TEXTURE_BORDER_COLOR, new float[] {1F, 1F, 1F, 1F});
-        GlStateManager._texImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA16,
-            size, size, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_SHORT, null);
-
-        if (GL11.glGetError() != GL11.GL_NO_ERROR)
+        if (layer == null)
         {
-            GlStateManager._deleteTexture(staticTexture);
-            GlStateManager._deleteTexture(staticColorTexture);
-            staticTexture = -1;
-            staticColorTexture = -1;
             log("shadow atlas: driver refused static layer (" + size + "^2)");
 
             return;
         }
 
-        staticFbo = GlStateManager.glGenFramebuffers();
-        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, staticFbo);
-        GlStateManager._glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_DEPTH_ATTACHMENT,
-            GL11.GL_TEXTURE_2D, staticTexture, 0);
-        GlStateManager._glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0,
-            GL11.GL_TEXTURE_2D, staticColorTexture, 0);
-        GL11.glDrawBuffer(GL11.GL_NONE);
-        GL11.glReadBuffer(GL11.GL_NONE);
-        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, previousFbo);
+        staticTexture = layer[0];
+        staticColorTexture = layer[1];
+        staticFbo = layer[2];
     }
 
 
@@ -463,7 +424,7 @@ public final class ShadowAtlas
      */
     public static void beginFrame()
     {
-        frame++;
+        ALLOCATOR.advanceFrame();
 
         int wanted = LezyLightAPI.shadowTileSize();
         int wantedBudget = LezyLightAPI.shadowMemoryStep();
@@ -568,92 +529,17 @@ public final class ShadowAtlas
     }
 
 
-    private static int freeTileCount()
-    {
-        int free = 0;
-
-        for (int i = 0; i < TILE_COUNT; i++)
-        {
-            if (OWNER[i] == Long.MIN_VALUE)
-            {
-                free++;
-            }
-        }
-
-        return free;
-    }
-
-
-    private static int longestFreeRun()
-    {
-        int longest = 0;
-        int current = 0;
-
-        for (int i = 0; i < TILE_COUNT; i++)
-        {
-            if (OWNER[i] == Long.MIN_VALUE)
-            {
-                current++;
-                longest = Math.max(longest, current);
-            }
-            else
-            {
-                current = 0;
-            }
-        }
-
-        return longest;
-    }
-
-
     /**
      * Leases {@code count} consecutive tiles for {@code lightId}, or {@code -1} if full.
      */
     public static int lease(long lightId, int count)
     {
-        lastLeaseExisting = false;
-
         if (texture == -1)
         {
             return -1;
         }
 
-        Integer existing = LEASES.get(lightId);
-
-        if (existing != null)
-        {
-            boolean ownsAll = existing + count <= TILE_COUNT;
-
-            if (ownsAll)
-            {
-                for (int i = existing; i < existing + count; i++)
-                {
-                    if (OWNER[i] != lightId)
-                    {
-                        ownsAll = false;
-
-                        break;
-                    }
-                }
-            }
-
-            if (ownsAll)
-            {
-                touch(existing, count);
-                lastLeaseExisting = true;
-
-                return existing;
-            }
-
-            release(lightId);
-        }
-
-        int start = findRun(count, false);
-
-        if (start < 0)
-        {
-            start = findRun(count, true);
-        }
+        int start = ALLOCATOR.lease(lightId, count, STALE_FRAMES);
 
         if (start < 0)
         {
@@ -665,67 +551,12 @@ public final class ShadowAtlas
             if (DEBUG)
             {
                 log("lease failed: lightId=" + lightId + " count=" + count
-                    + " free=" + freeTileCount() + "/" + TILE_COUNT
-                    + " longestRun=" + longestFreeRun());
+                    + " free=" + ALLOCATOR.freeTileCount() + "/" + TILE_COUNT
+                    + " longestRun=" + ALLOCATOR.longestFreeRun());
             }
-
-            return -1;
         }
-
-        for (int i = start; i < start + count; i++)
-        {
-            long previous = OWNER[i];
-
-            if (previous != Long.MIN_VALUE)
-            {
-                LEASES.remove(previous);
-            }
-
-            OWNER[i] = lightId;
-            LAST_USED[i] = frame;
-        }
-
-        LEASES.put(lightId, start);
 
         return start;
-    }
-
-
-    private static void touch(int start, int count)
-    {
-        for (int i = start; i < Math.min(start + count, TILE_COUNT); i++)
-        {
-            LAST_USED[i] = frame;
-        }
-    }
-
-
-    private static int findRun(int count, boolean allowStale)
-    {
-        for (int start = 0; start + count <= TILE_COUNT; start++)
-        {
-            boolean usable = true;
-
-            for (int i = start; i < start + count; i++)
-            {
-                boolean free = OWNER[i] == Long.MIN_VALUE;
-                boolean stale = allowStale && frame - LAST_USED[i] >= STALE_FRAMES;
-
-                if (!free && !stale)
-                {
-                    usable = false;
-
-                    break;
-                }
-            }
-
-            if (usable)
-            {
-                return start;
-            }
-        }
-
-        return -1;
     }
 
 
@@ -734,14 +565,7 @@ public final class ShadowAtlas
      */
     public static void beginTile(int tile)
     {
-        rebindTile(tile);
-        GL11.glDrawBuffer(GL30.GL_COLOR_ATTACHMENT0);
-        GlStateManager._colorMask(true, true, true, true);
-        GlStateManager._clearColor(1F, 1F, 1F, 1F);
-        GlStateManager._clearDepth(1D);
-        GlStateManager._clear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT, false);
-        GL11.glDrawBuffer(GL11.GL_NONE);
-        GlStateManager._colorMask(false, false, false, false);
+        beginLayerTile(fbo, tile, subRect);
     }
 
 
@@ -759,27 +583,7 @@ public final class ShadowAtlas
      */
     public static void rebindTile(int tile)
     {
-        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo);
-
-        int x = (tile % TILES_ACROSS) * TILE_SIZE;
-        int y = (tile / TILES_ACROSS) * TILE_SIZE;
-
-        GlStateManager._viewport(x, y, TILE_SIZE, TILE_SIZE);
-        GlStateManager._enableScissorTest();
-
-        if (subRect != null)
-        {
-            int x0 = Math.max(0, Math.min(TILE_SIZE, subRect[0]));
-            int y0 = Math.max(0, Math.min(TILE_SIZE, subRect[1]));
-            int x1 = Math.max(x0, Math.min(TILE_SIZE, subRect[2]));
-            int y1 = Math.max(y0, Math.min(TILE_SIZE, subRect[3]));
-
-            GlStateManager._scissorBox(x + x0, y + y0, x1 - x0, y1 - y0);
-
-            return;
-        }
-
-        GlStateManager._scissorBox(x, y, TILE_SIZE, TILE_SIZE);
+        rebindLayerTile(fbo, tile, subRect);
     }
 
 
@@ -800,7 +604,22 @@ public final class ShadowAtlas
      */
     public static void beginStaticTile(int tile)
     {
-        rebindStaticTile(tile);
+        beginLayerTile(staticFbo, tile, null);
+    }
+
+
+    /**
+     * Rebinds the static mirror framebuffer, viewport, and scissor for {@code tile}.
+     */
+    public static void rebindStaticTile(int tile)
+    {
+        rebindLayerTile(staticFbo, tile, null);
+    }
+
+
+    private static void beginLayerTile(int targetFbo, int tile, int[] rect)
+    {
+        rebindLayerTile(targetFbo, tile, rect);
         GL11.glDrawBuffer(GL30.GL_COLOR_ATTACHMENT0);
         GlStateManager._colorMask(true, true, true, true);
         GlStateManager._clearColor(1F, 1F, 1F, 1F);
@@ -811,18 +630,28 @@ public final class ShadowAtlas
     }
 
 
-    /**
-     * Rebinds the static mirror framebuffer, viewport, and scissor for {@code tile}.
-     */
-    public static void rebindStaticTile(int tile)
+    private static void rebindLayerTile(int targetFbo, int tile, int[] rect)
     {
-        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, staticFbo);
+        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, targetFbo);
 
         int x = (tile % TILES_ACROSS) * TILE_SIZE;
         int y = (tile / TILES_ACROSS) * TILE_SIZE;
 
         GlStateManager._viewport(x, y, TILE_SIZE, TILE_SIZE);
         GlStateManager._enableScissorTest();
+
+        if (rect != null)
+        {
+            int x0 = Math.max(0, Math.min(TILE_SIZE, rect[0]));
+            int y0 = Math.max(0, Math.min(TILE_SIZE, rect[1]));
+            int x1 = Math.max(x0, Math.min(TILE_SIZE, rect[2]));
+            int y1 = Math.max(y0, Math.min(TILE_SIZE, rect[3]));
+
+            GlStateManager._scissorBox(x + x0, y + y0, x1 - x0, y1 - y0);
+
+            return;
+        }
+
         GlStateManager._scissorBox(x, y, TILE_SIZE, TILE_SIZE);
     }
 
@@ -903,20 +732,7 @@ public final class ShadowAtlas
      */
     public static void release(long lightId)
     {
-        Integer start = LEASES.remove(lightId);
-
-        if (start == null)
-        {
-            return;
-        }
-
-        for (int i = 0; i < TILE_COUNT; i++)
-        {
-            if (OWNER[i] == lightId)
-            {
-                OWNER[i] = Long.MIN_VALUE;
-            }
-        }
+        ALLOCATOR.release(lightId);
     }
 
 
