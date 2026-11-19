@@ -127,20 +127,28 @@ public final class GlassDispersion
     }
 
 
-    private static void processLight(ClientWorld world, MinecraftClient mc, Light light)
+    static BlockHitResult raycastThroughHousing(ClientWorld world, MinecraftClient mc, Vec3d origin,
+        Vec3d direction, float range, RaycastContext.FluidHandling fluid, boolean skipGlass, int attempts)
     {
-        Vec3d origin = new Vec3d(light.x, light.y, light.z);
-        Vec3d direction = new Vec3d(light.dirX, light.dirY, light.dirZ).normalize();
         Vec3d start = origin.add(direction.multiply(0.05D));
-        Vec3d end = origin.add(direction.multiply(Math.min(light.range, TRACE_RANGE)));
+        Vec3d end = origin.add(direction.multiply(Math.min(range, TRACE_RANGE)));
         BlockHitResult hit = null;
 
-        for (int attempt = 0; attempt < 3; attempt++)
+        for (int attempt = 0; attempt < attempts; attempt++)
         {
             hit = world.raycast(new RaycastContext(start, end,
-                RaycastContext.ShapeType.OUTLINE, RaycastContext.FluidHandling.NONE, mc.player));
+                RaycastContext.ShapeType.OUTLINE, fluid, mc.player));
 
-            if (hit.getType() != HitResult.Type.BLOCK || origin.distanceTo(hit.getPos()) >= 1D)
+            if (hit.getType() != HitResult.Type.BLOCK)
+            {
+                break;
+            }
+
+            boolean housing = origin.distanceTo(hit.getPos()) < 1D
+                && (fluid == RaycastContext.FluidHandling.NONE || world.getFluidState(hit.getBlockPos()).isEmpty());
+            boolean glass = skipGlass && tintOf(world.getBlockState(hit.getBlockPos()).getBlock()) != null;
+
+            if (!housing && !glass)
             {
                 break;
             }
@@ -148,10 +156,21 @@ public final class GlassDispersion
             start = origin.add(direction.multiply(exitDistance(origin, direction, hit) + 0.02D));
         }
 
-        double worldDistance = hit.getType() == HitResult.Type.BLOCK ? origin.distanceTo(hit.getPos()) : Double.MAX_VALUE;
+        return hit;
+    }
+
+
+    private static void processLight(ClientWorld world, MinecraftClient mc, Light light)
+    {
+        Vec3d origin = new Vec3d(light.x, light.y, light.z);
+        Vec3d direction = new Vec3d(light.dirX, light.dirY, light.dirZ).normalize();
+        BlockHitResult hit = raycastThroughHousing(world, mc, origin, direction, light.range,
+            RaycastContext.FluidHandling.NONE, false, 3);
+        double worldDistance = hit != null && hit.getType() == HitResult.Type.BLOCK
+            ? origin.distanceTo(hit.getPos()) : Double.MAX_VALUE;
         float[] worldTint = null;
 
-        if (hit.getType() == HitResult.Type.BLOCK)
+        if (hit != null && hit.getType() == HitResult.Type.BLOCK)
         {
             BlockState state = world.getBlockState(hit.getBlockPos());
 

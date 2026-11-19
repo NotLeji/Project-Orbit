@@ -4,13 +4,8 @@ import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.film.BaseFilmController;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.forms.forms.BodyPart;
-import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.forms.forms.lights.LightForm;
 import mchorse.bbs_mod.lezylight.LightRegistry;
-import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.framework.UIScreen;
 
 /**
  * Periodically sweeps open editor and playing films to clear lamps belonging to disabled replays.
@@ -36,7 +31,7 @@ public final class DisabledLightSweeper
 
         cooldown = INTERVAL;
 
-        UIFilmPanel panel = editorPanel();
+        UIFilmPanel panel = FilmLightTracker.openFilmPanel();
         Film editor = panel != null && panel.getData() instanceof Film film ? film : null;
 
         sweepFilm(editor);
@@ -45,19 +40,6 @@ public final class DisabledLightSweeper
         {
             sweepFilm(controller.film);
         }
-    }
-
-
-    private static UIFilmPanel editorPanel()
-    {
-        UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
-
-        if (dashboard == null || UIScreen.getCurrentMenu() != dashboard)
-        {
-            return null;
-        }
-
-        return dashboard.getPanel(UIFilmPanel.class);
     }
 
 
@@ -70,50 +52,17 @@ public final class DisabledLightSweeper
 
         for (Replay replay : film.replays.getList())
         {
-            mintTree(replay.form.get());
+            boolean enabled = replay.enabled.get();
 
-            if (!replay.enabled.get())
+            FilmLightTracker.walkLightForms(replay.form.get(), (lightForm) ->
             {
-                clearTree(replay.form.get());
-            }
-        }
-    }
+                String id = lightForm.ensureVfxId();
 
-
-    private static void mintTree(Form form)
-    {
-        if (form == null)
-        {
-            return;
-        }
-
-        if (form instanceof LightForm lightForm)
-        {
-            lightForm.ensureVfxId();
-        }
-
-        for (BodyPart part : form.parts.getList())
-        {
-            mintTree(part.getForm());
-        }
-    }
-
-
-    private static void clearTree(Form form)
-    {
-        if (form == null)
-        {
-            return;
-        }
-
-        if (form instanceof LightForm lightForm)
-        {
-            LightRegistry.clearByFormId(lightForm.ensureVfxId());
-        }
-
-        for (BodyPart part : form.parts.getList())
-        {
-            clearTree(part.getForm());
+                if (!enabled)
+                {
+                    LightRegistry.clearByFormId(id);
+                }
+            });
         }
     }
 

@@ -7,7 +7,6 @@ import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.BodyPart;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.lights.LightForm;
-import mchorse.bbs_mod.lezylight.LezyLightRenderer;
 import mchorse.bbs_mod.lezylight.LightRegistry;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
@@ -15,6 +14,7 @@ import mchorse.bbs_mod.ui.framework.UIScreen;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * Tracks active film controllers and clears persisted lamps immediately when a film stops.
@@ -26,11 +26,46 @@ public final class FilmLightTracker
 
 
     /**
-     * Returns whether a character or group mask re-render pass is currently capturing.
+     * Returns the active open film panel when the dashboard is currently displayed, or {@code null}.
      */
-    public static boolean isMaskCapturing()
+    public static UIFilmPanel openFilmPanel()
     {
-        return LezyLightRenderer.isMaskCapturing();
+        UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
+
+        if (dashboard == null || UIScreen.getCurrentMenu() != dashboard)
+        {
+            return null;
+        }
+
+        return dashboard.getPanel(UIFilmPanel.class);
+    }
+
+
+    /**
+     * Visits every {@link LightForm} in {@code form} and its part subtree up to {@value #MAX_DEPTH} levels.
+     */
+    public static void walkLightForms(Form form, Consumer<LightForm> visitor)
+    {
+        walkLightForms(form, 0, visitor);
+    }
+
+
+    private static void walkLightForms(Form form, int depth, Consumer<LightForm> visitor)
+    {
+        if (form == null || depth > MAX_DEPTH)
+        {
+            return;
+        }
+
+        if (form instanceof LightForm lightForm)
+        {
+            visitor.accept(lightForm);
+        }
+
+        for (BodyPart part : form.parts.getList())
+        {
+            walkLightForms(part.getForm(), depth + 1, visitor);
+        }
     }
 
 
@@ -52,12 +87,9 @@ public final class FilmLightTracker
                 controllers.add(recorder);
             }
 
-            UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
+            UIFilmPanel filmPanel = openFilmPanel();
 
-            if (dashboard != null
-                && UIScreen.getCurrentMenu() == dashboard
-                && dashboard.getPanels().panel instanceof UIFilmPanel filmPanel
-                && filmPanel.getController().editorController != null)
+            if (filmPanel != null && filmPanel.getController().editorController != null)
             {
                 controllers.add(filmPanel.getController().editorController);
             }
@@ -113,31 +145,12 @@ public final class FilmLightTracker
             {
                 if (actor != null)
                 {
-                    dropForm(actor.getForm(), 0);
+                    walkLightForms(actor.getForm(), LightRegistry::clearPersisted);
                 }
             }
         }
         catch (Throwable ignored)
         {}
-    }
-
-
-    private static void dropForm(Form form, int depth)
-    {
-        if (form == null || depth > MAX_DEPTH)
-        {
-            return;
-        }
-
-        if (form instanceof LightForm)
-        {
-            LightRegistry.clearPersisted(form);
-        }
-
-        for (BodyPart part : form.parts.getList())
-        {
-            dropForm(part.getForm(), depth + 1);
-        }
     }
 
 

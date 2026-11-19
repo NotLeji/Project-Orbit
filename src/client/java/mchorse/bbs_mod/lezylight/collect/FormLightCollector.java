@@ -20,7 +20,6 @@ import mchorse.bbs_mod.lezylight.LezyLightRenderer;
 import mchorse.bbs_mod.lezylight.Light;
 import mchorse.bbs_mod.lezylight.LightPresets;
 import mchorse.bbs_mod.lezylight.LightRegistry;
-import mchorse.bbs_mod.settings.values.base.BaseValueBasic;
 import mchorse.bbs_mod.utils.colors.Color;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.util.math.MatrixStack;
@@ -118,20 +117,9 @@ public final class FormLightCollector
      */
     public static void refreshFromForm(LightForm lightForm)
     {
-        if (lightForm.air instanceof BaseValueBasic<?> basic)
-        {
-            LightPresets.syncRuntime(basic);
-        }
-
-        if (lightForm.style instanceof BaseValueBasic<?> basic)
-        {
-            LightPresets.syncRuntime(basic);
-        }
-
-        if (lightForm.toon instanceof BaseValueBasic<?> basic)
-        {
-            LightPresets.syncRuntime(basic);
-        }
+        LightPresets.syncRuntime(lightForm.air);
+        LightPresets.syncRuntime(lightForm.style);
+        LightPresets.syncRuntime(lightForm.toon);
 
         Light persisted = LightRegistry.findPersistedByFormId(lightForm.ensureVfxId());
 
@@ -306,6 +294,22 @@ public final class FormLightCollector
     }
 
 
+    /**
+     * Returns whether Iris is currently executing its own shadow pass.
+     */
+    public static boolean isIrisShadowPass()
+    {
+        try
+        {
+            return BBSRendering.isIrisShadowPass();
+        }
+        catch (Throwable ignored)
+        {
+            return false;
+        }
+    }
+
+
     private static boolean shouldCollect(LightForm form, FormRenderingContext context)
     {
         if (context == null || !form.visible.get())
@@ -318,7 +322,7 @@ public final class FormLightCollector
             return false;
         }
 
-        if (LezyLightRenderer.isShadowPassActive() || FilmLightTracker.isMaskCapturing())
+        if (LezyLightRenderer.isShadowPassActive() || LezyLightRenderer.isMaskCapturing())
         {
             return false;
         }
@@ -328,17 +332,7 @@ public final class FormLightCollector
             return false;
         }
 
-        try
-        {
-            if (BBSRendering.isIrisShadowPass())
-            {
-                return false;
-            }
-        }
-        catch (Throwable ignored)
-        {}
-
-        return true;
+        return !isIrisShadowPass();
     }
 
 

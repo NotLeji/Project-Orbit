@@ -22,7 +22,6 @@ import java.util.Map;
  */
 public final class WaterLight
 {
-    private static final float TRACE_RANGE = 48F;
     private static final int CACHE_TTL = 4;
     private static final Map<Object, CacheEntry> CACHE = new HashMap<>();
 
@@ -72,11 +71,6 @@ public final class WaterLight
 
     private static void processLight(ClientWorld world, MinecraftClient mc, Light light)
     {
-        if (light.type == Light.Type.AMBIENT || light.intensity <= 0F || light.reflected)
-        {
-            return;
-        }
-
         BlockPos lampPos = BlockPos.ofFloored(light.x, light.y, light.z);
 
         if (!world.getFluidState(lampPos).isEmpty())
@@ -108,30 +102,8 @@ public final class WaterLight
         }
 
         Vec3d origin = new Vec3d(light.x, light.y, light.z);
-        Vec3d start = origin.add(direction.multiply(0.05D));
-        Vec3d end = origin.add(direction.multiply(Math.min(light.range, TRACE_RANGE)));
-        BlockHitResult hit = null;
-
-        for (int attempt = 0; attempt < 4; attempt++)
-        {
-            hit = world.raycast(new RaycastContext(start, end,
-                RaycastContext.ShapeType.OUTLINE, RaycastContext.FluidHandling.ANY, mc.player));
-
-            if (hit.getType() != HitResult.Type.BLOCK)
-            {
-                break;
-            }
-
-            boolean housing = origin.distanceTo(hit.getPos()) < 1D && world.getFluidState(hit.getBlockPos()).isEmpty();
-            boolean glass = GlassDispersion.tintOf(world.getBlockState(hit.getBlockPos()).getBlock()) != null;
-
-            if (!housing && !glass)
-            {
-                break;
-            }
-
-            start = origin.add(direction.multiply(GlassDispersion.exitDistance(origin, direction, hit) + 0.02D));
-        }
+        BlockHitResult hit = GlassDispersion.raycastThroughHousing(world, mc, origin, direction,
+            light.range, RaycastContext.FluidHandling.ANY, true, 4);
 
         if (hit == null || hit.getType() != HitResult.Type.BLOCK || world.getFluidState(hit.getBlockPos()).isEmpty())
         {

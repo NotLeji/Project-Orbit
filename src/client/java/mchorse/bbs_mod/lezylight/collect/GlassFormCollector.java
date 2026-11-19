@@ -1,6 +1,5 @@
 package mchorse.bbs_mod.lezylight.collect;
 
-import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.forms.forms.BlockForm;
 import mchorse.bbs_mod.forms.renderers.FormRenderType;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
@@ -67,15 +66,10 @@ public final class GlassFormCollector
             return;
         }
 
-        try
+        if (FormLightCollector.isIrisShadowPass())
         {
-            if (BBSRendering.isIrisShadowPass())
-            {
-                return;
-            }
+            return;
         }
-        catch (Throwable ignored)
-        {}
 
         if (!SEEN.add(form))
         {

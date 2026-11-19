@@ -15,7 +15,6 @@ import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import mchorse.bbs_mod.lezylight.LezyLightAPI;
 import mchorse.bbs_mod.lezylight.LezyLightRenderer;
 import mchorse.bbs_mod.lezylight.LightGuideDrag;
-import mchorse.bbs_mod.lezylight.collect.FilmLightTracker;
 import mchorse.bbs_mod.lezylight.collect.FormLightCollector;
 import mchorse.bbs_mod.lezylight.collect.ModelBlockRenderTracker;
 import mchorse.bbs_mod.lezylight.render.GizmoPass;
@@ -296,7 +295,7 @@ public abstract class LightFormRenderer <T extends LightForm> extends FormRender
             && MinecraftClient.getInstance().currentScreen instanceof UIScreen
             && !BBSRendering.isCustomSize()
             && !LezyLightRenderer.isShadowPassActive()
-            && !FilmLightTracker.isMaskCapturing()
+            && !LezyLightRenderer.isMaskCapturing()
             && UIBaseMenu.shouldRenderAxes()
             && this.editingSession();
     }

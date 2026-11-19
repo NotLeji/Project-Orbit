@@ -389,17 +389,18 @@ public final class LightKeys
         for (Map.Entry<String, String[]> entry : STRINGS.entrySet())
         {
             LangKey key = l10n.getKey(entry.getKey());
+            String localized = entry.getValue()[ru ? 1 : 0];
 
             if (key.getOrigin() == null)
             {
-                key.content = entry.getValue()[ru ? 1 : 0];
+                key.content = localized;
             }
 
             LangKey fallback = FALLBACKS.get(entry.getKey());
 
             if (fallback != null)
             {
-                fallback.content = key.getOrigin() == null ? entry.getValue()[ru ? 1 : 0] : key.content;
+                fallback.content = key.getOrigin() == null ? localized : key.content;
             }
         }
     }
@@ -410,12 +411,6 @@ public final class LightKeys
      */
     @Subscribe
     public void onL10nReload(L10nReloadEvent event)
-    {
-        this.applyReload(event);
-    }
-
-
-    private void applyReload(L10nReloadEvent event)
     {
         apply(event.l10n);
     }

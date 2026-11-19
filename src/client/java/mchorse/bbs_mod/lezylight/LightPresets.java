@@ -11,7 +11,6 @@ import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.settings.values.base.BaseValueBasic;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 /**
@@ -30,12 +29,6 @@ public final class LightPresets
         PRESETS.add(new Preset("anime", LightKeys.PRESET_ANIME));
         PRESETS.add(new Preset("foggy", LightKeys.PRESET_FOGGY));
         PRESETS.add(new Preset("blender_rim", LightKeys.PRESET_BLENDER_RIM));
-    }
-
-
-    public static List<Preset> all()
-    {
-        return Collections.unmodifiableList(PRESETS);
     }
 
 
