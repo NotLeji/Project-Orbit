@@ -18,6 +18,7 @@ import mchorse.bbs_mod.forms.renderers.FormRenderType;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import mchorse.bbs_mod.lezylight.LezyLightAPI;
 import mchorse.bbs_mod.lezylight.Light;
+import mchorse.bbs_mod.lezylight.LightRegistry;
 import mchorse.bbs_mod.lezylight.collect.ActorCategories;
 import mchorse.bbs_mod.lezylight.collect.FilmLightTracker;
 import mchorse.bbs_mod.lezylight.collect.GlassFormCollector;
@@ -48,6 +49,7 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.chunk.WorldChunk;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 import org.lwjgl.opengl.GL11;
@@ -292,14 +294,14 @@ public final class ShadowMapper
         }
 
         boolean any = false;
+        int neededTiles = 0;
 
         for (Light light : lights)
         {
             if (castsShadow(light))
             {
                 any = true;
-
-                break;
+                neededTiles += usesCube(light) ? 6 : 1;
             }
         }
 
@@ -309,13 +311,15 @@ public final class ShadowMapper
         }
 
         frame++;
-        rebakeBudget = MAX_STATIC_REBAKES;
-        mandatoryBudget = MAX_STATIC_REBAKES;
+        boolean exporting = LezyLightAPI.isExporting();
+        rebakeBudget = exporting ? Integer.MAX_VALUE : MAX_STATIC_REBAKES;
+        mandatoryBudget = exporting ? Integer.MAX_VALUE : MAX_STATIC_REBAKES;
         FRAME_ENTITIES.clear();
         world.getEntities().forEach(FRAME_ENTITIES::add);
 
         ShadowAtlas.ensure();
         ShadowAtlas.beginFrame();
+        ShadowAtlas.ensureCapacity(neededTiles);
 
         if (glassShader == null)
         {
@@ -462,17 +466,43 @@ public final class ShadowMapper
     }
 
 
+    /**
+     * Returns whether all shadow-casting lights and atlas allocations are settled for video export.
+     */
+    public static boolean isReadyForExport()
+    {
+        for (Light light : LightRegistry.getLights())
+        {
+            if (castsShadow(light))
+            {
+                return ShadowAtlas.isReady() && PENDING_IDS.isEmpty();
+            }
+        }
+
+        return true;
+    }
+
+
+    /**
+     * Exposes camera-facing light culling for headless verification.
+     */
+    public static boolean isCulledForTest(double camX, double camY, double camZ, Quaternionf rotation, Light light)
+    {
+        double dx = light.x - camX;
+        double dy = light.y - camY;
+        double dz = light.z - camZ;
+        Vector3f forward = rotation.transform(new Vector3f(0F, 0F, -1F));
+
+        return dx * forward.x + dy * forward.y + dz * forward.z < -light.range;
+    }
+
+
     private static boolean isCulled(Light light)
     {
         Camera camera = MinecraftClient.getInstance().gameRenderer.getCamera();
         Vec3d cam = camera.getPos();
 
-        double dx = light.x - cam.x;
-        double dy = light.y - cam.y;
-        double dz = light.z - cam.z;
-        Vector3f forward = camera.getRotation().transform(new Vector3f(0F, 0F, 1F));
-
-        return dx * forward.x + dy * forward.y + dz * forward.z < -light.range;
+        return isCulledForTest(cam.x, cam.y, cam.z, camera.getRotation(), light);
     }
 
 
@@ -639,7 +669,7 @@ public final class ShadowMapper
         {
             light.shadowMatrix.set(saved.matrix);
 
-            if (!NO_DYNCADENCE && actors.isEmpty() && ((frame + (int) id) & 1) == 1)
+            if (!NO_DYNCADENCE && !LezyLightAPI.isExporting() && actors.isEmpty() && ((frame + (int) id) & 1) == 1)
             {
                 finishLight(light, world, occluders, shader, saved, actors, first, id, baseTiles,
                     true, saved.lastDynMask, saved.lastDynRects, false);

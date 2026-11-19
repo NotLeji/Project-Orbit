@@ -24,6 +24,7 @@ import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 
 import java.io.InputStream;
 import java.lang.reflect.Method;
@@ -846,7 +847,7 @@ public class LezyLightTest
     }
 
 
-    private static void testExportQualityAndSettingsMigration()
+    private static void testExportQualityAndSettingsMigration() throws Exception
     {
         BBSSettings.register(new SettingsBuilder(Icons.GEAR, "bbs", null));
         BBSSettings.lezyLightQualityPreset.set(0);
@@ -860,6 +861,43 @@ public class LezyLightTest
         BBSSettings.lezyLightExportQualityPreset.set(0);
         check(LezyLightAPI.qualityPreset() == 0, "Export preset 0 (Match Preview) must keep preview preset");
         LezyLightAPI.setExportCheck(null);
+
+        LightRegistry.clearAllPersisted();
+        check(LezyLightAPI.exportWarmupDelayMs() == 0L, "No warmup delay needed when no lights exist");
+
+        Light active = LightRegistry.submit();
+
+        active.range = 16F;
+        BBSSettings.lezyLightQualityPreset.set(0);
+        BBSSettings.lezyLightExportQualityPreset.set(3);
+        check(LezyLightAPI.exportWarmupDelayMs() == LezyLightAPI.EXPORT_WARMUP_MS,
+            "Export switching Low->High with active lights must enforce warmup delay");
+        BBSSettings.lezyLightExportQualityPreset.set(1);
+        check(LezyLightAPI.exportWarmupDelayMs() == 0L,
+            "Export matching preview preset needs zero extra warmup delay");
+        LightRegistry.clearAllPersisted();
+
+        Class<?> mapperClass = Class.forName("mchorse.bbs_mod.lezylight.shadow.ShadowMapper");
+        Method isCulled = mapperClass.getMethod("isCulledForTest",
+            double.class, double.class, double.class, Quaternionf.class, Light.class);
+        Quaternionf forwardNegZ = new Quaternionf();
+        Light front = new Light();
+
+        front.x = 0D;
+        front.y = 0D;
+        front.z = -50D;
+        front.range = 16F;
+        check(!(Boolean) isCulled.invoke(null, 0D, 0D, 0D, forwardNegZ, front),
+            "Light 50 blocks in front (-Z) must NOT be culled at any distance");
+
+        Light behind = new Light();
+
+        behind.x = 0D;
+        behind.y = 0D;
+        behind.z = 50D;
+        behind.range = 16F;
+        check((Boolean) isCulled.invoke(null, 0D, 0D, 0D, forwardNegZ, behind),
+            "Light 50 blocks behind (+Z) beyond range must be culled");
 
         MapType legacy = new MapType();
         MapType guides = new MapType();

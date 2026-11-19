@@ -2,6 +2,7 @@ package mchorse.bbs_mod.lezylight;
 
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
+import mchorse.bbs_mod.film.VideoExportSession;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.forms.lights.AmbientLightForm;
 import mchorse.bbs_mod.forms.forms.lights.AreaLightForm;
@@ -107,8 +108,10 @@ public final class LezyLightRenderer
      */
     public static void register()
     {
-        LezyLightAPI.setExportCheck(() -> BBSModClient.isCapturingFrames()
+        LezyLightAPI.setExportCheck(() -> VideoExportSession.isAnyExportActive()
+            || BBSModClient.isCapturingFrames()
             || (BBSModClient.getVideoRecorder() != null && BBSModClient.getVideoRecorder().isRecording()));
+        LezyLightAPI.setExportReadyCheck(ShadowMapper::isReadyForExport);
 
         WorldRenderEvents.START.register((context) ->
         {

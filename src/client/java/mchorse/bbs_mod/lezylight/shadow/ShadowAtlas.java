@@ -512,6 +512,56 @@ public final class ShadowAtlas
     }
 
 
+    /**
+     * Pre-sizes the atlas before rendering a frame if {@code minTiles} exceeds current capacity.
+     */
+    public static void ensureCapacity(int minTiles)
+    {
+        if (texture == -1 || outOfMemory || minTiles <= TILE_COUNT)
+        {
+            return;
+        }
+
+        int targetStep = sideStep;
+
+        while (targetStep + 1 < SIDE_LADDER.length
+            && sideFor(targetStep) < maxSide()
+            && sideFor(targetStep + 1) < refusedSide)
+        {
+            int nextAcross = Math.max(1, sideFor(targetStep + 1) / TILE_SIZE);
+
+            targetStep++;
+
+            if (nextAcross * nextAcross >= minTiles)
+            {
+                break;
+            }
+        }
+
+        if (targetStep > sideStep)
+        {
+            sideStep = targetStep;
+            growPending = false;
+            log("shadow atlas pre-sized to " + sideFor(sideStep) + "^2 for " + minTiles + " tiles");
+            discard();
+            ensure();
+        }
+    }
+
+
+    /**
+     * Returns whether the shadow atlas matches active quality settings with no pending resize.
+     */
+    public static boolean isReady()
+    {
+        return (texture != -1 || outOfMemory)
+            && !growPending
+            && requestedTile == LezyLightAPI.shadowTileSize()
+            && budgetStep == LezyLightAPI.shadowMemoryStep()
+            && depth16 == LezyLightAPI.shadowDepth16();
+    }
+
+
     private static void log(String message)
     {
         LOG.info(message);

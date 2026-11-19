@@ -7,6 +7,7 @@ import mchorse.bbs_mod.audio.MinecraftSoundMixer;
 import mchorse.bbs_mod.audio.Wave;
 import mchorse.bbs_mod.audio.wav.WaveReader;
 import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.lezylight.LezyLightAPI;
 import mchorse.bbs_mod.utils.StringUtils;
 import mchorse.bbs_mod.utils.VideoMuxer;
 import mchorse.bbs_mod.utils.VideoRecorder;
@@ -14,6 +15,8 @@ import mchorse.bbs_mod.utils.VideoRecorder;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Owns the lifecycle of a single video export: the optional warm-up delay,
@@ -35,8 +38,16 @@ public abstract class VideoExportSession
         RECORDING
     }
 
+    private static final long MAX_SHADOW_WAIT_MS = 2000L;
+    private static final Set<VideoExportSession> ACTIVE_SESSIONS = new HashSet<>();
+
     protected State state = State.IDLE;
     protected long warmupEndsAtMs;
+
+    public static boolean isAnyExportActive()
+    {
+        return !ACTIVE_SESSIONS.isEmpty();
+    }
 
     protected File audioFile;
     protected int textureId;
@@ -119,15 +130,24 @@ public abstract class VideoExportSession
 
         this.applyExportTarget();
 
-        if (delayMs > 0L)
+        long effectiveDelayMs = Math.max(delayMs, LezyLightAPI.exportWarmupDelayMs());
+
+        ACTIVE_SESSIONS.add(this);
+
+        if (effectiveDelayMs > 0L)
         {
             this.state = State.WARMUP;
-            this.warmupEndsAtMs = System.currentTimeMillis() + delayMs;
+            this.warmupEndsAtMs = System.currentTimeMillis() + effectiveDelayMs;
             this.onWarmupStarted();
         }
         else
         {
             this.beginRecording();
+        }
+
+        if (!this.isExporting())
+        {
+            ACTIVE_SESSIONS.remove(this);
         }
 
         return this.isExporting();
@@ -144,7 +164,10 @@ public abstract class VideoExportSession
                 return;
             }
 
-            if (!this.isWarmupReady() || System.currentTimeMillis() < this.warmupEndsAtMs)
+            long now = System.currentTimeMillis();
+
+            if (!this.isWarmupReady() || now < this.warmupEndsAtMs
+                || (!LezyLightAPI.isExportShadowReady() && now < this.warmupEndsAtMs + MAX_SHADOW_WAIT_MS))
             {
                 return;
             }
@@ -276,6 +299,7 @@ public abstract class VideoExportSession
         }
 
         this.state = State.IDLE;
+        ACTIVE_SESSIONS.remove(this);
         this.teardown(cancelled);
         this.reset();
 

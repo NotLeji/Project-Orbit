@@ -18,6 +18,7 @@ public final class LezyLightAPI
     public static final int OPT_OFF = 0;
     public static final int OPT_AUTO = 1;
     public static final int OPT_ON = 2;
+    public static final long EXPORT_WARMUP_MS = 350L;
 
     private static final int[] PRESET_TILE = {512, 1024, 2048, 2048};
     private static final int[] PRESET_MEMORY = {0, 2, 2, 2};
@@ -29,6 +30,7 @@ public final class LezyLightAPI
     private static final int[] PRESET_VOL_DIVISOR = {4, 2, 2, 2};
 
     private static BooleanSupplier exportCheck = () -> false;
+    private static BooleanSupplier exportReadyCheck = () -> true;
 
 
     /**
@@ -41,11 +43,54 @@ public final class LezyLightAPI
 
 
     /**
+     * Registers a client predicate reporting whether shadow maps have settled for export.
+     */
+    public static void setExportReadyCheck(BooleanSupplier check)
+    {
+        exportReadyCheck = check == null ? () -> true : check;
+    }
+
+
+    /**
      * Returns whether video export or recording is currently active.
      */
     public static boolean isExporting()
     {
         return exportCheck.getAsBoolean();
+    }
+
+
+    /**
+     * Returns whether shadow atlas and rebakes have finished settling for export capture.
+     */
+    public static boolean isExportShadowReady()
+    {
+        return !isEnabled() || exportReadyCheck.getAsBoolean();
+    }
+
+
+    /**
+     * Returns minimum warmup delay in milliseconds needed when export switches quality preset.
+     */
+    public static long exportWarmupDelayMs()
+    {
+        if (!isEnabled() || LightRegistry.getLights().isEmpty()
+            || BBSSettings.lezyLightExportQualityPreset == null)
+        {
+            return 0L;
+        }
+
+        int exportPreset = BBSSettings.lezyLightExportQualityPreset.get();
+
+        if (exportPreset <= 0)
+        {
+            return 0L;
+        }
+
+        int previewPreset = BBSSettings.lezyLightQualityPreset == null ? DEFAULT_QUALITY_PRESET
+            : Math.max(0, Math.min(BBSSettings.lezyLightQualityPreset.get(), MAX_QUALITY_PRESET));
+
+        return Math.min(exportPreset - 1, MAX_QUALITY_PRESET) != previewPreset ? EXPORT_WARMUP_MS : 0L;
     }
 
 
