@@ -47,11 +47,7 @@ public final class LightCompositor
 
     private static ShaderProgram shader;
     private static SimpleFramebuffer scratch;
-    private static int scratchWidth;
-    private static int scratchHeight;
     private static SimpleFramebuffer handDepth;
-    private static int handDepthWidth;
-    private static int handDepthHeight;
     private static int handDepthTexForFrame = -1;
 
 
@@ -120,7 +116,7 @@ public final class LightCompositor
             return;
         }
 
-        ensureScratch(main.textureWidth, main.textureHeight);
+        scratch = RenderPassHelper.ensureFramebuffer(scratch, main.textureWidth, main.textureHeight);
 
         int prevFbo = GL30.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
 
@@ -136,7 +132,7 @@ public final class LightCompositor
 
         if (maskHand)
         {
-            ensureHandDepth(main.textureWidth, main.textureHeight);
+            handDepth = RenderPassHelper.ensureFramebuffer(handDepth, main.textureWidth, main.textureHeight);
             GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, main.fbo);
             GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, handDepth.fbo);
             GL30.glBlitFramebuffer(0, 0, main.textureWidth, main.textureHeight,
@@ -179,11 +175,11 @@ public final class LightCompositor
             shader.addSampler("ShadowColor", ShadowAtlas.getColorTexture());
         }
 
-        setMatrix("InvViewProj", invViewProj);
-        setVec3("CameraPos", (float) cameraPos.x, (float) cameraPos.y, (float) cameraPos.z);
-        setFloat("HandMask", maskHand ? 1F : 0F);
-        setFloat("HandDebug", HAND_DEBUG ? 1F : 0F);
-        setFloat("HasCharMask", hasCharMask ? 1F : 0F);
+        RenderPassHelper.setMatrix(shader, "InvViewProj", invViewProj);
+        RenderPassHelper.setVec3(shader, "CameraPos", (float) cameraPos.x, (float) cameraPos.y, (float) cameraPos.z);
+        RenderPassHelper.setFloat(shader, "HandMask", maskHand ? 1F : 0F);
+        RenderPassHelper.setFloat(shader, "HandDebug", HAND_DEBUG ? 1F : 0F);
+        RenderPassHelper.setFloat(shader, "HasCharMask", hasCharMask ? 1F : 0F);
 
         if (maskHand)
         {
@@ -201,22 +197,13 @@ public final class LightCompositor
                 continue;
             }
 
-            if (fit == LightScreenRect.PARTIAL)
-            {
-                GL11.glEnable(GL11.GL_SCISSOR_TEST);
-                GL11.glScissor(LightScreenRect.RECT[0], LightScreenRect.RECT[1],
-                    LightScreenRect.RECT[2], LightScreenRect.RECT[3]);
-            }
-            else
-            {
-                GL11.glDisable(GL11.GL_SCISSOR_TEST);
-            }
+            RenderPassHelper.applyScissor(fit);
 
             ShadowMapper.applyPersisted(light);
 
             boolean groupFiltered = false;
 
-            if (light.groupFilter && !light.groups.isEmpty())
+            if (light.isGroupFiltered())
             {
                 int mask = GroupMask.slotFor(light);
 
@@ -260,32 +247,13 @@ public final class LightCompositor
         }
 
         shader.bind();
-
-        int location = GlUniform.getUniformLocation(shader.getGlRef(), "ShadowAtlas");
-
-        if (location >= 0)
-        {
-            GlUniform.uniform1(location, 2);
-        }
-
-        GlStateManager._activeTexture(GL13.GL_TEXTURE2);
-        GlStateManager._bindTexture(atlas);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, atlas);
+        RenderPassHelper.bindTextureUnit(shader, "ShadowAtlas", 2, atlas);
 
         int color = ShadowAtlas.getColorTexture();
 
         if (color != -1)
         {
-            int colorLocation = GlUniform.getUniformLocation(shader.getGlRef(), "ShadowColor");
-
-            if (colorLocation >= 0)
-            {
-                GlUniform.uniform1(colorLocation, 3);
-            }
-
-            GlStateManager._activeTexture(GL13.GL_TEXTURE3);
-            GlStateManager._bindTexture(color);
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, color);
+            RenderPassHelper.bindTextureUnit(shader, "ShadowColor", 3, color);
         }
 
         GlStateManager._activeTexture(GL13.GL_TEXTURE0);
@@ -300,17 +268,7 @@ public final class LightCompositor
         }
 
         shader.bind();
-
-        int location = GlUniform.getUniformLocation(shader.getGlRef(), "HandDepth");
-
-        if (location >= 0)
-        {
-            GlUniform.uniform1(location, 6);
-        }
-
-        GlStateManager._activeTexture(GL13.GL_TEXTURE6);
-        GlStateManager._bindTexture(handDepthTexForFrame);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, handDepthTexForFrame);
+        RenderPassHelper.bindTextureUnit(shader, "HandDepth", 6, handDepthTexForFrame);
         GlStateManager._activeTexture(GL13.GL_TEXTURE0);
     }
 
@@ -335,198 +293,61 @@ public final class LightCompositor
         boolean ambient = light.type == Light.Type.AMBIENT;
         boolean tube = area && light.areaShape == Light.AreaShape.TUBE;
 
-        setVec3("LightPos", (float) light.x, (float) light.y, (float) light.z);
-        setVec3("LightColor", light.r, light.g, light.b);
-        setVec4("LightParams", light.intensity, light.range, light.effectiveSourceRadius(), typeIndex(light));
-        setVec4("LightDir", light.dirX, light.dirY, light.dirZ, light.cosOuter);
+        RenderPassHelper.setVec3(shader, "LightPos", (float) light.x, (float) light.y, (float) light.z);
+        RenderPassHelper.setVec3(shader, "LightColor", light.r, light.g, light.b);
+        RenderPassHelper.setVec4(shader, "LightParams", light.intensity, light.range, light.effectiveSourceRadius(), RenderPassHelper.typeIndex(light));
+        RenderPassHelper.setVec4(shader, "LightDir", light.dirX, light.dirY, light.dirZ, light.cosOuter);
 
         if (ambient)
         {
             float mode = light.hemisphere ? 2F : (light.boxVolume ? 1F : 0F);
 
-            setVec4("LightShape", light.edgeFalloff, light.sizeX, light.sizeY, mode);
-            setVec4("LightUp", light.upX, light.upY, light.upZ, light.sizeZ);
-            setVec4("LightBarn", light.groundR, light.groundG, light.groundB, light.occlusion);
+            RenderPassHelper.setVec4(shader, "LightShape", light.edgeFalloff, light.sizeX, light.sizeY, mode);
+            RenderPassHelper.setVec4(shader, "LightUp", light.upX, light.upY, light.upZ, light.sizeZ);
+            RenderPassHelper.setVec4(shader, "LightBarn", light.groundR, light.groundG, light.groundB, light.occlusion);
         }
         else
         {
-            setVec4("LightShape",
+            RenderPassHelper.setVec4(shader, "LightShape",
                 area ? light.barnSoftness : light.cosInner,
                 area ? light.width : light.coneScaleX,
                 tube ? light.thickness : (area ? light.height : light.coneScaleY),
                 light.areaShape.ordinal() + (area && light.twoSided ? 10F : 0F));
-            setVec4("LightUp", light.upX, light.upY, light.upZ, light.spread);
-            setVec4("LightBarn", light.barnTop, light.barnBottom, light.barnLeft, light.barnRight);
+            RenderPassHelper.setVec4(shader, "LightUp", light.upX, light.upY, light.upZ, light.spread);
+            RenderPassHelper.setVec4(shader, "LightBarn", light.barnTop, light.barnBottom, light.barnLeft, light.barnRight);
         }
 
         float across = light.type == Light.Type.SPOT && ShadowMapper.usesCube(light)
             ? -ShadowAtlas.TILES_ACROSS : ShadowAtlas.TILES_ACROSS;
 
-        setVec4("ShadowSlot", light.shadowTile, across, ShadowAtlas.NEAR, light.shadowSoft);
-        setVec4("AtlasInfo", ShadowAtlas.TILE_SIZE, LezyLightAPI.shadowFilterStep(), 0F, 0F);
-
-        float waterDist = System.getProperty("lezylight.water.off") != null ? -3F : light.waterDist;
-
-        setVec4("Dispersion", light.dispersion, light.dispersionScale, Light.dispersionPhase(), waterDist);
-        setVec4("LightExtra", light.translucency, light.iesProfile, light.waterY, light.rim);
-        setVec4("LightCel", light.cel ? 1F : 0F, light.celSoftness, light.celShadowShift, light.celShadowLevel);
-        setVec4("LightAffect", (light.affectBlocks ? 1F : 0F) + (light.affectEntities ? 2F : 0F),
+        RenderPassHelper.setVec4(shader, "ShadowSlot", light.shadowTile, across, ShadowAtlas.NEAR, light.shadowSoft);
+        RenderPassHelper.setVec4(shader, "AtlasInfo", ShadowAtlas.TILE_SIZE, LezyLightAPI.shadowFilterStep(), 0F, 0F);
+        RenderPassHelper.setVec4(shader, "Dispersion", light.dispersion, light.dispersionScale, Light.dispersionPhase(), RenderPassHelper.waterDist(light));
+        RenderPassHelper.setVec4(shader, "LightExtra", light.translucency, light.iesProfile, light.waterY, light.rim);
+        RenderPassHelper.setVec4(shader, "LightCel", light.cel ? 1F : 0F, light.celSoftness, light.celShadowShift, light.celShadowLevel);
+        RenderPassHelper.setVec4(shader, "LightAffect", (light.affectBlocks ? 1F : 0F) + (light.affectEntities ? 2F : 0F),
             PROBE, light.outline, light.outlineWidth);
-        setVec4("LightContour", light.outlineBlur, light.rimWidth, groupFiltered ? 1F : 0F,
+        RenderPassHelper.setVec4(shader, "LightContour", light.outlineBlur, light.rimWidth, groupFiltered ? 1F : 0F,
             groupFiltered && CharacterMask.hasCharacters() ? 1F : 0F);
-        setVec4("LightOutlineX", light.outlineInner, light.outlineTarget,
+        RenderPassHelper.setVec4(shader, "LightOutlineX", light.outlineInner, light.outlineTarget,
             CharacterMask.hasCharacters() ? 1F : 0F, light.outlineBlend);
-        setFloat("LightFalloff", (float) light.falloffMode);
-        setFloat("GateDebug", GATE_DEBUG ? 1F : 0F);
-        setFloat("LightDebug", LIGHT_DEBUG ? 1F : 0F);
-        setFloat("WaterDebug", System.getProperty("lezylight.water.debug") != null ? 1F : 0F);
-        setFloat("SpecRim", light.specRim);
-
-        setVec4("ActorSlot0", light.actorTile[0], light.actorNear[0], light.actorFar[0], light.actorTan[0]);
-        setVec4("ActorSlot1", light.actorTile[1], light.actorNear[1], light.actorFar[1], light.actorTan[1]);
-        setVec4("ActorSlot2", light.actorTile[2], light.actorNear[2], light.actorFar[2], light.actorTan[2]);
-        setVec4("ActorSlot3", light.actorTile[3], light.actorNear[3], light.actorFar[3], light.actorTan[3]);
-
-        if (light.actorTile[0] >= 0)
-        {
-            setMatrix("ActorViewProj0", light.actorMatrix[0]);
-        }
-
-        if (light.actorTile[1] >= 0)
-        {
-            setMatrix("ActorViewProj1", light.actorMatrix[1]);
-        }
-
-        if (light.actorTile[2] >= 0)
-        {
-            setMatrix("ActorViewProj2", light.actorMatrix[2]);
-        }
-
-        if (light.actorTile[3] >= 0)
-        {
-            setMatrix("ActorViewProj3", light.actorMatrix[3]);
-        }
+        RenderPassHelper.setFloat(shader, "LightFalloff", (float) light.falloffMode);
+        RenderPassHelper.setFloat(shader, "GateDebug", GATE_DEBUG ? 1F : 0F);
+        RenderPassHelper.setFloat(shader, "LightDebug", LIGHT_DEBUG ? 1F : 0F);
+        RenderPassHelper.setFloat(shader, "WaterDebug", System.getProperty("lezylight.water.debug") != null ? 1F : 0F);
+        RenderPassHelper.setFloat(shader, "SpecRim", light.specRim);
+        RenderPassHelper.setActorSlots(shader, light);
 
         if (light.shadowTile >= 0 && light.type == Light.Type.SPOT)
         {
-            setMatrix("LightViewProj", light.shadowMatrix);
+            RenderPassHelper.setMatrix(shader, "LightViewProj", light.shadowMatrix);
         }
 
         RenderSystem.setShader(() -> shader);
         unbindSamplerObjects();
         bindShadowAtlasHard();
         bindHandDepthHard();
-
-        GL11.glEnable(GL11.GL_BLEND);
-        GL14.glBlendEquation(GL14.GL_FUNC_ADD);
-        GL11.glBlendFunc(GL11.GL_ONE, GL11.GL_ONE);
-
-        BufferBuilder buffer = Tessellator.getInstance().begin(
-            VertexFormat.DrawMode.QUADS, VertexFormats.POSITION);
-
-        buffer.vertex(-1F, -1F, 0F);
-        buffer.vertex(1F, -1F, 0F);
-        buffer.vertex(1F, 1F, 0F);
-        buffer.vertex(-1F, 1F, 0F);
-
-        BuiltBuffer built = buffer.endNullable();
-
-        if (built != null)
-        {
-            BufferRenderer.drawWithGlobalProgram(built);
-        }
-    }
-
-
-    private static float typeIndex(Light light)
-    {
-        return switch (light.type)
-        {
-            case SPOT -> 1F;
-            case AREA -> 2F;
-            case AMBIENT -> 3F;
-            case POINT -> 0F;
-        };
-    }
-
-
-    private static void setMatrix(String name, Matrix4f value)
-    {
-        GlUniform uniform = shader.getUniform(name);
-
-        if (uniform != null)
-        {
-            uniform.set(value);
-        }
-    }
-
-
-    private static void setVec3(String name, float x, float y, float z)
-    {
-        GlUniform uniform = shader.getUniform(name);
-
-        if (uniform != null)
-        {
-            uniform.set(x, y, z);
-        }
-    }
-
-
-    private static void setVec4(String name, float x, float y, float z, float w)
-    {
-        GlUniform uniform = shader.getUniform(name);
-
-        if (uniform != null)
-        {
-            uniform.set(x, y, z, w);
-        }
-    }
-
-
-    private static void setFloat(String name, float x)
-    {
-        GlUniform uniform = shader.getUniform(name);
-
-        if (uniform != null)
-        {
-            uniform.set(x);
-        }
-    }
-
-
-    private static void ensureScratch(int width, int height)
-    {
-        if (scratch != null && scratchWidth == width && scratchHeight == height)
-        {
-            return;
-        }
-
-        if (scratch != null)
-        {
-            scratch.delete();
-        }
-
-        scratch = new SimpleFramebuffer(width, height, true, MinecraftClient.IS_SYSTEM_MAC);
-        scratchWidth = width;
-        scratchHeight = height;
-    }
-
-
-    private static void ensureHandDepth(int width, int height)
-    {
-        if (handDepth != null && handDepthWidth == width && handDepthHeight == height)
-        {
-            return;
-        }
-
-        if (handDepth != null)
-        {
-            handDepth.delete();
-        }
-
-        handDepth = new SimpleFramebuffer(width, height, true, MinecraftClient.IS_SYSTEM_MAC);
-        handDepthWidth = width;
-        handDepthHeight = height;
+        RenderPassHelper.drawAdditiveFullscreenQuad();
     }
 
 

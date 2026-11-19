@@ -35,7 +35,7 @@ public final class PackPatcher
 
     private static final List<Patch> PATCHES = new ArrayList<>();
     private static boolean loaded;
-    private static Boolean ssboSupported;
+    private static boolean ssboWarned;
     private static Boolean ssboOverrideForTest;
     private static boolean loggedFirstHook;
     private static String lastPackId = "";
@@ -285,25 +285,15 @@ public final class PackPatcher
             return ssboOverrideForTest;
         }
 
-        if (ssboSupported == null)
-        {
-            try
-            {
-                ssboSupported = GL.getCapabilities().GL_ARB_shader_storage_buffer_object
-                    || GL.getCapabilities().OpenGL43;
-            }
-            catch (Throwable ignored)
-            {
-                ssboSupported = false;
-            }
+        boolean supported = PackLightUploader.isSupported();
 
-            if (!ssboSupported)
-            {
-                LOG.warn("[lezylight] driver has no shader storage buffers - pack lighting disabled");
-            }
+        if (!supported && !ssboWarned)
+        {
+            ssboWarned = true;
+            LOG.warn("[lezylight] driver has no shader storage buffers - pack lighting disabled");
         }
 
-        return ssboSupported;
+        return supported;
     }
 
 

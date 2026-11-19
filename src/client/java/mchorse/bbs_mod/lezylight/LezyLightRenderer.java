@@ -31,6 +31,20 @@ import mchorse.bbs_mod.lezylight.render.LightCompositor;
 import mchorse.bbs_mod.lezylight.render.VolumetricPass;
 import mchorse.bbs_mod.lezylight.shadow.ShadowAtlas;
 import mchorse.bbs_mod.lezylight.shadow.ShadowMapper;
+import mchorse.bbs_mod.ui.forms.editors.UIFormEditor;
+import mchorse.bbs_mod.ui.forms.editors.panels.lights.UIAmbientLightFormPanel;
+import mchorse.bbs_mod.ui.forms.editors.panels.lights.UIAreaLightFormPanel;
+import mchorse.bbs_mod.ui.forms.editors.panels.lights.UILightForm;
+import mchorse.bbs_mod.ui.forms.editors.panels.lights.UILightStructKeyframeFactory;
+import mchorse.bbs_mod.ui.forms.editors.panels.lights.UIPointLightFormPanel;
+import mchorse.bbs_mod.ui.forms.editors.panels.lights.UISpotLightFormPanel;
+import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.UIKeyframeFactory;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.world.ClientWorld;
+import net.minecraft.util.math.Vec3d;
+import org.joml.Matrix4f;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -42,19 +56,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import mchorse.bbs_mod.ui.forms.editors.UIFormEditor;
-import mchorse.bbs_mod.ui.forms.editors.panels.lights.UIAmbientLightFormPanel;
-import mchorse.bbs_mod.ui.forms.editors.panels.lights.UIAreaLightFormPanel;
-import mchorse.bbs_mod.ui.forms.editors.panels.lights.UILightForm;
-import mchorse.bbs_mod.ui.forms.editors.panels.lights.UILightStructKeyframeFactory;
-import mchorse.bbs_mod.ui.forms.editors.panels.lights.UIPointLightFormPanel;
-import mchorse.bbs_mod.ui.forms.editors.panels.lights.UISpotLightFormPanel;
-import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.UIKeyframeFactory;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.world.ClientWorld;
-import net.minecraft.util.math.Vec3d;
-import org.joml.Matrix4f;
 
 /**
  * Client lifecycle bootstrap for LezyLight renderers, UI editors, collectors, and world-render hooks.
@@ -65,25 +66,13 @@ public final class LezyLightRenderer
     private static final Pattern TILE_DEF = Pattern.compile("LEZY_TILE\\s*=\\s*([0-9.]+)");
     private static final Pattern NEAR_DEF = Pattern.compile("LEZY_NEAR\\s*=\\s*([0-9.]+)");
 
-    private static boolean shadowPassActive;
-    private static boolean maskCapturing;
-
 
     /**
      * Returns whether LezyLight's shadow-map render pass is currently active.
      */
     public static boolean isShadowPassActive()
     {
-        return shadowPassActive || ShadowMapper.isActive();
-    }
-
-
-    /**
-     * Sets whether LezyLight's shadow-map render pass is currently active.
-     */
-    public static void setShadowPassActive(boolean active)
-    {
-        shadowPassActive = active;
+        return ShadowMapper.isActive();
     }
 
 
@@ -92,16 +81,7 @@ public final class LezyLightRenderer
      */
     public static boolean isMaskCapturing()
     {
-        return maskCapturing || CharacterMask.isCapturing();
-    }
-
-
-    /**
-     * Sets whether a character or group mask re-render pass is currently capturing.
-     */
-    public static void setMaskCapturing(boolean active)
-    {
-        maskCapturing = active;
+        return CharacterMask.isCapturing();
     }
 
 
@@ -115,141 +95,140 @@ public final class LezyLightRenderer
             || (BBSModClient.getVideoRecorder() != null && BBSModClient.getVideoRecorder().isRecording()));
         LezyLightAPI.setExportReadyCheck(ShadowMapper::isReadyForExport);
 
-        WorldRenderEvents.START.register((context) ->
-        {
-            PerfProfiler.frame();
-            FilmLightTracker.beginFrame();
-
-            ClientWorld world = MinecraftClient.getInstance().world;
-
-            if (world != null)
-            {
-                Light.updateEffectClock((world.getTime() % 100_000L + context.tickCounter().getTickDelta(false)) / 20F);
-            }
-
-            if (IrisCompat.packInUse())
-            {
-                Vec3d cam = context.camera().getPos();
-                List<Light> startLights = LightRegistry.getLights(cam.x, cam.y, cam.z, PackLightUploader.MAX_LIGHTS);
-                boolean enabled = LezyLightAPI.isEnabled();
-                boolean activePackLights = enabled && !startLights.isEmpty();
-
-                if (activePackLights && !PerfProfiler.skip(PerfProfiler.Feature.SHADOWS))
-                {
-                    Matrix4f viewProj = new Matrix4f(context.projectionMatrix()).mul(context.positionMatrix());
-
-                    PerfProfiler.begin(PerfProfiler.Section.SHADOWS);
-                    ShadowMapper.renderAll(startLights, viewProj);
-                    PerfProfiler.end(PerfProfiler.Section.SHADOWS);
-                }
-
-                if (activePackLights)
-                {
-                    VolumetricPass.snapshotPackLights(startLights);
-
-                    if (!PerfProfiler.skip(PerfProfiler.Feature.MASKS))
-                    {
-                        PerfProfiler.begin(PerfProfiler.Section.MASKS);
-
-                        if (CategoryMask.anyGroupFilteredLight(startLights))
-                        {
-                            CategoryMask.capture(context);
-                        }
-                        else
-                        {
-                            CategoryMask.clearIfDirty();
-                        }
-
-                        if (PackPatcher.isCurrentPackPatched()
-                            && CharacterMask.needsCapture(startLights))
-                        {
-                            CharacterMask.capture(context);
-                        }
-                        else
-                        {
-                            CharacterMask.clearIfDirty();
-                        }
-
-                        PerfProfiler.end(PerfProfiler.Section.MASKS);
-                    }
-                }
-                else
-                {
-                    VolumetricPass.clearPackSnapshot();
-                    CategoryMask.clearIfDirty();
-                    CharacterMask.clearIfDirty();
-                }
-
-                PerfProfiler.begin(PerfProfiler.Section.PACK_UPLOAD);
-                PackLightUploader.upload(
-                    !activePackLights || PerfProfiler.skip(PerfProfiler.Feature.PACK_LIGHTS)
-                        ? Collections.emptyList()
-                        : startLights,
-                    context.camera().getPos(),
-                    context.positionMatrix(),
-                    context.projectionMatrix());
-                PerfProfiler.end(PerfProfiler.Section.PACK_UPLOAD);
-            }
-
-            PerfProfiler.begin(PerfProfiler.Section.REGISTRY);
-            LightRegistry.beginFrame();
-            GlassFormCollector.beginFrame();
-            DisabledLightSweeper.sweep();
-            PerfProfiler.end(PerfProfiler.Section.REGISTRY);
-        });
+        WorldRenderEvents.START.register(LezyLightRenderer::onWorldRenderStart);
 
         verifyModelConstants();
 
-        WorldRenderEvents.LAST.register((context) ->
-        {
-            if (!LezyLightAPI.isEnabled() || LightRegistry.getLights().isEmpty())
-            {
-                CharacterMask.clearIfDirty();
-                CategoryMask.clearIfDirty();
-                GroupMask.clearIfDirty();
-                PerfProfiler.endFrame();
-
-                return;
-            }
-
-            PerfProfiler.begin(PerfProfiler.Section.EFFECTS);
-            GlassDispersion.process(context);
-            BounceLight.process(context);
-            WaterLight.process(context);
-            PerfProfiler.end(PerfProfiler.Section.EFFECTS);
-
-            List<Light> lastLights = LightRegistry.getLights();
-
-            PerfProfiler.begin(PerfProfiler.Section.MASKS);
-
-            if (!IrisCompat.packInUse() || !PackPatcher.isCurrentPackPatched())
-            {
-                if (CharacterMask.needsCapture(lastLights))
-                {
-                    CharacterMask.capture(context);
-                }
-                else
-                {
-                    CharacterMask.clearIfDirty();
-                }
-            }
-
-            GroupMask.capture(context);
-            PerfProfiler.end(PerfProfiler.Section.MASKS);
-
-            PerfProfiler.begin(PerfProfiler.Section.SHADOWS);
-            LightCompositor.render(context);
-            PerfProfiler.end(PerfProfiler.Section.SHADOWS);
-
-            PerfProfiler.begin(PerfProfiler.Section.VOLUMETRIC);
-            VolumetricPass.render(context);
-            PerfProfiler.end(PerfProfiler.Section.VOLUMETRIC);
-            PerfProfiler.endFrame();
-        });
-
+        WorldRenderEvents.LAST.register(LezyLightRenderer::onWorldRenderLast);
         WorldRenderEvents.AFTER_TRANSLUCENT.register(GizmoPass::renderAndClear);
 
         registerFormRenderersAndUI();
+    }
+
+
+    private static void onWorldRenderStart(WorldRenderContext context)
+    {
+        PerfProfiler.frame();
+        FilmLightTracker.beginFrame();
+
+        ClientWorld world = MinecraftClient.getInstance().world;
+
+        if (world != null)
+        {
+            Light.updateEffectClock((world.getTime() % 100_000L + context.tickCounter().getTickDelta(false)) / 20F);
+        }
+
+        if (IrisCompat.packInUse())
+        {
+            Vec3d cam = context.camera().getPos();
+            List<Light> startLights = LightRegistry.getLights(cam.x, cam.y, cam.z, PackLightUploader.MAX_LIGHTS);
+            boolean activePackLights = LezyLightAPI.isEnabled() && !startLights.isEmpty();
+
+            if (activePackLights && !PerfProfiler.skip(PerfProfiler.Feature.SHADOWS))
+            {
+                Matrix4f viewProj = new Matrix4f(context.projectionMatrix()).mul(context.positionMatrix());
+
+                PerfProfiler.begin(PerfProfiler.Section.SHADOWS);
+                ShadowMapper.renderAll(startLights, viewProj);
+                PerfProfiler.end(PerfProfiler.Section.SHADOWS);
+            }
+
+            if (activePackLights)
+            {
+                VolumetricPass.snapshotPackLights(startLights);
+
+                if (!PerfProfiler.skip(PerfProfiler.Feature.MASKS))
+                {
+                    PerfProfiler.begin(PerfProfiler.Section.MASKS);
+
+                    if (CategoryMask.anyGroupFilteredLight(startLights))
+                    {
+                        CategoryMask.capture(context);
+                    }
+                    else
+                    {
+                        CategoryMask.clearIfDirty();
+                    }
+
+                    updateCharacterMask(PackPatcher.isCurrentPackPatched() ? startLights : null, context);
+                    PerfProfiler.end(PerfProfiler.Section.MASKS);
+                }
+            }
+            else
+            {
+                VolumetricPass.clearPackSnapshot();
+                CategoryMask.clearIfDirty();
+                CharacterMask.clearIfDirty();
+            }
+
+            PerfProfiler.begin(PerfProfiler.Section.PACK_UPLOAD);
+            PackLightUploader.upload(
+                !activePackLights || PerfProfiler.skip(PerfProfiler.Feature.PACK_LIGHTS)
+                    ? Collections.emptyList()
+                    : startLights,
+                context.camera().getPos(),
+                context.positionMatrix(),
+                context.projectionMatrix());
+            PerfProfiler.end(PerfProfiler.Section.PACK_UPLOAD);
+        }
+
+        PerfProfiler.begin(PerfProfiler.Section.REGISTRY);
+        LightRegistry.beginFrame();
+        GlassFormCollector.beginFrame();
+        DisabledLightSweeper.sweep();
+        PerfProfiler.end(PerfProfiler.Section.REGISTRY);
+    }
+
+
+    private static void onWorldRenderLast(WorldRenderContext context)
+    {
+        if (!LezyLightAPI.isEnabled() || LightRegistry.getLights().isEmpty())
+        {
+            CharacterMask.clearIfDirty();
+            CategoryMask.clearIfDirty();
+            GroupMask.clearIfDirty();
+            PerfProfiler.endFrame();
+
+            return;
+        }
+
+        PerfProfiler.begin(PerfProfiler.Section.EFFECTS);
+        GlassDispersion.process(context);
+        BounceLight.process(context);
+        WaterLight.process(context);
+        PerfProfiler.end(PerfProfiler.Section.EFFECTS);
+
+        PerfProfiler.begin(PerfProfiler.Section.MASKS);
+
+        if (!IrisCompat.packInUse() || !PackPatcher.isCurrentPackPatched())
+        {
+            updateCharacterMask(LightRegistry.getLights(), context);
+        }
+
+        GroupMask.capture(context);
+        PerfProfiler.end(PerfProfiler.Section.MASKS);
+
+        PerfProfiler.begin(PerfProfiler.Section.SHADOWS);
+        LightCompositor.render(context);
+        PerfProfiler.end(PerfProfiler.Section.SHADOWS);
+
+        PerfProfiler.begin(PerfProfiler.Section.VOLUMETRIC);
+        VolumetricPass.render(context);
+        PerfProfiler.end(PerfProfiler.Section.VOLUMETRIC);
+        PerfProfiler.endFrame();
+    }
+
+
+    private static void updateCharacterMask(List<Light> lights, WorldRenderContext context)
+    {
+        if (lights != null && CharacterMask.needsCapture(lights))
+        {
+            CharacterMask.capture(context);
+        }
+        else
+        {
+            CharacterMask.clearIfDirty();
+        }
     }
 
 

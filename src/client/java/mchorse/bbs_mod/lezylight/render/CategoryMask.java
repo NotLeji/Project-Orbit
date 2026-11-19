@@ -3,19 +3,10 @@ package mchorse.bbs_mod.lezylight.render;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.systems.VertexSorter;
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.film.BaseFilmController;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.FilmMatrices;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.FormUtilsClient;
-import mchorse.bbs_mod.forms.entities.IEntity;
-import mchorse.bbs_mod.forms.entities.MCEntity;
-import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.forms.renderers.FormRenderType;
-import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import mchorse.bbs_mod.lezylight.LezyLightAPI;
 import mchorse.bbs_mod.lezylight.Light;
-import mchorse.bbs_mod.lezylight.collect.FilmLightTracker;
 import mchorse.bbs_mod.lezylight.iris.IrisCompat;
 import mchorse.bbs_mod.lezylight.iris.PackPatcher;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
@@ -25,17 +16,14 @@ import net.minecraft.client.render.BufferBuilder;
 import net.minecraft.client.render.BufferRenderer;
 import net.minecraft.client.render.BuiltBuffer;
 import net.minecraft.client.render.GameRenderer;
-import net.minecraft.client.render.OverlayTexture;
 import net.minecraft.client.render.Tessellator;
 import net.minecraft.client.render.VertexFormat;
 import net.minecraft.client.render.VertexFormats;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.client.world.ClientWorld;
-import net.minecraft.entity.Entity;
 import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
-import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL30;
@@ -43,7 +31,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.nio.ByteBuffer;
-import java.nio.IntBuffer;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -53,10 +40,10 @@ import java.util.Map;
  */
 public final class CategoryMask
 {
-    private static final int FULL_BRIGHT = 0xF000F0;
     private static final int MAX_CATEGORIES = 24;
     private static final int NO_CATEGORY = 25;
-    private static final float ALL_GROUPS = 16777215.0F;
+    private static final float ALL_GROUPS = 16777215F;
+    private static final int[] SAVED_VIEWPORT = new int[4];
     private static final Map<String, Integer> CATEGORIES = new LinkedHashMap<>();
     private static final Logger LOG = LoggerFactory.getLogger("lezylight");
 
@@ -174,9 +161,8 @@ public final class CategoryMask
 
         int prevDraw = GL30.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         int prevRead = GL30.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-        IntBuffer viewport = BufferUtils.createIntBuffer(4);
 
-        GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
+        GL11.glGetIntegerv(GL11.GL_VIEWPORT, SAVED_VIEWPORT);
         GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo);
         GL11.glViewport(0, 0, width, height);
 
@@ -193,13 +179,7 @@ public final class CategoryMask
         BBSRendering.setIris(false);
         CharacterMask.setCapturing(true);
 
-        MatrixStack matrices = context.matrixStack();
-
-        if (matrices == null)
-        {
-            matrices = new MatrixStack();
-            matrices.multiplyPositionMatrix(context.positionMatrix());
-        }
+        MatrixStack matrices = RenderPassHelper.actorMatrixStack(context);
 
         try
         {
@@ -211,8 +191,15 @@ public final class CategoryMask
             GL11.glEnable(GL11.GL_STENCIL_TEST);
             GL11.glStencilOp(GL11.GL_KEEP, GL11.GL_KEEP, GL11.GL_REPLACE);
 
-            stampActors((ClientWorld) mc.world, matrices, context.camera().getPos(),
-                context.tickCounter().getTickDelta(false));
+            ClientWorld world = (ClientWorld) mc.world;
+            Vec3d cam = context.camera().getPos();
+            float tickDelta = context.tickCounter().getTickDelta(false);
+
+            RenderPassHelper.forEachFilmActor(world, tickDelta, (actor, replay, transition) ->
+            {
+                GL11.glStencilFunc(GL11.GL_ALWAYS, categoryIndex(replay), 0xFF);
+                RenderPassHelper.renderActorForm(actor, matrices, cam, transition);
+            });
             FormUtilsClient.getProvider().draw();
             captured = true;
         }
@@ -230,17 +217,7 @@ public final class CategoryMask
         RenderSystem.enableDepthTest();
         RenderSystem.colorMask(true, true, true, true);
         RenderSystem.depthMask(true);
-        GL11.glViewport(viewport.get(0), viewport.get(1), viewport.get(2), viewport.get(3));
-
-        if (prevDraw == main.fbo || prevDraw == 0)
-        {
-            main.beginWrite(false);
-        }
-        else
-        {
-            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDraw);
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevRead);
-        }
+        RenderPassHelper.restoreFramebuffer(prevDraw, prevRead, main, SAVED_VIEWPORT);
     }
 
 
@@ -281,7 +258,7 @@ public final class CategoryMask
 
     private static void drawResolveQuad(int index)
     {
-        float indexColor = index / 255.0F;
+        float indexColor = index / 255F;
 
         GL11.glStencilFunc(GL11.GL_EQUAL, index, 0xFF);
 
@@ -363,63 +340,6 @@ public final class CategoryMask
     }
 
 
-    private static void stampActors(ClientWorld world, MatrixStack matrices, Vec3d cam, float tickDelta)
-    {
-        for (BaseFilmController controller : FilmLightTracker.controllers())
-        {
-            Film film = controller.film;
-
-            if (film == null)
-            {
-                continue;
-            }
-
-            List<Replay> replays = film.replays.getList();
-
-            for (Map.Entry<String, IEntity> entry : controller.getEntities().entrySet())
-            {
-                Replay replay = replayById(replays, entry.getKey());
-
-                if (replay == null || replay.actor.get())
-                {
-                    continue;
-                }
-
-                IEntity stub = entry.getValue();
-                float transition = controller.getRenderTransition(stub, tickDelta);
-
-                stamp(stub, categoryIndex(replay), matrices, cam, transition);
-            }
-
-            Map<String, Integer> actors = controller.getActors();
-
-            if (actors == null)
-            {
-                continue;
-            }
-
-            for (Map.Entry<String, Integer> entry : actors.entrySet())
-            {
-                Replay replay = replayById(replays, entry.getKey());
-
-                if (replay == null)
-                {
-                    continue;
-                }
-
-                Entity entity = world.getEntityById(entry.getValue());
-
-                if (entity == null)
-                {
-                    continue;
-                }
-
-                stamp(new MCEntity(entity), categoryIndex(replay), matrices, cam, tickDelta);
-            }
-        }
-    }
-
-
     private static int categoryIndex(Replay replay)
     {
         String name = Replay.normalizeCategory(replay.category.get());
@@ -438,52 +358,6 @@ public final class CategoryMask
         }
 
         return index;
-    }
-
-
-    private static Replay replayById(List<Replay> replays, String id)
-    {
-        for (Replay replay : replays)
-        {
-            if (replay.getId().equals(id))
-            {
-                return replay;
-            }
-        }
-
-        return null;
-    }
-
-
-    private static void stamp(IEntity actor, int category, MatrixStack matrices, Vec3d cam, float tickDelta)
-    {
-        Form form = actor.getForm();
-
-        if (form == null)
-        {
-            return;
-        }
-
-        try
-        {
-            GL11.glStencilFunc(GL11.GL_ALWAYS, category, 0xFF);
-
-            Matrix4f model = FilmMatrices.getMatrixForRenderWithRotation(actor, cam.x, cam.y, cam.z, tickDelta);
-
-            matrices.push();
-            matrices.multiplyPositionMatrix(model);
-
-            FormRenderingContext context = new FormRenderingContext()
-                .set(FormRenderType.ENTITY, actor, matrices, FULL_BRIGHT, OverlayTexture.DEFAULT_UV, tickDelta);
-
-            FormUtilsClient.render(form, context);
-        }
-        catch (Throwable ignored)
-        {}
-        finally
-        {
-            matrices.pop();
-        }
     }
 
 

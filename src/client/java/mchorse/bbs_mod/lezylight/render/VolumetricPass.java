@@ -53,14 +53,10 @@ public final class VolumetricPass
 
     private static final Matrix4f SNAP_INV_VIEW_PROJ = new Matrix4f();
     private static final Matrix4f SNAP_VIEW_PROJ = new Matrix4f();
-    private static final List<Light> PACK_SNAPSHOT = new ArrayList<>();
-    private static final List<Light> PACK_SNAPSHOT_POOL = new ArrayList<>();
 
     private static ShaderProgram shader;
     private static ShaderProgram upShader;
     private static SimpleFramebuffer depthCopy;
-    private static int depthWidth;
-    private static int depthHeight;
     private static SimpleFramebuffer postDepthCopy;
     private static int beamFbo = -1;
     private static int beamTex = -1;
@@ -95,7 +91,7 @@ public final class VolumetricPass
      */
     public static void clearPackSnapshot()
     {
-        PACK_SNAPSHOT.clear();
+        PackLightSnapshot.clear();
     }
 
 
@@ -126,53 +122,7 @@ public final class VolumetricPass
      */
     public static void snapshotPackLights(List<Light> lights)
     {
-        PACK_SNAPSHOT.clear();
-
-        int used = 0;
-
-        for (Light light : lights)
-        {
-            if (!volumetricEligible(light) && !DustPass.eligible(light) && !FlarePass.eligible(light))
-            {
-                continue;
-            }
-
-            Light copy;
-
-            if (used < PACK_SNAPSHOT_POOL.size())
-            {
-                copy = PACK_SNAPSHOT_POOL.get(used);
-            }
-            else
-            {
-                copy = new Light();
-                PACK_SNAPSHOT_POOL.add(copy);
-            }
-
-            used++;
-            copy.copyFrom(light);
-            copy.shadowTile = light.shadowTile;
-            copy.shadowMatrix.set(light.shadowMatrix);
-
-            for (int slot = 0; slot < Light.ACTOR_SLOTS; slot++)
-            {
-                copy.actorTile[slot] = light.actorTile[slot];
-                copy.actorNear[slot] = light.actorNear[slot];
-                copy.actorFar[slot] = light.actorFar[slot];
-                copy.actorTan[slot] = light.actorTan[slot];
-                copy.actorMatrix[slot].set(light.actorMatrix[slot]);
-            }
-
-            PACK_SNAPSHOT.add(copy);
-        }
-    }
-
-
-    private static List<Light> airPassLights()
-    {
-        boolean packPatched = IrisCompat.packInUse() && PackPatcher.isCurrentPackPatched();
-
-        return packPatched ? PACK_SNAPSHOT : LightRegistry.getLights();
+        PackLightSnapshot.capture(lights);
     }
 
 
@@ -195,7 +145,7 @@ public final class VolumetricPass
 
         MinecraftClient mc = MinecraftClient.getInstance();
         Framebuffer main = mc.getFramebuffer();
-        List<Light> lights = airPassLights();
+        List<Light> lights = PackLightSnapshot.activeLights();
 
         if (lights.isEmpty())
         {
@@ -219,7 +169,7 @@ public final class VolumetricPass
             return;
         }
 
-        ensureDepthCopy(main.textureWidth, main.textureHeight);
+        depthCopy = RenderPassHelper.ensureFramebuffer(depthCopy, main.textureWidth, main.textureHeight);
 
         int prevDraw = GL30.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         int prevRead = GL30.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
@@ -277,7 +227,7 @@ public final class VolumetricPass
         MinecraftClient mc = MinecraftClient.getInstance();
         Framebuffer main = mc.getFramebuffer();
         Vec3d cameraPos = snapCamera;
-        List<Light> ordered = new ArrayList<>(airPassLights());
+        List<Light> ordered = new ArrayList<>(PackLightSnapshot.activeLights());
 
         ordered.sort((a, b) -> Float.compare(beamWeight(b, cameraPos), beamWeight(a, cameraPos)));
 
@@ -385,36 +335,9 @@ public final class VolumetricPass
         }
 
         shader.bind();
-
-        int depthLoc = GlUniform.getUniformLocation(shader.getGlRef(), "DepthSampler");
-        int atlasLoc = GlUniform.getUniformLocation(shader.getGlRef(), "ShadowAtlas");
-        int colorLoc = GlUniform.getUniformLocation(shader.getGlRef(), "ShadowColor");
-
-        if (depthLoc >= 0)
-        {
-            GlUniform.uniform1(depthLoc, 0);
-        }
-
-        if (atlasLoc >= 0)
-        {
-            GlUniform.uniform1(atlasLoc, 1);
-        }
-
-        if (colorLoc >= 0)
-        {
-            GlUniform.uniform1(colorLoc, 2);
-        }
-
-        GL33.glBindSampler(0, 0);
-        GL33.glBindSampler(1, 0);
-        GL33.glBindSampler(2, 0);
-
-        GL13.glActiveTexture(GL13.GL_TEXTURE2);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, Math.max(ShadowAtlas.getColorTexture(), 0));
-        GL13.glActiveTexture(GL13.GL_TEXTURE1);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, Math.max(ShadowAtlas.getTexture(), 0));
-        GL13.glActiveTexture(GL13.GL_TEXTURE0);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, depthCopy.getDepthAttachment());
+        RenderPassHelper.bindTextureUnit(shader, "DepthSampler", 0, depthCopy.getDepthAttachment());
+        RenderPassHelper.bindTextureUnit(shader, "ShadowAtlas", 1, Math.max(ShadowAtlas.getTexture(), 0));
+        RenderPassHelper.bindTextureUnit(shader, "ShadowColor", 2, Math.max(ShadowAtlas.getColorTexture(), 0));
 
         GlStateManager._activeTexture(GL13.GL_TEXTURE2);
         GlStateManager._bindTexture(Math.max(ShadowAtlas.getColorTexture(), 0));
@@ -423,9 +346,9 @@ public final class VolumetricPass
         GlStateManager._activeTexture(GL13.GL_TEXTURE0);
         GlStateManager._bindTexture(depthCopy.getDepthAttachment());
 
-        setMatrix("InvViewProj", SNAP_INV_VIEW_PROJ);
-        setVec3("CameraPos", (float) snapEye.x, (float) snapEye.y, (float) snapEye.z);
-        setFloat("GameTime", Light.effectClock());
+        RenderPassHelper.setMatrix(shader, "InvViewProj", SNAP_INV_VIEW_PROJ);
+        RenderPassHelper.setVec3(shader, "CameraPos", (float) snapEye.x, (float) snapEye.y, (float) snapEye.z);
+        RenderPassHelper.setFloat(shader, "GameTime", Light.effectClock());
     }
 
 
@@ -439,7 +362,7 @@ public final class VolumetricPass
     }
 
 
-    private static boolean volumetricEligible(Light light)
+    static boolean volumetricEligible(Light light)
     {
         if (light.volumetric <= 0.001F && light.haze <= 0.001F)
         {
@@ -481,17 +404,7 @@ public final class VolumetricPass
                 continue;
             }
 
-            if (fit == LightScreenRect.PARTIAL)
-            {
-                GL11.glEnable(GL11.GL_SCISSOR_TEST);
-                GL11.glScissor(LightScreenRect.RECT[0], LightScreenRect.RECT[1],
-                    LightScreenRect.RECT[2], LightScreenRect.RECT[3]);
-            }
-            else
-            {
-                GL11.glDisable(GL11.GL_SCISSOR_TEST);
-            }
-
+            RenderPassHelper.applyScissor(fit);
             drawBeam(light);
         }
 
@@ -501,7 +414,7 @@ public final class VolumetricPass
 
         if (maskHand)
         {
-            ensurePostDepthCopy(main.textureWidth, main.textureHeight);
+            postDepthCopy = RenderPassHelper.ensureFramebuffer(postDepthCopy, main.textureWidth, main.textureHeight);
             GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, main.fbo);
             GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, postDepthCopy.fbo);
             GL30.glBlitFramebuffer(0, 0, main.textureWidth, main.textureHeight,
@@ -535,65 +448,15 @@ public final class VolumetricPass
         upShader.addSampler("PostDepth", postTex);
         upShader.bind();
 
-        int beamLoc = GlUniform.getUniformLocation(upShader.getGlRef(), "BeamSampler");
-        int upDepthLoc = GlUniform.getUniformLocation(upShader.getGlRef(), "DepthSampler");
-        int postLoc = GlUniform.getUniformLocation(upShader.getGlRef(), "PostDepth");
+        RenderPassHelper.bindTextureUnit(upShader, "BeamSampler", 0, beamTex);
+        RenderPassHelper.bindTextureUnit(upShader, "DepthSampler", 1, depthCopy.getDepthAttachment());
+        RenderPassHelper.bindTextureUnit(upShader, "PostDepth", 2, postTex);
 
-        if (beamLoc >= 0)
-        {
-            GlUniform.uniform1(beamLoc, 0);
-        }
-
-        if (upDepthLoc >= 0)
-        {
-            GlUniform.uniform1(upDepthLoc, 1);
-        }
-
-        if (postLoc >= 0)
-        {
-            GlUniform.uniform1(postLoc, 2);
-        }
-
-        GL33.glBindSampler(0, 0);
-        GL33.glBindSampler(1, 0);
-        GL33.glBindSampler(2, 0);
-
-        GL13.glActiveTexture(GL13.GL_TEXTURE2);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, postTex);
-        GL13.glActiveTexture(GL13.GL_TEXTURE1);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, depthCopy.getDepthAttachment());
-        GL13.glActiveTexture(GL13.GL_TEXTURE0);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, beamTex);
-
-        GlStateManager._activeTexture(GL13.GL_TEXTURE2);
-        GlStateManager._bindTexture(postTex);
-        GlStateManager._activeTexture(GL13.GL_TEXTURE1);
-        GlStateManager._bindTexture(depthCopy.getDepthAttachment());
-        GlStateManager._activeTexture(GL13.GL_TEXTURE0);
-        GlStateManager._bindTexture(beamTex);
-
-        setUpVec2("BeamTexel", 1F / beamWidth, 1F / beamHeight);
-        setUpFloat("HandMask", maskHand ? 1F : 0F);
+        RenderPassHelper.setVec2(upShader, "BeamTexel", 1F / beamWidth, 1F / beamHeight);
+        RenderPassHelper.setFloat(upShader, "HandMask", maskHand ? 1F : 0F);
 
         RenderSystem.setShader(() -> upShader);
-        GL11.glEnable(GL11.GL_BLEND);
-        GL14.glBlendEquation(GL14.GL_FUNC_ADD);
-        GL11.glBlendFunc(GL11.GL_ONE, GL11.GL_ONE);
-
-        BufferBuilder upBuffer = Tessellator.getInstance().begin(
-            VertexFormat.DrawMode.QUADS, VertexFormats.POSITION);
-
-        upBuffer.vertex(-1F, -1F, 0F);
-        upBuffer.vertex(1F, -1F, 0F);
-        upBuffer.vertex(1F, 1F, 0F);
-        upBuffer.vertex(-1F, 1F, 0F);
-
-        BuiltBuffer built = upBuffer.endNullable();
-
-        if (built != null)
-        {
-            BufferRenderer.drawWithGlobalProgram(built);
-        }
+        RenderPassHelper.drawAdditiveFullscreenQuad();
     }
 
 
@@ -601,12 +464,10 @@ public final class VolumetricPass
     {
         ShadowMapper.applyPersisted(light);
 
-        float type = light.type == Light.Type.SPOT ? 1F : (light.type == Light.Type.AREA ? 2F : 0F);
-
-        setVec3("LightPos", (float) light.x, (float) light.y, (float) light.z);
-        setVec3("LightColor", light.r, light.g, light.b);
-        setVec4("LightParams", light.volumetric * 0.25F, light.range, light.effectiveSourceRadius(), type);
-        setVec4("LightDir", light.dirX, light.dirY, light.dirZ, light.cosOuter);
+        RenderPassHelper.setVec3(shader, "LightPos", (float) light.x, (float) light.y, (float) light.z);
+        RenderPassHelper.setVec3(shader, "LightColor", light.r, light.g, light.b);
+        RenderPassHelper.setVec4(shader, "LightParams", light.volumetric * 0.25F, light.range, light.effectiveSourceRadius(), RenderPassHelper.typeIndex(light));
+        RenderPassHelper.setVec4(shader, "LightDir", light.dirX, light.dirY, light.dirZ, light.cosOuter);
 
         float emitterDiameter = light.width;
 
@@ -622,172 +483,31 @@ public final class VolumetricPass
 
         boolean area = light.type == Light.Type.AREA;
 
-        setVec4("LightShape", area ? (light.twoSided ? 1F : 0F) : light.cosInner, emitterDiameter,
+        RenderPassHelper.setVec4(shader, "LightShape", area ? (light.twoSided ? 1F : 0F) : light.cosInner, emitterDiameter,
             light.haze * 0.25F, area ? light.spread : light.coneScaleX);
 
         float shadowAcross = light.type == Light.Type.SPOT && ShadowMapper.usesCube(light)
             ? -ShadowAtlas.TILES_ACROSS : ShadowAtlas.TILES_ACROSS;
 
-        setVec4("ShadowSlot", light.shadowTile, shadowAcross, ShadowAtlas.NEAR, 0F);
-        setVec4("AtlasInfo", ShadowAtlas.TILE_SIZE, LezyLightAPI.shadowFilterStep(), 0F, 0F);
-        setVec4("VolQuality", LezyLightAPI.volStepsPerBlock(),
+        RenderPassHelper.setVec4(shader, "ShadowSlot", light.shadowTile, shadowAcross, ShadowAtlas.NEAR, 0F);
+        RenderPassHelper.setVec4(shader, "AtlasInfo", ShadowAtlas.TILE_SIZE, LezyLightAPI.shadowFilterStep(), 0F, 0F);
+        RenderPassHelper.setVec4(shader, "VolQuality", LezyLightAPI.volStepsPerBlock(),
             LezyLightAPI.volMinSteps(),
             LezyLightAPI.volMaxSteps(),
             LezyLightAPI.volMaxStepsBright());
-        setVec4("Dispersion", light.dispersion, light.dispersionScale, Light.dispersionPhase(), light.waterDist);
-        setVec4("LightUp", light.upX, light.upY, light.upZ, light.coneScaleY);
-        setVec4("LightExtra", light.dust, light.iesProfile, light.waterY, light.rim);
-        setFloat("LightFalloff", (float) light.falloffMode);
-        setVec4("ActorSlot0", light.actorTile[0], light.actorNear[0], light.actorFar[0], light.actorTan[0]);
-        setVec4("ActorSlot1", light.actorTile[1], light.actorNear[1], light.actorFar[1], light.actorTan[1]);
-        setVec4("ActorSlot2", light.actorTile[2], light.actorNear[2], light.actorFar[2], light.actorTan[2]);
-        setVec4("ActorSlot3", light.actorTile[3], light.actorNear[3], light.actorFar[3], light.actorTan[3]);
-
-        if (light.actorTile[0] >= 0)
-        {
-            setMatrix("ActorViewProj0", light.actorMatrix[0]);
-        }
-
-        if (light.actorTile[1] >= 0)
-        {
-            setMatrix("ActorViewProj1", light.actorMatrix[1]);
-        }
-
-        if (light.actorTile[2] >= 0)
-        {
-            setMatrix("ActorViewProj2", light.actorMatrix[2]);
-        }
-
-        if (light.actorTile[3] >= 0)
-        {
-            setMatrix("ActorViewProj3", light.actorMatrix[3]);
-        }
+        RenderPassHelper.setVec4(shader, "Dispersion", light.dispersion, light.dispersionScale, Light.dispersionPhase(), light.waterDist);
+        RenderPassHelper.setVec4(shader, "LightUp", light.upX, light.upY, light.upZ, light.coneScaleY);
+        RenderPassHelper.setVec4(shader, "LightExtra", light.dust, light.iesProfile, light.waterY, light.rim);
+        RenderPassHelper.setFloat(shader, "LightFalloff", (float) light.falloffMode);
+        RenderPassHelper.setActorSlots(shader, light);
 
         if (light.shadowTile >= 0 && light.type == Light.Type.SPOT)
         {
-            setMatrix("LightViewProj", light.shadowMatrix);
+            RenderPassHelper.setMatrix(shader, "LightViewProj", light.shadowMatrix);
         }
 
         RenderSystem.setShader(() -> shader);
-        GL11.glEnable(GL11.GL_BLEND);
-        GL14.glBlendEquation(GL14.GL_FUNC_ADD);
-        GL11.glBlendFunc(GL11.GL_ONE, GL11.GL_ONE);
-
-        BufferBuilder buffer = Tessellator.getInstance().begin(
-            VertexFormat.DrawMode.QUADS, VertexFormats.POSITION);
-
-        buffer.vertex(-1F, -1F, 0F);
-        buffer.vertex(1F, -1F, 0F);
-        buffer.vertex(1F, 1F, 0F);
-        buffer.vertex(-1F, 1F, 0F);
-
-        BuiltBuffer built = buffer.endNullable();
-
-        if (built != null)
-        {
-            BufferRenderer.drawWithGlobalProgram(built);
-        }
-    }
-
-
-    private static void setMatrix(String name, Matrix4f value)
-    {
-        GlUniform uniform = shader.getUniform(name);
-
-        if (uniform != null)
-        {
-            uniform.set(value);
-        }
-    }
-
-
-    private static void setVec3(String name, float x, float y, float z)
-    {
-        GlUniform uniform = shader.getUniform(name);
-
-        if (uniform != null)
-        {
-            uniform.set(x, y, z);
-        }
-    }
-
-
-    private static void setVec4(String name, float x, float y, float z, float w)
-    {
-        GlUniform uniform = shader.getUniform(name);
-
-        if (uniform != null)
-        {
-            uniform.set(x, y, z, w);
-        }
-    }
-
-
-    private static void setFloat(String name, float value)
-    {
-        GlUniform uniform = shader.getUniform(name);
-
-        if (uniform != null)
-        {
-            uniform.set(value);
-        }
-    }
-
-
-    private static void setUpVec2(String name, float x, float y)
-    {
-        GlUniform uniform = upShader.getUniform(name);
-
-        if (uniform != null)
-        {
-            uniform.set(x, y);
-        }
-    }
-
-
-    private static void setUpFloat(String name, float value)
-    {
-        GlUniform uniform = upShader.getUniform(name);
-
-        if (uniform != null)
-        {
-            uniform.set(value);
-        }
-    }
-
-
-    private static void ensureDepthCopy(int width, int height)
-    {
-        if (depthCopy != null && depthWidth == width && depthHeight == height)
-        {
-            return;
-        }
-
-        if (depthCopy != null)
-        {
-            depthCopy.delete();
-        }
-
-        depthCopy = new SimpleFramebuffer(width, height, true, MinecraftClient.IS_SYSTEM_MAC);
-        depthWidth = width;
-        depthHeight = height;
-    }
-
-
-    private static void ensurePostDepthCopy(int width, int height)
-    {
-        if (postDepthCopy != null && postDepthCopy.textureWidth == width
-            && postDepthCopy.textureHeight == height)
-        {
-            return;
-        }
-
-        if (postDepthCopy != null)
-        {
-            postDepthCopy.delete();
-        }
-
-        postDepthCopy = new SimpleFramebuffer(width, height, true, MinecraftClient.IS_SYSTEM_MAC);
+        RenderPassHelper.drawAdditiveFullscreenQuad();
     }
 
 

@@ -5,6 +5,7 @@ import mchorse.bbs_mod.lezylight.Light;
 import mchorse.bbs_mod.lezylight.render.CategoryMask;
 import mchorse.bbs_mod.lezylight.render.CharacterMask;
 import mchorse.bbs_mod.lezylight.render.LightCompositor;
+import mchorse.bbs_mod.lezylight.render.RenderPassHelper;
 import mchorse.bbs_mod.lezylight.shadow.ShadowAtlas;
 import mchorse.bbs_mod.lezylight.shadow.ShadowMapper;
 import net.minecraft.client.MinecraftClient;
@@ -57,6 +58,18 @@ public final class PackLightUploader
         }
 
         return supported;
+    }
+
+
+    /**
+     * Uploads a direct float scratch buffer to shader storage buffer {@code buffer} at {@code binding}.
+     */
+    public static void uploadSsbo(int buffer, int binding, FloatBuffer data)
+    {
+        GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, buffer);
+        GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, data, GL15.GL_STREAM_DRAW);
+        GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, binding, buffer);
+        GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, 0);
     }
 
 
@@ -127,11 +140,7 @@ public final class PackLightUploader
         }
 
         scratch.flip();
-
-        GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, buffer);
-        GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, scratch, GL15.GL_STREAM_DRAW);
-        GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, BINDING, buffer);
-        GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, 0);
+        uploadSsbo(buffer, BINDING, scratch);
 
         ClusterGridUploader.upload(view, projection, hasGroup);
     }
@@ -142,7 +151,7 @@ public final class PackLightUploader
         scratch.put((float) (light.x - camera.x))
             .put((float) (light.y - camera.y))
             .put((float) (light.z - camera.z))
-            .put(typeIndex(light));
+            .put(RenderPassHelper.typeIndex(light));
 
         scratch.put(light.r).put(light.g).put(light.b).put(light.intensity);
         scratch.put(light.dirX).put(light.dirY).put(light.dirZ).put(light.range);
@@ -185,9 +194,7 @@ public final class PackLightUploader
             writeZeroMatrix();
         }
 
-        float waterDist = System.getProperty("lezylight.water.off") != null ? -3F : light.waterDist;
-
-        scratch.put(light.dispersion).put(light.dispersionScale).put(Light.dispersionPhase()).put(waterDist);
+        scratch.put(light.dispersion).put(light.dispersionScale).put(Light.dispersionPhase()).put(RenderPassHelper.waterDist(light));
         scratch.put(light.translucency).put(light.iesProfile).put((float) (light.waterY - camera.y)).put(light.rim);
         scratch.put(light.cel ? 1F : 0F).put(light.celSoftness).put(light.celShadowShift).put(light.celShadowLevel);
         scratch.put(light.outline).put(light.occlusion).put(light.outlineWidth).put(light.outlineBlur);
@@ -232,23 +239,6 @@ public final class PackLightUploader
         for (int c = 0; c < 16; c++)
         {
             scratch.put(0F);
-        }
-    }
-
-
-    private static float typeIndex(Light light)
-    {
-        switch (light.type)
-        {
-            case SPOT:
-                return 1F;
-            case AREA:
-                return 2F;
-            case AMBIENT:
-                return 3F;
-            case POINT:
-            default:
-                return 0F;
         }
     }
 

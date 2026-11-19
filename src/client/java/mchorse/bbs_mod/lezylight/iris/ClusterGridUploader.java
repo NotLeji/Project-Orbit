@@ -139,11 +139,7 @@ public final class ClusterGridUploader
         }
 
         scratch.flip();
-
-        GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, buffer);
-        GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, scratch, GL15.GL_STREAM_DRAW);
-        GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, BINDING, buffer);
-        GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, 0);
+        PackLightUploader.uploadSsbo(buffer, BINDING, scratch);
     }
 
 

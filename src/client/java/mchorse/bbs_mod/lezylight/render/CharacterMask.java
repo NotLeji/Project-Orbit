@@ -41,8 +41,6 @@ public final class CharacterMask
     private static final double MODEL_BLOCK_RANGE = 64D;
 
     private static SimpleFramebuffer fbo;
-    private static int width;
-    private static int height;
     private static boolean present;
     private static boolean capturing;
 
@@ -98,7 +96,7 @@ public final class CharacterMask
             if (light.cel
                 || ((light.outline > 0.001F || light.outlineInner > 0.001F) && light.outlineTarget > 0)
                 || !light.affectBlocks || !light.affectEntities
-                || (light.groupFilter && !light.groups.isEmpty()))
+                || light.isGroupFiltered())
             {
                 return true;
             }
@@ -114,25 +112,6 @@ public final class CharacterMask
     public static void clearIfDirty()
     {
         present = false;
-    }
-
-
-    private static void ensureFbo(int w, int h)
-    {
-        if (fbo != null && width == w && height == h)
-        {
-            return;
-        }
-
-        if (fbo != null)
-        {
-            fbo.delete();
-        }
-
-        fbo = new SimpleFramebuffer(w, h, true, MinecraftClient.IS_SYSTEM_MAC);
-        fbo.setClearColor(0F, 0F, 0F, 0F);
-        width = w;
-        height = h;
     }
 
 
@@ -157,7 +136,7 @@ public final class CharacterMask
 
         Framebuffer main = mc.getFramebuffer();
 
-        ensureFbo(main.textureWidth, main.textureHeight);
+        fbo = RenderPassHelper.ensureFramebuffer(fbo, main.textureWidth, main.textureHeight);
 
         int prevDraw = GL30.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         int prevRead = GL30.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
@@ -178,13 +157,7 @@ public final class CharacterMask
 
         BBSRendering.setIris(false);
 
-        MatrixStack matrices = context.matrixStack();
-
-        if (matrices == null)
-        {
-            matrices = new MatrixStack();
-            matrices.multiplyPositionMatrix(context.positionMatrix());
-        }
+        MatrixStack matrices = RenderPassHelper.actorMatrixStack(context);
 
         try
         {
@@ -192,7 +165,7 @@ public final class CharacterMask
             float tickDelta = context.tickCounter().getTickDelta(false);
 
             capturing = true;
-            drawCharacters((ClientWorld) mc.world, matrices, cam.x, cam.y, cam.z, tickDelta);
+            drawCharacters((ClientWorld) mc.world, matrices, cam, tickDelta);
             FormUtilsClient.getProvider().draw();
         }
         catch (Throwable ignored)
@@ -205,66 +178,31 @@ public final class CharacterMask
 
         RenderSystem.enableCull();
         RenderSystem.colorMask(true, true, true, true);
-
-        if (prevDraw == main.fbo || prevDraw == 0)
-        {
-            main.beginWrite(false);
-        }
-        else
-        {
-            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDraw);
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevRead);
-            RenderSystem.viewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
-        }
+        RenderPassHelper.restoreFramebuffer(prevDraw, prevRead, main, prevViewport);
     }
 
 
-    private static void drawCharacters(ClientWorld world, MatrixStack matrices,
-        double camX, double camY, double camZ, float tickDelta)
+    private static void drawCharacters(ClientWorld world, MatrixStack matrices, Vec3d cam, float tickDelta)
     {
         for (BaseFilmController controller : FilmLightTracker.controllers())
         {
             for (IEntity actor : controller.getEntities().values())
             {
-                Form form = actor == null ? null : actor.getForm();
-
-                if (form == null)
-                {
-                    continue;
-                }
-
                 float transition = controller.getRenderTransition(actor, tickDelta);
 
-                try
+                if (RenderPassHelper.renderActorForm(actor, matrices, cam, transition))
                 {
-                    Matrix4f model = FilmMatrices.getMatrixForRenderWithRotation(
-                        actor, camX, camY, camZ, transition);
-
-                    matrices.push();
-                    matrices.multiplyPositionMatrix(model);
-
-                    FormRenderingContext renderContext = new FormRenderingContext()
-                        .set(FormRenderType.ENTITY, actor, matrices, FULL_BRIGHT,
-                            OverlayTexture.DEFAULT_UV, transition);
-
-                    FormUtilsClient.render(form, renderContext);
                     present = true;
-                }
-                catch (Throwable ignored)
-                {}
-                finally
-                {
-                    matrices.pop();
                 }
             }
         }
 
         double range = MODEL_BLOCK_RANGE;
         double rangeSq = range * range;
-        int minChunkX = ((int) Math.floor(camX - range)) >> 4;
-        int maxChunkX = ((int) Math.floor(camX + range)) >> 4;
-        int minChunkZ = ((int) Math.floor(camZ - range)) >> 4;
-        int maxChunkZ = ((int) Math.floor(camZ + range)) >> 4;
+        int minChunkX = ((int) Math.floor(cam.x - range)) >> 4;
+        int maxChunkX = ((int) Math.floor(cam.x + range)) >> 4;
+        int minChunkZ = ((int) Math.floor(cam.z - range)) >> 4;
+        int maxChunkZ = ((int) Math.floor(cam.z + range)) >> 4;
 
         for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++)
         {
@@ -293,9 +231,9 @@ public final class CharacterMask
                     }
 
                     BlockPos pos = modelBlock.getPos();
-                    double dx = pos.getX() + 0.5D - camX;
-                    double dy = pos.getY() + 0.5D - camY;
-                    double dz = pos.getZ() + 0.5D - camZ;
+                    double dx = pos.getX() + 0.5D - cam.x;
+                    double dy = pos.getY() + 0.5D - cam.y;
+                    double dz = pos.getZ() + 0.5D - cam.z;
 
                     if (dx * dx + dy * dy + dz * dz > rangeSq)
                     {
@@ -306,9 +244,9 @@ public final class CharacterMask
                     {
                         matrices.push();
                         matrices.translate(
-                            pos.getX() + 0.5F - camX,
-                            pos.getY() - camY,
-                            pos.getZ() + 0.5F - camZ);
+                            pos.getX() + 0.5F - cam.x,
+                            pos.getY() - cam.y,
+                            pos.getZ() + 0.5F - cam.z);
                         MatrixStackUtils.applyTransform(matrices, properties.getTransform());
 
                         FormRenderingContext renderContext = new FormRenderingContext()

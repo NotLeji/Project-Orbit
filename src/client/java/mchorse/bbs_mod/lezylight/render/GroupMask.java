@@ -2,32 +2,20 @@ package mchorse.bbs_mod.lezylight.render;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.film.BaseFilmController;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.FilmMatrices;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.FormUtilsClient;
-import mchorse.bbs_mod.forms.entities.IEntity;
-import mchorse.bbs_mod.forms.entities.MCEntity;
-import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.forms.renderers.FormRenderType;
-import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import mchorse.bbs_mod.lezylight.LezyLightAPI;
 import mchorse.bbs_mod.lezylight.Light;
 import mchorse.bbs_mod.lezylight.LightRegistry;
-import mchorse.bbs_mod.lezylight.collect.FilmLightTracker;
 import mchorse.bbs_mod.lezylight.iris.IrisCompat;
 import mchorse.bbs_mod.lezylight.iris.PackPatcher;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.Framebuffer;
 import net.minecraft.client.gl.SimpleFramebuffer;
-import net.minecraft.client.render.OverlayTexture;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.client.world.ClientWorld;
-import net.minecraft.entity.Entity;
 import net.minecraft.util.math.Vec3d;
-import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30;
 import org.slf4j.Logger;
@@ -42,7 +30,6 @@ import java.util.Map;
  */
 public final class GroupMask
 {
-    private static final int FULL_BRIGHT = 0xF000F0;
     private static final int MAX_FILTERED = 4;
     private static final Logger LOG = LoggerFactory.getLogger("lezylight");
 
@@ -135,7 +122,7 @@ public final class GroupMask
 
         for (Light light : lights)
         {
-            if (filtered(light))
+            if (light.isGroupFiltered())
             {
                 any = true;
 
@@ -163,14 +150,7 @@ public final class GroupMask
         BBSRendering.setIris(false);
         CharacterMask.setCapturing(true);
 
-        MatrixStack matrices = context.matrixStack();
-
-        if (matrices == null)
-        {
-            matrices = new MatrixStack();
-            matrices.multiplyPositionMatrix(context.positionMatrix());
-        }
-
+        MatrixStack matrices = RenderPassHelper.actorMatrixStack(context);
         int used = 0;
 
         try
@@ -185,7 +165,7 @@ public final class GroupMask
 
             for (Light light : lights)
             {
-                if (!filtered(light))
+                if (!light.isGroupFiltered())
                 {
                     continue;
                 }
@@ -207,7 +187,13 @@ public final class GroupMask
                 fbo.clear(MinecraftClient.IS_SYSTEM_MAC);
                 fbo.beginWrite(false);
 
-                drawActors(light, (ClientWorld) mc.world, matrices, cam, tickDelta);
+                RenderPassHelper.forEachFilmActor((ClientWorld) mc.world, tickDelta, (actor, replay, transition) ->
+                {
+                    if (allowed(light, replay))
+                    {
+                        RenderPassHelper.renderActorForm(actor, matrices, cam, transition);
+                    }
+                });
                 FormUtilsClient.getProvider().draw();
 
                 BY_LIGHT.put(light, used);
@@ -224,133 +210,13 @@ public final class GroupMask
 
         RenderSystem.enableCull();
         RenderSystem.colorMask(true, true, true, true);
-
-        if (prevDraw == main.fbo || prevDraw == 0)
-        {
-            main.beginWrite(false);
-        }
-        else
-        {
-            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDraw);
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevRead);
-            RenderSystem.viewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
-        }
-    }
-
-
-    private static void drawActors(Light light, ClientWorld world, MatrixStack matrices,
-        Vec3d cam, float tickDelta)
-    {
-        for (BaseFilmController controller : FilmLightTracker.controllers())
-        {
-            Film film = controller.film;
-
-            if (film == null)
-            {
-                continue;
-            }
-
-            List<Replay> replays = film.replays.getList();
-
-            for (Map.Entry<String, IEntity> entry : controller.getEntities().entrySet())
-            {
-                Replay replay = replayById(replays, entry.getKey());
-
-                if (replay == null || replay.actor.get() || !allowed(light, replay))
-                {
-                    continue;
-                }
-
-                IEntity stub = entry.getValue();
-                float transition = controller.getRenderTransition(stub, tickDelta);
-
-                drawForm(stub, matrices, cam, transition);
-            }
-
-            Map<String, Integer> actors = controller.getActors();
-
-            if (actors == null)
-            {
-                continue;
-            }
-
-            for (Map.Entry<String, Integer> entry : actors.entrySet())
-            {
-                Replay replay = replayById(replays, entry.getKey());
-
-                if (replay == null || !allowed(light, replay))
-                {
-                    continue;
-                }
-
-                Entity entity = world.getEntityById(entry.getValue());
-
-                if (entity == null)
-                {
-                    continue;
-                }
-
-                drawForm(new MCEntity(entity), matrices, cam, tickDelta);
-            }
-        }
-    }
-
-
-    private static boolean filtered(Light light)
-    {
-        return light.groupFilter && !light.groups.isEmpty();
+        RenderPassHelper.restoreFramebuffer(prevDraw, prevRead, main, prevViewport);
     }
 
 
     private static boolean allowed(Light light, Replay replay)
     {
         return light.groups.contains(Replay.normalizeCategory(replay.category.get()));
-    }
-
-
-    private static Replay replayById(List<Replay> replays, String id)
-    {
-        for (Replay replay : replays)
-        {
-            if (replay.getId().equals(id))
-            {
-                return replay;
-            }
-        }
-
-        return null;
-    }
-
-
-    private static void drawForm(IEntity actor, MatrixStack matrices, Vec3d cam, float tickDelta)
-    {
-        Form form = actor.getForm();
-
-        if (form == null)
-        {
-            return;
-        }
-
-        try
-        {
-            Matrix4f model = FilmMatrices.getMatrixForRenderWithRotation(
-                actor, cam.x, cam.y, cam.z, tickDelta);
-
-            matrices.push();
-            matrices.multiplyPositionMatrix(model);
-
-            FormRenderingContext renderContext = new FormRenderingContext()
-                .set(FormRenderType.ENTITY, actor, matrices, FULL_BRIGHT,
-                    OverlayTexture.DEFAULT_UV, tickDelta);
-
-            FormUtilsClient.render(form, renderContext);
-        }
-        catch (Throwable ignored)
-        {}
-        finally
-        {
-            matrices.pop();
-        }
     }
 
 
