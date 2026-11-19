@@ -6,6 +6,7 @@
         "BackgroundRendererMixin",
         "CameraMixin",
         "GameRendererMixin",
+        "GameRendererInvoker",
         "MouseMixin",
         "MinecraftClientMixin",
         "DownloadingTerrainScreenMixin",

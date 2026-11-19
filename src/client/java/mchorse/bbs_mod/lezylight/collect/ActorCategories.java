@@ -33,6 +33,28 @@ public final class ActorCategories
 
 
     /**
+     * Returns the normalized category string for replay {@code replayId}, or empty string.
+     */
+    public static String categoryOf(BaseFilmController controller, String replayId)
+    {
+        if (controller == null || controller.film == null || replayId == null)
+        {
+            return "";
+        }
+
+        for (Replay replay : controller.film.replays.getList())
+        {
+            if (replayId.equals(replay.getId()))
+            {
+                return Replay.normalizeCategory(replay.category.get());
+            }
+        }
+
+        return "";
+    }
+
+
+    /**
      * Returns whether a lamp with {@code groups} filter set is allowed to light {@code category}.
      */
     public static boolean allowed(Set<String> groups, String category)

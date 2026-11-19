@@ -19,7 +19,22 @@ import mchorse.bbs_mod.lezylight.collect.FilmLightTracker;
 import mchorse.bbs_mod.lezylight.collect.GlassDispersion;
 import mchorse.bbs_mod.lezylight.collect.GlassFormCollector;
 import mchorse.bbs_mod.lezylight.collect.WaterLight;
+import mchorse.bbs_mod.lezylight.render.CharacterMask;
 import mchorse.bbs_mod.lezylight.render.GizmoPass;
+import mchorse.bbs_mod.lezylight.render.GroupMask;
+import mchorse.bbs_mod.lezylight.render.LightCompositor;
+import mchorse.bbs_mod.lezylight.render.VolumetricPass;
+import mchorse.bbs_mod.lezylight.shadow.ShadowAtlas;
+import mchorse.bbs_mod.lezylight.shadow.ShadowMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import mchorse.bbs_mod.ui.forms.editors.UIFormEditor;
 import mchorse.bbs_mod.ui.forms.editors.panels.lights.UIAmbientLightFormPanel;
 import mchorse.bbs_mod.ui.forms.editors.panels.lights.UIAreaLightFormPanel;
@@ -37,6 +52,10 @@ import net.minecraft.client.world.ClientWorld;
  */
 public final class LezyLightRenderer
 {
+    private static final Logger LOG = LoggerFactory.getLogger("lezylight");
+    private static final Pattern TILE_DEF = Pattern.compile("LEZY_TILE\\s*=\\s*([0-9.]+)");
+    private static final Pattern NEAR_DEF = Pattern.compile("LEZY_NEAR\\s*=\\s*([0-9.]+)");
+
     private static boolean shadowPassActive;
     private static boolean maskCapturing;
 
@@ -46,7 +65,7 @@ public final class LezyLightRenderer
      */
     public static boolean isShadowPassActive()
     {
-        return shadowPassActive;
+        return shadowPassActive || ShadowMapper.isActive();
     }
 
 
@@ -64,7 +83,7 @@ public final class LezyLightRenderer
      */
     public static boolean isMaskCapturing()
     {
-        return maskCapturing;
+        return maskCapturing || CharacterMask.isCapturing();
     }
 
 
@@ -101,6 +120,8 @@ public final class LezyLightRenderer
             PerfProfiler.end(PerfProfiler.Section.REGISTRY);
         });
 
+        verifyModelConstants();
+
         WorldRenderEvents.LAST.register((context) ->
         {
             PerfProfiler.begin(PerfProfiler.Section.EFFECTS);
@@ -108,6 +129,19 @@ public final class LezyLightRenderer
             BounceLight.process(context);
             WaterLight.process(context);
             PerfProfiler.end(PerfProfiler.Section.EFFECTS);
+
+            PerfProfiler.begin(PerfProfiler.Section.MASKS);
+            CharacterMask.capture(context);
+            GroupMask.capture(context);
+            PerfProfiler.end(PerfProfiler.Section.MASKS);
+
+            PerfProfiler.begin(PerfProfiler.Section.SHADOWS);
+            LightCompositor.render(context);
+            PerfProfiler.end(PerfProfiler.Section.SHADOWS);
+
+            PerfProfiler.begin(PerfProfiler.Section.VOLUMETRIC);
+            VolumetricPass.render(context);
+            PerfProfiler.end(PerfProfiler.Section.VOLUMETRIC);
             PerfProfiler.endFrame();
         });
 
@@ -155,6 +189,45 @@ public final class LezyLightRenderer
             UIPointLightFormPanel::new, LightKeys.POINT_LIGHT, LightIcons.POINT, true));
         UIFormEditor.register(SpotLightForm.class, () -> new UILightForm<>(
             UISpotLightFormPanel::new, LightKeys.SPOT_LIGHT, LightIcons.SPOT, true));
+    }
+
+
+    private static void verifyModelConstants()
+    {
+        try (InputStream stream = LezyLightRenderer.class.getResourceAsStream(
+            "/assets/bbs/shaders/include/lezylight_model.glsl"))
+        {
+            if (stream == null)
+            {
+                return;
+            }
+
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8)))
+            {
+                String line;
+
+                while ((line = reader.readLine()) != null)
+                {
+                    Matcher tile = TILE_DEF.matcher(line);
+
+                    if (tile.find() && Math.abs(Float.parseFloat(tile.group(1)) - ShadowAtlas.DEFAULT_TILE_SIZE) > 0.01F)
+                    {
+                        LOG.error("Shader LEZY_TILE {} disagrees with ShadowAtlas.DEFAULT_TILE_SIZE {}",
+                            tile.group(1), ShadowAtlas.DEFAULT_TILE_SIZE);
+                    }
+
+                    Matcher near = NEAR_DEF.matcher(line);
+
+                    if (near.find() && Math.abs(Float.parseFloat(near.group(1)) - ShadowAtlas.NEAR) > 0.0001F)
+                    {
+                        LOG.error("Shader LEZY_NEAR {} disagrees with ShadowAtlas.NEAR {}",
+                            near.group(1), ShadowAtlas.NEAR);
+                    }
+                }
+            }
+        }
+        catch (Throwable ignored)
+        {}
     }
 
 

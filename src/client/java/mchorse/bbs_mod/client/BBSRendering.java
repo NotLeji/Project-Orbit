@@ -3,6 +3,7 @@ package mchorse.bbs_mod.client;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import mchorse.bbs_mod.graphics.InverseView;
+import mchorse.bbs_mod.lezylight.render.VolumetricPass;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
@@ -426,6 +427,7 @@ public class BBSRendering
 
         if (!customSize)
         {
+            VolumetricPass.renderPost();
             renderingWorld = false;
 
             return;
@@ -441,6 +443,7 @@ public class BBSRendering
             }
         }
 
+        VolumetricPass.renderPost();
         renderingWorld = false;
     }
 
@@ -744,6 +747,12 @@ public class BBSRendering
     public static boolean isIris()
     {
         return iris;
+    }
+
+
+    public static void setIris(boolean value)
+    {
+        iris = value;
     }
 
 

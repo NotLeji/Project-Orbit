@@ -1,6 +1,11 @@
 package mchorse.bbs_mod.client;
 
 import mchorse.bbs_mod.BBSMod;
+import mchorse.bbs_mod.lezylight.render.DustPass;
+import mchorse.bbs_mod.lezylight.render.FlarePass;
+import mchorse.bbs_mod.lezylight.render.LightCompositor;
+import mchorse.bbs_mod.lezylight.render.VolumetricPass;
+import mchorse.bbs_mod.lezylight.shadow.ShadowMapper;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.ShaderProgram;
 import net.minecraft.client.render.VertexFormats;
@@ -28,6 +33,13 @@ public class BBSShaders
     private static ShaderProgram pickerParticles;
     private static ShaderProgram pickerModels;
 
+    private static ShaderProgram lightComposite;
+    private static ShaderProgram lightVolumetric;
+    private static ShaderProgram lightVolumetricUp;
+    private static ShaderProgram lightGlass;
+    private static ShaderProgram lightDust;
+    private static ShaderProgram lightFlare;
+
     static
     {
         setup();
@@ -47,6 +59,13 @@ public class BBSShaders
         if (pickerBillboardNoShading != null) pickerBillboardNoShading.close();
         if (pickerParticles != null) pickerParticles.close();
         if (pickerModels != null) pickerModels.close();
+
+        if (lightComposite != null) lightComposite.close();
+        if (lightVolumetric != null) lightVolumetric.close();
+        if (lightVolumetricUp != null) lightVolumetricUp.close();
+        if (lightGlass != null) lightGlass.close();
+        if (lightDust != null) lightDust.close();
+        if (lightFlare != null) lightFlare.close();
 
         try
         {
@@ -91,6 +110,39 @@ public class BBSShaders
 
             e.printStackTrace();
         }
+
+        /* Kept isolated from core BBS shaders so LezyLight programs never take editor picking down. */
+        try
+        {
+            ResourceFactory factory = new ProxyResourceFactory(MinecraftClient.getInstance().getResourceManager());
+
+            lightComposite = new ShaderProgram(factory, "light_composite", VertexFormats.POSITION);
+            lightVolumetric = new ShaderProgram(factory, "light_volumetric", VertexFormats.POSITION);
+            lightVolumetricUp = new ShaderProgram(factory, "light_volumetric_up", VertexFormats.POSITION);
+            lightGlass = new ShaderProgram(factory, "light_glass", VertexFormats.POSITION_COLOR);
+            lightDust = new ShaderProgram(factory, "light_dust", VertexFormats.POSITION_TEXTURE);
+            lightFlare = new ShaderProgram(factory, "light_flare", VertexFormats.POSITION);
+        }
+        catch (IOException e)
+        {
+            if (lightComposite != null) lightComposite.close();
+            if (lightVolumetric != null) lightVolumetric.close();
+            if (lightVolumetricUp != null) lightVolumetricUp.close();
+            if (lightGlass != null) lightGlass.close();
+            if (lightDust != null) lightDust.close();
+            if (lightFlare != null) lightFlare.close();
+
+            lightComposite = lightVolumetric = lightVolumetricUp = lightGlass = lightDust = lightFlare = null;
+
+            e.printStackTrace();
+        }
+
+        LightCompositor.setShader(lightComposite);
+        VolumetricPass.setShader(lightVolumetric);
+        VolumetricPass.setUpShader(lightVolumetricUp);
+        ShadowMapper.setGlassShader(lightGlass);
+        DustPass.setShader(lightDust);
+        FlarePass.setShader(lightFlare);
     }
 
     public static ShaderProgram getModel()

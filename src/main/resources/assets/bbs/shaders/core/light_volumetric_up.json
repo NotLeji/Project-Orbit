@@ -1,0 +1,23 @@
+{
+    "blend": {
+        "func": "add",
+        "srcrgb": "one",
+        "dstrgb": "one",
+        "srcalpha": "zero",
+        "dstalpha": "one"
+    },
+    "vertex": "light_volumetric_up",
+    "fragment": "light_volumetric_up",
+    "attributes": [
+        "Position"
+    ],
+    "samplers": [
+        { "name": "BeamSampler" },
+        { "name": "DepthSampler" },
+        { "name": "PostDepth" }
+    ],
+    "uniforms": [
+        { "name": "BeamTexel", "type": "float", "count": 2, "values": [ 0.0, 0.0 ] },
+        { "name": "HandMask", "type": "float", "count": 1, "values": [ 0.0 ] }
+    ]
+}

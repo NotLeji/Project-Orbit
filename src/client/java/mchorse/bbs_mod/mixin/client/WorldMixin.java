@@ -2,6 +2,7 @@ package mchorse.bbs_mod.mixin.client;
 
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.lezylight.LightRegistry;
+import mchorse.bbs_mod.lezylight.shadow.OccluderCache;
 import net.minecraft.block.BlockState;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
@@ -29,9 +30,14 @@ public class WorldMixin
     {
         World self = (World) (Object) this;
 
-        if (self.isClient && cir.getReturnValue() && state.isAir())
+        if (self.isClient && cir.getReturnValue())
         {
-            LightRegistry.clearPersistedAtBlock(pos);
+            OccluderCache.invalidateAt(pos.getX(), pos.getY(), pos.getZ());
+
+            if (state.isAir())
+            {
+                LightRegistry.clearPersistedAtBlock(pos);
+            }
         }
     }
 }

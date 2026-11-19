@@ -1,0 +1,1687 @@
+package mchorse.bbs_mod.lezylight.shadow;
+
+import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.systems.VertexSorter;
+import mchorse.bbs_mod.blocks.entities.ModelBlockEntity;
+import mchorse.bbs_mod.blocks.entities.ModelProperties;
+import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.film.BaseFilmController;
+import mchorse.bbs_mod.film.FilmMatrices;
+import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.forms.FormUtilsClient;
+import mchorse.bbs_mod.forms.entities.IEntity;
+import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.forms.forms.lights.LightForm;
+import mchorse.bbs_mod.forms.renderers.FormRenderType;
+import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
+import mchorse.bbs_mod.lezylight.LezyLightAPI;
+import mchorse.bbs_mod.lezylight.Light;
+import mchorse.bbs_mod.lezylight.collect.ActorCategories;
+import mchorse.bbs_mod.lezylight.collect.FilmLightTracker;
+import mchorse.bbs_mod.lezylight.collect.GlassFormCollector;
+import mchorse.bbs_mod.utils.MatrixStackUtils;
+import mchorse.bbs_mod.utils.pose.Transform;
+import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gl.ShaderProgram;
+import net.minecraft.client.gl.VertexBuffer;
+import net.minecraft.client.render.BufferBuilder;
+import net.minecraft.client.render.BuiltBuffer;
+import net.minecraft.client.render.Camera;
+import net.minecraft.client.render.GameRenderer;
+import net.minecraft.client.render.LightmapTextureManager;
+import net.minecraft.client.render.OverlayTexture;
+import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.Tessellator;
+import net.minecraft.client.render.VertexConsumerProvider;
+import net.minecraft.client.render.VertexFormat;
+import net.minecraft.client.render.VertexFormats;
+import net.minecraft.client.render.entity.EntityRenderDispatcher;
+import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.client.world.ClientWorld;
+import net.minecraft.entity.Entity;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.chunk.WorldChunk;
+import org.joml.Matrix4f;
+import org.joml.Matrix4fStack;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL14;
+import org.lwjgl.opengl.GL20;
+import org.lwjgl.opengl.GL30;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Renders each shadow-casting light's block, entity, BBS-form, and stained-glass occluders into the shadow atlas.
+ */
+public final class ShadowMapper
+{
+    private static final Vector3f[] FACE_DIR =
+    {
+        new Vector3f(1F, 0F, 0F), new Vector3f(-1F, 0F, 0F),
+        new Vector3f(0F, 1F, 0F), new Vector3f(0F, -1F, 0F),
+        new Vector3f(0F, 0F, 1F), new Vector3f(0F, 0F, -1F)
+    };
+
+    private static final Vector3f[] FACE_UP =
+    {
+        new Vector3f(0F, -1F, 0F), new Vector3f(0F, -1F, 0F),
+        new Vector3f(0F, 0F, 1F), new Vector3f(0F, 0F, -1F),
+        new Vector3f(0F, -1F, 0F), new Vector3f(0F, -1F, 0F)
+    };
+
+    private static final int FULL_BRIGHT = LightmapTextureManager.pack(15, 15);
+    private static final float WIDE_SPOT_COS = 0.5F;
+    private static final float ACTOR_FIT_RADIUS = 1.6F;
+
+    private static final boolean DEBUG = System.getProperty("lezylight.shadow.debug") != null;
+    private static final boolean NO_SKIP = System.getProperty("lezylight.shadow.noskip") != null;
+    private static final boolean NO_ACTOR_OFFSET = System.getProperty("lezylight.shadow.nooffset") != null;
+    private static final boolean NO_ACTOR_TILE = System.getProperty("lezylight.shadow.noactor") != null;
+    private static final boolean NO_CULL = System.getProperty("lezylight.opt.nocull") != null;
+    private static final boolean NO_LEASE_PRIO = System.getProperty("lezylight.shadow.noleaseprio") != null;
+    private static final boolean ACTOR_STATIC = System.getProperty("lezylight.shadow.actorstatic") != null;
+    private static final boolean ACTOR_DEBUG = System.getProperty("lezylight.shadow.actordebug") != null;
+    private static final Logger LOG = LoggerFactory.getLogger("lezylight");
+
+    private static final List<Entity> FRAME_ENTITIES = new ArrayList<>(256);
+    private static final Map<Long, Persisted> PERSISTED = new HashMap<>();
+    private static final int[] ACTOR_SLOT_TARGET = new int[Light.ACTOR_SLOTS];
+    private static final Map<Long, List<ModelBlockEntry>> MB_CACHE = new HashMap<>();
+
+    private static double leaseCamX;
+    private static double leaseCamY;
+    private static double leaseCamZ;
+
+    private static final Comparator<Light> LEASE_PRIO = (a, b) ->
+    {
+        double dax = a.x - leaseCamX;
+        double day = a.y - leaseCamY;
+        double daz = a.z - leaseCamZ;
+        double dbx = b.x - leaseCamX;
+        double dby = b.y - leaseCamY;
+        double dbz = b.z - leaseCamZ;
+        double pa = a.range / Math.max(Math.sqrt(dax * dax + day * day + daz * daz), 1D);
+        double pb = b.range / Math.max(Math.sqrt(dbx * dbx + dby * dby + dbz * dbz), 1D);
+
+        return Double.compare(pb, pa);
+    };
+
+    private static int frame;
+    private static boolean active;
+    private static ShaderProgram glassShader;
+    private static int tilesSkipped;
+    private static int tilesRendered;
+    private static long lastActorDebug;
+    private static int mbCacheFrame = -1;
+    private static VertexBuffer glassFormScratch;
+    private static boolean actorDepthOffset;
+    private static boolean suppressActorOffset;
+
+
+    private ShadowMapper()
+    {}
+
+
+    /**
+     * Sets the shader program used to write stained-glass transmittance and depth into the colour atlas.
+     */
+    public static void setGlassShader(ShaderProgram shader)
+    {
+        glassShader = shader;
+    }
+
+
+    /**
+     * Returns whether shadow atlas rendering is currently active on the render thread.
+     */
+    public static boolean isActive()
+    {
+        return active;
+    }
+
+
+    /**
+     * Returns whether {@code light} uses a 6-face cube shadow map rather than a single frustum tile.
+     */
+    public static boolean usesCube(Light light)
+    {
+        return light.type != Light.Type.SPOT || light.cosOuter < WIDE_SPOT_COS;
+    }
+
+
+    /**
+     * Re-applies persisted shadow tile and matrix metadata to a freshly collected light instance.
+     */
+    public static void applyPersisted(Light light)
+    {
+        if (light.shadowTile >= 0)
+        {
+            return;
+        }
+
+        Persisted saved = PERSISTED.get(idOf(light));
+
+        if (saved != null)
+        {
+            light.shadowTile = saved.tile;
+            light.shadowMatrix.set(saved.matrix);
+
+            for (int slot = 0; slot < Light.ACTOR_SLOTS; slot++)
+            {
+                light.actorTile[slot] = saved.actorTile[slot];
+                light.actorNear[slot] = saved.actorNear[slot];
+                light.actorFar[slot] = saved.actorFar[slot];
+                light.actorTan[slot] = saved.actorTan[slot];
+                light.actorMatrix[slot].set(saved.actorMatrix[slot]);
+            }
+        }
+    }
+
+
+    /**
+     * Releases persisted shadow and actor tile leases when an occluder entry is pruned.
+     */
+    public static void forget(long lightId)
+    {
+        PERSISTED.remove(lightId);
+
+        for (int slot = 0; slot < Light.ACTOR_SLOTS; slot++)
+        {
+            ShadowAtlas.release(actorId(lightId, slot));
+        }
+    }
+
+
+    /**
+     * Renders shadow maps for all active shadow-casting lights in the current frame.
+     */
+    public static void renderAll(List<Light> lights)
+    {
+        int previousFbo = GL11.glGetInteger(GL30.GL_FRAMEBUFFER_BINDING);
+        int[] previousViewport = new int[4];
+
+        GL11.glGetIntegerv(GL11.GL_VIEWPORT, previousViewport);
+        renderAll(lights, previousFbo, previousViewport);
+    }
+
+
+    private static float tickDelta()
+    {
+        return MinecraftClient.getInstance().getRenderTickCounter().getTickDelta(false);
+    }
+
+
+    private static void renderAll(List<Light> lights, int previousFbo, int[] previousViewport)
+    {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        ClientWorld world = mc.world;
+
+        if (world == null)
+        {
+            return;
+        }
+
+        boolean any = false;
+
+        for (Light light : lights)
+        {
+            if (castsShadow(light))
+            {
+                any = true;
+
+                break;
+            }
+        }
+
+        if (!any)
+        {
+            return;
+        }
+
+        frame++;
+        FRAME_ENTITIES.clear();
+        world.getEntities().forEach(FRAME_ENTITIES::add);
+
+        ShadowAtlas.ensure();
+        ShadowAtlas.beginFrame();
+
+        ShaderProgram shader = GameRenderer.getPositionProgram();
+
+        if (shader == null)
+        {
+            return;
+        }
+
+        RenderSystem.disableCull();
+        RenderSystem.enableDepthTest();
+        RenderSystem.depthMask(true);
+        RenderSystem.disableBlend();
+        RenderSystem.colorMask(false, false, false, false);
+
+        List<Light> snapshot = new ArrayList<>(lights);
+
+        if (!NO_LEASE_PRIO && snapshot.size() > 1)
+        {
+            Vec3d cam = mc.gameRenderer.getCamera().getPos();
+
+            leaseCamX = cam.x;
+            leaseCamY = cam.y;
+            leaseCamZ = cam.z;
+            snapshot.sort(LEASE_PRIO);
+        }
+
+        active = true;
+
+        try
+        {
+            for (Light light : snapshot)
+            {
+                light.shadowTile = -1;
+                Arrays.fill(light.actorTile, -1);
+
+                if (!castsShadow(light))
+                {
+                    continue;
+                }
+
+                renderLight(light, world, shader);
+            }
+        }
+        finally
+        {
+            active = false;
+        }
+
+        RenderSystem.colorMask(true, true, true, true);
+        RenderSystem.enableCull();
+        ShadowAtlas.end(previousFbo, previousViewport);
+        OccluderCache.prune(frame, 60);
+
+        if (DEBUG && frame % 300 == 0)
+        {
+            LOG.info("shadow tiles: {} skipped / {} rendered since start", tilesSkipped, tilesRendered);
+        }
+    }
+
+
+    private static boolean castsShadow(Light light)
+    {
+        return light.shadows && light.type != Light.Type.AMBIENT && light.intensity > 0.001F;
+    }
+
+
+    private static long idOf(Light light)
+    {
+        return light.key == null ? System.identityHashCode(light) : light.key.hashCode();
+    }
+
+
+    private static long actorId(long lightId, int slot)
+    {
+        return lightId ^ (0x9E3779B97F4A7C15L * (slot + 1L));
+    }
+
+
+    private static boolean isCulled(Light light)
+    {
+        Camera camera = MinecraftClient.getInstance().gameRenderer.getCamera();
+        Vec3d cam = camera.getPos();
+
+        double dx = light.x - cam.x;
+        double dy = light.y - cam.y;
+        double dz = light.z - cam.z;
+        Vector3f forward = camera.getRotation().transform(new Vector3f(0F, 0F, 1F));
+
+        return dx * forward.x + dy * forward.y + dz * forward.z < -light.range;
+    }
+
+
+    private static void renderLight(Light light, ClientWorld world, ShaderProgram shader)
+    {
+        long id = idOf(light);
+
+        if (!NO_CULL && isCulled(light))
+        {
+            applyPersisted(light);
+
+            return;
+        }
+
+        boolean point = usesCube(light);
+        int baseTiles = point ? 6 : 1;
+        Persisted sticky = PERSISTED.get(id);
+        List<double[]> actors = !light.affectEntities || NO_ACTOR_TILE || !LezyLightAPI.qualityActorTiles()
+            ? Collections.emptyList() : nearestActors(world, light, sticky);
+        int first = ShadowAtlas.lease(id, baseTiles);
+        boolean leaseKept = ShadowAtlas.lastLeaseWasExisting();
+
+        if (first < 0)
+        {
+            if (DEBUG)
+            {
+                LOG.info("shadow map skipped: {} at [{}, {}, {}] (tiles={}, id={})",
+                    light.type, light.x, light.y, light.z, baseTiles, id);
+            }
+
+            return;
+        }
+
+        OccluderCache.Entry occluders = OccluderCache.get(id, world,
+            light.x, light.y, light.z, Math.min(light.range, 48F), frame);
+        Persisted saved = PERSISTED.computeIfAbsent(id, (k) -> new Persisted());
+        int dynMask = dynamicFaceMask(world, light);
+
+        if (!point)
+        {
+            dynMask = dynMask != 0 ? 1 : 0;
+        }
+
+        boolean hasDynamic = dynMask != 0;
+        float far = Math.max(light.range, ShadowAtlas.NEAR + 0.15F);
+        float lx = (float) (light.x - occluders.originX);
+        float ly = (float) (light.y - occluders.originY);
+        float lz = (float) (light.z - occluders.originZ);
+
+        Matrix4f[] views = new Matrix4f[baseTiles];
+        Matrix4f[] projections = new Matrix4f[baseTiles];
+
+        if (point)
+        {
+            Matrix4f projection = new Matrix4f().perspective(2F * (float) Math.atan(1.03D), 1F,
+                ShadowAtlas.NEAR, far);
+
+            for (int face = 0; face < 6; face++)
+            {
+                Vector3f dir = FACE_DIR[face];
+                Vector3f up = FACE_UP[face];
+
+                views[face] = new Matrix4f().lookAt(
+                    lx, ly, lz,
+                    lx + dir.x, ly + dir.y, lz + dir.z,
+                    up.x, up.y, up.z);
+                projections[face] = projection;
+            }
+        }
+        else
+        {
+            float cosEdge = light.dispersion > 0.001F ? light.cosOuter - 0.35F : light.cosOuter;
+            float angle = (float) Math.toDegrees(Math.acos(Math.max(-0.999F, Math.min(0.999F, cosEdge)))) * 2F;
+            Matrix4f projection = new Matrix4f().perspective(
+                (float) Math.toRadians(Math.max(10F, Math.min(170F, angle))), 1F, ShadowAtlas.NEAR, far);
+
+            Vector3f dir = new Vector3f(light.dirX, light.dirY, light.dirZ).normalize();
+            Vector3f up = Math.abs(dir.y) > 0.99F ? new Vector3f(0F, 0F, 1F) : new Vector3f(0F, 1F, 0F);
+
+            views[0] = new Matrix4f().lookAt(
+                lx, ly, lz,
+                lx + dir.x, ly + dir.y, lz + dir.z,
+                up.x, up.y, up.z);
+            projections[0] = projection;
+
+            light.shadowMatrix.set(projection).mul(views[0]).translate(
+                -occluders.originX, -occluders.originY, -occluders.originZ);
+        }
+
+        /* Un-split baseline: redraw all base tiles unless completely static and unchanged. */
+        if (!NO_SKIP && leaseKept && saved.valid && saved.tile == first
+            && occluders.builtFrame != frame
+            && !hasDynamic && !saved.hadDynamic
+            && saved.sameState(light, baseTiles))
+        {
+            light.shadowTile = first;
+            light.shadowMatrix.set(saved.matrix);
+            tilesSkipped++;
+
+            return;
+        }
+
+        tilesRendered++;
+
+        for (int i = 0; i < baseTiles; i++)
+        {
+            ShadowAtlas.setSubRect(null);
+            ShadowAtlas.beginTile(first + i);
+            drawOccluders(occluders, views[i], projections[i], shader);
+            renderEntities(world, views[i], projections[i], first + i,
+                occluders.originX, occluders.originY, occluders.originZ,
+                light, light.range, tickDelta(), point ? FACE_DIR[i] : null);
+            reassertPassState(first + i);
+            renderGlass(occluders, views[i], projections[i], first + i, far, true, true);
+        }
+
+        finishLight(light, world, occluders, shader, saved, actors, first, id, baseTiles, hasDynamic);
+    }
+
+
+    private static void finishLight(Light light, ClientWorld world, OccluderCache.Entry occluders,
+        ShaderProgram shader, Persisted saved, List<double[]> actors, int first,
+        long id, int stateTiles, boolean hasDynamic)
+    {
+        light.shadowTile = first;
+        Arrays.fill(light.actorTile, -1);
+
+        if (!actors.isEmpty())
+        {
+            assignActorTargets(saved, actors, ACTOR_SLOT_TARGET);
+
+            for (int slot = 0; slot < Light.ACTOR_SLOTS; slot++)
+            {
+                int candidate = ACTOR_SLOT_TARGET[slot];
+
+                if (candidate < 0)
+                {
+                    continue;
+                }
+
+                int actorLease = ShadowAtlas.lease(actorId(id, slot), 1);
+
+                if (actorLease < 0)
+                {
+                    continue;
+                }
+
+                double[] target = actors.get(candidate);
+
+                renderActorTile(world, occluders, shader, light, saved, slot, target[0], target[1],
+                    target[2], actorLease);
+            }
+        }
+        else
+        {
+            Arrays.fill(saved.hasTarget, false);
+            Arrays.fill(saved.snapValid, false);
+        }
+
+        saved.tile = first;
+        saved.matrix.set(light.shadowMatrix);
+
+        for (int slot = 0; slot < Light.ACTOR_SLOTS; slot++)
+        {
+            saved.actorTile[slot] = light.actorTile[slot];
+            saved.actorNear[slot] = light.actorNear[slot];
+            saved.actorFar[slot] = light.actorFar[slot];
+            saved.actorTan[slot] = light.actorTan[slot];
+            saved.actorMatrix[slot].set(light.actorMatrix[slot]);
+        }
+
+        saved.occludersFrame = occluders.builtFrame;
+        saved.record(light, stateTiles, hasDynamic);
+    }
+
+
+    private static List<double[]> nearestActors(ClientWorld world, Light light, Persisted saved)
+    {
+        double candReach = light.range + 1.2D;
+        double candReachSq = candReach * candReach;
+        List<double[]> result = new ArrayList<>(Light.ACTOR_SLOTS + 1);
+        float tickDelta = tickDelta();
+        Set<Integer> allowedIds = !light.groupFilter || light.groups.isEmpty()
+            ? null : allowedEntityIds(light.groups);
+
+        for (Entity entity : FRAME_ENTITIES)
+        {
+            if (entity.isSpectator()
+                || (allowedIds != null && !allowedIds.contains(entity.getId())))
+            {
+                continue;
+            }
+
+            double ex = MathHelper.lerp(tickDelta, entity.prevX, entity.getX());
+            double ey = MathHelper.lerp(tickDelta, entity.prevY, entity.getY()) + entity.getHeight() * 0.5D;
+            double ez = MathHelper.lerp(tickDelta, entity.prevZ, entity.getZ());
+            double dx = ex - light.x;
+            double dy = ey - light.y;
+            double dz = ez - light.z;
+            double d2 = dx * dx + dy * dy + dz * dz;
+
+            if (d2 > 0.02D && d2 <= candReachSq)
+            {
+                insertCandidate(result, ex, ey, ez, d2, 1D, orderKey(saved, d2, ex, ey, ez));
+            }
+        }
+
+        for (BaseFilmController controller : FilmLightTracker.controllers())
+        {
+            for (Map.Entry<String, IEntity> entry : controller.getEntities().entrySet())
+            {
+                IEntity actor = entry.getValue();
+
+                if (actor == null || actor.getForm() == null || (light.groupFilter
+                    && !light.groups.isEmpty()
+                    && !ActorCategories.allowed(light.groups,
+                        ActorCategories.categoryOf(controller, entry.getKey()))))
+                {
+                    continue;
+                }
+
+                float transition = controller.getRenderTransition(actor, tickDelta);
+                Transform actorTransform = actor.getForm().transform.get();
+                double ex = MathHelper.lerp(transition, actor.getPrevX(), actor.getX()) + actorTransform.translate.x;
+                double ey = MathHelper.lerp(transition, actor.getPrevY(), actor.getY()) + 0.9D + actorTransform.translate.y;
+                double ez = MathHelper.lerp(transition, actor.getPrevZ(), actor.getZ()) + actorTransform.translate.z;
+                double dx = ex - light.x;
+                double dy = ey - light.y;
+                double dz = ez - light.z;
+                double d2 = dx * dx + dy * dy + dz * dz;
+
+                if (d2 > 0.02D && d2 <= candReachSq)
+                {
+                    insertCandidate(result, ex, ey, ez, d2, 0D, orderKey(saved, d2, ex, ey, ez));
+                }
+            }
+        }
+
+        int minChunkX = ((int) Math.floor(light.x - light.range)) >> 4;
+        int maxChunkX = ((int) Math.floor(light.x + light.range)) >> 4;
+        int minChunkZ = ((int) Math.floor(light.z - light.range)) >> 4;
+        int maxChunkZ = ((int) Math.floor(light.z + light.range)) >> 4;
+
+        for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++)
+        {
+            for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++)
+            {
+                WorldChunk chunk = world.getChunkManager().getWorldChunk(chunkX, chunkZ, false);
+
+                if (chunk == null)
+                {
+                    continue;
+                }
+
+                for (BlockEntity blockEntity : chunk.getBlockEntities().values())
+                {
+                    if (!(blockEntity instanceof ModelBlockEntity modelBlock))
+                    {
+                        continue;
+                    }
+
+                    ModelProperties properties = modelBlock.getProperties();
+
+                    if (properties == null || properties.getForm() == null || !properties.isEnabled())
+                    {
+                        continue;
+                    }
+
+                    BlockPos pos = modelBlock.getPos();
+
+                    if (pos.equals(light.sourceBlock) || properties.getForm() instanceof LightForm)
+                    {
+                        continue;
+                    }
+
+                    Transform blockTransform = properties.getTransform();
+                    double ex = pos.getX() + 0.5D + blockTransform.translate.x;
+                    double ey = pos.getY() + 0.9D + blockTransform.translate.y;
+                    double ez = pos.getZ() + 0.5D + blockTransform.translate.z;
+                    double dx = ex - light.x;
+                    double dy = ey - light.y;
+                    double dz = ez - light.z;
+                    double d2 = dx * dx + dy * dy + dz * dz;
+
+                    if (d2 > 0.02D && d2 <= candReachSq)
+                    {
+                        insertCandidate(result, ex, ey, ez, d2, 0D, orderKey(saved, d2, ex, ey, ez));
+                    }
+                }
+            }
+        }
+
+        return result;
+    }
+
+
+    private static void insertCandidate(List<double[]> list, double x, double y, double z,
+        double d2, double cls, double orderD2)
+    {
+        int i = 0;
+
+        while (i < list.size() && (list.get(i)[4] < cls || (list.get(i)[4] == cls && list.get(i)[5] <= orderD2)))
+        {
+            i++;
+        }
+
+        if (i < Light.ACTOR_SLOTS)
+        {
+            list.add(i, new double[] {x, y, z, d2, cls, orderD2});
+
+            if (list.size() > Light.ACTOR_SLOTS)
+            {
+                list.remove(list.size() - 1);
+            }
+        }
+    }
+
+
+    private static double orderKey(Persisted saved, double d2, double x, double y, double z)
+    {
+        if (saved != null)
+        {
+            for (int s = 0; s < Light.ACTOR_SLOTS; s++)
+            {
+                if (!saved.hasTarget[s])
+                {
+                    continue;
+                }
+
+                double dx = x - saved.targetX[s];
+                double dy = y - saved.targetY[s];
+                double dz = z - saved.targetZ[s];
+
+                if (dx * dx + dy * dy + dz * dz <= 0.5625D)
+                {
+                    return d2 * 0.8D;
+                }
+            }
+        }
+
+        return d2;
+    }
+
+
+    private static void assignActorTargets(Persisted saved, List<double[]> actors, int[] out)
+    {
+        Arrays.fill(out, -1);
+
+        for (int s = 0; s < Light.ACTOR_SLOTS; s++)
+        {
+            if (!saved.hasTarget[s])
+            {
+                continue;
+            }
+
+            for (int c = 0; c < actors.size(); c++)
+            {
+                boolean taken = false;
+
+                for (int earlier = 0; earlier < s; earlier++)
+                {
+                    if (out[earlier] == c)
+                    {
+                        taken = true;
+
+                        break;
+                    }
+                }
+
+                if (taken)
+                {
+                    continue;
+                }
+
+                double[] candidate = actors.get(c);
+                double dx = candidate[0] - saved.targetX[s];
+                double dy = candidate[1] - saved.targetY[s];
+                double dz = candidate[2] - saved.targetZ[s];
+
+                if (dx * dx + dy * dy + dz * dz <= 0.5625D)
+                {
+                    out[s] = c;
+                    saved.targetX[s] = candidate[0];
+                    saved.targetY[s] = candidate[1];
+                    saved.targetZ[s] = candidate[2];
+
+                    break;
+                }
+            }
+        }
+
+        for (int c = 0; c < actors.size(); c++)
+        {
+            boolean claimed = false;
+
+            for (int s = 0; s < Light.ACTOR_SLOTS; s++)
+            {
+                if (out[s] == c)
+                {
+                    claimed = true;
+
+                    break;
+                }
+            }
+
+            if (claimed)
+            {
+                continue;
+            }
+
+            int slot = -1;
+
+            for (int s = 0; s < Light.ACTOR_SLOTS; s++)
+            {
+                if (out[s] == -1)
+                {
+                    slot = s;
+
+                    break;
+                }
+            }
+
+            if (slot < 0)
+            {
+                break;
+            }
+
+            double[] candidate = actors.get(c);
+
+            out[slot] = c;
+            saved.hasTarget[slot] = true;
+            saved.targetX[slot] = candidate[0];
+            saved.targetY[slot] = candidate[1];
+            saved.targetZ[slot] = candidate[2];
+            saved.snapValid[slot] = false;
+        }
+
+        for (int s = 0; s < Light.ACTOR_SLOTS; s++)
+        {
+            if (out[s] == -1)
+            {
+                saved.hasTarget[s] = false;
+                saved.snapValid[s] = false;
+            }
+        }
+    }
+
+
+    private static void renderActorTile(ClientWorld world, OccluderCache.Entry occluders,
+        ShaderProgram shader, Light light, Persisted saved, int slot, double ax, double ay, double az,
+        int tile)
+    {
+        double dx = ax - light.x;
+        double dy = ay - light.y;
+        double dz = az - light.z;
+        double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+
+        if (dist < ACTOR_FIT_RADIUS * 0.1F)
+        {
+            return;
+        }
+
+        float fit = ACTOR_FIT_RADIUS * LezyLightAPI.actorFitScale();
+
+        if (!saved.snapValid[slot])
+        {
+            saved.snapX[slot] = ax;
+            saved.snapY[slot] = ay;
+            saved.snapZ[slot] = az;
+            saved.snapDist[slot] = dist;
+            saved.snapValid[slot] = true;
+        }
+        else
+        {
+            double hx = ax - saved.snapX[slot];
+            double hy = ay - saved.snapY[slot];
+            double hz = az - saved.snapZ[slot];
+            double drift = Math.sqrt(hx * hx + hy * hy + hz * hz);
+            double deadzone = 0.25D * fit;
+
+            if (drift > deadzone)
+            {
+                double pull = (drift - deadzone) / drift;
+
+                saved.snapX[slot] += hx * pull;
+                saved.snapY[slot] += hy * pull;
+                saved.snapZ[slot] += hz * pull;
+            }
+
+            double dDist = dist - saved.snapDist[slot];
+            double distDeadzone = 0.15D * fit;
+
+            if (Math.abs(dDist) > distDeadzone)
+            {
+                saved.snapDist[slot] += Math.signum(dDist) * (Math.abs(dDist) - distDeadzone);
+            }
+        }
+
+        double distQ = saved.snapDist[slot];
+        float near = Math.max(0.3F, (float) distQ - fit * 1.5F);
+        float far = Math.max((float) distQ + fit * 2F, Math.min(light.range, (float) distQ + fit * 8F));
+        float half = (float) Math.atan(fit / distQ) * 1.25F;
+
+        half = Math.max((float) Math.toRadians(5D), Math.min((float) Math.toRadians(85D), half));
+
+        double qx = saved.snapX[slot];
+        double qy = saved.snapY[slot];
+        double qz = saved.snapZ[slot];
+
+        Matrix4f projection = new Matrix4f().perspective(half * 2F, 1F, near, far);
+        Vector3f dir = new Vector3f((float) (qx - light.x), (float) (qy - light.y), (float) (qz - light.z)).normalize();
+        Vector3f up = Math.abs(dir.y) > 0.99F ? new Vector3f(0F, 0F, 1F) : new Vector3f(0F, 1F, 0F);
+        float lx = (float) (light.x - occluders.originX);
+        float ly = (float) (light.y - occluders.originY);
+        float lz = (float) (light.z - occluders.originZ);
+        Matrix4f view = new Matrix4f().lookAt(
+            lx, ly, lz,
+            lx + dir.x, ly + dir.y, lz + dir.z,
+            up.x, up.y, up.z);
+
+        ShadowAtlas.setSubRect(null);
+        ShadowAtlas.beginTile(tile);
+
+        if (ACTOR_STATIC)
+        {
+            drawOccluders(occluders, view, projection, shader);
+        }
+
+        suppressActorOffset = true;
+
+        try
+        {
+            renderEntities(world, view, projection, tile,
+                occluders.originX, occluders.originY, occluders.originZ,
+                light, light.range, tickDelta(), null);
+        }
+        finally
+        {
+            suppressActorOffset = false;
+            applyActorDepthOffset();
+        }
+
+        reassertPassState(tile);
+
+        light.actorTile[slot] = tile;
+        light.actorNear[slot] = near;
+        light.actorFar[slot] = far;
+        light.actorTan[slot] = (float) Math.tan(half);
+        light.actorMatrix[slot].set(projection).mul(view).translate(
+            -occluders.originX, -occluders.originY, -occluders.originZ);
+
+        if (ACTOR_DEBUG)
+        {
+            LOG.info("[lezylight] actordbg f={} slot={} tile={} dist={} distQ={}",
+                frame, slot, tile, String.format("%.3f", dist), String.format("%.3f", distQ));
+        }
+
+        if (DEBUG)
+        {
+            long now = System.currentTimeMillis();
+
+            if (now - lastActorDebug > 1000L)
+            {
+                lastActorDebug = now;
+                LOG.info("actor tile {} (slot {}): light [{}, {}, {}] target [{}, {}, {}]",
+                    tile, slot, light.x, light.y, light.z, ax, ay, az);
+            }
+        }
+    }
+
+
+    private static int dynamicFaceMask(ClientWorld world, Light light)
+    {
+        double lightX = light.x;
+        double lightY = light.y;
+        double lightZ = light.z;
+        float range = light.range;
+        double rangeSq = (double) range * range;
+        int mask = 0;
+
+        for (Entity entity : FRAME_ENTITIES)
+        {
+            if (entity.isSpectator())
+            {
+                continue;
+            }
+
+            double dx = entity.getX() - lightX;
+            double dy = entity.getY() - lightY;
+            double dz = entity.getZ() - lightZ;
+
+            if (dx * dx + dy * dy + dz * dz <= rangeSq)
+            {
+                mask |= faceBits(dx, dy, dz, Math.max(entity.getWidth(), entity.getHeight()) + 0.5D);
+            }
+        }
+
+        for (BaseFilmController controller : FilmLightTracker.controllers())
+        {
+            for (IEntity actor : controller.getEntities().values())
+            {
+                if (actor == null || actor.getForm() == null)
+                {
+                    continue;
+                }
+
+                double dx = actor.getX() - lightX;
+                double dy = actor.getY() - lightY;
+                double dz = actor.getZ() - lightZ;
+                double actorMargin = 1.6D;
+                double actorReach = range + actorMargin;
+
+                if (dx * dx + dy * dy + dz * dz <= actorReach * actorReach)
+                {
+                    mask |= faceBits(dx, dy, dz, actorMargin);
+                }
+            }
+        }
+
+        double glassReach = range + 2D;
+        double glassReachSq = glassReach * glassReach;
+
+        for (GlassFormCollector.GlassBox box : GlassFormCollector.getBoxes())
+        {
+            double dx = box.matrix.m30() - lightX;
+            double dy = box.matrix.m31() - lightY;
+            double dz = box.matrix.m32() - lightZ;
+
+            if (dx * dx + dy * dy + dz * dz <= glassReachSq)
+            {
+                mask |= faceBits(dx, dy, dz, 1.5D);
+            }
+        }
+
+        int minChunkX = ((int) Math.floor(lightX - range)) >> 4;
+        int maxChunkX = ((int) Math.floor(lightX + range)) >> 4;
+        int minChunkZ = ((int) Math.floor(lightZ - range)) >> 4;
+        int maxChunkZ = ((int) Math.floor(lightZ + range)) >> 4;
+
+        for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++)
+        {
+            for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++)
+            {
+                for (ModelBlockEntry entry : modelBlocksInChunk(world, chunkX, chunkZ))
+                {
+                    double dx = entry.x - lightX;
+                    double dy = entry.y - lightY;
+                    double dz = entry.z - lightZ;
+                    double blockMargin = 2D;
+                    double blockReach = range + blockMargin;
+
+                    if (dx * dx + dy * dy + dz * dz <= blockReach * blockReach)
+                    {
+                        mask |= faceBits(dx, dy, dz, blockMargin);
+                    }
+                }
+            }
+        }
+
+        return mask;
+    }
+
+
+    private static int faceBits(double dx, double dy, double dz, double margin)
+    {
+        int bits = 0;
+
+        for (int f = 0; f < 6; f++)
+        {
+            Vector3f dir = FACE_DIR[f];
+
+            if (dx * dir.x + dy * dir.y + dz * dir.z > -margin)
+            {
+                bits |= 1 << f;
+            }
+        }
+
+        return bits;
+    }
+
+
+    private static boolean facesDir(double dx, double dy, double dz, double margin, Vector3f dir)
+    {
+        return dir == null || dx * dir.x + dy * dir.y + dz * dir.z > -margin;
+    }
+
+
+    private static List<ModelBlockEntry> modelBlocksInChunk(ClientWorld world, int chunkX, int chunkZ)
+    {
+        if (mbCacheFrame != frame)
+        {
+            MB_CACHE.clear();
+            mbCacheFrame = frame;
+        }
+
+        long key = ((long) chunkX << 32) | (chunkZ & 0xFFFFFFFFL);
+
+        return MB_CACHE.computeIfAbsent(key, (k) -> scanModelBlocks(world, chunkX, chunkZ));
+    }
+
+
+    private static List<ModelBlockEntry> scanModelBlocks(ClientWorld world, int chunkX, int chunkZ)
+    {
+        WorldChunk chunk = world.getChunkManager().getWorldChunk(chunkX, chunkZ, false);
+
+        if (chunk == null)
+        {
+            return Collections.emptyList();
+        }
+
+        List<ModelBlockEntry> out = new ArrayList<>();
+
+        for (BlockEntity blockEntity : chunk.getBlockEntities().values())
+        {
+            if (!(blockEntity instanceof ModelBlockEntity modelBlock))
+            {
+                continue;
+            }
+
+            ModelProperties properties = modelBlock.getProperties();
+
+            if (properties == null || properties.getForm() == null || !properties.isEnabled())
+            {
+                continue;
+            }
+
+            BlockPos pos = modelBlock.getPos();
+            Transform t = properties.getTransform();
+
+            out.add(new ModelBlockEntry(modelBlock, properties,
+                pos.getX() + 0.5D + t.translate.x, pos.getY() + 0.5D + t.translate.y,
+                pos.getZ() + 0.5D + t.translate.z));
+        }
+
+        return out;
+    }
+
+
+    private static void renderGlass(OccluderCache.Entry occluders, Matrix4f view, Matrix4f projection,
+        int tile, float far, boolean includeWorld, boolean includeForms)
+    {
+        boolean world = includeWorld && !occluders.glassEmpty && occluders.glassBuffer != null;
+        List<GlassFormCollector.GlassBox> forms = includeForms
+            ? GlassFormCollector.getBoxes() : Collections.emptyList();
+
+        if ((!world && forms.isEmpty()) || glassShader == null)
+        {
+            return;
+        }
+
+        if (glassShader.getUniform("Range") != null)
+        {
+            glassShader.getUniform("Range").set(far);
+        }
+
+        ShadowAtlas.rebindTile(tile);
+        GL11.glDrawBuffer(GL30.GL_COLOR_ATTACHMENT0);
+        RenderSystem.colorMask(true, true, true, true);
+        RenderSystem.disableDepthTest();
+        RenderSystem.depthMask(false);
+        RenderSystem.disableCull();
+        RenderSystem.enableBlend();
+        GL11.glEnable(GL11.GL_BLEND);
+        GL11.glDisable(GL11.GL_DEPTH_TEST);
+        GL11.glDisable(GL11.GL_CULL_FACE);
+        GL11.glColorMask(true, true, true, true);
+        GL11.glDepthMask(false);
+        GlStateManager._blendFuncSeparate(GL11.GL_ZERO, GL11.GL_SRC_COLOR, GL11.GL_ONE, GL11.GL_ONE);
+        GL14.glBlendFuncSeparate(GL11.GL_ZERO, GL11.GL_SRC_COLOR, GL11.GL_ONE, GL11.GL_ONE);
+        GL20.glBlendEquationSeparate(GL14.GL_FUNC_ADD, GL14.GL_MIN);
+
+        if (world)
+        {
+            drawGlassImmediate(occluders, view, projection);
+        }
+
+        if (!forms.isEmpty())
+        {
+            drawGlassForms(forms, occluders, view, projection);
+        }
+
+        GL20.glBlendEquationSeparate(GL14.GL_FUNC_ADD, GL14.GL_FUNC_ADD);
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.disableBlend();
+        GL11.glDrawBuffer(GL11.GL_NONE);
+        reassertPassState(tile);
+    }
+
+
+    private static void drawGlassImmediate(OccluderCache.Entry occluders, Matrix4f view, Matrix4f projection)
+    {
+        if (occluders.glassPositions.isEmpty())
+        {
+            return;
+        }
+
+        BufferBuilder builder = Tessellator.getInstance().begin(
+            VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
+
+        for (int i = 0; i < occluders.glassPositions.size(); i++)
+        {
+            long packed = occluders.glassPositions.getLong(i);
+            int tint = occluders.glassTints.getInt(i);
+            float x0 = BlockPos.unpackLongX(packed) - occluders.originX;
+            float y0 = BlockPos.unpackLongY(packed) - occluders.originY;
+            float z0 = BlockPos.unpackLongZ(packed) - occluders.originZ;
+
+            OccluderCache.emitColoredBox(builder, x0 - 0.01F, y0 - 0.01F, z0 - 0.01F,
+                x0 + 1.01F, y0 + 1.01F, z0 + 1.01F,
+                (tint >> 16) & 0xFF, (tint >> 8) & 0xFF, tint & 0xFF);
+        }
+
+        BuiltBuffer built = builder.endNullable();
+
+        if (built == null)
+        {
+            return;
+        }
+
+        if (glassFormScratch == null)
+        {
+            glassFormScratch = new VertexBuffer(VertexBuffer.Usage.DYNAMIC);
+        }
+
+        glassFormScratch.bind();
+        glassFormScratch.upload(built);
+        VertexBuffer.unbind();
+        draw(glassFormScratch, view, projection, glassShader);
+    }
+
+
+    private static void drawGlassForms(List<GlassFormCollector.GlassBox> forms,
+        OccluderCache.Entry occluders, Matrix4f view, Matrix4f projection)
+    {
+        BufferBuilder builder = Tessellator.getInstance().begin(
+            VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
+        Vector4f corner = new Vector4f();
+
+        for (GlassFormCollector.GlassBox box : forms)
+        {
+            int r = (int) (box.tintR * 255F);
+            int g = (int) (box.tintG * 255F);
+            int b = (int) (box.tintB * 255F);
+            float[] xs = new float[8];
+            float[] ys = new float[8];
+            float[] zs = new float[8];
+
+            for (int i = 0; i < 8; i++)
+            {
+                corner.set((i & 1) == 0 ? -0.51F : 0.51F, (i & 2) == 0 ? -0.01F : 1.01F,
+                    (i & 4) == 0 ? -0.51F : 0.51F, 1F);
+                box.matrix.transform(corner);
+                xs[i] = corner.x - occluders.originX;
+                ys[i] = corner.y - occluders.originY;
+                zs[i] = corner.z - occluders.originZ;
+            }
+
+            quad(builder, xs, ys, zs, 0, 1, 3, 2, r, g, b);
+            quad(builder, xs, ys, zs, 4, 6, 7, 5, r, g, b);
+            quad(builder, xs, ys, zs, 0, 4, 5, 1, r, g, b);
+            quad(builder, xs, ys, zs, 2, 3, 7, 6, r, g, b);
+            quad(builder, xs, ys, zs, 0, 2, 6, 4, r, g, b);
+            quad(builder, xs, ys, zs, 1, 5, 7, 3, r, g, b);
+        }
+
+        BuiltBuffer built = builder.endNullable();
+
+        if (built == null)
+        {
+            return;
+        }
+
+        if (glassFormScratch == null)
+        {
+            glassFormScratch = new VertexBuffer(VertexBuffer.Usage.DYNAMIC);
+        }
+
+        glassFormScratch.bind();
+        glassFormScratch.upload(built);
+        VertexBuffer.unbind();
+        draw(glassFormScratch, view, projection, glassShader);
+    }
+
+
+    private static void quad(BufferBuilder builder,
+        float[] xs, float[] ys, float[] zs, int a, int b, int c, int d, int red, int green, int blue)
+    {
+        builder.vertex(xs[a], ys[a], zs[a]).color(red, green, blue, 255);
+        builder.vertex(xs[b], ys[b], zs[b]).color(red, green, blue, 255);
+        builder.vertex(xs[c], ys[c], zs[c]).color(red, green, blue, 255);
+        builder.vertex(xs[d], ys[d], zs[d]).color(red, green, blue, 255);
+    }
+
+
+    private static void draw(VertexBuffer buffer, Matrix4f view, Matrix4f projection, ShaderProgram shader)
+    {
+        buffer.bind();
+        buffer.draw(view, projection, shader);
+        VertexBuffer.unbind();
+    }
+
+
+    private static void drawOccluders(OccluderCache.Entry occluders, Matrix4f view, Matrix4f projection,
+        ShaderProgram shader)
+    {
+        Matrix4f previousApplied = new Matrix4f(RenderSystem.getModelViewMatrix());
+        Matrix4fStack modelView = RenderSystem.getModelViewStack();
+
+        modelView.pushMatrix();
+        modelView.identity();
+        RenderSystem.applyModelViewMatrix();
+
+        try
+        {
+            if (occluders.boxes > 0 && occluders.buffer != null)
+            {
+                draw(occluders.buffer, view, projection, shader);
+            }
+
+            if (!occluders.cutoutEmpty && occluders.cutoutBuffer != null)
+            {
+                RenderLayer layer = RenderLayer.getCutoutMipped();
+
+                layer.startDrawing();
+
+                ShaderProgram cutoutShader = RenderSystem.getShader();
+
+                if (cutoutShader != null)
+                {
+                    occluders.cutoutBuffer.bind();
+                    occluders.cutoutBuffer.draw(view, projection, cutoutShader);
+                    VertexBuffer.unbind();
+                }
+
+                layer.endDrawing();
+
+                RenderSystem.enableDepthTest();
+                RenderSystem.depthFunc(GL11.GL_LEQUAL);
+                RenderSystem.depthMask(true);
+                RenderSystem.disableBlend();
+                RenderSystem.disableCull();
+            }
+        }
+        finally
+        {
+            restoreModelView(modelView, previousApplied);
+        }
+    }
+
+
+    private static void restoreModelView(Matrix4fStack modelView, Matrix4f previousApplied)
+    {
+        modelView.popMatrix();
+        modelView.pushMatrix();
+        modelView.identity();
+        modelView.mul(previousApplied);
+        RenderSystem.applyModelViewMatrix();
+        modelView.popMatrix();
+    }
+
+
+    private static void reassertPassState(int tile)
+    {
+        ShadowAtlas.rebindTile(tile);
+        RenderSystem.enableDepthTest();
+        RenderSystem.depthFunc(GL11.GL_LEQUAL);
+        RenderSystem.depthMask(true);
+        RenderSystem.disableBlend();
+        RenderSystem.disableCull();
+        RenderSystem.colorMask(false, false, false, false);
+        GL11.glEnable(GL11.GL_DEPTH_TEST);
+        GL11.glDepthMask(true);
+        applyActorDepthOffset();
+    }
+
+
+    private static void applyActorDepthOffset()
+    {
+        if (actorDepthOffset && !suppressActorOffset && !NO_ACTOR_OFFSET)
+        {
+            GL11.glEnable(GL11.GL_POLYGON_OFFSET_FILL);
+            GL11.glPolygonOffset(3F, 4F);
+        }
+        else
+        {
+            GL11.glDisable(GL11.GL_POLYGON_OFFSET_FILL);
+            GL11.glPolygonOffset(0F, 0F);
+        }
+    }
+
+
+    private static void renderEntities(ClientWorld world, Matrix4f view, Matrix4f projection, int tile,
+        double originX, double originY, double originZ, Light light,
+        float range, float tickDelta, Vector3f faceDir)
+    {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        EntityRenderDispatcher dispatcher = mc.getEntityRenderDispatcher();
+        VertexConsumerProvider.Immediate consumers = mc.getBufferBuilders().getEntityVertexConsumers();
+        Matrix4f previousProjection = RenderSystem.getProjectionMatrix();
+        VertexSorter previousSorter = RenderSystem.getVertexSorting();
+        Matrix4f previousApplied = new Matrix4f(RenderSystem.getModelViewMatrix());
+        Matrix4fStack modelView = RenderSystem.getModelViewStack();
+
+        modelView.pushMatrix();
+        modelView.identity();
+        RenderSystem.applyModelViewMatrix();
+        RenderSystem.setProjectionMatrix(projection, VertexSorter.BY_DISTANCE);
+
+        actorDepthOffset = true;
+        applyActorDepthOffset();
+
+        MatrixStack matrices = new MatrixStack();
+
+        matrices.multiplyPositionMatrix(view);
+
+        float rangeSq = range * range;
+        double lightX = light.x;
+        double lightY = light.y;
+        double lightZ = light.z;
+        Set<Integer> allowedIds = !light.groupFilter || light.groups.isEmpty()
+            ? null : allowedEntityIds(light.groups);
+
+        for (Entity entity : FRAME_ENTITIES)
+        {
+            if (entity.isSpectator()
+                || (allowedIds != null && !allowedIds.contains(entity.getId())))
+            {
+                continue;
+            }
+
+            double ex = MathHelper.lerp(tickDelta, entity.prevX, entity.getX());
+            double ey = MathHelper.lerp(tickDelta, entity.prevY, entity.getY());
+            double ez = MathHelper.lerp(tickDelta, entity.prevZ, entity.getZ());
+            double dx = ex - lightX;
+            double dy = ey - lightY;
+            double dz = ez - lightZ;
+
+            if (dx * dx + dy * dy + dz * dz > rangeSq)
+            {
+                continue;
+            }
+
+            if (!facesDir(dx, dy, dz, Math.max(entity.getWidth(), entity.getHeight()) + 0.5D, faceDir))
+            {
+                continue;
+            }
+
+            try
+            {
+                dispatcher.render(entity, ex - originX, ey - originY, ez - originZ,
+                    entity.getYaw(), tickDelta, matrices, consumers, FULL_BRIGHT);
+            }
+            catch (Throwable ignored)
+            {}
+        }
+
+        try
+        {
+            consumers.draw();
+            renderBbsForms(world, matrices, tile, originX, originY, originZ, light, rangeSq, tickDelta, faceDir);
+        }
+        finally
+        {
+            actorDepthOffset = false;
+            applyActorDepthOffset();
+            RenderSystem.setProjectionMatrix(previousProjection, previousSorter);
+            restoreModelView(modelView, previousApplied);
+        }
+    }
+
+
+    private static Set<Integer> allowedEntityIds(Set<String> groups)
+    {
+        Set<Integer> ids = new HashSet<>();
+
+        for (BaseFilmController controller : FilmLightTracker.controllers())
+        {
+            if (controller == null || controller.film == null)
+            {
+                continue;
+            }
+
+            Map<String, Integer> actors = controller.getActors();
+
+            if (actors == null)
+            {
+                continue;
+            }
+
+            for (Map.Entry<String, Integer> entry : actors.entrySet())
+            {
+                for (Replay replay : controller.film.replays.getList())
+                {
+                    if (entry.getKey().equals(replay.getId())
+                        && ActorCategories.allowed(groups, Replay.normalizeCategory(replay.category.get())))
+                    {
+                        ids.add(entry.getValue());
+
+                        break;
+                    }
+                }
+            }
+        }
+
+        return ids;
+    }
+
+
+    private static void renderBbsForms(ClientWorld world, MatrixStack matrices, int tile,
+        double originX, double originY, double originZ, Light light,
+        float rangeSq, float tickDelta, Vector3f faceDir)
+    {
+        double lightX = light.x;
+        double lightY = light.y;
+        double lightZ = light.z;
+        List<BaseFilmController> controllers = FilmLightTracker.controllers();
+        boolean previousIris = BBSRendering.isIris();
+
+        BBSRendering.setIris(false);
+
+        try
+        {
+            reassertPassState(tile);
+
+            for (BaseFilmController controller : controllers)
+            {
+                for (Map.Entry<String, IEntity> entry : controller.getEntities().entrySet())
+                {
+                    IEntity actor = entry.getValue();
+                    Form form = actor == null ? null : actor.getForm();
+
+                    if (form == null || (light.groupFilter
+                        && !ActorCategories.allowed(light.groups,
+                            ActorCategories.categoryOf(controller, entry.getKey()))))
+                    {
+                        continue;
+                    }
+
+                    float transition = controller.getRenderTransition(actor, tickDelta);
+                    double ex = MathHelper.lerp(transition, actor.getPrevX(), actor.getX());
+                    double ey = MathHelper.lerp(transition, actor.getPrevY(), actor.getY());
+                    double ez = MathHelper.lerp(transition, actor.getPrevZ(), actor.getZ());
+                    double dx = ex - lightX;
+                    double dy = ey - lightY;
+                    double dz = ez - lightZ;
+                    double actorMargin = 1.6D;
+                    double actorReach = Math.sqrt(rangeSq) + actorMargin;
+
+                    if (dx * dx + dy * dy + dz * dz > actorReach * actorReach)
+                    {
+                        continue;
+                    }
+
+                    if (!facesDir(dx, dy, dz, actorMargin, faceDir))
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        Matrix4f model = FilmMatrices.getMatrixForRenderWithRotation(
+                            actor, originX, originY, originZ, transition);
+
+                        matrices.push();
+                        matrices.multiplyPositionMatrix(model);
+
+                        FormRenderingContext context = new FormRenderingContext()
+                            .set(FormRenderType.ENTITY, actor, matrices, FULL_BRIGHT,
+                                OverlayTexture.DEFAULT_UV, transition);
+
+                        FormUtilsClient.render(form, context);
+                        matrices.pop();
+                    }
+                    catch (Throwable ignored)
+                    {}
+
+                    reassertPassState(tile);
+                }
+            }
+
+            int minChunkX = ((int) Math.floor(lightX - Math.sqrt(rangeSq))) >> 4;
+            int maxChunkX = ((int) Math.floor(lightX + Math.sqrt(rangeSq))) >> 4;
+            int minChunkZ = ((int) Math.floor(lightZ - Math.sqrt(rangeSq))) >> 4;
+            int maxChunkZ = ((int) Math.floor(lightZ + Math.sqrt(rangeSq))) >> 4;
+
+            for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++)
+            {
+                for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++)
+                {
+                    for (ModelBlockEntry entry : modelBlocksInChunk(world, chunkX, chunkZ))
+                    {
+                        Form form = entry.props.getForm();
+                        double dx = entry.x - lightX;
+                        double dy = entry.y - lightY;
+                        double dz = entry.z - lightZ;
+                        double blockMargin = 2D;
+                        double blockReach = Math.sqrt(rangeSq) + blockMargin;
+
+                        if (dx * dx + dy * dy + dz * dz > blockReach * blockReach)
+                        {
+                            continue;
+                        }
+
+                        if (!facesDir(dx, dy, dz, blockMargin, faceDir))
+                        {
+                            continue;
+                        }
+
+                        try
+                        {
+                            BlockPos pos = entry.block.getPos();
+
+                            matrices.push();
+                            matrices.translate(
+                                pos.getX() + 0.5F - originX,
+                                pos.getY() - originY,
+                                pos.getZ() + 0.5F - originZ);
+                            MatrixStackUtils.applyTransform(matrices, entry.props.getTransform());
+
+                            FormRenderingContext context = new FormRenderingContext()
+                                .set(FormRenderType.MODEL_BLOCK, entry.block.getEntity(), matrices,
+                                    FULL_BRIGHT, OverlayTexture.DEFAULT_UV, tickDelta);
+
+                            FormUtilsClient.render(form, context);
+                            matrices.pop();
+                        }
+                        catch (Throwable ignored)
+                        {}
+
+                        reassertPassState(tile);
+                    }
+                }
+            }
+
+            FormUtilsClient.getProvider().draw();
+        }
+        finally
+        {
+            BBSRendering.setIris(previousIris);
+            reassertPassState(tile);
+        }
+    }
+
+
+    private static final class Persisted
+    {
+        int tile;
+        final Matrix4f matrix = new Matrix4f();
+        final int[] actorTile = {-1, -1, -1, -1};
+        final float[] actorNear = new float[Light.ACTOR_SLOTS];
+        final float[] actorFar = new float[Light.ACTOR_SLOTS];
+        final float[] actorTan = new float[Light.ACTOR_SLOTS];
+        final Matrix4f[] actorMatrix = {new Matrix4f(), new Matrix4f(), new Matrix4f(), new Matrix4f()};
+        final boolean[] hasTarget = new boolean[Light.ACTOR_SLOTS];
+        final double[] targetX = new double[Light.ACTOR_SLOTS];
+        final double[] targetY = new double[Light.ACTOR_SLOTS];
+        final double[] targetZ = new double[Light.ACTOR_SLOTS];
+        final boolean[] snapValid = new boolean[Light.ACTOR_SLOTS];
+        final double[] snapX = new double[Light.ACTOR_SLOTS];
+        final double[] snapY = new double[Light.ACTOR_SLOTS];
+        final double[] snapZ = new double[Light.ACTOR_SLOTS];
+        final double[] snapDist = new double[Light.ACTOR_SLOTS];
+
+        boolean valid;
+        boolean hadDynamic;
+        int tiles;
+        double x;
+        double y;
+        double z;
+        float dirX;
+        float dirY;
+        float dirZ;
+        float range;
+        float cosOuter;
+        boolean dispersed;
+        boolean groupFilter;
+        int groupsHash;
+        int occludersFrame = -1;
+
+
+        boolean sameState(Light light, int tileCount)
+        {
+            return this.tiles == tileCount
+                && Math.abs(this.x - light.x) < 1e-4D
+                && Math.abs(this.y - light.y) < 1e-4D
+                && Math.abs(this.z - light.z) < 1e-4D
+                && Math.abs(this.dirX - light.dirX) < 1e-4F
+                && Math.abs(this.dirY - light.dirY) < 1e-4F
+                && Math.abs(this.dirZ - light.dirZ) < 1e-4F
+                && Math.abs(this.range - light.range) < 1e-4F
+                && Math.abs(this.cosOuter - light.cosOuter) < 1e-4F
+                && this.dispersed == (light.dispersion > 0.001F)
+                && this.groupFilter == light.groupFilter
+                && this.groupsHash == light.groups.hashCode();
+        }
+
+
+        void record(Light light, int tileCount, boolean dynamic)
+        {
+            this.valid = true;
+            this.hadDynamic = dynamic;
+            this.tiles = tileCount;
+            this.x = light.x;
+            this.y = light.y;
+            this.z = light.z;
+            this.dirX = light.dirX;
+            this.dirY = light.dirY;
+            this.dirZ = light.dirZ;
+            this.range = light.range;
+            this.cosOuter = light.cosOuter;
+            this.dispersed = light.dispersion > 0.001F;
+            this.groupFilter = light.groupFilter;
+            this.groupsHash = light.groups.hashCode();
+        }
+    }
+
+
+    private static final class ModelBlockEntry
+    {
+        final ModelBlockEntity block;
+        final ModelProperties props;
+        final double x;
+        final double y;
+        final double z;
+
+
+        ModelBlockEntry(ModelBlockEntity block, ModelProperties props, double x, double y, double z)
+        {
+            this.block = block;
+            this.props = props;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+        }
+    }
+}

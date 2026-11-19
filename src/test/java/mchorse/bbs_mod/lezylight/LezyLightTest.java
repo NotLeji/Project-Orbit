@@ -24,6 +24,7 @@ import org.joml.Matrix4f;
 
 import java.io.InputStream;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 
 /**
  * Headless Part 1 verification for LezyLight core model, registry, forms, presets, icons, and 1.21.1 transforms.
@@ -41,6 +42,9 @@ public class LezyLightTest
         {
             testModelBlockTransform();
             testClientIconsKeysAndPresets();
+            testShadowMapperUsesCube();
+            testLightScreenRect();
+            testShaderConstantsParity();
         }
 
         System.out.println("LezyLightTest: all checks passed!");
@@ -302,6 +306,104 @@ public class LezyLightTest
         check(form.toon.getOriginalValue().enabled, "Anime preset enables toon on original value");
         check(form.toon.get().enabled, "Anime preset syncs toon runtime value");
         check("anime".equals(form.preset.get()), "Anime preset records preset id");
+    }
+
+
+    private static void testShadowMapperUsesCube() throws Exception
+    {
+        Class<?> mapper = Class.forName("mchorse.bbs_mod.lezylight.shadow.ShadowMapper");
+        Method usesCube = mapper.getMethod("usesCube", Light.class);
+
+        Light point = new Light();
+        point.type = Light.Type.POINT;
+        check((Boolean) usesCube.invoke(null, point), "Point light always uses 6-face cube shadow map");
+
+        Light narrowSpot = new Light();
+        narrowSpot.type = Light.Type.SPOT;
+        narrowSpot.cosOuter = (float) Math.cos(Math.toRadians(30D));
+        check(!(Boolean) usesCube.invoke(null, narrowSpot), "Narrow spot uses single-tile frustum shadow map");
+
+        Light wideSpot = new Light();
+        wideSpot.type = Light.Type.SPOT;
+        wideSpot.cosOuter = (float) Math.cos(Math.toRadians(75D));
+        check((Boolean) usesCube.invoke(null, wideSpot), "Wide spot (>120deg) falls back to cube shadow map");
+    }
+
+
+    private static void testLightScreenRect() throws Exception
+    {
+        Class<?> rect = Class.forName("mchorse.bbs_mod.lezylight.render.LightScreenRect");
+        Method compute = rect.getMethod("compute", Light.class, Matrix4f.class, Vec3d.class, int.class, int.class);
+        int offscreen = rect.getField("OFFSCREEN").getInt(null);
+        int partial = rect.getField("PARTIAL").getInt(null);
+        int fullscreen = rect.getField("FULLSCREEN").getInt(null);
+        int[] box = (int[]) rect.getField("RECT").get(null);
+
+        Matrix4f viewProj = new Matrix4f()
+            .perspective((float) Math.toRadians(70D), 16F / 9F, 0.05F, 256F);
+        Vec3d camera = new Vec3d(0D, 0D, 0D);
+
+        Light ambient = new Light();
+        ambient.type = Light.Type.AMBIENT;
+        check((Integer) compute.invoke(null, ambient, viewProj, camera, 1920, 1080) == fullscreen,
+            "Ambient light must classify as FULLSCREEN");
+
+        Light front = new Light();
+        front.type = Light.Type.POINT;
+        front.x = 0D;
+        front.y = 0D;
+        front.z = -12D;
+        front.range = 2F;
+        check((Integer) compute.invoke(null, front, viewProj, camera, 1920, 1080) == partial,
+            "Small point light ahead of camera must classify as PARTIAL");
+        check(box[2] > 0 && box[3] > 0 && box[0] >= 0 && box[1] >= 0 && box[0] + box[2] <= 1920,
+            "Partial scissor box must stay inside viewport bounds");
+
+        Light side = new Light();
+        side.type = Light.Type.POINT;
+        side.x = 40D;
+        side.y = 0D;
+        side.z = -10D;
+        side.range = 2F;
+        check((Integer) compute.invoke(null, side, viewProj, camera, 1920, 1080) == offscreen,
+            "Point light outside horizontal frustum must classify as OFFSCREEN");
+
+        Light behind = new Light();
+        behind.type = Light.Type.POINT;
+        behind.x = 0D;
+        behind.y = 0D;
+        behind.z = 12D;
+        behind.range = 2F;
+        check((Integer) compute.invoke(null, behind, viewProj, camera, 1920, 1080) == fullscreen,
+            "Box behind near plane (w <= 0) conservatively falls back to FULLSCREEN");
+
+        Light enclosing = new Light();
+        enclosing.type = Light.Type.POINT;
+        enclosing.x = 0D;
+        enclosing.y = 0D;
+        enclosing.z = -1D;
+        enclosing.range = 5F;
+        check((Integer) compute.invoke(null, enclosing, viewProj, camera, 1920, 1080) == fullscreen,
+            "Camera inside light range sphere must classify as FULLSCREEN");
+    }
+
+
+    private static void testShaderConstantsParity() throws Exception
+    {
+        Class<?> atlas = Class.forName("mchorse.bbs_mod.lezylight.shadow.ShadowAtlas");
+        int defaultTile = atlas.getField("DEFAULT_TILE_SIZE").getInt(null);
+        float near = atlas.getField("NEAR").getFloat(null);
+
+        try (InputStream stream = LezyLightTest.class.getResourceAsStream("/assets/bbs/shaders/include/lezylight_model.glsl"))
+        {
+            check(stream != null, "lezylight_model.glsl must exist on classpath");
+            String glsl = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+
+            check(glsl.contains("float LEZY_TILE = " + defaultTile + ".0;"),
+                "LEZY_TILE default must match ShadowAtlas.DEFAULT_TILE_SIZE");
+            check(glsl.contains("const float LEZY_NEAR = " + near + ";"),
+                "LEZY_NEAR must match ShadowAtlas.NEAR");
+        }
     }
 
 

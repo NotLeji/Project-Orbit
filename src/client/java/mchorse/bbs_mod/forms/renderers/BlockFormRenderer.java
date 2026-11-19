@@ -11,6 +11,9 @@ import mchorse.bbs_mod.forms.renderers.utils.FluidVertexConsumer;
 import mchorse.bbs_mod.forms.renderers.utils.FormColorBlend;
 import mchorse.bbs_mod.forms.renderers.utils.FormOverlay;
 import mchorse.bbs_mod.forms.renderers.utils.SingleBlockRenderView;
+import mchorse.bbs_mod.lezylight.collect.GlassDispersion;
+import mchorse.bbs_mod.lezylight.collect.GlassFormCollector;
+import mchorse.bbs_mod.lezylight.shadow.ShadowMapper;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.colors.Color;
@@ -148,7 +151,13 @@ public class BlockFormRenderer extends FormRenderer<BlockForm>
     @Override
     protected void render3D(FormRenderingContext context)
     {
-        mchorse.bbs_mod.lezylight.collect.GlassFormCollector.collect(this.form, context);
+        GlassFormCollector.collect(this.form, context);
+
+        if (ShadowMapper.isActive()
+            && GlassDispersion.tintOf(this.form.blockState.get().getBlock()) != null)
+        {
+            return;
+        }
 
         CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();
         int light = context.light;
