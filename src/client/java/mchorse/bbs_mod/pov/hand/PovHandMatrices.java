@@ -1,0 +1,152 @@
+package mchorse.bbs_mod.pov.hand;
+
+import mchorse.bbs_mod.cubic.ModelInstance;
+import mchorse.bbs_mod.cubic.data.model.ModelGroup;
+import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
+import mchorse.bbs_mod.forms.renderers.utils.MatrixCacheEntry;
+import mchorse.bbs_mod.utils.MathUtils;
+import mchorse.bbs_mod.utils.StringUtils;
+import net.minecraft.client.util.math.MatrixStack;
+import org.joml.Matrix4f;
+
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Caches camera-space bone and bodypart matrices captured during first-person hand rendering
+ * for nested bodypart attachment, stencil picking, and 3D gizmo dragging.
+ */
+public class PovHandMatrices
+{
+    private static final Map<String, Matrix4f> FULL_MATRICES = new LinkedHashMap<>();
+    private static final Matrix4f CAMERA_ROOT = new Matrix4f();
+
+
+    /**
+     * Clears all captured first-person hand matrices for the current frame.
+     */
+    public static void clear()
+    {
+        FULL_MATRICES.clear();
+        CAMERA_ROOT.identity();
+    }
+
+
+    /**
+     * Records the root camera-space hand transform.
+     */
+    public static void setCameraRoot(Matrix4f root)
+    {
+        if (root != null)
+        {
+            CAMERA_ROOT.set(root);
+        }
+        else
+        {
+            CAMERA_ROOT.identity();
+        }
+    }
+
+
+    /**
+     * Returns a copy of the root camera-space hand transform.
+     */
+    public static Matrix4f getCameraRoot()
+    {
+        return new Matrix4f(CAMERA_ROOT);
+    }
+
+
+    /**
+     * Stores a full camera-space matrix under {@code key}.
+     */
+    public static void putFull(String key, Matrix4f matrix)
+    {
+        if (key != null && !key.isEmpty() && matrix != null)
+        {
+            FULL_MATRICES.put(key, new Matrix4f(matrix));
+        }
+    }
+
+
+    /**
+     * Returns a copy of the captured camera-space matrix for {@code key}, or {@code null}.
+     */
+    public static Matrix4f getFull(String key)
+    {
+        if (key == null || key.isEmpty())
+        {
+            return null;
+        }
+
+        Matrix4f matrix = FULL_MATRICES.get(key);
+
+        return matrix == null ? null : new Matrix4f(matrix);
+    }
+
+
+    /**
+     * Returns all captured keys and matrices as a snapshot map.
+     */
+    public static Map<String, Matrix4f> getAll()
+    {
+        return FULL_MATRICES;
+    }
+
+
+    /**
+     * Captures every visible bone matrix from {@code cache} combined with {@code baseStack}.
+     */
+    public static void capture(String prefix, ModelInstance model, MatrixStack baseStack, MatrixCache cache)
+    {
+        if (model == null || baseStack == null || cache == null)
+        {
+            return;
+        }
+
+        Matrix4f base = baseStack.peek().getPositionMatrix();
+        Set<String> hidden = new HashSet<>();
+
+        if (model.model != null)
+        {
+            for (ModelGroup group : model.model.getAllGroups())
+            {
+                if (!group.visible)
+                {
+                    hidden.add(group.id);
+                }
+            }
+        }
+
+        for (Map.Entry<String, MatrixCacheEntry> entry : cache.entrySet())
+        {
+            String boneName = entry.getKey();
+
+            if (hidden.contains(boneName))
+            {
+                continue;
+            }
+
+            Matrix4f combined = new Matrix4f(base).mul(entry.getValue().matrix());
+            String key = StringUtils.combinePaths(prefix, boneName);
+
+            FULL_MATRICES.put(key, combined);
+
+            if (prefix != null && !prefix.isEmpty())
+            {
+                FULL_MATRICES.putIfAbsent(boneName, combined);
+            }
+        }
+    }
+
+
+    /**
+     * Returns the camera-space fallback matrix when a bodypart has no resolved attachment bone.
+     */
+    public static Matrix4f getFallbackBodyPartMatrix()
+    {
+        return new Matrix4f().translate(0F, -0.75F, -1.2F).rotateY(MathUtils.PI);
+    }
+}

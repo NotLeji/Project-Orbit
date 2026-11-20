@@ -1,0 +1,705 @@
+package mchorse.bbs_mod.pov.hand;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.systems.VertexSorter;
+import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.client.PreviewSnap;
+import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.forms.FormUtilsClient;
+import mchorse.bbs_mod.forms.entities.IEntity;
+import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.forms.forms.ModelForm;
+import mchorse.bbs_mod.forms.renderers.FormRenderer;
+import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
+import mchorse.bbs_mod.pov.camera.PovPlaybackContext;
+import mchorse.bbs_mod.pov.clip.PovCameraClips;
+import mchorse.bbs_mod.pov.clip.PovClip;
+import mchorse.bbs_mod.ui.dashboard.UIDashboard;
+import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.controller.UIFilmController;
+import mchorse.bbs_mod.ui.framework.UIScreen;
+import mchorse.bbs_mod.ui.framework.elements.utils.StencilMap;
+import mchorse.bbs_mod.utils.MathUtils;
+import mchorse.bbs_mod.utils.MatrixStackUtils;
+import mchorse.bbs_mod.utils.colors.Color;
+import mchorse.bbs_mod.utils.colors.OverlayBlend;
+import mchorse.bbs_mod.utils.pose.PoseTransform;
+import net.minecraft.block.Block;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.AbstractClientPlayerEntity;
+import net.minecraft.client.render.Camera;
+import net.minecraft.client.render.LightmapTextureManager;
+import net.minecraft.client.render.OverlayTexture;
+import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.RenderLayers;
+import net.minecraft.client.render.VertexConsumerProvider;
+import net.minecraft.client.render.item.HeldItemRenderer;
+import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.item.BlockItem;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.Arm;
+import net.minecraft.util.Hand;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.RotationAxis;
+import net.minecraft.world.LightType;
+import net.minecraft.world.World;
+import org.joml.Matrix4f;
+import org.joml.Matrix4fStack;
+
+/**
+ * Renders the Form-backed first-person POV hands, held items, and attached bodyparts
+ * in both standard OpenGL and Iris shader pipelines.
+ */
+public class PovHandRenderer
+{
+    public static final float HAND_FOV = 70F;
+    public static final float HAND_NEAR = 0.05F;
+    public static final float HAND_FAR = 100.0F;
+
+    private static boolean inHandEditor;
+    private static boolean renderingIrisHand;
+    private static boolean renderingStencil;
+    private static Form activeHandForm;
+    private static HandState activeHandState;
+    private static Hand activeRenderHand = Hand.MAIN_HAND;
+    private static ItemStack activeIdentityStack;
+
+
+    /**
+     * Marks whether {@code UIPovHandEditor} is currently active so in-game hand rendering defers to it.
+     */
+    public static void setInHandEditor(boolean value)
+    {
+        inHandEditor = value;
+    }
+
+
+    public static boolean isInHandEditor()
+    {
+        return inHandEditor;
+    }
+
+
+    public static boolean isRenderingIrisHand()
+    {
+        return renderingIrisHand;
+    }
+
+
+    public static void setRenderingIrisHand(boolean value)
+    {
+        renderingIrisHand = value;
+    }
+
+
+    public static boolean isRenderingStencil()
+    {
+        return renderingStencil;
+    }
+
+
+    public static void setRenderingStencil(boolean value)
+    {
+        renderingStencil = value;
+    }
+
+
+    public static Hand getActiveRenderHand()
+    {
+        return activeRenderHand;
+    }
+
+
+    public static ItemStack getActiveIdentityStack()
+    {
+        return activeIdentityStack != null ? activeIdentityStack : ItemStack.EMPTY;
+    }
+
+
+    /**
+     * Builds the fixed {@code 70°} vertical FOV hand projection matrix ({@code near=0.05F, far=100F}).
+     */
+    public static Matrix4f createHandProjection(float aspect)
+    {
+        float safeAspect = aspect > 0F && Float.isFinite(aspect) ? aspect : 16F / 9F;
+
+        return new Matrix4f().perspective((float) Math.toRadians(HAND_FOV), safeAspect, HAND_NEAR, HAND_FAR);
+    }
+
+
+    /**
+     * Returns the game's POV hand aspect ratio from video export resolution or {@code 16:9} fallback.
+     */
+    public static float getGameAspect()
+    {
+        int width = BBSRendering.getVideoWidth();
+        int height = BBSRendering.getVideoHeight();
+
+        return width > 0 && height > 0 ? (float) width / height : 16F / 9F;
+    }
+
+
+    /**
+     * Applies camera-lag inertia rotation scaled by {@code state.lagInfluence}.
+     */
+    public static void applyCameraLag(MatrixStack stack, HandState state, float viewYaw, float viewPitch, boolean hasYaw, boolean hasPitch)
+    {
+        if (stack == null || state == null || state.lagInfluence <= 0F)
+        {
+            return;
+        }
+
+        if (hasPitch)
+        {
+            stack.multiply(RotationAxis.POSITIVE_X.rotationDegrees((viewPitch - state.renderPitch) * 0.1F * state.lagInfluence));
+        }
+
+        if (hasYaw)
+        {
+            stack.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(MathHelper.wrapDegrees(viewYaw - state.renderYaw) * 0.1F * state.lagInfluence));
+        }
+    }
+
+
+    /**
+     * Applies first-person walk bobbing translation and rotation scaled by {@code state.lagInfluence}.
+     */
+    public static void applyBobbing(MatrixStack stack, HandState state)
+    {
+        if (stack == null || state == null || state.bobStrength <= 0F || state.lagInfluence <= 0F)
+        {
+            return;
+        }
+
+        float phase = -state.bobPhase;
+        float strength = state.bobStrength * state.lagInfluence;
+
+        stack.translate(
+            MathHelper.sin(phase * MathUtils.PI) * strength * 0.5F,
+            -Math.abs(MathHelper.cos(phase * MathUtils.PI) * strength),
+            0F
+        );
+        stack.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(MathHelper.sin(phase * MathUtils.PI) * strength * 3F));
+        stack.multiply(RotationAxis.POSITIVE_X.rotationDegrees(Math.abs(MathHelper.cos(phase * MathUtils.PI - 0.2F) * strength) * 5F));
+    }
+
+
+    /**
+     * Applies vanilla's first-person bare-arm placement, equip offset, and swing offset onto {@code stack}.
+     */
+    public static void applyBareArmTransform(MatrixStack stack, Arm arm, float equipProgress, float swingProgress)
+    {
+        float side = arm != Arm.LEFT ? 1F : -1F;
+        float sqrtSwing = MathHelper.sqrt(swingProgress);
+        float dx = -0.3F * MathHelper.sin(sqrtSwing * MathUtils.PI);
+        float dy = 0.4F * MathHelper.sin(sqrtSwing * MathUtils.PI * 2F);
+        float dz = -0.4F * MathHelper.sin(swingProgress * MathUtils.PI);
+
+        stack.translate(side * (dx + 0.64F), dy - 0.6F + equipProgress * -0.6F, dz - 0.72F);
+        stack.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(side * 45F));
+
+        float sinSwingSq = MathHelper.sin(swingProgress * swingProgress * MathUtils.PI);
+        float sinSqrt = MathHelper.sin(sqrtSwing * MathUtils.PI);
+
+        stack.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(side * sinSqrt * 70F));
+        stack.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(side * sinSwingSq * -20F));
+        stack.translate(side * -1F, 3.6F, 3.5F);
+        stack.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(side * 120F));
+        stack.multiply(RotationAxis.POSITIVE_X.rotationDegrees(200F));
+        stack.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(side * -135F));
+        stack.translate(side * 5.6F, 0F, 0F);
+    }
+
+
+    /**
+     * Returns whether POV first-person hand rendering should take over the world hand pass.
+     */
+    public static boolean shouldRenderInGame()
+    {
+        if (inHandEditor || renderingStencil || PreviewSnap.active)
+        {
+            return false;
+        }
+
+        return resolveRenderTarget(0F) != null;
+    }
+
+
+    /**
+     * Resolves the active world-playback or film-editor POV target, or {@code null} when inactive.
+     */
+    public static RenderTarget resolveRenderTarget(float tickDelta)
+    {
+        PovPlaybackContext playback = PovPlaybackContext.getActive();
+
+        if (playback != null && playback.replay != null)
+        {
+            if (playback.povClip != null && !playback.povClip.hands.get())
+            {
+                return null;
+            }
+
+            float cursor = PovPlaybackContext.getPlaybackCursor(playback.controller, tickDelta);
+            IEntity entity = playback.controller.getEntities().get(playback.replay.getId());
+
+            return new RenderTarget(playback.replay, entity, playback.replay.getTick(cursor), playback.controller.paused ? 0F : tickDelta);
+        }
+
+        if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIFilmPanel filmPanel)
+        {
+            Film film = filmPanel.getData();
+
+            if (film == null || !filmPanel.isVisible())
+            {
+                return null;
+            }
+
+            int mode = filmPanel.getController().getPovMode();
+            float cursor = PovPlaybackContext.getRunnerCursor(filmPanel.getRunner(), tickDelta);
+            Replay replay = null;
+
+            if (mode == UIFilmController.CAMERA_MODE_POV)
+            {
+                replay = filmPanel.replayEditor != null ? filmPanel.replayEditor.getReplay() : null;
+
+                if (replay == null)
+                {
+                    replay = film.getFirstPersonReplay();
+                }
+
+                if (replay == null && !film.replays.getList().isEmpty())
+                {
+                    replay = film.replays.getList().get(0);
+                }
+            }
+            else if (mode == UIFilmController.CAMERA_MODE_CAMERA)
+            {
+                PovClip activeClip = PovCameraClips.getActivePovClip(film.camera, (int) Math.floor(cursor));
+
+                if (activeClip == null || !activeClip.hands.get())
+                {
+                    return null;
+                }
+
+                replay = PovCameraClips.resolveReplay(film, activeClip);
+            }
+
+            if (replay == null)
+            {
+                return null;
+            }
+
+            IEntity entity = filmPanel.getController().getEntities().get(replay.getId());
+
+            return new RenderTarget(replay, entity, replay.getTick(cursor), filmPanel.isRunning() ? tickDelta : 0F);
+        }
+
+        return null;
+    }
+
+
+    /**
+     * Renders the POV hands in the standard (non-Iris) world pass with {@code 70°} projection and depth setup.
+     */
+    public static void renderStandardInGame(float tickDelta, VertexConsumerProvider.Immediate vertexConsumers, int light)
+    {
+        RenderTarget target = resolveRenderTarget(tickDelta);
+
+        if (target == null)
+        {
+            return;
+        }
+
+        HandState state = HandSampler.sample(target.replay, target.exactTick);
+
+        if (!state.visible)
+        {
+            return;
+        }
+
+        Matrix4f oldProj = new Matrix4f(RenderSystem.getProjectionMatrix());
+        Matrix4fStack mvStack = RenderSystem.getModelViewStack();
+
+        PovHandDepthManager.beginStandardHandDepth(state.worldInteraction, state.replayInteraction);
+        RenderSystem.setProjectionMatrix(createHandProjection(getGameAspect()), VertexSorter.BY_Z);
+        mvStack.pushMatrix();
+        mvStack.identity();
+        RenderSystem.applyModelViewMatrix();
+
+        try
+        {
+            MinecraftClient mc = MinecraftClient.getInstance();
+            Camera cam = mc.gameRenderer.getCamera();
+            int camLight = computeCameraLight(cam, light);
+
+            renderHandsInternal(target, state, new MatrixStack(), vertexConsumers, camLight, cam.getYaw(), cam.getPitch(), null);
+            vertexConsumers.draw();
+        }
+        finally
+        {
+            mvStack.popMatrix();
+            RenderSystem.applyModelViewMatrix();
+            RenderSystem.setProjectionMatrix(oldProj, VertexSorter.BY_Z);
+            PovHandDepthManager.endStandardHandDepth(state.worldInteraction, state.replayInteraction);
+        }
+    }
+
+
+    /**
+     * Renders the POV hands inside Iris's {@code HandRenderer} solid or translucent pass.
+     */
+    public static void renderIrisInGame(MatrixStack stack, VertexConsumerProvider vertexConsumers, float tickDelta, int light)
+    {
+        RenderTarget target = resolveRenderTarget(tickDelta);
+
+        if (target == null)
+        {
+            return;
+        }
+
+        HandState state = HandSampler.sample(target.replay, target.exactTick);
+
+        if (!state.visible)
+        {
+            return;
+        }
+
+        MinecraftClient mc = MinecraftClient.getInstance();
+        Camera cam = mc.gameRenderer.getCamera();
+        int camLight = computeCameraLight(cam, light);
+
+        renderHandsInternal(target, state, stack, vertexConsumers, camLight, cam.getYaw(), cam.getPitch(), null);
+    }
+
+
+    /**
+     * Renders the POV hands inside an explicit UI/editor or stencil-picking pass without changing projection.
+     */
+    public static void renderInContext(Replay replay, IEntity entity, float exactTick, float transition, MatrixStack stack, VertexConsumerProvider vertexConsumers, int light, float viewYaw, float viewPitch, StencilMap stencilMap)
+    {
+        if (replay == null)
+        {
+            return;
+        }
+
+        HandState state = HandSampler.sample(replay, exactTick);
+
+        if (!state.visible)
+        {
+            return;
+        }
+
+        RenderTarget target = new RenderTarget(replay, entity, replay.getTick(exactTick), transition);
+
+        renderHandsInternal(target, state, stack, vertexConsumers, light, viewYaw, viewPitch, stencilMap);
+    }
+
+
+    /**
+     * Returns whether the POV item held in {@code hand} uses a translucent block render layer (for Iris).
+     */
+    public static boolean isPovHandTranslucent(Hand hand)
+    {
+        RenderTarget target = resolveRenderTarget(0F);
+
+        if (target == null)
+        {
+            return false;
+        }
+
+        HandState state = HandSampler.sample(target.replay, target.exactTick);
+        ItemStack stack = hand == Hand.OFF_HAND ? state.offHandItem : state.mainHandItem;
+
+        if (stack != null && stack.getItem() instanceof BlockItem blockItem)
+        {
+            Block block = blockItem.getBlock();
+
+            return RenderLayers.getBlockLayer(block.getDefaultState()) == RenderLayer.getTranslucent();
+        }
+
+        return false;
+    }
+
+
+    /**
+     * Renders the Form-backed arm when vanilla {@code HeldItemRenderer} invokes {@code renderArm} or {@code renderArmHoldingItem}.
+     */
+    public static void renderHeldItemArm(MatrixStack matrices, int light, Arm arm)
+    {
+        if (activeHandForm == null)
+        {
+            return;
+        }
+
+        FormRenderer<?> renderer = FormUtilsClient.getRenderer(activeHandForm);
+
+        if (renderer instanceof ModelFormRenderer modelRenderer)
+        {
+            Hand hand = activeRenderHand;
+            Color tint = activeHandState != null ? activeHandState.color : Color.white();
+
+            modelRenderer.renderPovArmBranch(matrices, light, hand, tint, null);
+        }
+    }
+
+
+    private static void renderHandsInternal(RenderTarget target, HandState state, MatrixStack stack, VertexConsumerProvider vertexConsumers, int light, float viewYaw, float viewPitch, StencilMap stencilMap)
+    {
+        Form workingForm = HandStateApplier.prepareRenderForm(target.replay, state, target.exactTick);
+
+        if (workingForm == null)
+        {
+            return;
+        }
+
+        PovBodyPartPlayback.syncParts(workingForm, HandSampler.resolveBaseForm(target.replay));
+        PovHandMatrices.clear();
+
+        boolean hasYaw = !target.replay.keyframes.hand.renderYaw.isEmpty();
+        boolean hasPitch = !target.replay.keyframes.hand.renderPitch.isEmpty();
+
+        stack.push();
+        applyCameraLag(stack, state, viewYaw, viewPitch, hasYaw, hasPitch);
+        applyBobbing(stack, state);
+        MatrixStackUtils.applyTransform(stack, state.cameraOffset);
+        PovHandMatrices.setCameraRoot(stack.peek().getPositionMatrix());
+
+        activeHandForm = workingForm;
+        activeHandState = state;
+        HandPlaybackSession.begin(state, target.exactTick);
+
+        try
+        {
+            renderSingleHand(target, state, workingForm, Hand.MAIN_HAND, stack, vertexConsumers, light, stencilMap);
+            renderSingleHand(target, state, workingForm, Hand.OFF_HAND, stack, vertexConsumers, light, stencilMap);
+            PovBodyPartPlayback.render(workingForm, target.replay, target.entity, stack, light, OverlayTexture.DEFAULT_UV, target.exactTick, target.transition, stencilMap);
+        }
+        finally
+        {
+            HandPlaybackSession.end();
+            activeHandForm = null;
+            activeHandState = null;
+            HandStateApplier.reset(workingForm, target.replay);
+            stack.pop();
+        }
+    }
+
+
+    private static void renderSingleHand(RenderTarget target, HandState state, Form workingForm, Hand hand, MatrixStack stack, VertexConsumerProvider vertexConsumers, int light, StencilMap stencilMap)
+    {
+        boolean isMain = hand == Hand.MAIN_HAND;
+        boolean isRight = isMain != state.mainArm;
+        boolean armVisible = isRight ? state.rightHandVisible : state.leftHandVisible;
+        PoseTransform sidePose = isRight ? state.rightPose : state.leftPose;
+
+        if (!sidePose.visible)
+        {
+            return;
+        }
+
+        ItemStack item = isMain ? state.mainHandItem : state.offHandItem;
+        boolean hasItem = item != null && !item.isEmpty();
+
+        if (!hasItem && !armVisible)
+        {
+            return;
+        }
+
+        Arm arm = isRight ? Arm.RIGHT : Arm.LEFT;
+        float equipProgress = 1F - (isMain ? state.mainEquip : state.offEquip);
+        float swingProgress = HandPlaybackSession.getEffectiveSwingProgress(state, hand);
+
+        stack.push();
+        MatrixStackUtils.applyTransform(stack, sidePose);
+        applySideColorOverlay(workingForm, state, sidePose);
+        activeRenderHand = hand;
+
+        try
+        {
+            if (!hasItem)
+            {
+                renderBareArm(workingForm, stack, light, hand, arm, equipProgress, swingProgress, sidePose, state, stencilMap);
+            }
+            else if (stencilMap == null)
+            {
+                renderHeldItem(state, hand, item, equipProgress, swingProgress, viewPitchForItem(state, target), stack, vertexConsumers, light);
+            }
+            else if (armVisible)
+            {
+                renderBareArm(workingForm, stack, light, hand, arm, equipProgress, swingProgress, sidePose, state, stencilMap);
+            }
+        }
+        finally
+        {
+            restoreSideColorOverlay(workingForm, state);
+            stack.pop();
+        }
+    }
+
+
+    private static void renderBareArm(Form workingForm, MatrixStack stack, int light, Hand hand, Arm arm, float equipProgress, float swingProgress, PoseTransform sidePose, HandState state, StencilMap stencilMap)
+    {
+        FormRenderer<?> renderer = FormUtilsClient.getRenderer(workingForm);
+
+        if (!(renderer instanceof ModelFormRenderer modelRenderer))
+        {
+            return;
+        }
+
+        Color tint = state.color.copy();
+
+        tint.mul(sidePose.color);
+
+        stack.push();
+        applyBareArmTransform(stack, arm, equipProgress, swingProgress);
+        modelRenderer.renderPovArmBranch(stack, light, hand, tint, stencilMap);
+        stack.pop();
+    }
+
+
+    private static void renderHeldItem(HandState state, Hand hand, ItemStack item, float equipProgress, float swingProgress, float pitch, MatrixStack stack, VertexConsumerProvider vertexConsumers, int light)
+    {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        AbstractClientPlayerEntity player = mc.player;
+
+        if (player == null || mc.gameRenderer == null || mc.gameRenderer.firstPersonRenderer == null)
+        {
+            return;
+        }
+
+        HeldItemRenderer held = mc.gameRenderer.firstPersonRenderer;
+
+        if (held instanceof HeldItemAccessor accessor)
+        {
+            activeIdentityStack = item;
+
+            try
+            {
+                accessor.bbs$renderFirstPersonItem(
+                    player,
+                    HandPlaybackSession.getItemRenderTickDelta(),
+                    pitch,
+                    hand,
+                    swingProgress,
+                    item,
+                    equipProgress,
+                    stack,
+                    vertexConsumers,
+                    light
+                );
+            }
+            finally
+            {
+                activeIdentityStack = null;
+            }
+        }
+    }
+
+
+    private static float viewPitchForItem(HandState state, RenderTarget target)
+    {
+        MinecraftClient mc = MinecraftClient.getInstance();
+
+        if (mc != null && mc.gameRenderer != null && mc.gameRenderer.getCamera() != null)
+        {
+            return mc.gameRenderer.getCamera().getPitch();
+        }
+
+        return state.renderPitch;
+    }
+
+
+    private static void applySideColorOverlay(Form workingForm, HandState state, PoseTransform sidePose)
+    {
+        if (workingForm instanceof ModelForm modelForm)
+        {
+            Color combined = modelForm.color.getOriginalValue().copy();
+
+            combined.mul(state.color);
+            combined.mul(sidePose.color);
+            modelForm.color.setRuntimeValue(combined);
+        }
+
+        if (sidePose.overlay.a > 0F)
+        {
+            Color overlay = workingForm.overlayColor.get().copy();
+
+            OverlayBlend.stack(overlay, sidePose.overlay);
+            workingForm.overlayColor.setRuntimeValue(overlay);
+        }
+    }
+
+
+    private static void restoreSideColorOverlay(Form workingForm, HandState state)
+    {
+        if (workingForm instanceof ModelForm modelForm)
+        {
+            Color base = modelForm.color.getOriginalValue().copy();
+
+            base.mul(state.color);
+            modelForm.color.setRuntimeValue(base);
+        }
+
+        if (state.colorOverlay.a > 0F)
+        {
+            Color overlay = workingForm.overlayColor.getOriginalValue().copy();
+
+            OverlayBlend.stack(overlay, state.colorOverlay);
+            workingForm.overlayColor.setRuntimeValue(overlay);
+        }
+        else
+        {
+            workingForm.overlayColor.setRuntimeValue(null);
+        }
+    }
+
+
+    private static int computeCameraLight(Camera camera, int fallbackLight)
+    {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        World world = mc == null ? null : mc.world;
+
+        if (world == null || camera == null)
+        {
+            return fallbackLight;
+        }
+
+        BlockPos pos = camera.getBlockPos();
+        int block = world.getLightLevel(LightType.BLOCK, pos);
+        int sky = world.getLightLevel(LightType.SKY, pos);
+
+        return LightmapTextureManager.pack(block, sky);
+    }
+
+
+    /**
+     * Resolved replay, entity, and tick for a POV hand render pass.
+     */
+    public static final class RenderTarget
+    {
+        public final Replay replay;
+        public final IEntity entity;
+        public final float exactTick;
+        public final float transition;
+
+
+        public RenderTarget(Replay replay, IEntity entity, float exactTick, float transition)
+        {
+            this.replay = replay;
+            this.entity = entity;
+            this.exactTick = exactTick;
+            this.transition = transition;
+        }
+    }
+
+
+    /**
+     * Duck interface implemented by {@code HeldItemRendererPovMixin} to invoke {@code renderFirstPersonItem}.
+     */
+    public interface HeldItemAccessor
+    {
+        public void bbs$renderFirstPersonItem(AbstractClientPlayerEntity player, float tickDelta, float pitch, Hand hand, float swingProgress, ItemStack item, float equipProgress, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light);
+    }
+}

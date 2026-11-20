@@ -23,10 +23,16 @@ import mchorse.bbs_mod.pov.hand.HandPlaybackSession;
 import mchorse.bbs_mod.pov.hand.HandSampler;
 import mchorse.bbs_mod.pov.hand.HandState;
 import mchorse.bbs_mod.pov.hand.HandStateApplier;
+import mchorse.bbs_mod.pov.hand.PovBodyPartPlayback;
+import mchorse.bbs_mod.pov.hand.PovHandDepthManager;
+import mchorse.bbs_mod.pov.hand.PovHandMatrices;
+import mchorse.bbs_mod.pov.hand.PovHandRenderer;
+import mchorse.bbs_mod.pov.hand.PovItemPose;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
+import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.clips.ClipFactory;
 import mchorse.bbs_mod.utils.clips.Clips;
 import mchorse.bbs_mod.utils.colors.Color;
@@ -35,9 +41,12 @@ import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 import mchorse.bbs_mod.utils.pose.Pose;
 import mchorse.bbs_mod.utils.pose.PoseTransform;
 import mchorse.bbs_mod.utils.pose.Transform;
+import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.Hand;
 import net.minecraft.util.UseAction;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 import java.util.Set;
 import java.util.UUID;
@@ -66,6 +75,7 @@ public class PovTest
         testPovCameraModeAndF4ClockAndProtection();
         testHandSamplingMathAndInheritance();
         testHandStateApplierAndPlaybackSession();
+        testHandProjectionItemPoseMatricesAndDepthModes();
 
         if (failures > 0)
         {
@@ -534,6 +544,81 @@ public class PovTest
         check(!HandPlaybackSession.shouldSuppressConsumeSwing(1, UseAction.EAT), "Active EAT swing preserved when activeHand == 1");
         check(HandPlaybackSession.computeTimeLeft(72000, 10) == 72000 - 11, "computeTimeLeft computes maxUseTime - useTime - 1");
         HandPlaybackSession.end();
+    }
+
+
+    private static void testHandProjectionItemPoseMatricesAndDepthModes()
+    {
+        Matrix4f proj = PovHandRenderer.createHandProjection(16F / 9F);
+        float expectedM11 = 1F / (float) Math.tan(Math.toRadians(70D) * 0.5D);
+
+        check(Math.abs(proj.m11() - expectedM11) < 0.001F, "Hand projection uses 70 degree vertical FOV");
+        check(Math.abs(proj.m00() - expectedM11 / (16F / 9F)) < 0.001F, "Hand projection uses 16:9 aspect ratio");
+
+        HandState state = new HandState();
+        PoseTransform mainItemPose = state.itemPose.getOrCreate(HandBoneUtils.VIRTUAL_MAIN_HAND_ITEM);
+
+        mainItemPose.translate.set(16F, 32F, -16F);
+        mainItemPose.scale.set(2F, 2F, 2F);
+
+        MatrixStack itemStack = new MatrixStack();
+
+        PovItemPose.apply(itemStack, state, Hand.MAIN_HAND);
+        Vector3f itemTranslation = itemStack.peek().getPositionMatrix().getTranslation(new Vector3f());
+
+        check(Math.abs(itemTranslation.x - (-1F)) < 0.001F && Math.abs(itemTranslation.y - 2F) < 0.001F && Math.abs(itemTranslation.z - (-1F)) < 0.001F, "PovItemPose translates (-x/16, y/16, z/16)");
+        check("Main Hand Item".equals(PovItemPose.getVirtualBone(Hand.MAIN_HAND)), "Main hand virtual bone matches Main Hand Item");
+        check("Off Hand Item".equals(PovItemPose.getVirtualBone(Hand.OFF_HAND)), "Off hand virtual bone matches Off Hand Item");
+
+        /* PovHandMatrices + fallback */
+        PovHandMatrices.clear();
+        PovHandMatrices.putFull("right_arm", new Matrix4f().translate(1F, 2F, 3F));
+
+        Matrix4f resolved = PovHandMatrices.getFull("right_arm");
+        Vector3f resolvedPos = resolved.getTranslation(new Vector3f());
+
+        check(Math.abs(resolvedPos.x - 1F) < 0.001F && Math.abs(resolvedPos.y - 2F) < 0.001F && Math.abs(resolvedPos.z - 3F) < 0.001F, "PovHandMatrices resolves captured bone");
+
+        Matrix4f fallback = PovBodyPartPlayback.resolveAttachmentMatrix(null);
+        Vector3f fallbackPos = fallback.getTranslation(new Vector3f());
+
+        check(Math.abs(fallbackPos.x) < 0.001F && Math.abs(fallbackPos.y - (-0.75F)) < 0.001F && Math.abs(fallbackPos.z - (-1.2F)) < 0.001F, "Unattached bodypart uses camera-space fallback translate(0, -0.75, -1.2)");
+
+        /* Lag & bobbing math */
+        state.lagInfluence = 0.5F;
+        state.bobPhase = 0.5F;
+        state.bobStrength = 1F;
+
+        MatrixStack bobStack = new MatrixStack();
+
+        PovHandRenderer.applyBobbing(bobStack, state);
+        Vector3f bobPos = bobStack.peek().getPositionMatrix().getTranslation(new Vector3f());
+
+        check(Math.abs(bobPos.x - (-0.25F)) < 0.001F, "Bobbing translates sin(-0.5*PI) * 0.5 * 0.5 = -0.25");
+
+        /* All 4 (worldInteraction, replayInteraction) depth modes in Standard GL and Iris [0.4375, 0.5625] */
+        float dWorld = 0.8F;
+        float dReplay = 0.6F;
+
+        check(Math.abs(PovHandDepthManager.computePreparedDepth(dWorld, dReplay, false, false, false) - 1F) < 0.0001F, "Depth (false, false) standard == 1.0");
+        check(Math.abs(PovHandDepthManager.computePreparedDepth(dWorld, dReplay, true, false, false) - dWorld) < 0.0001F, "Depth (true, false) standard == dWorld");
+        check(Math.abs(PovHandDepthManager.computePreparedDepth(dWorld, dReplay, false, true, false) - dReplay) < 0.0001F, "Depth (false, true) standard == dReplay when replay closer");
+        check(Math.abs(PovHandDepthManager.computePreparedDepth(0.5F, 0.7F, false, true, false) - 1F) < 0.0001F, "Depth (false, true) standard == 1.0 when world closer");
+        check(Math.abs(PovHandDepthManager.computePreparedDepth(dWorld, dReplay, true, true, false) - dReplay) < 0.0001F, "Depth (true, true) standard == dReplay");
+
+        float irisWorld = PovHandDepthManager.computePreparedDepth(0.8F, 0.6F, true, false, true);
+        float irisReplay = PovHandDepthManager.computePreparedDepth(0.8F, 0.6F, false, true, true);
+        float irisBoth = PovHandDepthManager.computePreparedDepth(0.8F, 0.6F, true, true, true);
+
+        check(Math.abs(irisWorld - (0.4375F + 0.8F * 0.125F)) < 0.0001F, "Depth (true, false) Iris compressed into [0.4375, 0.5625]");
+        check(Math.abs(irisReplay - (0.4375F + 0.6F * 0.125F)) < 0.0001F, "Depth (false, true) Iris compressed into [0.4375, 0.5625]");
+        check(Math.abs(irisBoth - (0.4375F + 0.6F * 0.125F)) < 0.0001F, "Depth (true, true) Iris compressed into [0.4375, 0.5625]");
+        check(Math.abs(PovHandDepthManager.mergeDepth(0.9F, irisBoth, irisBoth) - 0.9F) < 0.0001F, "mergeDepth preserves dSaved when hand did not draw");
+        check(Math.abs(PovHandDepthManager.mergeDepth(0.9F, irisBoth, 0.45F) - 0.45F) < 0.0001F, "mergeDepth takes min(dSaved, dHand) when hand drew");
+        check(Math.abs(PovHandDepthManager.mergeDepth(0.42F, irisBoth, 0.45F) - 0.42F) < 0.0001F, "mergeDepth preserves closer dSaved");
+
+        PovHandMatrices.clear();
+        check(MathUtils.PI > 3F, "Sanity check");
     }
 
 

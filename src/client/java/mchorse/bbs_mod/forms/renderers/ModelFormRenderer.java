@@ -46,6 +46,8 @@ import mchorse.bbs_mod.ui.utils.pose.PoseBones;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCacheEntry;
 import mchorse.bbs_mod.forms.renderers.utils.RenderFrame;
 import mchorse.bbs_mod.math.Operation;
+import mchorse.bbs_mod.pov.data.HandBoneUtils;
+import mchorse.bbs_mod.pov.hand.PovHandMatrices;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.core.ValuePose;
 import mchorse.bbs_mod.ui.framework.UIContext;
@@ -895,6 +897,132 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         }
 
         return false;
+    }
+
+
+    /**
+     * Renders a first-person POV hand branch with evaluated pose tracks/overlays,
+     * optional stencil picking, and {@link PovHandMatrices} capture.
+     */
+    public boolean renderPovArmBranch(MatrixStack matrices, int light, Hand hand, Color tint, StencilMap stencilMap)
+    {
+        this.ensureAnimator(0F);
+
+        ModelInstance model = this.getModel();
+
+        if (this.animator == null || model == null || model.getModel() == null)
+        {
+            return false;
+        }
+
+        ArmorSlot slot = hand == Hand.MAIN_HAND ? model.getFpMain() : model.getFpOffhand();
+        String groupId = slot != null && !slot.group.isEmpty()
+            ? slot.group
+            : (hand == Hand.MAIN_HAND ? HandBoneUtils.resolveMainBone(this.form) : HandBoneUtils.resolveOffhandBone(this.form));
+
+        if (!this.isolateBranchVisibility(model, groupId))
+        {
+            return false;
+        }
+
+        Link link = this.form.texture.get();
+        Link texture = link == null ? model.getTexture() : link;
+        Color contextColor = tint != null ? tint : Color.white();
+        Color formColor = this.form.color.get();
+
+        model.model.resetPose();
+        model.clearChannels();
+        model.model.applyPose(model.getDefaultPose());
+        model.model.applyPose(this.getPose());
+
+        matrices.push();
+        matrices.multiply(RotationAxis.POSITIVE_Y.rotation(MathUtils.PI));
+
+        if (slot != null)
+        {
+            MatrixStackUtils.applyTransform(matrices, slot.transform);
+        }
+
+        BBSModClient.getTextures().bindTexture(FormPbr.resolveAlbedo(this.form, "", texture, BBSModClient.getTextures().getTexture(texture)));
+
+        Supplier<ShaderProgram> mainShader = BBSRendering.isIrisWorldShadersEnabled() || !model.isVAORendered()
+            ? GameRenderer::getRenderTypeEntityTranslucentCullProgram
+            : BBSShaders::getModel;
+        Supplier<ShaderProgram> shader = stencilMap != null ? BBSShaders::getPickerModelsProgram : mainShader;
+
+        if (stencilMap != null)
+        {
+            FormRenderingContext pickContext = new FormRenderingContext()
+                .set(FormRenderType.ENTITY, this.entity, matrices, light, OverlayTexture.DEFAULT_UV, 0F)
+                .stencilMap(stencilMap);
+
+            this.setupTarget(pickContext, shader.get());
+            model.fillStencilMap(stencilMap, this.form);
+        }
+
+        RenderSystem.enableDepthTest();
+        RenderSystem.enableBlend();
+
+        this.renderingArm = true;
+        ItemUsePose.setSuppressed(true);
+
+        try
+        {
+            this.renderModel(this.entity, shader, matrices, model, light, OverlayTexture.DEFAULT_UV, contextColor, formColor, false, stencilMap, 0F, null);
+            this.captureMatrices(model);
+            PovHandMatrices.capture("", model, matrices, this.bones);
+            this.bones.clear();
+        }
+        finally
+        {
+            this.renderingArm = false;
+            ItemUsePose.setSuppressed(false);
+
+            for (ModelGroup group : model.getModel().getAllGroups())
+            {
+                group.visible = true;
+            }
+
+            matrices.pop();
+        }
+
+        return true;
+    }
+
+
+    private boolean isolateBranchVisibility(ModelInstance model, String rootGroupId)
+    {
+        boolean anyVisible = false;
+
+        for (ModelGroup group : model.getModel().getAllGroups())
+        {
+            ModelGroup current = group;
+            boolean visible = false;
+
+            while (current != null)
+            {
+                if (current.id.equals(rootGroupId))
+                {
+                    visible = true;
+                    break;
+                }
+
+                current = current.parent;
+            }
+
+            group.visible = visible;
+            anyVisible |= visible;
+        }
+
+        if (!anyVisible)
+        {
+            for (ModelGroup group : model.getModel().getAllGroups())
+            {
+                group.visible = true;
+            }
+        }
+
+        return anyVisible;
     }
 
     @Override

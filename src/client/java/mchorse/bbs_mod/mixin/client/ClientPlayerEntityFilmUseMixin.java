@@ -1,6 +1,8 @@
 package mchorse.bbs_mod.mixin.client;
 
 import mchorse.bbs_mod.client.renderer.LivePlayerItemUse;
+import mchorse.bbs_mod.pov.hand.HandPlaybackSession;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.util.Hand;
@@ -27,6 +29,13 @@ public class ClientPlayerEntityFilmUseMixin
     @Inject(method = "isUsingItem", at = @At("HEAD"), cancellable = true)
     private void bbsFilmIsUsingItem(CallbackInfoReturnable<Boolean> info)
     {
+        if (HandPlaybackSession.isActive() && (Object) this == MinecraftClient.getInstance().player)
+        {
+            info.setReturnValue(HandPlaybackSession.isUsingItem());
+
+            return;
+        }
+
         if (LivePlayerItemUse.answersFor((LivingEntity) (Object) this))
         {
             info.setReturnValue(true);
@@ -36,6 +45,13 @@ public class ClientPlayerEntityFilmUseMixin
     @Inject(method = "getActiveHand", at = @At("HEAD"), cancellable = true)
     private void bbsFilmGetActiveHand(CallbackInfoReturnable<Hand> info)
     {
+        if (HandPlaybackSession.isActive() && (Object) this == MinecraftClient.getInstance().player)
+        {
+            info.setReturnValue(HandPlaybackSession.getActiveHand());
+
+            return;
+        }
+
         if (LivePlayerItemUse.answersFor((LivingEntity) (Object) this))
         {
             info.setReturnValue(LivePlayerItemUse.getHand());

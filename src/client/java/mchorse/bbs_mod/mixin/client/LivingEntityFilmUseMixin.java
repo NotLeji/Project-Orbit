@@ -1,6 +1,9 @@
 package mchorse.bbs_mod.mixin.client;
 
 import mchorse.bbs_mod.client.renderer.LivePlayerItemUse;
+import mchorse.bbs_mod.pov.hand.HandPlaybackSession;
+import mchorse.bbs_mod.pov.hand.PovHandRenderer;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
@@ -30,6 +33,13 @@ public class LivingEntityFilmUseMixin
     @Inject(method = "getActiveItem", at = @At("HEAD"), cancellable = true)
     private void bbsFilmGetActiveItem(CallbackInfoReturnable<ItemStack> info)
     {
+        if (HandPlaybackSession.isActive() && (Object) this == MinecraftClient.getInstance().player)
+        {
+            info.setReturnValue(HandPlaybackSession.resolveIdentityActiveItem(PovHandRenderer.getActiveIdentityStack()));
+
+            return;
+        }
+
         if (LivePlayerItemUse.answersFor((LivingEntity) (Object) this))
         {
             info.setReturnValue(LivePlayerItemUse.getStack());
@@ -39,6 +49,13 @@ public class LivingEntityFilmUseMixin
     @Inject(method = "getItemUseTimeLeft", at = @At("HEAD"), cancellable = true)
     private void bbsFilmGetItemUseTimeLeft(CallbackInfoReturnable<Integer> info)
     {
+        if (HandPlaybackSession.isActive() && (Object) this == MinecraftClient.getInstance().player)
+        {
+            info.setReturnValue(HandPlaybackSession.getItemUseTimeLeft());
+
+            return;
+        }
+
         if (LivePlayerItemUse.answersFor((LivingEntity) (Object) this))
         {
             info.setReturnValue(LivePlayerItemUse.getTimeLeft());

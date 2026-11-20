@@ -12,6 +12,7 @@ import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.NightVision;
 import mchorse.bbs_mod.client.PixelArt;
 import mchorse.bbs_mod.client.PreviewSnap;
+import mchorse.bbs_mod.pov.hand.PovHandRenderer;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.dashboard.panels.UIDashboardPanel;
@@ -107,11 +108,30 @@ public class GameRendererMixin
     }
 
     @Inject(method = "renderHand", at = @At("HEAD"), cancellable = true)
-    public void onRenderHand(CallbackInfo info)
+    public void onRenderHand(Camera camera, float tickDelta, Matrix4f positionMatrix, CallbackInfo info)
     {
+        if (PreviewSnap.active)
+        {
+            info.cancel();
+
+            return;
+        }
+
+        if (!BBSRendering.isIrisShadersEnabled() && PovHandRenderer.shouldRenderInGame())
+        {
+            MinecraftClient mc = MinecraftClient.getInstance();
+
+            mc.gameRenderer.getLightmapTextureManager().enable();
+            PovHandRenderer.renderStandardInGame(tickDelta, mc.getBufferBuilders().getEntityVertexConsumers(), 0x00F000F0);
+            mc.gameRenderer.getLightmapTextureManager().disable();
+            info.cancel();
+
+            return;
+        }
+
         ICameraController current = BBSModClient.getCameraController().getCurrent();
 
-        if (current instanceof PlayCameraController || PreviewSnap.active)
+        if (current instanceof PlayCameraController)
         {
             info.cancel();
         }

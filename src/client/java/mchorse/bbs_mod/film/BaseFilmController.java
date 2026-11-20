@@ -34,7 +34,9 @@ import mchorse.bbs_mod.mixin.EntityInvoker;
 import mchorse.bbs_mod.mixin.LivingEntityRollAccessor;
 import mchorse.bbs_mod.mixin.client.ClientPlayerEntityAccessor;
 import mchorse.bbs_mod.morphing.Morph;
+import mchorse.bbs_mod.pov.hand.PovHandDepthManager;
 import mchorse.bbs_mod.utils.Pair;
+import mchorse.bbs_mod.utils.iris.IrisUtils;
 import mchorse.bbs_mod.utils.profiler.BBSProfiler;
 import mchorse.bbs_mod.api.client.events.FilmEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
@@ -537,6 +539,13 @@ public abstract class BaseFilmController
 
     public void render(WorldRenderContext context)
     {
+        boolean captureDepth = !BBSRendering.isIrisShadowPass() && !IrisUtils.isRenderingOffscreen();
+
+        if (captureDepth)
+        {
+            PovHandDepthManager.captureWorldDepth();
+        }
+
         RenderSystem.enableDepthTest();
 
         BBSProfiler.begin(BBSProfiler.Timer.WORLD_FORMS);
@@ -568,6 +577,11 @@ public abstract class BaseFilmController
             }
 
             this.renderEntity(context, replay, entity);
+        }
+
+        if (captureDepth)
+        {
+            PovHandDepthManager.captureReplayDepth();
         }
 
         BBSProfiler.end(BBSProfiler.Timer.WORLD_FORMS);
