@@ -35,27 +35,29 @@ public class McpDispatcher
     }
 
 
-    public static void setServerExecutor(Executor executor)
-    {
-        serverExecutor.set(executor);
-    }
-
-
     public static void setClientExecutor(Executor executor)
     {
         clientExecutor.set(executor);
     }
 
 
-    public static boolean hasServerExecutor()
+    public static <T> T runOnMain(Supplier<T> task)
     {
-        return serverExecutor.get() != null;
-    }
+        Executor client = clientExecutor.get();
 
+        if (client != null)
+        {
+            return runWithTimeout(client, task, DEFAULT_TIMEOUT_MS);
+        }
 
-    public static boolean hasClientExecutor()
-    {
-        return clientExecutor.get() != null;
+        Executor server = serverExecutor.get();
+
+        if (server != null)
+        {
+            return runWithTimeout(server, task, DEFAULT_TIMEOUT_MS);
+        }
+
+        return task.get();
     }
 
 

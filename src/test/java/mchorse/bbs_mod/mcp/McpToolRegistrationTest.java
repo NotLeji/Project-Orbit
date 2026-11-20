@@ -1,10 +1,13 @@
 package mchorse.bbs_mod.mcp;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.mcp.tools.BbsClientTools;
 import mchorse.bbs_mod.mcp.tools.BbsCommonTools;
 import mchorse.bbs_mod.mcp.tools.MinecraftClientTools;
 import mchorse.bbs_mod.mcp.tools.MinecraftServerTools;
+import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 
 public class McpToolRegistrationTest
 {
@@ -46,6 +49,20 @@ public class McpToolRegistrationTest
         assertTool(registry, "bbs_screenshot", false);
         assertTool(registry, "bbs_ui_state", false);
         assertTool(registry, "bbs_ui_open_dashboard", true);
+
+        if (!BbsCommonTools.isProtectedMcpPath("mcp") || !BbsCommonTools.isProtectedMcpPath("mcp.token/"))
+        {
+            throw new AssertionError("Expected mcp and mcp.token/ to be protected");
+        }
+
+        ReplayKeyframes keyframes = new ReplayKeyframes("test");
+        KeyframeChannel slotChannel = (KeyframeChannel) keyframes.get("selected_slot");
+        int idx = BbsCommonTools.insertKeyframeValue(slotChannel, 10F, new JsonPrimitive(3));
+
+        if (idx < 0 || !Integer.valueOf(3).equals(slotChannel.get(idx).getValue()))
+        {
+            throw new AssertionError("Expected Integer keyframe value 3 on selected_slot");
+        }
 
         System.out.println("McpToolRegistrationTest PASSED");
     }

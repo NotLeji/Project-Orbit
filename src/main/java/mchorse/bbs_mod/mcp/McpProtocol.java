@@ -104,20 +104,31 @@ public class McpProtocol
         JsonObject req = parsed.getAsJsonObject();
         JsonElement id = req.has("id") ? req.get("id") : null;
 
-        if (!req.has("jsonrpc") || !req.get("jsonrpc").isJsonPrimitive() || !"2.0".equals(req.get("jsonrpc").getAsString()))
+        if (!req.has("jsonrpc") || !req.get("jsonrpc").isJsonPrimitive()
+            || !req.get("jsonrpc").getAsJsonPrimitive().isString()
+            || !"2.0".equals(req.get("jsonrpc").getAsString()))
         {
-            return errorResponse(id, ERR_INVALID_REQUEST, "Invalid Request: jsonrpc must be 2.0");
+            return errorResponse(id, ERR_INVALID_REQUEST, "Invalid Request: jsonrpc must be \"2.0\"");
         }
 
-        if (!req.has("method") || !req.get("method").isJsonPrimitive())
+        if (!req.has("method") || !req.get("method").isJsonPrimitive()
+            || !req.get("method").getAsJsonPrimitive().isString())
         {
-            return errorResponse(id, ERR_INVALID_REQUEST, "Invalid Request: missing method");
+            return errorResponse(id, ERR_INVALID_REQUEST, "Invalid Request: missing string method");
         }
 
         String method = req.get("method").getAsString();
-        JsonObject params = req.has("params") && req.get("params").isJsonObject()
-            ? req.getAsJsonObject("params")
-            : new JsonObject();
+        JsonObject params = new JsonObject();
+
+        if (req.has("params") && !req.get("params").isJsonNull())
+        {
+            if (!req.get("params").isJsonObject())
+            {
+                return errorResponse(id, ERR_INVALID_PARAMS, "Invalid params: expected object");
+            }
+
+            params = req.getAsJsonObject("params");
+        }
 
         return dispatchMethod(id, method, params, registry, readOnly);
     }
@@ -195,7 +206,8 @@ public class McpProtocol
 
     private static JsonObject handleToolCall(JsonElement id, JsonObject params, McpToolRegistry registry, boolean readOnly)
     {
-        if (!params.has("name") || !params.get("name").isJsonPrimitive())
+        if (!params.has("name") || !params.get("name").isJsonPrimitive()
+            || !params.get("name").getAsJsonPrimitive().isString())
         {
             return errorResponse(id, ERR_INVALID_PARAMS, "Missing tool name");
         }
@@ -213,9 +225,17 @@ public class McpProtocol
             return errorResponse(id, ERR_READ_ONLY, "Read-only mode is enabled");
         }
 
-        JsonObject args = params.has("arguments") && params.get("arguments").isJsonObject()
-            ? params.getAsJsonObject("arguments")
-            : new JsonObject();
+        JsonObject args = new JsonObject();
+
+        if (params.has("arguments") && !params.get("arguments").isJsonNull())
+        {
+            if (!params.get("arguments").isJsonObject())
+            {
+                return errorResponse(id, ERR_INVALID_PARAMS, "Invalid arguments: expected object");
+            }
+
+            args = params.getAsJsonObject("arguments");
+        }
 
         try
         {

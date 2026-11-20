@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import java.io.BufferedReader;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -150,9 +151,39 @@ public class McpProtocolTest
                 throw new AssertionError("Expected -32601, got " + unknownMethod.body());
             }
 
+            /* Non-string method returns -32600 */
+            HttpResponse<String> numMethod = client.send(
+                HttpRequest.newBuilder(uri)
+                    .header("Authorization", "Bearer secret-token")
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":123}"))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()
+            );
+
+            if (JsonParser.parseString(numMethod.body()).getAsJsonObject().getAsJsonObject("error").get("code").getAsInt() != -32600)
+            {
+                throw new AssertionError("Expected -32600 for numeric method, got " + numMethod.body());
+            }
+
+            /* Non-object params returns -32602 */
+            HttpResponse<String> badParams = client.send(
+                HttpRequest.newBuilder(uri)
+                    .header("Authorization", "Bearer secret-token")
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/list\",\"params\":[]}"))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()
+            );
+
+            if (JsonParser.parseString(badParams.body()).getAsJsonObject().getAsJsonObject("error").get("code").getAsInt() != -32602)
+            {
+                throw new AssertionError("Expected -32602 for array params, got " + badParams.body());
+            }
+
             /* Legacy SSE + /messages round-trip */
             URI sseUri = URI.create("http://127.0.0.1:" + port + "/sse?token=secret-token");
-            HttpResponse<java.io.InputStream> sseStream = client.send(
+            HttpResponse<InputStream> sseStream = client.send(
                 HttpRequest.newBuilder(sseUri).GET().build(),
                 HttpResponse.BodyHandlers.ofInputStream()
             );

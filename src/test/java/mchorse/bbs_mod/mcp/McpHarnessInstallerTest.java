@@ -58,6 +58,19 @@ public class McpHarnessInstallerTest
             throw new AssertionError("Unrelated keys not preserved: " + ocJson);
         }
 
+        /* 2b. Same-second re-install must not fail with FileAlreadyExistsException */
+        McpHarnessInstaller.InstallResult res2b = McpHarnessInstaller.installToPath(
+            McpHarnessInstaller.Harness.OPENCODE,
+            ocPath,
+            3847,
+            "tok2"
+        );
+
+        if (!res2b.success())
+        {
+            throw new AssertionError("Expected same-second re-install to succeed, got: " + res2b.message());
+        }
+
         /* 3. Corrupt JSON aborts without overwriting */
         Path corruptPath = tmp.resolve(".claude.json");
         Files.writeString(corruptPath, "{not-valid-json", StandardCharsets.UTF_8);

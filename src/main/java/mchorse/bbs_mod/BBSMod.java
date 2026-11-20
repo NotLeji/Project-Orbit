@@ -602,6 +602,10 @@ public class BBSMod implements ModInitializer
 
         Registry.register(Registries.ITEM_GROUP, Identifier.of(MOD_ID, "main"), ITEM_GROUP);
 
+        McpManager.getInstance().setDedicatedServerMode(FabricLoader.getInstance().getEnvironmentType() == EnvType.SERVER);
+        MinecraftServerTools.register(McpManager.getInstance().getRegistry());
+        BbsCommonTools.register(McpManager.getInstance().getRegistry());
+
         events.post(new BBSReadyEvent());
     }
 
@@ -641,12 +645,9 @@ public class BBSMod implements ModInitializer
             worldFolder = event.getSavePath(WorldSavePath.ROOT).toFile();
             server = event;
             McpDispatcher.setServer(event);
-            MinecraftServerTools.register(McpManager.getInstance().getRegistry());
-            BbsCommonTools.register(McpManager.getInstance().getRegistry());
 
             if (FabricLoader.getInstance().getEnvironmentType() == EnvType.SERVER)
             {
-                McpManager.getInstance().setDedicatedServerMode(true);
                 McpManager.getInstance().syncWithSettings();
             }
         });

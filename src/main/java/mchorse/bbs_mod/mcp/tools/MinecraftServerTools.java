@@ -556,20 +556,22 @@ public class MinecraftServerTools
     }
 
 
-    private static String requireString(JsonObject args, String key)
+    public static String requireString(JsonObject args, String key)
     {
-        if (!args.has(key) || !args.get(key).isJsonPrimitive())
+        if (!args.has(key) || args.get(key).isJsonNull() || !args.get(key).isJsonPrimitive()
+            || !args.get(key).getAsJsonPrimitive().isString())
         {
-            throw new IllegalArgumentException("Missing required parameter: " + key);
+            throw new IllegalArgumentException("Missing required string parameter: " + key);
         }
 
         return args.get(key).getAsString();
     }
 
 
-    private static int requireInt(JsonObject args, String key)
+    public static int requireInt(JsonObject args, String key)
     {
-        if (!args.has(key) || !args.get(key).isJsonPrimitive())
+        if (!args.has(key) || args.get(key).isJsonNull() || !args.get(key).isJsonPrimitive()
+            || !args.get(key).getAsJsonPrimitive().isNumber())
         {
             throw new IllegalArgumentException("Missing required integer parameter: " + key);
         }
@@ -578,9 +580,22 @@ public class MinecraftServerTools
     }
 
 
-    private static double requireDouble(JsonObject args, String key)
+    public static float requireFloat(JsonObject args, String key)
     {
-        if (!args.has(key) || !args.get(key).isJsonPrimitive())
+        if (!args.has(key) || args.get(key).isJsonNull() || !args.get(key).isJsonPrimitive()
+            || !args.get(key).getAsJsonPrimitive().isNumber())
+        {
+            throw new IllegalArgumentException("Missing required number parameter: " + key);
+        }
+
+        return args.get(key).getAsFloat();
+    }
+
+
+    public static double requireDouble(JsonObject args, String key)
+    {
+        if (!args.has(key) || args.get(key).isJsonNull() || !args.get(key).isJsonPrimitive()
+            || !args.get(key).getAsJsonPrimitive().isNumber())
         {
             throw new IllegalArgumentException("Missing required number parameter: " + key);
         }

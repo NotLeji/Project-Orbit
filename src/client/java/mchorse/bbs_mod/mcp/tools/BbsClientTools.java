@@ -6,28 +6,31 @@ import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.camera.controller.CameraController;
 import mchorse.bbs_mod.data.DataToString;
-import mchorse.bbs_mod.utils.clips.Clip;
-import mchorse.bbs_mod.data.types.MapType;
+import mchorse.bbs_mod.data.types.BaseType;
+import mchorse.bbs_mod.data.types.StringType;
 import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.mcp.McpDispatcher;
 import mchorse.bbs_mod.mcp.McpProtocol;
 import mchorse.bbs_mod.mcp.McpTool;
 import mchorse.bbs_mod.mcp.McpToolRegistry;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
+import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
 import mchorse.bbs_mod.ui.framework.UIScreen;
+import mchorse.bbs_mod.ui.model_blocks.UIModelBlockPanel;
+import mchorse.bbs_mod.ui.morphing.UIMorphingPanel;
+import mchorse.bbs_mod.utils.clips.Clip;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.util.ScreenshotRecorder;
 
 import java.util.Base64;
 import java.util.List;
-import mchorse.bbs_mod.film.replays.Replay;
 
 /**
  * Client-side BBS MCP tools for playback, camera, forms, UI, and screenshots.
@@ -102,7 +105,7 @@ public class BbsClientTools
 
         registry.register(new McpTool(
             "bbs_ui_open_dashboard",
-            "Open the BBS dashboard (optionally switching to a specific panel: film, model, settings).",
+            "Open the BBS dashboard (optionally switching to a panel: film, model, morphing).",
             true,
             openDashboardSchema(),
             (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> openDashboard(args)).toString())
@@ -112,21 +115,23 @@ public class BbsClientTools
 
     private static JsonObject controlPlayback(JsonObject args)
     {
-        String action = args.has("action") ? args.get("action").getAsString() : "status";
+        String action = MinecraftServerTools.requireString(args, "action");
         UIDashboard dashboard = BBSModClient.getDashboard();
         UIFilmPanel panel = dashboard.getPanel(UIFilmPanel.class);
 
         if ("open".equals(action))
         {
-            String filmId = args.get("id").getAsString();
-            UIScreen.open(dashboard);
-            dashboard.setPanel(panel);
+            String filmId = MinecraftServerTools.requireString(args, "id");
             Film film = BBSMod.getFilms().load(filmId);
 
-            if (film != null)
+            if (film == null)
             {
-                panel.fill(film);
+                throw new IllegalArgumentException("Film not found: " + filmId);
             }
+
+            dashboard.setPanel(panel);
+            panel.fill(film);
+            UIScreen.open(dashboard);
         }
         else if ("play".equals(action) && !panel.isRunning())
         {
@@ -147,7 +152,7 @@ public class BbsClientTools
         }
         else if ("seek".equals(action))
         {
-            panel.setCursor(args.get("tick").getAsInt());
+            panel.setCursor(MinecraftServerTools.requireInt(args, "tick"));
         }
 
         JsonObject out = new JsonObject();
@@ -197,7 +202,7 @@ public class BbsClientTools
 
     private static JsonObject setCameraClip(JsonObject args)
     {
-        int index = args.get("index").getAsInt();
+        int index = MinecraftServerTools.requireInt(args, "index");
         UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
 
         if (panel == null || panel.getData() == null)
@@ -214,17 +219,17 @@ public class BbsClientTools
 
         Clip clip = clips.get(index);
 
-        if (args.has("tick"))
+        if (args.has("tick") && !args.get("tick").isJsonNull())
         {
             clip.tick.set(args.get("tick").getAsInt());
         }
 
-        if (args.has("duration"))
+        if (args.has("duration") && !args.get("duration").isJsonNull())
         {
             clip.duration.set(args.get("duration").getAsInt());
         }
 
-        if (args.has("layer"))
+        if (args.has("layer") && !args.get("layer").isJsonNull())
         {
             clip.layer.set(args.get("layer").getAsInt());
         }
@@ -243,7 +248,7 @@ public class BbsClientTools
     {
         JsonArray arr = new JsonArray();
 
-        for (String key : BBSModClient.getModels().models.keySet())
+        for (String key : BBSModClient.getModels().getAvailableKeys())
         {
             arr.add(key);
         }
@@ -258,7 +263,9 @@ public class BbsClientTools
 
     private static JsonObject inspectForm(JsonObject args)
     {
-        int replayIndex = args.has("replayIndex") ? args.get("replayIndex").getAsInt() : 0;
+        int replayIndex = args.has("replayIndex") && !args.get("replayIndex").isJsonNull()
+            ? args.get("replayIndex").getAsInt()
+            : 0;
         UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
 
         if (panel == null || panel.getData() == null)
@@ -289,9 +296,9 @@ public class BbsClientTools
 
     private static JsonObject setFormProperty(JsonObject args)
     {
-        int replayIndex = args.get("replayIndex").getAsInt();
-        String key = args.get("property").getAsString();
-        String rawValue = args.get("value").getAsString();
+        int replayIndex = MinecraftServerTools.requireInt(args, "replayIndex");
+        String key = MinecraftServerTools.requireString(args, "property");
+        String rawValue = MinecraftServerTools.requireString(args, "value");
         UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
 
         if (panel == null || panel.getData() == null)
@@ -299,7 +306,14 @@ public class BbsClientTools
             throw new IllegalStateException("No film open in UIFilmPanel");
         }
 
-        Form form = panel.getData().replays.getList().get(replayIndex).form.get();
+        List<Replay> replays = panel.getData().replays.getList();
+
+        if (replayIndex < 0 || replayIndex >= replays.size())
+        {
+            throw new IllegalArgumentException("Invalid replayIndex: " + replayIndex);
+        }
+
+        Form form = replays.get(replayIndex).form.get();
 
         if (form == null)
         {
@@ -308,18 +322,37 @@ public class BbsClientTools
 
         BaseValue prop = form.get(key);
 
-        if (prop == null && form instanceof ModelForm mf && "model".equals(key))
-        {
-            mf.model.set(rawValue);
-        }
-        else if (prop != null)
-        {
-            prop.fromData(DataToString.fromString(rawValue));
-        }
-        else
+        if (prop == null)
         {
             throw new IllegalArgumentException("Unknown form property: " + key);
         }
+
+        prop.preNotify();
+
+        if (prop instanceof ValueString vs)
+        {
+            vs.set(rawValue);
+        }
+        else
+        {
+            BaseType parsed = DataToString.fromString(rawValue);
+
+            if (parsed == null)
+            {
+                if (prop.toData() instanceof StringType)
+                {
+                    parsed = new StringType(rawValue);
+                }
+                else
+                {
+                    throw new IllegalArgumentException("Invalid value syntax for property: " + key);
+                }
+            }
+
+            prop.fromData(parsed);
+        }
+
+        prop.postNotify();
 
         JsonObject out = new JsonObject();
         out.addProperty("updated", true);
@@ -367,13 +400,22 @@ public class BbsClientTools
     private static JsonObject openDashboard(JsonObject args)
     {
         UIDashboard dashboard = BBSModClient.getDashboard();
-        UIScreen.open(dashboard);
-        String panelName = args.has("panel") ? args.get("panel").getAsString() : "";
+        String panelName = args.has("panel") && !args.get("panel").isJsonNull() ? args.get("panel").getAsString() : "";
 
         if ("film".equalsIgnoreCase(panelName))
         {
             dashboard.setPanel(dashboard.getPanel(UIFilmPanel.class));
         }
+        else if ("model".equalsIgnoreCase(panelName))
+        {
+            dashboard.setPanel(dashboard.getPanel(UIModelBlockPanel.class));
+        }
+        else if ("morphing".equalsIgnoreCase(panelName))
+        {
+            dashboard.setPanel(dashboard.getPanel(UIMorphingPanel.class));
+        }
+
+        UIScreen.open(dashboard);
 
         return getUiState();
     }
@@ -431,7 +473,7 @@ public class BbsClientTools
     private static JsonObject openDashboardSchema()
     {
         JsonObject schema = MinecraftServerTools.objectSchema();
-        MinecraftServerTools.addProp(schema.getAsJsonObject("properties"), "panel", "string", "Optional panel: film");
+        MinecraftServerTools.addProp(schema.getAsJsonObject("properties"), "panel", "string", "Optional panel: film | model | morphing");
 
         return schema;
     }

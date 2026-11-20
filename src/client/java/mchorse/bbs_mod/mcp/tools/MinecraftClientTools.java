@@ -1,7 +1,6 @@
 package mchorse.bbs_mod.mcp.tools;
 
 import com.google.gson.JsonObject;
-import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.mcp.McpDispatcher;
 import mchorse.bbs_mod.mcp.McpProtocol;
 import mchorse.bbs_mod.mcp.McpTool;

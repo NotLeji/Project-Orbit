@@ -9,6 +9,7 @@ import com.google.gson.JsonParser;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
@@ -110,7 +111,7 @@ public class McpHarnessInstaller
 
                 String ts = LocalDateTime.now().format(TS_FMT);
                 backupPath = targetPath.resolveSibling(targetPath.getFileName() + ".bak-bbs-mcp-" + ts);
-                Files.copy(targetPath, backupPath);
+                Files.copy(targetPath, backupPath, StandardCopyOption.REPLACE_EXISTING);
             }
             else if (targetPath.getParent() != null)
             {

@@ -1,8 +1,10 @@
 package mchorse.bbs_mod.mcp.tools;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import mchorse.bbs_mod.BBSMod;
+import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
@@ -26,24 +28,16 @@ import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.utils.DataPath;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
+import mchorse.bbs_mod.utils.keyframes.factories.IKeyframeFactory;
+import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 
 import java.util.Collection;
-import java.util.Set;
 
 /**
  * Common BBS MCP tools for films, replays, settings, and physics/LezyLight config.
  */
 public class BbsCommonTools
 {
-    private static final Set<String> PROTECTED_MCP_PATHS = Set.of(
-        "mcp",
-        "mcp.token",
-        "mcp.read_only",
-        "mcp.enabled",
-        "mcp.dedicated_server_enabled"
-    );
-
-
     public static void register(McpToolRegistry registry)
     {
         registry.register(new McpTool(
@@ -51,7 +45,7 @@ public class BbsCommonTools
             "List all saved BBS film IDs.",
             false,
             MinecraftServerTools.objectSchema(),
-            (args) -> McpProtocol.textResult(listFilms().toString())
+            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(BbsCommonTools::listFilms).toString())
         ));
 
         registry.register(new McpTool(
@@ -59,7 +53,12 @@ public class BbsCommonTools
             "Load a BBS film by ID and return its serialized data.",
             false,
             filmIdSchema(),
-            (args) -> McpProtocol.textResult(getFilm(requireString(args, "id")).toString())
+            (args) ->
+            {
+                String id = MinecraftServerTools.requireString(args, "id");
+
+                return McpProtocol.textResult(McpDispatcher.runOnMain(() -> getFilm(id)).toString());
+            }
         ));
 
         registry.register(new McpTool(
@@ -67,7 +66,12 @@ public class BbsCommonTools
             "Create a new empty BBS film with the given ID.",
             true,
             filmIdSchema(),
-            (args) -> McpProtocol.textResult(createFilm(requireString(args, "id")).toString())
+            (args) ->
+            {
+                String id = MinecraftServerTools.requireString(args, "id");
+
+                return McpProtocol.textResult(McpDispatcher.runOnMain(() -> createFilm(id)).toString());
+            }
         ));
 
         registry.register(new McpTool(
@@ -75,7 +79,13 @@ public class BbsCommonTools
             "Save a BBS film from serialized BBS data string (SNBT/JSON MapType).",
             true,
             filmSaveSchema(),
-            (args) -> McpProtocol.textResult(saveFilm(requireString(args, "id"), requireString(args, "data")).toString())
+            (args) ->
+            {
+                String id = MinecraftServerTools.requireString(args, "id");
+                String data = MinecraftServerTools.requireString(args, "data");
+
+                return McpProtocol.textResult(McpDispatcher.runOnMain(() -> saveFilm(id, data)).toString());
+            }
         ));
 
         registry.register(new McpTool(
@@ -83,7 +93,12 @@ public class BbsCommonTools
             "List replays in a BBS film.",
             false,
             filmIdSchema(),
-            (args) -> McpProtocol.textResult(listReplays(requireString(args, "id")).toString())
+            (args) ->
+            {
+                String id = MinecraftServerTools.requireString(args, "id");
+
+                return McpProtocol.textResult(McpDispatcher.runOnMain(() -> listReplays(id)).toString());
+            }
         ));
 
         registry.register(new McpTool(
@@ -91,7 +106,7 @@ public class BbsCommonTools
             "Insert a keyframe value into a replay channel at a given tick and save the film.",
             true,
             addKeyframeSchema(),
-            (args) -> McpProtocol.textResult(addReplayKeyframe(args).toString())
+            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> addReplayKeyframe(args)).toString())
         ));
 
         registry.register(new McpTool(
@@ -99,7 +114,7 @@ public class BbsCommonTools
             "Read a BBSSettings value by dot-separated path (or list top-level categories if path omitted). Redacts mcp.token.",
             false,
             settingsGetSchema(),
-            (args) -> McpProtocol.textResult(getSettings(args).toString())
+            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> getSettings(args)).toString())
         ));
 
         registry.register(new McpTool(
@@ -107,7 +122,7 @@ public class BbsCommonTools
             "Update a BBSSettings value by dot-separated path (rejects mcp.* security fields).",
             true,
             settingsSetSchema(),
-            (args) -> McpProtocol.textResult(setSettings(args).toString())
+            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> setSettings(args)).toString())
         ));
 
         registry.register(new McpTool(
@@ -115,7 +130,7 @@ public class BbsCommonTools
             "Inspect global LezyLight status and quality settings.",
             false,
             MinecraftServerTools.objectSchema(),
-            (args) -> McpProtocol.textResult(getLezyLightStatus().toString())
+            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(BbsCommonTools::getLezyLightStatus).toString())
         ));
 
         registry.register(new McpTool(
@@ -123,7 +138,7 @@ public class BbsCommonTools
             "Update global LezyLight settings (enabled, quality_preset, fast_shadows, depth16).",
             true,
             lezyLightSetSchema(),
-            (args) -> McpProtocol.textResult(setLezyLightSettings(args).toString())
+            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> setLezyLightSettings(args)).toString())
         ));
 
         registry.register(new McpTool(
@@ -131,8 +146,88 @@ public class BbsCommonTools
             "Inspect physics settings or perform a physics scene action.",
             true,
             physicsActionSchema(),
-            (args) -> McpProtocol.textResult(handlePhysicsAction(args).toString())
+            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handlePhysicsAction(args)).toString())
         ));
+    }
+
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public static int insertKeyframeValue(KeyframeChannel channel, float tick, JsonElement valueEl)
+    {
+        if (valueEl == null || valueEl.isJsonNull() || !valueEl.isJsonPrimitive())
+        {
+            throw new IllegalArgumentException("Missing or invalid keyframe value");
+        }
+
+        IKeyframeFactory factory = channel.getFactory();
+
+        if (factory == KeyframeFactories.DOUBLE)
+        {
+            return channel.insert(tick, valueEl.getAsDouble());
+        }
+
+        if (factory == KeyframeFactories.FLOAT)
+        {
+            return channel.insert(tick, valueEl.getAsFloat());
+        }
+
+        if (factory == KeyframeFactories.INTEGER)
+        {
+            return channel.insert(tick, valueEl.getAsInt());
+        }
+
+        if (factory == KeyframeFactories.LONG)
+        {
+            return channel.insert(tick, valueEl.getAsLong());
+        }
+
+        if (factory == KeyframeFactories.BOOLEAN)
+        {
+            return channel.insert(tick, valueEl.getAsBoolean());
+        }
+
+        if (factory == KeyframeFactories.STRING)
+        {
+            return channel.insert(tick, valueEl.getAsString());
+        }
+
+        throw new IllegalArgumentException("Unsupported keyframe channel type: " + channel.getId());
+    }
+
+
+    public static boolean isProtectedMcpPath(String rawPath)
+    {
+        String normalized = normalizePath(rawPath);
+
+        return "mcp".equals(normalized)
+            || "mcp.token".equals(normalized)
+            || "mcp.read_only".equals(normalized)
+            || "mcp.enabled".equals(normalized)
+            || "mcp.dedicated_server_enabled".equals(normalized)
+            || normalized.startsWith("mcp.");
+    }
+
+
+    private static String normalizePath(String rawPath)
+    {
+        if (rawPath == null)
+        {
+            return "";
+        }
+
+        String p = rawPath.trim().replace('/', '.');
+
+        while (p.endsWith("."))
+        {
+            p = p.substring(0, p.length() - 1);
+        }
+
+        while (p.startsWith("."))
+        {
+            p = p.substring(1);
+        }
+
+        return p;
     }
 
 
@@ -240,11 +335,10 @@ public class BbsCommonTools
 
     private static JsonObject addReplayKeyframe(JsonObject args)
     {
-        String filmId = requireString(args, "id");
-        int replayIndex = requireInt(args, "replayIndex");
-        String channelName = requireString(args, "channel");
-        float tick = requireFloat(args, "tick");
-        double value = requireDouble(args, "value");
+        String filmId = MinecraftServerTools.requireString(args, "id");
+        int replayIndex = MinecraftServerTools.requireInt(args, "replayIndex");
+        String channelName = MinecraftServerTools.requireString(args, "channel");
+        float tick = MinecraftServerTools.requireFloat(args, "tick");
 
         Film film = BBSMod.getFilms().load(filmId);
 
@@ -266,7 +360,7 @@ public class BbsCommonTools
             throw new IllegalArgumentException("Unknown replay keyframe channel: " + channelName);
         }
 
-        int index = channel.insert(tick, value);
+        int index = insertKeyframeValue(channel, tick, args.get("value"));
         boolean saved = BBSMod.getFilms().save(filmId, film.toData().asMap());
 
         JsonObject out = new JsonObject();
@@ -289,7 +383,8 @@ public class BbsCommonTools
             throw new IllegalStateException("BBS settings not initialized");
         }
 
-        String path = args.has("path") ? args.get("path").getAsString() : "";
+        String rawPath = args.has("path") && !args.get("path").isJsonNull() ? args.get("path").getAsString() : "";
+        String path = normalizePath(rawPath);
         JsonObject out = new JsonObject();
 
         if (path.isEmpty())
@@ -306,14 +401,6 @@ public class BbsCommonTools
             return out;
         }
 
-        if ("mcp.token".equals(path))
-        {
-            out.addProperty("path", path);
-            out.addProperty("value", "[REDACTED]");
-
-            return out;
-        }
-
         BaseValue val = resolveSetting(bbs, path);
 
         if (val == null)
@@ -322,7 +409,30 @@ public class BbsCommonTools
         }
 
         out.addProperty("path", path);
+
+        if (val == BBSSettings.mcpToken)
+        {
+            out.addProperty("value", "[REDACTED]");
+
+            return out;
+        }
+
         BaseType data = val.toData();
+
+        if (val == bbs.categories.get("mcp") && data != null && data.isMap())
+        {
+            MapType map = data.asMap();
+
+            if (map.has("token"))
+            {
+                map.putString("token", "[REDACTED]");
+            }
+
+            out.addProperty("value", DataToString.toString(map, false));
+
+            return out;
+        }
+
         out.addProperty("value", data != null ? DataToString.toString(data, false) : "null");
 
         return out;
@@ -331,11 +441,16 @@ public class BbsCommonTools
 
     private static JsonObject setSettings(JsonObject args)
     {
-        String path = requireString(args, "path");
+        String path = normalizePath(MinecraftServerTools.requireString(args, "path"));
 
-        if (PROTECTED_MCP_PATHS.contains(path) || path.startsWith("mcp."))
+        if (isProtectedMcpPath(path))
         {
             throw new IllegalArgumentException("Cannot mutate protected MCP security setting: " + path);
+        }
+
+        if (!args.has("value") || args.get("value").isJsonNull())
+        {
+            throw new IllegalArgumentException("Missing required parameter: value");
         }
 
         Settings bbs = BBSMod.getSettings().modules.get("bbs");
@@ -352,29 +467,37 @@ public class BbsCommonTools
             throw new IllegalArgumentException("Unknown setting path: " + path);
         }
 
+        JsonElement valueEl = args.get("value");
+
         if (val instanceof ValueBoolean vb)
         {
-            vb.set(args.get("value").getAsBoolean());
+            vb.set(valueEl.getAsBoolean());
         }
         else if (val instanceof ValueInt vi)
         {
-            vi.set(args.get("value").getAsInt());
+            vi.set(valueEl.getAsInt());
         }
         else if (val instanceof ValueFloat vf)
         {
-            vf.set(args.get("value").getAsFloat());
+            vf.set(valueEl.getAsFloat());
         }
         else if (val instanceof ValueDouble vd)
         {
-            vd.set(args.get("value").getAsDouble());
+            vd.set(valueEl.getAsDouble());
         }
         else if (val instanceof ValueString vs)
         {
-            vs.set(args.get("value").getAsString());
+            vs.set(valueEl.getAsString());
         }
         else if (val instanceof BaseValueBasic)
         {
-            BaseType parsed = DataToString.fromString(args.get("value").getAsString());
+            BaseType parsed = DataToString.fromString(valueEl.getAsString());
+
+            if (parsed == null)
+            {
+                throw new IllegalArgumentException("Invalid value syntax for setting: " + path);
+            }
+
             val.fromData(parsed);
         }
         else
@@ -398,14 +521,14 @@ public class BbsCommonTools
         out.addProperty("enabled", LezyLightAPI.isEnabled());
         out.addProperty("qualityPreset", LezyLightAPI.qualityPreset());
 
-        if (mchorse.bbs_mod.BBSSettings.lezyLightFastShadows != null)
+        if (BBSSettings.lezyLightFastShadows != null)
         {
-            out.addProperty("fastShadows", mchorse.bbs_mod.BBSSettings.lezyLightFastShadows.get());
+            out.addProperty("fastShadows", BBSSettings.lezyLightFastShadows.get());
         }
 
-        if (mchorse.bbs_mod.BBSSettings.lezyLightDepth16 != null)
+        if (BBSSettings.lezyLightDepth16 != null)
         {
-            out.addProperty("depth16", mchorse.bbs_mod.BBSSettings.lezyLightDepth16.get());
+            out.addProperty("depth16", BBSSettings.lezyLightDepth16.get());
         }
 
         return out;
@@ -414,24 +537,24 @@ public class BbsCommonTools
 
     private static JsonObject setLezyLightSettings(JsonObject args)
     {
-        if (args.has("enabled") && mchorse.bbs_mod.BBSSettings.lezyLightEnabled != null)
+        if (args.has("enabled") && !args.get("enabled").isJsonNull() && BBSSettings.lezyLightEnabled != null)
         {
-            mchorse.bbs_mod.BBSSettings.lezyLightEnabled.set(args.get("enabled").getAsBoolean());
+            BBSSettings.lezyLightEnabled.set(args.get("enabled").getAsBoolean());
         }
 
-        if (args.has("quality_preset") && mchorse.bbs_mod.BBSSettings.lezyLightQualityPreset != null)
+        if (args.has("quality_preset") && !args.get("quality_preset").isJsonNull() && BBSSettings.lezyLightQualityPreset != null)
         {
-            mchorse.bbs_mod.BBSSettings.lezyLightQualityPreset.set(args.get("quality_preset").getAsInt());
+            BBSSettings.lezyLightQualityPreset.set(args.get("quality_preset").getAsInt());
         }
 
-        if (args.has("fast_shadows") && mchorse.bbs_mod.BBSSettings.lezyLightFastShadows != null)
+        if (args.has("fast_shadows") && !args.get("fast_shadows").isJsonNull() && BBSSettings.lezyLightFastShadows != null)
         {
-            mchorse.bbs_mod.BBSSettings.lezyLightFastShadows.set(args.get("fast_shadows").getAsInt());
+            BBSSettings.lezyLightFastShadows.set(args.get("fast_shadows").getAsInt());
         }
 
-        if (args.has("depth16") && mchorse.bbs_mod.BBSSettings.lezyLightDepth16 != null)
+        if (args.has("depth16") && !args.get("depth16").isJsonNull() && BBSSettings.lezyLightDepth16 != null)
         {
-            mchorse.bbs_mod.BBSSettings.lezyLightDepth16.set(args.get("depth16").getAsBoolean());
+            BBSSettings.lezyLightDepth16.set(args.get("depth16").getAsBoolean());
         }
 
         return getLezyLightStatus();
@@ -440,7 +563,7 @@ public class BbsCommonTools
 
     private static JsonObject handlePhysicsAction(JsonObject args)
     {
-        String action = args.has("action") ? args.get("action").getAsString() : "status";
+        String action = args.has("action") && !args.get("action").isJsonNull() ? args.get("action").getAsString() : "status";
         JsonObject out = new JsonObject();
         out.addProperty("action", action);
 
@@ -455,7 +578,9 @@ public class BbsCommonTools
 
         if ("toggle".equals(action))
         {
-            boolean next = args.has("enabled") ? args.get("enabled").getAsBoolean() : !BBSPhysicsSettings.enabled.get();
+            boolean next = args.has("enabled") && !args.get("enabled").isJsonNull()
+                ? args.get("enabled").getAsBoolean()
+                : !BBSPhysicsSettings.enabled.get();
             BBSPhysicsSettings.enabled.set(next);
             out.addProperty("enabled", next);
 
@@ -484,51 +609,7 @@ public class BbsCommonTools
             return null;
         }
 
-        return group.getRecursively(new DataPath(rest));
-    }
-
-
-    private static String requireString(JsonObject args, String key)
-    {
-        if (!args.has(key) || !args.get(key).isJsonPrimitive())
-        {
-            throw new IllegalArgumentException("Missing required parameter: " + key);
-        }
-
-        return args.get(key).getAsString();
-    }
-
-
-    private static int requireInt(JsonObject args, String key)
-    {
-        if (!args.has(key) || !args.get(key).isJsonPrimitive())
-        {
-            throw new IllegalArgumentException("Missing required integer parameter: " + key);
-        }
-
-        return args.get(key).getAsInt();
-    }
-
-
-    private static float requireFloat(JsonObject args, String key)
-    {
-        if (!args.has(key) || !args.get(key).isJsonPrimitive())
-        {
-            throw new IllegalArgumentException("Missing required number parameter: " + key);
-        }
-
-        return args.get(key).getAsFloat();
-    }
-
-
-    private static double requireDouble(JsonObject args, String key)
-    {
-        if (!args.has(key) || !args.get(key).isJsonPrimitive())
-        {
-            throw new IllegalArgumentException("Missing required number parameter: " + key);
-        }
-
-        return args.get(key).getAsDouble();
+        return group.findRecursively(new DataPath(rest.replace('.', '/')));
     }
 
 

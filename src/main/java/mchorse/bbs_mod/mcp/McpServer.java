@@ -24,7 +24,7 @@ public class McpServer
 {
     private final McpToolRegistry registry;
     private final Map<String, OutputStream> sseSessions = new ConcurrentHashMap<>();
-    private HttpServer server;
+    private volatile HttpServer server;
     private ExecutorService executor;
     private volatile String token = "";
     private volatile boolean readOnly = false;
@@ -167,14 +167,22 @@ public class McpServer
         {
             String endpoint = "/messages?sessionId=" + sessionId;
             String event = "event: endpoint\ndata: " + endpoint + "\n\n";
-            out.write(event.getBytes(StandardCharsets.UTF_8));
-            out.flush();
+
+            synchronized (out)
+            {
+                out.write(event.getBytes(StandardCharsets.UTF_8));
+                out.flush();
+            }
 
             while (this.server != null && this.sseSessions.containsKey(sessionId))
             {
                 Thread.sleep(15000L);
-                out.write(": ping\n\n".getBytes(StandardCharsets.UTF_8));
-                out.flush();
+
+                synchronized (out)
+                {
+                    out.write(": ping\n\n".getBytes(StandardCharsets.UTF_8));
+                    out.flush();
+                }
             }
         }
         catch (Exception ignored)

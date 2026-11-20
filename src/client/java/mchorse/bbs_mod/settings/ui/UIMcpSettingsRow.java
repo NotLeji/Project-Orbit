@@ -2,6 +2,7 @@ package mchorse.bbs_mod.settings.ui;
 
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.graphics.window.Window;
+import mchorse.bbs_mod.l10n.L10n;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.mcp.McpHarnessInstaller;
 import mchorse.bbs_mod.mcp.McpManager;
@@ -25,69 +26,9 @@ public class UIMcpSettingsRow implements UISettingsLayout.IValueRow
     private static final SecureRandom RANDOM = new SecureRandom();
 
 
-    @Override
-    public List<BaseValue> getValues()
-    {
-        return Collections.singletonList(BBSSettings.mcpToken);
-    }
-
-
-    @Override
-    public List<UIElement> create(UIElement ui)
-    {
-        McpServer server = McpManager.getInstance().getServer();
-        int port = server.isRunning() ? server.getPort() : BBSSettings.mcpPort.get();
-        IKey statusKey = server.isRunning()
-            ? UIKeys.MCP_STATUS_RUNNING.format(port)
-            : UIKeys.MCP_STATUS_STOPPED;
-
-        UILabel statusLabel = UI.label(statusKey, 0).labelAnchor(0, 0.5F);
-        UILabel feedbackLabel = UI.label(IKey.EMPTY, 0).labelAnchor(0, 0.5F);
-
-        UIButton regenBtn = new UIButton(UIKeys.MCP_REGENERATE_TOKEN, (b) ->
-        {
-            String token = generateToken();
-            BBSSettings.mcpToken.set(token);
-            McpManager.getInstance().syncWithSettings();
-            feedbackLabel.label = IKey.constant("Token updated (" + token.substring(0, 8) + "...)");
-        });
-
-        UIButton copyConfigBtn = new UIButton(UIKeys.MCP_COPY_CONFIG, (b) ->
-        {
-            int p = server.isRunning() ? server.getPort() : BBSSettings.mcpPort.get();
-            Window.setClipboard(McpHarnessInstaller.buildGenericConfigJson(p, BBSSettings.mcpToken.get()));
-            feedbackLabel.label = UIKeys.MCP_COPIED;
-        });
-
-        UIButton copyPromptBtn = new UIButton(UIKeys.MCP_COPY_PROMPT, (b) ->
-        {
-            int p = server.isRunning() ? server.getPort() : BBSSettings.mcpPort.get();
-            Window.setClipboard(McpHarnessInstaller.buildPromptTemplate(p, BBSSettings.mcpToken.get()));
-            feedbackLabel.label = UIKeys.MCP_COPIED;
-        });
-
-        UIElement actionsRow = UI.row(4, 0, 20, regenBtn, copyConfigBtn, copyPromptBtn);
-
-        UIButton ompBtn = createInstallButton(McpHarnessInstaller.Harness.OMP, UIKeys.MCP_INSTALL_OMP, feedbackLabel);
-        UIButton opencodeBtn = createInstallButton(McpHarnessInstaller.Harness.OPENCODE, UIKeys.MCP_INSTALL_OPENCODE, feedbackLabel);
-        UIButton claudeBtn = createInstallButton(McpHarnessInstaller.Harness.CLAUDE_CODE, UIKeys.MCP_INSTALL_CLAUDE, feedbackLabel);
-        UIButton antigravityBtn = createInstallButton(McpHarnessInstaller.Harness.ANTIGRAVITY, UIKeys.MCP_INSTALL_ANTIGRAVITY, feedbackLabel);
-
-        UILabel installLabel = UI.label(UIKeys.MCP_AUTO_INSTALL, 0).labelAnchor(0, 0.5F);
-        UIElement installRow = UI.row(4, 0, 20, ompBtn, opencodeBtn, claudeBtn, antigravityBtn);
-
-        return List.of(statusLabel, actionsRow, installLabel, installRow, feedbackLabel);
-    }
-
-
     private static UIButton createInstallButton(McpHarnessInstaller.Harness harness, IKey label, UILabel feedbackLabel)
     {
-        int port = BBSSettings.mcpPort.get();
-        String token = BBSSettings.mcpToken.get();
-        boolean installed = McpHarnessInstaller.isInstalled(harness, port, token);
-        IKey initialLabel = installed ? IKey.constant(label.get() + " [" + UIKeys.MCP_INSTALLED.get() + "]") : label;
-
-        return new UIButton(initialLabel, (b) ->
+        return new UIButton(label, (b) ->
         {
             int p = BBSSettings.mcpPort.get();
             String tok = BBSSettings.mcpToken.get();
@@ -109,6 +50,15 @@ public class UIMcpSettingsRow implements UISettingsLayout.IValueRow
     }
 
 
+    private static void updateInstallButtonLabel(UIButton btn, McpHarnessInstaller.Harness harness, IKey baseLabel)
+    {
+        int port = BBSSettings.mcpPort.get();
+        String token = BBSSettings.mcpToken.get();
+        boolean installed = McpHarnessInstaller.isInstalled(harness, port, token);
+        btn.label = installed ? IKey.constant(baseLabel.get() + " [" + UIKeys.MCP_INSTALLED.get() + "]") : baseLabel;
+    }
+
+
     private static String generateToken()
     {
         byte[] bytes = new byte[24];
@@ -121,5 +71,76 @@ public class UIMcpSettingsRow implements UISettingsLayout.IValueRow
         }
 
         return sb.toString();
+    }
+
+
+    @Override
+    public List<BaseValue> getValues()
+    {
+        return Collections.singletonList(BBSSettings.mcpDedicatedServerEnabled);
+    }
+
+
+    @Override
+    public List<UIElement> create(UIElement ui)
+    {
+        UIElement dedicatedToggle = UIValueFactory.booleanUI(BBSSettings.mcpDedicatedServerEnabled, null);
+        dedicatedToggle.tooltip(L10n.lang(UIValueFactory.getValueCommentKey(BBSSettings.mcpDedicatedServerEnabled)));
+
+        UILabel statusLabel = UI.label(IKey.EMPTY, 0).labelAnchor(0, 0.5F);
+        UILabel feedbackLabel = UI.label(IKey.EMPTY, 0).labelAnchor(0, 0.5F);
+
+        UIButton ompBtn = createInstallButton(McpHarnessInstaller.Harness.OMP, UIKeys.MCP_INSTALL_OMP, feedbackLabel);
+        UIButton opencodeBtn = createInstallButton(McpHarnessInstaller.Harness.OPENCODE, UIKeys.MCP_INSTALL_OPENCODE, feedbackLabel);
+        UIButton claudeBtn = createInstallButton(McpHarnessInstaller.Harness.CLAUDE_CODE, UIKeys.MCP_INSTALL_CLAUDE, feedbackLabel);
+        UIButton antigravityBtn = createInstallButton(McpHarnessInstaller.Harness.ANTIGRAVITY, UIKeys.MCP_INSTALL_ANTIGRAVITY, feedbackLabel);
+
+        Runnable refresh = () ->
+        {
+            McpServer server = McpManager.getInstance().getServer();
+            int port = server.isRunning() ? server.getPort() : BBSSettings.mcpPort.get();
+            statusLabel.label = server.isRunning()
+                ? UIKeys.MCP_STATUS_RUNNING.format(port)
+                : UIKeys.MCP_STATUS_STOPPED;
+            updateInstallButtonLabel(ompBtn, McpHarnessInstaller.Harness.OMP, UIKeys.MCP_INSTALL_OMP);
+            updateInstallButtonLabel(opencodeBtn, McpHarnessInstaller.Harness.OPENCODE, UIKeys.MCP_INSTALL_OPENCODE);
+            updateInstallButtonLabel(claudeBtn, McpHarnessInstaller.Harness.CLAUDE_CODE, UIKeys.MCP_INSTALL_CLAUDE);
+            updateInstallButtonLabel(antigravityBtn, McpHarnessInstaller.Harness.ANTIGRAVITY, UIKeys.MCP_INSTALL_ANTIGRAVITY);
+        };
+
+        refresh.run();
+        BBSSettings.mcpEnabled.postCallback((v, f) -> refresh.run());
+        BBSSettings.mcpPort.postCallback((v, f) -> refresh.run());
+        BBSSettings.mcpToken.postCallback((v, f) -> refresh.run());
+
+        UIButton regenBtn = new UIButton(UIKeys.MCP_REGENERATE_TOKEN, (b) ->
+        {
+            String token = generateToken();
+            BBSSettings.mcpToken.set(token);
+            refresh.run();
+            feedbackLabel.label = IKey.constant("Token updated (" + token.substring(0, 8) + "...)");
+        });
+
+        UIButton copyConfigBtn = new UIButton(UIKeys.MCP_COPY_CONFIG, (b) ->
+        {
+            McpServer server = McpManager.getInstance().getServer();
+            int p = server.isRunning() ? server.getPort() : BBSSettings.mcpPort.get();
+            Window.setClipboard(McpHarnessInstaller.buildGenericConfigJson(p, BBSSettings.mcpToken.get()));
+            feedbackLabel.label = UIKeys.MCP_COPIED;
+        });
+
+        UIButton copyPromptBtn = new UIButton(UIKeys.MCP_COPY_PROMPT, (b) ->
+        {
+            McpServer server = McpManager.getInstance().getServer();
+            int p = server.isRunning() ? server.getPort() : BBSSettings.mcpPort.get();
+            Window.setClipboard(McpHarnessInstaller.buildPromptTemplate(p, BBSSettings.mcpToken.get()));
+            feedbackLabel.label = UIKeys.MCP_COPIED;
+        });
+
+        UIElement actionsRow = UI.row(4, 0, 20, regenBtn, copyConfigBtn, copyPromptBtn);
+        UILabel installLabel = UI.label(UIKeys.MCP_AUTO_INSTALL, 0).labelAnchor(0, 0.5F);
+        UIElement installRow = UI.row(4, 0, 20, ompBtn, opencodeBtn, claudeBtn, antigravityBtn);
+
+        return List.of(dedicatedToggle, statusLabel, actionsRow, installLabel, installRow, feedbackLabel);
     }
 }
