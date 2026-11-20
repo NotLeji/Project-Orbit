@@ -117,6 +117,8 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
 
     /* Keyframes */
     public UIKeyframeEditor keyframeEditor;
+    private UIKeyframeEditor ownKeyframeEditor;
+    private UIKeyframeEditor externalKeyframeEditor;
 
     /**
      * The gizmo target for the replay's own placement in the world. It has no fields on
@@ -155,7 +157,9 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
      */
     private final Map<String, FoldState<String>> expandedTracksByReplay = new HashMap<>();
     private final Map<String, String> selectedPartsByReplay = new HashMap<>();
+    private final Map<String, String> selectedPovPartsByReplay = new HashMap<>();
     private String selectedPart = "";
+    private String selectedPovPart = "";
 
     public static Icon getIcon(String key)
     {
@@ -188,6 +192,20 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
     public static TrackCategory categoryOf(UIKeyframeSheet sheet)
     {
         return categoryOf(sheet.id, sheet.property != null || sheet.form != null);
+    }
+
+
+    /**
+     * Returns whether {@code id} belongs to POV/hotbar channels owned by {@code UIPovEditor}
+     * rather than {@link UIReplaysEditor}.
+     */
+    public static boolean isSuppressedPovSheet(String id)
+    {
+        return id != null && (id.startsWith("hotbar_")
+            || id.startsWith("pov_")
+            || id.startsWith("item_slot_")
+            || id.equals("selected_slot")
+            || id.equals("item_off_hand"));
     }
 
     /**
@@ -422,7 +440,8 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
     {
         this.expandedTracksByReplay.clear();
         this.selectedPartsByReplay.clear();
-        this.replaysList.setBodyPartsReplay(null, "");
+        this.selectedPovPartsByReplay.clear();
+        this.replaysList.setBodyPartsReplay(null, "", this.filmPanel != null && this.filmPanel.isPovEditorSelected());
         this.film = film;
         this.filmPanel.getController().orbit.reset();
 
@@ -474,6 +493,13 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
             return;
         }
 
+        if (this.filmPanel != null && this.filmPanel.isPovEditorSelected())
+        {
+            this.selectPovBodyPart(path);
+
+            return;
+        }
+
         this.setActionsMode(false);
 
         if (this.selectedPart.equals(path))
@@ -485,6 +511,47 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
         this.pendingPick = null;
         this.selectedPartsByReplay.put(this.replay.getId(), path);
         this.updateChannelsList();
+    }
+
+
+    public void selectPovBodyPart(String path)
+    {
+        if (this.replay == null)
+        {
+            return;
+        }
+
+        String normalized = path == null ? "" : path;
+
+        this.selectedPovPart = normalized;
+        this.selectedPovPartsByReplay.put(this.replay.getId(), normalized);
+        this.replaysList.setBodyPartsReplay(this.replay, normalized, true);
+
+        if (this.filmPanel != null && this.filmPanel.povEditor != null)
+        {
+            this.filmPanel.povEditor.selectBodyPart(normalized);
+        }
+    }
+
+
+    public String getSelectedPovPart()
+    {
+        return this.selectedPovPart;
+    }
+
+
+    public void setExternalKeyframeEditor(UIKeyframeEditor editor)
+    {
+        this.externalKeyframeEditor = editor;
+
+        if (editor != null)
+        {
+            this.keyframeEditor = editor;
+        }
+        else
+        {
+            this.keyframeEditor = this.ownKeyframeEditor;
+        }
     }
 
     public void setReplay(Replay replay)
@@ -510,6 +577,7 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
             this.pendingPick = null;
             this.replay = replay;
             this.selectedPart = replay == null ? "" : this.selectedPartsByReplay.getOrDefault(replay.getId(), "");
+            this.selectedPovPart = replay == null ? "" : this.selectedPovPartsByReplay.getOrDefault(replay.getId(), "");
 
             if (orbit == OrbitReaction.RESET)
             {
@@ -523,6 +591,11 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
             this.replayProperties.setReplay(replay);
             this.filmPanel.actionEditor.setClips(replay == null ? null : replay.actions);
             this.updateChannelsList();
+
+            if (this.filmPanel.povEditor != null)
+            {
+                this.filmPanel.povEditor.setReplay(replay);
+            }
 
             if (select && replay != null)
             {
@@ -552,14 +625,30 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
     {
         this.poseOverlayCount = BBSSettings.recordingPoseOverlays.get();
         this.transformOverlayCount = BBSSettings.recordingTransformOverlays.get();
-        this.selectedPart = this.replaysList.setBodyPartsReplay(this.replay, this.selectedPart);
+
+        boolean povMode = this.filmPanel != null && this.filmPanel.isPovEditorSelected();
+
+        if (povMode)
+        {
+            this.selectedPovPart = this.replaysList.setBodyPartsReplay(this.replay, this.selectedPovPart, true);
+        }
+        else
+        {
+            this.selectedPart = this.replaysList.setBodyPartsReplay(this.replay, this.selectedPart, false);
+        }
+
         this.replaysList.resize();
 
-        UIKeyframes lastEditor = this.keyframeEditor != null ? this.keyframeEditor.view : null;
+        UIKeyframes lastEditor = this.ownKeyframeEditor != null ? this.ownKeyframeEditor.view : null;
 
-        if (this.keyframeEditor != null)
+        if (this.ownKeyframeEditor != null)
         {
-            this.keyframeEditor.removeFromParent();
+            this.ownKeyframeEditor.removeFromParent();
+            this.ownKeyframeEditor = null;
+        }
+
+        if (this.externalKeyframeEditor == null)
+        {
             this.keyframeEditor = null;
         }
 
@@ -576,6 +665,7 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
         /* Replay channels remain accessible alongside any selected part's own properties. */
         this.collectCuratedSheets(sheets);
         UIReplaysEditorUtils.buildSheets(catalog, sheets);
+        sheets.removeIf((v) -> isSuppressedPovSheet(v.id));
 
         for (TrackCategory category : TrackCategories.values())
         {
@@ -643,26 +733,34 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
 
         if (!sheets.isEmpty() || filteredOutEverything)
         {
-            this.keyframeEditor = new UIKeyframeEditor((consumer) -> new UIFilmKeyframes(this.filmPanel.cameraEditor, consumer).absolute())
+            UIKeyframeEditor editor = new UIKeyframeEditor((consumer) -> new UIFilmKeyframes(this.filmPanel.cameraEditor, consumer).absolute())
                 .target(this.filmPanel.editArea);
-            this.keyframeEditor.relative(this).x(CATEGORY_BAR_WIDTH).y(0).w(1F, -CATEGORY_BAR_WIDTH).h(1F);
-            this.keyframeEditor.setUndoId("replay_keyframe_editor");
-            this.keyframeEditor.view.getDopeSheet().setEmptyState(UIKeys.KEYFRAMES_EMPTY_FILTERED, UIKeys.KEYFRAMES_EMPTY_FILTERED_HINT);
+
+            this.ownKeyframeEditor = editor;
+
+            if (this.externalKeyframeEditor == null)
+            {
+                this.keyframeEditor = editor;
+            }
+
+            editor.relative(this).x(CATEGORY_BAR_WIDTH).y(0).w(1F, -CATEGORY_BAR_WIDTH).h(1F);
+            editor.setUndoId("replay_keyframe_editor");
+            editor.view.getDopeSheet().setEmptyState(UIKeys.KEYFRAMES_EMPTY_FILTERED, UIKeys.KEYFRAMES_EMPTY_FILTERED_HINT);
 
             this.layoutActionsToggle();
 
             /* Reset */
             if (lastEditor != null)
             {
-                this.keyframeEditor.view.copyViewport(lastEditor);
+                editor.view.copyViewport(lastEditor);
             }
 
-            this.keyframeEditor.view.rulerRenderer((context) -> renderRuler(context, this.keyframeEditor.view, this.filmPanel.cameraEditor, this.film.camera, 0));
-            this.keyframeEditor.view.duration(() -> this.film.camera.calculateDuration());
-            this.keyframeEditor.view.context(menu ->
+            editor.view.rulerRenderer((context) -> renderRuler(context, editor.view, this.filmPanel.cameraEditor, this.film.camera, 0));
+            editor.view.duration(() -> this.film.camera.calculateDuration());
+            editor.view.context(menu ->
             {
                 int mouseY = this.getContext().mouseY;
-                UIKeyframeSheet sheet = this.keyframeEditor.view.getGraph().getSheet(mouseY);
+                UIKeyframeSheet sheet = editor.view.getGraph().getSheet(mouseY);
 
                 UIReplaysEditorUtils.addOverlayTrackAction(menu, sheet, parent ->
                 {
@@ -686,10 +784,10 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
                                 new UIAnimationToPoseOverlayPanel(
                                     (animationKey, onlyKeyframes, length, step) ->
                                     {
-                                        float current = this.keyframeEditor.view.getTick();
+                                        float current = editor.view.getTick();
                                         IEntity entity = this.filmPanel.getController().getCurrentEntity();
 
-                                        UIReplaysEditorUtils.animationToPoseKeyframes(this.keyframeEditor, sheet, poseModelForm, entity, current, animationKey, onlyKeyframes, length, step);
+                                        UIReplaysEditorUtils.animationToPoseKeyframes(editor, sheet, poseModelForm, entity, current, animationKey, onlyKeyframes, length, step);
                                     },
                                 poseModelForm, sheet), 200, 197
                             );
@@ -754,13 +852,13 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
                     }
                 }
 
-                if (this.keyframeEditor.view.getGraph() instanceof UIKeyframeDopeSheet)
+                if (editor.view.getGraph() instanceof UIKeyframeDopeSheet)
                 {
                     menu.action(Icons.FILTER, UIKeys.FILM_REPLAY_FILTER_SHEETS, () ->
                     {
                         Set<String> disabledSet = BBSSettings.disabledSheets.get();
                         Map<String, Integer> keyToColor = new HashMap<>();
-                        for (UIKeyframeSheet listed : this.keyframeEditor.view.getGraph().getSheets())
+                        for (UIKeyframeSheet listed : editor.view.getGraph().getSheets())
                         {
                             keyToColor.put(getSheetFilterKey(listed), listed.color);
                         }
@@ -786,12 +884,12 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
 
             for (UIKeyframeSheet sheet : sheets)
             {
-                this.keyframeEditor.view.addSheet(sheet);
+                editor.view.addSheet(sheet);
             }
 
-            this.keyframeEditor.view.getDopeSheet().setExpanded(this.getExpandedTracks());
+            editor.view.getDopeSheet().setExpanded(this.getExpandedTracks());
 
-            this.add(this.keyframeEditor);
+            this.add(editor);
             /* Category bar + actions toggle on top so they overlay the track names column. */
             this.bringBarToFront();
             this.updateTimelineModeVisibility();
@@ -799,17 +897,17 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
 
         this.resize();
 
-        if (this.keyframeEditor != null && lastEditor == null)
+        if (this.ownKeyframeEditor != null && lastEditor == null)
         {
-            this.keyframeEditor.view.resetView();
+            this.ownKeyframeEditor.view.resetView();
         }
     }
 
     private void collectCuratedSheets(List<UIKeyframeSheet> sheets)
     {
-        String[] groups = {"position_rotation", "states", "hotbar", "equipment", "controls", "velocity"};
-        Icon[] icons = {Icons.PLAYER, Icons.ACTION, getIcon("item_slot_0"), Icons.ARMOR_CHESTPLATE, getIcon("stick_lx"), Icons.FORWARD};
-        int[] colors = {0x40bfff, Colors.ORANGE, Colors.YELLOW, Colors.BLUE, 0xb580ff, Colors.GREEN};
+        String[] groups = {"position_rotation", "states", "equipment", "controls", "velocity"};
+        Icon[] icons = {Icons.PLAYER, Icons.ACTION, Icons.ARMOR_CHESTPLATE, getIcon("stick_lx"), Icons.FORWARD};
+        int[] colors = {0x40bfff, Colors.ORANGE, Colors.BLUE, 0xb580ff, Colors.GREEN};
 
         for (int i = 0; i < groups.length; i++)
         {
@@ -1018,10 +1116,10 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
     {
         boolean keyframes = !this.actionsMode;
 
-        if (this.keyframeEditor != null)
+        if (this.ownKeyframeEditor != null)
         {
-            this.keyframeEditor.setTimelineVisible(this.timelineVisible && keyframes);
-            this.keyframeEditor.setPropertiesVisible(this.propertiesVisible && keyframes);
+            this.ownKeyframeEditor.setTimelineVisible(this.timelineVisible && keyframes);
+            this.ownKeyframeEditor.setPropertiesVisible(this.propertiesVisible && keyframes);
         }
 
         if (this.actionTimeline != null)

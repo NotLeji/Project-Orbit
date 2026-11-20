@@ -1,0 +1,320 @@
+package mchorse.bbs_mod.ui.pov;
+
+import mchorse.bbs_mod.BBSSettings;
+import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.forms.FormUtils;
+import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.l10n.keys.IKey;
+import mchorse.bbs_mod.pov.hand.HandSampler;
+import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.framework.UIContext;
+import mchorse.bbs_mod.ui.framework.elements.UIElement;
+import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
+import mchorse.bbs_mod.ui.framework.elements.input.UIPropTransform;
+import mchorse.bbs_mod.ui.framework.elements.input.drag.TransformSpace;
+import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeEditor;
+import mchorse.bbs_mod.ui.framework.elements.utils.UILabel;
+import mchorse.bbs_mod.ui.framework.elements.utils.UITimelineCategoryBar;
+import mchorse.bbs_mod.ui.pov.section.BodyPartEditorSection;
+import mchorse.bbs_mod.ui.pov.section.HandEditorSection;
+import mchorse.bbs_mod.ui.utils.icons.Icon;
+import mchorse.bbs_mod.ui.utils.icons.Icons;
+import mchorse.bbs_mod.utils.Direction;
+import mchorse.bbs_mod.utils.Pair;
+
+/**
+ * Main POV editor panel docked alongside Camera and Replay editors in {@link UIFilmPanel}.
+ */
+public class UIPovEditor extends UIElement
+{
+    private static final int CATEGORY_BAR_WIDTH = 20;
+
+    private final UIFilmPanel filmPanel;
+    private final UITimelineCategoryBar iconBar = new UITimelineCategoryBar(0);
+    private final UIElement content = new UIElement();
+    private final UIElement hotbarPlaceholder = createPlaceholder("Hotbar tracks (Phase 3)");
+    private final UIElement actionsPlaceholder = createPlaceholder("POV Actions (Phase 4)");
+
+    public final HandEditorSection handSection;
+    public final BodyPartEditorSection bodyPartSection;
+
+    private Section activeSection = Section.HAND;
+    private Replay replay;
+    private boolean active;
+    private boolean timelineVisible = true;
+    private boolean propertiesVisible = true;
+
+
+    private static UIElement createPlaceholder(String text)
+    {
+        UIElement element = new UIElement();
+        UILabel label = new UILabel(IKey.constant(text)).color(0xff888888, false).labelAnchor(0.5F, 0.5F);
+
+        label.relative(element).full(element);
+        element.add(label);
+
+        return element;
+    }
+
+
+    public UIPovEditor(UIFilmPanel filmPanel)
+    {
+        this.filmPanel = filmPanel;
+        this.handSection = new HandEditorSection(filmPanel);
+        this.bodyPartSection = new BodyPartEditorSection(filmPanel);
+
+        this.iconBar.relative(this).x(0).y(0).w(CATEGORY_BAR_WIDTH).h(1F);
+        this.content.relative(this).x(CATEGORY_BAR_WIDTH).y(0).w(1F, -CATEGORY_BAR_WIDTH).h(1F);
+
+        this.addTab(Section.HOTBAR, Icons.HOTBAR, "Hotbar");
+        this.addTab(Section.HAND, Icons.LIMB, "Hand");
+        this.addTab(Section.BODY_PART, Icons.POSE, "Body parts");
+        this.addTab(Section.ACTIONS, Icons.ACTION, "Actions");
+
+        this.add(this.iconBar, this.content);
+        this.markContainer();
+        this.setSection(Section.HAND);
+    }
+
+
+    private void addTab(Section section, Icon icon, String label)
+    {
+        UIIcon button = new UIIcon(icon, (b) -> this.setSection(section));
+
+        button.tooltip(IKey.constant(label), Direction.RIGHT);
+        button.highlight(() -> this.activeSection == section, Direction.LEFT);
+        this.iconBar.add(button);
+    }
+
+
+    public Section getActiveSection()
+    {
+        return this.activeSection;
+    }
+
+
+    public void setSection(Section section)
+    {
+        this.activeSection = section == null ? Section.HAND : section;
+        this.content.removeAll();
+
+        UIElement view = switch (this.activeSection)
+        {
+            case HOTBAR -> this.hotbarPlaceholder;
+            case HAND -> this.handSection;
+            case BODY_PART -> this.bodyPartSection;
+            case ACTIONS -> this.actionsPlaceholder;
+        };
+
+        view.relative(this.content).full(this.content);
+        this.content.add(view);
+        this.syncReplayEditorKeyframeDelegate();
+        this.updateVisibility();
+        this.resize();
+    }
+
+
+    public void setActive(boolean active)
+    {
+        if (this.active == active)
+        {
+            this.syncReplayEditorKeyframeDelegate();
+
+            return;
+        }
+
+        this.active = active;
+        this.syncReplayEditorKeyframeDelegate();
+    }
+
+
+    public boolean isActive()
+    {
+        return this.active;
+    }
+
+
+    public void setFilm(Film film)
+    {
+        Replay current = this.filmPanel.getReplay();
+
+        this.setReplay(current);
+    }
+
+
+    public void setReplay(Replay replay)
+    {
+        this.replay = replay;
+        this.handSection.setReplay(replay);
+
+        String partPath = this.filmPanel.replayEditor != null ? this.filmPanel.replayEditor.getSelectedPovPart() : "";
+
+        this.bodyPartSection.setReplay(replay, partPath);
+        this.syncReplayEditorKeyframeDelegate();
+    }
+
+
+    public void selectBodyPart(String path)
+    {
+        this.bodyPartSection.selectBodyPart(path);
+
+        if (this.active && path != null && !path.isEmpty() && this.activeSection != Section.BODY_PART)
+        {
+            this.setSection(Section.BODY_PART);
+        }
+        else
+        {
+            this.syncReplayEditorKeyframeDelegate();
+        }
+    }
+
+
+    /**
+     * Picks the POV bodypart or hand bone matching {@code form} and {@code bone} from a viewport click.
+     */
+    public boolean pickFormFromViewport(Form form, String bone, boolean insert)
+    {
+        if (this.replay == null || form == null)
+        {
+            return false;
+        }
+
+        Form baseForm = HandSampler.resolveBaseForm(this.replay);
+        String formPath = FormUtils.getPath(form);
+
+        if (baseForm != null && form != baseForm && !formPath.isEmpty())
+        {
+            if (this.filmPanel.replayEditor != null)
+            {
+                this.filmPanel.replayEditor.selectPovBodyPart(formPath);
+            }
+
+            this.setSection(Section.BODY_PART);
+            this.bodyPartSection.selectBodyPart(formPath);
+
+            return true;
+        }
+
+        if (bone != null && !bone.isEmpty())
+        {
+            this.setSection(Section.HAND);
+            this.handSection.selectBone(bone, insert);
+
+            return true;
+        }
+
+        return false;
+    }
+
+
+    public void setTimelineVisible(boolean visible)
+    {
+        this.timelineVisible = visible;
+        this.updateVisibility();
+    }
+
+
+    public void setPropertiesVisible(boolean visible)
+    {
+        this.propertiesVisible = visible;
+        this.updateVisibility();
+    }
+
+
+    private void updateVisibility()
+    {
+        boolean visible = this.isVisible();
+
+        this.handSection.setTimelineVisible(this.timelineVisible && visible);
+        this.handSection.setPropertiesVisible(this.propertiesVisible && visible);
+        this.bodyPartSection.setTimelineVisible(this.timelineVisible && visible);
+        this.bodyPartSection.setPropertiesVisible(this.propertiesVisible && visible);
+    }
+
+
+    public UIKeyframeEditor getActiveKeyframeEditor()
+    {
+        if (this.activeSection == Section.HAND)
+        {
+            return this.handSection.keyframeEditor;
+        }
+
+        if (this.activeSection == Section.BODY_PART)
+        {
+            return this.bodyPartSection.keyframeEditor;
+        }
+
+        return null;
+    }
+
+
+    public Pair<String, TransformSpace> getSelectedTargetBone()
+    {
+        if (this.activeSection == Section.HAND)
+        {
+            return this.handSection.getSelectedBone();
+        }
+
+        if (this.activeSection == Section.BODY_PART)
+        {
+            return this.bodyPartSection.getSelectedBone();
+        }
+
+        return null;
+    }
+
+
+    public UIPropTransform getEditableTransform()
+    {
+        if (this.activeSection == Section.HAND)
+        {
+            return this.handSection.getEditableTransform();
+        }
+
+        if (this.activeSection == Section.BODY_PART)
+        {
+            return this.bodyPartSection.getEditableTransform();
+        }
+
+        return null;
+    }
+
+
+    private void syncReplayEditorKeyframeDelegate()
+    {
+        if (this.filmPanel.replayEditor == null)
+        {
+            return;
+        }
+
+        if (this.active)
+        {
+            this.filmPanel.replayEditor.setExternalKeyframeEditor(this.getActiveKeyframeEditor());
+        }
+        else
+        {
+            this.filmPanel.replayEditor.setExternalKeyframeEditor(null);
+        }
+    }
+
+
+    @Override
+    public void render(UIContext context)
+    {
+        context.batcher.box(this.iconBar.area.x, this.iconBar.area.y, this.iconBar.area.ex(), this.iconBar.area.ey(), BBSSettings.chromeSurface());
+        super.render(context);
+    }
+
+
+    /**
+     * Left-rail section tabs of {@link UIPovEditor}.
+     */
+    public enum Section
+    {
+        HOTBAR,
+        HAND,
+        BODY_PART,
+        ACTIONS
+    }
+}

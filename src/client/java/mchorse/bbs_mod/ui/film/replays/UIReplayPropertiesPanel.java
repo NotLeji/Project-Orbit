@@ -7,13 +7,17 @@ import java.util.function.BiFunction;
 import java.util.function.Supplier;
 
 import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.lights.LightForm;
+import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.lezylight.LightKeys;
 import mchorse.bbs_mod.lezylight.LightRegistry;
+import mchorse.bbs_mod.pov.hand.HandSampler;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.forms.UIFormPalette;
 import mchorse.bbs_mod.ui.forms.UINestedEdit;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.UISection;
@@ -23,6 +27,7 @@ import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.UIAnchorKeyframeFactory;
 import mchorse.bbs_mod.ui.framework.elements.input.list.UIStringList;
 import mchorse.bbs_mod.ui.framework.elements.input.text.UITextbox;
+import mchorse.bbs_mod.ui.pov.UIPovHandEditor;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.UIConstants;
 import mchorse.bbs_mod.utils.categories.Category;
@@ -48,6 +53,10 @@ public class UIReplayPropertiesPanel extends UIElement
     public UIToggle enabled;
     public UITextbox label;
     public UITextbox nameTag;
+    public UISection povSection;
+    public UINestedEdit povPickEdit;
+    public UIToggle hardcoreLook;
+    public UIToggle cameraShake;
     public UIToggle shadow;
     public UITrackpad shadowSize;
     public UIToggle shadowFollow;
@@ -121,6 +130,12 @@ public class UIReplayPropertiesPanel extends UIElement
         this.label.textbox.setPlaceholder(UIKeys.FILM_REPLAY_LABEL);
         this.nameTag = this.bound(new UITextbox(1000, (s) -> this.edit((replay) -> replay.nameTag.set(s))), (r) -> this.nameTag.setText(r.nameTag.get()));
         this.nameTag.textbox.setPlaceholder(UIKeys.FILM_REPLAY_NAME_TAG);
+        this.povPickEdit = new UINestedEdit((editing) -> this.openPovBaseFormEditor(editing));
+        this.hardcoreLook = this.bound(new UIToggle(IKey.constant("Hardcore look"), (b) -> this.edit((replay) -> replay.povHardcoreLook.set(b.getValue()))), (r) -> this.hardcoreLook.setValue(r.povHardcoreLook.get()));
+        this.cameraShake = this.bound(new UIToggle(IKey.constant("Camera shake"), (b) -> this.edit((replay) -> replay.povCameraShake.set(b.getValue()))), (r) -> this.cameraShake.setValue(r.povCameraShake.get()));
+        this.povSection = new UISection(IKey.constant("POV"));
+        this.povSection.fields.add(this.povPickEdit, this.hardcoreLook, this.cameraShake);
+        this.povSection.setExpanded(false);
         this.shadow = this.bound(new UIToggle(UIKeys.CAMERA_PANELS_ENABLED, (b) -> this.edit((replay) -> replay.shadow.set(b.getValue()))), (r) -> this.shadow.setValue(r.shadow.get()));
         this.shadowSize = this.bound(new UITrackpad((v) -> this.edit((replay) -> replay.shadowSize.set(v.floatValue()))), (r) -> this.shadowSize.setValue(r.shadowSize.get()));
         this.shadowSize.tooltip(UIKeys.FILM_REPLAY_SHADOW_SIZE);
@@ -198,6 +213,7 @@ public class UIReplayPropertiesPanel extends UIElement
 
         this.properties = UI.scrollView(UIConstants.MARGIN, UIConstants.SCROLL_PADDING,
             this.pickEdit, this.enabled, this.label, this.nameTag,
+            this.povSection,
             shadowSection,
             other
         );
@@ -287,6 +303,7 @@ public class UIReplayPropertiesPanel extends UIElement
         if (replay != null)
         {
             this.pickEdit.setForm(replay.form.get());
+            this.povPickEdit.setForm(HandSampler.resolveBaseForm(replay));
         }
 
         this.lightForm = replay != null && replay.form.get() instanceof LightForm light ? light : null;
@@ -334,6 +351,52 @@ public class UIReplayPropertiesPanel extends UIElement
         if (!normalized.isEmpty())
         {
             categories.add(normalized);
+        }
+    }
+
+
+    private void openPovBaseFormEditor(boolean editing)
+    {
+        Replay current = this.replay != null ? this.replay : (this.list != null ? this.list.getSelectedReplayFirst() : null);
+
+        if (current == null || this.filmPanel == null)
+        {
+            return;
+        }
+
+        if (editing)
+        {
+            Form initial = HandSampler.resolveBaseForm(current);
+            UIElement workspaceParent = this.filmPanel.dashboard != null ? this.filmPanel.dashboard.main : this.filmPanel;
+
+            UIPovHandEditor.open(workspaceParent, current, initial, (f) -> this.applyPovBaseForm(f));
+        }
+        else
+        {
+            UIFormPalette palette = UIFormPalette.open(this.filmPanel, false, current.keyframes.hand.baseForm.get(), (f) -> this.applyPovBaseForm(f));
+
+            if (palette != null)
+            {
+                palette.updatable();
+            }
+        }
+    }
+
+
+    private void applyPovBaseForm(Form form)
+    {
+        this.edit((r) -> r.keyframes.hand.baseForm.set(FormUtils.copy(form)));
+        this.povPickEdit.setForm(this.replay == null ? form : HandSampler.resolveBaseForm(this.replay));
+        this.filmPanel.getController().createEntities();
+
+        if (this.filmPanel.replayEditor != null)
+        {
+            this.filmPanel.replayEditor.updateChannelsList();
+        }
+
+        if (this.filmPanel.povEditor != null)
+        {
+            this.filmPanel.povEditor.setReplay(this.replay);
         }
     }
 }

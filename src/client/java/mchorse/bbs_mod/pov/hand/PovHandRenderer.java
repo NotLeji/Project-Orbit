@@ -2,6 +2,7 @@ package mchorse.bbs_mod.pov.hand;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.systems.VertexSorter;
+import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.PreviewSnap;
 import mchorse.bbs_mod.film.Film;
@@ -134,8 +135,8 @@ public class PovHandRenderer
      */
     public static float getGameAspect()
     {
-        int width = BBSRendering.getVideoWidth();
-        int height = BBSRendering.getVideoHeight();
+        int width = BBSSettings.videoWidth != null ? BBSRendering.getVideoWidth() : 0;
+        int height = BBSSettings.videoHeight != null ? BBSRendering.getVideoHeight() : 0;
 
         return width > 0 && height > 0 ? (float) width / height : 16F / 9F;
     }

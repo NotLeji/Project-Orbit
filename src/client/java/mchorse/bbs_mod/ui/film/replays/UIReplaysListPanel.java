@@ -4,6 +4,8 @@ import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.l10n.L10n;
+import mchorse.bbs_mod.l10n.keys.IKey;
+import mchorse.bbs_mod.pov.hand.HandSampler;
 import mchorse.bbs_mod.ui.Keys;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
@@ -43,7 +45,10 @@ public class UIReplaysListPanel extends UIElement
     public final UIReplayList replays;
     public final UIForms bodyParts;
     private Replay bodyPartsReplay;
-    private final UISection bodyPartsSection = new UISection(L10n.lang("bbs.ui.film.replays.body_parts"));
+    private boolean povBodyPartsMode;
+    private final IKey bodyPartsTitle = L10n.lang("bbs.ui.film.replays.body_parts");
+    private final IKey povBodyPartsTitle = IKey.constant("POV Body parts");
+    private final UISection bodyPartsSection = new UISection(this.bodyPartsTitle);
 
     public UIReplaysListPanel(UIFilmPanel panel, Consumer<List<Replay>> callback, Consumer<Form> formConsumer, Consumer<String> partConsumer)
     {
@@ -111,8 +116,17 @@ public class UIReplaysListPanel extends UIElement
 
     public String setBodyPartsReplay(Replay replay, String path)
     {
-        double scroll = this.bodyPartsReplay == replay ? this.bodyParts.scroll.getScroll() : 0;
+        return this.setBodyPartsReplay(replay, path, this.filmPanel != null && this.filmPanel.isPovEditorSelected());
+    }
+
+
+    public String setBodyPartsReplay(Replay replay, String path, boolean povMode)
+    {
+        double scroll = this.bodyPartsReplay == replay && this.povBodyPartsMode == povMode ? this.bodyParts.scroll.getScroll() : 0;
+
         this.bodyPartsReplay = replay;
+        this.povBodyPartsMode = povMode;
+        this.bodyPartsSection.title.label = povMode ? this.povBodyPartsTitle : this.bodyPartsTitle;
 
         if (replay == null)
         {
@@ -121,7 +135,9 @@ public class UIReplaysListPanel extends UIElement
             return "";
         }
 
-        this.bodyParts.setForm(replay.form.get());
+        Form form = povMode ? HandSampler.resolveBaseForm(replay) : replay.form.get();
+
+        this.bodyParts.setForm(form);
         this.bodyParts.scroll.setScroll(scroll);
 
         return this.bodyParts.setCurrentPath(path);

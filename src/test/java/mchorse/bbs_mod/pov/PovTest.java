@@ -1,7 +1,9 @@
 package mchorse.bbs_mod.pov;
 
 import mchorse.bbs_mod.BBSSettings;
+import mchorse.bbs_mod.camera.Camera;
 import mchorse.bbs_mod.camera.clips.overwrite.IdleClip;
+import mchorse.bbs_mod.cubic.IBoneHierarchy;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.film.replays.Replay;
@@ -19,10 +21,12 @@ import mchorse.bbs_mod.pov.data.HandBoneUtils;
 import mchorse.bbs_mod.pov.data.RecordedHandData;
 import mchorse.bbs_mod.pov.data.RecordedHudData;
 import mchorse.bbs_mod.pov.data.RecordedPovActions;
+import mchorse.bbs_mod.pov.hand.HandBoneHierarchy;
 import mchorse.bbs_mod.pov.hand.HandPlaybackSession;
 import mchorse.bbs_mod.pov.hand.HandSampler;
 import mchorse.bbs_mod.pov.hand.HandState;
 import mchorse.bbs_mod.pov.hand.HandStateApplier;
+import mchorse.bbs_mod.pov.hand.PovBodyPartGizmoDrag;
 import mchorse.bbs_mod.pov.hand.PovBodyPartPlayback;
 import mchorse.bbs_mod.pov.hand.PovHandDepthManager;
 import mchorse.bbs_mod.pov.hand.PovHandMatrices;
@@ -32,6 +36,11 @@ import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
+import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
+import mchorse.bbs_mod.ui.pov.UIModelKeyframeFactory;
+import mchorse.bbs_mod.ui.pov.UIPovEditor;
+import mchorse.bbs_mod.ui.pov.UIPovHandEditor;
+import mchorse.bbs_mod.ui.utils.Area;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.clips.ClipFactory;
 import mchorse.bbs_mod.utils.clips.Clips;
@@ -48,6 +57,9 @@ import net.minecraft.util.UseAction;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
+import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -76,6 +88,7 @@ public class PovTest
         testHandSamplingMathAndInheritance();
         testHandStateApplierAndPlaybackSession();
         testHandProjectionItemPoseMatricesAndDepthModes();
+        testHandEditorFovHierarchySuppressionAndModelFactory();
 
         if (failures > 0)
         {
@@ -619,6 +632,107 @@ public class PovTest
 
         PovHandMatrices.clear();
         check(MathUtils.PI > 3F, "Sanity check");
+    }
+
+
+    private static void testHandEditorFovHierarchySuppressionAndModelFactory()
+    {
+        /* 16:9 letterbox & outer FOV checks */
+        Area exact16x9 = UIPovHandEditor.computeCentered16x9(new Area(0, 0, 1920, 1080));
+
+        check(exact16x9.x == 0 && exact16x9.y == 0 && exact16x9.w == 1920 && exact16x9.h == 1080, "1920x1080 centered frame fills viewport");
+        check(Math.abs(UIPovHandEditor.computeOuterVerticalFov(1920, 1080) - 70F) < 0.001F, "16:9 outer vertical FOV is 70 degrees");
+
+        Area fourByThree = UIPovHandEditor.computeCentered16x9(new Area(0, 0, 800, 600));
+
+        check(fourByThree.x == 0 && fourByThree.y == 75 && fourByThree.w == 800 && fourByThree.h == 450, "800x600 centered 16:9 frame has 75px top/bottom bars");
+
+        float outer43 = UIPovHandEditor.computeOuterVerticalFov(800, 600);
+        double expectedOuter43 = Math.toDegrees(2D * Math.atan(Math.tan(Math.toRadians(35D)) * (600D / 450D)));
+
+        check(Math.abs(outer43 - expectedOuter43) < 0.01F, "4:3 outer vertical FOV scales across top/bottom letterbox gap");
+
+        Area ultrawide = UIPovHandEditor.computeCentered16x9(new Area(0, 0, 2560, 1080));
+
+        check(ultrawide.x == 320 && ultrawide.y == 0 && ultrawide.w == 1920 && ultrawide.h == 1080, "2560x1080 centered 16:9 frame has 320px left/right bars");
+        check(Math.abs(UIPovHandEditor.computeOuterVerticalFov(2560, 1080) - 70F) < 0.001F, "Ultrawide vertical FOV stays 70 degrees");
+
+        /* HandBoneHierarchy filtering */
+        IBoneHierarchy full = new IBoneHierarchy()
+        {
+            @Override
+            public Collection<String> getRootGroupKeys()
+            {
+                return List.of("root");
+            }
+
+
+            @Override
+            public Collection<String> getDirectChildrenKeys(String key)
+            {
+                if ("root".equals(key))
+                {
+                    return List.of("torso", "right_arm", "left_arm");
+                }
+
+                if ("torso".equals(key))
+                {
+                    return List.of("head");
+                }
+
+                if ("right_arm".equals(key))
+                {
+                    return List.of("right_sleeve");
+                }
+
+                if ("left_arm".equals(key))
+                {
+                    return List.of("left_sleeve");
+                }
+
+                return Collections.emptyList();
+            }
+
+
+            @Override
+            public String getParentGroupKey(String key)
+            {
+                return switch (key)
+                {
+                    case "torso", "right_arm", "left_arm" -> "root";
+                    case "head" -> "torso";
+                    case "right_sleeve" -> "right_arm";
+                    case "left_sleeve" -> "left_arm";
+                    default -> null;
+                };
+            }
+        };
+
+        ModelForm form = new ModelForm();
+        IBoneHierarchy handOnly = HandBoneHierarchy.wrap(full, form);
+        List<String> handOrder = handOnly.getGroupKeysInHierarchyOrder();
+
+        check(handOrder.equals(List.of("right_arm", "right_sleeve", "left_arm", "left_sleeve")), "HandBoneHierarchy filters strictly to main + offhand arm subtrees");
+        check(handOnly.getParentGroupKey("right_arm") == null && handOnly.getParentGroupKey("left_arm") == null, "Arm roots promote to top-level in HandBoneHierarchy");
+        check("right_arm".equals(handOnly.getParentGroupKey("right_sleeve")), "HandBoneHierarchy preserves child parent links");
+
+        /* UIReplaysEditor conflicting hotbar/pov suppression */
+        check(UIReplaysEditor.isSuppressedPovSheet("item_slot_0"), "item_slot_0 suppressed in UIReplaysEditor");
+        check(UIReplaysEditor.isSuppressedPovSheet("selected_slot"), "selected_slot suppressed in UIReplaysEditor");
+        check(UIReplaysEditor.isSuppressedPovSheet("item_off_hand"), "item_off_hand suppressed in UIReplaysEditor");
+        check(UIReplaysEditor.isSuppressedPovSheet("hotbar_health"), "hotbar_health suppressed in UIReplaysEditor");
+        check(UIReplaysEditor.isSuppressedPovSheet("pov_hand_visible"), "pov_hand_visible suppressed in UIReplaysEditor");
+        check(!UIReplaysEditor.isSuppressedPovSheet("x"), "x kept in UIReplaysEditor");
+        check(!UIReplaysEditor.isSuppressedPovSheet("item_head"), "item_head armor kept in UIReplaysEditor");
+
+        /* UIModelKeyframeFactory, UIPovEditor sections, PovBodyPartGizmoDrag camera */
+        UIModelKeyframeFactory.register();
+        check("pov_hand_model".equals(UIModelKeyframeFactory.MODEL_PROPERTY), "UIModelKeyframeFactory targets pov_hand_model");
+        check(UIPovEditor.Section.values().length == 4, "UIPovEditor has 4 section tabs (Hotbar, Hand, BodyPart, Actions)");
+
+        Camera povCam = PovBodyPartGizmoDrag.createPovCamera();
+
+        check(Math.abs(povCam.projection.m11() - (1F / (float) Math.tan(Math.toRadians(70D) * 0.5D))) < 0.001F, "PovBodyPartGizmoDrag camera uses 70 degree projection");
     }
 
 

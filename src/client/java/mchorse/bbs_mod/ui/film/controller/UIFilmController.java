@@ -36,6 +36,7 @@ import mchorse.bbs_mod.lezylight.LightGuideDrag;
 import mchorse.bbs_mod.morphing.Morph;
 import mchorse.bbs_mod.network.ClientNetwork;
 import mchorse.bbs_mod.pov.camera.PovCameraMode;
+import mchorse.bbs_mod.pov.hand.PovHandPicking;
 import mchorse.bbs_mod.settings.values.ui.ValueMotionPath;
 import mchorse.bbs_mod.settings.values.ui.ValueOnionSkin;
 import mchorse.bbs_mod.ui.Keys;
@@ -612,7 +613,9 @@ public class UIFilmController extends UIElement implements GizmoViewport
     @Override
     public Matrix4f getGizmoProjection()
     {
-        return this.panel.lastProjection;
+        Matrix4f povProjection = PovHandPicking.getActiveProjection(this.panel);
+
+        return povProjection != null ? povProjection : this.panel.lastProjection;
     }
 
     @Override
@@ -624,6 +627,13 @@ public class UIFilmController extends UIElement implements GizmoViewport
     @Override
     public boolean startGizmo(UIContext context, int stencilIndex)
     {
+        float gizmoTransition = this.panel.getRunner().getTransition(context.getTransition());
+
+        if (PovHandPicking.startGizmo(this.panel, context, stencilIndex, gizmoTransition))
+        {
+            return true;
+        }
+
         if (!this.getEditTarget().isNone())
         {
             for (var tool : this.addonTools)
@@ -633,14 +643,17 @@ public class UIFilmController extends UIElement implements GizmoViewport
             }
         }
 
-        float gizmoTransition = this.panel.getRunner().getTransition(context.getTransition());
-
         return UIReplaysEditorUtils.startFilmGizmo(this.panel, context, stencilIndex, gizmoTransition);
     }
 
     @Override
     public void pickGizmoForm(UIContext context, Form form, String bone)
     {
+        if (PovHandPicking.pickViewportForm(this.panel, context, form, bone))
+        {
+            return;
+        }
+
         this.panel.replayEditor.pickFormWithOffers(context, form, bone);
     }
 
@@ -971,6 +984,8 @@ public class UIFilmController extends UIElement implements GizmoViewport
         if (this.editorController != null)
         {
             this.editorController.render(context);
+            PovHandPicking.captureVisualGizmo(this.panel);
+            PovHandPicking.configureHotkeyDrag(this.panel, this.getContext());
 
             int povMode = this.panel.getController().getPovMode();
 
@@ -1149,6 +1164,18 @@ public class UIFilmController extends UIElement implements GizmoViewport
      */
     boolean canShowGizmo()
     {
+        if (!this.picker.isPickingTarget()
+            && UIBaseMenu.shouldRenderAxes()
+            && !this.isRecording()
+            && !this.isCovered()
+            && PovHandPicking.isPovGizmoActive(this.panel)
+            && this.panel.isPovEditorSelected()
+            && this.panel.povEditor != null
+            && this.panel.povEditor.getEditableTransform() != null)
+        {
+            return true;
+        }
+
         return !this.picker.isPickingTarget() && UIBaseMenu.shouldRenderAxes() && !this.getEditTarget().isNone();
     }
 

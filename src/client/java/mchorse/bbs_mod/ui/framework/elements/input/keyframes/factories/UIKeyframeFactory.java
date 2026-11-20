@@ -89,6 +89,7 @@ public abstract class UIKeyframeFactory <T> extends UIElement
         register(KeyframeFactories.COLOR_CURVE, UIColorCurveKeyframeFactory::new);
 
         registerProperty("model", UIModelKeyframeFactory::new);
+        mchorse.bbs_mod.ui.pov.UIModelKeyframeFactory.register();
     }
 
     public static <T> void register(IKeyframeFactory<T> clazz, IUIKeyframeFactoryFactory<T> factory)
@@ -135,12 +136,19 @@ public abstract class UIKeyframeFactory <T> extends UIElement
         IUIKeyframeGraph graph = editor == null ? null : editor.getGraph();
         UIKeyframeSheet sheet = graph == null ? null : graph.getSheet(keyframe);
 
-        if (sheet == null || sheet.property == null || sheet.isBoneTrack)
+        if (sheet == null || sheet.isBoneTrack || sheet.channel == null)
         {
             return null;
         }
 
-        return PROPERTIES.get(StringUtils.fileName(sheet.channel.getId()));
+        String property = StringUtils.fileName(sheet.channel.getId());
+
+        if (sheet.property == null && !mchorse.bbs_mod.ui.pov.UIModelKeyframeFactory.MODEL_PROPERTY.equals(property))
+        {
+            return null;
+        }
+
+        return PROPERTIES.get(property);
     }
 
     public UIKeyframeFactory(Keyframe<T> keyframe, UIKeyframes editor)
