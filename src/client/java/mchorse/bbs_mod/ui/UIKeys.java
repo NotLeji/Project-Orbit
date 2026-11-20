@@ -1893,6 +1893,19 @@ public class UIKeys
     public static final IKey VIDEO_SETTINGS_WIDTH = L10n.lang("bbs.ui.video_settings.width");
     public static final IKey WORLD_KEYS_CYCLE_PANELS = L10n.lang("bbs.ui.world.keys.cycle_panels");
 
+    public static final IKey MCP_STATUS_RUNNING = L10n.lang("bbs.ui.mcp.status_running");
+    public static final IKey MCP_STATUS_STOPPED = L10n.lang("bbs.ui.mcp.status_stopped");
+    public static final IKey MCP_REGENERATE_TOKEN = L10n.lang("bbs.ui.mcp.regenerate_token");
+    public static final IKey MCP_AUTO_INSTALL = L10n.lang("bbs.ui.mcp.auto_install");
+    public static final IKey MCP_INSTALL_OMP = L10n.lang("bbs.ui.mcp.install_omp");
+    public static final IKey MCP_INSTALL_OPENCODE = L10n.lang("bbs.ui.mcp.install_opencode");
+    public static final IKey MCP_INSTALL_CLAUDE = L10n.lang("bbs.ui.mcp.install_claude");
+    public static final IKey MCP_INSTALL_ANTIGRAVITY = L10n.lang("bbs.ui.mcp.install_antigravity");
+    public static final IKey MCP_INSTALLED = L10n.lang("bbs.ui.mcp.installed");
+    public static final IKey MCP_COPY_CONFIG = L10n.lang("bbs.ui.mcp.copy_config");
+    public static final IKey MCP_COPY_PROMPT = L10n.lang("bbs.ui.mcp.copy_prompt");
+    public static final IKey MCP_COPIED = L10n.lang("bbs.ui.mcp.copied");
+
     /* Key collections */
     public static final KeyCollection C_CLIP = new KeyCollection("bbs.ui.camera.clips.^")
         .load(BBSMod.getFactoryCameraClips().getStringKeys())
