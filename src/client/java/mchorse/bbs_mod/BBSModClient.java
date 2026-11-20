@@ -26,6 +26,7 @@ import mchorse.bbs_mod.video.VideoManager;
 import mchorse.bbs_mod.video.EncoderProbe;
 import mchorse.bbs_mod.camera.controller.CameraController;
 import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.pov.camera.PovBlockOutlineRenderer;
 import mchorse.bbs_mod.pov.camera.PovHeadLookEvaluator;
 import mchorse.bbs_mod.pov.camera.PovPlaybackInput;
 import mchorse.bbs_mod.client.NightVision;
@@ -947,6 +948,7 @@ public class BBSModClient implements ClientModInitializer
 
     private void registerRenderEvents()
     {
+        PovBlockOutlineRenderer.register();
 
         WorldRenderEvents.BEFORE_ENTITIES.register((context) -> BBSRendering.beginEntityPass());
 

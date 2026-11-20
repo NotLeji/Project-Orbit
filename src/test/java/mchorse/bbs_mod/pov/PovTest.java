@@ -11,6 +11,7 @@ import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.film.replays.tracks.TrackId;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
+import mchorse.bbs_mod.pov.camera.PovBlockOutlineRenderer;
 import mchorse.bbs_mod.pov.camera.PovHeadLookEvaluator;
 import mchorse.bbs_mod.pov.camera.PovPlaybackContext;
 import mchorse.bbs_mod.pov.camera.PovPlayerProtection;
@@ -32,6 +33,10 @@ import mchorse.bbs_mod.pov.hand.PovHandDepthManager;
 import mchorse.bbs_mod.pov.hand.PovHandMatrices;
 import mchorse.bbs_mod.pov.hand.PovHandRenderer;
 import mchorse.bbs_mod.pov.hand.PovItemPose;
+import mchorse.bbs_mod.pov.hud.AttackIndicatorRenderer;
+import mchorse.bbs_mod.pov.hud.HeldItemTooltipRenderer;
+import mchorse.bbs_mod.pov.hud.HotbarLayoutTransform;
+import mchorse.bbs_mod.pov.hud.PovCrosshairRenderer;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
@@ -55,6 +60,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.Hand;
 import net.minecraft.util.UseAction;
 import org.joml.Matrix4f;
+import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 import java.util.Collection;
@@ -89,6 +95,7 @@ public class PovTest
         testHandStateApplierAndPlaybackSession();
         testHandProjectionItemPoseMatricesAndDepthModes();
         testHandEditorFovHierarchySuppressionAndModelFactory();
+        testHotbarLayoutTooltipCrosshairAttackAndBlockOutline();
 
         if (failures > 0)
         {
@@ -733,6 +740,82 @@ public class PovTest
         Camera povCam = PovBodyPartGizmoDrag.createPovCamera();
 
         check(Math.abs(povCam.projection.m11() - (1F / (float) Math.tan(Math.toRadians(70D) * 0.5D))) < 0.001F, "PovBodyPartGizmoDrag camera uses 70 degree projection");
+    }
+
+
+    private static void testHotbarLayoutTooltipCrosshairAttackAndBlockOutline()
+    {
+        /* HotbarLayoutTransform math */
+        check(Math.abs(HotbarLayoutTransform.PIXELS_PER_UNIT - 2F) < 0.0001F, "PIXELS_PER_UNIT is 2F");
+        check(Math.abs(HotbarLayoutTransform.safeScale(0F) - 0.05F) < 0.0001F, "safeScale(0F) clamps to 0.05F");
+        check(Math.abs(HotbarLayoutTransform.safeScale(0.01F) - 0.05F) < 0.0001F, "safeScale(0.01F) clamps to 0.05F");
+        check(Math.abs(HotbarLayoutTransform.safeScale(-0.01F) - (-0.05F)) < 0.0001F, "safeScale(-0.01F) preserves sign at -0.05F");
+        check(Math.abs(HotbarLayoutTransform.safeScale(2F) - 2F) < 0.0001F, "safeScale(2F) stays 2F");
+        check(Math.abs(HotbarLayoutTransform.safeScale(Float.NaN) - 1F) < 0.0001F, "safeScale(NaN) falls back to 1F");
+
+        check(Math.abs(HotbarLayoutTransform.MASTER_PIVOT_X - 91F) < 0.0001F && Math.abs(HotbarLayoutTransform.MASTER_PIVOT_Y - 0.5F) < 0.0001F, "Master pivot is (91, 0.5)");
+        check(Math.abs(HotbarLayoutTransform.SLOTS_PIVOT_X - 91F) < 0.0001F && Math.abs(HotbarLayoutTransform.SLOTS_PIVOT_Y - 11F) < 0.0001F, "Slots pivot is (91, 11)");
+        check(Math.abs(HotbarLayoutTransform.HEARTS_PIVOT_X - 40.5F) < 0.0001F && Math.abs(HotbarLayoutTransform.HEARTS_PIVOT_Y - (-12.5F)) < 0.0001F, "Hearts pivot is (40.5, -12.5)");
+        check(Math.abs(HotbarLayoutTransform.FOOD_PIVOT_X - 141.5F) < 0.0001F && Math.abs(HotbarLayoutTransform.FOOD_PIVOT_Y - (-12.5F)) < 0.0001F, "Food pivot is (141.5, -12.5)");
+        check(Math.abs(HotbarLayoutTransform.EXP_PIVOT_X - 91F) < 0.0001F && Math.abs(HotbarLayoutTransform.EXP_PIVOT_Y - (-4.5F)) < 0.0001F, "Exp pivot is (91, -4.5)");
+
+        Transform master = new Transform();
+        Vector2f defaultOrigin = HotbarLayoutTransform.computeMasterOrigin(100F, 50F, 800F, 450F, master);
+
+        check(Math.abs(defaultOrigin.x - 409F) < 0.001F && Math.abs(defaultOrigin.y - 478F) < 0.001F, "Default master origin places 182x22 bar at bottom center");
+
+        master.translate.set(5F, 3F, 0F);
+        master.scale.set(2F, 2F, 1F);
+        Vector2f scaledOrigin = HotbarLayoutTransform.computeMasterOrigin(100F, 50F, 800F, 450F, master);
+
+        check(Math.abs(scaledOrigin.x - 419F) < 0.001F && Math.abs(scaledOrigin.y - 450.5F) < 0.001F, "Scaled master origin applies 2 px/unit translate and 21.5*safeScale(sy)");
+
+        /* HeldItemTooltipRenderer math */
+        check(Math.abs(HeldItemTooltipRenderer.computeMaxFadeTicks(1F) - 40F) < 0.001F, "Tooltip max fade is 40 * notificationDisplayTime");
+        check(Math.abs(HeldItemTooltipRenderer.computeMaxFadeTicks(0.5F) - 20F) < 0.001F, "Tooltip max fade scales with notificationDisplayTime");
+        check(HeldItemTooltipRenderer.computeAlpha(10F) == 255, "Tooltip alpha clamps to 255 at >=10 ticks remaining");
+        check(HeldItemTooltipRenderer.computeAlpha(5F) == 128, "Tooltip alpha fades linearly over last 10 ticks");
+        check(HeldItemTooltipRenderer.computeAlpha(0F) == 0, "Tooltip alpha is 0 when expired");
+        check(HeldItemTooltipRenderer.computeTooltipY(450, true) == 391, "Tooltip Y with status bars is height - 59");
+        check(HeldItemTooltipRenderer.computeTooltipY(450, false) == 405, "Tooltip shifts +14 downward when !statusBarsVisible");
+        check(!HeldItemTooltipRenderer.shouldRender(false, 255, true), "Tooltip suppressed while GUI open");
+        check(HeldItemTooltipRenderer.shouldRender(false, 255, false), "Tooltip renders when item non-empty, alpha > 0, GUI closed");
+
+        /* PovCrosshairRenderer suppression */
+        check(PovCrosshairRenderer.shouldRender(true, true, true, false, false), "Crosshair renders in 1P when visible and unblocked");
+        check(!PovCrosshairRenderer.shouldRender(false, true, true, false, false), "Crosshair hidden when !hudVisible");
+        check(!PovCrosshairRenderer.shouldRender(true, false, true, false, false), "Crosshair hidden when !crosshairVisible");
+        check(!PovCrosshairRenderer.shouldRender(true, true, false, false, false), "Crosshair hidden in 3P");
+        check(!PovCrosshairRenderer.shouldRender(true, true, true, true, false), "Crosshair hidden when GUI active");
+        check(!PovCrosshairRenderer.shouldRender(true, true, true, false, true), "Crosshair hidden when menu blocks crosshair");
+
+        /* AttackIndicatorRenderer formula & fallback */
+        check(Math.abs(AttackIndicatorRenderer.computeAttackSpeed(0D) - 4D) < 0.0001D, "Base attack speed is 4.0");
+        check(Math.abs(AttackIndicatorRenderer.computeAttackSpeed(-2.4D) - 1.6D) < 0.0001D, "Sword -2.4 mod gives 1.6 attack speed");
+        check(Math.abs(AttackIndicatorRenderer.computeCooldownTicks(-2.4D) - 12.5D) < 0.0001D, "20.0 / (4.0 - 2.4) = 12.5 cooldown ticks");
+        check(Math.abs(AttackIndicatorRenderer.computeCooldownTicks(-3D) - 20D) < 0.0001D, "20.0 / (4.0 - 3.0) = 20.0 cooldown ticks");
+        check(Math.abs(AttackIndicatorRenderer.computeCooldownProgress(6.25D, -2.4D) - 0.5F) < 0.001F, "Half cooldown progress equals 0.5F");
+        check(AttackIndicatorRenderer.shouldRenderBar(0F) && AttackIndicatorRenderer.shouldRenderBar(0.5F) && !AttackIndicatorRenderer.shouldRenderBar(1F), "Attack indicator renders for 0 <= p < 1");
+
+        ReplayKeyframes attackKeyframes = new ReplayKeyframes("attack_test");
+
+        attackKeyframes.hand.rightSwingProgress.insert(10F, 0.1F);
+        check(Math.abs(AttackIndicatorRenderer.resolveCooldownProgress(attackKeyframes, 12F) - 0.4F) < 0.001F, "Fallback attack cooldown reconstructs from swing start and 20/(4+mod)");
+
+        attackKeyframes.hud.attackCooldown.insert(0F, 0.35F);
+        check(Math.abs(AttackIndicatorRenderer.resolveCooldownProgress(attackKeyframes, 0F) - 0.35F) < 0.001F, "Keyframed hotbar_attack_cooldown takes priority");
+
+        /* PovBlockOutlineRenderer conditions */
+        PovClip outlineClip = new PovClip();
+
+        check(Math.abs(PovBlockOutlineRenderer.REACH_DISTANCE - 5D) < 0.0001D, "Block outline raycast reach is 5.0D");
+        check(Math.abs(PovBlockOutlineRenderer.OUTLINE_ALPHA - 0.4F) < 0.0001F, "Block outline alpha is 0.4F");
+        check(PovBlockOutlineRenderer.shouldRenderForClip(outlineClip), "Block outline renders when headLook && blockOutline");
+        outlineClip.blockOutline.set(false);
+        check(!PovBlockOutlineRenderer.shouldRenderForClip(outlineClip), "Block outline suppressed when !blockOutline");
+        outlineClip.blockOutline.set(true);
+        outlineClip.headLook.set(false);
+        check(!PovBlockOutlineRenderer.shouldRenderForClip(outlineClip), "Block outline suppressed when !headLook");
     }
 
 
