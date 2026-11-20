@@ -1,0 +1,87 @@
+package mchorse.bbs_mod.mcp;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+public class McpHarnessInstallerTest
+{
+    public static void main(String[] args) throws Exception
+    {
+        Path tmp = Files.createTempDirectory("bbs-mcp-test");
+
+        /* 1. Missing path creates parent dirs and valid JSON */
+        Path ompPath = tmp.resolve(".omp/agent/mcp.json");
+        McpHarnessInstaller.InstallResult res1 = McpHarnessInstaller.installToPath(
+            McpHarnessInstaller.Harness.OMP,
+            ompPath,
+            3847,
+            "tok123"
+        );
+
+        if (!res1.success() || !Files.exists(ompPath))
+        {
+            throw new AssertionError("Expected OMP install success");
+        }
+
+        JsonObject ompJson = JsonParser.parseString(Files.readString(ompPath, StandardCharsets.UTF_8)).getAsJsonObject();
+
+        if (!ompJson.getAsJsonObject("mcpServers").has("bbs"))
+        {
+            throw new AssertionError("Missing bbs entry in OMP config");
+        }
+
+        /* 2. Existing JSON preserves unrelated keys AND creates .bak-bbs-mcp-* backup */
+        Path ocPath = tmp.resolve(".config/opencode/opencode.json");
+        Files.createDirectories(ocPath.getParent());
+        Files.writeString(ocPath, "{\"model\":\"gpt-5\",\"mcp\":{\"other\":{\"type\":\"local\"}}}", StandardCharsets.UTF_8);
+
+        McpHarnessInstaller.InstallResult res2 = McpHarnessInstaller.installToPath(
+            McpHarnessInstaller.Harness.OPENCODE,
+            ocPath,
+            3847,
+            ""
+        );
+
+        if (!res2.success() || res2.backupPath() == null || !Files.exists(res2.backupPath()))
+        {
+            throw new AssertionError("Expected backup path on existing file");
+        }
+
+        JsonObject ocJson = JsonParser.parseString(Files.readString(ocPath, StandardCharsets.UTF_8)).getAsJsonObject();
+
+        if (!"gpt-5".equals(ocJson.get("model").getAsString()) || !ocJson.getAsJsonObject("mcp").has("other") || !ocJson.getAsJsonObject("mcp").has("bbs"))
+        {
+            throw new AssertionError("Unrelated keys not preserved: " + ocJson);
+        }
+
+        /* 3. Corrupt JSON aborts without overwriting */
+        Path corruptPath = tmp.resolve(".claude.json");
+        Files.writeString(corruptPath, "{not-valid-json", StandardCharsets.UTF_8);
+
+        McpHarnessInstaller.InstallResult res3 = McpHarnessInstaller.installToPath(
+            McpHarnessInstaller.Harness.CLAUDE_CODE,
+            corruptPath,
+            3847,
+            "tok"
+        );
+
+        if (res3.success() || !"{not-valid-json".equals(Files.readString(corruptPath, StandardCharsets.UTF_8)))
+        {
+            throw new AssertionError("Expected corrupt JSON to abort without modifying file");
+        }
+
+        /* 4. Prompt template contains URL and auth header */
+        String prompt = McpHarnessInstaller.buildPromptTemplate(3847, "tok");
+
+        if (!prompt.contains("http://127.0.0.1:3847/mcp") || !prompt.contains("Bearer tok"))
+        {
+            throw new AssertionError("Prompt template missing endpoint or token");
+        }
+
+        System.out.println("McpHarnessInstallerTest PASSED");
+    }
+}
