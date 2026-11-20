@@ -1,0 +1,199 @@
+package mchorse.bbs_mod.mcp;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+
+public class McpProtocolTest
+{
+    public static void main(String[] args) throws Exception
+    {
+        McpToolRegistry registry = new McpToolRegistry();
+        JsonObject schema = new JsonObject();
+        schema.addProperty("type", "object");
+
+        registry.register(new McpTool("ping", "Returns pong", false, schema, (params) ->
+        {
+            JsonObject res = new JsonObject();
+            res.addProperty("pong", true);
+            return McpProtocol.textResult(res.toString());
+        }));
+
+        registry.register(new McpTool("mutate_test", "Mutates state", true, schema, (params) ->
+        {
+            return McpProtocol.textResult("mutated");
+        }));
+
+        McpServer server = new McpServer(registry);
+        int port = server.start(0, "secret-token", true);
+
+        try
+        {
+            HttpClient client = HttpClient.newHttpClient();
+            URI uri = URI.create("http://127.0.0.1:" + port + "/mcp");
+
+            /* Unauthorized without token */
+            HttpResponse<String> unauth = client.send(
+                HttpRequest.newBuilder(uri).POST(HttpRequest.BodyPublishers.ofString("{}")).build(),
+                HttpResponse.BodyHandlers.ofString()
+            );
+
+            if (unauth.statusCode() != 401)
+            {
+                throw new AssertionError("Expected 401, got " + unauth.statusCode());
+            }
+
+            /* Authorized initialize */
+            String initBody = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}";
+            HttpResponse<String> initResp = client.send(
+                HttpRequest.newBuilder(uri)
+                    .header("Authorization", "Bearer secret-token")
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(initBody))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()
+            );
+
+            JsonObject initJson = JsonParser.parseString(initResp.body()).getAsJsonObject();
+
+            if (!initJson.has("result") || !initJson.getAsJsonObject("result").has("protocolVersion"))
+            {
+                throw new AssertionError("Invalid initialize response: " + initResp.body());
+            }
+
+            /* tools/list and ping tool call */
+            String callBody = "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"tools/call\",\"params\":{\"name\":\"ping\",\"arguments\":{}}}";
+            HttpResponse<String> callResp = client.send(
+                HttpRequest.newBuilder(uri)
+                    .header("Authorization", "Bearer secret-token")
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(callBody))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()
+            );
+
+            JsonObject callJson = JsonParser.parseString(callResp.body()).getAsJsonObject();
+
+            if (!callJson.has("result") || callJson.getAsJsonObject("result").getAsJsonArray("content").isEmpty())
+            {
+                throw new AssertionError("Invalid ping response: " + callResp.body());
+            }
+
+            /* Read-only blocks mutating tool */
+            String mutBody = "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"mutate_test\",\"arguments\":{}}}";
+            HttpResponse<String> mutResp = client.send(
+                HttpRequest.newBuilder(uri)
+                    .header("Authorization", "Bearer secret-token")
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(mutBody))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()
+            );
+
+            JsonObject mutJson = JsonParser.parseString(mutResp.body()).getAsJsonObject();
+
+            if (!mutJson.has("error") || mutJson.getAsJsonObject("error").get("code").getAsInt() != -32003)
+            {
+                throw new AssertionError("Expected -32003 read-only error, got " + mutResp.body());
+            }
+
+            /* Malformed JSON returns -32700 */
+            HttpResponse<String> badResp = client.send(
+                HttpRequest.newBuilder(uri)
+                    .header("Authorization", "Bearer secret-token")
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("{bad"))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()
+            );
+
+            JsonObject badJson = JsonParser.parseString(badResp.body()).getAsJsonObject();
+
+            if (!badJson.has("error") || badJson.getAsJsonObject("error").get("code").getAsInt() != -32700)
+            {
+                throw new AssertionError("Expected -32700 parse error, got " + badResp.body());
+            }
+
+            /* Invalid JSON-RPC (-32600) and unknown method (-32601) */
+            HttpResponse<String> invalidRpc = client.send(
+                HttpRequest.newBuilder(uri)
+                    .header("Authorization", "Bearer secret-token")
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("{\"jsonrpc\":\"1.0\",\"id\":3}"))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()
+            );
+
+            if (JsonParser.parseString(invalidRpc.body()).getAsJsonObject().getAsJsonObject("error").get("code").getAsInt() != -32600)
+            {
+                throw new AssertionError("Expected -32600, got " + invalidRpc.body());
+            }
+
+            HttpResponse<String> unknownMethod = client.send(
+                HttpRequest.newBuilder(uri)
+                    .header("Authorization", "Bearer secret-token")
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"no/such\"}"))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()
+            );
+
+            if (JsonParser.parseString(unknownMethod.body()).getAsJsonObject().getAsJsonObject("error").get("code").getAsInt() != -32601)
+            {
+                throw new AssertionError("Expected -32601, got " + unknownMethod.body());
+            }
+
+            /* Legacy SSE + /messages round-trip */
+            URI sseUri = URI.create("http://127.0.0.1:" + port + "/sse?token=secret-token");
+            HttpResponse<java.io.InputStream> sseStream = client.send(
+                HttpRequest.newBuilder(sseUri).GET().build(),
+                HttpResponse.BodyHandlers.ofInputStream()
+            );
+
+            if (sseStream.statusCode() != 200)
+            {
+                throw new AssertionError("Expected 200 on /sse, got " + sseStream.statusCode());
+            }
+
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(sseStream.body(), StandardCharsets.UTF_8)))
+            {
+                String eventLine = reader.readLine();
+                String dataLine = reader.readLine();
+
+                if (eventLine == null || !eventLine.startsWith("event: endpoint") || dataLine == null || !dataLine.startsWith("data: "))
+                {
+                    throw new AssertionError("Unexpected SSE handshake: " + eventLine + " / " + dataLine);
+                }
+
+                String endpointPath = dataLine.substring("data: ".length()).trim();
+                URI msgUri = URI.create("http://127.0.0.1:" + port + endpointPath);
+                HttpResponse<String> msgResp = client.send(
+                    HttpRequest.newBuilder(msgUri)
+                        .header("Authorization", "Bearer secret-token")
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"ping\"}"))
+                        .build(),
+                    HttpResponse.BodyHandlers.ofString()
+                );
+
+                if (msgResp.statusCode() != 202 && msgResp.statusCode() != 200)
+                {
+                    throw new AssertionError("Expected 202/200 on /messages, got " + msgResp.statusCode());
+                }
+            }
+        }
+        finally
+        {
+            server.stop();
+        }
+
+        System.out.println("McpProtocolTest PASSED");
+    }
+}

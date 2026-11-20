@@ -1,0 +1,237 @@
+package mchorse.bbs_mod.mcp;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonSyntaxException;
+
+/**
+ * JSON-RPC 2.0 protocol dispatcher for MCP requests.
+ */
+public class McpProtocol
+{
+    public static final String PROTOCOL_VERSION = "2024-11-05";
+    public static final int ERR_PARSE = -32700;
+    public static final int ERR_INVALID_REQUEST = -32600;
+    public static final int ERR_METHOD_NOT_FOUND = -32601;
+    public static final int ERR_INVALID_PARAMS = -32602;
+    public static final int ERR_INTERNAL = -32603;
+    public static final int ERR_SERVER = -32000;
+    public static final int ERR_READ_ONLY = -32003;
+
+
+    public static JsonObject textResult(String text)
+    {
+        JsonObject item = new JsonObject();
+        item.addProperty("type", "text");
+        item.addProperty("text", text == null ? "" : text);
+
+        JsonArray content = new JsonArray();
+        content.add(item);
+
+        JsonObject result = new JsonObject();
+        result.add("content", content);
+        result.addProperty("isError", false);
+
+        return result;
+    }
+
+
+    public static JsonObject imageResult(String base64Data, String mimeType)
+    {
+        JsonObject item = new JsonObject();
+        item.addProperty("type", "image");
+        item.addProperty("data", base64Data);
+        item.addProperty("mimeType", mimeType);
+
+        JsonArray content = new JsonArray();
+        content.add(item);
+
+        JsonObject result = new JsonObject();
+        result.add("content", content);
+        result.addProperty("isError", false);
+
+        return result;
+    }
+
+
+    public static JsonObject errorResponse(JsonElement id, int code, String message)
+    {
+        JsonObject err = new JsonObject();
+        err.addProperty("code", code);
+        err.addProperty("message", message == null ? "Error" : message);
+
+        JsonObject resp = new JsonObject();
+        resp.addProperty("jsonrpc", "2.0");
+        resp.add("id", id == null ? JsonNull.INSTANCE : id);
+        resp.add("error", err);
+
+        return resp;
+    }
+
+
+    public static JsonObject successResponse(JsonElement id, JsonObject result)
+    {
+        JsonObject resp = new JsonObject();
+        resp.addProperty("jsonrpc", "2.0");
+        resp.add("id", id == null ? JsonNull.INSTANCE : id);
+        resp.add("result", result);
+
+        return resp;
+    }
+
+
+    public static JsonObject handleJson(String rawBody, McpToolRegistry registry, boolean readOnly)
+    {
+        JsonElement parsed;
+
+        try
+        {
+            parsed = JsonParser.parseString(rawBody == null ? "" : rawBody);
+        }
+        catch (JsonSyntaxException e)
+        {
+            return errorResponse(JsonNull.INSTANCE, ERR_PARSE, "Parse error: " + e.getMessage());
+        }
+
+        if (parsed == null || !parsed.isJsonObject())
+        {
+            return errorResponse(JsonNull.INSTANCE, ERR_INVALID_REQUEST, "Invalid Request");
+        }
+
+        JsonObject req = parsed.getAsJsonObject();
+        JsonElement id = req.has("id") ? req.get("id") : null;
+
+        if (!req.has("jsonrpc") || !req.get("jsonrpc").isJsonPrimitive() || !"2.0".equals(req.get("jsonrpc").getAsString()))
+        {
+            return errorResponse(id, ERR_INVALID_REQUEST, "Invalid Request: jsonrpc must be 2.0");
+        }
+
+        if (!req.has("method") || !req.get("method").isJsonPrimitive())
+        {
+            return errorResponse(id, ERR_INVALID_REQUEST, "Invalid Request: missing method");
+        }
+
+        String method = req.get("method").getAsString();
+        JsonObject params = req.has("params") && req.get("params").isJsonObject()
+            ? req.getAsJsonObject("params")
+            : new JsonObject();
+
+        return dispatchMethod(id, method, params, registry, readOnly);
+    }
+
+
+    private static JsonObject dispatchMethod(JsonElement id, String method, JsonObject params, McpToolRegistry registry, boolean readOnly)
+    {
+        if ("notifications/initialized".equals(method) || method.startsWith("notifications/"))
+        {
+            return null;
+        }
+
+        if ("initialize".equals(method))
+        {
+            return successResponse(id, buildInitializeResult());
+        }
+
+        if ("ping".equals(method))
+        {
+            return successResponse(id, new JsonObject());
+        }
+
+        if ("tools/list".equals(method))
+        {
+            return successResponse(id, buildToolsListResult(registry));
+        }
+
+        if ("tools/call".equals(method))
+        {
+            return handleToolCall(id, params, registry, readOnly);
+        }
+
+        return errorResponse(id, ERR_METHOD_NOT_FOUND, "Method not found: " + method);
+    }
+
+
+    private static JsonObject buildInitializeResult()
+    {
+        JsonObject toolsCap = new JsonObject();
+        JsonObject capabilities = new JsonObject();
+        capabilities.add("tools", toolsCap);
+
+        JsonObject serverInfo = new JsonObject();
+        serverInfo.addProperty("name", "bbs-mcp");
+        serverInfo.addProperty("version", "1.0.0");
+
+        JsonObject result = new JsonObject();
+        result.addProperty("protocolVersion", PROTOCOL_VERSION);
+        result.add("capabilities", capabilities);
+        result.add("serverInfo", serverInfo);
+
+        return result;
+    }
+
+
+    private static JsonObject buildToolsListResult(McpToolRegistry registry)
+    {
+        JsonArray arr = new JsonArray();
+
+        for (McpTool tool : registry.listTools())
+        {
+            JsonObject obj = new JsonObject();
+            obj.addProperty("name", tool.getName());
+            obj.addProperty("description", tool.getDescription());
+            obj.add("inputSchema", tool.getInputSchema());
+            arr.add(obj);
+        }
+
+        JsonObject result = new JsonObject();
+        result.add("tools", arr);
+
+        return result;
+    }
+
+
+    private static JsonObject handleToolCall(JsonElement id, JsonObject params, McpToolRegistry registry, boolean readOnly)
+    {
+        if (!params.has("name") || !params.get("name").isJsonPrimitive())
+        {
+            return errorResponse(id, ERR_INVALID_PARAMS, "Missing tool name");
+        }
+
+        String name = params.get("name").getAsString();
+        McpTool tool = registry.get(name);
+
+        if (tool == null)
+        {
+            return errorResponse(id, ERR_METHOD_NOT_FOUND, "Unknown tool: " + name);
+        }
+
+        if (readOnly && tool.isMutating())
+        {
+            return errorResponse(id, ERR_READ_ONLY, "Read-only mode is enabled");
+        }
+
+        JsonObject args = params.has("arguments") && params.get("arguments").isJsonObject()
+            ? params.getAsJsonObject("arguments")
+            : new JsonObject();
+
+        try
+        {
+            JsonObject toolResult = tool.getHandler().handle(args);
+
+            return successResponse(id, toolResult);
+        }
+        catch (IllegalArgumentException e)
+        {
+            return errorResponse(id, ERR_INVALID_PARAMS, e.getMessage());
+        }
+        catch (Exception e)
+        {
+            String msg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+
+            return errorResponse(id, ERR_SERVER, msg);
+        }
+    }
+}
