@@ -37,6 +37,8 @@ import mchorse.bbs_mod.pov.hud.AttackIndicatorRenderer;
 import mchorse.bbs_mod.pov.hud.HeldItemTooltipRenderer;
 import mchorse.bbs_mod.pov.hud.HotbarLayoutTransform;
 import mchorse.bbs_mod.pov.hud.PovCrosshairRenderer;
+import mchorse.bbs_mod.pov.hud.PovHudRenderer;
+import mchorse.bbs_mod.pov.hud.VitalsRenderer;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
@@ -96,6 +98,7 @@ public class PovTest
         testHandProjectionItemPoseMatricesAndDepthModes();
         testHandEditorFovHierarchySuppressionAndModelFactory();
         testHotbarLayoutTooltipCrosshairAttackAndBlockOutline();
+        testVitalsAndPovHudLogic();
 
         if (failures > 0)
         {
@@ -816,6 +819,79 @@ public class PovTest
         outlineClip.blockOutline.set(true);
         outlineClip.headLook.set(false);
         check(!PovBlockOutlineRenderer.shouldRenderForClip(outlineClip), "Block outline suppressed when !headLook");
+    }
+
+
+    private static void testVitalsAndPovHudLogic()
+    {
+        /* 60-row health capacity and row spacing */
+        check(VitalsRenderer.MAX_CONTAINER_HP == 1200, "Max health container is 1200 HP");
+        check(VitalsRenderer.MAX_HEART_ROWS == 60, "Max heart rows is 60");
+        check(VitalsRenderer.computeHealthSlots(1200) == 600, "1200 HP produces 600 heart slots");
+        check(VitalsRenderer.computeHealthRows(600, 0) == 60, "600 heart slots produce 60 rows");
+        check(VitalsRenderer.computeRowStep(1) == 10 && VitalsRenderer.computeRowStep(2) == 10, "1-2 heart rows use 10px step");
+        check(VitalsRenderer.computeRowStep(3) == 9, "3 heart rows use 9px step");
+        check(VitalsRenderer.computeRowStep(60) == 3, "60 heart rows clamp to 3px step");
+
+        /* Pale blinking damage fill strictly requires showBlinkingPhase && currentHealth < previousHealth */
+        check(VitalsRenderer.shouldDrawPaleDamageFill(true, 12, 20), "Pale damage fill draws when blinking and current < previous");
+        check(!VitalsRenderer.shouldDrawPaleDamageFill(false, 12, 20), "Pale damage fill suppressed when !showBlinkingPhase");
+        check(!VitalsRenderer.shouldDrawPaleDamageFill(true, 20, 20), "Pale damage fill suppressed when current == previous");
+        check(!VitalsRenderer.shouldDrawPaleDamageFill(true, 20, 14), "Pale damage fill suppressed when current > previous (healing)");
+
+        /* 3-tick blink phase */
+        check(!VitalsRenderer.isBlinkPhaseActive(false, 0), "Blink inactive when heartFlash false");
+        check(VitalsRenderer.isBlinkPhaseActive(true, 0) && VitalsRenderer.isBlinkPhaseActive(true, 2), "Blink active for ticks 0..2");
+        check(!VitalsRenderer.isBlinkPhaseActive(true, 3) && !VitalsRenderer.isBlinkPhaseActive(true, 5), "Blink off for ticks 3..5");
+        check(VitalsRenderer.isBlinkPhaseActive(true, 6), "Blink resumes at tick 6");
+
+        RecordedHudData hud = new RecordedHudData();
+
+        hud.heartFlash.insert(0F, false);
+        hud.heartFlash.insert(10F, true);
+        hud.heartFlash.insert(30F, false);
+        check(VitalsRenderer.resolveHeartFlashPhase(hud.heartFlash, 10), "Flash starts on at tick 10");
+        check(VitalsRenderer.resolveHeartFlashPhase(hud.heartFlash, 12), "Flash still on at tick 12");
+        check(!VitalsRenderer.resolveHeartFlashPhase(hud.heartFlash, 13), "Flash off at tick 13 (3-tick phase)");
+        check(VitalsRenderer.resolveHeartFlashPhase(hud.heartFlash, 16), "Flash on again at tick 16");
+        check(!VitalsRenderer.resolveHeartFlashPhase(hud.heartFlash, 30), "Flash ends at tick 30");
+
+        /* previousHealth fallback scans [tick-20, tick-1] max of health */
+        hud.health.insert(0F, 20);
+        hud.health.insert(15F, 12);
+        check(VitalsRenderer.resolvePreviousHealth(hud, 20F, 12, 20) == 20, "previousHealth fallback scans [tick-20, tick-1] max of health");
+
+        /* Regen wave & low-HP jitter */
+        check(VitalsRenderer.computeRegenIndex(false, 20, 20, 5) == -1, "Regen disabled returns -1");
+        check(VitalsRenderer.computeRegenIndex(true, 20, 20, 27) == 2, "Regen index wraps modulo ceil(maxHealth + 5)");
+        check(VitalsRenderer.isLowHealthJitter(4, 0) && !VitalsRenderer.isLowHealthJitter(5, 0), "Low HP jitter triggers at <= 4");
+
+        /* Absorption rise-trend blinking */
+        hud.absorption.insert(0F, 0);
+        hud.absorption.insert(40F, 4);
+        check(VitalsRenderer.isAbsorptionBlinking(hud, 41, false), "Absorption blinks during 10-tick rise window");
+        check(!VitalsRenderer.isAbsorptionBlinking(hud, 43, false), "Absorption blink toggles off at age 3");
+        check(!VitalsRenderer.isAbsorptionBlinking(hud, 51, false), "Absorption rise blink stops after 10 ticks");
+        hud.absorptionFlash.insert(55F, true);
+        check(VitalsRenderer.isAbsorptionBlinking(hud, 55, false), "absorptionFlash flag forces absorption blink");
+
+        /* Mount hearts, food shake, air, XP */
+        check(VitalsRenderer.computeMountSlots(60) == 30 && VitalsRenderer.computeMountSlots(100) == 30, "Mount slots cap at 30 (60 HP)");
+        check(VitalsRenderer.resolveEffectiveMountHealth(16, 0) == 0, "Mount health forced 0 when container <= 0");
+        check(VitalsRenderer.shouldShakeFood(6, 0) && !VitalsRenderer.shouldShakeFood(7, 0), "Hunger shake triggers at <= 6");
+        check(!VitalsRenderer.shouldRenderAir(300) && VitalsRenderer.shouldRenderAir(299), "Air renders only when < 300");
+        check(VitalsRenderer.HUD_GREEN == 8453920, "HUD_GREEN equals 8453920 (0x80FF20)");
+        check(VitalsRenderer.computeExpFillWidth(1D) == 182 && VitalsRenderer.computeExpFillWidth(0.5D) == 91, "XP fill bar scales across 182px");
+        check(!VitalsRenderer.shouldRenderExpLevel(0) && VitalsRenderer.shouldRenderExpLevel(1), "XP level renders when > 0");
+
+        /* PovHudRenderer offhand & defaults */
+        RecordedHudData defaults = new RecordedHudData();
+
+        check(PovHudRenderer.resolveHudVisible(defaults, 0F), "hotbar_visible defaults to true");
+        check(PovHudRenderer.resolveStatusBarsVisible(defaults, 0F), "hotbar_status_bars_visible defaults to true");
+        check(PovHudRenderer.resolveCrosshairVisible(defaults, 0F), "hotbar_crosshair defaults to true");
+        check(!PovHudRenderer.shouldShowOffhandSlot(true) && PovHudRenderer.shouldShowOffhandSlot(false), "Offhand slot renders only when non-empty");
+        check(PovHudRenderer.computeSelectionX(0) == -1 && PovHudRenderer.computeSelectionX(8) == 159, "Selection highlight x = slot * 20 - 1");
     }
 
 

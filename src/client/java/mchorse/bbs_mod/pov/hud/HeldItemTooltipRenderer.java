@@ -20,7 +20,7 @@ public class HeldItemTooltipRenderer
     public static final int STATUS_BARS_OFFSET_Y = 59;
     public static final int NO_STATUS_BARS_SHIFT_Y = 14;
 
-    private ItemStack lastStack = ItemStack.EMPTY;
+    private ItemStack lastStack;
     private float changeTick;
     private boolean initialized;
 
@@ -71,7 +71,7 @@ public class HeldItemTooltipRenderer
      */
     public void reset()
     {
-        this.lastStack = ItemStack.EMPTY;
+        this.lastStack = null;
         this.changeTick = 0F;
         this.initialized = false;
     }
@@ -86,13 +86,13 @@ public class HeldItemTooltipRenderer
 
         if (safeStack.isEmpty())
         {
-            this.lastStack = ItemStack.EMPTY;
+            this.lastStack = null;
             this.initialized = true;
 
             return;
         }
 
-        if (!this.initialized || !ItemStack.areItemsAndComponentsEqual(this.lastStack, safeStack) || exactTick < this.changeTick)
+        if (!this.initialized || this.lastStack == null || !ItemStack.areItemsAndComponentsEqual(this.lastStack, safeStack) || exactTick < this.changeTick)
         {
             this.lastStack = safeStack.copy();
             this.changeTick = exactTick;
