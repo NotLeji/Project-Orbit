@@ -1,31 +1,16 @@
 package mchorse.bbs_mod.pov.hud;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.systems.VertexSorter;
-import mchorse.bbs_mod.client.PreviewSnap;
-import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.forms.FormUtilsClient;
-import mchorse.bbs_mod.pov.camera.PovPlaybackContext;
-import mchorse.bbs_mod.pov.clip.PovCameraClips;
-import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.pov.data.RecordedHudData;
-import mchorse.bbs_mod.pov.hand.PovHandRenderer;
-import mchorse.bbs_mod.ui.dashboard.UIDashboard;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.film.controller.UIFilmController;
-import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.utils.pose.Transform;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.DiffuseLighting;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.Identifier;
-import org.joml.Matrix4f;
-import org.joml.Matrix4fStack;
-import org.lwjgl.opengl.GL11;
 
 /**
  * Orchestrates the fake POV HUD: master {@code hotbar_layout}, nested sub-layouts
@@ -111,139 +96,6 @@ public class PovHudRenderer
     public static int computeSelectionX(int selectedSlot)
     {
         return selectedSlot * 20 - 1;
-    }
-
-
-    /**
-     * Renders the POV HUD during {@code BBSRendering.onWorldRenderEnd()} for active playback or open film panel.
-     */
-    public static void renderWorldEnd()
-    {
-        if (PreviewSnap.active || PovHandRenderer.isInHandEditor())
-        {
-            return;
-        }
-
-        MinecraftClient mc = MinecraftClient.getInstance();
-
-        if (mc == null || mc.getWindow() == null)
-        {
-            return;
-        }
-
-        RenderTarget target = resolveRenderTarget(mc);
-
-        if (target == null)
-        {
-            return;
-        }
-
-        float scaledWidth = (float) (mc.getWindow().getFramebufferWidth() / mc.getWindow().getScaleFactor());
-        float scaledHeight = (float) (mc.getWindow().getFramebufferHeight() / mc.getWindow().getScaleFactor());
-        int intWidth = Math.max(1, mc.getWindow().getScaledWidth());
-        int intHeight = Math.max(1, mc.getWindow().getScaledHeight());
-
-        Matrix4f oldProj = new Matrix4f(RenderSystem.getProjectionMatrix());
-        Matrix4f ortho = new Matrix4f().setOrtho(0F, scaledWidth, scaledHeight, 0F, 1000F, 21000F);
-        Matrix4fStack mvStack = RenderSystem.getModelViewStack();
-
-        RenderSystem.setProjectionMatrix(ortho, VertexSorter.BY_Z);
-        mvStack.pushMatrix();
-        mvStack.translation(0F, 0F, -11000F);
-        RenderSystem.applyModelViewMatrix();
-        DiffuseLighting.enableGuiDepthLighting();
-        RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, MinecraftClient.IS_SYSTEM_MAC);
-
-        DrawContext drawContext = new DrawContext(mc, mc.getBufferBuilders().getEntityVertexConsumers());
-
-        try
-        {
-            INSTANCE.render(drawContext, mc, target.replay, target.exactTick, 0, 0, intWidth, intHeight, target.drawHud, target.drawCrosshair, target.firstPerson, false, false);
-            drawContext.draw();
-        }
-        finally
-        {
-            mvStack.popMatrix();
-            RenderSystem.applyModelViewMatrix();
-            RenderSystem.setProjectionMatrix(oldProj, VertexSorter.BY_Z);
-        }
-    }
-
-
-    private static RenderTarget resolveRenderTarget(MinecraftClient mc)
-    {
-        float tickDelta = mc.getRenderTickCounter().getTickDelta(false);
-        PovPlaybackContext playback = PovPlaybackContext.getActive();
-
-        if (playback != null && playback.replay != null)
-        {
-            float cursor = PovPlaybackContext.getPlaybackCursor(playback.controller, tickDelta);
-            boolean drawHud = playback.povClip == null || playback.povClip.hud.get();
-            boolean firstPerson = playback.povClip == null || playback.povClip.perspective.get() == 0;
-            boolean drawCrosshair = playback.povClip == null || playback.povClip.crosshair.get();
-
-            return new RenderTarget(playback.replay, playback.replay.getTick(cursor), drawHud, drawCrosshair, firstPerson);
-        }
-
-        if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIFilmPanel filmPanel)
-        {
-            Film film = filmPanel.getData();
-
-            if (film == null || !filmPanel.isVisible())
-            {
-                return null;
-            }
-
-            int mode = filmPanel.getController().getPovMode();
-            float cursor = PovPlaybackContext.getRunnerCursor(filmPanel.getRunner(), tickDelta);
-
-            if (mode == UIFilmController.CAMERA_MODE_POV)
-            {
-                Replay replay = resolveEditorReplay(filmPanel, film);
-
-                return replay == null ? null : new RenderTarget(replay, replay.getTick(cursor), true, true, true);
-            }
-
-            if (mode == UIFilmController.CAMERA_MODE_CAMERA)
-            {
-                PovClip activeClip = PovCameraClips.getActivePovClip(film.camera, (int) Math.floor(cursor));
-
-                if (activeClip == null)
-                {
-                    return null;
-                }
-
-                Replay replay = PovCameraClips.resolveReplay(film, activeClip);
-
-                return replay == null ? null : new RenderTarget(
-                    replay,
-                    replay.getTick(cursor),
-                    activeClip.hud.get(),
-                    activeClip.crosshair.get(),
-                    activeClip.perspective.get() == 0
-                );
-            }
-        }
-
-        return null;
-    }
-
-
-    private static Replay resolveEditorReplay(UIFilmPanel filmPanel, Film film)
-    {
-        Replay replay = filmPanel.replayEditor != null ? filmPanel.replayEditor.getReplay() : null;
-
-        if (replay == null)
-        {
-            replay = film.getFirstPersonReplay();
-        }
-
-        if (replay == null && !film.replays.getList().isEmpty())
-        {
-            replay = film.replays.getList().get(0);
-        }
-
-        return replay;
     }
 
 
@@ -351,8 +203,4 @@ public class PovHudRenderer
             FormUtilsClient.getProvider().setUI(false);
         }
     }
-
-
-    private record RenderTarget(Replay replay, float exactTick, boolean drawHud, boolean drawCrosshair, boolean firstPerson)
-    {}
 }

@@ -188,6 +188,10 @@ public class PovOverlayRenderer
 
         if (film == null || !filmPanel.isVisible())
         {
+            PovSpyglassZoomHelper.reset();
+            PovNauseaApplier.reset();
+            PovDarknessHelper.reset();
+
             return;
         }
 

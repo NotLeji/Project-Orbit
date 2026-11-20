@@ -144,6 +144,24 @@ public class UIPovEditor extends UIElement
 
         this.bodyPartSection.setReplay(replay, partPath);
         this.actionsSection.setReplay(replay);
+        this.updateVisibility();
+        this.syncReplayEditorKeyframeDelegate();
+    }
+
+
+    /**
+     * Refreshes hand and bodypart sheets after editing {@code pov_base_form} without rebuilding
+     * unrelated hotbar or action timelines.
+     */
+    public void refreshBaseForm(Replay replay)
+    {
+        this.replay = replay;
+        this.handSection.setReplay(replay);
+
+        String partPath = this.filmPanel.replayEditor != null ? this.filmPanel.replayEditor.getSelectedPovPart() : "";
+
+        this.bodyPartSection.setReplay(replay, partPath);
+        this.updateVisibility();
         this.syncReplayEditorKeyframeDelegate();
     }
 
@@ -218,14 +236,17 @@ public class UIPovEditor extends UIElement
     private void updateVisibility()
     {
         boolean visible = this.isVisible();
+        boolean hotbarActive = visible && this.activeSection == Section.HOTBAR;
+        boolean handActive = visible && this.activeSection == Section.HAND;
+        boolean bodyPartActive = visible && this.activeSection == Section.BODY_PART;
         boolean actionsActive = visible && this.activeSection == Section.ACTIONS;
 
-        this.hudSection.setTimelineVisible(this.timelineVisible && visible);
-        this.hudSection.setPropertiesVisible(this.propertiesVisible && visible);
-        this.handSection.setTimelineVisible(this.timelineVisible && visible);
-        this.handSection.setPropertiesVisible(this.propertiesVisible && visible);
-        this.bodyPartSection.setTimelineVisible(this.timelineVisible && visible);
-        this.bodyPartSection.setPropertiesVisible(this.propertiesVisible && visible);
+        this.hudSection.setTimelineVisible(this.timelineVisible && hotbarActive);
+        this.hudSection.setPropertiesVisible(this.propertiesVisible && hotbarActive);
+        this.handSection.setTimelineVisible(this.timelineVisible && handActive);
+        this.handSection.setPropertiesVisible(this.propertiesVisible && handActive);
+        this.bodyPartSection.setTimelineVisible(this.timelineVisible && bodyPartActive);
+        this.bodyPartSection.setPropertiesVisible(this.propertiesVisible && bodyPartActive);
         this.actionsSection.setTimelineVisible(this.timelineVisible && actionsActive);
         this.actionsSection.setPropertiesVisible(this.propertiesVisible && actionsActive);
     }

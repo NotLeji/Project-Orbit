@@ -12,6 +12,7 @@ import mchorse.bbs_mod.ui.framework.elements.input.text.UITextbox;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.colors.Colors;
+import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import net.minecraft.item.ItemStack;
 import net.minecraft.registry.Registries;
 import net.minecraft.util.Identifier;
@@ -100,7 +101,7 @@ public class UIParticleEffectActionClip extends UIPovActionClip<ParticleEffectPo
     }
 
 
-    private UITrackpad floatTrackpad(mchorse.bbs_mod.utils.keyframes.KeyframeChannel<Float> channel, float fallback)
+    private UITrackpad floatTrackpad(KeyframeChannel<Float> channel, float fallback)
     {
         UITrackpad trackpad = new UITrackpad((v) -> this.writeChannelLinear(channel, v.floatValue()));
 

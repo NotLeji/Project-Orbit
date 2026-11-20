@@ -20,6 +20,7 @@ import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.Pair;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.LightmapTextureManager;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.util.math.MatrixStack;
@@ -38,12 +39,13 @@ public class PovHandPicking
      */
     public static boolean isPovGizmoActive(UIFilmPanel panel)
     {
-        if (panel == null || panel.getData() == null || panel.getController() == null)
+        if (panel == null || panel.getData() == null || panel.getController() == null || panel.povEditor == null)
         {
             return false;
         }
 
         return panel.getController().getPovMode() == UIFilmController.CAMERA_MODE_POV
+            && panel.isPovEditorSelected()
             && panel.getReplay() != null
             && !panel.isFlying();
     }
@@ -54,7 +56,7 @@ public class PovHandPicking
      */
     public static Matrix4f getActiveProjection(UIFilmPanel panel)
     {
-        return isPovGizmoActive(panel)
+        return isPovGizmoActive(panel) && panel.povEditor.getEditableTransform() != null
             ? PovHandRenderer.createHandProjection(PovHandRenderer.getGameAspect())
             : null;
     }
@@ -81,7 +83,7 @@ public class PovHandPicking
         UIContext uiContext = controller.getContext();
         float transition = controller.isPlaying() ? renderContext.tickCounter().getTickDelta(false) : (uiContext == null ? 0F : uiContext.getTransition());
         float cursor = controller.panel.getKeyframeCursor(transition);
-        net.minecraft.client.render.Camera cam = renderContext.camera();
+        Camera cam = renderContext.camera();
         VertexConsumerProvider.Immediate consumers = MinecraftClient.getInstance().getBufferBuilders().getEntityVertexConsumers();
 
         Matrix4f oldProj = new Matrix4f(RenderSystem.getProjectionMatrix());
@@ -233,7 +235,7 @@ public class PovHandPicking
      */
     public static boolean pickViewportForm(UIFilmPanel panel, UIContext context, Form form, String bone)
     {
-        if (!isPovGizmoActive(panel) || panel.povEditor == null || form == null)
+        if (!isPovGizmoActive(panel) || Window.isAltPressed() || form == null)
         {
             return false;
         }
@@ -244,11 +246,6 @@ public class PovHandPicking
         if (!select && !insert)
         {
             return false;
-        }
-
-        if (!panel.isPovEditorSelected())
-        {
-            panel.showPanel(panel.povEditor);
         }
 
         return panel.povEditor.pickFormFromViewport(form, bone, insert);

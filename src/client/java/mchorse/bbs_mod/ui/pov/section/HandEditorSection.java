@@ -6,9 +6,11 @@ import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.tracks.TrackCatalog;
 import mchorse.bbs_mod.film.replays.tracks.TrackDescriptor;
 import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.pov.data.RecordedHandData;
 import mchorse.bbs_mod.pov.hand.HandSampler;
+import mchorse.bbs_mod.settings.values.base.BaseValueBasic;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
@@ -223,14 +225,15 @@ public class HandEditorSection extends UIElement
         this.addSheet(sheets, handSection, "Replay Interaction", Colors.MAGENTA, Icons.PLAYER, hand.replayInteraction);
         this.addSheet(sheets, handSection, "Color Overlay", Colors.RED, Icons.COLOR, hand.colorOverlay);
 
-        this.addSheet(sheets, poseSection, "Pose", Colors.ORANGE, Icons.POSE, hand.pose);
-        this.addSheet(sheets, poseSection, "Item Pose", Colors.CYAN, Icons.BLOCK, hand.itemPose);
+        Form effectiveBase = HandSampler.resolveBaseForm(this.replay);
+        ModelForm modelBase = effectiveBase instanceof ModelForm modelForm ? modelForm : null;
+
+        this.addSheet(sheets, poseSection, "Pose", Colors.ORANGE, Icons.POSE, hand.pose, modelBase != null ? modelBase.pose : null);
+        this.addSheet(sheets, poseSection, "Item Pose", Colors.CYAN, Icons.BLOCK, hand.itemPose, null);
         this.addSheet(sheets, poseSection, "Right Hand Visible", Colors.WHITE, Icons.VISIBLE, hand.rightHandVisible);
         this.addSheet(sheets, poseSection, "Right Hand Pose", Colors.RED, Icons.POSE, hand.rightPose);
         this.addSheet(sheets, poseSection, "Left Hand Visible", Colors.WHITE, Icons.VISIBLE, hand.leftHandVisible);
         this.addSheet(sheets, poseSection, "Left Hand Pose", Colors.BLUE, Icons.POSE, hand.leftPose);
-
-        Form effectiveBase = HandSampler.resolveBaseForm(this.replay);
 
         if (effectiveBase != null)
         {
@@ -269,7 +272,13 @@ public class HandEditorSection extends UIElement
 
     private void addSheet(List<UIKeyframeSheet> sheets, UIKeyframeSheet.Section section, String label, int color, Icon icon, KeyframeChannel<?> channel)
     {
-        UIKeyframeSheet sheet = new UIKeyframeSheet(channel.getId(), IKey.constant(label), color, channel, null).icon(icon);
+        this.addSheet(sheets, section, label, color, icon, channel, null);
+    }
+
+
+    private void addSheet(List<UIKeyframeSheet> sheets, UIKeyframeSheet.Section section, String label, int color, Icon icon, KeyframeChannel<?> channel, BaseValueBasic property)
+    {
+        UIKeyframeSheet sheet = new UIKeyframeSheet(channel.getId(), IKey.constant(label), color, channel, property).icon(icon);
 
         sheet.section = section;
         sheets.add(sheet);

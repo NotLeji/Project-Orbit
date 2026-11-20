@@ -1,7 +1,7 @@
 package mchorse.bbs_mod.pov.hand;
 
+import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.film.replays.tracks.TrackBehaviours;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.entities.StubEntity;
@@ -30,6 +30,20 @@ public class PovBodyPartPlayback
 
 
     /**
+     * Deep-syncs {@code partsData} onto {@code workingForm.parts}.
+     */
+    public static void syncParts(Form workingForm, BaseType partsData)
+    {
+        if (workingForm == null || partsData == null)
+        {
+            return;
+        }
+
+        workingForm.parts.fromData(partsData);
+    }
+
+
+    /**
      * Deep-syncs {@code sourceForm.parts} onto {@code workingForm.parts} when structure or properties diverge.
      */
     public static void syncParts(Form workingForm, Form sourceForm)
@@ -39,7 +53,7 @@ public class PovBodyPartPlayback
             return;
         }
 
-        workingForm.parts.fromData(sourceForm.parts.toData());
+        syncParts(workingForm, sourceForm.parts.toData());
     }
 
 
@@ -70,7 +84,6 @@ public class PovBodyPartPlayback
 
         if (replay != null)
         {
-            TrackBehaviours.clearOverrides(workingForm);
             replay.keyframes.hand.bodypartTracks.applyProperties(workingForm, exactTick);
         }
 

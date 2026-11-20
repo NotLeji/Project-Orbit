@@ -5,10 +5,12 @@ import mchorse.bbs_mod.camera.controller.PlayCameraController;
 import mchorse.bbs_mod.client.PreviewSnap;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
+import mchorse.bbs_mod.pov.gui.LiveGuiPreviewRenderer;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
 import mchorse.bbs_mod.ui.framework.UIScreen;
+import net.minecraft.client.MinecraftClient;
 
 /**
  * Coordinates suppression of duplicate vanilla HUD elements and screen/world overlays
@@ -49,10 +51,12 @@ public class PovEffectSuppression
      */
     public static boolean shouldSuppressVanillaHud()
     {
+        MinecraftClient mc = MinecraftClient.getInstance();
         boolean recorderActive = BBSModClient.getFilms().getRecorder() != null;
         boolean playbackActive = PovPlaybackContext.getActive() != null;
+        boolean f4LiveGuiActive = mc != null && LiveGuiPreviewRenderer.shouldSuppressDuringF4(mc.currentScreen);
 
-        return shouldSuppressHud(recorderActive, playbackActive, false);
+        return shouldSuppressHud(recorderActive, playbackActive, f4LiveGuiActive);
     }
 
 

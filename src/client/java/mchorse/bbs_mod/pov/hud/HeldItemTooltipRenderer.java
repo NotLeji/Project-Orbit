@@ -104,7 +104,7 @@ public class HeldItemTooltipRenderer
         float remaining = maxFade - Math.max(0F, exactTick - this.changeTick);
         int alpha = computeAlpha(remaining);
 
-        if (!shouldRender(safeStack.isEmpty(), alpha, guiActive))
+        if (!shouldRender(safeStack.isEmpty(), alpha, guiActive) || mc == null || mc.textRenderer == null)
         {
             return;
         }

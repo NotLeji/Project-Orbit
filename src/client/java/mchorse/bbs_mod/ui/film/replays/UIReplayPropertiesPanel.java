@@ -396,7 +396,7 @@ public class UIReplayPropertiesPanel extends UIElement
 
         if (this.filmPanel.povEditor != null)
         {
-            this.filmPanel.povEditor.setReplay(this.replay);
+            this.filmPanel.povEditor.refreshBaseForm(this.replay);
         }
     }
 }

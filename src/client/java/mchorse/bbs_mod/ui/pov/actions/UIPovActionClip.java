@@ -71,9 +71,9 @@ public abstract class UIPovActionClip <T extends PovActionClip> extends UIClip<T
         this.keyframeEditor = new UIKeyframeEditor((consumer) -> new UIFilmKeyframes(this.editor, consumer));
         this.keyframeEditor.view.rulerRenderer((context) ->
         {
-            if (this.editor instanceof UIClipsPanel clipsPanel)
+            if (this.editor instanceof UIClipsPanel clipsPanel && this.clip.getParent() instanceof Clips clips)
             {
-                UIReplaysEditor.renderRuler(context, this.keyframeEditor.view, clipsPanel, (Clips) this.clip.getParent(), this.clip.tick.get());
+                UIReplaysEditor.renderRuler(context, this.keyframeEditor.view, clipsPanel, clips, this.clip.tick.get());
             }
         });
         this.keyframeEditor.view.duration(() -> this.clip.duration.get());

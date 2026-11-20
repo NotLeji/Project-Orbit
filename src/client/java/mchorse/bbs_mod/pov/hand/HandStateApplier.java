@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.pov.hand;
 
+import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.tracks.TrackBehaviours;
 import mchorse.bbs_mod.forms.FormUtils;
@@ -40,12 +41,21 @@ public class HandStateApplier
         }
 
         int version = baseForm.getPoseVersion();
+        String desiredModel = state != null ? state.model : "";
         CachedForm cached = WORKING_COPIES.get(baseForm);
 
-        if (cached == null || cached.version != version || cached.copy == null)
+        if (cached == null || cached.version != version || cached.copy == null || !desiredModel.equals(cached.lastModel))
         {
-            cached = new CachedForm(version, FormUtils.copy(baseForm));
+            cached = new CachedForm(version, desiredModel, FormUtils.copy(baseForm));
             WORKING_COPIES.put(baseForm, cached);
+        }
+
+        BaseType sourceParts = baseForm.parts.toData();
+
+        if (!sourceParts.equals(cached.partsData))
+        {
+            PovBodyPartPlayback.syncParts(cached.copy, sourceParts);
+            cached.partsData = sourceParts;
         }
 
         apply(cached.copy, replay, state, exactTick);
@@ -205,12 +215,15 @@ public class HandStateApplier
     private static final class CachedForm
     {
         private final int version;
+        private final String lastModel;
         private final Form copy;
+        private BaseType partsData;
 
 
-        private CachedForm(int version, Form copy)
+        private CachedForm(int version, String lastModel, Form copy)
         {
             this.version = version;
+            this.lastModel = lastModel;
             this.copy = copy;
         }
     }

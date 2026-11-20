@@ -131,6 +131,34 @@ public class UIGuiSlotEditor extends UIElement
     }
 
 
+    @Override
+    public void resize()
+    {
+        if (this.area.w > 0 && !this.cells.isEmpty())
+        {
+            int maxX = Integer.MIN_VALUE;
+            int minX = this.gridOriginX;
+            int minY = this.gridOriginY;
+            int maxY = Integer.MIN_VALUE;
+
+            for (SlotCell cell : this.cells)
+            {
+                maxX = Math.max(maxX, cell.def.x() - 1 + SLOT_SIZE);
+                maxY = Math.max(maxY, cell.def.y() - 1 + SLOT_SIZE);
+            }
+
+            int spanW = Math.max(SLOT_SIZE, maxX - minX);
+            int spanH = Math.max(SLOT_SIZE, maxY - minY);
+            float availW = Math.max(60F, this.area.w - PADDING * 2);
+
+            this.gridScale = Math.min(1F, availW / spanW);
+            this.h(Math.max(28, Math.round(spanH * this.gridScale) + PADDING * 2 + 12));
+        }
+
+        super.resize();
+    }
+
+
     private float getRelativeTick()
     {
         return this.tickSupplier == null ? 0F : this.tickSupplier.get();

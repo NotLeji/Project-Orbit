@@ -84,7 +84,7 @@ public class UIFormattedTextarea extends UIElement
 
             this.insertCode("§" + code);
         });
-        this.colorPicker.noLabel().direction(Direction.TOP).wh(20, 20);
+        this.colorPicker.noLabel().direction(Direction.TOP).wh(18, 20);
         this.colorPicker.setColor(0xFFFFFF);
         this.colorPicker.tooltip(IKey.constant("Insert nearest § color code"));
 
@@ -117,7 +117,7 @@ public class UIFormattedTextarea extends UIElement
     {
         UIButton button = new UIButton(IKey.constant(label), (b) -> this.insertCode(code));
 
-        button.w(18).h(20);
+        button.w(16).h(20);
         button.tooltip(IKey.constant(tooltip));
 
         return button;

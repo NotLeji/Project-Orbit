@@ -13,6 +13,7 @@ import mchorse.bbs_mod.ui.framework.elements.input.text.UITextbox;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.colors.Colors;
+import net.minecraft.item.ItemStack;
 
 import java.util.List;
 
@@ -74,7 +75,7 @@ public class UIToastActionClip extends UIPovActionClip<ToastPovActionClip>
             }
         });
 
-        this.iconItem = new UIItemStack((stack) -> this.writeChannelConstant(this.clip.iconItem, stack == null ? net.minecraft.item.ItemStack.EMPTY : stack.copy()));
+        this.iconItem = new UIItemStack((stack) -> this.writeChannelConstant(this.clip.iconItem, stack == null ? ItemStack.EMPTY : stack.copy()));
         this.bindOnDemand(this.iconItem, () -> this.iconItem.setStack(this.clip.resolveIconItem(this.getActionSampleTick())));
 
         this.customTextureButton = new UIButton(IKey.constant("Pick Texture"), (b) ->

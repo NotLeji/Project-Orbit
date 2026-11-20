@@ -8,6 +8,7 @@ import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.framework.elements.input.text.UITextbox;
+import mchorse.bbs_mod.ui.framework.elements.utils.UILabel;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.colors.Colors;
@@ -22,10 +23,13 @@ public class UIMenuActionClip extends UIPovActionClip<MenuPovActionClip>
 {
     public UIButton menuTypeButton;
     public UITrackpad bgOpacity;
+    public UILabel deathMessageLabel;
     public UITextbox deathMessage;
+    public UILabel scoreLabel;
     public UITrackpad score;
     public UIToggle buttonsActive;
     public UIToggle leaveBed;
+    public UILabel sleepProgressLabel;
     public UITrackpad sleepProgress;
     public UIToggle cursorVisible;
 
@@ -125,16 +129,35 @@ public class UIMenuActionClip extends UIPovActionClip<MenuPovActionClip>
         boolean isDeath = MenuPovActionClip.MENU_DEATH.equals(type);
         boolean isSleep = MenuPovActionClip.MENU_SLEEP.equals(type);
 
+        if (this.deathMessageLabel != null)
+        {
+            this.deathMessageLabel.setVisible(isDeath);
+        }
+
         this.deathMessage.setVisible(isDeath);
+
+        if (this.scoreLabel != null)
+        {
+            this.scoreLabel.setVisible(isDeath);
+        }
+
         this.score.setVisible(isDeath);
         this.buttonsActive.setVisible(isDeath);
         this.leaveBed.setVisible(isSleep);
+
+        if (this.sleepProgressLabel != null)
+        {
+            this.sleepProgressLabel.setVisible(isSleep);
+        }
+
         this.sleepProgress.setVisible(isSleep);
 
         if (this.editKeyframes != null)
         {
             this.editKeyframes.setVisible(this.isKeyframesAllowed());
         }
+
+        this.resize();
     }
 
 
@@ -151,19 +174,23 @@ public class UIMenuActionClip extends UIPovActionClip<MenuPovActionClip>
     {
         super.registerPanels();
 
+        this.deathMessageLabel = UI.label(IKey.constant("Death Message"));
+        this.scoreLabel = UI.label(IKey.constant("Score"));
+        this.sleepProgressLabel = UI.label(IKey.constant("Sleep Progress"));
+
         this.panels.add(this.section(
             IKey.constant("Menu"),
             this.menuTypeButton,
             UI.label(IKey.constant("Background Opacity")),
             this.bgOpacity,
             this.cursorVisible,
-            UI.label(IKey.constant("Death Message")),
+            this.deathMessageLabel,
             this.deathMessage,
-            UI.label(IKey.constant("Score")),
+            this.scoreLabel,
             this.score,
             this.buttonsActive,
             this.leaveBed,
-            UI.label(IKey.constant("Sleep Progress")),
+            this.sleepProgressLabel,
             this.sleepProgress,
             this.editKeyframes
         ));

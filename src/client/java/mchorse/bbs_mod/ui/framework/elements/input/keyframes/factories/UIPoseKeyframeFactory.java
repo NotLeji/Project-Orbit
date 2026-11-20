@@ -9,6 +9,7 @@ import mchorse.bbs_mod.forms.renderers.mob.MobRig;
 import mchorse.bbs_mod.forms.forms.MobForm;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
+import mchorse.bbs_mod.pov.data.HandBoneUtils;
 import mchorse.bbs_mod.settings.values.IValueListener;
 import mchorse.bbs_mod.ui.film.replays.UIReplaysEditorUtils;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
@@ -45,7 +46,12 @@ public class UIPoseKeyframeFactory extends UIKeyframeFactory<Pose>
 
         UIKeyframeSheet sheet = editor.getGraph().getSheet(keyframe);
 
-        if (FormUtils.getForm(sheet.property) instanceof ModelForm modelForm)
+        if (sheet != null && "pov_hand_item_pose".equals(sheet.id))
+        {
+            this.poseEditor.setPose(keyframe.getValue(), "");
+            this.poseEditor.fillGroups(List.of(HandBoneUtils.VIRTUAL_MAIN_HAND_ITEM, HandBoneUtils.VIRTUAL_OFF_HAND_ITEM), false);
+        }
+        else if (sheet != null && sheet.property != null && FormUtils.getForm(sheet.property) instanceof ModelForm modelForm)
         {
             ModelInstance model = ((ModelFormRenderer) FormUtilsClient.getRenderer(modelForm)).getModel();
 
@@ -55,7 +61,7 @@ public class UIPoseKeyframeFactory extends UIKeyframeFactory<Pose>
                 this.poseEditor.fillGroups(model.model, model.getFlippedParts(), false, model.getDisabledBones());
             }
         }
-        else if (FormUtils.getForm(sheet.property) instanceof MobForm mobForm)
+        else if (sheet != null && sheet.property != null && FormUtils.getForm(sheet.property) instanceof MobForm mobForm)
         {
             MobRig rig = MobFormRenderer.getRig(mobForm);
 
@@ -71,6 +77,11 @@ public class UIPoseKeyframeFactory extends UIKeyframeFactory<Pose>
                  * exactly what Pose's own mirror rule matches. */
                 this.poseEditor.fillGroups(rig, null, false, null);
             }
+        }
+        else if (sheet != null && "pov_hand_pose".equals(sheet.id))
+        {
+            this.poseEditor.setPose(keyframe.getValue(), "");
+            this.poseEditor.fillGroups(List.of(HandBoneUtils.DEFAULT_MAIN_BONE, HandBoneUtils.DEFAULT_OFFHAND_BONE), false);
         }
 
         this.scroll.add(this.poseEditor);

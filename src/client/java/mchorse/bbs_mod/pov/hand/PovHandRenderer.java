@@ -460,7 +460,6 @@ public class PovHandRenderer
             return;
         }
 
-        PovBodyPartPlayback.syncParts(workingForm, HandSampler.resolveBaseForm(target.replay));
         PovHandMatrices.clear();
 
         boolean hasYaw = !target.replay.keyframes.hand.renderYaw.isEmpty();

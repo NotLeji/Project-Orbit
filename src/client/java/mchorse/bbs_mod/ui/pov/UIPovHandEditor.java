@@ -2,6 +2,7 @@ package mchorse.bbs_mod.ui.pov;
 
 import mchorse.bbs_mod.cubic.IBoneHierarchy;
 import mchorse.bbs_mod.cubic.ModelInstance;
+import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.forms.Form;
@@ -37,6 +38,8 @@ public class UIPovHandEditor extends UIFormPalette
 
     private final Replay replay;
     private final Consumer<Form> syncCallback;
+    private BaseType initialSnapshot;
+    private boolean openingInitial;
     private boolean closed;
 
 
@@ -128,10 +131,11 @@ public class UIPovHandEditor extends UIFormPalette
 
     public UIPovHandEditor(Replay replay, Form initialForm, Consumer<Form> syncCallback)
     {
-        super(syncCallback);
+        super((form) -> {});
 
         this.replay = replay;
         this.syncCallback = syncCallback;
+        this.initialSnapshot = initialForm == null ? null : FormUtils.toData(initialForm);
 
         this.noBackground();
 
@@ -149,9 +153,17 @@ public class UIPovHandEditor extends UIFormPalette
 
     private void openInitialForm(Form initialForm)
     {
-        this.setSelected(initialForm);
+        this.openingInitial = true;
 
-        if (this.editor.edit(initialForm))
+        Form workingCopy = FormUtils.copy(initialForm);
+
+        this.setSelected(workingCopy);
+
+        boolean edited = this.editor.edit(workingCopy);
+
+        this.openingInitial = false;
+
+        if (edited)
         {
             this.list.setVisible(false);
             this.editor.setVisible(true);
@@ -172,10 +184,20 @@ public class UIPovHandEditor extends UIFormPalette
 
     public void syncToReplay()
     {
-        if (this.syncCallback != null && this.editor != null && this.editor.form != null)
+        if (this.openingInitial || this.syncCallback == null || this.editor == null || this.editor.form == null)
         {
-            this.syncCallback.accept(FormUtils.copy(this.editor.form));
+            return;
         }
+
+        BaseType currentSnapshot = FormUtils.toData(this.editor.form);
+
+        if (this.initialSnapshot != null && this.initialSnapshot.equals(currentSnapshot))
+        {
+            return;
+        }
+
+        this.syncCallback.accept(FormUtils.copy(this.editor.form));
+        this.initialSnapshot = currentSnapshot;
     }
 
 
@@ -195,11 +217,24 @@ public class UIPovHandEditor extends UIFormPalette
 
             if (this.syncCallback != null && edited != null)
             {
-                this.syncCallback.accept(FormUtils.copy(edited));
+                BaseType currentSnapshot = FormUtils.toData(edited);
+
+                if (this.initialSnapshot == null || !this.initialSnapshot.equals(currentSnapshot))
+                {
+                    this.syncCallback.accept(FormUtils.copy(edited));
+                }
             }
         }
 
         this.removeFromParent();
+    }
+
+
+    @Override
+    public void removeFromParent()
+    {
+        PovHandRenderer.setInHandEditor(false);
+        super.removeFromParent();
     }
 
 
