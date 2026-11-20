@@ -68,7 +68,7 @@ public abstract class PovActionClip extends Clip
 
 
     @SuppressWarnings({"rawtypes", "unchecked"})
-    private static void trimChannelEnd(KeyframeChannel channel, float maxRelativeTick)
+    public static void trimChannelEnd(KeyframeChannel channel, float maxRelativeTick)
     {
         List<Keyframe> keyframes = channel.getKeyframes();
 
@@ -117,7 +117,7 @@ public abstract class PovActionClip extends Clip
 
 
     @SuppressWarnings({"rawtypes", "unchecked"})
-    private static void shiftAndTrimChannelStart(KeyframeChannel channel, int offset)
+    public static void shiftAndTrimChannelStart(KeyframeChannel channel, int offset)
     {
         if (channel.isEmpty())
         {

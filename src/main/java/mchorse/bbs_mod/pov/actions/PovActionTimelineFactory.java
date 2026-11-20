@@ -27,6 +27,7 @@ public final class PovActionTimelineFactory
         initialized = true;
 
         RecordedPovActions.FACTORY
+            .register(Link.bbs("gui"), GuiPovActionClip.class, new ClipFactoryData(Icons.LAYOUT, 0x55ffaa))
             .register(Link.bbs("chat"), ChatPovActionClip.class, new ClipFactoryData(Icons.BUBBLE, Colors.YELLOW))
             .register(Link.bbs("boss_bar"), BossBarPovActionClip.class, new ClipFactoryData(Icons.EXCLAMATION, Colors.MAGENTA))
             .register(Link.bbs("toast"), ToastPovActionClip.class, new ClipFactoryData(Icons.FIVE_STAR, Colors.GREEN))

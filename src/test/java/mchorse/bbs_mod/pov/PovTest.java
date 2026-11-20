@@ -14,6 +14,7 @@ import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.pov.actions.BossBarPovActionClip;
 import mchorse.bbs_mod.pov.actions.CameraShakePovActionClip;
 import mchorse.bbs_mod.pov.actions.ChatPovActionClip;
+import mchorse.bbs_mod.pov.actions.GuiPovActionClip;
 import mchorse.bbs_mod.pov.actions.MenuPovActionClip;
 import mchorse.bbs_mod.pov.actions.ParticleEffectPovActionClip;
 import mchorse.bbs_mod.pov.actions.PovActionClip;
@@ -24,6 +25,9 @@ import mchorse.bbs_mod.pov.actions.StatusEffectsPovActionClip;
 import mchorse.bbs_mod.pov.actions.ToastPovActionClip;
 import mchorse.bbs_mod.pov.actions.ToastPresets;
 import mchorse.bbs_mod.pov.actions.ViewParticlePovActionClip;
+import mchorse.bbs_mod.pov.actions.gui.GuiClipNormalizer;
+import mchorse.bbs_mod.pov.actions.gui.GuiSlotChannels;
+import mchorse.bbs_mod.pov.actions.gui.GuiSlotSchema;
 import mchorse.bbs_mod.pov.camera.CameraShakeApplier;
 import mchorse.bbs_mod.pov.camera.PovBlockOutlineRenderer;
 import mchorse.bbs_mod.pov.camera.PovEffectSuppression;
@@ -82,6 +86,7 @@ import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.clips.ClipFactory;
 import mchorse.bbs_mod.utils.clips.Clips;
 import mchorse.bbs_mod.utils.colors.Color;
+import mchorse.bbs_mod.utils.interps.Interpolations;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 import mchorse.bbs_mod.utils.pose.Pose;
@@ -133,6 +138,7 @@ public class PovTest
         testHudEditorFactoriesAndEffectSuppression();
         testPovActionClipsSerializationAndRangeTrimming();
         testOverlayRenderersCursorAndShakeMath();
+        testGuiSchemasChannelsNormalizerAndClip();
 
         if (failures > 0)
         {
@@ -1258,6 +1264,116 @@ public class PovTest
         PovNauseaApplier.applyProjectionWobble(proj);
         check(!proj.equals(new Matrix4f().identity()), "PovNauseaApplier applies wobble transform to projection matrix");
         PovNauseaApplier.reset();
+    }
+
+
+    private static void testGuiSchemasChannelsNormalizerAndClip()
+    {
+        PovActionTimelineFactory.setup();
+
+        /* All 29 GUI IDs resolve schemas cleanly */
+        List<String> expectedIds = List.of(
+            "inventory", "creative_inventory", "crafting_table", "anvil", "smithing_table",
+            "grindstone", "stonecutter", "cartography_table", "loom", "furnace",
+            "blast_furnace", "smoker", "brewing_stand", "chest", "barrel",
+            "ender_chest", "shulker_box", "large_chest", "hopper", "dispenser",
+            "dropper", "crafter", "enchanting_table", "villager", "horse",
+            "donkey", "beacon", "book", "gamemode_switcher"
+        );
+
+        check(GuiSlotSchema.ALL_GUI_IDS.size() == 29, "GuiSlotSchema defines all 29 GUI IDs");
+
+        for (String id : expectedIds)
+        {
+            GuiSlotSchema schema = GuiSlotSchema.get(id);
+
+            check(schema != null && id.equals(schema.guiId()), "GuiSlotSchema resolves " + id);
+        }
+
+        /* Crafter 3x3 crafting grid + output */
+        GuiSlotSchema crafter = GuiSlotSchema.get(GuiSlotSchema.GUI_CRAFTER);
+
+        check(crafter.craftingGridSize() == 3, "Crafter has 3x3 crafting grid");
+        check(crafter.craftingSlots().size() == 10, "Crafter has 9 grid slots + 1 output slot");
+
+        /* Donkey covers Donkey & Mule (saddle + armor + 15 chest slots) */
+        GuiSlotSchema donkey = GuiSlotSchema.get(GuiSlotSchema.GUI_DONKEY);
+
+        check(donkey.containerSlots().size() == 17, "Donkey schema has saddle, armor, and 15 chest slots");
+
+        /* Exact player inventory offsets */
+        GuiSlotSchema inv = GuiSlotSchema.get(GuiSlotSchema.GUI_INVENTORY);
+        GuiSlotSchema villager = GuiSlotSchema.get(GuiSlotSchema.GUI_VILLAGER);
+        GuiSlotSchema beacon = GuiSlotSchema.get(GuiSlotSchema.GUI_BEACON);
+        GuiSlotSchema largeChest = GuiSlotSchema.get(GuiSlotSchema.GUI_LARGE_CHEST);
+        GuiSlotSchema chest = GuiSlotSchema.get(GuiSlotSchema.GUI_CHEST);
+        GuiSlotSchema barrel = GuiSlotSchema.get(GuiSlotSchema.GUI_BARREL);
+        GuiSlotSchema enderChest = GuiSlotSchema.get(GuiSlotSchema.GUI_ENDER_CHEST);
+        GuiSlotSchema hopper = GuiSlotSchema.get(GuiSlotSchema.GUI_HOPPER);
+        GuiSlotSchema creative = GuiSlotSchema.get(GuiSlotSchema.GUI_CREATIVE_INVENTORY);
+        GuiSlotSchema book = GuiSlotSchema.get(GuiSlotSchema.GUI_BOOK);
+        GuiSlotSchema switcher = GuiSlotSchema.get(GuiSlotSchema.GUI_GAMEMODE_SWITCHER);
+
+        check(inv.playerInvX() == 8 && inv.playerInvY() == 84 && inv.hotbarY() == 142, "Default player inventory offset is (8, 84)");
+        check(villager.playerInvX() == 108 && villager.playerInvY() == 84, "Villager player inventory offset is (108, 84)");
+        check(beacon.playerInvX() == 36 && beacon.playerInvY() == 137, "Beacon player inventory offset is (36, 137)");
+        check(largeChest.playerInvX() == 8 && largeChest.playerInvY() == 139, "Large chest player inventory offset is (8, 139)");
+        check(chest.playerInvX() == 8 && chest.playerInvY() == 85, "Chest player inventory offset is (8, 85)");
+        check(barrel.playerInvX() == 8 && barrel.playerInvY() == 85, "Barrel player inventory offset is (8, 85)");
+        check(enderChest.playerInvX() == 8 && enderChest.playerInvY() == 85, "Ender chest player inventory offset is (8, 85)");
+        check(hopper.playerInvX() == 8 && hopper.playerInvY() == 51, "Hopper player inventory offset is (8, 51)");
+        check(creative.playerInvX() == 9 && creative.playerInvY() == 54 && creative.hotbarY() == 112, "Creative inventory offset is (9, 54) + hotbarY 112");
+        check(!book.hasPlayerInventory() && !switcher.hasPlayerInventory(), "Book and gamemode_switcher have no player inventory");
+
+        /* Namespaced per-guiId channel isolation & round-trip */
+        GuiPovActionClip clip = new GuiPovActionClip();
+
+        clip.tick.set(0);
+        clip.duration.set(80);
+        clip.guiId.set(GuiSlotSchema.GUI_CHEST);
+        PovActionClip.linear(clip.slotChannels.getStringChannel(GuiSlotSchema.GUI_CHEST, GuiSlotChannels.GUI_SLOTS), 0F, "{0:{id:\"minecraft:diamond\",count:3}}");
+        PovActionClip.linear(clip.slotChannels.getStringChannel(GuiSlotSchema.GUI_FURNACE, GuiSlotChannels.GUI_SLOTS), 0F, "{0:{id:\"minecraft:coal\",count:8}}");
+        PovActionClip.linear(clip.slotChannels.getStringChannel(GuiSlotSchema.GUI_ANVIL, GuiSlotChannels.ANVIL_NAME), 0F, "Excalibur");
+        PovActionClip.linear(clip.slotChannels.getFloatChannel(GuiSlotSchema.GUI_FURNACE, GuiSlotChannels.BURN_PROGRESS), 0F, 1.5F);
+        PovActionClip.linear(clip.guiOpacity, 0F, 2F);
+        PovActionClip.linear(clip.bgOpacity, 0F, -0.5F);
+        PovActionClip.linear(clip.cursorVisible, 0F, true);
+        PovActionClip.linear(clip.mouseButtons, 0F, 1);
+        PovActionClip.linear(clip.guiDragSlots, 0F, "0|64|minecraft:stone|0,1");
+
+        GuiClipNormalizer.normalize(clip);
+
+        check(Math.abs(clip.guiOpacity.get(0).getValue() - 1F) < 0.0001F, "GuiClipNormalizer clamps gui_opacity upper bound to 1F");
+        check(Math.abs(clip.bgOpacity.get(0).getValue() - 0F) < 0.0001F, "GuiClipNormalizer clamps bg_opacity lower bound to 0F");
+        check(Math.abs(clip.slotChannels.getFloatChannel(GuiSlotSchema.GUI_FURNACE, GuiSlotChannels.BURN_PROGRESS).get(0).getValue() - 1F) < 0.0001F, "GuiClipNormalizer clamps burn_progress to [0, 1]");
+        check(clip.cursorVisible.get(0).getInterpolation().getInterp() == Interpolations.CONST, "GuiClipNormalizer sets boolean channel to CONST");
+        check(clip.mouseButtons.get(0).getInterpolation().getInterp() == Interpolations.CONST, "GuiClipNormalizer sets integer channel to CONST");
+        check(clip.guiDragSlots.get(0).getInterpolation().getInterp() == Interpolations.CONST, "GuiClipNormalizer sets string channel to CONST");
+        check(GuiClipNormalizer.isDiscreteChannel(clip.cursorItem), "GuiClipNormalizer treats cursor_item as discrete CONST channel");
+        check(clip.slotChannels.getStringChannel(GuiSlotSchema.GUI_CHEST, GuiSlotChannels.GUI_SLOTS).get(0).getInterpolation().getInterp() == Interpolations.CONST, "GuiClipNormalizer sets namespaced string channel to CONST");
+
+        RecordedPovActions actions = new RecordedPovActions();
+
+        actions.addClip(clip);
+
+        BaseType saved = actions.toData();
+        RecordedPovActions restoredActions = new RecordedPovActions();
+
+        restoredActions.fromData(saved);
+        check(restoredActions.get().size() == 1 && restoredActions.get(0) instanceof GuiPovActionClip, "GuiPovActionClip registered under bbs:gui and round-trips");
+
+        GuiPovActionClip restored = (GuiPovActionClip) restoredActions.get(0);
+
+        check(restored.getDefaultLayer() == RecordedPovActions.LAYER_GUI, "GuiPovActionClip default layer is LAYER_GUI (0)");
+        check("{0:{id:\"minecraft:diamond\",count:3}}".equals(restored.slotChannels.getStringChannel(GuiSlotSchema.GUI_CHEST, GuiSlotChannels.GUI_SLOTS).interpolate(0F)), "Chest slots round-trip and stay isolated");
+        check("{0:{id:\"minecraft:coal\",count:8}}".equals(restored.slotChannels.getStringChannel(GuiSlotSchema.GUI_FURNACE, GuiSlotChannels.GUI_SLOTS).interpolate(0F)), "Furnace slots round-trip and stay isolated");
+        check("Excalibur".equals(restored.slotChannels.getStringChannel(GuiSlotSchema.GUI_ANVIL, GuiSlotChannels.ANVIL_NAME).interpolate(0F)), "Anvil name round-trips and stays isolated");
+        check(restored.slotChannels.getExisting(GuiSlotSchema.GUI_BARREL, GuiSlotChannels.GUI_SLOTS) == null, "Unwritten barrel namespace remains empty");
+
+        GuiPovActionClip switcherClip = new GuiPovActionClip();
+
+        switcherClip.guiId.set(GuiSlotSchema.GUI_GAMEMODE_SWITCHER);
+        check(Math.abs(switcherClip.resolveBgOpacity(0F) - 0F) < 0.0001F, "gamemode_switcher defaults bg_opacity to 0F");
     }
 
 
