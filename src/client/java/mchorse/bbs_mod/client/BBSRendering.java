@@ -4,7 +4,7 @@ import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import mchorse.bbs_mod.graphics.InverseView;
 import mchorse.bbs_mod.lezylight.render.VolumetricPass;
-import mchorse.bbs_mod.pov.hud.PovHudRenderer;
+import mchorse.bbs_mod.pov.overlay.PovOverlayRenderer;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
@@ -367,6 +367,8 @@ public class BBSRendering
 
     public static void onWorldRenderBegin()
     {
+        PovOverlayRenderer.beginFrame();
+
         if (orthoDistance > 0F)
         {
             /* Give back the culling disabled for the previous ortho frame
@@ -416,7 +418,7 @@ public class BBSRendering
 
     public static void onWorldRenderEnd()
     {
-        PovHudRenderer.renderWorldEnd();
+        PovOverlayRenderer.renderWorldEnd();
 
         MinecraftClient mc = MinecraftClient.getInstance();
 

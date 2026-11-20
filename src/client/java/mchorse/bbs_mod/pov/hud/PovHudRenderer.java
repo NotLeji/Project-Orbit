@@ -48,6 +48,12 @@ public class PovHudRenderer
     private final HeldItemTooltipRenderer tooltip = new HeldItemTooltipRenderer();
 
 
+    public static PovHudRenderer getInstance()
+    {
+        return INSTANCE;
+    }
+
+
     /**
      * Returns whether {@code hotbar_visible} evaluates to {@code true} (default {@code true}).
      */

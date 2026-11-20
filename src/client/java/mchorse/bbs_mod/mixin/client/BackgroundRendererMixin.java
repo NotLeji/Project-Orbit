@@ -2,6 +2,7 @@ package mchorse.bbs_mod.mixin.client;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.pov.overlay.PovDarknessHelper;
 import net.minecraft.client.render.BackgroundRenderer;
 import net.minecraft.client.render.Camera;
 import org.spongepowered.asm.mixin.Mixin;
@@ -27,6 +28,10 @@ public class BackgroundRendererMixin
         {
             RenderSystem.setShaderFogStart(1_000_000F);
             RenderSystem.setShaderFogEnd(1_001_000F);
+
+            return;
         }
+
+        PovDarknessHelper.applyFog(fogType, viewDistance);
     }
 }

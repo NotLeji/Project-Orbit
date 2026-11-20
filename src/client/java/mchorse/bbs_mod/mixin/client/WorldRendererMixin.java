@@ -6,6 +6,7 @@ import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.PreviewSnap;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
 import mchorse.bbs_mod.forms.renderers.utils.FramebufferDebug;
+import mchorse.bbs_mod.pov.overlay.PovDarknessHelper;
 import mchorse.bbs_mod.utils.colors.Color;
 import net.minecraft.client.gl.Framebuffer;
 import net.minecraft.client.render.RenderLayer;
@@ -53,6 +54,15 @@ public class WorldRendererMixin
     @Inject(method = "renderSky(Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;FLnet/minecraft/client/render/Camera;ZLjava/lang/Runnable;)V", at = @At("HEAD"), cancellable = true)
     public void onRenderSky(CallbackInfo info)
     {
+        if (PovDarknessHelper.shouldCancelSky())
+        {
+            GL11.glClearColor(0.02F, 0.02F, 0.02F, 1F);
+            GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
+            info.cancel();
+
+            return;
+        }
+
         if (BBSSettings.chromaSkyEnabled.get())
         {
             Integer fromCurve = BBSRendering.getChromaSkyColorArgb();

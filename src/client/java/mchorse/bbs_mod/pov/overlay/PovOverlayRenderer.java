@@ -1,0 +1,423 @@
+package mchorse.bbs_mod.pov.overlay;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.systems.VertexSorter;
+import mchorse.bbs_mod.BBSModClient;
+import mchorse.bbs_mod.client.PreviewSnap;
+import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.pov.actions.ChatPovActionClip;
+import mchorse.bbs_mod.pov.camera.PovPlaybackContext;
+import mchorse.bbs_mod.pov.clip.PovCameraClips;
+import mchorse.bbs_mod.pov.clip.PovClip;
+import mchorse.bbs_mod.pov.hand.PovHandRenderer;
+import mchorse.bbs_mod.pov.hud.PovHudRenderer;
+import mchorse.bbs_mod.ui.dashboard.UIDashboard;
+import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.controller.UIFilmController;
+import mchorse.bbs_mod.ui.framework.UIScreen;
+import mchorse.bbs_mod.utils.clips.Clip;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.render.DiffuseLighting;
+import org.joml.Matrix4f;
+import org.joml.Matrix4fStack;
+import org.lwjgl.opengl.GL11;
+
+/**
+ * Master pre-blit POV overlay coordinator rendering screen effects, fake HUD/vitals/crosshair,
+ * chat history + input + suggestor, boss bars, toasts, status effects, menus, and custom cursor,
+ * while gating every layer by the active {@link PovClip} toggles.
+ */
+public class PovOverlayRenderer
+{
+    private static boolean renderedThisFrame;
+
+
+    public static void beginFrame()
+    {
+        renderedThisFrame = false;
+    }
+
+
+    /**
+     * Per-tick update invoked from {@code Films.update()} for 3D particle emission.
+     */
+    public static void tick()
+    {
+        if (BBSModClient.getFilms().getRecorder() != null)
+        {
+            return;
+        }
+
+        MinecraftClient mc = MinecraftClient.getInstance();
+
+        if (mc == null || mc.world == null)
+        {
+            return;
+        }
+
+        PovPlaybackContext playback = PovPlaybackContext.getActive();
+
+        if (playback != null && playback.replay != null)
+        {
+            boolean actionsEnabled = playback.povClip == null || playback.povClip.actions.get();
+
+            ParticleActionRenderer.tickReplayParticles(mc, playback.replay, playback.tick, actionsEnabled);
+
+            return;
+        }
+
+        if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIFilmPanel filmPanel)
+        {
+            Film film = filmPanel.getData();
+
+            if (film != null && filmPanel.isVisible())
+            {
+                int tick = (int) Math.floor(PovPlaybackContext.getRunnerCursor(filmPanel.getRunner(), 0F));
+                OverlayTarget target = resolveEditorTarget(filmPanel, film, tick);
+
+                if (target != null && target.replay != null)
+                {
+                    ParticleActionRenderer.tickReplayParticles(mc, target.replay, tick, target.actions);
+                }
+            }
+        }
+    }
+
+
+    /**
+     * Pre-blit entry point invoked at {@code BBSRendering.onWorldRenderEnd()} before {@code glBlitFramebuffer}.
+     */
+    public static void renderWorldEnd()
+    {
+        if (PreviewSnap.active || PovHandRenderer.isInHandEditor())
+        {
+            return;
+        }
+
+        MinecraftClient mc = MinecraftClient.getInstance();
+
+        if (mc == null || mc.getWindow() == null)
+        {
+            return;
+        }
+
+        float tickDelta = mc.getRenderTickCounter().getTickDelta(false);
+        PovPlaybackContext playback = PovPlaybackContext.getActive();
+
+        if (playback != null && playback.replay != null)
+        {
+            renderPlayback(mc, playback, tickDelta);
+            renderedThisFrame = true;
+
+            return;
+        }
+
+        if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIFilmPanel filmPanel)
+        {
+            renderEditor(mc, filmPanel, tickDelta);
+            renderedThisFrame = true;
+
+            return;
+        }
+
+        PovSpyglassZoomHelper.reset();
+        PovNauseaApplier.reset();
+        PovDarknessHelper.reset();
+    }
+
+
+    /**
+     * Fallback HUD render hook invoked from {@code Films.renderHud()} when {@code onWorldRenderEnd}
+     * was skipped for the current frame.
+     */
+    public static void renderHudFallback(DrawContext drawContext, float tickDelta)
+    {
+        if (renderedThisFrame || PreviewSnap.active || PovHandRenderer.isInHandEditor())
+        {
+            return;
+        }
+
+        MinecraftClient mc = MinecraftClient.getInstance();
+        PovPlaybackContext playback = PovPlaybackContext.getActive();
+
+        if (mc == null || mc.getWindow() == null || playback == null || playback.replay == null)
+        {
+            return;
+        }
+
+        int width = Math.max(1, mc.getWindow().getScaledWidth());
+        int height = Math.max(1, mc.getWindow().getScaledHeight());
+        OverlayTarget target = targetFromPlayback(playback, tickDelta);
+
+        render(drawContext, mc, target, 0, 0, width, height);
+    }
+
+
+    /**
+     * Renders all active POV layers during live world playback.
+     */
+    public static void renderPlayback(MinecraftClient mc, PovPlaybackContext playback, float tickDelta)
+    {
+        if (mc == null || playback == null || playback.replay == null)
+        {
+            return;
+        }
+
+        OverlayTarget target = targetFromPlayback(playback, tickDelta);
+
+        renderWithGuiProjection(mc, target);
+    }
+
+
+    /**
+     * Renders all active POV layers inside an open {@link UIFilmPanel}.
+     */
+    public static void renderEditor(MinecraftClient mc, UIFilmPanel filmPanel, float tickDelta)
+    {
+        Film film = filmPanel.getData();
+
+        if (film == null || !filmPanel.isVisible())
+        {
+            return;
+        }
+
+        float cursor = PovPlaybackContext.getRunnerCursor(filmPanel.getRunner(), tickDelta);
+        OverlayTarget target = resolveEditorTarget(filmPanel, film, cursor);
+
+        if (target == null || target.replay == null)
+        {
+            PovSpyglassZoomHelper.reset();
+            PovNauseaApplier.reset();
+            PovDarknessHelper.reset();
+
+            return;
+        }
+
+        renderWithGuiProjection(mc, target);
+    }
+
+
+    private static void renderWithGuiProjection(MinecraftClient mc, OverlayTarget target)
+    {
+        float scaledWidth = (float) (mc.getWindow().getFramebufferWidth() / mc.getWindow().getScaleFactor());
+        float scaledHeight = (float) (mc.getWindow().getFramebufferHeight() / mc.getWindow().getScaleFactor());
+        int intWidth = Math.max(1, mc.getWindow().getScaledWidth());
+        int intHeight = Math.max(1, mc.getWindow().getScaledHeight());
+
+        Matrix4f oldProj = new Matrix4f(RenderSystem.getProjectionMatrix());
+        Matrix4f ortho = new Matrix4f().setOrtho(0F, scaledWidth, scaledHeight, 0F, 1000F, 21000F);
+        Matrix4fStack mvStack = RenderSystem.getModelViewStack();
+
+        RenderSystem.setProjectionMatrix(ortho, VertexSorter.BY_Z);
+        mvStack.pushMatrix();
+        mvStack.translation(0F, 0F, -11000F);
+        RenderSystem.applyModelViewMatrix();
+        DiffuseLighting.enableGuiDepthLighting();
+        RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, MinecraftClient.IS_SYSTEM_MAC);
+
+        DrawContext drawContext = new DrawContext(mc, mc.getBufferBuilders().getEntityVertexConsumers());
+
+        try
+        {
+            render(drawContext, mc, target, 0, 0, intWidth, intHeight);
+            drawContext.draw();
+        }
+        finally
+        {
+            mvStack.popMatrix();
+            RenderSystem.applyModelViewMatrix();
+            RenderSystem.setProjectionMatrix(oldProj, VertexSorter.BY_Z);
+        }
+    }
+
+
+    /**
+     * Core composite pipeline rendering all POV overlays inside {@code (originX, originY, width, height)}.
+     */
+    public static void render(DrawContext drawContext, MinecraftClient mc, OverlayTarget target,
+        int originX, int originY, int width, int height)
+    {
+        if (drawContext == null || target == null || target.replay == null)
+        {
+            return;
+        }
+
+        Replay replay = target.replay;
+        float exactTick = target.exactTick;
+
+        ScreenEffectActionRenderer.renderAndSync(drawContext, mc, replay, exactTick, originX, originY, width, height, target.screenEffects);
+
+        boolean guiActive = false;
+        boolean menuBlocksCrosshair = MenuActionRenderer.blocksCrosshair(replay, exactTick, target.actions);
+
+        PovHudRenderer.getInstance().render(
+            drawContext,
+            mc,
+            replay,
+            exactTick,
+            originX,
+            originY,
+            width,
+            height,
+            target.hud,
+            target.crosshair,
+            target.firstPerson,
+            guiActive,
+            menuBlocksCrosshair
+        );
+
+        if (target.actions)
+        {
+            renderChat(drawContext, mc, target.film, replay, exactTick, originX, originY, width, height);
+            BossBarActionRenderer.render(drawContext, mc, replay, exactTick, originX, originY, width);
+            ToastActionRenderer.render(drawContext, mc, replay, exactTick, originX, originY, width);
+            StatusEffectsActionRenderer.renderHud(drawContext, mc, replay, exactTick, originX, originY, width, false);
+            MenuActionRenderer.render(drawContext, mc, replay, exactTick, originX, originY, width, height);
+        }
+
+        if (target.cursor)
+        {
+            boolean forceVisible = MenuActionRenderer.forcesCursor(replay, exactTick, target.actions);
+            boolean forceHidden = MenuActionRenderer.hidesCursor(replay, exactTick, target.actions);
+
+            PovCursorRenderer.render(drawContext, mc, replay, exactTick, originX, originY, width, height, forceVisible, forceHidden);
+        }
+    }
+
+
+    private static void renderChat(DrawContext drawContext, MinecraftClient mc, Film film, Replay replay,
+        float exactTick, int originX, int originY, int width, int height)
+    {
+        ChatPovActionClip activeChat = null;
+
+        for (Clip clip : replay.povActions.getClips((int) Math.floor(exactTick)))
+        {
+            if (clip.enabled.get() && clip instanceof ChatPovActionClip chat)
+            {
+                if (activeChat == null || chat.layer.get() >= activeChat.layer.get())
+                {
+                    activeChat = chat;
+                }
+            }
+        }
+
+        boolean chatOpen = false;
+        int scroll = 0;
+
+        if (activeChat != null)
+        {
+            float rel = exactTick - activeChat.tick.get();
+
+            chatOpen = !activeChat.chatBarVisible.isEmpty() && Boolean.TRUE.equals(activeChat.chatBarVisible.interpolate(rel));
+            scroll = activeChat.chatScroll.isEmpty() ? 0 : activeChat.chatScroll.interpolate(rel);
+        }
+
+        ChatHistoryRenderer.render(drawContext, mc, film, replay, exactTick, originX, originY, width, height, chatOpen, scroll);
+
+        if (activeChat != null && chatOpen)
+        {
+            float rel = exactTick - activeChat.tick.get();
+
+            ChatInputBarRenderer.render(drawContext, mc, activeChat, rel, exactTick, originX, originY, width, height);
+
+            boolean showRec = activeChat.showRecommendations.isEmpty() || Boolean.TRUE.equals(activeChat.showRecommendations.interpolate(rel));
+
+            if (showRec)
+            {
+                String text = activeChat.chatText.isEmpty() ? "" : activeChat.chatText.interpolate(rel);
+                int len = text == null ? 0 : text.length();
+                int cursorPos = activeChat.chatCursorPos.isEmpty() ? len : activeChat.chatCursorPos.interpolate(rel);
+
+                ChatCommandSuggestor.render(drawContext, mc, film, text, cursorPos, originX, originY, width, height);
+            }
+        }
+    }
+
+
+    private static OverlayTarget targetFromPlayback(PovPlaybackContext playback, float tickDelta)
+    {
+        float cursor = PovPlaybackContext.getPlaybackCursor(playback.controller, tickDelta);
+        float exactTick = playback.replay.getTick(cursor);
+        PovClip clip = playback.povClip;
+
+        return new OverlayTarget(
+            playback.film,
+            playback.replay,
+            exactTick,
+            clip == null || clip.hud.get(),
+            clip == null || clip.crosshair.get(),
+            clip == null || clip.actions.get(),
+            clip == null || clip.screenEffects.get(),
+            clip == null || clip.cursor.get(),
+            clip == null || clip.perspective.get() == 0
+        );
+    }
+
+
+    private static OverlayTarget resolveEditorTarget(UIFilmPanel filmPanel, Film film, float cursor)
+    {
+        int mode = filmPanel.getController().getPovMode();
+
+        if (mode == UIFilmController.CAMERA_MODE_POV)
+        {
+            Replay replay = filmPanel.replayEditor != null ? filmPanel.replayEditor.getReplay() : null;
+
+            if (replay == null)
+            {
+                replay = film.getFirstPersonReplay();
+            }
+
+            if (replay == null && !film.replays.getList().isEmpty())
+            {
+                replay = film.replays.getList().get(0);
+            }
+
+            return replay == null ? null : new OverlayTarget(film, replay, replay.getTick(cursor), true, true, true, true, true, true);
+        }
+
+        if (mode == UIFilmController.CAMERA_MODE_CAMERA)
+        {
+            PovClip activeClip = PovCameraClips.getActivePovClip(film.camera, (int) Math.floor(cursor));
+
+            if (activeClip == null)
+            {
+                return null;
+            }
+
+            Replay replay = PovCameraClips.resolveReplay(film, activeClip);
+
+            return replay == null ? null : new OverlayTarget(
+                film,
+                replay,
+                replay.getTick(cursor),
+                activeClip.hud.get(),
+                activeClip.crosshair.get(),
+                activeClip.actions.get(),
+                activeClip.screenEffects.get(),
+                activeClip.cursor.get(),
+                activeClip.perspective.get() == 0
+            );
+        }
+
+        return null;
+    }
+
+
+    /**
+     * Resolved POV overlay rendering target and per-layer {@link PovClip} output toggles.
+     */
+    public record OverlayTarget(
+        Film film,
+        Replay replay,
+        float exactTick,
+        boolean hud,
+        boolean crosshair,
+        boolean actions,
+        boolean screenEffects,
+        boolean cursor,
+        boolean firstPerson
+    )
+    {}
+}

@@ -19,6 +19,7 @@ import mchorse.bbs_mod.forms.renderers.utils.FormFrameCache;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCacheEntry;
 import mchorse.bbs_mod.graphics.Draw;
+import mchorse.bbs_mod.pov.overlay.PovEntityFireRenderer;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
 import mchorse.bbs_mod.ui.framework.elements.input.drag.TransformSpace;
 import mchorse.bbs_mod.ui.framework.elements.utils.StencilMap;
@@ -185,6 +186,19 @@ public class FilmEntityRenderer
         }
 
         stack.pop();
+
+        if (context.map == null && context.replay != null && context.consumers != null)
+        {
+            float replayTick = context.replay.getTick(entity.getAge() + transition);
+
+            if (PovEntityFireRenderer.isReplayOnFire(context.replay, replayTick))
+            {
+                stack.push();
+                stack.translate(position.x - camera.getPos().x, position.y - camera.getPos().y, position.z - camera.getPos().z);
+                PovEntityFireRenderer.renderActorFire(stack, context.consumers, camera, 0.6F, 1.8F);
+                stack.pop();
+            }
+        }
 
         if (UIBaseMenu.shouldRenderAxes())
         {

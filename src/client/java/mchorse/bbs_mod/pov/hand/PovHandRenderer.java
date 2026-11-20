@@ -13,6 +13,7 @@ import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.renderers.FormRenderer;
 import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
+import mchorse.bbs_mod.pov.camera.CameraShakeApplier;
 import mchorse.bbs_mod.pov.camera.PovPlaybackContext;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.pov.clip.PovClip;
@@ -244,8 +245,9 @@ public class PovHandRenderer
 
             float cursor = PovPlaybackContext.getPlaybackCursor(playback.controller, tickDelta);
             IEntity entity = playback.controller.getEntities().get(playback.replay.getId());
+            boolean cameraShake = playback.povClip == null || playback.povClip.cameraShake.get();
 
-            return new RenderTarget(playback.replay, entity, playback.replay.getTick(cursor), playback.controller.paused ? 0F : tickDelta);
+            return new RenderTarget(playback.replay, entity, playback.replay.getTick(cursor), playback.controller.paused ? 0F : tickDelta, playback.controller.paused, cameraShake);
         }
 
         if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIFilmPanel filmPanel)
@@ -260,6 +262,7 @@ public class PovHandRenderer
             int mode = filmPanel.getController().getPovMode();
             float cursor = PovPlaybackContext.getRunnerCursor(filmPanel.getRunner(), tickDelta);
             Replay replay = null;
+            boolean cameraShake = true;
 
             if (mode == UIFilmController.CAMERA_MODE_POV)
             {
@@ -285,6 +288,7 @@ public class PovHandRenderer
                 }
 
                 replay = PovCameraClips.resolveReplay(film, activeClip);
+                cameraShake = activeClip.cameraShake.get();
             }
 
             if (replay == null)
@@ -293,8 +297,9 @@ public class PovHandRenderer
             }
 
             IEntity entity = filmPanel.getController().getEntities().get(replay.getId());
+            boolean paused = !filmPanel.isRunning();
 
-            return new RenderTarget(replay, entity, replay.getTick(cursor), filmPanel.isRunning() ? tickDelta : 0F);
+            return new RenderTarget(replay, entity, replay.getTick(cursor), paused ? 0F : tickDelta, paused, cameraShake);
         }
 
         return null;
@@ -392,7 +397,7 @@ public class PovHandRenderer
             return;
         }
 
-        RenderTarget target = new RenderTarget(replay, entity, replay.getTick(exactTick), transition);
+        RenderTarget target = new RenderTarget(replay, entity, replay.getTick(exactTick), transition, true, false);
 
         renderHandsInternal(target, state, stack, vertexConsumers, light, viewYaw, viewPitch, stencilMap);
     }
@@ -462,6 +467,7 @@ public class PovHandRenderer
         boolean hasPitch = !target.replay.keyframes.hand.renderPitch.isEmpty();
 
         stack.push();
+        CameraShakeApplier.applyToHand(stack, target.replay, target.exactTick, target.transition, target.paused, target.cameraShake);
         applyCameraLag(stack, state, viewYaw, viewPitch, hasYaw, hasPitch);
         applyBobbing(stack, state);
         MatrixStackUtils.applyTransform(stack, state.cameraOffset);
@@ -684,14 +690,18 @@ public class PovHandRenderer
         public final IEntity entity;
         public final float exactTick;
         public final float transition;
+        public final boolean paused;
+        public final boolean cameraShake;
 
 
-        public RenderTarget(Replay replay, IEntity entity, float exactTick, float transition)
+        public RenderTarget(Replay replay, IEntity entity, float exactTick, float transition, boolean paused, boolean cameraShake)
         {
             this.replay = replay;
             this.entity = entity;
             this.exactTick = exactTick;
             this.transition = transition;
+            this.paused = paused;
+            this.cameraShake = cameraShake;
         }
     }
 

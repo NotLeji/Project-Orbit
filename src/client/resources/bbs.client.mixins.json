@@ -62,7 +62,9 @@
         "RenderTickCounterAccessor",
         "CameraInvoker",
         "ParticleManagerInvoker",
-        "ParticleMixin"
+        "ParticleManagerMixin",
+        "ParticleMixin",
+        "LightmapTextureManagerPovMixin"
     ],
     "injectors": {
         "defaultRequire": 1

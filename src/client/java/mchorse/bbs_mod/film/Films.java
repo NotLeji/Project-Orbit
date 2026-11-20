@@ -16,6 +16,7 @@ import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.morphing.Morph;
 import mchorse.bbs_mod.network.ClientNetwork;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
+import mchorse.bbs_mod.pov.overlay.PovOverlayRenderer;
 import mchorse.bbs_mod.ui.ContentType;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.framework.elements.utils.Batcher2D;
@@ -402,6 +403,8 @@ public class Films
         {
             this.recorder.update();
         }
+
+        PovOverlayRenderer.tick();
     }
 
     public void updateEndWorld()
@@ -431,6 +434,8 @@ public class Films
 
     public void renderHud(Batcher2D batcher2D, float tickDelta)
     {
+        PovOverlayRenderer.renderHudFallback(batcher2D.getContext(), tickDelta);
+
         Recorder recorder = BBSModClient.getFilms().getRecorder();
 
         if (recorder != null && BBSSettings.recordingOverlays.get())

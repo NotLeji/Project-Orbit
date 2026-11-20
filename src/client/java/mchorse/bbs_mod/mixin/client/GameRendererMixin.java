@@ -12,8 +12,12 @@ import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.NightVision;
 import mchorse.bbs_mod.client.PixelArt;
 import mchorse.bbs_mod.client.PreviewSnap;
+import mchorse.bbs_mod.pov.camera.CameraShakeApplier;
 import mchorse.bbs_mod.pov.camera.PovEffectSuppression;
 import mchorse.bbs_mod.pov.hand.PovHandRenderer;
+import mchorse.bbs_mod.pov.overlay.PovDarknessHelper;
+import mchorse.bbs_mod.pov.overlay.PovNauseaApplier;
+import mchorse.bbs_mod.pov.overlay.PovSpyglassZoomHelper;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.dashboard.panels.UIDashboardPanel;
@@ -68,6 +72,13 @@ public class GameRendererMixin
         if (NightVision.isEnabled() && entity == MinecraftClient.getInstance().player)
         {
             cir.setReturnValue(1F);
+
+            return;
+        }
+
+        if (PovDarknessHelper.getNightVisionStrength() > 0F && entity == MinecraftClient.getInstance().player)
+        {
+            cir.setReturnValue(PovDarknessHelper.getNightVisionStrength());
         }
     }
 
@@ -90,7 +101,14 @@ public class GameRendererMixin
 
         if (controller.getCurrent() != null && !BBSRendering.isIrisShadowPass())
         {
-            info.setReturnValue(controller.getFOV());
+            info.setReturnValue(PovSpyglassZoomHelper.applyFovZoom(controller.getFOV()));
+
+            return;
+        }
+
+        if (!BBSRendering.isIrisShadowPass() && (PovSpyglassZoomHelper.getSpyglassIntensity() > 0F || PovSpyglassZoomHelper.getFrostIntensity() > 0F))
+        {
+            info.setReturnValue(PovSpyglassZoomHelper.applyFovZoom(info.getReturnValue()));
         }
     }
 
@@ -105,7 +123,15 @@ public class GameRendererMixin
         if (controller.getCurrent() != null && !BBSRendering.isIrisShadowPass())
         {
             matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(controller.getRoll()));
+            CameraShakeApplier.applyToWorldCamera(matrices, tickDelta);
 
+            info.cancel();
+
+            return;
+        }
+
+        if (!BBSRendering.isIrisShadowPass() && CameraShakeApplier.applyToWorldCamera(matrices, tickDelta))
+        {
             info.cancel();
         }
     }
@@ -229,6 +255,12 @@ public class GameRendererMixin
         }
 
         Matrix4f projection = BBSRendering.getOrthoProjection((GameRenderer) (Object) this, projectionMatrix, 0F);
+
+        if (PovNauseaApplier.getIntensity() > 0.001F)
+        {
+            projection = new Matrix4f(projection);
+            PovNauseaApplier.applyProjectionWobble(projection);
+        }
 
         if (projection != projectionMatrix)
         {

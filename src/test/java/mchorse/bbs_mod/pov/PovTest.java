@@ -24,6 +24,7 @@ import mchorse.bbs_mod.pov.actions.StatusEffectsPovActionClip;
 import mchorse.bbs_mod.pov.actions.ToastPovActionClip;
 import mchorse.bbs_mod.pov.actions.ToastPresets;
 import mchorse.bbs_mod.pov.actions.ViewParticlePovActionClip;
+import mchorse.bbs_mod.pov.camera.CameraShakeApplier;
 import mchorse.bbs_mod.pov.camera.PovBlockOutlineRenderer;
 import mchorse.bbs_mod.pov.camera.PovEffectSuppression;
 import mchorse.bbs_mod.pov.camera.PovHeadLookEvaluator;
@@ -53,6 +54,15 @@ import mchorse.bbs_mod.pov.hud.HotbarLayoutTransform;
 import mchorse.bbs_mod.pov.hud.PovCrosshairRenderer;
 import mchorse.bbs_mod.pov.hud.PovHudRenderer;
 import mchorse.bbs_mod.pov.hud.VitalsRenderer;
+import mchorse.bbs_mod.pov.overlay.BossBarActionRenderer;
+import mchorse.bbs_mod.pov.overlay.ChatHistoryRenderer;
+import mchorse.bbs_mod.pov.overlay.ChatMorphHelper;
+import mchorse.bbs_mod.pov.overlay.ParticleActionRenderer;
+import mchorse.bbs_mod.pov.overlay.PovCursorRenderer;
+import mchorse.bbs_mod.pov.overlay.PovNauseaApplier;
+import mchorse.bbs_mod.pov.overlay.PovSpyglassZoomHelper;
+import mchorse.bbs_mod.pov.overlay.StatusEffectsActionRenderer;
+import mchorse.bbs_mod.pov.overlay.ToastActionRenderer;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
@@ -84,6 +94,7 @@ import net.minecraft.util.UseAction;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 
 import java.util.Collection;
 import java.util.Collections;
@@ -121,6 +132,7 @@ public class PovTest
         testVitalsAndPovHudLogic();
         testHudEditorFactoriesAndEffectSuppression();
         testPovActionClipsSerializationAndRangeTrimming();
+        testOverlayRenderersCursorAndShakeMath();
 
         if (failures > 0)
         {
@@ -1169,6 +1181,83 @@ public class PovTest
         PovActionClip.constant(sleepUnblocked.leaveBed, 0F, false);
         check(!sleepUnblocked.blocksCrosshair(0F), "Sleep menu with leave_bed == false unblocks crosshair");
         check(!sleepUnblocked.isCursorVisible(0F), "Sleep menu with leave_bed == false hides cursor");
+    }
+
+
+    private static void testOverlayRenderersCursorAndShakeMath()
+    {
+        /* PovCursorRenderer pixel crop */
+        float[] cropRegion = PovCursorRenderer.computeCropRegion(32, 32, new Vector4f(2F, 4F, 6F, 1F));
+
+        check(cropRegion[0] == 2F && cropRegion[1] == 4F && cropRegion[2] == 26F && cropRegion[3] == 32F, "Cursor crop normalizes bottom sentinel 1F to 0F and computes pixel bounds");
+
+        /* ChatHistoryRenderer cross-replay aggregation, HIDE_HUD filter, 200t display + 20t fade */
+        check(Math.abs(ChatHistoryRenderer.computeHudAlpha(0F, false) - 1F) < 0.001F, "Chat alpha is 1F at emit tick");
+        check(Math.abs(ChatHistoryRenderer.computeHudAlpha(199F, false) - 1F) < 0.001F, "Chat alpha stays 1F through 200t");
+        check(Math.abs(ChatHistoryRenderer.computeHudAlpha(210F, false) - 0.5F) < 0.001F, "Chat alpha fades to 0.5F halfway through 20t tail");
+        check(Math.abs(ChatHistoryRenderer.computeHudAlpha(220F, false) - 0F) < 0.001F, "Chat alpha reaches 0F after 220t");
+        check(Math.abs(ChatHistoryRenderer.computeHudAlpha(500F, true) - 1F) < 0.001F, "Chat alpha stays 1F whenever chat bar is open");
+
+        RecordedPovActions actionsA = new RecordedPovActions();
+        RecordedPovActions actionsB = new RecordedPovActions();
+        ChatPovActionClip chatA = new ChatPovActionClip();
+        ChatPovActionClip chatB = new ChatPovActionClip();
+
+        PovActionClip.constant(chatA.executedText, 10F, "Hello from A");
+        PovActionClip.constant(chatB.executedText, 5F, "Hello from B");
+        PovActionClip.constant(chatB.executedText, 15F, ChatPovActionClip.withHideHudPrefix("Hidden from HUD", true));
+
+        actionsA.addClip(chatA);
+        actionsB.addClip(chatB);
+
+        List<ChatHistoryRenderer.ChatEntry> chatEntries = ChatHistoryRenderer.collectEntriesFromTimelines(List.of(actionsA, actionsB), 20F);
+
+        check(chatEntries.size() == 2, "Cross-replay chat aggregates visible messages and filters HIDE_HUD");
+        check("Hello from B".equals(chatEntries.get(0).text()) && "Hello from A".equals(chatEntries.get(1).text()), "Cross-replay chat sorts by emit tick");
+        check("Hi Alice".equals(ChatMorphHelper.substituteSelfTarget("Hi @s", "Alice")), "ChatMorphHelper substitutes @s");
+
+        /* BossBar stacking y = 12 + slot * 19 */
+        check(BossBarActionRenderer.computeSlotY(0, 0) == 12 && BossBarActionRenderer.computeSlotY(0, 8) == 164, "BossBar slots stack at y = 12 + slot * 19");
+
+        /* Toast quadratic slide duration & offset */
+        check(ToastActionRenderer.computeSlideDuration(20) == 4, "Toast slide clamps minimum to 4 ticks");
+        check(ToastActionRenderer.computeSlideDuration(60) == 9, "Toast slide uses round(dur * 0.15F) inside [4, 15]");
+        check(ToastActionRenderer.computeSlideDuration(200) == 15, "Toast slide clamps maximum to 15 ticks");
+        check(Math.abs(ToastActionRenderer.computeSlideOffsetX(0F, 60) - 160F) < 0.01F, "Toast starts off-screen at 160px");
+        check(Math.abs(ToastActionRenderer.computeSlideOffsetX(9F, 60) - 0F) < 0.01F, "Toast finishes slide-in at 0px");
+
+        /* StatusEffects blinking */
+        check(Math.abs(StatusEffectsActionRenderer.computeIconAlpha(300) - 1F) < 0.001F, "StatusEffect stays opaque above 200t");
+        check(StatusEffectsActionRenderer.computeIconAlpha(40) < 1F, "StatusEffect blinks in final 200t");
+
+        /* Particle 4.5-block suppression */
+        check(ParticleActionRenderer.isWithinSuppressionRadius(4D, 0D, 0D, 0D, 0D, 0D), "Particle at 4.0 blocks suppressed");
+        check(!ParticleActionRenderer.isWithinSuppressionRadius(4.6D, 0D, 0D, 0D, 0D, 0D), "Particle at 4.6 blocks not suppressed");
+
+        /* CameraShakeApplier symmetric tilt & frozenDelta */
+        MatrixStack shakePausedA = new MatrixStack();
+        MatrixStack shakePausedB = new MatrixStack();
+
+        CameraShakeApplier.applyHurtTilt(shakePausedA, 5, 10, 30F, 0, 1F, 0F, 1F);
+        CameraShakeApplier.applyHurtTilt(shakePausedB, 5, 10, 30F, 0, 1F, 0F, 1F);
+        check(shakePausedA.peek().getPositionMatrix().equals(shakePausedB.peek().getPositionMatrix()), "CameraShakeApplier is deterministic for frozenDelta = 0F");
+
+        MatrixStack shakeZero = new MatrixStack();
+
+        CameraShakeApplier.applyHurtTilt(shakeZero, 5, 10, 30F, 0, 0F, 0F, 1F);
+        check(!shakePausedA.peek().getPositionMatrix().equals(shakeZero.peek().getPositionMatrix()), "CameraShakeApplier mutates matrix when active");
+
+        /* Spyglass zoom & Nausea projection wobble */
+        PovSpyglassZoomHelper.update(1F, 0F);
+        check(Math.abs(PovSpyglassZoomHelper.applyFovZoom(70D) - 7D) < 0.001D, "Full spyglass zoom scales FOV to 0.1x");
+        PovSpyglassZoomHelper.reset();
+
+        Matrix4f proj = new Matrix4f().identity();
+
+        PovNauseaApplier.update(1F, 10F);
+        PovNauseaApplier.applyProjectionWobble(proj);
+        check(!proj.equals(new Matrix4f().identity()), "PovNauseaApplier applies wobble transform to projection matrix");
+        PovNauseaApplier.reset();
     }
 
 
