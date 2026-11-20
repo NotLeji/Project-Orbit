@@ -11,6 +11,19 @@ import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.film.replays.tracks.TrackId;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
+import mchorse.bbs_mod.pov.actions.BossBarPovActionClip;
+import mchorse.bbs_mod.pov.actions.CameraShakePovActionClip;
+import mchorse.bbs_mod.pov.actions.ChatPovActionClip;
+import mchorse.bbs_mod.pov.actions.MenuPovActionClip;
+import mchorse.bbs_mod.pov.actions.ParticleEffectPovActionClip;
+import mchorse.bbs_mod.pov.actions.PovActionClip;
+import mchorse.bbs_mod.pov.actions.PovActionTimelineFactory;
+import mchorse.bbs_mod.pov.actions.ScreenEffectPovActionClip;
+import mchorse.bbs_mod.pov.actions.StatusEffectEntry;
+import mchorse.bbs_mod.pov.actions.StatusEffectsPovActionClip;
+import mchorse.bbs_mod.pov.actions.ToastPovActionClip;
+import mchorse.bbs_mod.pov.actions.ToastPresets;
+import mchorse.bbs_mod.pov.actions.ViewParticlePovActionClip;
 import mchorse.bbs_mod.pov.camera.PovBlockOutlineRenderer;
 import mchorse.bbs_mod.pov.camera.PovEffectSuppression;
 import mchorse.bbs_mod.pov.camera.PovHeadLookEvaluator;
@@ -106,6 +119,7 @@ public class PovTest
         testHotbarLayoutTooltipCrosshairAttackAndBlockOutline();
         testVitalsAndPovHudLogic();
         testHudEditorFactoriesAndEffectSuppression();
+        testPovActionClipsSerializationAndRangeTrimming();
 
         if (failures > 0)
         {
@@ -969,6 +983,173 @@ public class PovTest
         check(PovEffectSuppression.shouldSuppressEffects(false, false, false, true), "Suppresses vanilla effects in POV editor mode");
         check(PovEffectSuppression.shouldSuppressHud(false, true, false), "Suppresses vanilla HUD during POV playback");
         check(!PovEffectSuppression.shouldSuppressHud(true, true, false), "Does NOT suppress vanilla HUD while recording");
+    }
+
+
+    private static void testPovActionClipsSerializationAndRangeTrimming()
+    {
+        PovActionTimelineFactory.setup();
+
+        RecordedPovActions actions = new RecordedPovActions();
+
+        check(RecordedPovActions.LAYER_COUNT == 21, "RecordedPovActions seeds layers 0..20");
+        check(RecordedPovActions.LAYER_GUI == 0 && RecordedPovActions.LAYER_MENU == 1 && RecordedPovActions.LAYER_CAMERA_SHAKE == 2, "Layers 0..2 match gui/menu/camera_shake");
+        check(RecordedPovActions.LAYER_CHAT == 3 && RecordedPovActions.LAYER_STATUS_EFFECTS == 4 && RecordedPovActions.LAYER_SCREEN_EFFECT == 5, "Layers 3..5 match chat/status_effects/screen_effect");
+        check(RecordedPovActions.LAYER_PARTICLE_EFFECT == 6 && RecordedPovActions.LAYER_TOAST_MIN == 7 && RecordedPovActions.LAYER_TOAST_MAX == 11, "Layers 6..11 match particle/toasts");
+        check(RecordedPovActions.LAYER_BOSS_BAR_MIN == 12 && RecordedPovActions.LAYER_BOSS_BAR_MAX == 20, "Layers 12..20 match boss_bars");
+
+        /* ToastPresets: 43 presets */
+        check(ToastPresets.getAll().size() == 43, "ToastPresets contains 43 presets");
+
+        /* ScreenEffect: all 13 effects and layer ordering 10..100 */
+        check(ScreenEffectPovActionClip.ALL_EFFECTS.size() == 13, "ScreenEffect supports 13 effects");
+        check(ScreenEffectPovActionClip.getEffectLayer(ScreenEffectPovActionClip.EFFECT_SUFFOCATION) == 10, "suffocation layer is 10");
+        check(ScreenEffectPovActionClip.getEffectLayer(ScreenEffectPovActionClip.EFFECT_UNDERWATER) == 15, "underwater layer is 15");
+        check(ScreenEffectPovActionClip.getEffectLayer(ScreenEffectPovActionClip.EFFECT_PUMPKIN) == 20, "pumpkin layer is 20");
+        check(ScreenEffectPovActionClip.getEffectLayer(ScreenEffectPovActionClip.EFFECT_SPYGLASS) == 25, "spyglass layer is 25");
+        check(ScreenEffectPovActionClip.getEffectLayer(ScreenEffectPovActionClip.EFFECT_FROST) == 30, "frost layer is 30");
+        check(ScreenEffectPovActionClip.getEffectLayer(ScreenEffectPovActionClip.EFFECT_PORTAL) == 40, "portal layer is 40");
+        check(ScreenEffectPovActionClip.getEffectLayer(ScreenEffectPovActionClip.EFFECT_FIRE) == 50, "fire layer is 50");
+        check(ScreenEffectPovActionClip.getEffectLayer(ScreenEffectPovActionClip.EFFECT_VIGNETTE) == 60, "vignette layer is 60");
+        check(ScreenEffectPovActionClip.getEffectLayer(ScreenEffectPovActionClip.EFFECT_TOTEM) == 80, "totem layer is 80");
+        check(ScreenEffectPovActionClip.getEffectLayer(ScreenEffectPovActionClip.EFFECT_NAUSEA) == 100, "nausea layer is 100");
+
+        for (String effectId : ScreenEffectPovActionClip.ALL_EFFECTS)
+        {
+            int effectLayer = ScreenEffectPovActionClip.getEffectLayer(effectId);
+
+            check(effectLayer >= 10 && effectLayer <= 100, "ScreenEffect layer in 10..100 for " + effectId);
+        }
+
+        /* Build and serialize all 9 non-GUI PovActionClips */
+        ChatPovActionClip chat = new ChatPovActionClip();
+
+        chat.tick.set(0);
+        chat.duration.set(40);
+        PovActionClip.constant(chat.chatBarVisible, 0F, true);
+        PovActionClip.constant(chat.chatText, 5F, "/say hi");
+        PovActionClip.constant(chat.executedText, 10F, ChatPovActionClip.withHideHudPrefix("Hello", true));
+        PovActionClip.constant(chat.showRecommendations, 0F, true);
+
+        BossBarPovActionClip bossBar = new BossBarPovActionClip();
+
+        bossBar.tick.set(10);
+        bossBar.duration.set(80);
+        bossBar.applyStatePreset("wither");
+        PovActionClip.linear(bossBar.percent, 0F, 1F);
+        PovActionClip.linear(bossBar.percent, 40F, 0.25F);
+
+        ToastPovActionClip toast = new ToastPovActionClip();
+
+        toast.tick.set(5);
+        toast.duration.set(60);
+        ToastPresets.apply(toast, ToastPresets.getAll().get(0).id());
+
+        StatusEffectsPovActionClip statusEffects = new StatusEffectsPovActionClip();
+
+        statusEffects.tick.set(0);
+        statusEffects.duration.set(100);
+        statusEffects.setEffectsAt(0F, List.of(new StatusEffectEntry("minecraft:speed", 1, 240, false, true, true)));
+
+        ScreenEffectPovActionClip screenEffect = new ScreenEffectPovActionClip();
+
+        screenEffect.tick.set(15);
+        screenEffect.duration.set(50);
+        screenEffect.effectType.set(ScreenEffectPovActionClip.EFFECT_DARKNESS);
+        PovActionClip.linear(screenEffect.intensity, 0F, 0.8F);
+        PovActionClip.linear(screenEffect.pulse, 0F, 0.5F);
+
+        ViewParticlePovActionClip viewParticle = new ViewParticlePovActionClip();
+
+        viewParticle.tick.set(20);
+        viewParticle.duration.set(20);
+        viewParticle.particleType.set("minecraft:heart");
+        PovActionClip.constant(viewParticle.count, 0F, 4);
+
+        ParticleEffectPovActionClip particleEffect = new ParticleEffectPovActionClip();
+
+        particleEffect.tick.set(25);
+        particleEffect.duration.set(30);
+        particleEffect.particleType.set("minecraft:crit");
+        PovActionClip.constant(particleEffect.active, 0F, true);
+
+        MenuPovActionClip menu = new MenuPovActionClip();
+
+        menu.tick.set(30);
+        menu.duration.set(40);
+        menu.menuType.set(MenuPovActionClip.MENU_SLEEP);
+        PovActionClip.constant(menu.leaveBed, 0F, false);
+        PovActionClip.linear(menu.sleepProgress, 0F, 0.75F);
+
+        CameraShakePovActionClip shake = new CameraShakePovActionClip();
+
+        shake.tick.set(40);
+        shake.duration.set(12);
+        PovActionClip.constant(shake.active, 0F, true);
+        PovActionClip.constant(shake.hurtTime, 0F, 10);
+        PovActionClip.constant(shake.maxHurtTime, 0F, 10);
+        PovActionClip.constant(shake.damageTiltYaw, 0F, 45F);
+
+        actions.addClip(chat);
+        actions.addClip(bossBar);
+        actions.addClip(toast);
+        actions.addClip(statusEffects);
+        actions.addClip(screenEffect);
+        actions.addClip(viewParticle);
+        actions.addClip(particleEffect);
+        actions.addClip(menu);
+        actions.addClip(shake);
+
+        BaseType serialized = actions.toData();
+        RecordedPovActions restored = new RecordedPovActions();
+
+        restored.fromData(serialized);
+        check(restored.get().size() == 9, "All 9 non-GUI PovActionClips round-trip through RecordedPovActions");
+        check(restored.get(0) instanceof ChatPovActionClip, "Restored clip 0 is ChatPovActionClip");
+        check(restored.get(1) instanceof BossBarPovActionClip, "Restored clip 1 is BossBarPovActionClip");
+        check(restored.get(2) instanceof ToastPovActionClip, "Restored clip 2 is ToastPovActionClip");
+        check(restored.get(3) instanceof StatusEffectsPovActionClip, "Restored clip 3 is StatusEffectsPovActionClip");
+        check(restored.get(4) instanceof ScreenEffectPovActionClip, "Restored clip 4 is ScreenEffectPovActionClip");
+        check(restored.get(5) instanceof ViewParticlePovActionClip, "Restored clip 5 is ViewParticlePovActionClip");
+        check(restored.get(6) instanceof ParticleEffectPovActionClip, "Restored clip 6 is ParticleEffectPovActionClip");
+        check(restored.get(7) instanceof MenuPovActionClip, "Restored clip 7 is MenuPovActionClip");
+        check(restored.get(8) instanceof CameraShakePovActionClip, "Restored clip 8 is CameraShakePovActionClip");
+
+        StatusEffectsPovActionClip restoredEffects = (StatusEffectsPovActionClip) restored.get(3);
+
+        check(restoredEffects.getEffectsAt(0F).size() == 1 && "minecraft:speed".equals(restoredEffects.getEffectsAt(0F).get(0).effectId), "StatusEffectEntry round-trips");
+
+        /* trimForRecordingRange splitting straddling clips cleanly */
+        RecordedPovActions rangeActions = new RecordedPovActions();
+        BossBarPovActionClip straddleBoth = new BossBarPovActionClip();
+
+        straddleBoth.tick.set(10);
+        straddleBoth.duration.set(90); /* [10, 100) */
+        PovActionClip.linear(straddleBoth.percent, 0F, 0F);
+        PovActionClip.linear(straddleBoth.percent, 90F, 0.9F);
+        rangeActions.addClip(straddleBoth);
+
+        BossBarPovActionClip insideOnly = new BossBarPovActionClip();
+
+        insideOnly.layer.set(13);
+        insideOnly.tick.set(40);
+        insideOnly.duration.set(20); /* [40, 60) */
+        rangeActions.addClip(insideOnly);
+
+        BossBarPovActionClip beforeOnly = new BossBarPovActionClip();
+
+        beforeOnly.layer.set(14);
+        beforeOnly.tick.set(0);
+        beforeOnly.duration.set(20); /* [0, 20) */
+        rangeActions.addClip(beforeOnly);
+
+        rangeActions.trimForRecordingRange(30, 70);
+
+        check(rangeActions.get().size() == 3, "Straddling clip splits into left/right while inside clip is removed and outside clip remains");
+        check(rangeActions.get(0).tick.get() == 10 && rangeActions.get(0).duration.get() == 20, "Left straddle trimmed to [10, 30)");
+        check(rangeActions.get(1).tick.get() == 0 && rangeActions.get(1).duration.get() == 20, "Clip outside recording range remains untouched");
+        check(rangeActions.get(2).tick.get() == 70 && rangeActions.get(2).duration.get() == 30, "Right straddle starts at 70 with duration 30 [70, 100)");
+        check(Math.abs(((BossBarPovActionClip) rangeActions.get(2)).percent.interpolate(0F) - 0.6F) < 0.01F, "Right straddle preserves interpolated keyframe value at split tick");
     }
 
 

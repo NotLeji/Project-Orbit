@@ -107,6 +107,7 @@ import mchorse.bbs_mod.physics.actions.TearActionClip;
 import mchorse.bbs_mod.physics.balloon.BalloonForm;
 import mchorse.bbs_mod.physics.chain.ChainForm;
 import mchorse.bbs_mod.physics.cloth.ClothForm;
+import mchorse.bbs_mod.pov.actions.PovActionTimelineFactory;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.resources.AssetProvider;
 import mchorse.bbs_mod.resources.ISourcePack;
@@ -561,6 +562,8 @@ public class BBSMod implements ModInitializer
             .register(new Link(BBSPhysics.MOD_ID, "tear"), TearActionClip.class, new ClipFactoryData(Icons.CUT, 0xff4444));
 
         events.post(new RegisterActionClipsEvent(factoryActionClips));
+
+        PovActionTimelineFactory.setup();
 
         setupConfig(Icons.SETTINGS, "bbs", new File(settingsFolder, "bbs.json"), BBSSettings::register);
         setupConfig(Icons.PHYSICS, BBSPhysics.MOD_ID, new File(settingsFolder, "bbs_physics.json"), BBSPhysicsSettings::register);
