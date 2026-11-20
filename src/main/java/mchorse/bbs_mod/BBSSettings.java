@@ -3,6 +3,7 @@ package mchorse.bbs_mod;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.lezylight.LezyLightAPI;
@@ -14,10 +15,12 @@ import mchorse.bbs_mod.settings.values.core.ValueLink;
 import mchorse.bbs_mod.settings.values.core.ValueLinkList;
 import mchorse.bbs_mod.settings.values.core.ValueRecentData;
 import mchorse.bbs_mod.settings.values.core.ValueString;
+import mchorse.bbs_mod.settings.values.misc.ValueVector4f;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueDouble;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
+import org.joml.Vector4f;
 import mchorse.bbs_mod.settings.values.ui.ValueColors;
 import mchorse.bbs_mod.settings.values.ui.ValueEditorLayout;
 import mchorse.bbs_mod.settings.values.ui.ValueIKDebug;
@@ -286,6 +289,16 @@ public class BBSSettings {
 	public static ValueBoolean mcpReadOnly;
 	public static ValueString mcpToken;
 	public static ValueBoolean mcpDedicatedServerEnabled;
+
+	public static BakeToggleAllValue povToggleAll;
+	public static ValueBoolean povBakeActions;
+	public static ValueBoolean povBakeCameraShake;
+	public static ValueBoolean povBakeParticles;
+	public static ValueBoolean povBakeBossBars;
+	public static ValueBoolean povBakeScreenEffects;
+	public static ValueLink povCursorTexture;
+	public static ValueVector4f povCursorCrop;
+	public static ValueFloat povCursorScale;
 
 	private static final int DEFAULT_PRIMARY_COLOR = 0xff3242;
 	private static final float DEFAULT_OVERLAY_BACKGROUND_OPACITY = 0.5F;
@@ -855,7 +868,7 @@ public class BBSSettings {
 		editorOrbitGizmoScale = builder.getFloat("orbit_gizmo_scale", 0.75F, 0.5F, 2F).slider();
 		editorOrbitAxisOrtho = builder.getBoolean("orbit_axis_ortho", true);
 		editorOrbitTeleportOnSwitch = builder.getBoolean("orbit_teleport_on_switch", true);
-		editorCameraMode = builder.getInt("camera_mode", 0, 0, 5);
+		editorCameraMode = builder.getInt("camera_mode", 0, 0, 6);
 		editorCameraMode.invisible();
 
 		builder.category("viewport", Icons.FRUSTUM);
@@ -1076,5 +1089,94 @@ public class BBSSettings {
 		mcpToken.postCallback((v, f) -> McpManager.getInstance().syncWithSettings());
 		mcpDedicatedServerEnabled = builder.getBoolean("dedicated_server_enabled", false);
 		mcpDedicatedServerEnabled.postCallback((v, f) -> McpManager.getInstance().syncWithSettings());
+
+		builder.category("pov", Icons.LOOKING);
+		builder.register(povToggleAll = new BakeToggleAllValue("toggle_all"));
+		povBakeActions = builder.getBoolean("bake_actions", true);
+		povBakeCameraShake = builder.getBoolean("bake_camera_shake", true);
+		povBakeParticles = builder.getBoolean("bake_particles", true);
+		povBakeBossBars = builder.getBoolean("bake_boss_bars", true);
+		povBakeScreenEffects = builder.getBoolean("bake_screen_effects", true);
+		povCursorTexture = builder.getRL("cursor_texture", null);
+		builder.register(povCursorCrop = new ValueVector4f("cursor_crop", new Vector4f(0F, 0F, 0F, 0F)));
+		povCursorScale = builder.getFloat("cursor_default_scale", 1F, 0.01F, 10F);
+	}
+
+
+	/**
+	 * Master toggle synchronizing all five POV baking switches.
+	 */
+	public static class BakeToggleAllValue extends ValueBoolean
+	{
+		public BakeToggleAllValue(String id)
+		{
+			super(id, true);
+		}
+
+
+		@Override
+		public Boolean get()
+		{
+			return povBakeActions != null && povBakeActions.get()
+				&& povBakeCameraShake != null && povBakeCameraShake.get()
+				&& povBakeParticles != null && povBakeParticles.get()
+				&& povBakeBossBars != null && povBakeBossBars.get()
+				&& povBakeScreenEffects != null && povBakeScreenEffects.get();
+		}
+
+
+		@Override
+		public void set(Boolean value)
+		{
+			boolean enabled = Boolean.TRUE.equals(value);
+
+			super.set(enabled);
+
+			if (povBakeActions != null)
+			{
+				povBakeActions.set(enabled);
+			}
+
+			if (povBakeCameraShake != null)
+			{
+				povBakeCameraShake.set(enabled);
+			}
+
+			if (povBakeParticles != null)
+			{
+				povBakeParticles.set(enabled);
+			}
+
+			if (povBakeBossBars != null)
+			{
+				povBakeBossBars.set(enabled);
+			}
+
+			if (povBakeScreenEffects != null)
+			{
+				povBakeScreenEffects.set(enabled);
+			}
+		}
+
+
+		@Override
+		public void reset()
+		{
+			this.set(true);
+		}
+
+
+		@Override
+		public boolean isDefault()
+		{
+			return this.get();
+		}
+
+
+		@Override
+		public void fromData(BaseType data)
+		{
+			super.fromData(data);
+		}
 	}
 }

@@ -3,10 +3,12 @@ package mchorse.bbs_mod.settings.ui;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.l10n.keys.IKey;
+import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.value.ValueKeyCombo;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.settings.values.core.ValueLink;
 import mchorse.bbs_mod.settings.values.core.ValueString;
+import mchorse.bbs_mod.settings.values.misc.ValueVector4f;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueDouble;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
@@ -34,6 +36,7 @@ import mchorse.bbs_mod.ui.framework.elements.overlay.UILabelOverlayPanel;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
 import mchorse.bbs_mod.ui.framework.elements.utils.UILabel;
 import mchorse.bbs_mod.ui.framework.elements.utils.UIText;
+import mchorse.bbs_mod.ui.pov.UICursorCropOverlayPanel;
 import mchorse.bbs_mod.ui.utils.Label;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
@@ -222,6 +225,35 @@ public class UIValueMap
             keybind.w(100);
 
             return Arrays.asList(UI.row(label, keybind).tooltip(value.get().label));
+        });
+
+        register(BBSSettings.BakeToggleAllValue.class, (value, ui) ->
+        {
+            UIToggle toggle = UIValueFactory.booleanUI(value, (b) ->
+            {
+                if (ui instanceof UISettingsOverlayPanel panel)
+                {
+                    panel.refresh();
+                }
+            });
+
+            toggle.resetFlex();
+
+            return Arrays.asList(toggle);
+        });
+
+        register(ValueVector4f.class, (value, ui) ->
+        {
+            UIButton button = new UIButton(UIKeys.FORMS_EDITORS_BILLBOARD_EDIT_CROP, (b) ->
+            {
+                Link texture = value == BBSSettings.povCursorCrop ? BBSSettings.povCursorTexture.get() : null;
+
+                UIOverlay.addOverlay(ui.getContext(), new UICursorCropOverlayPanel(texture, value.get(), value::set), 0.5F, 0.5F);
+            });
+
+            button.w(90);
+
+            return Arrays.asList(UIValueFactory.column(button, value));
         });
 
     }
