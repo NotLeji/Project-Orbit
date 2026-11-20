@@ -27,6 +27,7 @@ import mchorse.bbs_mod.settings.values.numeric.ValueDouble;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.utils.DataPath;
+import mchorse.bbs_mod.utils.keyframes.Keyframe;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.keyframes.factories.IKeyframeFactory;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
@@ -148,6 +149,8 @@ public class BbsCommonTools
             physicsActionSchema(),
             (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handlePhysicsAction(args)).toString())
         ));
+
+        BbsFilmExtraTools.register(registry);
     }
 
 
@@ -361,6 +364,12 @@ public class BbsCommonTools
         }
 
         int index = insertKeyframeValue(channel, tick, args.get("value"));
+
+        if (args.has("interp") && !args.get("interp").isJsonNull())
+        {
+            ((Keyframe<?>) channel.get(index)).getInterpolation().setInterp(BbsFilmExtraTools.parseInterp(args.get("interp").getAsString()));
+        }
+
         boolean saved = BBSMod.getFilms().save(filmId, film.toData().asMap());
 
         JsonObject out = new JsonObject();

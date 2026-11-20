@@ -110,6 +110,8 @@ public class BbsClientTools
             openDashboardSchema(),
             (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> openDashboard(args)).toString())
         ));
+
+        BbsClientExtraTools.register(registry);
     }
 
 

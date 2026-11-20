@@ -124,6 +124,22 @@ public class MinecraftServerTools
             schemaWithProps(new String[]{}, "lines", "integer", "Number of tail lines (default 100, max 500)"),
             (args) -> getLogs(args)
         ));
+
+        registry.register(new McpTool(
+            "mc_set_time",
+            "Set world time of day (day, noon, night, midnight, or integer ticks).",
+            true,
+            setTimeSchema(),
+            (args) -> McpProtocol.textResult(McpDispatcher.runOnServer(() -> setTime(requireServer(), args)).toString())
+        ));
+
+        registry.register(new McpTool(
+            "mc_set_weather",
+            "Set world weather (clear, rain, thunder) and optional duration in ticks.",
+            true,
+            setWeatherSchema(),
+            (args) -> McpProtocol.textResult(McpDispatcher.runOnServer(() -> setWeather(requireServer(), args)).toString())
+        ));
     }
 
 
@@ -485,6 +501,91 @@ public class MinecraftServerTools
         out.addProperty("z", z);
 
         return out;
+    }
+
+
+    private static JsonObject setTime(MinecraftServer server, JsonObject args)
+    {
+        ServerWorld world = resolveWorld(server, args);
+        long ticks;
+
+        if (!args.has("time") || args.get("time").isJsonNull() || !args.get("time").isJsonPrimitive())
+        {
+            throw new IllegalArgumentException("Missing required parameter: time");
+        }
+
+        if (args.get("time").getAsJsonPrimitive().isNumber())
+        {
+            ticks = args.get("time").getAsLong();
+        }
+        else
+        {
+            String preset = args.get("time").getAsString().toLowerCase();
+            ticks = switch (preset)
+            {
+                case "day" -> 1000L;
+                case "noon" -> 6000L;
+                case "night" -> 13000L;
+                case "midnight" -> 18000L;
+                default -> throw new IllegalArgumentException("Unknown time preset: " + preset);
+            };
+        }
+
+        world.setTimeOfDay(ticks);
+
+        JsonObject out = new JsonObject();
+        out.addProperty("timeOfDay", world.getTimeOfDay());
+
+        return out;
+    }
+
+
+    private static JsonObject setWeather(MinecraftServer server, JsonObject args)
+    {
+        ServerWorld world = resolveWorld(server, args);
+        String weather = requireString(args, "weather").toLowerCase();
+        int duration = args.has("duration") && !args.get("duration").isJsonNull()
+            ? args.get("duration").getAsInt()
+            : 6000;
+
+        switch (weather)
+        {
+            case "clear" -> world.setWeather(duration, 0, false, false);
+            case "rain" -> world.setWeather(0, duration, true, false);
+            case "thunder" -> world.setWeather(0, duration, true, true);
+            default -> throw new IllegalArgumentException("Unknown weather: " + weather);
+        }
+
+        JsonObject out = new JsonObject();
+        out.addProperty("weather", weather);
+        out.addProperty("duration", duration);
+
+        return out;
+    }
+
+
+    private static JsonObject setTimeSchema()
+    {
+        JsonObject schema = objectSchema();
+        JsonObject props = schema.getAsJsonObject("properties");
+        addProp(props, "time", "string", "day | noon | night | midnight | ticks");
+        addProp(props, "dimension", "string", "Optional dimension ID");
+        setRequired(schema, "time");
+
+        return schema;
+    }
+
+
+    private static JsonObject setWeatherSchema()
+    {
+        JsonObject schema = objectSchema();
+        JsonObject props = schema.getAsJsonObject("properties");
+        addProp(props, "weather", "string", "clear | rain | thunder");
+        addProp(props, "duration", "integer", "Duration in ticks (default 6000)");
+        addProp(props, "dimension", "string", "Optional dimension ID");
+        setRequired(schema, "weather");
+
+        return schema;
     }
 
 

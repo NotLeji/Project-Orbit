@@ -28,19 +28,42 @@ public class McpToolRegistrationTest
         assertTool(registry, "mc_modify_entity", true);
         assertTool(registry, "mc_teleport_player", true);
         assertTool(registry, "mc_get_logs", false);
+        assertTool(registry, "mc_set_time", true);
+        assertTool(registry, "mc_set_weather", true);
 
         assertTool(registry, "bbs_film_list", false);
         assertTool(registry, "bbs_film_get", false);
         assertTool(registry, "bbs_film_create", true);
         assertTool(registry, "bbs_film_save", true);
+        assertTool(registry, "bbs_film_delete", true);
+        assertTool(registry, "bbs_film_duplicate", true);
+        assertTool(registry, "bbs_film_rename", true);
         assertTool(registry, "bbs_film_playback", true);
+        assertTool(registry, "bbs_film_export", true);
+        assertTool(registry, "bbs_film_export_status", false);
+        assertTool(registry, "bbs_film_export_queue", true);
         assertTool(registry, "bbs_camera_get", false);
         assertTool(registry, "bbs_camera_set_clip", true);
+        assertTool(registry, "bbs_camera_add_clip", true);
+        assertTool(registry, "bbs_camera_remove_clip", true);
         assertTool(registry, "bbs_replay_list", false);
+        assertTool(registry, "bbs_replay_add", true);
+        assertTool(registry, "bbs_replay_remove", true);
+        assertTool(registry, "bbs_replay_duplicate", true);
+        assertTool(registry, "bbs_replay_set", true);
         assertTool(registry, "bbs_replay_add_keyframe", true);
+        assertTool(registry, "bbs_keyframes_add_bulk", true);
+        assertTool(registry, "bbs_keyframe_list", false);
+        assertTool(registry, "bbs_keyframe_delete", true);
+        assertTool(registry, "bbs_replay_bake", true);
         assertTool(registry, "bbs_form_list_models", false);
+        assertTool(registry, "bbs_model_search", false);
         assertTool(registry, "bbs_form_inspect", false);
         assertTool(registry, "bbs_form_set_property", true);
+        assertTool(registry, "bbs_form_set", true);
+        assertTool(registry, "bbs_form_duplicate", true);
+        assertTool(registry, "bbs_audio_list", false);
+        assertTool(registry, "bbs_audio_add", true);
         assertTool(registry, "bbs_lezylight_list", false);
         assertTool(registry, "bbs_lezylight_set", true);
         assertTool(registry, "bbs_physics_action", true);
@@ -49,6 +72,7 @@ public class McpToolRegistrationTest
         assertTool(registry, "bbs_screenshot", false);
         assertTool(registry, "bbs_ui_state", false);
         assertTool(registry, "bbs_ui_open_dashboard", true);
+        assertTool(registry, "bbs_batch", true);
 
         if (!BbsCommonTools.isProtectedMcpPath("mcp") || !BbsCommonTools.isProtectedMcpPath("mcp.token/"))
         {
