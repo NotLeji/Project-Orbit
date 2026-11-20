@@ -1,6 +1,8 @@
 package mchorse.bbs_mod.mcp;
 
 import com.google.gson.JsonObject;
+import mchorse.bbs_mod.mcp.tools.BbsClientTools;
+import mchorse.bbs_mod.mcp.tools.BbsCommonTools;
 import mchorse.bbs_mod.mcp.tools.MinecraftClientTools;
 import mchorse.bbs_mod.mcp.tools.MinecraftServerTools;
 
@@ -11,6 +13,8 @@ public class McpToolRegistrationTest
         McpToolRegistry registry = new McpToolRegistry();
         MinecraftServerTools.register(registry);
         MinecraftClientTools.register(registry);
+        BbsCommonTools.register(registry);
+        BbsClientTools.register(registry);
 
         assertTool(registry, "mc_get_status", false);
         assertTool(registry, "mc_run_command", true);
@@ -21,6 +25,27 @@ public class McpToolRegistrationTest
         assertTool(registry, "mc_modify_entity", true);
         assertTool(registry, "mc_teleport_player", true);
         assertTool(registry, "mc_get_logs", false);
+
+        assertTool(registry, "bbs_film_list", false);
+        assertTool(registry, "bbs_film_get", false);
+        assertTool(registry, "bbs_film_create", true);
+        assertTool(registry, "bbs_film_save", true);
+        assertTool(registry, "bbs_film_playback", true);
+        assertTool(registry, "bbs_camera_get", false);
+        assertTool(registry, "bbs_camera_set_clip", true);
+        assertTool(registry, "bbs_replay_list", false);
+        assertTool(registry, "bbs_replay_add_keyframe", true);
+        assertTool(registry, "bbs_form_list_models", false);
+        assertTool(registry, "bbs_form_inspect", false);
+        assertTool(registry, "bbs_form_set_property", true);
+        assertTool(registry, "bbs_lezylight_list", false);
+        assertTool(registry, "bbs_lezylight_set", true);
+        assertTool(registry, "bbs_physics_action", true);
+        assertTool(registry, "bbs_settings_get", false);
+        assertTool(registry, "bbs_settings_set", true);
+        assertTool(registry, "bbs_screenshot", false);
+        assertTool(registry, "bbs_ui_state", false);
+        assertTool(registry, "bbs_ui_open_dashboard", true);
 
         System.out.println("McpToolRegistrationTest PASSED");
     }
