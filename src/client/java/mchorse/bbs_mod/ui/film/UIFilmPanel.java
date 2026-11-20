@@ -30,6 +30,7 @@ import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.l10n.L10n;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.network.ClientNetwork;
+import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.settings.values.IValueListener;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.settings.values.ui.EditorLayoutNode;
@@ -1466,6 +1467,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
 
         if (data != null)
         {
+            PovCameraClips.ensureLegacyClip(data);
             this.undoHandler = new UIFilmUndoHandler(this);
 
             data.preCallback(this.undoHandler::handlePreValues);

@@ -50,6 +50,8 @@ import mchorse.bbs_mod.camera.clips.screen.MotionClip;
 import mchorse.bbs_mod.camera.clips.screen.RetroClip;
 import mchorse.bbs_mod.camera.clips.screen.VignetteClip;
 import mchorse.bbs_mod.camera.clips.screen.RadialBlurClip;
+import mchorse.bbs_mod.pov.clip.PovClip;
+import mchorse.bbs_mod.ui.pov.UIPovClip;
 import mchorse.bbs_mod.camera.data.Placement;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.camera.utils.TimeUtils;
@@ -173,6 +175,7 @@ public abstract class UIClip <T extends Clip> extends UIElement
         register(RetroClip.class, UIRetroClip::new);
         register(AtmosphereClip.class, UIAtmosphereClip::new);
         register(MotionClip.class, UIMotionClip::new);
+        register(PovClip.class, UIPovClip::new);
 
         register(ChatActionClip.class, UIChatActionClip::new);
         register(CommandActionClip.class, UICommandActionClip::new);

@@ -1,11 +1,16 @@
 package mchorse.bbs_mod.pov;
 
 import mchorse.bbs_mod.BBSSettings;
+import mchorse.bbs_mod.camera.clips.overwrite.IdleClip;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.forms.forms.ModelForm;
+import mchorse.bbs_mod.pov.camera.PovHeadLookEvaluator;
+import mchorse.bbs_mod.pov.camera.PovSmoothSneak;
+import mchorse.bbs_mod.pov.clip.PovCameraClips;
+import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.pov.data.HandBoneUtils;
 import mchorse.bbs_mod.pov.data.RecordedHandData;
 import mchorse.bbs_mod.pov.data.RecordedHudData;
@@ -13,11 +18,16 @@ import mchorse.bbs_mod.pov.data.RecordedPovActions;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
+import mchorse.bbs_mod.utils.clips.ClipFactory;
+import mchorse.bbs_mod.utils.clips.Clips;
 import mchorse.bbs_mod.utils.colors.Color;
+import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 import mchorse.bbs_mod.utils.pose.Pose;
 import mchorse.bbs_mod.utils.pose.PoseTransform;
 import mchorse.bbs_mod.utils.pose.Transform;
+
+import java.util.Set;
 
 /**
  * Headless verification suite for BBS native POV systems.
@@ -36,6 +46,10 @@ public class PovTest
         testRecordedPovActions();
         testModelFormFpPropertiesAndEnsureOverlays();
         testReplayKeyframesContainsPovChannels();
+        testPovClipSerializationAndPerspective();
+        testPovClipLayerPrecedence();
+        testPovSmoothSneakEma();
+        testHeadBoneResolution();
 
         if (failures > 0)
         {
@@ -232,6 +246,134 @@ public class PovTest
         {
             check(false, "Replay missing POV field: " + e.getMessage());
         }
+    }
+
+
+    private static void testPovClipSerializationAndPerspective()
+    {
+        PovClip clip = new PovClip();
+
+        clip.selector.set(2);
+        clip.hands.set(false);
+        clip.hud.set(false);
+        clip.crosshair.set(false);
+        clip.actions.set(false);
+        clip.screenEffects.set(false);
+        clip.cursor.set(false);
+        clip.cameraShake.set(false);
+        clip.headLook.set(false);
+        clip.hardcoreLook.set(true);
+        clip.blockOutline.set(false);
+        clip.fov.set(95F);
+        clip.setPerspective(1);
+
+        check(!clip.hands.get() && !clip.crosshair.get(), "3P perspective disables hands and crosshair");
+        clip.setPerspective(0);
+        check(clip.hands.get() && clip.crosshair.get(), "1P perspective re-enables hands and crosshair");
+
+        clip.setPerspective(2);
+        BaseType data = clip.toData();
+        PovClip loaded = new PovClip();
+
+        loaded.fromData(data);
+
+        check(loaded.selector.get() == 2, "PovClip selector round-trips");
+        check(!loaded.hud.get() && !loaded.actions.get() && !loaded.screenEffects.get(), "PovClip output toggles round-trip");
+        check(!loaded.cursor.get() && !loaded.cameraShake.get() && !loaded.blockOutline.get(), "PovClip extra toggles round-trip");
+        check(!loaded.headLook.get() && loaded.hardcoreLook.get(), "PovClip look flags round-trip");
+        check(loaded.perspective.get() == 2, "PovClip perspective round-trips");
+        check(Math.abs(loaded.fov.get() - 95F) < 0.001F, "PovClip fov round-trips");
+        check(!loaded.hands.get() && !loaded.crosshair.get(), "PovClip 3P hands/crosshair state round-trips");
+    }
+
+
+    private static void testPovClipLayerPrecedence()
+    {
+        ClipFactory factory = new ClipFactory();
+
+        factory.register(Link.bbs("pov"), PovClip.class);
+        Clips clips = new Clips("camera", factory);
+        PovClip low = new PovClip();
+        PovClip high = new PovClip();
+        PovClip disabled = new PovClip();
+
+        low.tick.set(0);
+        low.duration.set(100);
+        low.layer.set(1);
+
+        high.tick.set(10);
+        high.duration.set(20);
+        high.layer.set(4);
+
+        disabled.tick.set(10);
+        disabled.duration.set(20);
+        disabled.layer.set(9);
+        disabled.enabled.set(false);
+
+        clips.addClip(low);
+        clips.addClip(high);
+        clips.addClip(disabled);
+
+        check(PovCameraClips.isTopPovClip(clips, low, 5), "Low layer POV clip wins when alone");
+        check(!PovCameraClips.isTopPovClip(clips, low, 15), "Low layer POV clip loses when overlapped");
+        check(PovCameraClips.isTopPovClip(clips, high, 15), "Highest enabled layer POV clip wins");
+        check(!PovCameraClips.isTopPovClip(clips, disabled, 15), "Disabled higher layer POV clip is ignored");
+
+        Clips legacyClips = new Clips("camera", factory);
+        IdleClip idle = new IdleClip();
+
+        idle.layer.set(9);
+        idle.duration.set(120);
+        legacyClips.addClip(idle);
+
+        PovClip migrated = PovCameraClips.createLegacyClip(legacyClips, 0, true, 120);
+
+        check(migrated != null, "createLegacyClip creates PovClip");
+        check(migrated.layer.get() == 10, "createLegacyClip places clip at topLayer + 1");
+        check(migrated.duration.get() == 120, "createLegacyClip spans full duration");
+        check(migrated.hardcoreLook.get(), "createLegacyClip carries hardcore_look flag");
+        check(PovCameraClips.createLegacyClip(legacyClips, 0, false, 120) == null, "createLegacyClip skips when PovClip already exists");
+    }
+
+
+    private static void testPovSmoothSneakEma()
+    {
+        KeyframeChannel<Double> sneaking = new KeyframeChannel<>("sneaking", KeyframeFactories.DOUBLE);
+
+        sneaking.insert(0F, 0D);
+        sneaking.insert(9F, 0D);
+        sneaking.insert(10F, 1D);
+
+        double standing = 1.62D;
+        double sneak = PovSmoothSneak.computeSneakTarget(1.5D);
+
+        check(Math.abs(sneak - 1.275D) < 0.001D, "Sneak target matches max(0.4, 1.5 * 0.85)");
+        check(Math.abs(PovSmoothSneak.computeSneakTarget(0.2D) - 0.4D) < 0.001D, "Sneak target clamps at 0.4");
+
+        double beforeSneak = PovSmoothSneak.computeEyeHeight(sneaking, 0, 9F, standing, sneak);
+        double atStartSneak = PovSmoothSneak.computeEyeHeight(sneaking, 0, 10F, standing, sneak);
+        double midFrac = PovSmoothSneak.computeEyeHeight(sneaking, 0, 10.5F, standing, sneak);
+        double settledSneak = PovSmoothSneak.computeEyeHeight(sneaking, 0, 30F, standing, sneak);
+
+        check(Math.abs(beforeSneak - standing) < 0.001D, "Before sneak eye height equals standing");
+        check(atStartSneak < standing && atStartSneak > sneak, "At sneak start tick, EMA moves halfway toward sneak");
+        check(Math.abs(atStartSneak - (standing + (sneak - standing) * 0.5D)) < 0.001D, "First sneak tick applies 0.5 EMA step");
+        check(midFrac < atStartSneak && midFrac > settledSneak, "Fractional tick interpolates smoothly between tick EMAs");
+        check(Math.abs(settledSneak - sneak) < 0.01D, "After >8 ticks eye height converges to sneak target");
+    }
+
+
+    private static void testHeadBoneResolution()
+    {
+        Set<String> exact = Set.of("body", "head", "right_arm");
+        Set<String> suffix = Set.of("root", "torso/Head", "arm");
+        Set<String> dotSuffix = Set.of("root", "rig.head", "leg");
+        Set<String> trailing = Set.of("root", "player_head");
+
+        check("head".equals(PovHeadLookEvaluator.findHeadBone(exact)), "Exact head bone resolves");
+        check("torso/Head".equals(PovHeadLookEvaluator.findHeadBone(suffix)), "Slash-suffixed head bone resolves");
+        check("rig.head".equals(PovHeadLookEvaluator.findHeadBone(dotSuffix)), "Dot-suffixed head bone resolves");
+        check("player_head".equals(PovHeadLookEvaluator.findHeadBone(trailing)), "Trailing head bone resolves");
     }
 
 

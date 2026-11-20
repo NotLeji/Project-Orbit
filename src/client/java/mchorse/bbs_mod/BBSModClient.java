@@ -26,6 +26,7 @@ import mchorse.bbs_mod.video.VideoManager;
 import mchorse.bbs_mod.video.EncoderProbe;
 import mchorse.bbs_mod.camera.controller.CameraController;
 import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.pov.camera.PovHeadLookEvaluator;
 import mchorse.bbs_mod.client.NightVision;
 import mchorse.bbs_mod.client.renderer.LivePlayerItemUse;
 import mchorse.bbs_mod.client.renderer.ModelBlockEntityRenderer;
@@ -826,6 +827,7 @@ public class BBSModClient implements ClientModInitializer
 
         UIKeyframeFactory.setup();
         LezyLightRenderer.register();
+        PovHeadLookEvaluator.register();
         BBSMod.events.post(new RegisterKeyframeEditorsEvent());
 
         UIValueMap.setup();

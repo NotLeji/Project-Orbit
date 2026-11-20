@@ -107,6 +107,7 @@ import mchorse.bbs_mod.physics.actions.TearActionClip;
 import mchorse.bbs_mod.physics.balloon.BalloonForm;
 import mchorse.bbs_mod.physics.chain.ChainForm;
 import mchorse.bbs_mod.physics.cloth.ClothForm;
+import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.resources.AssetProvider;
 import mchorse.bbs_mod.resources.ISourcePack;
 import mchorse.bbs_mod.resources.Link;
@@ -538,7 +539,8 @@ public class BBSMod implements ModInitializer
             .register(Link.bbs("chromatic_aberration"), ChromaticAberrationClip.class, new ClipFactoryData(Icons.FILTER, 0xcc3388))
             .register(Link.bbs("retro"), RetroClip.class, new ClipFactoryData(Icons.FILM, 0xcc7722))
             .register(Link.bbs("atmosphere"), AtmosphereClip.class, new ClipFactoryData(Icons.GLOBE, 0x3399cc))
-            .register(Link.bbs("motion"), MotionClip.class, new ClipFactoryData(Icons.FADING, 0x66aa44));
+            .register(Link.bbs("motion"), MotionClip.class, new ClipFactoryData(Icons.FADING, 0x66aa44))
+            .register(Link.bbs("pov"), PovClip.class, new ClipFactoryData(Icons.VISIBLE, 0x55AAFF));
 
         events.post(new RegisterCameraClipsEvent(factoryCameraClips));
 
