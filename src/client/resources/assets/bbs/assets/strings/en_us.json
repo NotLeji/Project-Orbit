@@ -3022,8 +3022,8 @@
 	"bbs.config.mcp.token-comment": "Optional Bearer token required in Authorization header (or ?token= for SSE).",
 	"bbs.config.mcp.dedicated_server_enabled": "Enable on dedicated server",
 	"bbs.config.mcp.dedicated_server_enabled-comment": "Also start the MCP server when running as a dedicated Minecraft server.",
-	"bbs.ui.mcp.status_running": "Status: Running on http://127.0.0.1:%s/mcp",
-	"bbs.ui.mcp.status_stopped": "Status: Stopped",
+	"bbs.ui.mcp.status_running": "Running: http://127.0.0.1:%s/mcp",
+	"bbs.ui.mcp.status_stopped": "Stopped",
 	"bbs.ui.mcp.endpoint": "Endpoint",
 	"bbs.ui.mcp.regenerate_token": "Regenerate Token",
 	"bbs.ui.mcp.auto_install": "Harness Auto-Install",
@@ -3032,7 +3032,7 @@
 	"bbs.ui.mcp.install_claude": "Claude Code",
 	"bbs.ui.mcp.install_antigravity": "Antigravity",
 	"bbs.ui.mcp.installed": "Installed",
-	"bbs.ui.mcp.copy_config": "Copy Config JSON",
-	"bbs.ui.mcp.copy_prompt": "Copy Prompt Template",
+	"bbs.ui.mcp.copy_config": "Copy Config",
+	"bbs.ui.mcp.copy_prompt": "Copy Prompt",
 	"bbs.ui.mcp.copied": "Copied to clipboard"
 }

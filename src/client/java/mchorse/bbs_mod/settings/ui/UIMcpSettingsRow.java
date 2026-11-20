@@ -2,7 +2,6 @@ package mchorse.bbs_mod.settings.ui;
 
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.graphics.window.Window;
-import mchorse.bbs_mod.l10n.L10n;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.mcp.McpHarnessInstaller;
 import mchorse.bbs_mod.mcp.McpManager;
@@ -15,6 +14,7 @@ import mchorse.bbs_mod.ui.framework.elements.utils.UILabel;
 import mchorse.bbs_mod.ui.utils.UI;
 
 import java.security.SecureRandom;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -84,8 +84,9 @@ public class UIMcpSettingsRow implements UISettingsLayout.IValueRow
     @Override
     public List<UIElement> create(UIElement ui)
     {
-        UIElement dedicatedToggle = UIValueFactory.booleanUI(BBSSettings.mcpDedicatedServerEnabled, null);
-        dedicatedToggle.tooltip(L10n.lang(UIValueFactory.getValueCommentKey(BBSSettings.mcpDedicatedServerEnabled)));
+        List<UIElement> elements = new ArrayList<>();
+        UISettingsOverlayPanel panel = ui instanceof UISettingsOverlayPanel overlay ? overlay : null;
+        elements.addAll(UIValueMap.create(BBSSettings.mcpDedicatedServerEnabled, panel));
 
         UILabel statusLabel = UI.label(IKey.EMPTY, 0).labelAnchor(0, 0.5F);
         UILabel feedbackLabel = UI.label(IKey.EMPTY, 0).labelAnchor(0, 0.5F);
@@ -137,10 +138,14 @@ public class UIMcpSettingsRow implements UISettingsLayout.IValueRow
             feedbackLabel.label = UIKeys.MCP_COPIED;
         });
 
-        UIElement actionsRow = UI.row(4, 0, 20, regenBtn, copyConfigBtn, copyPromptBtn);
-        UILabel installLabel = UI.label(UIKeys.MCP_AUTO_INSTALL, 0).labelAnchor(0, 0.5F);
-        UIElement installRow = UI.row(4, 0, 20, ompBtn, opencodeBtn, claudeBtn, antigravityBtn);
+        elements.add(statusLabel);
+        elements.add(regenBtn);
+        elements.add(UI.row(4, 0, 20, copyConfigBtn, copyPromptBtn));
+        elements.add(UI.label(UIKeys.MCP_AUTO_INSTALL, 0).labelAnchor(0, 0.5F));
+        elements.add(UI.row(4, 0, 20, ompBtn, opencodeBtn));
+        elements.add(UI.row(4, 0, 20, claudeBtn, antigravityBtn));
+        elements.add(feedbackLabel);
 
-        return List.of(dedicatedToggle, statusLabel, actionsRow, installLabel, installRow, feedbackLabel);
+        return elements;
     }
 }
