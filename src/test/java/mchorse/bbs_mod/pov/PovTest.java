@@ -6,6 +6,8 @@ import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.tracks.TrackId;
+import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.pov.camera.PovHeadLookEvaluator;
 import mchorse.bbs_mod.pov.camera.PovPlaybackContext;
@@ -17,6 +19,10 @@ import mchorse.bbs_mod.pov.data.HandBoneUtils;
 import mchorse.bbs_mod.pov.data.RecordedHandData;
 import mchorse.bbs_mod.pov.data.RecordedHudData;
 import mchorse.bbs_mod.pov.data.RecordedPovActions;
+import mchorse.bbs_mod.pov.hand.HandPlaybackSession;
+import mchorse.bbs_mod.pov.hand.HandSampler;
+import mchorse.bbs_mod.pov.hand.HandState;
+import mchorse.bbs_mod.pov.hand.HandStateApplier;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
@@ -29,6 +35,9 @@ import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 import mchorse.bbs_mod.utils.pose.Pose;
 import mchorse.bbs_mod.utils.pose.PoseTransform;
 import mchorse.bbs_mod.utils.pose.Transform;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.Hand;
+import net.minecraft.util.UseAction;
 
 import java.util.Set;
 import java.util.UUID;
@@ -55,6 +64,8 @@ public class PovTest
         testPovSmoothSneakEma();
         testHeadBoneResolution();
         testPovCameraModeAndF4ClockAndProtection();
+        testHandSamplingMathAndInheritance();
+        testHandStateApplierAndPlaybackSession();
 
         if (failures > 0)
         {
@@ -405,6 +416,124 @@ public class PovTest
         check(PovPlayerProtection.isProtected(playerId), "Ref-counted protection stays active after 1 of 2 releases");
         PovPlayerProtection.release(playerId);
         check(!PovPlayerProtection.isProtected(playerId), "Protection clears after matching release");
+    }
+
+
+    private static void testHandSamplingMathAndInheritance()
+    {
+        check(Math.abs(HandSampler.unwrapCyclic(0.9F, 0.1F, 0.5F) - 0.0F) < 0.0001F, "Cyclic swing unwrap 0.9 -> 0.1 @ 0.5 == 0.0");
+        check(Math.abs(HandSampler.unwrapCyclic(0.8F, 0.2F, 0.5F) - 0.0F) < 0.0001F, "Cyclic swing unwrap 0.8 -> 0.2 @ 0.5 == 0.0");
+        check(Math.abs(HandSampler.unwrapCyclic(0.2F, 0.8F, 0.5F) - 0.5F) < 0.0001F, "Normal swing lerp 0.2 -> 0.8 @ 0.5 == 0.5");
+
+        ReplayKeyframes keyframes = new ReplayKeyframes("hand_math");
+
+        keyframes.hand.rightSwingProgress.insert(0F, 0.9F);
+        keyframes.hand.rightSwingProgress.insert(1F, 0.1F);
+        keyframes.hand.mainEquip.insert(0F, 0.75F);
+        keyframes.hand.activeHand.insert(0F, 0);
+
+        PoseTransform rightPose = new PoseTransform();
+
+        rightPose.fix = 0.25F;
+        keyframes.hand.rightPose.insert(0F, rightPose);
+
+        Pose pose = new Pose();
+        PoseTransform finger = new PoseTransform();
+
+        finger.fix = 0.6F;
+        pose.transforms.put("finger", finger);
+        keyframes.hand.pose.insert(0F, pose);
+
+        HandState atHalf = HandSampler.sample(keyframes, 0.5F);
+
+        check(Math.abs(atHalf.rightSwingProgress - 0.0F) < 0.0001F, "Channel swing unwrap at 0.5F == 0.0F");
+        check(Math.abs(atHalf.mainEquip - 0.25F) < 0.0001F, "Equip inverts 1F - 0.75F == 0.25F");
+        check(Math.abs(HandSampler.invertEquip(0.75F, true) - 1.0F) < 0.0001F, "Spyglass forces equip == 1.0F");
+        check(Math.abs(atHalf.lagInfluence - 0.4F) < 0.0001F, "Lag inertia influence = 1F - max(fix) == 0.4F");
+
+        Form fallback = HandSampler.resolveBaseForm(null, null);
+
+        check(fallback instanceof ModelForm modelFallback && "player/steve".equals(modelFallback.model.get()), "Unset forms fall back to player/steve");
+
+        ModelForm replayModel = new ModelForm();
+
+        replayModel.model.set("player/alex");
+        replayModel.texture.set(Link.assets("textures/alex_skin.png"));
+
+        Form fromReplay = HandSampler.resolveBaseForm(null, replayModel);
+
+        check(fromReplay == replayModel, "Replay form inherits when pov_base_form is null");
+
+        ModelForm povBase = new ModelForm();
+
+        povBase.model.set("custom/arm");
+        povBase.texture.set(Link.assets("textures/arm_skin.png"));
+
+        Form fromBase = HandSampler.resolveBaseForm(povBase, replayModel);
+
+        check(fromBase == povBase, "pov_base_form takes precedence over replay form");
+
+        HandState matchingState = new HandState();
+
+        matchingState.model = "";
+        check(Link.assets("textures/arm_skin.png").equals(HandSampler.resolveEffectiveTexture(fromBase, matchingState)), "Texture inherits when model matches base model");
+
+        HandState overriddenState = new HandState();
+
+        overriddenState.model = "other/arm";
+        check(HandSampler.resolveEffectiveTexture(fromBase, overriddenState) == null, "Texture does not inherit when model differs from base model");
+    }
+
+
+    private static void testHandStateApplierAndPlaybackSession()
+    {
+        ReplayKeyframes keyframes = new ReplayKeyframes("applier");
+        ModelForm base = new ModelForm();
+
+        base.model.set("player/steve");
+        keyframes.hand.baseForm.set(base);
+
+        KeyframeChannel boneChannel = keyframes.hand.handPoseTracks.getOrCreate(base, TrackId.bone("", "sleeve"));
+        PoseTransform boneTransform = new PoseTransform();
+
+        boneTransform.translate.set(0F, 2F, 0F);
+        boneChannel.insert(0F, boneTransform);
+
+        Pose overlay = new Pose();
+        PoseTransform armOverlay = new PoseTransform();
+
+        armOverlay.translate.set(1F, 0F, 0F);
+        overlay.transforms.put("right_arm", armOverlay);
+        keyframes.hand.pose.insert(0F, overlay);
+
+        HandState state = HandSampler.sample(keyframes, 0F);
+
+        HandStateApplier.apply(base, keyframes.hand, state, 0F);
+        check(base.pose.get().get("sleeve") != null && Math.abs(base.pose.get().get("sleeve").translate.y - 2F) < 0.001F, "HandStateApplier applies descendant bone tracks");
+        check(base.poseOverlay.get().get("right_arm") != null && Math.abs(base.poseOverlay.get().get("right_arm").translate.x - 1F) < 0.001F, "HandStateApplier applies pose overlay");
+
+        HandStateApplier.reset(base, keyframes.hand);
+        check(base.pose.get().get("sleeve") == null, "HandStateApplier reset clears runtime bone track pose");
+        check(base.poseOverlay.get().get("right_arm") == null, "HandStateApplier reset clears runtime pose overlay");
+
+        /* HandPlaybackSession checks */
+        HandState inactiveState = new HandState();
+
+        inactiveState.activeHand = 0;
+        inactiveState.activeItem = null;
+        inactiveState.rightSwingProgress = 0.6F;
+
+        HandPlaybackSession.begin(inactiveState, 10.25F);
+        check(!HandPlaybackSession.isUsingItem(), "activeHand == 0 disables isUsingItem");
+        check(HandPlaybackSession.getActiveItemOrNull() == null, "activeHand == 0 yields empty activeItem");
+        check(HandPlaybackSession.getItemUseTimeLeft() == 0, "activeHand == 0 yields 0 itemUseTimeLeft");
+        check(Math.abs(HandPlaybackSession.getItemRenderTickDelta() - 0.25F) < 0.0001F, "itemRenderTickDelta uses fractional tick");
+        check(Math.abs(HandPlaybackSession.getEffectiveSwingProgress(inactiveState, Hand.MAIN_HAND) - 0.6F) < 0.0001F, "Normal swing preserved when not consuming");
+        check(HandPlaybackSession.shouldSuppressConsumeSwing(0, UseAction.EAT), "Consume EAT swing suppressed when activeHand == 0");
+        check(HandPlaybackSession.shouldSuppressConsumeSwing(0, UseAction.DRINK), "Consume DRINK swing suppressed when activeHand == 0");
+        check(!HandPlaybackSession.shouldSuppressConsumeSwing(1, UseAction.EAT), "Active EAT swing preserved when activeHand == 1");
+        check(HandPlaybackSession.computeTimeLeft(72000, 10) == 72000 - 11, "computeTimeLeft computes maxUseTime - useTime - 1");
+        HandPlaybackSession.end();
     }
 
 
