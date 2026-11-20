@@ -53,6 +53,7 @@ import mchorse.bbs_mod.camera.clips.screen.RadialBlurClip;
 import mchorse.bbs_mod.pov.actions.BossBarPovActionClip;
 import mchorse.bbs_mod.pov.actions.CameraShakePovActionClip;
 import mchorse.bbs_mod.pov.actions.ChatPovActionClip;
+import mchorse.bbs_mod.pov.actions.GuiPovActionClip;
 import mchorse.bbs_mod.pov.actions.MenuPovActionClip;
 import mchorse.bbs_mod.pov.actions.ParticleEffectPovActionClip;
 import mchorse.bbs_mod.pov.actions.ScreenEffectPovActionClip;
@@ -63,6 +64,7 @@ import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.ui.pov.UIPovClip;
 import mchorse.bbs_mod.ui.pov.actions.UIBossBarActionClip;
 import mchorse.bbs_mod.ui.pov.actions.UICameraShakeActionClip;
+import mchorse.bbs_mod.ui.pov.actions.UIGuiActionClip;
 import mchorse.bbs_mod.ui.pov.actions.UIMenuActionClip;
 import mchorse.bbs_mod.ui.pov.actions.UIParticleEffectActionClip;
 import mchorse.bbs_mod.ui.pov.actions.UIScreenEffectActionClip;
@@ -206,6 +208,7 @@ public abstract class UIClip <T extends Clip> extends UIElement
         register(ItemDropActionClip.class, UIItemDropActionClip::new);
         register(SwipeActionClip.class, UISwipeActionClip::new);
 
+        register(GuiPovActionClip.class, UIGuiActionClip::new);
         register(ChatPovActionClip.class, mchorse.bbs_mod.ui.pov.actions.UIChatActionClip::new);
         register(BossBarPovActionClip.class, UIBossBarActionClip::new);
         register(ToastPovActionClip.class, UIToastActionClip::new);
