@@ -74,10 +74,17 @@ import mchorse.bbs_mod.pov.overlay.PovSpyglassZoomHelper;
 import mchorse.bbs_mod.pov.overlay.StatusEffectsActionRenderer;
 import mchorse.bbs_mod.pov.overlay.ToastActionRenderer;
 import mchorse.bbs_mod.pov.recording.ActiveRecordingRange;
+import mchorse.bbs_mod.pov.recording.BossBarRecorder;
 import mchorse.bbs_mod.pov.recording.CameraShakeRecorder;
+import mchorse.bbs_mod.pov.recording.ChatRecorder;
+import mchorse.bbs_mod.pov.recording.GuiRecorder;
 import mchorse.bbs_mod.pov.recording.HandRecorder;
 import mchorse.bbs_mod.pov.recording.HudRecorder;
 import mchorse.bbs_mod.pov.recording.MenuRecorder;
+import mchorse.bbs_mod.pov.recording.ParticleRecorder;
+import mchorse.bbs_mod.pov.recording.ScreenEffectRecorder;
+import mchorse.bbs_mod.pov.recording.StatusEffectRecorder;
+import mchorse.bbs_mod.pov.recording.ToastRecorder;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
@@ -152,6 +159,7 @@ public class PovTest
         testOverlayRenderersCursorAndShakeMath();
         testGuiSchemasChannelsNormalizerAndClip();
         testRecordingRangeBoundariesAndSubRecorders();
+        testActionRecordersDeduplicationAndThresholds();
 
         if (failures > 0)
         {
@@ -1580,6 +1588,113 @@ public class PovTest
         shakeRecorder.ensureBakingBounds(shakeActions, 20);
         check(shakeActions.get().size() == 1 && shakeActions.get(0) instanceof CameraShakePovActionClip, "CameraShakeRecorder emits CameraShakePovActionClip");
         check(shakeActions.get(0).duration.get() == 10, "CameraShakeRecorder ensureBakingBounds clamps duration cleanly");
+    }
+
+
+    private static void testActionRecordersDeduplicationAndThresholds()
+    {
+        /* GuiRecorder sub-tick cursor (> 0.05t & > 0.005 + 0.05F hold) & drag formatting */
+        RecordedHudData guiHud = new RecordedHudData();
+        GuiRecorder guiRecorder = new GuiRecorder();
+
+        check(guiRecorder.tryRecordCursor(guiHud, 10.00F, 5.0F, -2.0F), "GuiRecorder writes initial cursor sample");
+        check(!guiRecorder.tryRecordCursor(guiHud, 10.03F, 20.0F, 20.0F), "GuiRecorder ignores <= 0.05t sub-tick cursor delta");
+        check(!guiRecorder.tryRecordCursor(guiHud, 10.10F, 5.002F, -2.002F), "GuiRecorder ignores <= 0.005 position delta");
+        check(guiRecorder.tryRecordCursor(guiHud, 10.10F, 6.0F, -2.0F), "GuiRecorder accepts > 0.05t and > 0.005 delta");
+        check(guiHud.cursorLayout.getKeyframes().size() >= 3, "GuiRecorder inserts 0.05F hold before initial jump");
+        check("0|64|minecraft:stone|slot_0,slot_1".equals(GuiRecorder.formatDragSlots(0, 64, "minecraft:stone", List.of("slot_0", "slot_1"))), "GuiRecorder formats drag-split string");
+
+        /* ChatRecorder (> 0.35t & > 0.03 + 0.1F hold) & replayingExternalMessage guard */
+        RecordedHudData chatHud = new RecordedHudData();
+        RecordedPovActions chatActions = new RecordedPovActions();
+        ChatRecorder chatRecorder = new ChatRecorder();
+
+        check(chatRecorder.tryRecordCursor(chatHud, 10.0F, 1.0F, 1.0F), "ChatRecorder writes initial cursor sample");
+        check(!chatRecorder.tryRecordCursor(chatHud, 10.20F, 10.0F, 10.0F), "ChatRecorder ignores <= 0.35t delta");
+        check(!chatRecorder.tryRecordCursor(chatHud, 10.40F, 1.01F, 1.01F), "ChatRecorder ignores <= 0.03 position delta");
+        check(chatRecorder.tryRecordCursor(chatHud, 10.40F, 2.0F, 1.0F), "ChatRecorder accepts > 0.35t and > 0.03 delta");
+
+        ChatRecorder.setReplayingExternalMessage(true);
+        chatRecorder.recordExecutedMessage(chatActions, 15, "CoStar: hello");
+        ChatRecorder.setReplayingExternalMessage(false);
+        check(chatActions.get().isEmpty(), "replayingExternalMessage guard prevents recording co-star echo");
+
+        chatRecorder.recordExecutedMessage(chatActions, 16, "Player: hi");
+        chatRecorder.finish(chatHud, 20);
+        check(chatActions.get().size() == 1 && chatActions.get(0) instanceof ChatPovActionClip, "ChatRecorder emits ChatPovActionClip for non-external message");
+        check("Player: hi".equals(((ChatPovActionClip) chatActions.get(0)).executedText.interpolate(0F)), "ChatRecorder records executedText");
+
+        /* BossBarRecorder layers 12..20 */
+        BossBarRecorder bossBarRecorder = new BossBarRecorder();
+        RecordedPovActions bossActions = new RecordedPovActions();
+        UUID bossA = UUID.randomUUID();
+        UUID bossB = UUID.randomUUID();
+
+        bossBarRecorder.recordBar(bossActions, 10, bossA, "Wither", 1.0F, "purple", "progress");
+        bossBarRecorder.recordBar(bossActions, 10, bossB, "Dragon", 0.8F, "pink", "progress");
+        bossBarRecorder.recordBar(bossActions, 11, bossA, "Wither", 0.5F, "purple", "progress");
+        bossBarRecorder.finish(bossActions, 20);
+        check(bossActions.get().size() == 2, "BossBarRecorder tracks two simultaneous boss bars");
+        check(bossActions.get(0).layer.get() == 12 && bossActions.get(1).layer.get() == 13, "BossBarRecorder allocates layers 12..20 without overlap");
+
+        /* ToastRecorder layers 7..11 */
+        ToastRecorder toastRecorder = new ToastRecorder();
+        RecordedPovActions toastActions = new RecordedPovActions();
+
+        toastRecorder.emitToast(toastActions, 5, ToastPovActionClip.FRAME_TASK, "Advancement Made!", "Getting Wood", "", 100);
+        toastRecorder.emitToast(toastActions, 10, ToastPovActionClip.FRAME_RECIPE, "New Recipes Unlocked!", "Check recipe book", "", 100);
+        toastRecorder.finish(toastActions, 80);
+        check(toastActions.get().size() == 2, "ToastRecorder creates two toast clips");
+        check(toastActions.get(0).layer.get() == 7 && toastActions.get(1).layer.get() == 8, "ToastRecorder allocates layers 7..11 without overlap");
+        check(toastActions.get(0).duration.get() == 75, "ToastRecorder clamps duration at finish tick");
+
+        /* StatusEffectRecorder deduplication */
+        StatusEffectRecorder statusRecorder = new StatusEffectRecorder();
+        RecordedPovActions statusActions = new RecordedPovActions();
+        List<StatusEffectEntry> speedA = List.of(new StatusEffectEntry("minecraft:speed", 0, 200, false, true, true));
+        List<StatusEffectEntry> speedTickDown = List.of(new StatusEffectEntry("minecraft:speed", 0, 199, false, true, true));
+
+        statusRecorder.recordEntries(statusActions, 10, speedA);
+        statusRecorder.recordEntries(statusActions, 11, speedTickDown);
+        statusRecorder.finish(statusActions, 20);
+        check(statusActions.get().size() == 1, "StatusEffectRecorder emits one clip");
+        check(((StatusEffectsPovActionClip) statusActions.get(0)).effectsData.getKeyframes().size() == 1, "StatusEffectRecorder deduplicates normal -1/tick countdown");
+
+        /* ScreenEffectRecorder math: spyglass 4t sin(p*PI/2), night-vision 200t flash, border vignette, totem 40t */
+        check(Math.abs(ScreenEffectRecorder.computeSpyglassIntensity(0) - 0F) < 0.001F, "Spyglass tick 0 intensity == 0");
+        check(Math.abs(ScreenEffectRecorder.computeSpyglassIntensity(2) - (float) Math.sin(Math.PI * 0.25D)) < 0.001F, "Spyglass tick 2 uses sin(p*PI/2)");
+        check(Math.abs(ScreenEffectRecorder.computeSpyglassIntensity(4) - 1F) < 0.001F, "Spyglass tick 4 reaches 1F");
+        check(Math.abs(ScreenEffectRecorder.computeNightVisionIntensity(300) - 1F) < 0.001F, "Night vision > 200t stays 1F");
+        check(ScreenEffectRecorder.computeNightVisionIntensity(100) < 1F, "Night vision <= 200t flashes below 1F");
+        check(ScreenEffectRecorder.computeBorderVignetteIntensity(2.5D, 5) > 0.4F, "World border warning computes positive vignette intensity");
+
+        ScreenEffectRecorder screenEffectRecorder = new ScreenEffectRecorder();
+        RecordedPovActions effectActions = new RecordedPovActions();
+
+        screenEffectRecorder.triggerTotemPop(effectActions, 30);
+        screenEffectRecorder.finish(effectActions, 100);
+        check(effectActions.get().size() == 1 && ScreenEffectPovActionClip.EFFECT_TOTEM.equals(((ScreenEffectPovActionClip) effectActions.get(0)).effectType.get()), "ScreenEffectRecorder emits totem clip");
+        check(effectActions.get(0).duration.get() == 40, "Totem pop clip has 40-tick duration");
+
+        /* ParticleRecorder 22 burst types + BURST_GRACE = 2 -> sprint -> potion priority */
+        check(ParticleRecorder.BURST_PARTICLE_TYPES.size() == 22, "ParticleRecorder defines exactly 22 burst particle types");
+        check(ParticleRecorder.BURST_GRACE == 2, "ParticleRecorder BURST_GRACE is 2");
+
+        ParticleRecorder particleRecorder = new ParticleRecorder();
+        RecordedPovActions particleActions = new RecordedPovActions();
+
+        particleRecorder.onBurstParticle("minecraft:crit", 10, 0F, 0F, 0F, 0F, 0F, 0F, 1);
+        particleRecorder.tickResolved(particleActions, 10, "minecraft:stone", "0x3366FF");
+        particleRecorder.tickResolved(particleActions, 11, "minecraft:stone", "0x3366FF");
+        particleRecorder.tickResolved(particleActions, 12, "minecraft:stone", "0x3366FF");
+        particleRecorder.tickResolved(particleActions, 13, "minecraft:stone", "0x3366FF");
+        particleRecorder.tickResolved(particleActions, 14, null, "0x3366FF");
+        particleRecorder.finish(particleActions, 15);
+        check(particleActions.get().size() == 3, "ParticleRecorder emits burst -> sprint -> potion priority clips");
+        check("minecraft:crit".equals(((ParticleEffectPovActionClip) particleActions.get(0)).particleType.get()), "Burst particle has highest priority");
+        check(particleActions.get(0).duration.get() == 3, "Burst grace holds 2 ticks after tick 10 (ticks 10..12)");
+        check("minecraft:block".equals(((ParticleEffectPovActionClip) particleActions.get(1)).particleType.get()), "Sprint block particle follows after burst grace");
+        check("minecraft:entity_effect".equals(((ParticleEffectPovActionClip) particleActions.get(2)).particleType.get()), "Potion particle emits when neither burst nor sprint active");
     }
 
 
