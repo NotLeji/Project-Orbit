@@ -35,6 +35,7 @@ public class McpToolRegistrationTest
         assertTool(registry, "mc_get_logs", false);
         assertTool(registry, "mc_set_time", true);
         assertTool(registry, "mc_set_weather", true);
+        assertTool(registry, "mc_player_hide", true);
 
         assertTool(registry, "bbs_film_list", false);
         assertTool(registry, "bbs_film_get", false);
@@ -46,8 +47,11 @@ public class McpToolRegistrationTest
         assertTool(registry, "bbs_film_playback", true);
         assertTool(registry, "bbs_film_export", true);
         assertTool(registry, "bbs_film_export_status", false);
+        assertTool(registry, "bbs_export_cancel", true);
         assertTool(registry, "bbs_film_export_queue", true);
         assertTool(registry, "bbs_camera_get", false);
+        assertTool(registry, "bbs_camera_set_mode", true);
+        assertTool(registry, "bbs_camera_preview", true);
         assertTool(registry, "bbs_camera_set_clip", true);
         assertTool(registry, "bbs_camera_add_clip", true);
         assertTool(registry, "bbs_camera_remove_clip", true);
@@ -69,6 +73,7 @@ public class McpToolRegistrationTest
         assertTool(registry, "bbs_form_duplicate", true);
         assertTool(registry, "bbs_audio_list", false);
         assertTool(registry, "bbs_audio_add", true);
+        assertTool(registry, "bbs_audio_remove", true);
         assertTool(registry, "bbs_lezylight_list", false);
         assertTool(registry, "bbs_lezylight_set", true);
         assertTool(registry, "bbs_physics_action", true);
@@ -77,7 +82,9 @@ public class McpToolRegistrationTest
         assertTool(registry, "bbs_screenshot", false);
         assertTool(registry, "bbs_ui_state", false);
         assertTool(registry, "bbs_ui_open_dashboard", true);
+        assertTool(registry, "bbs_session_status", false);
         assertTool(registry, "bbs_batch", true);
+        assertTool(registry, "bbs_script", true);
 
         if (!BbsCommonTools.isProtectedMcpPath("mcp") || !BbsCommonTools.isProtectedMcpPath("mcp.token/"))
         {

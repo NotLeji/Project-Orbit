@@ -140,6 +140,14 @@ public class MinecraftServerTools
             setWeatherSchema(),
             (args) -> McpProtocol.textResult(McpDispatcher.runOnServer(() -> setWeather(requireServer(), args)).toString())
         ));
+
+        registry.register(new McpTool(
+            "mc_player_hide",
+            "Toggle player invisibility so the local player does not photobomb film renders.",
+            true,
+            hidePlayerSchema(),
+            (args) -> McpProtocol.textResult(McpDispatcher.runOnServer(() -> hidePlayer(requireServer(), args)).toString())
+        ));
     }
 
 
@@ -561,6 +569,46 @@ public class MinecraftServerTools
         out.addProperty("duration", duration);
 
         return out;
+    }
+
+
+    private static JsonObject hidePlayer(MinecraftServer server, JsonObject args)
+    {
+        boolean hidden = !args.has("hidden") || args.get("hidden").isJsonNull() || args.get("hidden").getAsBoolean();
+        ServerPlayerEntity player = null;
+
+        if (args.has("player") && !args.get("player").isJsonNull() && !args.get("player").getAsString().isEmpty())
+        {
+            player = server.getPlayerManager().getPlayer(args.get("player").getAsString());
+        }
+        else if (!server.getPlayerManager().getPlayerList().isEmpty())
+        {
+            player = server.getPlayerManager().getPlayerList().get(0);
+        }
+
+        if (player == null)
+        {
+            throw new IllegalStateException("No matching online player found");
+        }
+
+        player.setInvisible(hidden);
+
+        JsonObject out = new JsonObject();
+        out.addProperty("player", player.getName().getString());
+        out.addProperty("hidden", player.isInvisible());
+
+        return out;
+    }
+
+
+    private static JsonObject hidePlayerSchema()
+    {
+        JsonObject schema = objectSchema();
+        JsonObject props = schema.getAsJsonObject("properties");
+        addProp(props, "hidden", "boolean", "True to hide player, false to show (default true)");
+        addProp(props, "player", "string", "Optional player name");
+
+        return schema;
     }
 
 

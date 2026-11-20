@@ -214,20 +214,36 @@ public class BbsClientTools
         out.addProperty("hasController", controller.getCurrent() != null);
         out.addProperty("fov", MathUtils.toDeg(controller.camera.fov));
 
+        JsonObject camPos = new JsonObject();
+        camPos.addProperty("x", controller.camera.position.x);
+        camPos.addProperty("y", controller.camera.position.y);
+        camPos.addProperty("z", controller.camera.position.z);
+        out.add("cameraPos", camPos);
+
+        JsonObject camRot = new JsonObject();
+        camRot.addProperty("yaw", controller.getYaw());
+        camRot.addProperty("pitch", controller.getPitch());
+        camRot.addProperty("roll", controller.getRoll());
+        out.add("cameraRot", camRot);
+
+        UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
+
+        if (panel != null && panel.getController() != null)
+        {
+            int pov = panel.getController().getPovMode();
+            out.addProperty("povMode", pov);
+            out.addProperty("povModeName", BbsClientExtraTools.povName(pov));
+        }
+
         Film film = null;
 
         if (args.has("id") && !args.get("id").isJsonNull())
         {
             film = BbsCommonTools.loadFilmOrThrow(args.get("id").getAsString());
         }
-        else
+        else if (panel != null)
         {
-            UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
-
-            if (panel != null)
-            {
-                film = panel.getData();
-            }
+            film = panel.getData();
         }
 
         if (film != null)
@@ -417,7 +433,7 @@ public class BbsClientTools
     }
 
 
-    private static JsonObject captureScreenshot()
+    public static JsonObject captureScreenshot()
     {
         MinecraftClient mc = MinecraftClient.getInstance();
 

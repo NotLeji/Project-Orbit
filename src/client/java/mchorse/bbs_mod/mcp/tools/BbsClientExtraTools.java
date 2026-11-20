@@ -23,10 +23,12 @@ import mchorse.bbs_mod.mcp.McpToolRegistry;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.controller.UIFilmController;
 import mchorse.bbs_mod.ui.film.replays.LookAtHelper;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.pose.Transform;
+import net.minecraft.client.MinecraftClient;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -53,6 +55,38 @@ public class BbsClientExtraTools
             false,
             MinecraftServerTools.objectSchema(),
             (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(BbsClientExtraTools::getExportStatus).toString())
+        ));
+
+        registry.register(new McpTool(
+            "bbs_export_cancel",
+            "Cancel an in-progress video export.",
+            true,
+            MinecraftServerTools.objectSchema(),
+            (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(BbsClientExtraTools::cancelExport).toString())
+        ));
+
+        registry.register(new McpTool(
+            "bbs_camera_set_mode",
+            "Set editor camera POV mode (camera, free, orbit, first_person, third_person_back, third_person_front or 0..5).",
+            true,
+            cameraSetModeSchema(),
+            (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> setCameraMode(args)).toString())
+        ));
+
+        registry.register(new McpTool(
+            "bbs_camera_preview",
+            "Seek to a tick in CAMERA POV mode and capture a screenshot frame.",
+            true,
+            cameraPreviewSchema(),
+            (args) -> McpDispatcher.runOnClient(() -> previewCameraFrame(args))
+        ));
+
+        registry.register(new McpTool(
+            "bbs_session_status",
+            "Get combined game, open film, camera POV mode, export, and player status in one call.",
+            false,
+            MinecraftServerTools.objectSchema(),
+            (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(BbsClientExtraTools::getSessionStatus).toString())
         ));
 
         registry.register(new McpTool(
@@ -167,6 +201,24 @@ public class BbsClientExtraTools
             throw new IllegalStateException("Film camera has 0 duration (no camera clips)");
         }
 
+        int prevPov = panel.getController().getPovMode();
+        panel.getController().setPov(UIFilmController.CAMERA_MODE_CAMERA);
+
+        String prevFilenameFormat = BBSSettings.videoExportFilenameFormat.get();
+
+        if (args.has("filename") && !args.get("filename").isJsonNull())
+        {
+            String cleanName = args.get("filename").getAsString().replace("/", "_").replace("..", "_");
+            BBSSettings.videoExportFilenameFormat.set(cleanName);
+        }
+
+        panel.recorder.setFinishedListener((cancelled) ->
+        {
+            panel.getController().setPov(prevPov);
+            BBSSettings.videoExportFilenameFormat.set(prevFilenameFormat);
+            panel.recorder.setFinishedListener(null);
+        });
+
         panel.setCursor(startTick);
         UIFilmPanel.applyExportSizeToBBS();
         BBSRendering.scheduleAfterNextExportFrame(() ->
@@ -178,7 +230,146 @@ public class BbsClientExtraTools
         out.addProperty("started", true);
         out.addProperty("filmId", panel.getData().getId());
         out.addProperty("duration", duration);
+        out.addProperty("forcedCameraPov", true);
         out.addProperty("videoFolder", BBSRendering.getVideoFolder().getAbsolutePath());
+
+        return out;
+    }
+
+
+    public static String povName(int pov)
+    {
+        return switch (pov)
+        {
+            case UIFilmController.CAMERA_MODE_CAMERA -> "camera";
+            case UIFilmController.CAMERA_MODE_FREE -> "free";
+            case UIFilmController.CAMERA_MODE_ORBIT -> "orbit";
+            case UIFilmController.CAMERA_MODE_FIRST_PERSON -> "first_person";
+            case UIFilmController.CAMERA_MODE_THIRD_PERSON_BACK -> "third_person_back";
+            case UIFilmController.CAMERA_MODE_THIRD_PERSON_FRONT -> "third_person_front";
+            default -> "unknown";
+        };
+    }
+
+
+    private static JsonObject cancelExport()
+    {
+        UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
+        boolean wasExporting = panel.recorder.isExporting();
+
+        if (wasExporting)
+        {
+            panel.recorder.cancel();
+        }
+
+        JsonObject out = new JsonObject();
+        out.addProperty("cancelled", wasExporting);
+
+        return out;
+    }
+
+
+    private static JsonObject setCameraMode(JsonObject args)
+    {
+        UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
+        int pov;
+
+        if (!args.has("mode") || args.get("mode").isJsonNull() || !args.get("mode").isJsonPrimitive())
+        {
+            throw new IllegalArgumentException("Missing required parameter: mode");
+        }
+
+        if (args.get("mode").getAsJsonPrimitive().isNumber())
+        {
+            pov = args.get("mode").getAsInt();
+        }
+        else
+        {
+            String mode = args.get("mode").getAsString().toLowerCase();
+            pov = switch (mode)
+            {
+                case "camera" -> UIFilmController.CAMERA_MODE_CAMERA;
+                case "free" -> UIFilmController.CAMERA_MODE_FREE;
+                case "orbit" -> UIFilmController.CAMERA_MODE_ORBIT;
+                case "first_person" -> UIFilmController.CAMERA_MODE_FIRST_PERSON;
+                case "third_person_back" -> UIFilmController.CAMERA_MODE_THIRD_PERSON_BACK;
+                case "third_person_front" -> UIFilmController.CAMERA_MODE_THIRD_PERSON_FRONT;
+                default -> throw new IllegalArgumentException("Unknown camera mode: " + mode);
+            };
+        }
+
+        panel.getController().setPov(pov);
+        int actual = panel.getController().getPovMode();
+
+        JsonObject out = new JsonObject();
+        out.addProperty("povMode", actual);
+        out.addProperty("povModeName", povName(actual));
+
+        return out;
+    }
+
+
+    private static JsonObject previewCameraFrame(JsonObject args)
+    {
+        int tick = MinecraftServerTools.requireInt(args, "tick");
+        UIDashboard dashboard = BBSModClient.getDashboard();
+        UIFilmPanel panel = dashboard.getPanel(UIFilmPanel.class);
+
+        if (args.has("id") && !args.get("id").isJsonNull())
+        {
+            String filmId = args.get("id").getAsString();
+
+            if (panel.getData() == null || !filmId.equals(panel.getData().getId()))
+            {
+                Film film = BBSMod.getFilms().load(filmId);
+
+                if (film == null)
+                {
+                    throw new IllegalArgumentException("Film not found: " + filmId);
+                }
+
+                dashboard.setPanel(panel);
+                panel.fill(film);
+            }
+        }
+
+        if (UIScreen.getCurrentMenu() != dashboard)
+        {
+            UIScreen.open(dashboard);
+        }
+
+        panel.getController().setPov(UIFilmController.CAMERA_MODE_CAMERA);
+        panel.setCursor(tick);
+
+        return BbsClientTools.captureScreenshot();
+    }
+
+
+    private static JsonObject getSessionStatus()
+    {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
+        JsonObject out = new JsonObject();
+        out.addProperty("gameRunning", mc.world != null);
+        out.addProperty("openFilmId", panel.getData() != null ? panel.getData().getId() : "");
+        out.addProperty("cursor", panel.getCursor());
+        out.addProperty("playing", panel.isRunning());
+        out.addProperty("recording", panel.recorder.isRecording());
+        out.addProperty("exporting", panel.recorder.isExporting());
+
+        int pov = panel.getController().getPovMode();
+        out.addProperty("povMode", pov);
+        out.addProperty("povModeName", povName(pov));
+        out.addProperty("hasCameraController", BBSModClient.getCameraController().getCurrent() != null);
+
+        if (mc.player != null)
+        {
+            JsonObject pos = new JsonObject();
+            pos.addProperty("x", mc.player.getX());
+            pos.addProperty("y", mc.player.getY());
+            pos.addProperty("z", mc.player.getZ());
+            out.add("playerPos", pos);
+        }
 
         return out;
     }
@@ -442,6 +633,29 @@ public class BbsClientExtraTools
         MinecraftServerTools.addProp(props, "fps", "integer", "Override video FPS");
         MinecraftServerTools.addProp(props, "startTick", "integer", "Start tick (default 0)");
         MinecraftServerTools.addProp(props, "endTick", "integer", "End tick (default camera duration)");
+        MinecraftServerTools.addProp(props, "filename", "string", "Optional output filename format (without extension)");
+
+        return schema;
+    }
+
+
+    private static JsonObject cameraSetModeSchema()
+    {
+        JsonObject schema = MinecraftServerTools.objectSchema();
+        MinecraftServerTools.addProp(schema.getAsJsonObject("properties"), "mode", "string", "camera | free | orbit | first_person | third_person_back | third_person_front");
+        MinecraftServerTools.setRequired(schema, "mode");
+
+        return schema;
+    }
+
+
+    private static JsonObject cameraPreviewSchema()
+    {
+        JsonObject schema = MinecraftServerTools.objectSchema();
+        JsonObject props = schema.getAsJsonObject("properties");
+        MinecraftServerTools.addProp(props, "tick", "integer", "Tick to preview");
+        MinecraftServerTools.addProp(props, "id", "string", "Optional film ID");
+        MinecraftServerTools.setRequired(schema, "tick");
 
         return schema;
     }

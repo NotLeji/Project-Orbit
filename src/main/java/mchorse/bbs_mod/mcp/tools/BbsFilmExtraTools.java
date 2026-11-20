@@ -3,6 +3,7 @@ package mchorse.bbs_mod.mcp.tools;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.camera.clips.misc.AudioClip;
 import mchorse.bbs_mod.data.DataToString;
@@ -25,8 +26,10 @@ import mchorse.bbs_mod.utils.interps.Interpolations;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Extended common BBS MCP tools for film management, replay CRUD, bulk keyframes, camera clips, audio, and batching.
@@ -43,6 +46,14 @@ public class BbsFilmExtraTools
         registry.register(new McpTool(
             "bbs_batch",
             "Execute a sequence of MCP tool calls in one request (respects read-only mode).",
+            true,
+            batchSchema(),
+            (args) -> McpProtocol.textResult(runBatch(registry, args).toString())
+        ));
+
+        registry.register(new McpTool(
+            "bbs_script",
+            "Execute multi-step MCP script supporting $prev.<key> and $step[i].<key> substitution from prior steps.",
             true,
             batchSchema(),
             (args) -> McpProtocol.textResult(runBatch(registry, args).toString())
@@ -206,6 +217,14 @@ public class BbsFilmExtraTools
             true,
             audioAddSchema(),
             (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> addAudioClip(args)).toString())
+        ));
+
+        registry.register(new McpTool(
+            "bbs_audio_remove",
+            "Remove an AudioClip from a film's camera timeline by clip index.",
+            true,
+            cameraRemoveClipSchema(),
+            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> removeAudioClip(args)).toString())
         ));
     }
 
@@ -663,6 +682,30 @@ public class BbsFilmExtraTools
     }
 
 
+    private static JsonObject removeAudioClip(JsonObject args)
+    {
+        String filmId = MinecraftServerTools.requireString(args, "id");
+        int index = MinecraftServerTools.requireInt(args, "index");
+        Film film = requireFilm(filmId);
+        List<Clip> clips = film.camera.get();
+
+        if (index < 0 || index >= clips.size() || !(clips.get(index) instanceof AudioClip))
+        {
+            throw new IllegalArgumentException("Invalid AudioClip index: " + index);
+        }
+
+        film.camera.remove(clips.get(index));
+        boolean saved = BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+
+        JsonObject out = new JsonObject();
+        out.addProperty("id", filmId);
+        out.addProperty("removedIndex", index);
+        out.addProperty("saved", saved);
+
+        return out;
+    }
+
+
     private static JsonObject runBatch(McpToolRegistry registry, JsonObject args) throws Exception
     {
         if (!args.has("steps") || !args.get("steps").isJsonArray())
@@ -673,6 +716,7 @@ public class BbsFilmExtraTools
         boolean readOnly = McpManager.getInstance().getServer().isReadOnly();
         JsonArray steps = args.getAsJsonArray("steps");
         JsonArray results = new JsonArray();
+        List<JsonObject> stepOutputs = new ArrayList<>();
 
         for (JsonElement el : steps)
         {
@@ -684,9 +728,9 @@ public class BbsFilmExtraTools
             JsonObject step = el.getAsJsonObject();
             String toolName = MinecraftServerTools.requireString(step, "tool");
 
-            if ("bbs_batch".equals(toolName))
+            if ("bbs_batch".equals(toolName) || "bbs_script".equals(toolName))
             {
-                throw new IllegalArgumentException("Recursive bbs_batch is not allowed");
+                throw new IllegalArgumentException("Recursive batch/script call is not allowed");
             }
 
             McpTool tool = registry.get(toolName);
@@ -702,9 +746,11 @@ public class BbsFilmExtraTools
             }
 
             JsonObject stepArgs = step.has("arguments") && step.get("arguments").isJsonObject()
-                ? step.getAsJsonObject("arguments")
+                ? resolveVars(step.getAsJsonObject("arguments"), stepOutputs).getAsJsonObject()
                 : new JsonObject();
             JsonObject res = tool.getHandler().handle(stepArgs);
+            stepOutputs.add(extractJsonOutput(res));
+
             JsonObject item = new JsonObject();
             item.addProperty("tool", toolName);
             item.add("result", res);
@@ -716,6 +762,94 @@ public class BbsFilmExtraTools
         out.add("results", results);
 
         return out;
+    }
+
+
+    private static JsonObject extractJsonOutput(JsonObject toolResult)
+    {
+        try
+        {
+            if (toolResult != null && toolResult.has("content") && toolResult.get("content").isJsonArray())
+            {
+                JsonArray arr = toolResult.getAsJsonArray("content");
+
+                if (!arr.isEmpty() && arr.get(0).isJsonObject() && arr.get(0).getAsJsonObject().has("text"))
+                {
+                    JsonElement parsed = JsonParser.parseString(arr.get(0).getAsJsonObject().get("text").getAsString());
+
+                    if (parsed != null && parsed.isJsonObject())
+                    {
+                        return parsed.getAsJsonObject();
+                    }
+                }
+            }
+        }
+        catch (Exception ignored)
+        {
+        }
+
+        return new JsonObject();
+    }
+
+
+    private static JsonElement resolveVars(JsonElement el, List<JsonObject> outputs)
+    {
+        if (el.isJsonObject())
+        {
+            JsonObject copy = new JsonObject();
+
+            for (Map.Entry<String, JsonElement> entry : el.getAsJsonObject().entrySet())
+            {
+                copy.add(entry.getKey(), resolveVars(entry.getValue(), outputs));
+            }
+
+            return copy;
+        }
+
+        if (el.isJsonArray())
+        {
+            JsonArray copy = new JsonArray();
+
+            for (JsonElement item : el.getAsJsonArray())
+            {
+                copy.add(resolveVars(item, outputs));
+            }
+
+            return copy;
+        }
+
+        if (el.isJsonPrimitive() && el.getAsJsonPrimitive().isString())
+        {
+            String s = el.getAsString();
+
+            if (s.startsWith("$prev.") && !outputs.isEmpty())
+            {
+                String key = s.substring(6);
+                JsonObject prev = outputs.get(outputs.size() - 1);
+
+                if (prev.has(key))
+                {
+                    return prev.get(key);
+                }
+            }
+            else if (s.startsWith("$step["))
+            {
+                int close = s.indexOf("].");
+
+                if (close > 6)
+                {
+                    int idx = Integer.parseInt(s.substring(6, close));
+                    String key = s.substring(close + 2);
+
+                    if (idx >= 0 && idx < outputs.size() && outputs.get(idx).has(key))
+                    {
+                        return outputs.get(idx).get(key);
+                    }
+                }
+            }
+        }
+
+        return el;
     }
 
 
