@@ -8,6 +8,7 @@ import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.replays.overlays.UIKeyframeSheetFilterOverlayPanel;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIForm;
+import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.UISection;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
@@ -36,6 +37,10 @@ public class UIGeneralFormPanel extends UIFormPanel
     public UIToggle boneTracks;
     
     public UITextbox trackName;
+    public UITextbox fpMain;
+    public UITextbox fpOffhand;
+    private UIElement fpMainRow;
+    private UIElement fpOffhandRow;
     public UITrackpad uiScale;
     public UITextbox name;
     public UIPropTransform transform;
@@ -76,6 +81,10 @@ public class UIGeneralFormPanel extends UIFormPanel
         });
         this.trackName = UIValues.textbox(120, () -> this.form.trackName);
         this.trackName.tooltip(UIKeys.FORMS_EDITORS_GENERAL_TRACK_NAME_TOOLTIP);
+        this.fpMain = UIValues.textbox(120, () -> this.form instanceof ModelForm m ? m.fpMain : null);
+        this.fpMain.placeholder(IKey.constant("right_arm"));
+        this.fpOffhand = UIValues.textbox(120, () -> this.form instanceof ModelForm m ? m.fpOffhand : null);
+        this.fpOffhand.placeholder(IKey.constant("left_arm"));
         this.uiScale = UIValues.trackpad(() -> this.form.uiScale);
         this.uiScale.limit(0.01D, 100D);
         this.name = UIValues.textbox(120, () -> this.form.name);
@@ -111,7 +120,10 @@ public class UIGeneralFormPanel extends UIFormPanel
 
         UISection tracks = this.section(UIKeys.FORMS_EDITORS_GENERAL_SECTION_TRACKS, "general.tracks", true);
 
-        tracks.fields.add(this.filterTracks, this.boneTracks, this.trackName);
+        this.fpMainRow = UI.labelRow(IKey.constant("FP main bone"), this.fpMain);
+        this.fpOffhandRow = UI.labelRow(IKey.constant("FP offhand bone"), this.fpOffhand);
+
+        tracks.fields.add(this.filterTracks, this.boneTracks, this.trackName, this.fpMainRow, this.fpOffhandRow);
 
         UISection transform = this.section(UIKeys.FORMS_EDITORS_GENERAL_SECTION_TRANSFORM, "general.transform", true);
 
@@ -156,10 +168,16 @@ public class UIGeneralFormPanel extends UIFormPanel
         {
             this.boneTracks.setValue(m.boneTracks.get());
             this.boneTracks.setVisible(true);
+            this.fpMain.setText(m.fpMain.get());
+            this.fpOffhand.setText(m.fpOffhand.get());
+            this.fpMainRow.setVisible(true);
+            this.fpOffhandRow.setVisible(true);
         }
         else
         {
             this.boneTracks.setVisible(false);
+            this.fpMainRow.setVisible(false);
+            this.fpOffhandRow.setVisible(false);
         }
 
         this.hitboxSneakMultiplier.setValue(form.hitboxSneakMultiplier.get());

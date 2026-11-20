@@ -54,6 +54,8 @@ public class ModelForm extends Form implements IPosedForm, IModelPhysicsForm
     public final ValueShapeKeys shapeKeys = new ValueShapeKeys("shape_keys", new ShapeKeys());
     public final ValueBoolean boneTracks = new ValueBoolean("bone_tracks", true);
     public final ValueBones bones = new ValueBones("bones");
+    public final ValueString fpMain = new ValueString("fp_main", "");
+    public final ValueString fpOffhand = new ValueString("fp_offhand", "");
 
     /** The global wind of the form's physics — one compound animatable property, not bound to a bone. */
     public final ValueWindControl wind = new ValueWindControl("wind", new WindControl());
@@ -134,6 +136,8 @@ public class ModelForm extends Form implements IPosedForm, IModelPhysicsForm
 
         this.bones.invisible();
         this.add(this.bones);
+        this.add(this.fpMain);
+        this.add(this.fpOffhand);
         this.wind.invisible();
         this.add(this.wind);
 

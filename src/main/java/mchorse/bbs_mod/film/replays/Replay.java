@@ -14,6 +14,7 @@ import mchorse.bbs_mod.forms.forms.BodyPart;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.lights.LightForm;
 import mchorse.bbs_mod.lezylight.LightRegistry;
+import mchorse.bbs_mod.pov.data.RecordedPovActions;
 import mchorse.bbs_mod.settings.values.core.ValueForm;
 import mchorse.bbs_mod.settings.values.core.ValueGroup;
 import mchorse.bbs_mod.settings.values.core.ValueString;
@@ -35,6 +36,7 @@ public class Replay extends ValueGroup
     public final ReplayKeyframes keyframes = new ReplayKeyframes("keyframes");
     public final FormProperties properties = new FormProperties("properties");
     public final Clips actions = new Clips("actions", BBSMod.getFactoryActionClips());
+    public final RecordedPovActions povActions = new RecordedPovActions();
 
     public final ValueBoolean enabled = new ValueBoolean("enabled", true);
     /**
@@ -68,6 +70,10 @@ public class Replay extends ValueGroup
     public final ValueBoolean axesPreview = new ValueBoolean("axes_preview", false);
     public final ValueString axesPreviewBone = new ValueString("axes_preview_bone", "");
 
+    public final ValueBoolean povEnabled = new ValueBoolean("bbs_pov_enabled", false);
+    public final ValueBoolean povHardcoreLook = new ValueBoolean("bbs_pov_hardcore_look", false);
+    public final ValueBoolean povCameraShake = new ValueBoolean("bbs_pov_camera_shake", true);
+
     public Replay(String id)
     {
         super(id);
@@ -76,6 +82,7 @@ public class Replay extends ValueGroup
         this.add(this.keyframes);
         this.add(this.properties);
         this.add(this.actions);
+        this.add(this.povActions);
 
         this.add(this.enabled);
         this.add(this.category);
@@ -95,6 +102,10 @@ public class Replay extends ValueGroup
 
         this.add(this.axesPreview);
         this.add(this.axesPreviewBone);
+
+        this.add(this.povEnabled);
+        this.add(this.povHardcoreLook);
+        this.add(this.povCameraShake);
 
         this.enabled.postCallback((value, flag) ->
         {
@@ -185,6 +196,7 @@ public class Replay extends ValueGroup
         this.keyframes.shift(tick);
         this.properties.shift(tick);
         this.actions.shift(tick);
+        this.povActions.shift(tick);
     }
 
     /**

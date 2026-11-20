@@ -5,6 +5,8 @@ import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.data.types.ListType;
 import mchorse.bbs_mod.forms.entities.EntityState;
 import mchorse.bbs_mod.forms.entities.IEntity;
+import mchorse.bbs_mod.pov.data.RecordedHandData;
+import mchorse.bbs_mod.pov.data.RecordedHudData;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.settings.values.core.ValueGroup;
 import mchorse.bbs_mod.utils.MathUtils;
@@ -139,6 +141,9 @@ public class ReplayKeyframes extends ValueGroup
     public final KeyframeChannel<ItemStack> armorFeet = new KeyframeChannel<>("item_feet", KeyframeFactories.ITEM_STACK);
     public final KeyframeChannel<Integer> selectedSlot = new KeyframeChannel<>("selected_slot", KeyframeFactories.INTEGER);
 
+    public final RecordedHudData hud = new RecordedHudData();
+    public final RecordedHandData hand = new RecordedHandData(this.hud.disabledTracks);
+
     public ReplayKeyframes(String id)
     {
         super(id);
@@ -192,6 +197,9 @@ public class ReplayKeyframes extends ValueGroup
         LookTrack.getOrCreateLookYaw(this);
         LookTrack.getOrCreateLookPitch(this);
         LookTrack.getOrCreateLookAt(this);
+
+        this.hud.registerInto(this);
+        this.hand.registerInto(this);
     }
 
     /** The channel a state is recorded into, created on first ask. */
@@ -365,6 +373,8 @@ public class ReplayKeyframes extends ValueGroup
                 keyframe.setTick(keyframe.getTick() + tick);
             }
         }
+
+        this.hand.shiftProperties(tick);
     }
 
     public void copyOver(ReplayKeyframes keyframes, int tick)
