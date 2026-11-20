@@ -20,6 +20,7 @@ import mchorse.bbs_mod.camera.clips.misc.VideoClientClip;
 import mchorse.bbs_mod.fonts.FontManager;
 import mchorse.bbs_mod.mcp.McpDispatcher;
 import mchorse.bbs_mod.mcp.McpManager;
+import mchorse.bbs_mod.mcp.tools.MinecraftClientTools;
 import mchorse.bbs_mod.video.VideoManager;
 import mchorse.bbs_mod.video.EncoderProbe;
 import mchorse.bbs_mod.camera.controller.CameraController;
@@ -1162,6 +1163,7 @@ public class BBSModClient implements ClientModInitializer
         ClientLifecycleEvents.CLIENT_STARTED.register((e) ->
         {
             McpDispatcher.setClientExecutor(MinecraftClient.getInstance());
+            MinecraftClientTools.register(McpManager.getInstance().getRegistry());
             McpManager.getInstance().syncWithSettings();
             BBSRendering.setupFramebuffer();
 

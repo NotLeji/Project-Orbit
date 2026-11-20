@@ -95,6 +95,7 @@ import mchorse.bbs_mod.forms.forms.lights.values.LightFactories;
 import mchorse.bbs_mod.items.GunItem;
 import mchorse.bbs_mod.mcp.McpDispatcher;
 import mchorse.bbs_mod.mcp.McpManager;
+import mchorse.bbs_mod.mcp.tools.MinecraftServerTools;
 import net.fabricmc.api.EnvType;
 import mchorse.bbs_mod.morphing.Morph;
 import mchorse.bbs_mod.network.ServerNetwork;
@@ -638,7 +639,8 @@ public class BBSMod implements ModInitializer
         {
             worldFolder = event.getSavePath(WorldSavePath.ROOT).toFile();
             server = event;
-            McpDispatcher.setServerExecutor(event);
+            McpDispatcher.setServer(event);
+            MinecraftServerTools.register(McpManager.getInstance().getRegistry());
 
             if (FabricLoader.getInstance().getEnvironmentType() == EnvType.SERVER)
             {
@@ -674,7 +676,7 @@ public class BBSMod implements ModInitializer
             if (BBSMod.server == stopped)
             {
                 BBSMod.server = null;
-                McpDispatcher.setServerExecutor(null);
+                McpDispatcher.setServer(null);
             }
 
             if (FabricLoader.getInstance().getEnvironmentType() == EnvType.SERVER)

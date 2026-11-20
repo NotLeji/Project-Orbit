@@ -1,5 +1,7 @@
 package mchorse.bbs_mod.mcp;
 
+import net.minecraft.server.MinecraftServer;
+
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
@@ -17,6 +19,20 @@ public class McpDispatcher
 
     private static final AtomicReference<Executor> serverExecutor = new AtomicReference<>();
     private static final AtomicReference<Executor> clientExecutor = new AtomicReference<>();
+    private static final AtomicReference<MinecraftServer> serverRef = new AtomicReference<>();
+
+
+    public static void setServer(MinecraftServer server)
+    {
+        serverRef.set(server);
+        serverExecutor.set(server);
+    }
+
+
+    public static MinecraftServer getServer()
+    {
+        return serverRef.get();
+    }
 
 
     public static void setServerExecutor(Executor executor)
