@@ -416,6 +416,11 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
             return false;
         }
 
+        if (this.povEditor.getActiveSection() == UIPovEditor.Section.ACTIONS)
+        {
+            return this.isCursorOverClipsTimeline(this.povEditor.actionsSection.clipsPanel, context);
+        }
+
         UIKeyframeEditor keyframeEditor = this.povEditor.getActiveKeyframeEditor();
 
         return keyframeEditor != null
@@ -1047,10 +1052,18 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
             this.timelineXMin = this.replayEditor.keyframeEditor.view.getXAxis().getMinValue();
             this.timelineXMax = this.replayEditor.keyframeEditor.view.getXAxis().getMaxValue();
         }
-        else if (panel == this.povEditor && this.povEditor.getActiveKeyframeEditor() != null)
+        else if (panel == this.povEditor)
         {
-            this.timelineXMin = this.povEditor.getActiveKeyframeEditor().view.getXAxis().getMinValue();
-            this.timelineXMax = this.povEditor.getActiveKeyframeEditor().view.getXAxis().getMaxValue();
+            if (this.povEditor.getActiveSection() == UIPovEditor.Section.ACTIONS)
+            {
+                this.timelineXMin = this.povEditor.actionsSection.clipsPanel.clips.getXAxis().getMinValue();
+                this.timelineXMax = this.povEditor.actionsSection.clipsPanel.clips.getXAxis().getMaxValue();
+            }
+            else if (this.povEditor.getActiveKeyframeEditor() != null)
+            {
+                this.timelineXMin = this.povEditor.getActiveKeyframeEditor().view.getXAxis().getMinValue();
+                this.timelineXMax = this.povEditor.getActiveKeyframeEditor().view.getXAxis().getMaxValue();
+            }
         }
     }
 
@@ -1069,9 +1082,16 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         {
             this.replayEditor.keyframeEditor.view.getXAxis().view(this.timelineXMin, this.timelineXMax);
         }
-        else if (panel == this.povEditor && this.povEditor.getActiveKeyframeEditor() != null)
+        else if (panel == this.povEditor)
         {
-            this.povEditor.getActiveKeyframeEditor().view.getXAxis().view(this.timelineXMin, this.timelineXMax);
+            if (this.povEditor.getActiveSection() == UIPovEditor.Section.ACTIONS)
+            {
+                this.povEditor.actionsSection.clipsPanel.clips.getXAxis().view(this.timelineXMin, this.timelineXMax);
+            }
+            else if (this.povEditor.getActiveKeyframeEditor() != null)
+            {
+                this.povEditor.getActiveKeyframeEditor().view.getXAxis().view(this.timelineXMin, this.timelineXMax);
+            }
         }
     }
 
@@ -2106,13 +2126,21 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
     public boolean hasSelectedClip()
     {
         return (this.cameraEditor != null && this.cameraEditor.isVisible() && this.cameraEditor.getClip() != null)
-            || (this.actionEditor != null && this.actionEditor.isVisible() && this.actionEditor.getClip() != null);
+            || (this.actionEditor != null && this.actionEditor.isVisible() && this.actionEditor.getClip() != null)
+            || (this.povEditor != null && this.povEditor.isVisible()
+                && this.povEditor.getActiveSection() == UIPovEditor.Section.ACTIONS
+                && this.povEditor.actionsSection.clipsPanel.getClip() != null);
     }
 
     public void fillData()
     {
         this.cameraEditor.fillData();
         this.actionEditor.fillData();
+
+        if (this.povEditor != null)
+        {
+            this.povEditor.actionsSection.fillData();
+        }
 
         if (this.replayEditor.keyframeEditor != null && this.replayEditor.keyframeEditor.editor != null)
         {

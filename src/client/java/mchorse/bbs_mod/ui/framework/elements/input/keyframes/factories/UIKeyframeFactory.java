@@ -8,6 +8,7 @@ import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.pov.UIConstrainedNumericKeyframeFactory;
 import mchorse.bbs_mod.ui.pov.UIHotbarIntegerKeyframeFactory;
 import mchorse.bbs_mod.ui.pov.UIHotbarItemKeyframeFactory;
+import mchorse.bbs_mod.ui.pov.actions.UIExecutedTextKeyframeFactory;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.UIScrollView;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
@@ -96,6 +97,7 @@ public abstract class UIKeyframeFactory <T> extends UIElement
         UIHotbarItemKeyframeFactory.register();
         UIHotbarIntegerKeyframeFactory.register();
         UIConstrainedNumericKeyframeFactory.register();
+        UIExecutedTextKeyframeFactory.register();
     }
 
     public static <T> void register(IKeyframeFactory<T> clazz, IUIKeyframeFactoryFactory<T> factory)

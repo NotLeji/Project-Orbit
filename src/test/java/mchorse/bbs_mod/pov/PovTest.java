@@ -65,6 +65,7 @@ import mchorse.bbs_mod.ui.pov.UIHotbarItemKeyframeFactory;
 import mchorse.bbs_mod.ui.pov.UIModelKeyframeFactory;
 import mchorse.bbs_mod.ui.pov.UIPovEditor;
 import mchorse.bbs_mod.ui.pov.UIPovHandEditor;
+import mchorse.bbs_mod.ui.pov.actions.UIFormattedTextarea;
 import mchorse.bbs_mod.ui.pov.section.HudEditorSection;
 import mchorse.bbs_mod.ui.utils.Area;
 import mchorse.bbs_mod.utils.MathUtils;
@@ -1150,6 +1151,24 @@ public class PovTest
         check(rangeActions.get(1).tick.get() == 0 && rangeActions.get(1).duration.get() == 20, "Clip outside recording range remains untouched");
         check(rangeActions.get(2).tick.get() == 70 && rangeActions.get(2).duration.get() == 30, "Right straddle starts at 70 with duration 30 [70, 100)");
         check(Math.abs(((BossBarPovActionClip) rangeActions.get(2)).percent.interpolate(0F) - 0.6F) < 0.01F, "Right straddle preserves interpolated keyframe value at split tick");
+
+        /* UIFormattedTextarea luminance-weighted snapColorCode & Chat HIDE_HUD prefix */
+        check(UIFormattedTextarea.snapColorCode(0xFF5555) == 'c', "Light red snaps to §c");
+        check(UIFormattedTextarea.snapColorCode(0xAA0000) == '4', "Dark red snaps to §4");
+        check(UIFormattedTextarea.snapColorCode(0x55FF55) == 'a', "Bright green snaps to §a");
+        check(UIFormattedTextarea.snapColorCode(0x0000AA) == '1', "Dark blue snaps to §1");
+        check(UIFormattedTextarea.snapColorCode(0xFFFFFF) == 'f', "White snaps to §f");
+        check(UIFormattedTextarea.snapColorCode(0x000000) == '0', "Black snaps to §0");
+        check(ChatPovActionClip.isHiddenFromHud(ChatPovActionClip.withHideHudPrefix("secret", true)), "HIDE_HUD prefix applied");
+        check("secret".equals(ChatPovActionClip.stripHideHudPrefix(ChatPovActionClip.withHideHudPrefix("secret", true))), "HIDE_HUD prefix stripped cleanly");
+
+        /* MenuPovActionClip blocksCrosshair */
+        MenuPovActionClip sleepUnblocked = new MenuPovActionClip();
+
+        sleepUnblocked.menuType.set(MenuPovActionClip.MENU_SLEEP);
+        PovActionClip.constant(sleepUnblocked.leaveBed, 0F, false);
+        check(!sleepUnblocked.blocksCrosshair(0F), "Sleep menu with leave_bed == false unblocks crosshair");
+        check(!sleepUnblocked.isCursorVisible(0F), "Sleep menu with leave_bed == false hides cursor");
     }
 
 

@@ -50,8 +50,24 @@ import mchorse.bbs_mod.camera.clips.screen.MotionClip;
 import mchorse.bbs_mod.camera.clips.screen.RetroClip;
 import mchorse.bbs_mod.camera.clips.screen.VignetteClip;
 import mchorse.bbs_mod.camera.clips.screen.RadialBlurClip;
+import mchorse.bbs_mod.pov.actions.BossBarPovActionClip;
+import mchorse.bbs_mod.pov.actions.CameraShakePovActionClip;
+import mchorse.bbs_mod.pov.actions.ChatPovActionClip;
+import mchorse.bbs_mod.pov.actions.MenuPovActionClip;
+import mchorse.bbs_mod.pov.actions.ParticleEffectPovActionClip;
+import mchorse.bbs_mod.pov.actions.ScreenEffectPovActionClip;
+import mchorse.bbs_mod.pov.actions.StatusEffectsPovActionClip;
+import mchorse.bbs_mod.pov.actions.ToastPovActionClip;
+import mchorse.bbs_mod.pov.actions.ViewParticlePovActionClip;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.ui.pov.UIPovClip;
+import mchorse.bbs_mod.ui.pov.actions.UIBossBarActionClip;
+import mchorse.bbs_mod.ui.pov.actions.UICameraShakeActionClip;
+import mchorse.bbs_mod.ui.pov.actions.UIMenuActionClip;
+import mchorse.bbs_mod.ui.pov.actions.UIParticleEffectActionClip;
+import mchorse.bbs_mod.ui.pov.actions.UIScreenEffectActionClip;
+import mchorse.bbs_mod.ui.pov.actions.UIStatusEffectsActionClip;
+import mchorse.bbs_mod.ui.pov.actions.UIToastActionClip;
 import mchorse.bbs_mod.camera.data.Placement;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.camera.utils.TimeUtils;
@@ -189,6 +205,16 @@ public abstract class UIClip <T extends Clip> extends UIElement
         register(DamageActionClip.class, UIDamageActionClip::new);
         register(ItemDropActionClip.class, UIItemDropActionClip::new);
         register(SwipeActionClip.class, UISwipeActionClip::new);
+
+        register(ChatPovActionClip.class, mchorse.bbs_mod.ui.pov.actions.UIChatActionClip::new);
+        register(BossBarPovActionClip.class, UIBossBarActionClip::new);
+        register(ToastPovActionClip.class, UIToastActionClip::new);
+        register(StatusEffectsPovActionClip.class, UIStatusEffectsActionClip::new);
+        register(ScreenEffectPovActionClip.class, UIScreenEffectActionClip::new);
+        register(ParticleEffectPovActionClip.class, UIParticleEffectActionClip::new);
+        register(ViewParticlePovActionClip.class, UIParticleEffectActionClip::new);
+        register(MenuPovActionClip.class, UIMenuActionClip::new);
+        register(CameraShakePovActionClip.class, UICameraShakeActionClip::new);
     }
 
     public static <T extends Clip> void register(Class<T> clazz, IUIClipFactory<T> factory)

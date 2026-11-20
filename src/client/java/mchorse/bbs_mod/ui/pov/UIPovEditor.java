@@ -14,8 +14,8 @@ import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
 import mchorse.bbs_mod.ui.framework.elements.input.UIPropTransform;
 import mchorse.bbs_mod.ui.framework.elements.input.drag.TransformSpace;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeEditor;
-import mchorse.bbs_mod.ui.framework.elements.utils.UILabel;
 import mchorse.bbs_mod.ui.framework.elements.utils.UITimelineCategoryBar;
+import mchorse.bbs_mod.ui.pov.section.ActionsEditorSection;
 import mchorse.bbs_mod.ui.pov.section.BodyPartEditorSection;
 import mchorse.bbs_mod.ui.pov.section.HandEditorSection;
 import mchorse.bbs_mod.ui.pov.section.HudEditorSection;
@@ -34,11 +34,11 @@ public class UIPovEditor extends UIElement
     private final UIFilmPanel filmPanel;
     private final UITimelineCategoryBar iconBar = new UITimelineCategoryBar(0);
     private final UIElement content = new UIElement();
-    private final UIElement actionsPlaceholder = createPlaceholder("POV Actions (Phase 4)");
 
     public final HudEditorSection hudSection;
     public final HandEditorSection handSection;
     public final BodyPartEditorSection bodyPartSection;
+    public final ActionsEditorSection actionsSection;
 
     private Section activeSection = Section.HAND;
     private Replay replay;
@@ -47,24 +47,13 @@ public class UIPovEditor extends UIElement
     private boolean propertiesVisible = true;
 
 
-    private static UIElement createPlaceholder(String text)
-    {
-        UIElement element = new UIElement();
-        UILabel label = new UILabel(IKey.constant(text)).color(0xff888888, false).labelAnchor(0.5F, 0.5F);
-
-        label.relative(element).full(element);
-        element.add(label);
-
-        return element;
-    }
-
-
     public UIPovEditor(UIFilmPanel filmPanel)
     {
         this.filmPanel = filmPanel;
         this.hudSection = new HudEditorSection(filmPanel);
         this.handSection = new HandEditorSection(filmPanel);
         this.bodyPartSection = new BodyPartEditorSection(filmPanel);
+        this.actionsSection = new ActionsEditorSection(filmPanel);
 
         this.iconBar.relative(this).x(0).y(0).w(CATEGORY_BAR_WIDTH).h(1F);
         this.content.relative(this).x(CATEGORY_BAR_WIDTH).y(0).w(1F, -CATEGORY_BAR_WIDTH).h(1F);
@@ -106,7 +95,7 @@ public class UIPovEditor extends UIElement
             case HOTBAR -> this.hudSection;
             case HAND -> this.handSection;
             case BODY_PART -> this.bodyPartSection;
-            case ACTIONS -> this.actionsPlaceholder;
+            case ACTIONS -> this.actionsSection;
         };
 
         view.relative(this.content).full(this.content);
@@ -154,6 +143,7 @@ public class UIPovEditor extends UIElement
         String partPath = this.filmPanel.replayEditor != null ? this.filmPanel.replayEditor.getSelectedPovPart() : "";
 
         this.bodyPartSection.setReplay(replay, partPath);
+        this.actionsSection.setReplay(replay);
         this.syncReplayEditorKeyframeDelegate();
     }
 
@@ -228,6 +218,7 @@ public class UIPovEditor extends UIElement
     private void updateVisibility()
     {
         boolean visible = this.isVisible();
+        boolean actionsActive = visible && this.activeSection == Section.ACTIONS;
 
         this.hudSection.setTimelineVisible(this.timelineVisible && visible);
         this.hudSection.setPropertiesVisible(this.propertiesVisible && visible);
@@ -235,6 +226,8 @@ public class UIPovEditor extends UIElement
         this.handSection.setPropertiesVisible(this.propertiesVisible && visible);
         this.bodyPartSection.setTimelineVisible(this.timelineVisible && visible);
         this.bodyPartSection.setPropertiesVisible(this.propertiesVisible && visible);
+        this.actionsSection.setTimelineVisible(this.timelineVisible && actionsActive);
+        this.actionsSection.setPropertiesVisible(this.propertiesVisible && actionsActive);
     }
 
 
