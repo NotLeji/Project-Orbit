@@ -2,10 +2,13 @@ package mchorse.bbs_mod.camera.controller;
 
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.camera.Camera;
+import mchorse.bbs_mod.film.WorldFilmController;
+import mchorse.bbs_mod.pov.camera.PovPlaybackContext;
 import mchorse.bbs_mod.utils.clips.Clips;
 
 public class PlayCameraController extends CameraWorkCameraController
 {
+    private WorldFilmController filmController;
     private int ticks;
     private int duration;
 
@@ -18,9 +21,27 @@ public class PlayCameraController extends CameraWorkCameraController
         this.duration = clips.calculateDuration();
     }
 
+    public PlayCameraController setFilmController(WorldFilmController filmController)
+    {
+        this.filmController = filmController;
+
+        return this;
+    }
+
     @Override
     public void setup(Camera camera, float transition)
     {
+        if (this.filmController != null)
+        {
+            float cursor = PovPlaybackContext.getPlaybackCursor(this.filmController, this.filmController.paused ? 0F : transition);
+            int evalTick = (int) Math.floor(cursor);
+            float evalFrac = cursor - evalTick;
+
+            this.apply(camera, evalTick, evalFrac);
+
+            return;
+        }
+
         this.apply(camera, this.ticks, transition);
     }
 
@@ -28,6 +49,18 @@ public class PlayCameraController extends CameraWorkCameraController
     public void update()
     {
         super.update();
+
+        if (this.filmController != null)
+        {
+            this.ticks = this.filmController.getTick();
+
+            if (this.filmController.hasFinished() || !BBSModClient.getFilms().getControllers().contains(this.filmController))
+            {
+                BBSModClient.getCameraController().remove(this);
+            }
+
+            return;
+        }
 
         this.ticks += 1;
 

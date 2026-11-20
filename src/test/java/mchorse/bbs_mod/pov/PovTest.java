@@ -8,6 +8,8 @@ import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.pov.camera.PovHeadLookEvaluator;
+import mchorse.bbs_mod.pov.camera.PovPlaybackContext;
+import mchorse.bbs_mod.pov.camera.PovPlayerProtection;
 import mchorse.bbs_mod.pov.camera.PovSmoothSneak;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.pov.clip.PovClip;
@@ -18,6 +20,7 @@ import mchorse.bbs_mod.pov.data.RecordedPovActions;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
+import mchorse.bbs_mod.ui.film.controller.UIFilmController;
 import mchorse.bbs_mod.utils.clips.ClipFactory;
 import mchorse.bbs_mod.utils.clips.Clips;
 import mchorse.bbs_mod.utils.colors.Color;
@@ -28,6 +31,7 @@ import mchorse.bbs_mod.utils.pose.PoseTransform;
 import mchorse.bbs_mod.utils.pose.Transform;
 
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * Headless verification suite for BBS native POV systems.
@@ -50,6 +54,7 @@ public class PovTest
         testPovClipLayerPrecedence();
         testPovSmoothSneakEma();
         testHeadBoneResolution();
+        testPovCameraModeAndF4ClockAndProtection();
 
         if (failures > 0)
         {
@@ -374,6 +379,32 @@ public class PovTest
         check("torso/Head".equals(PovHeadLookEvaluator.findHeadBone(suffix)), "Slash-suffixed head bone resolves");
         check("rig.head".equals(PovHeadLookEvaluator.findHeadBone(dotSuffix)), "Dot-suffixed head bone resolves");
         check("player_head".equals(PovHeadLookEvaluator.findHeadBone(trailing)), "Trailing head bone resolves");
+    }
+
+
+    private static void testPovCameraModeAndF4ClockAndProtection()
+    {
+        check(UIFilmController.CAMERA_MODE_POV == 6, "CAMERA_MODE_POV is 6");
+        check(UIFilmController.MODE_COUNT == 7, "MODE_COUNT is 7");
+
+        float cursorAtStart = PovPlaybackContext.computeExportCursor(10F, 5, 5, 60);
+        float cursorAt60Frames = PovPlaybackContext.computeExportCursor(10F, 5, 65, 60);
+        float cursorAt20Fps = PovPlaybackContext.computeExportCursor(0F, 0, 10, 20);
+
+        check(Math.abs(cursorAtStart - 10F) < 0.0001F, "F4 export cursor starts at baseCursor");
+        check(Math.abs(cursorAt60Frames - 30F) < 0.0001F, "60 frames at 60fps advances 20 ticks");
+        check(Math.abs(cursorAt20Fps - 10F) < 0.0001F, "10 frames at 20fps advances 10 ticks");
+
+        UUID playerId = UUID.randomUUID();
+
+        check(!PovPlayerProtection.isProtected(playerId), "Player unprotected initially");
+        PovPlayerProtection.acquire(playerId);
+        PovPlayerProtection.acquire(playerId);
+        check(PovPlayerProtection.isProtected(playerId), "Player protected after acquire");
+        PovPlayerProtection.release(playerId);
+        check(PovPlayerProtection.isProtected(playerId), "Ref-counted protection stays active after 1 of 2 releases");
+        PovPlayerProtection.release(playerId);
+        check(!PovPlayerProtection.isProtected(playerId), "Protection clears after matching release");
     }
 
 

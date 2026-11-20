@@ -15,6 +15,7 @@ import mchorse.bbs_mod.camera.utils.TimeUtils;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.morphing.Morph;
 import mchorse.bbs_mod.network.ClientNetwork;
+import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.ui.ContentType;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.framework.elements.utils.Batcher2D;
@@ -95,11 +96,14 @@ public class Films
 
     public static void playFilm(Film film, boolean withCamera)
     {
-        FirstPersonFilmController filmController = new FirstPersonFilmController(film);
+        PovCameraClips.ensureLegacyClip(film);
 
-        if (withCamera && !film.hasFirstPerson())
+        FirstPersonFilmController filmController = new FirstPersonFilmController(film);
+        boolean hasPov = PovCameraClips.hasPovClip(film.camera);
+
+        if ((withCamera || hasPov) && !film.hasFirstPerson())
         {
-            PlayCameraController controller = new PlayCameraController(film.camera);
+            PlayCameraController controller = new PlayCameraController(film.camera).setFilmController(filmController);
 
             controller.getContext().entities.putAll(filmController.getEntities());
             BBSModClient.getCameraController().add(controller);
@@ -142,10 +146,8 @@ public class Films
         {
             if (play.getContext().clips == film.camera)
             {
-                if (BBSModClient.getCameraController().remove(play) instanceof RunnerCameraController controller)
-                {
-                    controller.getContext().shutdown();
-                }
+                BBSModClient.getCameraController().remove(play);
+                play.getContext().shutdown();
             }
         }
     }

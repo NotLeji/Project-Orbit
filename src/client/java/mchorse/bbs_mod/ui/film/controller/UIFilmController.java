@@ -35,6 +35,7 @@ import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.lezylight.LightGuideDrag;
 import mchorse.bbs_mod.morphing.Morph;
 import mchorse.bbs_mod.network.ClientNetwork;
+import mchorse.bbs_mod.pov.camera.PovCameraMode;
 import mchorse.bbs_mod.settings.values.ui.ValueMotionPath;
 import mchorse.bbs_mod.settings.values.ui.ValueOnionSkin;
 import mchorse.bbs_mod.ui.Keys;
@@ -91,6 +92,8 @@ public class UIFilmController extends UIElement implements GizmoViewport
     public static final int CAMERA_MODE_FIRST_PERSON = 3;
     public static final int CAMERA_MODE_THIRD_PERSON_BACK = 4;
     public static final int CAMERA_MODE_THIRD_PERSON_FRONT = 5;
+    public static final int CAMERA_MODE_POV = 6;
+    public static final int MODE_COUNT = 7;
 
     public final UIFilmPanel panel;
 
@@ -327,9 +330,9 @@ public class UIFilmController extends UIElement implements GizmoViewport
     public void setPov(int pov)
     {
         /* Shift-cycling down from 0 (or a setting saved by an older build) may hand a value
-         * outside 0..5; floorMod wraps it instead of letting -1 leak into the settings and
+         * outside 0..6; floorMod wraps it instead of letting -1 leak into the settings and
          * unlight every checkmark in the mode menu. */
-        this.pov = Math.floorMod(pov, 6);
+        this.pov = Math.floorMod(pov, MODE_COUNT);
         this.orbit.enabled = this.pov > 1;
 
         BBSSettings.editorCameraMode.set(this.pov);
@@ -754,8 +757,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
 
     /** The camera modes in the order the picker lists them. */
     private static final List<Integer> CAMERA_MODES = List.of(
-        CAMERA_MODE_CAMERA, CAMERA_MODE_FREE, CAMERA_MODE_ORBIT,
-        CAMERA_MODE_FIRST_PERSON, CAMERA_MODE_THIRD_PERSON_BACK, CAMERA_MODE_THIRD_PERSON_FRONT
+        CAMERA_MODE_CAMERA, CAMERA_MODE_FREE, CAMERA_MODE_ORBIT, CAMERA_MODE_POV
     );
 
     public static IKey getOrbitModeLabel(int povMode)
@@ -765,6 +767,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
         else if (povMode == UIFilmController.CAMERA_MODE_FIRST_PERSON) return UIKeys.FILM_REPLAY_ORBIT_FIRST_PERSON;
         else if (povMode == UIFilmController.CAMERA_MODE_THIRD_PERSON_BACK) return UIKeys.FILM_REPLAY_ORBIT_THIRD_PERSON_BACK;
         else if (povMode == UIFilmController.CAMERA_MODE_THIRD_PERSON_FRONT) return UIKeys.FILM_REPLAY_ORBIT_THIRD_PERSON_FRONT;
+        else if (povMode == UIFilmController.CAMERA_MODE_POV) return UIKeys.FILM_REPLAY_ORBIT_POV;
 
         return UIKeys.FILM_REPLAY_ORBIT_CAMERA;
     }
@@ -776,6 +779,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
         else if (povMode == UIFilmController.CAMERA_MODE_FIRST_PERSON) return Icons.VISIBLE;
         else if (povMode == UIFilmController.CAMERA_MODE_THIRD_PERSON_BACK) return Icons.ARROW_UP;
         else if (povMode == UIFilmController.CAMERA_MODE_THIRD_PERSON_FRONT) return Icons.ARROW_DOWN;
+        else if (povMode == UIFilmController.CAMERA_MODE_POV) return Icons.VISIBLE;
 
         return Icons.CAMERA;
     }
@@ -804,8 +808,13 @@ public class UIFilmController extends UIElement implements GizmoViewport
             return;
         }
 
+        int mode = this.getPovMode();
+        int menuMode = mode == CAMERA_MODE_FIRST_PERSON || mode == CAMERA_MODE_THIRD_PERSON_BACK || mode == CAMERA_MODE_THIRD_PERSON_FRONT
+            ? CAMERA_MODE_POV
+            : mode;
+
         UIChoiceMenu.of(CAMERA_MODES)
-            .current(this.getPovMode())
+            .current(menuMode)
             .icon(this::getOrbitModeIcon)
             .label(UIFilmController::getOrbitModeLabel)
             .open(this.getContext(), this::setPov);
@@ -877,6 +886,13 @@ public class UIFilmController extends UIElement implements GizmoViewport
 
     private void handleFirstThirdPerson(Camera camera, float transition, int mode)
     {
+        if (mode == CAMERA_MODE_POV)
+        {
+            PovCameraMode.apply(this, camera, transition);
+
+            return;
+        }
+
         IEntity controller = this.getCurrentEntity();
 
         if (controller == null)
@@ -958,7 +974,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
 
             int povMode = this.panel.getController().getPovMode();
 
-            if (povMode != UIFilmController.CAMERA_MODE_CAMERA && BBSSettings.recordingCameraPreview.get())
+            if (povMode != UIFilmController.CAMERA_MODE_CAMERA && povMode != UIFilmController.CAMERA_MODE_POV && BBSSettings.recordingCameraPreview.get())
             {
                 Recorder.renderCameraPreview(this.panel.getRunner().getPosition(), context.camera(), context.matrixStack());
             }

@@ -27,6 +27,7 @@ import mchorse.bbs_mod.video.EncoderProbe;
 import mchorse.bbs_mod.camera.controller.CameraController;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.pov.camera.PovHeadLookEvaluator;
+import mchorse.bbs_mod.pov.camera.PovPlaybackInput;
 import mchorse.bbs_mod.client.NightVision;
 import mchorse.bbs_mod.client.renderer.LivePlayerItemUse;
 import mchorse.bbs_mod.client.renderer.ModelBlockEntityRenderer;
@@ -372,6 +373,11 @@ public class BBSModClient implements ClientModInitializer
     public static KeyBinding getKeyRecordVideo()
     {
         return keyRecordVideo;
+    }
+
+    public static KeyBinding getKeyPlayFilm()
+    {
+        return keyPlayFilm;
     }
 
     public static boolean isVideoExportDelayPending()
@@ -1075,6 +1081,7 @@ public class BBSModClient implements ClientModInitializer
             /* Build the dashboard while nothing is asking for it, so that the key below
              * opens one that is already there */
             DashboardWarmup.tick(mc);
+            PovPlaybackInput.tick(mc);
 
             while (keyDashboard.wasPressed()) UIScreen.open(getDashboard());
             while (keyItemEditor.wasPressed()) this.keyOpenModelBlockEditor(mc);
@@ -1350,6 +1357,11 @@ public class BBSModClient implements ClientModInitializer
 
     private void keyRecordReplay()
     {
+        if (PovPlaybackInput.isPlaybackActive())
+        {
+            return;
+        }
+
         UIDashboard dashboard = getDashboard();
         UIFilmPanel panel = dashboard.getPanel(UIFilmPanel.class);
 

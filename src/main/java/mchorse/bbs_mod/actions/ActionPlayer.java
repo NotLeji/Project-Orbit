@@ -15,6 +15,7 @@ import mchorse.bbs_mod.mixin.EntityInvoker;
 import mchorse.bbs_mod.mixin.LivingEntityRollAccessor;
 import mchorse.bbs_mod.morphing.Morph;
 import mchorse.bbs_mod.network.ServerNetwork;
+import mchorse.bbs_mod.pov.camera.PovPlayerProtection;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.utils.DataPath;
 import net.minecraft.entity.Entity;
@@ -114,6 +115,11 @@ public class ActionPlayer
     {
         PlayerInventory inventory = this.serverPlayer.getInventory();
 
+        if (!this.borrowedEquipment)
+        {
+            PovPlayerProtection.acquire(this.serverPlayer);
+        }
+
         this.borrowedEquipment = true;
         this.cacheSelectedSlot = inventory.selectedSlot;
         this.fpEntity = new MCEntity(this.serverPlayer);
@@ -147,6 +153,11 @@ public class ActionPlayer
         PlayerInventory inventory = this.serverPlayer.getInventory();
 
         /* Playback can be stopped more than once (the film ends, then the manager stops it) */
+        if (this.borrowedEquipment)
+        {
+            PovPlayerProtection.release(this.serverPlayer);
+        }
+
         this.borrowedEquipment = false;
 
         for (int i = 0; i < this.cachedHotbar.size(); i++)

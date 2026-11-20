@@ -460,6 +460,7 @@ public class UIKeys
     public static final IKey FILM_REPLAY_ORBIT_FIRST_PERSON = L10n.lang("bbs.ui.film.replay.orbit.first_person");
     public static final IKey FILM_REPLAY_ORBIT_FREE = L10n.lang("bbs.ui.film.replay.orbit.free");
     public static final IKey FILM_REPLAY_ORBIT_ORBIT = L10n.lang("bbs.ui.film.replay.orbit.orbit");
+    public static final IKey FILM_REPLAY_ORBIT_POV = L10n.lang("bbs.ui.film.replay.orbit.pov");
     public static final IKey FILM_REPLAY_ORBIT_TELEPORT_TO_RECORDING = L10n.lang("bbs.ui.film.replay.orbit.teleport_to_recording");
     public static final IKey FILM_REPLAY_ORBIT_THIRD_PERSON_BACK = L10n.lang("bbs.ui.film.replay.orbit.third_person_back");
     public static final IKey FILM_REPLAY_ORBIT_THIRD_PERSON_FRONT = L10n.lang("bbs.ui.film.replay.orbit.third_person_front");

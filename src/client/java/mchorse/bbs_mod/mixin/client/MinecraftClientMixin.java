@@ -3,6 +3,7 @@ package mchorse.bbs_mod.mixin.client;
 import mchorse.bbs_mod.client.PreviewSnap;
 import mchorse.bbs_mod.forms.structure.StructureWand;
 import mchorse.bbs_mod.lezylight.LightRegistry;
+import mchorse.bbs_mod.pov.camera.PovPlaybackInput;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
@@ -34,7 +35,7 @@ public class MinecraftClientMixin
     @Inject(method = "doAttack", at = @At("HEAD"), cancellable = true)
     public void wandAttack(CallbackInfoReturnable<Boolean> cir)
     {
-        if (PreviewSnap.blocksInteractions() || StructureWand.onAttack())
+        if (PovPlaybackInput.isPlaybackActive() || PreviewSnap.blocksInteractions() || StructureWand.onAttack())
         {
             cir.setReturnValue(false);
         }
@@ -43,7 +44,7 @@ public class MinecraftClientMixin
     @Inject(method = "doItemUse", at = @At("HEAD"), cancellable = true)
     public void wandUse(CallbackInfo ci)
     {
-        if (PreviewSnap.blocksInteractions() || StructureWand.onUse())
+        if (PovPlaybackInput.isPlaybackActive() || PreviewSnap.blocksInteractions() || StructureWand.onUse())
         {
             ci.cancel();
         }

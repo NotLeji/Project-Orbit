@@ -16,6 +16,7 @@ import mchorse.bbs_mod.forms.entities.MCEntity;
 import mchorse.bbs_mod.forms.entities.StubEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.utils.RenderFrame;
+import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.settings.values.ui.ValueOnionSkin;
 import mchorse.bbs_mod.utils.CollectionUtils;
@@ -181,8 +182,10 @@ public class FilmEditorController extends BaseFilmController
     @Override
     protected boolean canUpdate(int i, Replay replay, IEntity entity, UpdateMode updateMode)
     {
+        int mode = this.controller.getPovMode();
+
         return super.canUpdate(i, replay, entity, updateMode)
-            || this.controller.getPovMode() != UIFilmController.CAMERA_MODE_FIRST_PERSON
+            || (mode != UIFilmController.CAMERA_MODE_FIRST_PERSON && mode != UIFilmController.CAMERA_MODE_POV)
             || !this.isCurrent(entity)
             || !this.controller.orbit.enabled;
     }
@@ -199,8 +202,11 @@ public class FilmEditorController extends BaseFilmController
     protected void renderEntity(WorldRenderContext context, Replay replay, IEntity entity)
     {
         boolean current = this.isCurrent(entity);
+        int mode = this.controller.getPovMode();
+        boolean hideSelectedPov = (mode == UIFilmController.CAMERA_MODE_FIRST_PERSON || mode == UIFilmController.CAMERA_MODE_POV) && current;
+        boolean hideClipPov = mode == UIFilmController.CAMERA_MODE_CAMERA && PovCameraClips.shouldHideReplay(this.film, replay, this.getTick());
 
-        if (!(this.controller.getPovMode() == UIFilmController.CAMERA_MODE_FIRST_PERSON && current))
+        if (!hideSelectedPov && !hideClipPov)
         {
             super.renderEntity(context, replay, entity);
         }

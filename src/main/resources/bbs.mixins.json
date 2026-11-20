@@ -12,6 +12,7 @@
         "WorldChunkMixin",
         "LivingEntityMixin",
         "ServerPlayerEntityMixin",
+        "ServerPlayerEntityPovMixin",
         "LimbAnimatorAccessor",
         "LevelPropertiesAccessor",
         "EntityInvoker",

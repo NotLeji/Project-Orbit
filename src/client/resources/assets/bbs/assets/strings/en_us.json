@@ -3055,5 +3055,6 @@
 	"bbs.config.pov.cursor_crop-comment": "Pixel crop insets (left, top, right, bottom) for the POV cursor texture.",
 	"bbs.config.pov.cursor_default_scale": "Cursor default scale",
 	"bbs.config.pov.cursor_default_scale-comment": "Default scale multiplier for rendered POV cursors.",
-	"bbs.ui.camera.clips.bbs:pov": "POV"
+	"bbs.ui.camera.clips.bbs:pov": "POV",
+	"bbs.ui.film.replay.orbit.pov": "POV"
 }

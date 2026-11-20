@@ -13,6 +13,28 @@ import java.util.List;
 public class PovCameraClips
 {
     /**
+     * Returns whether {@code camera} contains any {@link PovClip}.
+     */
+    public static boolean hasPovClip(Clips camera)
+    {
+        if (camera == null)
+        {
+            return false;
+        }
+
+        for (Clip clip : camera.get())
+        {
+            if (clip instanceof PovClip)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+
+    /**
      * Returns the highest-layer enabled {@link PovClip} active at {@code ticks}, or {@code null}.
      */
     public static PovClip getActivePovClip(Clips camera, int ticks)
