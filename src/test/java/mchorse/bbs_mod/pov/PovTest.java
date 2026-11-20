@@ -28,6 +28,12 @@ import mchorse.bbs_mod.pov.actions.ViewParticlePovActionClip;
 import mchorse.bbs_mod.pov.actions.gui.GuiClipNormalizer;
 import mchorse.bbs_mod.pov.actions.gui.GuiSlotChannels;
 import mchorse.bbs_mod.pov.actions.gui.GuiSlotSchema;
+import mchorse.bbs_mod.pov.gui.GuiActionRenderer;
+import mchorse.bbs_mod.pov.gui.GuiRecipeBook;
+import mchorse.bbs_mod.pov.gui.GuiSlotDragPreview;
+import mchorse.bbs_mod.pov.gui.GuiStandardLayoutRenderer;
+import mchorse.bbs_mod.pov.gui.GuiTypeEntry;
+import mchorse.bbs_mod.pov.gui.screens.BookScreenRenderer;
 import mchorse.bbs_mod.pov.camera.CameraShakeApplier;
 import mchorse.bbs_mod.pov.camera.PovBlockOutlineRenderer;
 import mchorse.bbs_mod.pov.camera.PovEffectSuppression;
@@ -1374,6 +1380,45 @@ public class PovTest
 
         switcherClip.guiId.set(GuiSlotSchema.GUI_GAMEMODE_SWITCHER);
         check(Math.abs(switcherClip.resolveBgOpacity(0F) - 0F) < 0.0001F, "gamemode_switcher defaults bg_opacity to 0F");
+
+        /* Task 3: GuiTypeEntry, Recipe Book shift, Drag Preview, Book PAGE_SEP, GuiActionRenderer */
+        check(GuiTypeEntry.all().size() == 29, "GuiTypeEntry registers all 29 GUI entries");
+        check(GuiTypeEntry.INVENTORY_TEXTURE.equals(GuiTypeEntry.get(GuiSlotSchema.GUI_CRAFTER).texture()), "Crafter falls back to inventory texture");
+        check(GuiRecipeBook.RECIPE_OPEN_SHIFT == 77, "Recipe book shift is 77px");
+
+        int[] invClosed = GuiStandardLayoutRenderer.computeGuiOrigin(inv, 0, 0, 800, 450, false);
+        int[] invOpen = GuiStandardLayoutRenderer.computeGuiOrigin(inv, 0, 0, 800, 450, true);
+        int[] chestOpen = GuiStandardLayoutRenderer.computeGuiOrigin(chest, 0, 0, 800, 450, true);
+
+        check(invOpen[0] - invClosed[0] == 77, "Open recipe book shifts inventory +77px");
+        check(chestOpen[0] == GuiStandardLayoutRenderer.computeGuiOrigin(chest, 0, 0, 800, 450, false)[0], "Chest ignores recipe book shift");
+
+        GuiSlotDragPreview.DragState drag = GuiSlotDragPreview.parse("0|64|minecraft:stone|slot_0,slot_1,slot_2,slot_3");
+
+        check(drag != null && drag.button() == 0 && drag.originalCount() == 64 && drag.slotKeys().size() == 4, "GuiSlotDragPreview parses drag state");
+        check(GuiSlotDragPreview.computePerSlotCount(0, 64, 4, 64) == 16, "Left drag distributes evenly (64 / 4 = 16)");
+        check(GuiSlotDragPreview.computePerSlotCount(1, 64, 4, 64) == 1, "Right drag places 1 per slot");
+        check("\u001e".equals(BookScreenRenderer.PAGE_SEP), "BookScreenRenderer uses \\u001e PAGE_SEP");
+
+        RecordedPovActions guiActions = new RecordedPovActions();
+        GuiPovActionClip lowGui = new GuiPovActionClip();
+        GuiPovActionClip topGui = new GuiPovActionClip();
+
+        lowGui.tick.set(0);
+        lowGui.duration.set(50);
+        lowGui.layer.set(0);
+        lowGui.guiId.set(GuiSlotSchema.GUI_CHEST);
+        topGui.tick.set(10);
+        topGui.duration.set(20);
+        topGui.layer.set(2);
+        topGui.guiId.set(GuiSlotSchema.GUI_INVENTORY);
+        guiActions.addClip(lowGui);
+        guiActions.addClip(topGui);
+
+        GuiPovActionClip activeAt15 = GuiActionRenderer.findActiveGui(guiActions, 15F);
+
+        check(activeAt15 == topGui && GuiActionRenderer.isInventoryGui(activeAt15), "GuiActionRenderer picks highest-layer GUI and detects inventory sidebar mode");
+        check(!GuiActionRenderer.isInventoryGui(lowGui), "Chest GUI does not trigger inventory sidebar mode");
     }
 
 

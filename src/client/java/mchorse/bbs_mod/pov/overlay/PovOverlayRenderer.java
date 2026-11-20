@@ -7,9 +7,12 @@ import mchorse.bbs_mod.client.PreviewSnap;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.pov.actions.ChatPovActionClip;
+import mchorse.bbs_mod.pov.actions.GuiPovActionClip;
 import mchorse.bbs_mod.pov.camera.PovPlaybackContext;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.pov.clip.PovClip;
+import mchorse.bbs_mod.pov.gui.GuiActionRenderer;
+import mchorse.bbs_mod.pov.gui.LiveGuiPreviewRenderer;
 import mchorse.bbs_mod.pov.hand.PovHandRenderer;
 import mchorse.bbs_mod.pov.hud.PovHudRenderer;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
@@ -120,6 +123,11 @@ public class PovOverlayRenderer
             renderedThisFrame = true;
 
             return;
+        }
+
+        if (BBSModClient.getFilms().getRecorder() != null)
+        {
+            LiveGuiPreviewRenderer.renderIfActive(mc);
         }
 
         PovSpyglassZoomHelper.reset();
@@ -249,7 +257,9 @@ public class PovOverlayRenderer
 
         ScreenEffectActionRenderer.renderAndSync(drawContext, mc, replay, exactTick, originX, originY, width, height, target.screenEffects);
 
-        boolean guiActive = false;
+        GuiPovActionClip activeGui = target.actions ? GuiActionRenderer.findActiveGui(replay, exactTick) : null;
+        boolean guiActive = activeGui != null;
+        boolean hideEffectsForInventory = guiActive && GuiActionRenderer.isInventoryGui(activeGui);
         boolean menuBlocksCrosshair = MenuActionRenderer.blocksCrosshair(replay, exactTick, target.actions);
 
         PovHudRenderer.getInstance().render(
@@ -273,7 +283,21 @@ public class PovOverlayRenderer
             renderChat(drawContext, mc, target.film, replay, exactTick, originX, originY, width, height);
             BossBarActionRenderer.render(drawContext, mc, replay, exactTick, originX, originY, width);
             ToastActionRenderer.render(drawContext, mc, replay, exactTick, originX, originY, width);
-            StatusEffectsActionRenderer.renderHud(drawContext, mc, replay, exactTick, originX, originY, width, false);
+            StatusEffectsActionRenderer.renderHud(drawContext, mc, replay, exactTick, originX, originY, width, hideEffectsForInventory);
+
+            if (activeGui != null)
+            {
+                GuiActionRenderer.GuiRenderBounds bounds = GuiActionRenderer.render(drawContext, mc, replay, activeGui, exactTick, originX, originY, width, height);
+
+                if (hideEffectsForInventory && bounds != null)
+                {
+                    int sidebarX = bounds.right() + 2;
+                    int availWidth = Math.max(0, originX + width - sidebarX);
+
+                    StatusEffectsActionRenderer.renderInventorySidebar(drawContext, mc, replay, exactTick, sidebarX, bounds.top(), availWidth);
+                }
+            }
+
             MenuActionRenderer.render(drawContext, mc, replay, exactTick, originX, originY, width, height);
         }
 
@@ -282,7 +306,7 @@ public class PovOverlayRenderer
             boolean forceVisible = MenuActionRenderer.forcesCursor(replay, exactTick, target.actions);
             boolean forceHidden = MenuActionRenderer.hidesCursor(replay, exactTick, target.actions);
 
-            PovCursorRenderer.render(drawContext, mc, replay, exactTick, originX, originY, width, height, forceVisible, forceHidden);
+            PovCursorRenderer.render(drawContext, mc, replay, exactTick, originX, originY, width, height, forceVisible, forceHidden, activeGui);
         }
     }
 

@@ -6,6 +6,7 @@ import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.graphics.texture.Texture;
+import mchorse.bbs_mod.pov.actions.GuiPovActionClip;
 import mchorse.bbs_mod.pov.data.RecordedHudData;
 import mchorse.bbs_mod.pov.hud.HotbarLayoutTransform;
 import mchorse.bbs_mod.resources.Link;
@@ -56,23 +57,41 @@ public class PovCursorRenderer
     public static void render(DrawContext drawContext, MinecraftClient mc, Replay replay, float exactTick,
         int originX, int originY, int width, int height, boolean forceVisible, boolean forceHidden)
     {
+        render(drawContext, mc, replay, exactTick, originX, originY, width, height, forceVisible, forceHidden, null);
+    }
+
+
+    /**
+     * Renders the POV cursor with fallback to {@code activeGui} cursor channels when HUD cursor channels are empty.
+     */
+    public static void render(DrawContext drawContext, MinecraftClient mc, Replay replay, float exactTick,
+        int originX, int originY, int width, int height, boolean forceVisible, boolean forceHidden,
+        GuiPovActionClip activeGui)
+    {
         if (drawContext == null || replay == null || forceHidden)
         {
             return;
         }
 
         RecordedHudData hud = replay.keyframes.hud;
-        boolean channelVisible = !hud.cursorVisible.isEmpty() && Boolean.TRUE.equals(hud.cursorVisible.interpolate(exactTick));
+        float relGuiTick = activeGui != null ? exactTick - activeGui.tick.get() : 0F;
+        boolean channelVisible = !hud.cursorVisible.isEmpty()
+            ? Boolean.TRUE.equals(hud.cursorVisible.interpolate(exactTick))
+            : (activeGui != null && activeGui.isCursorVisible(relGuiTick));
 
         if (!forceVisible && !channelVisible)
         {
             return;
         }
 
-        Transform layout = hud.cursorLayout.isEmpty() ? Transform.DEFAULT : hud.cursorLayout.interpolate(exactTick);
+        Transform layout = !hud.cursorLayout.isEmpty()
+            ? hud.cursorLayout.interpolate(exactTick)
+            : (activeGui != null ? activeGui.resolveCursorLayout(relGuiTick) : Transform.DEFAULT);
         float cx = originX + width * 0.5F + layout.translate.x * HotbarLayoutTransform.PIXELS_PER_UNIT;
         float cy = originY + height * 0.5F - layout.translate.y * HotbarLayoutTransform.PIXELS_PER_UNIT;
-        ItemStack cursorItem = hud.cursorItem.isEmpty() ? ItemStack.EMPTY : hud.cursorItem.interpolate(exactTick, ItemStack.EMPTY);
+        ItemStack cursorItem = !hud.cursorItem.isEmpty()
+            ? hud.cursorItem.interpolate(exactTick, ItemStack.EMPTY)
+            : (activeGui != null ? activeGui.resolveCursorItem(relGuiTick) : ItemStack.EMPTY);
 
         if (cursorItem != null && !cursorItem.isEmpty())
         {

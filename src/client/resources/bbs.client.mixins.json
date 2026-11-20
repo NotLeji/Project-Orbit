@@ -64,7 +64,8 @@
         "ParticleManagerInvoker",
         "ParticleManagerMixin",
         "ParticleMixin",
-        "LightmapTextureManagerPovMixin"
+        "LightmapTextureManagerPovMixin",
+        "ScreenPovSuppressMixin"
     ],
     "injectors": {
         "defaultRequire": 1
