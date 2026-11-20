@@ -475,11 +475,11 @@ public class MinecraftServerTools
     }
 
 
-    private static JsonObject teleportPlayer(MinecraftServer server, JsonObject args)
+    private static ServerPlayerEntity resolvePlayer(MinecraftServer server, JsonObject args)
     {
         ServerPlayerEntity player = null;
 
-        if (args.has("player") && !args.get("player").getAsString().isEmpty())
+        if (args.has("player") && !args.get("player").isJsonNull() && !args.get("player").getAsString().isEmpty())
         {
             player = server.getPlayerManager().getPlayer(args.get("player").getAsString());
         }
@@ -492,6 +492,14 @@ public class MinecraftServerTools
         {
             throw new IllegalStateException("No matching online player found");
         }
+
+        return player;
+    }
+
+
+    private static JsonObject teleportPlayer(MinecraftServer server, JsonObject args)
+    {
+        ServerPlayerEntity player = resolvePlayer(server, args);
 
         ServerWorld world = args.has("dimension") ? resolveWorld(server, args) : player.getServerWorld();
         double x = requireDouble(args, "x");
@@ -575,21 +583,7 @@ public class MinecraftServerTools
     private static JsonObject hidePlayer(MinecraftServer server, JsonObject args)
     {
         boolean hidden = !args.has("hidden") || args.get("hidden").isJsonNull() || args.get("hidden").getAsBoolean();
-        ServerPlayerEntity player = null;
-
-        if (args.has("player") && !args.get("player").isJsonNull() && !args.get("player").getAsString().isEmpty())
-        {
-            player = server.getPlayerManager().getPlayer(args.get("player").getAsString());
-        }
-        else if (!server.getPlayerManager().getPlayerList().isEmpty())
-        {
-            player = server.getPlayerManager().getPlayerList().get(0);
-        }
-
-        if (player == null)
-        {
-            throw new IllegalStateException("No matching online player found");
-        }
+        ServerPlayerEntity player = resolvePlayer(server, args);
 
         player.setInvisible(hidden);
 
@@ -785,6 +779,25 @@ public class MinecraftServerTools
 
             schema.add("required", req);
         }
+    }
+
+
+    public static JsonObject schema(String[] required, String... triplets)
+    {
+        JsonObject schema = objectSchema();
+        JsonObject props = schema.getAsJsonObject("properties");
+
+        for (int i = 0; i + 2 < triplets.length; i += 3)
+        {
+            addProp(props, triplets[i], triplets[i + 1], triplets[i + 2]);
+        }
+
+        if (required != null && required.length > 0)
+        {
+            setRequired(schema, required);
+        }
+
+        return schema;
     }
 
 

@@ -160,17 +160,7 @@ public class BbsClientTools
 
         if ("open".equals(action))
         {
-            String filmId = MinecraftServerTools.requireString(args, "id");
-            Film film = BBSMod.getFilms().load(filmId);
-
-            if (film == null)
-            {
-                throw new IllegalArgumentException("Film not found: " + filmId);
-            }
-
-            dashboard.setPanel(panel);
-            panel.fill(film);
-            UIScreen.open(dashboard);
+            openFilmInPanel(MinecraftServerTools.requireString(args, "id"));
         }
         else if ("play".equals(action) && !panel.isRunning())
         {
@@ -337,21 +327,7 @@ public class BbsClientTools
         int replayIndex = args.has("replayIndex") && !args.get("replayIndex").isJsonNull()
             ? args.get("replayIndex").getAsInt()
             : 0;
-        UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
-
-        if (panel == null || panel.getData() == null)
-        {
-            throw new IllegalStateException("No film open in UIFilmPanel");
-        }
-
-        List<Replay> replays = panel.getData().replays.getList();
-
-        if (replayIndex < 0 || replayIndex >= replays.size())
-        {
-            throw new IllegalArgumentException("Invalid replayIndex: " + replayIndex);
-        }
-
-        Form form = replays.get(replayIndex).form.get();
+        Form form = requireOpenReplay(replayIndex).form.get();
         JsonObject out = new JsonObject();
         out.addProperty("replayIndex", replayIndex);
 
@@ -370,21 +346,7 @@ public class BbsClientTools
         int replayIndex = MinecraftServerTools.requireInt(args, "replayIndex");
         String key = MinecraftServerTools.requireString(args, "property");
         String rawValue = MinecraftServerTools.requireString(args, "value");
-        UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
-
-        if (panel == null || panel.getData() == null)
-        {
-            throw new IllegalStateException("No film open in UIFilmPanel");
-        }
-
-        List<Replay> replays = panel.getData().replays.getList();
-
-        if (replayIndex < 0 || replayIndex >= replays.size())
-        {
-            throw new IllegalArgumentException("Invalid replayIndex: " + replayIndex);
-        }
-
-        Form form = replays.get(replayIndex).form.get();
+        Form form = requireOpenReplay(replayIndex).form.get();
 
         if (form == null)
         {
@@ -430,6 +392,64 @@ public class BbsClientTools
         out.addProperty("property", key);
 
         return out;
+    }
+
+
+    public static UIFilmPanel requireOpenPanel()
+    {
+        UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
+
+        if (panel == null || panel.getData() == null)
+        {
+            throw new IllegalStateException("No film open in UIFilmPanel");
+        }
+
+        return panel;
+    }
+
+
+    public static Replay requireOpenReplay(int replayIndex)
+    {
+        UIFilmPanel panel = requireOpenPanel();
+        List<Replay> replays = panel.getData().replays.getList();
+
+        if (replayIndex < 0 || replayIndex >= replays.size())
+        {
+            throw new IllegalArgumentException("Invalid replayIndex: " + replayIndex);
+        }
+
+        return replays.get(replayIndex);
+    }
+
+
+    public static UIFilmPanel openFilmInPanel(String filmId)
+    {
+        UIDashboard dashboard = BBSModClient.getDashboard();
+        UIFilmPanel panel = dashboard.getPanel(UIFilmPanel.class);
+
+        if (panel.getData() == null || !filmId.equals(panel.getData().getId()))
+        {
+            Film film = BBSMod.getFilms().load(filmId);
+
+            if (film == null)
+            {
+                throw new IllegalArgumentException("Film not found: " + filmId);
+            }
+
+            dashboard.setPanel(panel);
+            panel.fill(film);
+        }
+        else
+        {
+            dashboard.setPanel(panel);
+        }
+
+        if (UIScreen.getCurrentMenu() != dashboard)
+        {
+            UIScreen.open(dashboard);
+        }
+
+        return panel;
     }
 
 

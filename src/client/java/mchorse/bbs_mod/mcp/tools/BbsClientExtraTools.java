@@ -133,40 +133,9 @@ public class BbsClientExtraTools
 
     private static JsonObject startExport(JsonObject args)
     {
-        UIDashboard dashboard = BBSModClient.getDashboard();
-        UIFilmPanel panel = dashboard.getPanel(UIFilmPanel.class);
-
-        if (args.has("id") && !args.get("id").isJsonNull())
-        {
-            String filmId = args.get("id").getAsString();
-
-            if (panel.getData() == null || !filmId.equals(panel.getData().getId()))
-            {
-                Film film = BBSMod.getFilms().load(filmId);
-
-                if (film == null)
-                {
-                    throw new IllegalArgumentException("Film not found: " + filmId);
-                }
-
-                dashboard.setPanel(panel);
-                panel.fill(film);
-            }
-            else
-            {
-                dashboard.setPanel(panel);
-            }
-
-            if (UIScreen.getCurrentMenu() != dashboard)
-            {
-                UIScreen.open(dashboard);
-            }
-        }
-
-        if (panel.getData() == null)
-        {
-            throw new IllegalStateException("No film open in UIFilmPanel");
-        }
+        UIFilmPanel panel = args.has("id") && !args.get("id").isJsonNull()
+            ? BbsClientTools.openFilmInPanel(args.get("id").getAsString())
+            : BbsClientTools.requireOpenPanel();
 
         if (panel.recorder.isExporting())
         {
@@ -312,30 +281,21 @@ public class BbsClientExtraTools
     private static JsonObject previewCameraFrame(JsonObject args)
     {
         int tick = MinecraftServerTools.requireInt(args, "tick");
-        UIDashboard dashboard = BBSModClient.getDashboard();
-        UIFilmPanel panel = dashboard.getPanel(UIFilmPanel.class);
+        UIFilmPanel panel;
 
         if (args.has("id") && !args.get("id").isJsonNull())
         {
-            String filmId = args.get("id").getAsString();
-
-            if (panel.getData() == null || !filmId.equals(panel.getData().getId()))
-            {
-                Film film = BBSMod.getFilms().load(filmId);
-
-                if (film == null)
-                {
-                    throw new IllegalArgumentException("Film not found: " + filmId);
-                }
-
-                dashboard.setPanel(panel);
-                panel.fill(film);
-            }
+            panel = BbsClientTools.openFilmInPanel(args.get("id").getAsString());
         }
-
-        if (UIScreen.getCurrentMenu() != dashboard)
+        else
         {
-            UIScreen.open(dashboard);
+            panel = BbsClientTools.requireOpenPanel();
+            UIDashboard dashboard = BBSModClient.getDashboard();
+
+            if (UIScreen.getCurrentMenu() != dashboard)
+            {
+                UIScreen.open(dashboard);
+            }
         }
 
         panel.getController().setPov(UIFilmController.CAMERA_MODE_CAMERA);
@@ -405,22 +365,10 @@ public class BbsClientExtraTools
     {
         int replayIndex = MinecraftServerTools.requireInt(args, "replayIndex");
         String mode = args.has("mode") && !args.get("mode").isJsonNull() ? args.get("mode").getAsString() : "ik";
-        UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
-
-        if (panel == null || panel.getData() == null)
-        {
-            throw new IllegalStateException("No film open in UIFilmPanel");
-        }
-
+        UIFilmPanel panel = BbsClientTools.requireOpenPanel();
         Film film = panel.getData();
         List<Replay> replays = film.replays.getList();
-
-        if (replayIndex < 0 || replayIndex >= replays.size())
-        {
-            throw new IllegalArgumentException("Invalid replayIndex: " + replayIndex);
-        }
-
-        Replay replay = replays.get(replayIndex);
+        Replay replay = BbsClientTools.requireOpenReplay(replayIndex);
         int start = args.has("start") && !args.get("start").isJsonNull() ? args.get("start").getAsInt() : 0;
         int end = args.has("end") && !args.get("end").isJsonNull() ? args.get("end").getAsInt() : film.camera.calculateDuration();
         int step = args.has("step") && !args.get("step").isJsonNull() ? Math.max(1, args.get("step").getAsInt()) : 1;
@@ -491,21 +439,7 @@ public class BbsClientExtraTools
     private static JsonObject setForm(JsonObject args)
     {
         int replayIndex = MinecraftServerTools.requireInt(args, "replayIndex");
-        UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
-
-        if (panel == null || panel.getData() == null)
-        {
-            throw new IllegalStateException("No film open in UIFilmPanel");
-        }
-
-        List<Replay> replays = panel.getData().replays.getList();
-
-        if (replayIndex < 0 || replayIndex >= replays.size())
-        {
-            throw new IllegalArgumentException("Invalid replayIndex: " + replayIndex);
-        }
-
-        Form form = replays.get(replayIndex).form.get();
+        Form form = BbsClientTools.requireOpenReplay(replayIndex).form.get();
 
         if (form == null)
         {
@@ -588,22 +522,9 @@ public class BbsClientExtraTools
     private static JsonObject duplicateFormReplay(JsonObject args)
     {
         int replayIndex = MinecraftServerTools.requireInt(args, "replayIndex");
-        UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
-
-        if (panel == null || panel.getData() == null)
-        {
-            throw new IllegalStateException("No film open in UIFilmPanel");
-        }
-
+        UIFilmPanel panel = BbsClientTools.requireOpenPanel();
         Film film = panel.getData();
-        List<Replay> replays = film.replays.getList();
-
-        if (replayIndex < 0 || replayIndex >= replays.size())
-        {
-            throw new IllegalArgumentException("Invalid replayIndex: " + replayIndex);
-        }
-
-        Replay source = replays.get(replayIndex);
+        Replay source = BbsClientTools.requireOpenReplay(replayIndex);
         Replay copy = film.replays.addReplay();
         String newReplayId = copy.getId();
         copy.fromData(source.toData());
