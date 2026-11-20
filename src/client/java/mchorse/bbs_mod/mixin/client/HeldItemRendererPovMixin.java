@@ -16,6 +16,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.Arm;
 import net.minecraft.util.Hand;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.gen.Accessor;
 import org.spongepowered.asm.mixin.gen.Invoker;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -31,6 +32,16 @@ public abstract class HeldItemRendererPovMixin implements PovHandRenderer.HeldIt
     @Invoker("renderFirstPersonItem")
     @Override
     public abstract void bbs$renderFirstPersonItem(AbstractClientPlayerEntity player, float tickDelta, float pitch, Hand hand, float swingProgress, ItemStack item, float equipProgress, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light);
+
+
+    @Accessor("equipProgressMainHand")
+    @Override
+    public abstract float bbs$getEquipProgressMainHand();
+
+
+    @Accessor("equipProgressOffHand")
+    @Override
+    public abstract float bbs$getEquipProgressOffHand();
 
 
     @Inject(

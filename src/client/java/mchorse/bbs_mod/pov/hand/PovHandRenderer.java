@@ -707,10 +707,15 @@ public class PovHandRenderer
 
 
     /**
-     * Duck interface implemented by {@code HeldItemRendererPovMixin} to invoke {@code renderFirstPersonItem}.
+     * Duck interface implemented by {@code HeldItemRendererPovMixin} to invoke {@code renderFirstPersonItem}
+     * and read live equip progress for recording.
      */
     public interface HeldItemAccessor
     {
         public void bbs$renderFirstPersonItem(AbstractClientPlayerEntity player, float tickDelta, float pitch, Hand hand, float swingProgress, ItemStack item, float equipProgress, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light);
+
+        public float bbs$getEquipProgressMainHand();
+
+        public float bbs$getEquipProgressOffHand();
     }
 }

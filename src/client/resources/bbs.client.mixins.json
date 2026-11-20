@@ -65,7 +65,8 @@
         "ParticleManagerMixin",
         "ParticleMixin",
         "LightmapTextureManagerPovMixin",
-        "ScreenPovSuppressMixin"
+        "ScreenPovSuppressMixin",
+        "DeathScreenPovAccessor"
     ],
     "injectors": {
         "defaultRequire": 1

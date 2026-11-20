@@ -73,6 +73,11 @@ import mchorse.bbs_mod.pov.overlay.PovNauseaApplier;
 import mchorse.bbs_mod.pov.overlay.PovSpyglassZoomHelper;
 import mchorse.bbs_mod.pov.overlay.StatusEffectsActionRenderer;
 import mchorse.bbs_mod.pov.overlay.ToastActionRenderer;
+import mchorse.bbs_mod.pov.recording.ActiveRecordingRange;
+import mchorse.bbs_mod.pov.recording.CameraShakeRecorder;
+import mchorse.bbs_mod.pov.recording.HandRecorder;
+import mchorse.bbs_mod.pov.recording.HudRecorder;
+import mchorse.bbs_mod.pov.recording.MenuRecorder;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
@@ -100,6 +105,7 @@ import mchorse.bbs_mod.utils.pose.PoseTransform;
 import mchorse.bbs_mod.utils.pose.Transform;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.item.ItemStack;
+import net.minecraft.util.Arm;
 import net.minecraft.util.Hand;
 import net.minecraft.util.UseAction;
 import org.joml.Matrix4f;
@@ -145,6 +151,7 @@ public class PovTest
         testPovActionClipsSerializationAndRangeTrimming();
         testOverlayRenderersCursorAndShakeMath();
         testGuiSchemasChannelsNormalizerAndClip();
+        testRecordingRangeBoundariesAndSubRecorders();
 
         if (failures > 0)
         {
@@ -1419,6 +1426,160 @@ public class PovTest
 
         check(activeAt15 == topGui && GuiActionRenderer.isInventoryGui(activeAt15), "GuiActionRenderer picks highest-layer GUI and detects inventory sidebar mode");
         check(!GuiActionRenderer.isInventoryGui(lowGui), "Chest GUI does not trigger inventory sidebar mode");
+    }
+
+
+    private static void testRecordingRangeBoundariesAndSubRecorders()
+    {
+        /* ActiveRecordingRange slicing in KeyframeChannel.copyOver */
+        KeyframeChannel<Double> existing = new KeyframeChannel<>("x", KeyframeFactories.DOUBLE);
+        KeyframeChannel<Double> recorded = new KeyframeChannel<>("x", KeyframeFactories.DOUBLE);
+
+        existing.insert(0F, 1D);
+        existing.insert(10F, 2D);
+        existing.insert(20F, 3D);
+        existing.insert(30F, 4D);
+        existing.insert(40F, 5D);
+        existing.insert(50F, 6D);
+        existing.insert(60F, 7D);
+
+        recorded.insert(10F, 99D);
+        recorded.insert(20F, 200D);
+        recorded.insert(35F, 350D);
+        recorded.insert(40F, 400D);
+        recorded.insert(50F, 999D);
+
+        ActiveRecordingRange.set(20, 40);
+
+        try
+        {
+            int[] range = ActiveRecordingRange.get();
+
+            check(range != null && range[0] == 20 && range[1] == 40, "ActiveRecordingRange returns active [start, end]");
+            existing.copyOver(recorded, 0);
+        }
+        finally
+        {
+            ActiveRecordingRange.clear();
+        }
+
+        check(ActiveRecordingRange.get() == null, "ActiveRecordingRange.clear() resets active range");
+        check(Math.abs(existing.interpolate(0F) - 1D) < 0.001D, "Key before range (0) stays untouched");
+        check(Math.abs(existing.interpolate(10F) - 2D) < 0.001D, "Key before range (10) stays untouched");
+        check(Math.abs(existing.interpolate(20F) - 200D) < 0.001D, "Key at range start (20) replaced");
+        check(Math.abs(existing.interpolate(35F) - 350D) < 0.001D, "Key inside range (35) inserted");
+        check(Math.abs(existing.interpolate(40F) - 400D) < 0.001D, "Key at range end (40) replaced");
+        check(Math.abs(existing.interpolate(50F) - 6D) < 0.001D, "Key after range (50) stays untouched");
+        check(Math.abs(existing.interpolate(60F) - 7D) < 0.001D, "Key after range (60) stays untouched");
+
+        /* Authored channel whitelist preservation on full non-outside re-record */
+        ReplayKeyframes target = new ReplayKeyframes("target");
+        ReplayKeyframes fresh = new ReplayKeyframes("fresh");
+        Transform authoredTransform = new Transform();
+
+        authoredTransform.translate.set(12F, 34F, 0F);
+        target.hud.layout.insert(0F, authoredTransform);
+        target.hud.visible.insert(0F, false);
+        target.hand.visible.insert(0F, false);
+        target.hud.health.insert(0F, 12);
+
+        fresh.hud.layout.insert(0F, new Transform());
+        fresh.hud.visible.insert(0F, true);
+        fresh.hand.visible.insert(0F, true);
+        fresh.hud.health.insert(10F, 18);
+
+        for (KeyframeChannel<?> channel : target.getChannels())
+        {
+            if (RecordedHandData.isAuthoredChannel(channel.getId()))
+            {
+                continue;
+            }
+
+            if (fresh.get(channel.getId()) instanceof KeyframeChannel<?> src)
+            {
+                channel.copyOver(src, 0);
+            }
+        }
+
+        check(Math.abs(target.hud.layout.interpolate(0F).translate.x - 12F) < 0.001F, "Authored hotbar_layout preserved");
+        check(!target.hud.visible.interpolate(0F), "Authored hotbar_visible preserved");
+        check(!target.hand.visible.interpolate(0F), "Authored pov_hand_visible preserved");
+        check(target.hud.health.interpolate(10F) == 18, "Non-authored hotbar_health updated");
+
+        /* HudRecorder deduplication + pre/post compressItemChannels boundary keyframes */
+        ReplayKeyframes recFrames = new ReplayKeyframes("hud_bounds");
+        HudRecorder hudRecorder = new HudRecorder();
+
+        hudRecorder.recordVitalsAndExp(
+            recFrames.hud, 20, 20, 20, 0, 0, 0,
+            false, false, 0, 20, false, 0, 0, 300,
+            0.25D, 5, 1.0F
+        );
+        hudRecorder.recordVitalsAndExp(
+            recFrames.hud, 21, 14, 20, 0, 0, 0,
+            false, false, 0, 20, false, 0, 0, 300,
+            0.25001D, 5, 0.5F
+        );
+        hudRecorder.recordVitalsAndExp(
+            recFrames.hud, 22, 14, 20, 0, 0, 0,
+            false, false, 0, 20, false, 0, 0, 300,
+            0.25001D, 5, 0.6F
+        );
+
+        check(recFrames.hud.experience.getKeyframes().size() == 1, "Experience delta <= 0.0001 is deduplicated");
+        check(recFrames.hud.heartFlash.interpolate(21F), "Damage starts 20-tick heart flash");
+        check(recFrames.hud.previousHealth.interpolate(21F) == 20, "recordedRenderHealth preserves pre-damage 20 HP");
+        check(Math.abs(recFrames.hud.attackCooldown.interpolate(20F) - 1.0F) < 0.001F, "Attack cooldown holds 1.0F at tick 20 before drop at 21");
+
+        /* Hotbar & inventory start/end boundary preservation across compressItemChannels() */
+        recFrames.hud.inventorySlots.insert(20F, true);
+        recFrames.selectedSlot.insert(20F, 3);
+        recFrames.selectedSlot.insert(25F, 3);
+        recFrames.hud.layout.insert(0F, authoredTransform);
+
+        HudRecorder.addRecordingEndKeyframes(recFrames, 20, 40);
+        int healthCount = recFrames.hud.health.getKeyframes().size();
+
+        check(healthCount > 0 && Math.abs(recFrames.hud.health.get(healthCount - 1).getTick() - 40F) < 0.001F, "Pre-compression end hold added on HUD health");
+        check(Math.abs(recFrames.hud.attackCooldown.interpolate(40F) - 1.0F) < 0.001F, "Pre-compression end hold resets attackCooldown to 1.0F");
+        check(recFrames.hud.layout.getKeyframes().size() == 1 && recFrames.hud.layout.getKeyframes().get(0).getTick() == 0F, "Pre-compression end holds exclude authored layout/visible");
+
+        recFrames.compressItemChannels();
+        recFrames.selectedSlot.dropRepeats();
+        HudRecorder.addNativeItemBoundaryKeyframes(recFrames, 20, 40);
+
+        check(recFrames.selectedSlot.getKeyframes().size() >= 2, "Post-compression selectedSlot retains start & end boundary keys");
+        check(Math.abs(recFrames.hud.inventorySlots.getKeyframes().get(recFrames.hud.inventorySlots.getKeyframes().size() - 1).getTick() - 40F) < 0.001F, "Post-compression inventorySlots holds until end tick 40");
+        check(Math.abs(recFrames.selectedSlot.getKeyframes().get(recFrames.selectedSlot.getKeyframes().size() - 1).getTick() - 40F) < 0.001F, "Post-compression selectedSlot holds until end tick 40");
+
+        /* HandRecorder swing split, consume swing suppression, spyglass 4-tick clamp */
+        check(HandRecorder.isSwingRightArm(Arm.RIGHT, Hand.MAIN_HAND), "Right main arm + MAIN_HAND swings right arm");
+        check(!HandRecorder.isSwingRightArm(Arm.RIGHT, Hand.OFF_HAND), "Right main arm + OFF_HAND swings left arm");
+        check(!HandRecorder.isSwingRightArm(Arm.LEFT, Hand.MAIN_HAND), "Left main arm + MAIN_HAND swings left arm");
+        check(HandRecorder.isSwingRightArm(Arm.LEFT, Hand.OFF_HAND), "Left main arm + OFF_HAND swings right arm");
+
+        HandRecorder handRecorder = new HandRecorder();
+        ReplayKeyframes handFrames = new ReplayKeyframes("hand_rec");
+
+        handRecorder.recordValues(handFrames.hand, 10, false, 0F, 0F, 0.5F, 0.5F, 1, null, true, true, 3, 0F, 0F, 0F, 0F);
+        handRecorder.recordValues(handFrames.hand, 11, false, 0F, 0F, 0.4F, 0.4F, 0, null, false, false, 0, 0F, 0F, 0F, 0F);
+        check(Math.abs(handFrames.hand.mainEquip.interpolate(11F) - 0F) < 0.001F, "Spyglass cooldown forces mainEquip to 0F");
+
+        /* MenuRecorder 100..110 sleep fadeout */
+        check(Math.abs(MenuRecorder.computeSleepProgress(50) - 0.5F) < 0.001F, "Sleep timer 50 -> 0.5F progress");
+        check(Math.abs(MenuRecorder.computeSleepProgress(100) - 1.0F) < 0.001F, "Sleep timer 100 -> 1.0F progress");
+        check(Math.abs(MenuRecorder.computeSleepProgress(105) - 0.5F) < 0.001F, "Sleep timer 105 -> 0.5F fadeout");
+        check(Math.abs(MenuRecorder.computeSleepProgress(110) - 0.0F) < 0.001F, "Sleep timer 110 -> 0.0F fadeout");
+
+        /* CameraShakeRecorder tick - 1 hold & ensureBakingBounds */
+        CameraShakeRecorder shakeRecorder = new CameraShakeRecorder();
+        RecordedPovActions shakeActions = new RecordedPovActions();
+
+        shakeRecorder.recordState(shakeActions, 10, 10, 10, 30F, 0);
+        shakeRecorder.recordState(shakeActions, 11, 9, 10, 30F, 0);
+        shakeRecorder.ensureBakingBounds(shakeActions, 20);
+        check(shakeActions.get().size() == 1 && shakeActions.get(0) instanceof CameraShakePovActionClip, "CameraShakeRecorder emits CameraShakePovActionClip");
+        check(shakeActions.get(0).duration.get() == 10, "CameraShakeRecorder ensureBakingBounds clamps duration cleanly");
     }
 
 

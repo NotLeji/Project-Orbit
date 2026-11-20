@@ -26,10 +26,47 @@ import java.util.List;
 public class KeyframeChannel <T> extends ValueList<Keyframe<T>>
 {
     private static final Logger LOGGER = LogUtils.getLogger();
+    private static final ThreadLocal<int[]> ACTIVE_RECORDING_RANGE = new ThreadLocal<>();
 
     private IKeyframeFactory<T> factory;
     private final List<KeyframeLoop> loops = new ArrayList<>();
     private final List<KeyframeLoop> loopsView = Collections.unmodifiableList(this.loops);
+
+
+    /**
+     * Sets the active client recording range {@code [start, end]} for sliced {@link #copyOver}.
+     */
+    public static void setActiveRecordingRange(int start, int end)
+    {
+        if (end < start)
+        {
+            ACTIVE_RECORDING_RANGE.remove();
+
+            return;
+        }
+
+        ACTIVE_RECORDING_RANGE.set(new int[] {start, end});
+    }
+
+
+    /**
+     * Clears the active recording range for {@link #copyOver}.
+     */
+    public static void clearActiveRecordingRange()
+    {
+        ACTIVE_RECORDING_RANGE.remove();
+    }
+
+
+    /**
+     * Returns a copy of the active recording range {@code [start, end]}, or {@code null}.
+     */
+    public static int[] getActiveRecordingRange()
+    {
+        int[] range = ACTIVE_RECORDING_RANGE.get();
+
+        return range == null ? null : new int[] {range[0], range[1]};
+    }
 
     public List<KeyframeLoop> getLoops()
     {
@@ -766,6 +803,15 @@ public class KeyframeChannel <T> extends ValueList<Keyframe<T>>
             return;
         }
 
+        int[] range = ACTIVE_RECORDING_RANGE.get();
+
+        if (range != null)
+        {
+            this.copyOverRange(channel, tick, range[0], range[1]);
+
+            return;
+        }
+
         this.preNotify();
 
         double start = tick + ((Keyframe) channel.getKeyframes().get(0)).getTick();
@@ -789,6 +835,59 @@ public class KeyframeChannel <T> extends ValueList<Keyframe<T>>
         {
             this.putLoop(((KeyframeLoop) entry).move(tick));
         }
+        this.postNotify();
+    }
+
+
+    /**
+     * Replaces only keys inside {@code [rangeStart + tick - 0.0001, rangeEnd + tick + 0.0001]}
+     * while preserving all keyframes outside the recording range.
+     */
+    public void copyOverRange(KeyframeChannel channel, int tick, int rangeStart, int rangeEnd)
+    {
+        if (this.factory != channel.factory || channel.isEmpty())
+        {
+            return;
+        }
+
+        double sliceStart = tick + rangeStart - 0.0001D;
+        double sliceEnd = tick + rangeEnd + 0.0001D;
+
+        this.preNotify();
+
+        this.list.removeIf((next) -> next.getTick() >= sliceStart && next.getTick() <= sliceEnd);
+        this.loops.removeIf((loop) -> loop.start() >= sliceStart && loop.sourceEnd() <= sliceEnd);
+        this.loops.replaceAll((loop) -> loop.start() < sliceStart && loop.end() > sliceStart ? loop.withEnd((float) sliceStart) : loop);
+
+        for (Object o : channel.getKeyframes())
+        {
+            Keyframe keyframe = (Keyframe) o;
+            double targetTick = tick + keyframe.getTick();
+
+            if (targetTick < sliceStart || targetTick > sliceEnd)
+            {
+                continue;
+            }
+
+            Keyframe value = new Keyframe<>(keyframe.getId(), keyframe.getFactory());
+
+            value.fromData(keyframe.toData());
+            value.setTick((float) targetTick);
+            this.list.add(value);
+        }
+
+        this.sort();
+
+        for (Object entry : channel.getLoops())
+        {
+            KeyframeLoop shifted = ((KeyframeLoop) entry).move(tick);
+
+            if (shifted.start() >= sliceStart && shifted.end() <= sliceEnd)
+            {
+                this.putLoop(shifted);
+            }
+        }
+
         this.postNotify();
     }
 }
