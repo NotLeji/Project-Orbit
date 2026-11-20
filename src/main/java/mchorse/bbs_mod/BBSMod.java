@@ -93,6 +93,9 @@ import mchorse.bbs_mod.forms.forms.lights.PointLightForm;
 import mchorse.bbs_mod.forms.forms.lights.SpotLightForm;
 import mchorse.bbs_mod.forms.forms.lights.values.LightFactories;
 import mchorse.bbs_mod.items.GunItem;
+import mchorse.bbs_mod.mcp.McpDispatcher;
+import mchorse.bbs_mod.mcp.McpManager;
+import net.fabricmc.api.EnvType;
 import mchorse.bbs_mod.morphing.Morph;
 import mchorse.bbs_mod.network.ServerNetwork;
 import mchorse.bbs_mod.physics.BBSPhysics;
@@ -635,6 +638,13 @@ public class BBSMod implements ModInitializer
         {
             worldFolder = event.getSavePath(WorldSavePath.ROOT).toFile();
             server = event;
+            McpDispatcher.setServerExecutor(event);
+
+            if (FabricLoader.getInstance().getEnvironmentType() == EnvType.SERVER)
+            {
+                McpManager.getInstance().setDedicatedServerMode(true);
+                McpManager.getInstance().syncWithSettings();
+            }
         });
         ServerPlayConnectionEvents.JOIN.register((a, b, c) -> ServerNetwork.sendHandshake(c, b));
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> actions.stopFor(handler.getPlayer()));
@@ -664,6 +674,12 @@ public class BBSMod implements ModInitializer
             if (BBSMod.server == stopped)
             {
                 BBSMod.server = null;
+                McpDispatcher.setServerExecutor(null);
+            }
+
+            if (FabricLoader.getInstance().getEnvironmentType() == EnvType.SERVER)
+            {
+                McpManager.getInstance().stop();
             }
         });
 

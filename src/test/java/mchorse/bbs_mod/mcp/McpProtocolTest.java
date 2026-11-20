@@ -194,6 +194,31 @@ public class McpProtocolTest
             server.stop();
         }
 
+        testDispatcherTimeout();
+
         System.out.println("McpProtocolTest PASSED");
+    }
+
+
+    private static void testDispatcherTimeout()
+    {
+        boolean timedOut = false;
+
+        try
+        {
+            McpDispatcher.runWithTimeout((r) ->
+            {
+                /* Intentionally never run */
+            }, () -> "never", 50L);
+        }
+        catch (McpDispatcher.McpDispatchTimeoutException e)
+        {
+            timedOut = true;
+        }
+
+        if (!timedOut)
+        {
+            throw new AssertionError("Expected McpDispatchTimeoutException");
+        }
     }
 }

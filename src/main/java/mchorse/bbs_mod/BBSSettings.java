@@ -6,6 +6,7 @@ import java.util.List;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.lezylight.LezyLightAPI;
+import mchorse.bbs_mod.mcp.McpManager;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.SettingsBuilder;
@@ -279,6 +280,12 @@ public class BBSSettings {
 	public static ValueInt lezyLightActorPreset;
 	public static ValueBoolean lezyLightDepth16;
 	public static ValueInt lezyLightFastShadows;
+
+	public static ValueBoolean mcpEnabled;
+	public static ValueInt mcpPort;
+	public static ValueBoolean mcpReadOnly;
+	public static ValueString mcpToken;
+	public static ValueBoolean mcpDedicatedServerEnabled;
 
 	private static final int DEFAULT_PRIMARY_COLOR = 0xff3242;
 	private static final float DEFAULT_OVERLAY_BACKGROUND_OPACITY = 0.5F;
@@ -1057,5 +1064,17 @@ public class BBSSettings {
 			IKey.constant("Auto"),
 			IKey.constant("On")
 		);
+
+		builder.category("mcp", Icons.SERVER);
+		mcpEnabled = builder.getBoolean("enabled", false);
+		mcpEnabled.postCallback((v, f) -> McpManager.getInstance().syncWithSettings());
+		mcpPort = builder.getInt("port", 3847, 1024, 65535);
+		mcpPort.postCallback((v, f) -> McpManager.getInstance().syncWithSettings());
+		mcpReadOnly = builder.getBoolean("read_only", false);
+		mcpReadOnly.postCallback((v, f) -> McpManager.getInstance().syncWithSettings());
+		mcpToken = builder.getString("token", "");
+		mcpToken.postCallback((v, f) -> McpManager.getInstance().syncWithSettings());
+		mcpDedicatedServerEnabled = builder.getBoolean("dedicated_server_enabled", false);
+		mcpDedicatedServerEnabled.postCallback((v, f) -> McpManager.getInstance().syncWithSettings());
 	}
 }
