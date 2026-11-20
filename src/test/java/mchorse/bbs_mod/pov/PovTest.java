@@ -1,6 +1,10 @@
 package mchorse.bbs_mod.pov;
 
 import mchorse.bbs_mod.BBSSettings;
+import mchorse.bbs_mod.actions.ActionRecorder;
+import mchorse.bbs_mod.actions.types.SwipeActionClip;
+import mchorse.bbs_mod.actions.types.chat.ChatActionClip;
+import mchorse.bbs_mod.actions.types.chat.CommandActionClip;
 import mchorse.bbs_mod.camera.Camera;
 import mchorse.bbs_mod.camera.clips.overwrite.IdleClip;
 import mchorse.bbs_mod.cubic.IBoneHierarchy;
@@ -82,6 +86,7 @@ import mchorse.bbs_mod.pov.recording.HandRecorder;
 import mchorse.bbs_mod.pov.recording.HudRecorder;
 import mchorse.bbs_mod.pov.recording.MenuRecorder;
 import mchorse.bbs_mod.pov.recording.ParticleRecorder;
+import mchorse.bbs_mod.pov.recording.PovRecordingSession;
 import mchorse.bbs_mod.pov.recording.ScreenEffectRecorder;
 import mchorse.bbs_mod.pov.recording.StatusEffectRecorder;
 import mchorse.bbs_mod.pov.recording.ToastRecorder;
@@ -160,6 +165,7 @@ public class PovTest
         testGuiSchemasChannelsNormalizerAndClip();
         testRecordingRangeBoundariesAndSubRecorders();
         testActionRecordersDeduplicationAndThresholds();
+        testRecordingSessionMergeAndActionSuppression();
 
         if (failures > 0)
         {
@@ -1695,6 +1701,116 @@ public class PovTest
         check(particleActions.get(0).duration.get() == 3, "Burst grace holds 2 ticks after tick 10 (ticks 10..12)");
         check("minecraft:block".equals(((ParticleEffectPovActionClip) particleActions.get(1)).particleType.get()), "Sprint block particle follows after burst grace");
         check("minecraft:entity_effect".equals(((ParticleEffectPovActionClip) particleActions.get(2)).particleType.get()), "Potion particle emits when neither burst nor sprint active");
+    }
+
+
+    private static void testRecordingSessionMergeAndActionSuppression()
+    {
+        /* ActionRecorder suppresses native ChatActionClip / CommandActionClip while POV recording active */
+        ChatActionClip nativeChat = new ChatActionClip();
+        CommandActionClip nativeCmd = new CommandActionClip();
+        SwipeActionClip nativeSwipe = new SwipeActionClip();
+
+        ActionRecorder.setSuppressNativeChatAndCommands(true);
+
+        try
+        {
+            check(ActionRecorder.shouldSuppressClip(nativeChat), "ActionRecorder suppresses ChatActionClip during POV recording");
+            check(ActionRecorder.shouldSuppressClip(nativeCmd), "ActionRecorder suppresses CommandActionClip during POV recording");
+            check(!ActionRecorder.shouldSuppressClip(nativeSwipe), "ActionRecorder keeps SwipeActionClip during POV recording");
+        }
+        finally
+        {
+            ActionRecorder.setSuppressNativeChatAndCommands(false);
+        }
+
+        check(!ActionRecorder.shouldSuppressClip(nativeChat), "ActionRecorder restores ChatActionClip when POV recording stops");
+
+        /* PovRecordingSession.applyRecorded: onMark = true (Outside) range slice */
+        ReplayKeyframes outsideTargetKeyframes = new ReplayKeyframes("outside_target");
+        RecordedPovActions outsideTargetActions = new RecordedPovActions();
+        Transform outsideAuthoredLayout = new Transform();
+
+        outsideAuthoredLayout.translate.set(8F, 9F, 0F);
+        outsideTargetKeyframes.hud.layout.insert(0F, outsideAuthoredLayout);
+        outsideTargetKeyframes.x.insert(0F, 1D);
+        outsideTargetKeyframes.x.insert(20F, 2D);
+        outsideTargetKeyframes.x.insert(50F, 99D);
+        outsideTargetKeyframes.selectedSlot.insert(0F, 1);
+        outsideTargetKeyframes.selectedSlot.insert(50F, 7);
+
+        BossBarPovActionClip beforeBar = new BossBarPovActionClip();
+
+        beforeBar.tick.set(0);
+        beforeBar.duration.set(10);
+        beforeBar.layer.set(14);
+        outsideTargetActions.addClip(beforeBar);
+
+        BossBarPovActionClip straddleBar = new BossBarPovActionClip();
+
+        straddleBar.tick.set(10);
+        straddleBar.duration.set(50); /* [10, 60) */
+        straddleBar.layer.set(15);
+        outsideTargetActions.addClip(straddleBar);
+
+        ReplayKeyframes outsideRec = new ReplayKeyframes("outside_rec");
+        RecordedPovActions outsideActions = new RecordedPovActions();
+
+        outsideRec.x.insert(20F, 200D);
+        outsideRec.x.insert(40F, 400D);
+        outsideRec.selectedSlot.insert(20F, 4);
+        outsideRec.selectedSlot.insert(25F, 4);
+
+        ToastPovActionClip recToast = new ToastPovActionClip();
+
+        recToast.tick.set(22);
+        recToast.duration.set(15);
+        recToast.layer.set(RecordedPovActions.LAYER_TOAST_MIN);
+        outsideActions.addClip(recToast);
+
+        PovRecordingSession.applyRecorded(outsideTargetKeyframes, outsideTargetActions, outsideRec, outsideActions, 20, 40, 41, true);
+
+        check(ActiveRecordingRange.get() == null, "ActiveRecordingRange cleared after applyRecorded");
+        check(Math.abs(outsideTargetKeyframes.x.interpolate(0F) - 1D) < 0.001D, "Outside keyframe before start (0) preserved");
+        check(Math.abs(outsideTargetKeyframes.x.interpolate(20F) - 200D) < 0.001D, "Outside keyframe at start (20) replaced");
+        check(Math.abs(outsideTargetKeyframes.x.interpolate(50F) - 99D) < 0.001D, "Outside keyframe after end (50) preserved");
+        check(outsideTargetKeyframes.selectedSlot.interpolate(40F) == 4, "Post-compression boundary keeps selectedSlot=4 at end tick 40");
+        check(outsideTargetKeyframes.selectedSlot.interpolate(50F) == 7, "selectedSlot=7 at 50 preserved outside slice");
+        check(outsideTargetActions.get().size() == 4, "Straddling clip splits into left & right plus pre-clip and recorded toast");
+        check(outsideTargetActions.get(3).layer.get() == RecordedPovActions.LAYER_TOAST_MIN, "Seeded toast layer preserved after Outside merge");
+
+        /* PovRecordingSession.applyRecorded: onMark = false (Full Right Alt) preserves authored channels */
+        ReplayKeyframes fullTargetKeyframes = new ReplayKeyframes("full_target");
+        RecordedPovActions fullTargetActions = new RecordedPovActions();
+
+        fullTargetKeyframes.hud.layout.insert(0F, outsideAuthoredLayout);
+        fullTargetKeyframes.hud.visible.insert(0F, false);
+        fullTargetKeyframes.hand.visible.insert(0F, false);
+        fullTargetKeyframes.hud.health.insert(0F, 5);
+        fullTargetKeyframes.hud.armor.insert(0F, 12);
+
+        ReplayKeyframes fullRec = new ReplayKeyframes("full_rec");
+        RecordedPovActions fullActions = new RecordedPovActions();
+
+        fullRec.hud.health.insert(0F, 20);
+        fullRec.hud.layout.insert(0F, new Transform());
+        fullRec.hud.visible.insert(0F, true);
+
+        BossBarPovActionClip fullBar = new BossBarPovActionClip();
+
+        fullBar.tick.set(0);
+        fullBar.duration.set(20);
+        fullBar.layer.set(RecordedPovActions.LAYER_BOSS_BAR_MIN);
+        fullActions.addClip(fullBar);
+
+        PovRecordingSession.applyRecorded(fullTargetKeyframes, fullTargetActions, fullRec, fullActions, 0, 20, 21, false);
+
+        check(Math.abs(fullTargetKeyframes.hud.layout.interpolate(0F).translate.x - 8F) < 0.001F, "Full record preserves authored hotbar_layout");
+        check(!fullTargetKeyframes.hud.visible.interpolate(0F), "Full record preserves authored hotbar_visible");
+        check(!fullTargetKeyframes.hand.visible.interpolate(0F), "Full record preserves authored pov_hand_visible");
+        check(fullTargetKeyframes.hud.health.interpolate(0F) == 20, "Full record replaces non-authored hotbar_health");
+        check(fullTargetKeyframes.hud.armor.isEmpty(), "Full record clears stale non-authored hotbar_armor");
+        check(fullTargetActions.get().size() == 1 && fullTargetActions.get(0).layer.get() == RecordedPovActions.LAYER_BOSS_BAR_MIN, "Full record preserves BossBar seeded layer 12");
     }
 
 

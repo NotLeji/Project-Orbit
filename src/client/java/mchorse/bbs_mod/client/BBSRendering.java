@@ -5,6 +5,7 @@ import org.joml.Matrix4f;
 import mchorse.bbs_mod.graphics.InverseView;
 import mchorse.bbs_mod.lezylight.render.VolumetricPass;
 import mchorse.bbs_mod.pov.overlay.PovOverlayRenderer;
+import mchorse.bbs_mod.pov.recording.PovRecordingSession;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
@@ -418,9 +419,10 @@ public class BBSRendering
 
     public static void onWorldRenderEnd()
     {
-        PovOverlayRenderer.renderWorldEnd();
-
         MinecraftClient mc = MinecraftClient.getInstance();
+
+        PovRecordingSession.sampleCursor(mc.getRenderTickCounter().getTickDelta(false));
+        PovOverlayRenderer.renderWorldEnd();
 
         if (BBSModClient.getCameraController().getCurrent() instanceof PlayCameraController controller)
         {

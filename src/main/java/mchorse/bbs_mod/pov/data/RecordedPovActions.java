@@ -78,6 +78,30 @@ public class RecordedPovActions extends Clips
     }
 
 
+    /**
+     * Removes all clips from this timeline while preserving seeded layer configuration.
+     */
+    public void clearClips()
+    {
+        List<Clip> snapshot = new ArrayList<>(this.get());
+
+        if (snapshot.isEmpty())
+        {
+            return;
+        }
+
+        this.preNotify();
+
+        for (Clip clip : snapshot)
+        {
+            this.remove(clip);
+        }
+
+        this.sync();
+        this.postNotify();
+    }
+
+
     @Override
     public int getTopLayer()
     {

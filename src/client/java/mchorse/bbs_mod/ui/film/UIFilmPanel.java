@@ -31,6 +31,7 @@ import mchorse.bbs_mod.l10n.L10n;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.network.ClientNetwork;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
+import mchorse.bbs_mod.pov.recording.PovRecordingSession;
 import mchorse.bbs_mod.settings.values.IValueListener;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.settings.values.ui.EditorLayoutNode;
@@ -1301,20 +1302,29 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         int replayId = recorder.exception;
         Replay rp = CollectionUtils.getSafe(film.replays.getList(), replayId);
 
-        recorder.keyframes.compressItemChannels();
-
         if (rp != null)
         {
             BaseValue.edit(film, (f) ->
             {
-                rp.keyframes.copyOver(recorder.keyframes, 0);
-
+                PovRecordingSession.applyRecordedToReplay(
+                    rp,
+                    recorder.keyframes,
+                    recorder.povSession == null ? null : recorder.povSession.actions,
+                    recorder.initialTick,
+                    recorder.getEndTick(),
+                    recorder.getClipEndTick(),
+                    recorder.isOutside()
+                );
 
                 f.hp.set(recorder.hp);
                 f.hunger.set(recorder.hunger);
                 f.xpLevel.set(recorder.xpLevel);
                 f.xpProgress.set(recorder.xpProgress);
             });
+        }
+        else
+        {
+            recorder.keyframes.compressItemChannels();
         }
 
         this.applyRecordedMobs(recorder, film);

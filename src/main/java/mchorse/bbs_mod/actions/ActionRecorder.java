@@ -6,6 +6,8 @@ import mchorse.bbs_mod.actions.types.ActionClip;
 import mchorse.bbs_mod.actions.types.AttackActionClip;
 import mchorse.bbs_mod.actions.types.SwipeActionClip;
 import mchorse.bbs_mod.actions.types.blocks.InteractBlockActionClip;
+import mchorse.bbs_mod.actions.types.chat.ChatActionClip;
+import mchorse.bbs_mod.actions.types.chat.CommandActionClip;
 import mchorse.bbs_mod.actions.types.item.UseItemActionClip;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.utils.clips.Clips;
@@ -15,6 +17,8 @@ import net.minecraft.server.world.ServerWorld;
 
 public class ActionRecorder
 {
+    private static volatile boolean suppressNativeChatAndCommands;
+
     private Film film;
     private ServerPlayerEntity entity;
     private ServerWorld world;
@@ -29,6 +33,35 @@ public class ActionRecorder
     /** The last block interaction, until it's known whether it opened a container. */
     private InteractBlockActionClip interactClip;
 
+
+    /**
+     * Enables or disables suppression of native {@link ChatActionClip} and {@link CommandActionClip}
+     * while client POV recording is active so chat is not double-recorded.
+     */
+    public static void setSuppressNativeChatAndCommands(boolean suppress)
+    {
+        suppressNativeChatAndCommands = suppress;
+    }
+
+
+    /**
+     * Returns whether native chat/command action recording is suppressed for POV recording.
+     */
+    public static boolean isSuppressNativeChatAndCommands()
+    {
+        return suppressNativeChatAndCommands;
+    }
+
+
+    /**
+     * Returns whether {@code clip} should be skipped while POV recording is active.
+     */
+    public static boolean shouldSuppressClip(ActionClip clip)
+    {
+        return suppressNativeChatAndCommands && (clip instanceof ChatActionClip || clip instanceof CommandActionClip);
+    }
+
+
     public ActionRecorder(Film film, ServerPlayerEntity entity, int tick, int countdown)
     {
         this.film = film;
@@ -36,7 +69,7 @@ public class ActionRecorder
         /* Remembered rather than asked for later: the take is held against the world it started
          * in, and a player who walks through a portal mid-recording must not leave that hold
          * behind in a world nobody will release. */
-        this.world = entity.getServerWorld();
+        this.world = entity == null ? null : entity.getServerWorld();
         this.tick = tick;
         this.countdown = countdown;
         this.initialTick = tick;
@@ -74,6 +107,11 @@ public class ActionRecorder
     public void add(ActionClip clip)
     {
         if (this.countdown > 0)
+        {
+            return;
+        }
+
+        if (shouldSuppressClip(clip))
         {
             return;
         }

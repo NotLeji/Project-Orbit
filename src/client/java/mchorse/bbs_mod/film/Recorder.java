@@ -14,6 +14,7 @@ import mchorse.bbs_mod.forms.forms.MobForm;
 import mchorse.bbs_mod.graphics.Draw;
 import mchorse.bbs_mod.morphing.Morph;
 import mchorse.bbs_mod.network.ClientNetwork;
+import mchorse.bbs_mod.pov.recording.PovRecordingSession;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.PlayerUtils;
 import mchorse.bbs_mod.utils.joml.Matrices;
@@ -65,6 +66,9 @@ public class Recorder extends WorldFilmController
 
     public int countdown;
     public final int initialTick;
+    public final PovRecordingSession povSession;
+
+    private boolean outside;
 
     /**
      * Where the take is meant to begin, when starting the recording put the player on
@@ -145,6 +149,31 @@ public class Recorder extends WorldFilmController
         this.tick = tick;
         this.countdown = TimeUtils.toTick(BBSSettings.recordingCountdown.get());
         this.initialTick = tick;
+        this.povSession = new PovRecordingSession(film, this.keyframes, replayId, tick);
+    }
+
+
+    public void setOutside(boolean outside)
+    {
+        this.outside = outside;
+    }
+
+
+    public boolean isOutside()
+    {
+        return this.outside;
+    }
+
+
+    public int getEndTick()
+    {
+        return this.tick > this.initialTick ? this.tick - 1 : this.initialTick;
+    }
+
+
+    public int getClipEndTick()
+    {
+        return Math.max(this.initialTick + 1, this.tick);
     }
 
     /**
@@ -203,12 +232,15 @@ public class Recorder extends WorldFilmController
             this.captureMobs(player);
         }
 
-        if (this.tick >= 0)
+        if (!this.hasNotStarted() && this.tick >= 0)
         {
+            MinecraftClient mc = MinecraftClient.getInstance();
             Morph morph = Morph.getMorph(player);
 
             this.keyframes.record(this.tick, morph.entity, null);
             this.recordMobs();
+            this.povSession.replayCostarChat(this.film, this.exception, this.tick);
+            this.povSession.captureTick(mc, this.keyframes, this.tick);
         }
 
         super.update();
@@ -322,6 +354,8 @@ public class Recorder extends WorldFilmController
     @Override
     public void shutdown()
     {
+        this.povSession.finish(this.keyframes, this.getEndTick(), this.getClipEndTick());
+
         Vector3d pos = this.lastPosition;
 
         if (pos != null)

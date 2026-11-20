@@ -1,12 +1,17 @@
 package mchorse.bbs_mod.mixin.client;
 
+import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.client.PreviewSnap;
 import mchorse.bbs_mod.forms.structure.StructureWand;
 import mchorse.bbs_mod.lezylight.LightRegistry;
 import mchorse.bbs_mod.pov.camera.PovPlaybackInput;
+import mchorse.bbs_mod.pov.gui.GuiTypeResolver;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.DeathScreen;
+import net.minecraft.client.gui.screen.GameMenuScreen;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screen.SleepingChatScreen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -47,6 +52,30 @@ public class MinecraftClientMixin
         if (PovPlaybackInput.isPlaybackActive() || PreviewSnap.blocksInteractions() || StructureWand.onUse())
         {
             ci.cancel();
+        }
+    }
+
+
+    @Inject(method = "tick", at = @At("TAIL"))
+    private void bbsPov$tickFilmsWhilePausedRecording(CallbackInfo ci)
+    {
+        MinecraftClient self = (MinecraftClient) (Object) this;
+
+        if (!self.isPaused() || BBSModClient.getFilms().getRecorder() == null)
+        {
+            return;
+        }
+
+        Screen screen = self.currentScreen;
+        boolean supportedScreen = GuiTypeResolver.resolve(screen) != null
+            || screen instanceof GameMenuScreen
+            || screen instanceof DeathScreen
+            || screen instanceof SleepingChatScreen
+            || (self.player != null && self.player.getSleepTimer() > 0);
+
+        if (supportedScreen)
+        {
+            BBSModClient.getFilms().update();
         }
     }
 }

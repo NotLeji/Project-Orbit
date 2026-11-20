@@ -203,6 +203,7 @@ public class Films
         Replay replay = CollectionUtils.getSafe(film.replays.getList(), replayId);
 
         this.recorder = new Recorder(film, morph == null ? null : morph.getForm(), replayId, tick);
+        this.recorder.setOutside(onMark);
 
         /* Stand on the mark. Recording started from the editor used to begin wherever
          * the player happened to be, so every take over an existing replay began with a
