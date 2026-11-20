@@ -12,6 +12,7 @@ import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.NightVision;
 import mchorse.bbs_mod.client.PixelArt;
 import mchorse.bbs_mod.client.PreviewSnap;
+import mchorse.bbs_mod.pov.camera.PovEffectSuppression;
 import mchorse.bbs_mod.pov.hand.PovHandRenderer;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
@@ -23,6 +24,8 @@ import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.items.GunZoom;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.ShaderProgram;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.LightmapTextureManager;
 import net.minecraft.client.render.WorldRenderer;
@@ -268,5 +271,51 @@ public class GameRendererMixin
         {
             BBSRendering.onRenderBeforeScreen();
         }
+    }
+
+    @Inject(method = "renderFloatingItem", at = @At("HEAD"), cancellable = true)
+    private void bbs$cancelFloatingItemForPov(DrawContext context, float tickDelta, CallbackInfo info)
+    {
+        if (PovEffectSuppression.shouldSuppressVanillaEffects())
+        {
+            info.cancel();
+        }
+    }
+
+    @Inject(method = "renderNausea", at = @At("HEAD"), cancellable = true)
+    private void bbs$cancelNauseaOverlayForPov(DrawContext context, float distortionStrength, CallbackInfo info)
+    {
+        if (PovEffectSuppression.shouldSuppressVanillaEffects())
+        {
+            info.cancel();
+        }
+    }
+
+    @WrapOperation(
+        method = "renderWorld",
+        at = @At(value = "FIELD", target = "Lnet/minecraft/client/network/ClientPlayerEntity;prevNauseaIntensity:F", opcode = Opcodes.GETFIELD)
+    )
+    private float bbs$suppressPrevNauseaWobble(ClientPlayerEntity player, Operation<Float> original)
+    {
+        if (PovEffectSuppression.shouldSuppressVanillaEffects())
+        {
+            return 0F;
+        }
+
+        return original.call(player);
+    }
+
+    @WrapOperation(
+        method = "renderWorld",
+        at = @At(value = "FIELD", target = "Lnet/minecraft/client/network/ClientPlayerEntity;nauseaIntensity:F", opcode = Opcodes.GETFIELD)
+    )
+    private float bbs$suppressNauseaWobble(ClientPlayerEntity player, Operation<Float> original)
+    {
+        if (PovEffectSuppression.shouldSuppressVanillaEffects())
+        {
+            return 0F;
+        }
+
+        return original.call(player);
     }
 }

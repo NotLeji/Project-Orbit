@@ -5,6 +5,9 @@ import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.camera.utils.TimeUtils;
 import mchorse.bbs_mod.ui.Keys;
 import mchorse.bbs_mod.ui.UIKeys;
+import mchorse.bbs_mod.ui.pov.UIConstrainedNumericKeyframeFactory;
+import mchorse.bbs_mod.ui.pov.UIHotbarIntegerKeyframeFactory;
+import mchorse.bbs_mod.ui.pov.UIHotbarItemKeyframeFactory;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.UIScrollView;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
@@ -90,6 +93,9 @@ public abstract class UIKeyframeFactory <T> extends UIElement
 
         registerProperty("model", UIModelKeyframeFactory::new);
         mchorse.bbs_mod.ui.pov.UIModelKeyframeFactory.register();
+        UIHotbarItemKeyframeFactory.register();
+        UIHotbarIntegerKeyframeFactory.register();
+        UIConstrainedNumericKeyframeFactory.register();
     }
 
     public static <T> void register(IKeyframeFactory<T> clazz, IUIKeyframeFactoryFactory<T> factory)
@@ -141,9 +147,22 @@ public abstract class UIKeyframeFactory <T> extends UIElement
             return null;
         }
 
-        String property = StringUtils.fileName(sheet.channel.getId());
+        String channelId = sheet.channel.getId();
+        IUIKeyframeFactoryFactory<T> channelFactory = PROPERTIES.get(channelId);
 
-        if (sheet.property == null && !mchorse.bbs_mod.ui.pov.UIModelKeyframeFactory.MODEL_PROPERTY.equals(property))
+        if (channelFactory != null)
+        {
+            return channelFactory;
+        }
+
+        if (keyframe.getFactory() == KeyframeFactories.ITEM_STACK && UIHotbarItemKeyframeFactory.shouldHideCount(channelId))
+        {
+            return PROPERTIES.get("suffocation_block");
+        }
+
+        String property = StringUtils.fileName(channelId);
+
+        if (sheet.property == null)
         {
             return null;
         }

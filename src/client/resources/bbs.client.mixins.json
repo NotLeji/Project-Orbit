@@ -8,6 +8,7 @@
         "GameRendererMixin",
         "GameRendererInvoker",
         "HeldItemRendererPovMixin",
+        "InGameOverlayRendererPovMixin",
         "MouseMixin",
         "MinecraftClientMixin",
         "DownloadingTerrainScreenMixin",

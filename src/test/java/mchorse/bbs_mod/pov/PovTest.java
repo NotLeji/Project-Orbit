@@ -12,6 +12,7 @@ import mchorse.bbs_mod.film.replays.tracks.TrackId;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.pov.camera.PovBlockOutlineRenderer;
+import mchorse.bbs_mod.pov.camera.PovEffectSuppression;
 import mchorse.bbs_mod.pov.camera.PovHeadLookEvaluator;
 import mchorse.bbs_mod.pov.camera.PovPlaybackContext;
 import mchorse.bbs_mod.pov.camera.PovPlayerProtection;
@@ -44,9 +45,14 @@ import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
 import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
+import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
+import mchorse.bbs_mod.ui.pov.UIConstrainedNumericKeyframeFactory;
+import mchorse.bbs_mod.ui.pov.UIHotbarIntegerKeyframeFactory;
+import mchorse.bbs_mod.ui.pov.UIHotbarItemKeyframeFactory;
 import mchorse.bbs_mod.ui.pov.UIModelKeyframeFactory;
 import mchorse.bbs_mod.ui.pov.UIPovEditor;
 import mchorse.bbs_mod.ui.pov.UIPovHandEditor;
+import mchorse.bbs_mod.ui.pov.section.HudEditorSection;
 import mchorse.bbs_mod.ui.utils.Area;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.clips.ClipFactory;
@@ -99,6 +105,7 @@ public class PovTest
         testHandEditorFovHierarchySuppressionAndModelFactory();
         testHotbarLayoutTooltipCrosshairAttackAndBlockOutline();
         testVitalsAndPovHudLogic();
+        testHudEditorFactoriesAndEffectSuppression();
 
         if (failures > 0)
         {
@@ -892,6 +899,76 @@ public class PovTest
         check(PovHudRenderer.resolveCrosshairVisible(defaults, 0F), "hotbar_crosshair defaults to true");
         check(!PovHudRenderer.shouldShowOffhandSlot(true) && PovHudRenderer.shouldShowOffhandSlot(false), "Offhand slot renders only when non-empty");
         check(PovHudRenderer.computeSelectionX(0) == -1 && PovHudRenderer.computeSelectionX(8) == 159, "Selection highlight x = slot * 20 - 1");
+    }
+
+
+    private static void testHudEditorFactoriesAndEffectSuppression()
+    {
+        /* HudEditorSection structure */
+        check(HudEditorSection.isHiddenChannel("hotbar_attack_cooldown"), "HudEditorSection hides hotbar_attack_cooldown");
+        check(!HudEditorSection.isHiddenChannel("hotbar_health"), "HudEditorSection keeps hotbar_health");
+
+        ReplayKeyframes hudKeyframes = new ReplayKeyframes("hud_editor_test");
+        List<UIKeyframeSheet> hudSheets = HudEditorSection.buildHudSheets(hudKeyframes);
+        UIKeyframeSheet layoutSheet = null;
+        boolean hasAttackCooldown = false;
+        boolean hasHealth = false;
+
+        for (UIKeyframeSheet sheet : hudSheets)
+        {
+            if ("hotbar_layout".equals(sheet.id))
+            {
+                layoutSheet = sheet;
+            }
+
+            if ("hotbar_attack_cooldown".equals(sheet.id))
+            {
+                hasAttackCooldown = true;
+            }
+
+            if ("hotbar_health".equals(sheet.id))
+            {
+                hasHealth = true;
+            }
+        }
+
+        check(layoutSheet != null && layoutSheet.children.size() == 4, "Layout sheet parents slots/hearts/food/exp");
+        check(!hasAttackCooldown, "hotbar_attack_cooldown excluded from HudEditorSection sheets");
+        check(hasHealth, "hotbar_health included in HudEditorSection sheets");
+
+        /* Item, integer, and constrained numeric factories */
+        check(UIHotbarItemKeyframeFactory.MIN_COUNT == 1 && UIHotbarItemKeyframeFactory.MAX_COUNT == 64, "Item factory count range is 1..64");
+        check(UIHotbarItemKeyframeFactory.shouldHideCount("suffocation_block"), "suffocation_block hides count trackpad");
+        check(UIHotbarItemKeyframeFactory.shouldHideCount("portal_block"), "*_block hides count trackpad");
+        check(!UIHotbarItemKeyframeFactory.shouldHideCount("item_slot_0"), "item_slot_0 keeps count trackpad");
+
+        int[] slotBounds = UIHotbarIntegerKeyframeFactory.getBounds("selected_slot");
+        int[] healthBounds = UIHotbarIntegerKeyframeFactory.getBounds("hotbar_health");
+        int[] heartTypeBounds = UIHotbarIntegerKeyframeFactory.getBounds("hotbar_heart_type");
+        int[] mountBounds = UIHotbarIntegerKeyframeFactory.getBounds("hotbar_mount_health_container");
+        int[] airBounds = UIHotbarIntegerKeyframeFactory.getBounds("hotbar_air");
+        int[] expLevelBounds = UIHotbarIntegerKeyframeFactory.getBounds("hotbar_experience_level");
+
+        check(slotBounds != null && slotBounds[0] == 0 && slotBounds[1] == 8, "selected_slot constrained [0, 8]");
+        check(healthBounds != null && healthBounds[0] == 0 && healthBounds[1] == 1200, "hotbar_health constrained [0, 1200]");
+        check(heartTypeBounds != null && heartTypeBounds[0] == 0 && heartTypeBounds[1] == 4, "hotbar_heart_type constrained [0, 4]");
+        check(mountBounds != null && mountBounds[0] == 0 && mountBounds[1] == 60, "hotbar_mount_health_container constrained [0, 60]");
+        check(airBounds != null && airBounds[0] == 0 && airBounds[1] == 300, "hotbar_air constrained [0, 300]");
+        check(expLevelBounds != null && expLevelBounds[0] == 0 && expLevelBounds[1] == 9999, "hotbar_experience_level constrained [0, 9999]");
+
+        double[] expBounds = UIConstrainedNumericKeyframeFactory.getBounds("hotbar_experience");
+        double[] equipBounds = UIConstrainedNumericKeyframeFactory.getBounds("pov_hand_main_equip");
+
+        check(expBounds != null && expBounds[0] == 0D && expBounds[1] == 1D, "hotbar_experience constrained [0, 1]");
+        check(equipBounds != null && equipBounds[0] == 0D && equipBounds[1] == 1D, "pov_hand_main_equip constrained [0, 1]");
+
+        /* PovEffectSuppression */
+        check(PovEffectSuppression.shouldSuppressEffects(false, true, false, false), "Suppresses vanilla effects during POV playback");
+        check(!PovEffectSuppression.shouldSuppressEffects(true, true, false, false), "Does NOT suppress vanilla effects while recording");
+        check(PovEffectSuppression.shouldSuppressEffects(false, false, true, false), "Suppresses vanilla effects during PlayCameraController");
+        check(PovEffectSuppression.shouldSuppressEffects(false, false, false, true), "Suppresses vanilla effects in POV editor mode");
+        check(PovEffectSuppression.shouldSuppressHud(false, true, false), "Suppresses vanilla HUD during POV playback");
+        check(!PovEffectSuppression.shouldSuppressHud(true, true, false), "Does NOT suppress vanilla HUD while recording");
     }
 
 

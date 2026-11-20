@@ -18,6 +18,7 @@ import mchorse.bbs_mod.ui.framework.elements.utils.UILabel;
 import mchorse.bbs_mod.ui.framework.elements.utils.UITimelineCategoryBar;
 import mchorse.bbs_mod.ui.pov.section.BodyPartEditorSection;
 import mchorse.bbs_mod.ui.pov.section.HandEditorSection;
+import mchorse.bbs_mod.ui.pov.section.HudEditorSection;
 import mchorse.bbs_mod.ui.utils.icons.Icon;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.Direction;
@@ -33,9 +34,9 @@ public class UIPovEditor extends UIElement
     private final UIFilmPanel filmPanel;
     private final UITimelineCategoryBar iconBar = new UITimelineCategoryBar(0);
     private final UIElement content = new UIElement();
-    private final UIElement hotbarPlaceholder = createPlaceholder("Hotbar tracks (Phase 3)");
     private final UIElement actionsPlaceholder = createPlaceholder("POV Actions (Phase 4)");
 
+    public final HudEditorSection hudSection;
     public final HandEditorSection handSection;
     public final BodyPartEditorSection bodyPartSection;
 
@@ -61,6 +62,7 @@ public class UIPovEditor extends UIElement
     public UIPovEditor(UIFilmPanel filmPanel)
     {
         this.filmPanel = filmPanel;
+        this.hudSection = new HudEditorSection(filmPanel);
         this.handSection = new HandEditorSection(filmPanel);
         this.bodyPartSection = new BodyPartEditorSection(filmPanel);
 
@@ -101,7 +103,7 @@ public class UIPovEditor extends UIElement
 
         UIElement view = switch (this.activeSection)
         {
-            case HOTBAR -> this.hotbarPlaceholder;
+            case HOTBAR -> this.hudSection;
             case HAND -> this.handSection;
             case BODY_PART -> this.bodyPartSection;
             case ACTIONS -> this.actionsPlaceholder;
@@ -146,6 +148,7 @@ public class UIPovEditor extends UIElement
     public void setReplay(Replay replay)
     {
         this.replay = replay;
+        this.hudSection.setReplay(replay);
         this.handSection.setReplay(replay);
 
         String partPath = this.filmPanel.replayEditor != null ? this.filmPanel.replayEditor.getSelectedPovPart() : "";
@@ -226,6 +229,8 @@ public class UIPovEditor extends UIElement
     {
         boolean visible = this.isVisible();
 
+        this.hudSection.setTimelineVisible(this.timelineVisible && visible);
+        this.hudSection.setPropertiesVisible(this.propertiesVisible && visible);
         this.handSection.setTimelineVisible(this.timelineVisible && visible);
         this.handSection.setPropertiesVisible(this.propertiesVisible && visible);
         this.bodyPartSection.setTimelineVisible(this.timelineVisible && visible);
@@ -235,6 +240,11 @@ public class UIPovEditor extends UIElement
 
     public UIKeyframeEditor getActiveKeyframeEditor()
     {
+        if (this.activeSection == Section.HOTBAR)
+        {
+            return this.hudSection.keyframeEditor;
+        }
+
         if (this.activeSection == Section.HAND)
         {
             return this.handSection.keyframeEditor;
@@ -267,6 +277,11 @@ public class UIPovEditor extends UIElement
 
     public UIPropTransform getEditableTransform()
     {
+        if (this.activeSection == Section.HOTBAR)
+        {
+            return this.hudSection.getEditableTransform();
+        }
+
         if (this.activeSection == Section.HAND)
         {
             return this.handSection.getEditableTransform();
