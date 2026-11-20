@@ -1,12 +1,17 @@
 package mchorse.bbs_mod.mcp;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
+import mchorse.bbs_mod.camera.clips.overwrite.IdleClip;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.mcp.tools.BbsClientTools;
 import mchorse.bbs_mod.mcp.tools.BbsCommonTools;
 import mchorse.bbs_mod.mcp.tools.MinecraftClientTools;
 import mchorse.bbs_mod.mcp.tools.MinecraftServerTools;
+import mchorse.bbs_mod.settings.values.core.ValueStableList;
+import mchorse.bbs_mod.settings.values.core.ValueString;
+import mchorse.bbs_mod.utils.clips.Clips;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 
 public class McpToolRegistrationTest
@@ -87,6 +92,35 @@ public class McpToolRegistrationTest
         {
             throw new AssertionError("Expected Integer keyframe value 3 on selected_slot");
         }
+
+        ValueStableList<ValueString> stableList = new ValueStableList<>("replays")
+        {
+            @Override
+            protected ValueString create(String id)
+            {
+                return new ValueString(id, "");
+            }
+        };
+        ValueString added = new ValueString("", "actor");
+        stableList.add(added);
+
+        if (added.getId() == null || added.getId().length() != 8)
+        {
+            throw new AssertionError("Expected 8-hex stable replayId, got: " + added.getId());
+        }
+
+        Clips camera = new Clips("camera", null);
+        IdleClip clip = new IdleClip();
+        clip.tick.set(0);
+        clip.duration.set(240);
+        camera.addClip(clip);
+
+        if (camera.calculateDuration() != 240)
+        {
+            throw new AssertionError("Expected camera duration 240, got: " + camera.calculateDuration());
+        }
+
+        BbsCommonTools.setFilmBridge(null);
 
         System.out.println("McpToolRegistrationTest PASSED");
     }

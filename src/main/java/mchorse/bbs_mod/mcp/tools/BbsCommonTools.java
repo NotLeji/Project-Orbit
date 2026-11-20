@@ -39,6 +39,51 @@ import java.util.Collection;
  */
 public class BbsCommonTools
 {
+    private static volatile FilmBridge filmBridge;
+
+
+    public static void setFilmBridge(FilmBridge bridge)
+    {
+        filmBridge = bridge;
+    }
+
+
+    public static Film loadFilmOrThrow(String id)
+    {
+        if (filmBridge != null)
+        {
+            Film open = filmBridge.getOpenFilm(id);
+
+            if (open != null)
+            {
+                return open;
+            }
+        }
+
+        Film film = BBSMod.getFilms().load(id);
+
+        if (film == null)
+        {
+            throw new IllegalArgumentException("Film not found: " + id);
+        }
+
+        return film;
+    }
+
+
+    public static boolean saveFilmToDiskAndBridge(String id, Film film)
+    {
+        boolean saved = BBSMod.getFilms().save(id, film.toData().asMap());
+
+        if (filmBridge != null)
+        {
+            filmBridge.onFilmMutated(id, film);
+        }
+
+        return saved;
+    }
+
+
     public static void register(McpToolRegistry registry)
     {
         registry.register(new McpTool(
@@ -255,12 +300,7 @@ public class BbsCommonTools
 
     private static JsonObject getFilm(String id)
     {
-        Film film = BBSMod.getFilms().load(id);
-
-        if (film == null)
-        {
-            throw new IllegalArgumentException("Film not found: " + id);
-        }
+        Film film = loadFilmOrThrow(id);
 
         MapType data = film.toData().asMap();
         JsonObject out = new JsonObject();
@@ -298,6 +338,16 @@ public class BbsCommonTools
 
         boolean saved = BBSMod.getFilms().save(id, map);
 
+        if (saved && filmBridge != null)
+        {
+            Film reloaded = BBSMod.getFilms().load(id);
+
+            if (reloaded != null)
+            {
+                filmBridge.onFilmMutated(id, reloaded);
+            }
+        }
+
         JsonObject out = new JsonObject();
         out.addProperty("id", id);
         out.addProperty("saved", saved);
@@ -308,12 +358,7 @@ public class BbsCommonTools
 
     private static JsonObject listReplays(String filmId)
     {
-        Film film = BBSMod.getFilms().load(filmId);
-
-        if (film == null)
-        {
-            throw new IllegalArgumentException("Film not found: " + filmId);
-        }
+        Film film = loadFilmOrThrow(filmId);
 
         JsonArray arr = new JsonArray();
         int i = 0;
@@ -343,12 +388,7 @@ public class BbsCommonTools
         String channelName = MinecraftServerTools.requireString(args, "channel");
         float tick = MinecraftServerTools.requireFloat(args, "tick");
 
-        Film film = BBSMod.getFilms().load(filmId);
-
-        if (film == null)
-        {
-            throw new IllegalArgumentException("Film not found: " + filmId);
-        }
+        Film film = loadFilmOrThrow(filmId);
 
         if (replayIndex < 0 || replayIndex >= film.replays.getList().size())
         {
@@ -370,7 +410,7 @@ public class BbsCommonTools
             ((Keyframe<?>) channel.get(index)).getInterpolation().setInterp(BbsFilmExtraTools.parseInterp(args.get("interp").getAsString()));
         }
 
-        boolean saved = BBSMod.getFilms().save(filmId, film.toData().asMap());
+        boolean saved = saveFilmToDiskAndBridge(filmId, film);
 
         JsonObject out = new JsonObject();
         out.addProperty("id", filmId);
@@ -701,5 +741,16 @@ public class BbsCommonTools
         MinecraftServerTools.addProp(props, "enabled", "boolean", "For toggle action");
 
         return schema;
+    }
+
+
+    /**
+     * Bridges common film tools with an open client UIFilmPanel session.
+     */
+    public interface FilmBridge
+    {
+        Film getOpenFilm(String id);
+
+        void onFilmMutated(String id, Film film);
     }
 }

@@ -24,6 +24,7 @@ import mchorse.bbs_mod.ui.framework.UIBaseMenu;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.ui.model_blocks.UIModelBlockPanel;
 import mchorse.bbs_mod.ui.morphing.UIMorphingPanel;
+import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.clips.Clip;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.texture.NativeImage;
@@ -49,10 +50,10 @@ public class BbsClientTools
 
         registry.register(new McpTool(
             "bbs_camera_get",
-            "Inspect active CameraController state and open film camera clips.",
+            "Inspect active CameraController state and camera clips (from open film or optional film id).",
             false,
-            MinecraftServerTools.objectSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(BbsClientTools::getCameraState).toString())
+            cameraGetSchema(),
+            (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> getCameraState(args)).toString())
         ));
 
         registry.register(new McpTool(
@@ -110,6 +111,42 @@ public class BbsClientTools
             openDashboardSchema(),
             (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> openDashboard(args)).toString())
         ));
+
+        BbsCommonTools.setFilmBridge(new BbsCommonTools.FilmBridge()
+        {
+            @Override
+            public Film getOpenFilm(String id)
+            {
+                UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
+
+                if (panel != null && panel.getData() != null && id.equals(panel.getData().getId()))
+                {
+                    return panel.getData();
+                }
+
+                return null;
+            }
+
+
+            @Override
+            public void onFilmMutated(String id, Film film)
+            {
+                UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
+
+                if (panel != null && panel.getData() != null && id.equals(panel.getData().getId()))
+                {
+                    if (film != panel.getData())
+                    {
+                        panel.fill(film);
+                    }
+                    else
+                    {
+                        panel.cameraEditor.setClips(film.camera);
+                        panel.replayEditor.setFilm(film);
+                    }
+                }
+            }
+        });
 
         BbsClientExtraTools.register(registry);
     }
@@ -170,21 +207,35 @@ public class BbsClientTools
     }
 
 
-    private static JsonObject getCameraState()
+    private static JsonObject getCameraState(JsonObject args)
     {
         CameraController controller = BBSModClient.getCameraController();
         JsonObject out = new JsonObject();
         out.addProperty("hasController", controller.getCurrent() != null);
-        out.addProperty("fov", controller.camera.fov);
+        out.addProperty("fov", MathUtils.toDeg(controller.camera.fov));
 
-        UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
+        Film film = null;
 
-        if (panel != null && panel.getData() != null)
+        if (args.has("id") && !args.get("id").isJsonNull())
+        {
+            film = BbsCommonTools.loadFilmOrThrow(args.get("id").getAsString());
+        }
+        else
+        {
+            UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
+
+            if (panel != null)
+            {
+                film = panel.getData();
+            }
+        }
+
+        if (film != null)
         {
             JsonArray clips = new JsonArray();
             int i = 0;
 
-            for (Clip clip : panel.getData().camera.get())
+            for (Clip clip : film.camera.get())
             {
                 JsonObject co = new JsonObject();
                 co.addProperty("index", i++);
@@ -195,6 +246,8 @@ public class BbsClientTools
                 clips.add(co);
             }
 
+            out.addProperty("filmId", film.getId());
+            out.addProperty("totalDuration", film.camera.calculateDuration());
             out.add("clips", clips);
         }
 
@@ -431,6 +484,15 @@ public class BbsClientTools
         MinecraftServerTools.addProp(props, "tick", "integer", "Target tick for seek");
         MinecraftServerTools.addProp(props, "id", "string", "Film ID for open");
         MinecraftServerTools.setRequired(schema, "action");
+
+        return schema;
+    }
+
+
+    private static JsonObject cameraGetSchema()
+    {
+        JsonObject schema = MinecraftServerTools.objectSchema();
+        MinecraftServerTools.addProp(schema.getAsJsonObject("properties"), "id", "string", "Optional film ID (defaults to open film)");
 
         return schema;
     }

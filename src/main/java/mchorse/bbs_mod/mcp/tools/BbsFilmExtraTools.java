@@ -212,12 +212,7 @@ public class BbsFilmExtraTools
 
     private static JsonObject duplicateFilm(String id, String newId)
     {
-        Film film = BBSMod.getFilms().load(id);
-
-        if (film == null)
-        {
-            throw new IllegalArgumentException("Film not found: " + id);
-        }
+        Film film = requireFilm(id);
 
         boolean saved = BBSMod.getFilms().save(newId, film.toData().asMap());
         JsonObject out = new JsonObject();
@@ -233,7 +228,7 @@ public class BbsFilmExtraTools
     {
         String filmId = MinecraftServerTools.requireString(args, "id");
         Film film = requireFilm(filmId);
-        Replay replay = new Replay(film.replays.getId());
+        Replay replay = film.replays.addReplay();
 
         if (args.has("label") && !args.get("label").isJsonNull())
         {
@@ -265,13 +260,13 @@ public class BbsFilmExtraTools
             replay.keyframes.z.insert(0F, args.get("z").getAsDouble());
         }
 
-        film.replays.add(replay);
         int index = film.replays.getList().size() - 1;
-        boolean saved = BBSMod.getFilms().save(filmId, film.toData().asMap());
+        boolean saved = BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
 
         JsonObject out = new JsonObject();
         out.addProperty("id", filmId);
         out.addProperty("replayIndex", index);
+        out.addProperty("replayId", replay.getId());
         out.addProperty("saved", saved);
 
         return out;
@@ -286,7 +281,7 @@ public class BbsFilmExtraTools
         Replay replay = requireReplay(film, replayIndex);
 
         film.replays.remove(replay);
-        boolean saved = BBSMod.getFilms().save(filmId, film.toData().asMap());
+        boolean saved = BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
 
         JsonObject out = new JsonObject();
         out.addProperty("id", filmId);
@@ -304,15 +299,16 @@ public class BbsFilmExtraTools
         Film film = requireFilm(filmId);
         Replay source = requireReplay(film, replayIndex);
 
-        Replay copy = new Replay(film.replays.getId());
+        Replay copy = film.replays.addReplay();
+        String newReplayId = copy.getId();
         copy.fromData(source.toData());
-        film.replays.add(copy);
         int newIndex = film.replays.getList().size() - 1;
-        boolean saved = BBSMod.getFilms().save(filmId, film.toData().asMap());
+        boolean saved = BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
 
         JsonObject out = new JsonObject();
         out.addProperty("id", filmId);
         out.addProperty("newReplayIndex", newIndex);
+        out.addProperty("replayId", newReplayId);
         out.addProperty("saved", saved);
 
         return out;
@@ -346,7 +342,7 @@ public class BbsFilmExtraTools
             mf.model.set(args.get("model").getAsString());
         }
 
-        boolean saved = BBSMod.getFilms().save(filmId, film.toData().asMap());
+        boolean saved = BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
         JsonObject out = new JsonObject();
         out.addProperty("id", filmId);
         out.addProperty("replayIndex", replayIndex);
@@ -399,7 +395,7 @@ public class BbsFilmExtraTools
             inserted++;
         }
 
-        boolean saved = BBSMod.getFilms().save(filmId, film.toData().asMap());
+        boolean saved = BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
         JsonObject out = new JsonObject();
         out.addProperty("id", filmId);
         out.addProperty("replayIndex", replayIndex);
@@ -513,7 +509,7 @@ public class BbsFilmExtraTools
             throw new IllegalArgumentException("Provide index or tick to delete");
         }
 
-        boolean saved = removedIndex >= 0 && BBSMod.getFilms().save(filmId, film.toData().asMap());
+        boolean saved = removedIndex >= 0 && BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
         JsonObject out = new JsonObject();
         out.addProperty("removedIndex", removedIndex);
         out.addProperty("saved", saved);
@@ -560,7 +556,7 @@ public class BbsFilmExtraTools
 
         film.camera.addClip(clip);
         int index = film.camera.get().size() - 1;
-        boolean saved = BBSMod.getFilms().save(filmId, film.toData().asMap());
+        boolean saved = BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
 
         JsonObject out = new JsonObject();
         out.addProperty("id", filmId);
@@ -585,7 +581,7 @@ public class BbsFilmExtraTools
         }
 
         film.camera.remove(clips.get(index));
-        boolean saved = BBSMod.getFilms().save(filmId, film.toData().asMap());
+        boolean saved = BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
 
         JsonObject out = new JsonObject();
         out.addProperty("id", filmId);
@@ -656,7 +652,7 @@ public class BbsFilmExtraTools
 
         film.camera.addClip(clip);
         int index = film.camera.get().size() - 1;
-        boolean saved = BBSMod.getFilms().save(filmId, film.toData().asMap());
+        boolean saved = BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
 
         JsonObject out = new JsonObject();
         out.addProperty("id", filmId);
@@ -757,14 +753,7 @@ public class BbsFilmExtraTools
 
     private static Film requireFilm(String filmId)
     {
-        Film film = BBSMod.getFilms().load(filmId);
-
-        if (film == null)
-        {
-            throw new IllegalArgumentException("Film not found: " + filmId);
-        }
-
-        return film;
+        return BbsCommonTools.loadFilmOrThrow(filmId);
     }
 
 

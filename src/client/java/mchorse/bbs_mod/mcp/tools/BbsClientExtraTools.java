@@ -105,16 +105,28 @@ public class BbsClientExtraTools
         if (args.has("id") && !args.get("id").isJsonNull())
         {
             String filmId = args.get("id").getAsString();
-            Film film = BBSMod.getFilms().load(filmId);
 
-            if (film == null)
+            if (panel.getData() == null || !filmId.equals(panel.getData().getId()))
             {
-                throw new IllegalArgumentException("Film not found: " + filmId);
+                Film film = BBSMod.getFilms().load(filmId);
+
+                if (film == null)
+                {
+                    throw new IllegalArgumentException("Film not found: " + filmId);
+                }
+
+                dashboard.setPanel(panel);
+                panel.fill(film);
+            }
+            else
+            {
+                dashboard.setPanel(panel);
             }
 
-            dashboard.setPanel(panel);
-            panel.fill(film);
-            UIScreen.open(dashboard);
+            if (UIScreen.getCurrentMenu() != dashboard)
+            {
+                UIScreen.open(dashboard);
+            }
         }
 
         if (panel.getData() == null)
@@ -148,7 +160,12 @@ public class BbsClientExtraTools
         int endTick = args.has("endTick") && !args.get("endTick").isJsonNull()
             ? args.get("endTick").getAsInt()
             : panel.getData().camera.calculateDuration();
-        int duration = Math.max(1, endTick - startTick);
+        int duration = endTick - startTick;
+
+        if (duration <= 0)
+        {
+            throw new IllegalStateException("Film camera has 0 duration (no camera clips)");
+        }
 
         panel.setCursor(startTick);
         UIFilmPanel.applyExportSizeToBBS();
@@ -396,7 +413,8 @@ public class BbsClientExtraTools
         }
 
         Replay source = replays.get(replayIndex);
-        Replay copy = new Replay(film.replays.getId());
+        Replay copy = film.replays.addReplay();
+        String newReplayId = copy.getId();
         copy.fromData(source.toData());
 
         if (source.form.get() != null)
@@ -404,11 +422,11 @@ public class BbsClientExtraTools
             copy.form.set(FormUtils.copy(source.form.get()));
         }
 
-        film.replays.add(copy);
         int newIndex = film.replays.getList().size() - 1;
 
         JsonObject out = new JsonObject();
         out.addProperty("newReplayIndex", newIndex);
+        out.addProperty("replayId", newReplayId);
 
         return out;
     }
