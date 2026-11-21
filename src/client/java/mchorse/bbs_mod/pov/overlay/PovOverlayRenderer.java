@@ -3,7 +3,6 @@ package mchorse.bbs_mod.pov.overlay;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.systems.VertexSorter;
 import mchorse.bbs_mod.BBSModClient;
-import mchorse.bbs_mod.client.PixelArt;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.pov.actions.ChatPovActionClip;
@@ -35,6 +34,13 @@ import org.lwjgl.opengl.GL11;
 public class PovOverlayRenderer
 {
     private static boolean renderedThisFrame;
+    private static boolean renderingPov;
+
+
+    public static boolean isRenderingPov()
+    {
+        return renderingPov;
+    }
 
 
     public static void beginFrame()
@@ -200,19 +206,9 @@ public class PovOverlayRenderer
         int width = Math.max(1, mc.getWindow().getScaledWidth());
         int height = Math.max(1, mc.getWindow().getScaledHeight());
         OverlayTarget target = targetFromPlayback(playback, tickDelta);
-        boolean prevDrawingUI = PixelArt.isDrawingUI();
 
-        PixelArt.setDrawingUI(true);
-
-        try
-        {
-            render(drawContext, mc, target, 0, 0, width, height);
-            drawContext.draw();
-        }
-        finally
-        {
-            PixelArt.setDrawingUI(prevDrawingUI);
-        }
+        render(drawContext, mc, target, 0, 0, width, height);
+        drawContext.draw();
     }
 
 
@@ -283,9 +279,6 @@ public class PovOverlayRenderer
         RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, MinecraftClient.IS_SYSTEM_MAC);
 
         DrawContext drawContext = new DrawContext(mc, mc.getBufferBuilders().getEntityVertexConsumers());
-        boolean prevDrawingUI = PixelArt.isDrawingUI();
-
-        PixelArt.setDrawingUI(true);
 
         try
         {
@@ -294,7 +287,6 @@ public class PovOverlayRenderer
         }
         finally
         {
-            PixelArt.setDrawingUI(prevDrawingUI);
             mvStack.popMatrix();
             RenderSystem.applyModelViewMatrix();
             RenderSystem.setProjectionMatrix(oldProj, VertexSorter.BY_Z);
@@ -312,6 +304,25 @@ public class PovOverlayRenderer
         {
             return;
         }
+
+        boolean prevRenderingPov = renderingPov;
+
+        renderingPov = true;
+
+        try
+        {
+            renderLayers(drawContext, mc, target, originX, originY, width, height);
+        }
+        finally
+        {
+            renderingPov = prevRenderingPov;
+        }
+    }
+
+
+    private static void renderLayers(DrawContext drawContext, MinecraftClient mc, OverlayTarget target,
+        int originX, int originY, int width, int height)
+    {
 
         Replay replay = target.replay;
         float exactTick = target.exactTick;

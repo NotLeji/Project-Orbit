@@ -88,7 +88,9 @@
         "AdvancementToastPovAccessor",
         "RecipeToastPovAccessor",
         "TutorialToastPovAccessor",
-        "SystemToastPovAccessor"
+        "SystemToastPovAccessor",
+        "DrawContextGuiMixin",
+        "SoundManagerMixin"
     ],
     "injectors": {
         "defaultRequire": 1

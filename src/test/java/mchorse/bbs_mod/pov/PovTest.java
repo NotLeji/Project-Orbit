@@ -1,7 +1,9 @@
 package mchorse.bbs_mod.pov;
 
 import mchorse.bbs_mod.BBSSettings;
+import mchorse.bbs_mod.actions.ActionPlayer;
 import mchorse.bbs_mod.actions.ActionRecorder;
+import mchorse.bbs_mod.client.renderer.ItemUseEffects;
 import mchorse.bbs_mod.actions.types.SwipeActionClip;
 import mchorse.bbs_mod.actions.types.chat.ChatActionClip;
 import mchorse.bbs_mod.actions.types.chat.CommandActionClip;
@@ -177,6 +179,7 @@ public class PovTest
         testRecordingSessionMergeAndActionSuppression();
         testPovClipExplicitSelectorKeyframesAndOverlayGizmoMath();
         testPotionFixesAndHudAnchoredScaling();
+        testAtlasInsetStatusPlaybackSpatialAudioAndPovTrackBounds();
 
         if (failures > 0)
         {
@@ -2036,6 +2039,51 @@ public class PovTest
         PovSpyglassZoomHelper.reset();
         PovNauseaApplier.reset();
         PovDarknessHelper.reset();
+    }
+
+
+    private static void testAtlasInsetStatusPlaybackSpatialAudioAndPovTrackBounds()
+    {
+        float[] inset = PovHudRenderer.insetAtlasUv(0.1F, 0.2F);
+        float[] flippedInset = PovHudRenderer.insetAtlasUv(0.2F, 0.1F);
+
+        check(inset[0] > 0.1F && inset[1] < 0.2F, "insetAtlasUv shrinks positive atlas U/V span slightly inward");
+        check(flippedInset[0] < 0.2F && flippedInset[1] > 0.1F, "insetAtlasUv preserves flipped orientation while insetting");
+
+        Vector2f oddOrigin = HotbarLayoutTransform.computeMasterOrigin(0F, 0F, 855F, 480F, Transform.DEFAULT);
+
+        check(Math.abs(oddOrigin.x - Math.round(oddOrigin.x)) < 0.0001F, "computeMasterOrigin snaps odd viewport width horizontally to integer pixel");
+
+        RecordedPovActions actions = new RecordedPovActions();
+        StatusEffectsPovActionClip clip = new StatusEffectsPovActionClip();
+
+        clip.tick.set(0);
+        clip.duration.set(50);
+        clip.visible.insert(0F, false);
+        clip.effectsData.insert(0F, StatusEffectsPovActionClip.serializeEntries(List.of(
+            new StatusEffectEntry("minecraft:speed", 1, 80, false, true, false)
+        )));
+        actions.addClip(clip);
+
+        check(StatusEffectsPovActionClip.collectActiveEffects(actions, 10F, false).isEmpty(), "collectActiveEffects excludes hidden effects when includeHidden=false");
+        check(StatusEffectsPovActionClip.collectActiveEffects(actions, 10F, true).size() == 1, "collectActiveEffects includes hidden effects for server ActionPlayer playback");
+
+        check(!ActionPlayer.shouldRefreshStatusEffect(1, 70, 1, 65), "ActionPlayer skips redundant status effect packets inside drift tolerance");
+        check(ActionPlayer.shouldRefreshStatusEffect(1, 70, 2, 70), "ActionPlayer refreshes status effect on amplifier change");
+        check(ActionPlayer.shouldRefreshStatusEffect(1, 70, 1, 20), "ActionPlayer refreshes status effect on large timeline seek/duration jump");
+
+        check(ItemUseEffects.shouldCenterForListener(false, 10.2D, 65.6D, -4.1D, 10.5D, 65.0D, -4.3D), "Moving listener within head/body range centers player action sound");
+        check(!ItemUseEffects.shouldCenterForListener(false, 10D, 65D, -4D, 14D, 65D, -4D), "Distant 3rd-person observer retains directional spatial sound");
+
+        double[] hudScaleBounds = UIConstrainedNumericKeyframeFactory.getBounds("hud_scale_keyframes");
+        double[] guiXBounds = UIConstrainedNumericKeyframeFactory.getBounds("gui_x_keyframes");
+        double[] cursorScaleBounds = UIConstrainedNumericKeyframeFactory.getBounds("cursor_scale_keyframes");
+        int[] perspectiveBounds = UIHotbarIntegerKeyframeFactory.getBounds("perspective_keyframes");
+
+        check(hudScaleBounds != null && hudScaleBounds[0] == 0.05D && hudScaleBounds[1] == 10D, "hud_scale_keyframes bounds registered");
+        check(guiXBounds != null && guiXBounds[0] == -1000D && guiXBounds[1] == 1000D, "gui_x_keyframes bounds registered");
+        check(cursorScaleBounds != null && cursorScaleBounds[0] == 0.05D && cursorScaleBounds[1] == 10D, "cursor_scale_keyframes bounds registered");
+        check(perspectiveBounds != null && perspectiveBounds[0] == 0 && perspectiveBounds[1] == 2, "perspective_keyframes bounds registered [0, 2]");
     }
 
 

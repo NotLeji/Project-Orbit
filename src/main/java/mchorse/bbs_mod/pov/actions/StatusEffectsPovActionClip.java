@@ -22,6 +22,41 @@ public class StatusEffectsPovActionClip extends PovActionClip
     public final KeyframeChannel<Boolean> visible = new KeyframeChannel<>("effects_visible", KeyframeFactories.BOOLEAN);
 
 
+    /**
+     * Collects active {@link StatusEffectEntry} snapshots from {@code actions} at {@code exactTick}.
+     */
+    public static List<StatusEffectEntry> collectActiveEffects(RecordedPovActions actions, float exactTick, boolean includeHidden)
+    {
+        List<StatusEffectEntry> result = new ArrayList<>();
+
+        if (actions == null)
+        {
+            return result;
+        }
+
+        for (Clip clip : actions.getClips((int) Math.floor(exactTick)))
+        {
+            if (clip.enabled.get() && clip instanceof StatusEffectsPovActionClip statusClip)
+            {
+                float rel = exactTick - statusClip.tick.get();
+
+                if (includeHidden || statusClip.isEffectsVisible(rel))
+                {
+                    for (StatusEffectEntry entry : statusClip.getEffectsAt(rel))
+                    {
+                        if (includeHidden || entry.showIcon)
+                        {
+                            result.add(entry);
+                        }
+                    }
+                }
+            }
+        }
+
+        return result;
+    }
+
+
     public static String serializeEntries(List<StatusEffectEntry> entries)
     {
         ListType list = new ListType();

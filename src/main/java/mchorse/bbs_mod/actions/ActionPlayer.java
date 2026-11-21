@@ -15,6 +15,8 @@ import mchorse.bbs_mod.mixin.EntityInvoker;
 import mchorse.bbs_mod.mixin.LivingEntityRollAccessor;
 import mchorse.bbs_mod.morphing.Morph;
 import mchorse.bbs_mod.network.ServerNetwork;
+import mchorse.bbs_mod.pov.actions.StatusEffectEntry;
+import mchorse.bbs_mod.pov.actions.StatusEffectsPovActionClip;
 import mchorse.bbs_mod.pov.camera.PovPlayerProtection;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.utils.DataPath;
@@ -22,17 +24,26 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.MovementType;
+import net.minecraft.entity.effect.StatusEffect;
+import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
+import net.minecraft.registry.Registries;
+import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 public class ActionPlayer
 {
@@ -69,6 +80,16 @@ public class ActionPlayer
     private int cacheHunger;
     private int cacheXpLevel;
     private float cacheXpProgress;
+    private final Map<String, Set<RegistryEntry<StatusEffect>>> appliedStatusEffects = new HashMap<>();
+
+    /**
+     * Returns whether a playback-driven status effect instance needs re-applying due to missing,
+     * amplifier change, or timeline seek/duration drift.
+     */
+    public static boolean shouldRefreshStatusEffect(int currentAmp, int currentDuration, int targetAmp, int targetDuration)
+    {
+        return currentAmp != targetAmp || Math.abs(currentDuration - targetDuration) > 25;
+    }
 
     public ActionPlayer(ServerPlayerEntity serverPlayer, ServerWorld world, Film film, int tick, int countdown, int exception, PlayerType type)
     {
@@ -290,6 +311,8 @@ public class ActionPlayer
         {
             this.serverPlayer.clearStatusEffects();
         }
+
+        this.appliedStatusEffects.clear();
     }
 
     private ActorEntity spawnActor(Replay replay)
@@ -495,6 +518,76 @@ public class ActionPlayer
         actor.setVelocity(vx, vy, vz);
 
         actor.fallDistance = replay.keyframes.fall.interpolate(tick).floatValue();
+
+        if (this.type == PlayerType.NORMAL && tick >= 0F)
+        {
+            this.syncStatusEffects(actor, replay, tick);
+        }
+    }
+
+
+    private void syncStatusEffects(LivingEntity actor, Replay replay, float replayTick)
+    {
+        if (actor instanceof ServerPlayerEntity && !this.borrowedEquipment)
+        {
+            return;
+        }
+
+        List<StatusEffectEntry> active = StatusEffectsPovActionClip.collectActiveEffects(replay.povActions, replayTick, true);
+        Map<RegistryEntry<StatusEffect>, StatusEffectEntry> desired = new LinkedHashMap<>();
+
+        for (StatusEffectEntry entry : active)
+        {
+            Identifier id = Identifier.tryParse(entry.effectId);
+
+            if (id == null)
+            {
+                continue;
+            }
+
+            Optional<RegistryEntry.Reference<StatusEffect>> resolved = Registries.STATUS_EFFECT.getEntry(id);
+
+            if (resolved.isPresent())
+            {
+                RegistryEntry<StatusEffect> key = resolved.get();
+                StatusEffectEntry existing = desired.get(key);
+
+                if (existing == null || entry.amplifier >= existing.amplifier)
+                {
+                    desired.put(key, entry);
+                }
+            }
+        }
+
+        String replayId = replay.getId();
+        Set<RegistryEntry<StatusEffect>> applied = this.appliedStatusEffects.computeIfAbsent(replayId, (k) -> new HashSet<>());
+
+        applied.removeIf((effect) ->
+        {
+            if (desired.containsKey(effect))
+            {
+                return false;
+            }
+
+            actor.removeStatusEffect(effect);
+
+            return true;
+        });
+
+        for (Map.Entry<RegistryEntry<StatusEffect>, StatusEffectEntry> pair : desired.entrySet())
+        {
+            RegistryEntry<StatusEffect> type = pair.getKey();
+            StatusEffectEntry entry = pair.getValue();
+            int duration = Math.max(2, entry.durationTicks <= 0 ? 40 : entry.durationTicks);
+            StatusEffectInstance current = actor.getStatusEffect(type);
+
+            if (current == null || shouldRefreshStatusEffect(current.getAmplifier(), current.getDuration(), entry.amplifier, duration))
+            {
+                actor.addStatusEffect(new StatusEffectInstance(type, duration, entry.amplifier, entry.ambient, entry.showParticles, entry.showIcon));
+            }
+
+            applied.add(type);
+        }
     }
 
     /**
@@ -707,6 +800,8 @@ public class ActionPlayer
         {
             this.serverPlayer.clearStatusEffects();
         }
+
+        this.appliedStatusEffects.clear();
 
         /* Whether the equipment was borrowed, not whether it would be borrowed now: the film's
          * first person replay can be toggled off mid-playback, and then there would be nothing

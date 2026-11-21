@@ -1,9 +1,18 @@
 package mchorse.bbs_mod.client.renderer;
 
+import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.cubic.animation.ItemUsePose;
+import mchorse.bbs_mod.film.BaseFilmController;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayItemUse;
 import mchorse.bbs_mod.forms.entities.IEntity;
+import mchorse.bbs_mod.ui.dashboard.UIDashboard;
+import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.framework.UIScreen;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.sound.MovingSoundInstance;
+import net.minecraft.client.sound.PositionedSoundInstance;
+import net.minecraft.client.sound.SoundInstance;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.component.DataComponentTypes;
@@ -13,6 +22,7 @@ import net.minecraft.particle.ParticleTypes;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvent;
 import net.minecraft.sound.SoundEvents;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.UseAction;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.math.random.Random;
@@ -115,7 +125,7 @@ public class ItemUseEffects
 
         if (action == UseAction.DRINK)
         {
-            playSound(world, x, y, z, stack.getDrinkSound(), 0.5F, random.nextFloat() * 0.1F + 0.9F);
+            playSound(entity, true, stack.getDrinkSound(), 0.5F, random.nextFloat() * 0.1F + 0.9F);
 
             return;
         }
@@ -136,23 +146,121 @@ public class ItemUseEffects
             world.addParticle(new ItemStackParticleEffect(ParticleTypes.ITEM, stack), position.x, position.y, position.z, velocity.x, velocity.y + 0.05D, velocity.z);
         }
 
-        playSound(world, x, y, z, stack.getEatSound(),
+        playSound(entity, true, stack.getEatSound(),
             0.5F + 0.5F * random.nextInt(2),
             (random.nextFloat() - random.nextFloat()) * 0.2F + 1F);
     }
 
     /**
-     * ⚠ {@code World#playSound(PlayerEntity except, ...)} means the opposite of
-     * what it reads like on the client: {@link ClientWorld} plays the sound only
-     * when {@code except} IS the local player (vanilla calls it from the local
-     * player's own code, everyone else's sounds arrive as packets). Passing
-     * {@code null} would be silence, so the client entry point is used directly.
+     * Returns whether a spatial sound at {@code (targetX, targetY, targetZ)} should play
+     * listener-centered because the camera is at or on the speaking subject.
      */
-    private static void playSound(World world, double x, double y, double z, SoundEvent sound, float volume, float pitch)
+    public static boolean shouldCenterForListener(boolean subjectMatch, double camX, double camY, double camZ, double targetX, double targetY, double targetZ)
     {
-        if (sound != null && world instanceof ClientWorld clientWorld)
+        if (subjectMatch)
         {
-            clientWorld.playSound(x, y, z, sound, SoundCategory.PLAYERS, volume, pitch, false);
+            return true;
+        }
+
+        return Math.hypot(camX - targetX, camZ - targetZ) < 0.85D && Math.abs(camY - targetY) < 1.85D;
+    }
+
+    /**
+     * Rewrites close-range {@link SoundCategory#PLAYERS} sounds emitted while moving during an
+     * active film playback into listener-centered non-directional instances so single-tick server
+     * lag never snaps stereo panning hard left/right.
+     */
+    public static SoundInstance rewriteSoundIfCentered(SoundInstance sound)
+    {
+        if (sound == null || sound.isRelative() || sound.getCategory() != SoundCategory.PLAYERS || sound.getAttenuationType() != SoundInstance.AttenuationType.LINEAR)
+        {
+            return sound;
+        }
+
+        if (!isAnyFilmPlaying())
+        {
+            return sound;
+        }
+
+        MinecraftClient mc = MinecraftClient.getInstance();
+
+        if (mc == null || mc.gameRenderer == null || mc.gameRenderer.getCamera() == null)
+        {
+            return sound;
+        }
+
+        Vec3d cam = mc.gameRenderer.getCamera().getPos();
+        boolean nearCamera = shouldCenterForListener(false, cam.x, cam.y, cam.z, sound.getX(), sound.getY(), sound.getZ());
+        boolean nearPlayer = mc.player != null && mc.options.getPerspective().isFirstPerson()
+            && shouldCenterForListener(false, mc.player.getX(), mc.player.getEyeY(), mc.player.getZ(), sound.getX(), sound.getY(), sound.getZ());
+
+        if (!nearCamera && !nearPlayer)
+        {
+            return sound;
+        }
+
+        return createCenteredSound(sound.getId(), sound.getVolume(), sound.getPitch());
+    }
+
+    private static boolean isAnyFilmPlaying()
+    {
+        for (BaseFilmController controller : BBSModClient.getFilms().getControllers())
+        {
+            if (controller != null && !controller.paused)
+            {
+                return true;
+            }
+        }
+
+        if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIFilmPanel filmPanel)
+        {
+            return filmPanel.getRunner().isRunning();
+        }
+
+        return false;
+    }
+
+    private static PositionedSoundInstance createCenteredSound(Identifier soundId, float volume, float pitch)
+    {
+        return new PositionedSoundInstance(soundId, SoundCategory.PLAYERS, volume, pitch, Random.create(), false, 0, SoundInstance.AttenuationType.NONE, 0D, 0D, 0D, true);
+    }
+
+    /**
+     * Plays an actor sound listener-centered when in POV/first-person or at close range, or
+     * tracked to the moving entity for third-person observers.
+     */
+    private static void playSound(IEntity entity, boolean atEyeHeight, SoundEvent sound, float volume, float pitch)
+    {
+        if (sound == null || entity == null || !(entity.getWorld() instanceof ClientWorld))
+        {
+            return;
+        }
+
+        MinecraftClient mc = MinecraftClient.getInstance();
+
+        if (mc == null || mc.getSoundManager() == null)
+        {
+            return;
+        }
+
+        double y = entity.getY() + (atEyeHeight ? entity.getEyeHeight() : 0D);
+        boolean subjectMatch = mc.getCameraEntity() == ItemUsePose.livingOf(entity);
+        boolean centered = subjectMatch;
+
+        if (!centered && mc.gameRenderer != null && mc.gameRenderer.getCamera() != null)
+        {
+            Vec3d cam = mc.gameRenderer.getCamera().getPos();
+
+            centered = shouldCenterForListener(false, cam.x, cam.y, cam.z, entity.getX(), y, entity.getZ());
+        }
+
+        if (centered)
+        {
+            mc.getSoundManager().play(createCenteredSound(sound.getId(), volume, pitch));
+        }
+        else
+        {
+            mc.getSoundManager().play(new TrackedEntitySoundInstance(entity, atEyeHeight, sound, volume, pitch));
         }
     }
 
@@ -166,6 +274,45 @@ public class ItemUseEffects
             return;
         }
 
-        playSound(world, entity.getX(), entity.getY(), entity.getZ(), SoundEvents.ENTITY_PLAYER_BURP, 0.5F, world.random.nextFloat() * 0.1F + 0.9F);
+        playSound(entity, true, SoundEvents.ENTITY_PLAYER_BURP, 0.5F, world.random.nextFloat() * 0.1F + 0.9F);
+    }
+
+    private static class TrackedEntitySoundInstance extends MovingSoundInstance
+    {
+        private final IEntity entity;
+        private final boolean atEyeHeight;
+
+        private TrackedEntitySoundInstance(IEntity entity, boolean atEyeHeight, SoundEvent sound, float volume, float pitch)
+        {
+            super(sound, SoundCategory.PLAYERS, Random.create());
+
+            this.entity = entity;
+            this.atEyeHeight = atEyeHeight;
+            this.volume = volume;
+            this.pitch = pitch;
+            this.syncPosition();
+        }
+
+        @Override
+        public void tick()
+        {
+            LivingEntity living = ItemUsePose.livingOf(this.entity);
+
+            if (this.entity == null || this.entity.getWorld() == null || (living != null && living.isRemoved()))
+            {
+                this.setDone();
+
+                return;
+            }
+
+            this.syncPosition();
+        }
+
+        private void syncPosition()
+        {
+            this.x = this.entity.getX();
+            this.y = this.entity.getY() + (this.atEyeHeight ? this.entity.getEyeHeight() : 0D);
+            this.z = this.entity.getZ();
+        }
     }
 }

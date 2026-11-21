@@ -41,6 +41,24 @@ public class PovHudRenderer
 
 
     /**
+     * Insets texture atlas U/V coordinates slightly inward to avoid sampling neighboring sprites under fractional scaling.
+     */
+    public static float[] insetAtlasUv(float min, float max)
+    {
+        float span = Math.abs(max - min);
+
+        if (span <= 1.0E-6F)
+        {
+            return new float[] {min, max};
+        }
+
+        float eps = Math.min(2.0E-5F, span * 0.005F);
+
+        return max > min ? new float[] {min + eps, max - eps} : new float[] {min - eps, max + eps};
+    }
+
+
+    /**
      * Resolves the combined HUD master transform from recorded keyframes and optional {@link PovClip} overrides.
      */
     public static Transform resolveMasterLayout(RecordedHudData hud, float exactTick, PovClip povClip, float clipRelTick)
@@ -159,7 +177,7 @@ public class PovHudRenderer
 
         if (PovCrosshairRenderer.shouldRender(true, clipCrosshair && crosshairVisible, firstPerson, guiActive, menuBlocksCrosshair))
         {
-            HotbarLayoutTransform.pushAnchored(matrices, originX + width * 0.5F, originY + height * 0.5F, masterLayout);
+            HotbarLayoutTransform.pushAnchored(matrices, originX + Math.round(width * 0.5F), originY + Math.round(height * 0.5F), masterLayout);
 
             try
             {

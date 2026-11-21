@@ -1,23 +1,28 @@
 package mchorse.bbs_mod.ui.pov;
 
+import mchorse.bbs_mod.ui.UIKeys;
+import mchorse.bbs_mod.ui.framework.elements.buttons.UICirculate;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframes;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.UIIntegerKeyframeFactory;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.UIKeyframeFactory;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.graphs.IUIKeyframeGraph;
+import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Constrained integer keyframe editor for HUD/hotbar/hand channels, preserving
- * {@code .integer()} stepping and Bezier handle editing.
+ * Constrained integer keyframe editor for HUD/hotbar/hand/POV channels, preserving
+ * {@code .integer()} stepping, labeled perspective switching, and Bezier handle editing.
  */
 public class UIHotbarIntegerKeyframeFactory extends UIIntegerKeyframeFactory
 {
     private static final Map<String, int[]> BOUNDS = new LinkedHashMap<>();
     private static boolean registered;
+
+    private UICirculate perspective;
 
     static
     {
@@ -36,6 +41,7 @@ public class UIHotbarIntegerKeyframeFactory extends UIIntegerKeyframeFactory
         BOUNDS.put("hotbar_experience_level", new int[] {0, 9999});
         BOUNDS.put("pov_hand_active_hand", new int[] {0, 2});
         BOUNDS.put("pov_hand_use_time", new int[] {0, Integer.MAX_VALUE});
+        BOUNDS.put("perspective_keyframes", new int[] {0, 2});
     }
 
 
@@ -81,6 +87,35 @@ public class UIHotbarIntegerKeyframeFactory extends UIIntegerKeyframeFactory
         if (bounds != null)
         {
             this.value.limit(bounds[0], bounds[1]);
+        }
+
+        if ("perspective_keyframes".equals(channelId))
+        {
+            this.perspective = new UICirculate((b) ->
+            {
+                Keyframe<Integer> target = this.getEditTarget();
+
+                target.setValue(b.getValue());
+                this.value.setValue(b.getValue());
+                this.editor.getGraph().setValue(target.getValue(), true, true);
+            });
+            this.perspective.addLabel(UIKeys.FILM_REPLAY_ORBIT_FIRST_PERSON);
+            this.perspective.addLabel(UIKeys.FILM_REPLAY_ORBIT_THIRD_PERSON_BACK);
+            this.perspective.addLabel(UIKeys.FILM_REPLAY_ORBIT_THIRD_PERSON_FRONT);
+            this.perspective.setValue(MathUtils.clamp(keyframe.getValue(), 0, 2));
+            this.scroll.add(this.perspective);
+        }
+    }
+
+
+    @Override
+    public void update()
+    {
+        super.update();
+
+        if (this.perspective != null)
+        {
+            this.perspective.setValue(MathUtils.clamp(this.keyframe.getValue(), 0, 2));
         }
     }
 }

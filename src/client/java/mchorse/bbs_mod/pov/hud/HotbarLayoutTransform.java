@@ -45,7 +45,7 @@ public class HotbarLayoutTransform
     {
         Transform safe = layout == null ? Transform.DEFAULT : layout;
         float sy = safeScale(safe.scale.y);
-        float x = originX + width * 0.5F + safe.translate.x * PIXELS_PER_UNIT - MASTER_PIVOT_X;
+        float x = originX + Math.round(width * 0.5F - MASTER_PIVOT_X) + safe.translate.x * PIXELS_PER_UNIT;
         float y = originY + height - safe.translate.y * PIXELS_PER_UNIT - MASTER_PIVOT_Y - 21.5F * sy;
 
         return new Vector2f(x, y);

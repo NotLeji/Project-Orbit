@@ -33,6 +33,13 @@ public class UIConstrainedNumericKeyframeFactory extends UINumericKeyframeFactor
         BOUNDS.put("pov_hand_off_equip", new double[] {0D, 1D});
         BOUNDS.put("pov_hand_bob_strength", new double[] {0D, 1000D});
         BOUNDS.put("fov_keyframes", new double[] {1D, 180D});
+        BOUNDS.put("hud_scale_keyframes", new double[] {0.05D, 10D});
+        BOUNDS.put("hud_x_keyframes", new double[] {-1000D, 1000D});
+        BOUNDS.put("hud_y_keyframes", new double[] {-1000D, 1000D});
+        BOUNDS.put("gui_scale_keyframes", new double[] {0.05D, 10D});
+        BOUNDS.put("gui_x_keyframes", new double[] {-1000D, 1000D});
+        BOUNDS.put("gui_y_keyframes", new double[] {-1000D, 1000D});
+        BOUNDS.put("cursor_scale_keyframes", new double[] {0.05D, 10D});
     }
 
 
