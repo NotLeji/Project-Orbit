@@ -30,6 +30,22 @@ public class UIRemapperClip extends UIClip<RemapperClip>
 
 
     @Override
+    protected void resetClipKeyframes()
+    {
+        int duration = Math.max(1, this.clip.duration.get());
+
+        this.editor.editMultiple(this.clip.channel, (channel) ->
+        {
+            channel.removeAll();
+            channel.insert(0F, 0D);
+            channel.insert((float) duration, 1D);
+        });
+        this.editor.markLastUndoNoMerging();
+        this.fillData();
+    }
+
+
+    @Override
     protected void registerUI()
     {
         super.registerUI();

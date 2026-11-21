@@ -3,6 +3,7 @@ package mchorse.bbs_mod.pov.overlay;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.systems.VertexSorter;
 import mchorse.bbs_mod.BBSModClient;
+import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.VideoExportSession;
 import mchorse.bbs_mod.film.replays.Replay;
@@ -14,15 +15,18 @@ import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.pov.gui.GuiActionRenderer;
 import mchorse.bbs_mod.pov.gui.LiveGuiPreviewRenderer;
 import mchorse.bbs_mod.pov.hand.PovHandRenderer;
+import mchorse.bbs_mod.pov.hud.HotbarLayoutTransform;
 import mchorse.bbs_mod.pov.hud.PovHudRenderer;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.utils.clips.Clip;
+import mchorse.bbs_mod.utils.pose.Transform;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.DiffuseLighting;
+import net.minecraft.client.util.math.MatrixStack;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
 import org.lwjgl.opengl.GL11;
@@ -137,6 +141,12 @@ public class PovOverlayRenderer
         if (mc == null || mc.getWindow() == null)
         {
             return;
+        }
+
+        if (!isExportProjectionActive())
+        {
+            lastPreviewScaledHeight = (float) (Math.max(1, mc.getWindow().getFramebufferHeight())
+                / Math.max(0.5D, mc.getWindow().getScaleFactor()));
         }
 
         float tickDelta = mc.getRenderTickCounter().getTickDelta(false);
@@ -262,35 +272,88 @@ public class PovOverlayRenderer
     }
 
 
+    /**
+     * Computes vanilla auto GUI scale factor from explicit framebuffer dimensions.
+     */
+    public static int computeAutoGuiScale(int fbWidth, int fbHeight, boolean forceUnicode)
+    {
+        int scale = 1;
+
+        while (scale < fbWidth && scale < fbHeight && fbWidth / (scale + 1) >= 320 && fbHeight / (scale + 1) >= 240)
+        {
+            scale++;
+        }
+
+        if (forceUnicode && scale % 2 != 0 && scale > 1)
+        {
+            scale++;
+        }
+
+        return scale;
+    }
+
+
+    /**
+     * Resolves {@code [scaledWidth, scaledHeight, nextCachedPreviewScaledHeight]} while keeping
+     * export UI scale locked to the preview scale factor across resize and warm-up frames.
+     */
+    public static float[] resolveProjectionSize(int fbWidth, int fbHeight, double scaleFactor,
+        boolean exporting, float cachedPreviewScaledHeight, boolean forceUnicode)
+    {
+        int safeFbW = Math.max(1, fbWidth);
+        int safeFbH = Math.max(1, fbHeight);
+        double safeScale = Math.max(0.5D, scaleFactor);
+        float scaledWidth = (float) (safeFbW / safeScale);
+        float scaledHeight = (float) (safeFbH / safeScale);
+        float nextCached = cachedPreviewScaledHeight;
+
+        if (exporting)
+        {
+            if (cachedPreviewScaledHeight > 1F)
+            {
+                scaledHeight = cachedPreviewScaledHeight;
+                scaledWidth = scaledHeight * (safeFbW / (float) safeFbH);
+            }
+            else
+            {
+                int autoScale = computeAutoGuiScale(safeFbW, safeFbH, forceUnicode);
+
+                scaledWidth = safeFbW / (float) autoScale;
+                scaledHeight = safeFbH / (float) autoScale;
+            }
+        }
+        else
+        {
+            nextCached = scaledHeight;
+        }
+
+        return new float[] {scaledWidth, scaledHeight, nextCached};
+    }
+
+
+    /**
+     * Returns whether any export resize, scheduled export action, or recording session is active.
+     */
+    public static boolean isExportProjectionActive()
+    {
+        return VideoExportSession.isAnyExportActive()
+            || BBSRendering.isExportSizeActive()
+            || BBSRendering.hasPendingExportAction()
+            || (BBSModClient.getVideoRecorder() != null && BBSModClient.getVideoRecorder().isRecording());
+    }
+
+
     private static void renderWithGuiProjection(MinecraftClient mc, OverlayTarget target)
     {
         int fbWidth = Math.max(1, mc.getWindow().getFramebufferWidth());
         int fbHeight = Math.max(1, mc.getWindow().getFramebufferHeight());
         double scaleFactor = Math.max(0.5D, mc.getWindow().getScaleFactor());
-        float scaledWidth = (float) (fbWidth / scaleFactor);
-        float scaledHeight = (float) (fbHeight / scaleFactor);
-        boolean exporting = VideoExportSession.isAnyExportActive()
-            || (BBSModClient.getVideoRecorder() != null && BBSModClient.getVideoRecorder().isRecording());
+        float[] proj = resolveProjectionSize(fbWidth, fbHeight, scaleFactor,
+            isExportProjectionActive(), lastPreviewScaledHeight, mc.forcesUnicodeFont());
+        float scaledWidth = proj[0];
+        float scaledHeight = proj[1];
 
-        if (exporting)
-        {
-            if (lastPreviewScaledHeight > 1F)
-            {
-                scaledHeight = lastPreviewScaledHeight;
-                scaledWidth = scaledHeight * (fbWidth / (float) fbHeight);
-            }
-            else
-            {
-                int autoScale = Math.max(1, mc.getWindow().calculateScaleFactor(0, mc.forcesUnicodeFont()));
-
-                scaledWidth = fbWidth / (float) autoScale;
-                scaledHeight = fbHeight / (float) autoScale;
-            }
-        }
-        else
-        {
-            lastPreviewScaledHeight = scaledHeight;
-        }
+        lastPreviewScaledHeight = proj[2];
 
         int intWidth = Math.max(1, Math.round(scaledWidth));
         int intHeight = Math.max(1, Math.round(scaledHeight));
@@ -382,9 +445,20 @@ public class PovOverlayRenderer
 
         if (target.actions)
         {
-            renderChat(drawContext, mc, target.film, replay, exactTick, originX, originY, width, height);
-            BossBarActionRenderer.render(drawContext, mc, replay, exactTick, originX, originY, width);
-            ToastActionRenderer.render(drawContext, mc, replay, exactTick, originX, originY, width);
+            boolean hudVisible = target.hud && PovHudRenderer.resolveHudVisible(replay.keyframes.hud, exactTick);
+
+            if (hudVisible)
+            {
+                Transform hudLayout = PovHudRenderer.resolveMasterLayout(replay.keyframes.hud, exactTick, target.povClip, target.clipRelTick);
+
+                renderAnchored(drawContext, originX, originY + height, hudLayout,
+                    () -> renderChat(drawContext, mc, target.film, replay, exactTick, originX, originY, width, height));
+                renderAnchored(drawContext, originX + width * 0.5F, originY, hudLayout,
+                    () -> BossBarActionRenderer.render(drawContext, mc, replay, exactTick, originX, originY, width));
+                renderAnchored(drawContext, originX + width, originY, hudLayout,
+                    () -> ToastActionRenderer.render(drawContext, mc, replay, exactTick, originX, originY, width));
+            }
+
             StatusEffectsActionRenderer.renderHud(drawContext, mc, replay, exactTick, originX, originY, width, hideEffectsForInventory, target.hud, target.povClip, target.clipRelTick);
 
             if (activeGui != null)
@@ -415,6 +489,24 @@ public class PovOverlayRenderer
             boolean forceHidden = MenuActionRenderer.hidesCursor(replay, exactTick, target.actions && target.gui);
 
             PovCursorRenderer.render(drawContext, mc, replay, exactTick, originX, originY, width, height, forceVisible, forceHidden, activeGui, target.povClip, target.clipRelTick);
+        }
+    }
+
+
+    private static void renderAnchored(DrawContext drawContext, float anchorX, float anchorY,
+        Transform hudLayout, Runnable renderAction)
+    {
+        MatrixStack matrices = drawContext.getMatrices();
+
+        HotbarLayoutTransform.pushAnchored(matrices, anchorX, anchorY, hudLayout);
+
+        try
+        {
+            renderAction.run();
+        }
+        finally
+        {
+            matrices.pop();
         }
     }
 

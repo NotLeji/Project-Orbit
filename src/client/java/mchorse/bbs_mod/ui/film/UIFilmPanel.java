@@ -896,6 +896,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         int h = Math.max(2, BBSSettings.videoHeight.get());
         if (w % 2 != 0) w++;
         if (h % 2 != 0) h++;
+        BBSRendering.setExportSizeActive(true);
         BBSRendering.setCustomSize(true, w, h);
     }
 
@@ -920,6 +921,8 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         {
             return;
         }
+
+        BBSRendering.setExportSizeActive(false);
 
         int w;
         int h;

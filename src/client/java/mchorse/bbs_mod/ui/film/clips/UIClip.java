@@ -76,6 +76,7 @@ import mchorse.bbs_mod.camera.utils.TimeUtils;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.settings.values.IValueNotifier;
+import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.settings.values.core.ValueGroup;
 import mchorse.bbs_mod.settings.values.mc.ValueItemStack;
 import mchorse.bbs_mod.settings.values.core.ValuePlacement;
@@ -117,6 +118,7 @@ import mchorse.bbs_mod.ui.forms.editors.panels.widgets.UIItemStack;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.UIScrollView;
 import mchorse.bbs_mod.ui.framework.elements.UISection;
+import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
 import mchorse.bbs_mod.ui.framework.elements.utils.ScrollMemory;
 import mchorse.bbs_mod.ui.framework.elements.input.UIColor;
@@ -129,6 +131,7 @@ import mchorse.bbs_mod.ui.utils.UIConstants;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.TimeUtilsClient;
 import mchorse.bbs_mod.utils.clips.Clip;
+import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.undo.IUndo;
 
 public abstract class UIClip <T extends Clip> extends UIElement
@@ -141,6 +144,7 @@ public abstract class UIClip <T extends Clip> extends UIElement
 
     public UIToggle enabled;
     public UIToggle autoTrack;
+    public UIButton resetKeyframes;
     public UITextbox title;
     public UITrackpad layer;
     public UITrackpad tick;
@@ -256,6 +260,8 @@ public abstract class UIClip <T extends Clip> extends UIElement
         {
             this.autoTrack = this.toggle(IKey.raw("Auto Keyframe"), cameraClip.autoTrack);
             this.autoTrack.tooltip(IKey.raw("Automatically insert/update keyframes at the playhead when editing controls"));
+            this.resetKeyframes = new UIButton(IKey.raw("Reset Keyframes"), (b) -> this.resetClipKeyframes());
+            this.resetKeyframes.tooltip(IKey.raw("Clear all keyframes on this clip's tracks"));
         }
 
         this.title = this.textbox(1000, this.clip.title);
@@ -306,6 +312,11 @@ public abstract class UIClip <T extends Clip> extends UIElement
             this.panels.add(this.autoTrack);
         }
 
+        if (this.resetKeyframes != null)
+        {
+            this.panels.add(this.resetKeyframes);
+        }
+
         this.addEnvelopes();
     }
 
@@ -322,6 +333,68 @@ public abstract class UIClip <T extends Clip> extends UIElement
     protected boolean hasKeyframeTracks()
     {
         return false;
+    }
+
+
+    /**
+     * Collects every keyframe channel owned by {@code clip}, excluding its envelope curve.
+     */
+    public static List<KeyframeChannel<?>> collectClipKeyframeChannels(Clip clip)
+    {
+        List<KeyframeChannel<?>> channels = new ArrayList<>();
+
+        if (clip != null)
+        {
+            collectKeyframeChannels(clip, clip.envelope, channels);
+        }
+
+        return channels;
+    }
+
+
+    private static void collectKeyframeChannels(BaseValue value, BaseValue skipEnvelope, List<KeyframeChannel<?>> out)
+    {
+        if (value == null || value == skipEnvelope)
+        {
+            return;
+        }
+
+        if (value instanceof KeyframeChannel<?> channel)
+        {
+            out.add(channel);
+
+            return;
+        }
+
+        if (value instanceof ValueGroup group)
+        {
+            for (BaseValue child : group.getAll())
+            {
+                collectKeyframeChannels(child, skipEnvelope, out);
+            }
+        }
+    }
+
+
+    protected void resetClipKeyframes()
+    {
+        List<KeyframeChannel<?>> channels = collectClipKeyframeChannels(this.clip);
+        boolean changed = false;
+
+        for (KeyframeChannel<?> channel : channels)
+        {
+            if (!channel.isEmpty())
+            {
+                this.editor.editMultiple(channel, KeyframeChannel::removeAll);
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            this.editor.markLastUndoNoMerging();
+            this.fillData();
+        }
     }
 
 

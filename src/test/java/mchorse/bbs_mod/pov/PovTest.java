@@ -8,7 +8,12 @@ import mchorse.bbs_mod.actions.types.SwipeActionClip;
 import mchorse.bbs_mod.actions.types.chat.ChatActionClip;
 import mchorse.bbs_mod.actions.types.chat.CommandActionClip;
 import mchorse.bbs_mod.camera.Camera;
+import mchorse.bbs_mod.camera.clips.misc.CurveClip;
+import mchorse.bbs_mod.camera.clips.modifiers.RemapperClip;
 import mchorse.bbs_mod.camera.clips.overwrite.IdleClip;
+import mchorse.bbs_mod.camera.clips.overwrite.KeyframeClip;
+import mchorse.bbs_mod.camera.clips.screen.CinematicClip;
+import mchorse.bbs_mod.camera.clips.screen.ColorClip;
 import mchorse.bbs_mod.cubic.IBoneHierarchy;
 import mchorse.bbs_mod.cubic.animation.ItemUsePose;
 import mchorse.bbs_mod.data.types.BaseType;
@@ -77,10 +82,12 @@ import mchorse.bbs_mod.pov.hud.VitalsRenderer;
 import mchorse.bbs_mod.pov.overlay.BossBarActionRenderer;
 import mchorse.bbs_mod.pov.overlay.ChatHistoryRenderer;
 import mchorse.bbs_mod.pov.overlay.ChatMorphHelper;
+import mchorse.bbs_mod.pov.overlay.MenuActionRenderer;
 import mchorse.bbs_mod.pov.overlay.ParticleActionRenderer;
 import mchorse.bbs_mod.pov.overlay.PovCursorRenderer;
 import mchorse.bbs_mod.pov.overlay.PovDarknessHelper;
 import mchorse.bbs_mod.pov.overlay.PovNauseaApplier;
+import mchorse.bbs_mod.pov.overlay.PovOverlayRenderer;
 import mchorse.bbs_mod.pov.overlay.PovSpyglassZoomHelper;
 import mchorse.bbs_mod.pov.overlay.ScreenEffectActionRenderer;
 import mchorse.bbs_mod.pov.overlay.StatusEffectsActionRenderer;
@@ -101,6 +108,7 @@ import mchorse.bbs_mod.pov.recording.ToastRecorder;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
+import mchorse.bbs_mod.ui.film.clips.UIClip;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
 import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
@@ -114,6 +122,8 @@ import mchorse.bbs_mod.ui.pov.UIPovHandEditor;
 import mchorse.bbs_mod.ui.pov.actions.UIFormattedTextarea;
 import mchorse.bbs_mod.ui.pov.section.HudEditorSection;
 import mchorse.bbs_mod.ui.utils.Area;
+import mchorse.bbs_mod.ui.utils.Scale;
+import mchorse.bbs_mod.ui.utils.ScrollDirection;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.clips.ClipFactory;
 import mchorse.bbs_mod.utils.clips.Clips;
@@ -2180,6 +2190,114 @@ public class PovTest
 
         loadedAutoClip.fromData(autoClip.toData());
         check(loadedAutoClip.autoTrack.get(), "PovClip autoTrack round-trips through serialization");
+
+        /* Centered menu pivot boxes keep 2x scaled Pause, Death, and Sleep UIs on screen */
+        int[] gameBox = MenuActionRenderer.computeMenuBox(MenuPovActionClip.MENU_GAME_MENU, 0, 0, 640, 360);
+        int gameCy = gameBox[1] + gameBox[3] / 2;
+        int gameScaledTop = gameCy - gameBox[3];
+        int gameScaledBottom = gameCy + gameBox[3];
+
+        check(gameBox[2] == MenuActionRenderer.GAME_MENU_WIDTH && gameBox[3] == MenuActionRenderer.GAME_MENU_HEIGHT,
+            "computeMenuBox uses exact Game Menu widget bounds");
+        check(gameScaledTop >= 0 && gameScaledBottom <= 360,
+            "2x scaled Game Menu remains within 640x360 viewport around its centered pivot");
+
+        int[] deathBox = MenuActionRenderer.computeMenuBox(MenuPovActionClip.MENU_DEATH, 0, 0, 640, 360);
+        int deathCy = deathBox[1] + deathBox[3] / 2;
+
+        check(deathBox[2] == MenuActionRenderer.DEATH_MENU_WIDTH && deathBox[3] == MenuActionRenderer.DEATH_MENU_HEIGHT,
+            "computeMenuBox uses exact Death Screen widget bounds");
+        check(deathCy - deathBox[3] >= 0 && deathCy + deathBox[3] <= 360,
+            "2x scaled Death Screen remains within 640x360 viewport around its centered pivot");
+
+        int[] sleepBox = MenuActionRenderer.computeMenuBox(MenuPovActionClip.MENU_SLEEP, 0, 0, 640, 360);
+        int sleepCy = sleepBox[1] + sleepBox[3] / 2;
+
+        check(sleepBox[2] == MenuActionRenderer.SLEEP_BUTTON_WIDTH && sleepBox[3] == MenuActionRenderer.SLEEP_BUTTON_HEIGHT,
+            "computeMenuBox uses Leave Bed button bounds");
+        check(sleepCy - sleepBox[3] >= 0 && sleepCy + sleepBox[3] <= 360,
+            "2x scaled Leave Bed button remains within 640x360 viewport");
+
+        /* UIClip.collectClipKeyframeChannels gathers clip tracks across all auto-keyframe types without touching envelope */
+        PovClip resetPovClip = new PovClip();
+
+        resetPovClip.envelope.channel.insert(0F, 1D);
+        List<KeyframeChannel<?>> povResetChannels = UIClip.collectClipKeyframeChannels(resetPovClip);
+
+        check(containsIdentity(povResetChannels, resetPovClip.fovKeyframes) && containsIdentity(povResetChannels, resetPovClip.hudScaleKeyframes),
+            "collectClipKeyframeChannels includes PovClip channels");
+        check(!containsIdentity(povResetChannels, resetPovClip.envelope.channel),
+            "collectClipKeyframeChannels preserves clip envelope channel");
+
+        KeyframeClip resetKeyframeClip = new KeyframeClip();
+        List<KeyframeChannel<?>> kfResetChannels = UIClip.collectClipKeyframeChannels(resetKeyframeClip);
+
+        check(containsIdentity(kfResetChannels, resetKeyframeClip.x) && !containsIdentity(kfResetChannels, resetKeyframeClip.envelope.channel),
+            "collectClipKeyframeChannels collects KeyframeClip tracks excluding envelope");
+
+        RemapperClip resetRemapper = new RemapperClip();
+        List<KeyframeChannel<?>> remapperChannels = UIClip.collectClipKeyframeChannels(resetRemapper);
+
+        check(containsIdentity(remapperChannels, resetRemapper.channel) && !containsIdentity(remapperChannels, resetRemapper.envelope.channel),
+            "collectClipKeyframeChannels collects RemapperClip channel excluding envelope");
+
+        CurveClip resetCurve = new CurveClip();
+        List<KeyframeChannel<?>> curveChannels = UIClip.collectClipKeyframeChannels(resetCurve);
+
+        check(!curveChannels.isEmpty() && !containsIdentity(curveChannels, resetCurve.envelope.channel),
+            "collectClipKeyframeChannels collects CurveClip nested channels excluding envelope");
+
+        CinematicClip resetCinematic = new CinematicClip();
+        ColorClip resetColor = new ColorClip();
+        List<KeyframeChannel<?>> colorChannels = UIClip.collectClipKeyframeChannels(resetColor);
+
+        check(containsIdentity(UIClip.collectClipKeyframeChannels(resetCinematic), resetCinematic.vintage),
+            "collectClipKeyframeChannels collects CinematicClip channels");
+        check(containsIdentity(colorChannels, resetColor.saturation) && containsIdentity(colorChannels, resetColor.temperatureChannel) && !containsIdentity(colorChannels, resetColor.envelope.channel),
+            "collectClipKeyframeChannels collects screen clip channels excluding envelope");
+
+        /* Scale.viewOffset ignores inverted min > max range so zoom never becomes negative */
+        Scale xScale = new Scale(new Area(0, 0, 800, 200), ScrollDirection.HORIZONTAL);
+
+        xScale.viewOffset(0D, 178D, 800D, 30D);
+        double validZoom = xScale.getZoom();
+
+        check(validZoom > 0D, "Scale.viewOffset computes positive zoom for valid range");
+        xScale.viewOffset(50D, -50D, 800D, 0D);
+        check(xScale.getZoom() > 0D && Math.abs(xScale.getZoom() - validZoom) < 1.0E-6D,
+            "Scale.viewOffset rejects inverted min > max range without producing negative zoom");
+
+        /* PovOverlayRenderer projection size preserves preview UI scale during resize/warm-up/export */
+        float[] previewProj = PovOverlayRenderer.resolveProjectionSize(800, 450, 2.0D, false, 0F, false);
+
+        check(Math.abs(previewProj[1] - 225F) < 0.001F && Math.abs(previewProj[2] - 225F) < 0.001F,
+            "resolveProjectionSize caches preview scaled height when not exporting");
+
+        float[] exportProj = PovOverlayRenderer.resolveProjectionSize(1920, 1080, 2.0D, true, previewProj[2], false);
+
+        check(Math.abs(exportProj[1] - 225F) < 0.001F && Math.abs(exportProj[0] - 400F) < 0.001F && Math.abs(exportProj[2] - 225F) < 0.001F,
+            "resolveProjectionSize preserves preview scaled height without overwriting cache during export");
+
+        float[] coldExportProj = PovOverlayRenderer.resolveProjectionSize(1920, 1080, 2.0D, true, 0F, false);
+
+        check(PovOverlayRenderer.computeAutoGuiScale(1920, 1080, false) == 4,
+            "computeAutoGuiScale picks vanilla factor 4 for 1920x1080");
+        check(Math.abs(coldExportProj[0] - 480F) < 0.001F && Math.abs(coldExportProj[1] - 270F) < 0.001F,
+            "resolveProjectionSize uses export FBO dimensions when no preview cache exists");
+    }
+
+
+    private static boolean containsIdentity(List<KeyframeChannel<?>> channels, KeyframeChannel<?> target)
+    {
+        for (KeyframeChannel<?> channel : channels)
+        {
+            if (channel == target)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
 

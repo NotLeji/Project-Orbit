@@ -94,11 +94,6 @@ public class UIPovEditor extends UIElement
         this.activeSection = section == null ? Section.HAND : section;
         this.content.removeAll();
 
-        if (this.activeSection == Section.CLIP)
-        {
-            this.clipSection.refresh();
-        }
-
         UIElement view = switch (this.activeSection)
         {
             case HOTBAR -> this.hudSection;
@@ -110,6 +105,13 @@ public class UIPovEditor extends UIElement
 
         view.relative(this.content).full(this.content);
         this.content.add(view);
+        this.resize();
+
+        if (this.activeSection == Section.CLIP)
+        {
+            this.clipSection.refresh();
+        }
+
         this.syncReplayEditorKeyframeDelegate();
         this.updateVisibility();
         this.resize();

@@ -35,8 +35,14 @@ import java.util.Set;
  */
 public class PovClipEditorSection extends UIElement
 {
-    private static final FoldState<String> EXPANDED = new FoldState<>(true);
+    private static final FoldState<String> EXPANDED = new FoldState<>();
     private static final Set<String> DISABLED_TRACKS = new LinkedHashSet<>();
+
+    static
+    {
+        EXPANDED.set("pov_clip/camera", true);
+        EXPANDED.set("pov_clip/hud", true);
+    }
 
     private final UIFilmPanel filmPanel;
     public UIKeyframeEditor keyframeEditor;
@@ -162,7 +168,9 @@ public class PovClipEditorSection extends UIElement
         this.keyframeEditor.setUndoId("pov_clip_keyframe_editor");
         this.keyframeEditor.view.getDopeSheet().setEmptyState(UIKeys.KEYFRAMES_EMPTY_FILTERED, UIKeys.KEYFRAMES_EMPTY_FILTERED_HINT);
 
-        if (lastView != null)
+        boolean hadValidViewport = lastView != null && lastView.graphArea.w > 0 && lastView.getXAxis().getZoom() > 0D;
+
+        if (hadValidViewport)
         {
             this.keyframeEditor.view.copyViewport(lastView);
         }
@@ -198,7 +206,7 @@ public class PovClipEditorSection extends UIElement
         this.add(this.keyframeEditor);
         this.resize();
 
-        if (lastView == null)
+        if (!hadValidViewport && this.keyframeEditor.view.graphArea.w > 0)
         {
             this.keyframeEditor.view.resetView();
         }

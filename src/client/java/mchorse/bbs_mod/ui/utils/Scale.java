@@ -283,7 +283,8 @@ public class Scale
     public void viewOffset(double min, double max, double length, double offset)
     {
         this.stopZoom();
-        if (length <= 0)
+
+        if (length <= 0 || max <= min)
         {
             return;
         }
@@ -300,6 +301,11 @@ public class Scale
         {
             min = Math.max(min, this.lockMin);
             max = Math.min(max, this.lockMax);
+        }
+
+        if (max <= min)
+        {
+            return;
         }
 
         this.zoom = 1 / ((max - min) / length);

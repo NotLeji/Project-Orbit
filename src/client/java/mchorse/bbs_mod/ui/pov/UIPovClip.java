@@ -148,7 +148,7 @@ public class UIPovClip extends UIClip<PovClip>
         this.blockOutline.tooltip(IKey.constant("Show vanilla targeted block outline wireframe in 1st person"));
 
         this.hud = this.quickToggle(IKey.constant("Show HUD"), this.clip.hud, true, this.clip.hudKeyframes, "HUD");
-        this.hud.tooltip(IKey.constant("Show/hide hotbar, vitals, XP, and held-item tooltip"));
+        this.hud.tooltip(IKey.constant("Show/hide hotbar, vitals, XP, crosshair, chat, boss bars, toasts, and status HUD icons"));
         this.hudGameMode = new UICirculate((b) ->
         {
             if (this.shouldAutoKeyframe())
@@ -188,7 +188,7 @@ public class UIPovClip extends UIClip<PovClip>
         this.crosshair = this.quickToggle(IKey.constant("Crosshair"), this.clip.crosshair, true, this.clip.crosshairKeyframes, "Crosshair");
         this.crosshair.tooltip(IKey.constant("Show center crosshair"));
         this.hudScale = this.quickFloatTrackpad(this.clip.hudScale, 1F, this.clip.hudScaleKeyframes, "HUD Scale", 0.05F, 10F, 0.05D, 0.01D, 0.25D);
-        this.hudScale.tooltip(IKey.constant("Resize hotbar, vitals, crosshair, and potion HUD icons (right-click to reset)"));
+        this.hudScale.tooltip(IKey.constant("Resize hotbar, vitals, crosshair, chat, boss bars, toasts, and status icons (right-click to reset)"));
         this.hudX = this.quickFloatTrackpad(this.clip.hudX, 0F, this.clip.hudXKeyframes, "HUD X", -1000F, 1000F, 1D, 0.25D, 5D);
         this.hudX.tooltip(IKey.constant("Horizontal HUD offset in pixels (right-click to reset)"));
         this.hudY = this.quickFloatTrackpad(this.clip.hudY, 0F, this.clip.hudYKeyframes, "HUD Y", -1000F, 1000F, 1D, 0.25D, 5D);

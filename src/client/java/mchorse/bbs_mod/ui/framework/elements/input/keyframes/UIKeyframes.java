@@ -1065,9 +1065,16 @@ public class UIKeyframes extends UITimelineCanvas
             max = this.getDuration();
         }
 
+        int width = this.graphArea.w > 0 ? this.graphArea.w : this.area.w;
+
+        if (width <= 0)
+        {
+            return;
+        }
+
         if (Math.abs(max - min) > 0.01F)
         {
-            this.xAxis.viewOffset(min, max, this.area.w, 30);
+            this.xAxis.viewOffset(min, max, width, 30);
         }
         else
         {
@@ -1091,13 +1098,15 @@ public class UIKeyframes extends UITimelineCanvas
     @Override
     public void resize()
     {
-        /* Save horizontal view range, and restore it after resize */
-        double minValue = this.xAxis.getMinValue();
-        double maxValue = this.xAxis.getMaxValue();
+        /* Save horizontal view range only while the graph has valid width and positive zoom */
+        boolean hadValidView = this.graphArea.w > 0 && this.xAxis.getZoom() > 0D;
+        double minValue = hadValidView ? this.xAxis.getMinValue() : 0D;
+        double maxValue = hadValidView ? this.xAxis.getMaxValue() : 0D;
 
         int labelWidth = this.getLabelWidth();
         boolean showLabelResizer = this.currentGraph == this.dopeSheet;
         this.labelResizer.setVisible(showLabelResizer);
+
         if (showLabelResizer)
         {
             this.labelResizer.relative(this).x(labelWidth - 3).y(IUIKeyframeGraph.TOP_MARGIN).w(6).h(1F, -IUIKeyframeGraph.TOP_MARGIN);
@@ -1109,18 +1118,26 @@ public class UIKeyframes extends UITimelineCanvas
         {
             this.graphArea.copy(this.area);
             this.graphArea.x += labelWidth;
-            this.graphArea.w -= labelWidth;
+            this.graphArea.w = Math.max(0, this.area.w - labelWidth);
         }
         else
         {
             this.graphArea.copy(this.area);
+            this.graphArea.w = Math.max(0, this.area.w);
         }
 
         this.currentGraph.resize();
 
-        if (!Operation.equals(minValue, maxValue))
+        if (this.graphArea.w > 0)
         {
-            this.xAxis.view(minValue, maxValue);
+            if (hadValidView && minValue < maxValue && !Operation.equals(minValue, maxValue))
+            {
+                this.xAxis.view(minValue, maxValue);
+            }
+            else if (!hadValidView || this.xAxis.getZoom() <= 0D)
+            {
+                this.resetView();
+            }
         }
     }
 
@@ -1652,7 +1669,12 @@ public class UIKeyframes extends UITimelineCanvas
     public void copyViewport(UIKeyframes lastEditor)
     {
         this.getDopeSheet().setTrackHeight(lastEditor.getDopeSheet().getTrackHeight());
-        this.getXAxis().copy(lastEditor.getXAxis());
+
+        if (lastEditor.graphArea.w > 0 && lastEditor.getXAxis().getZoom() > 0D)
+        {
+            this.getXAxis().copy(lastEditor.getXAxis());
+        }
+
         this.getDopeSheet().getYAxis().copy(lastEditor.getDopeSheet().getYAxis());
     }
 

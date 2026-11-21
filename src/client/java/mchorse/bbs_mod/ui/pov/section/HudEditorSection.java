@@ -249,7 +249,9 @@ public class HudEditorSection extends UIElement
         this.keyframeEditor.setUndoId("pov_hud_keyframe_editor");
         this.keyframeEditor.view.getDopeSheet().setEmptyState(UIKeys.KEYFRAMES_EMPTY_FILTERED, UIKeys.KEYFRAMES_EMPTY_FILTERED_HINT);
 
-        if (lastView != null)
+        boolean hadValidViewport = lastView != null && lastView.graphArea.w > 0 && lastView.getXAxis().getZoom() > 0D;
+
+        if (hadValidViewport)
         {
             this.keyframeEditor.view.copyViewport(lastView);
         }
@@ -273,7 +275,7 @@ public class HudEditorSection extends UIElement
         this.add(this.keyframeEditor);
         this.resize();
 
-        if (lastView == null)
+        if (!hadValidViewport && this.keyframeEditor.view.graphArea.w > 0)
         {
             this.keyframeEditor.view.resetView();
         }
@@ -316,7 +318,6 @@ public class HudEditorSection extends UIElement
 
             folds.set("pov_section/hud_layout", true);
             folds.set("pov_section/hud_hotbar", true);
-            folds.set("pov_section/hud_vitals", true);
             folds.set("hotbar_layout", false);
             folds.set("hotbar_inventory_slots", false);
 

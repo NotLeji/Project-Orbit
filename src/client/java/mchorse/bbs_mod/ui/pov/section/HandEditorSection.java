@@ -139,7 +139,9 @@ public class HandEditorSection extends UIElement
         this.keyframeEditor.setUndoId("pov_hand_keyframe_editor");
         this.keyframeEditor.view.getDopeSheet().setEmptyState(UIKeys.KEYFRAMES_EMPTY_FILTERED, UIKeys.KEYFRAMES_EMPTY_FILTERED_HINT);
 
-        if (lastView != null)
+        boolean hadValidViewport = lastView != null && lastView.graphArea.w > 0 && lastView.getXAxis().getZoom() > 0D;
+
+        if (hadValidViewport)
         {
             this.keyframeEditor.view.copyViewport(lastView);
         }
@@ -163,7 +165,7 @@ public class HandEditorSection extends UIElement
         this.add(this.keyframeEditor);
         this.resize();
 
-        if (lastView == null)
+        if (!hadValidViewport && this.keyframeEditor.view.graphArea.w > 0)
         {
             this.keyframeEditor.view.resetView();
         }
@@ -259,7 +261,7 @@ public class HandEditorSection extends UIElement
 
                     if (!descriptor.id().is(TrackKind.BONE) && !descriptor.id().is(TrackKind.BONE_CONSTRAINT))
                     {
-                        return false;
+                        return true;
                     }
 
                     return !handBones.isHandBone(descriptor.id().subject());

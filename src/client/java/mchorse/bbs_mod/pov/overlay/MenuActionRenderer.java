@@ -26,6 +26,41 @@ public class MenuActionRenderer
     private static final Identifier BUTTON_TEX = Identifier.ofVanilla("widget/button");
     private static final Identifier BUTTON_DISABLED_TEX = Identifier.ofVanilla("widget/button_disabled");
 
+    public static final int GAME_MENU_WIDTH = 204;
+    public static final int GAME_MENU_HEIGHT = 140;
+    public static final int DEATH_MENU_WIDTH = 200;
+    public static final int DEATH_MENU_HEIGHT = 122;
+    public static final int SLEEP_BUTTON_WIDTH = 200;
+    public static final int SLEEP_BUTTON_HEIGHT = 20;
+
+
+    /**
+     * Computes the centered widget bounding box {@code [x, y, w, h]} used to pivot menu transforms.
+     */
+    public static int[] computeMenuBox(String type, int originX, int originY, int width, int height)
+    {
+        if (MenuPovActionClip.MENU_DEATH.equals(type))
+        {
+            int boxX = originX + (width - DEATH_MENU_WIDTH) / 2;
+            int boxY = originY + (height - DEATH_MENU_HEIGHT) / 2;
+
+            return new int[] {boxX, boxY, DEATH_MENU_WIDTH, DEATH_MENU_HEIGHT};
+        }
+
+        if (MenuPovActionClip.MENU_SLEEP.equals(type))
+        {
+            int boxX = originX + (width - SLEEP_BUTTON_WIDTH) / 2;
+            int boxY = originY + height - 40;
+
+            return new int[] {boxX, boxY, SLEEP_BUTTON_WIDTH, SLEEP_BUTTON_HEIGHT};
+        }
+
+        int boxX = originX + (width - GAME_MENU_WIDTH) / 2;
+        int boxY = originY + (height - GAME_MENU_HEIGHT) / 2;
+
+        return new int[] {boxX, boxY, GAME_MENU_WIDTH, GAME_MENU_HEIGHT};
+    }
+
 
     /**
      * Resolves the highest-layer enabled {@link MenuPovActionClip} for {@code replay} at {@code exactTick}.
@@ -139,23 +174,24 @@ public class MenuActionRenderer
         float rel = exactTick - menu.tick.get();
         String type = menu.menuType.get();
         Transform guiLayout = povClip != null ? povClip.applyGuiTransform(Transform.DEFAULT, clipRelTick) : Transform.DEFAULT;
+        int[] box = computeMenuBox(type, originX, originY, width, height);
 
         renderBackgroundDim(drawContext, menu, type, rel, originX, originY, width, height);
-        GuiStandardLayoutRenderer.pushGuiTransform(drawContext, originX, originY, width, height, guiLayout, 1F);
+        GuiStandardLayoutRenderer.pushGuiTransform(drawContext, box[0], box[1], box[2], box[3], guiLayout, 1F);
 
         try
         {
             if (MenuPovActionClip.MENU_DEATH.equals(type))
             {
-                renderDeathScreenBody(drawContext, mc, menu, rel, originX, originY, width, height);
+                renderDeathScreenBody(drawContext, mc, menu, rel, box[0], box[1], box[2]);
             }
             else if (MenuPovActionClip.MENU_SLEEP.equals(type))
             {
-                renderSleepScreenBody(drawContext, mc, menu, rel, originX, originY, width, height);
+                renderSleepScreenBody(drawContext, mc, menu, rel, box[0], box[1]);
             }
             else
             {
-                renderGameMenuBody(drawContext, mc, originX, originY, width, height);
+                renderGameMenuBody(drawContext, mc, box[0], box[1], box[2]);
             }
         }
         finally
@@ -196,68 +232,66 @@ public class MenuActionRenderer
 
 
     private static void renderGameMenuBody(DrawContext drawContext, MinecraftClient mc,
-        int originX, int originY, int width, int height)
+        int boxX, int boxY, int boxW)
     {
         TextRenderer font = mc.textRenderer;
-        int centerX = originX + width / 2;
-        int topY = originY + height / 4;
+        int centerX = boxX + boxW / 2;
 
         if (font != null)
         {
-            drawContext.drawCenteredTextWithShadow(font, "Game Menu", centerX, topY - 16, 0xFFFFFFFF);
+            drawContext.drawCenteredTextWithShadow(font, "Game Menu", centerX, boxY, 0xFFFFFFFF);
         }
 
-        drawFakeButton(drawContext, font, centerX - 102, topY + 8, 204, 20, "Back to Game", true);
-        drawFakeButton(drawContext, font, centerX - 102, topY + 32, 98, 20, "Advancements", true);
-        drawFakeButton(drawContext, font, centerX + 4, topY + 32, 98, 20, "Statistics", true);
-        drawFakeButton(drawContext, font, centerX - 102, topY + 56, 98, 20, "Give Feedback", true);
-        drawFakeButton(drawContext, font, centerX + 4, topY + 56, 98, 20, "Report Bugs", true);
-        drawFakeButton(drawContext, font, centerX - 102, topY + 80, 98, 20, "Options...", true);
-        drawFakeButton(drawContext, font, centerX + 4, topY + 80, 98, 20, "Open to LAN", true);
-        drawFakeButton(drawContext, font, centerX - 102, topY + 104, 204, 20, "Save and Quit to Title", true);
+        drawFakeButton(drawContext, font, boxX, boxY + 24, 204, 20, "Back to Game", true);
+        drawFakeButton(drawContext, font, boxX, boxY + 48, 98, 20, "Advancements", true);
+        drawFakeButton(drawContext, font, boxX + 106, boxY + 48, 98, 20, "Statistics", true);
+        drawFakeButton(drawContext, font, boxX, boxY + 72, 98, 20, "Give Feedback", true);
+        drawFakeButton(drawContext, font, boxX + 106, boxY + 72, 98, 20, "Report Bugs", true);
+        drawFakeButton(drawContext, font, boxX, boxY + 96, 98, 20, "Options...", true);
+        drawFakeButton(drawContext, font, boxX + 106, boxY + 96, 98, 20, "Open to LAN", true);
+        drawFakeButton(drawContext, font, boxX, boxY + 120, 204, 20, "Save and Quit to Title", true);
     }
 
 
     private static void renderDeathScreenBody(DrawContext drawContext, MinecraftClient mc, MenuPovActionClip menu,
-        float rel, int originX, int originY, int width, int height)
+        float rel, int boxX, int boxY, int boxW)
     {
         TextRenderer font = mc.textRenderer;
-        int centerX = originX + width / 2;
+        int centerX = boxX + boxW / 2;
 
         if (font != null)
         {
             MatrixStack matrices = drawContext.getMatrices();
 
             matrices.push();
+            matrices.translate(centerX, boxY, 0F);
             matrices.scale(2F, 2F, 1F);
-            drawContext.drawCenteredTextWithShadow(font, "You Died!", centerX / 2, (originY + 30) / 2, 0xFFFFFFFF);
+            drawContext.drawCenteredTextWithShadow(font, "You Died!", 0, 0, 0xFFFFFFFF);
             matrices.pop();
 
             String deathMsg = menu.resolveDeathMessage(rel);
 
             if (!deathMsg.isEmpty())
             {
-                drawContext.drawCenteredTextWithShadow(font, deathMsg, centerX, originY + 85, 0xFFFFFFFF);
+                drawContext.drawCenteredTextWithShadow(font, deathMsg, centerX, boxY + 34, 0xFFFFFFFF);
             }
 
-            drawContext.drawCenteredTextWithShadow(font, "Score: §e" + menu.score.get(), centerX, originY + 100, 0xFFFFFFFF);
+            drawContext.drawCenteredTextWithShadow(font, "Score: §e" + menu.score.get(), centerX, boxY + 49, 0xFFFFFFFF);
         }
 
         boolean active = menu.isButtonsActive(rel);
 
-        drawFakeButton(drawContext, font, centerX - 100, originY + height / 4 + 72, 200, 20, "Respawn", active);
-        drawFakeButton(drawContext, font, centerX - 100, originY + height / 4 + 96, 200, 20, "Title Screen", active);
+        drawFakeButton(drawContext, font, boxX, boxY + 78, 200, 20, "Respawn", active);
+        drawFakeButton(drawContext, font, boxX, boxY + 102, 200, 20, "Title Screen", active);
     }
 
 
     private static void renderSleepScreenBody(DrawContext drawContext, MinecraftClient mc, MenuPovActionClip menu,
-        float rel, int originX, int originY, int width, int height)
+        float rel, int boxX, int boxY)
     {
         if (menu.isLeaveBedVisible(rel))
         {
-            int centerX = originX + width / 2;
-
-            drawFakeButton(drawContext, mc.textRenderer, centerX - 100, originY + height - 40, 200, 20, "Leave Bed", true);
+            drawFakeButton(drawContext, mc.textRenderer, boxX, boxY, SLEEP_BUTTON_WIDTH, SLEEP_BUTTON_HEIGHT, "Leave Bed", true);
         }
     }
 

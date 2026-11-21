@@ -85,6 +85,7 @@ public class BBSRendering
     public static final Matrix4f camera = new Matrix4f();
 
     private static boolean customSize;
+    private static boolean exportSizeActive;
     private static boolean iris;
     private static boolean sodium;
     private static boolean optifine;
@@ -183,6 +184,24 @@ public class BBSRendering
         return customSize;
     }
 
+
+    public static boolean isExportSizeActive()
+    {
+        return exportSizeActive;
+    }
+
+
+    public static void setExportSizeActive(boolean active)
+    {
+        exportSizeActive = active;
+    }
+
+
+    public static boolean hasPendingExportAction()
+    {
+        return pendingExportResolutionAction != null;
+    }
+
     public static void setCustomSize(boolean customSize)
     {
         setCustomSize(customSize, 0, 0);
@@ -212,6 +231,7 @@ public class BBSRendering
 
         if (!customSize)
         {
+            exportSizeActive = false;
             resizeExtraFramebuffers();
         }
     }
