@@ -13,9 +13,11 @@ import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.renderers.FormRenderer;
 import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
 import mchorse.bbs_mod.pov.camera.CameraShakeApplier;
+import mchorse.bbs_mod.pov.camera.PovFirstPersonModel;
 import mchorse.bbs_mod.pov.camera.PovPlaybackContext;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.pov.clip.PovClip;
+import mchorse.bbs_mod.pov.data.HandBoneUtils;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
@@ -215,6 +217,28 @@ public class PovHandRenderer
 
 
     /**
+     * Places a full non-arm model upright at the first-person hand anchor with vanilla equip and swing motion.
+     */
+    public static void applyHandObjectTransform(MatrixStack stack, Arm arm, float equipProgress, float swingProgress)
+    {
+        float side = arm != Arm.LEFT ? 1F : -1F;
+        float sqrtSwing = MathHelper.sqrt(swingProgress);
+        float dx = -0.4F * MathHelper.sin(sqrtSwing * MathUtils.PI);
+        float dy = 0.2F * MathHelper.sin(sqrtSwing * MathUtils.PI * 2F);
+        float dz = -0.2F * MathHelper.sin(swingProgress * MathUtils.PI);
+        float sinSwingSq = MathHelper.sin(swingProgress * swingProgress * MathUtils.PI);
+        float sinSqrt = MathHelper.sin(sqrtSwing * MathUtils.PI);
+
+        stack.translate(side * (dx + 0.56F), dy - 0.52F + equipProgress * -0.6F, dz - 0.72F);
+        stack.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(side * (45F + sinSwingSq * -20F)));
+        stack.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(side * sinSqrt * -20F));
+        stack.multiply(RotationAxis.POSITIVE_X.rotationDegrees(sinSqrt * -80F));
+        stack.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(side * -45F));
+        stack.scale(0.5F, 0.5F, 0.5F);
+    }
+
+
+    /**
      * Returns whether POV first-person hand rendering should take over the world hand pass.
      */
     public static boolean shouldRenderInGame()
@@ -256,6 +280,11 @@ public class PovHandRenderer
      */
     public static RenderTarget resolveRenderTarget(float tickDelta)
     {
+        if (PovFirstPersonModel.shouldSuppressFloatingHands(tickDelta))
+        {
+            return null;
+        }
+
         PovPlaybackContext playback = PovPlaybackContext.getActive();
 
         if (playback != null && playback.replay != null)
@@ -547,17 +576,24 @@ public class PovHandRenderer
 
         try
         {
+            String armBone = isMain ? HandBoneUtils.resolveMainBone(workingForm) : HandBoneUtils.resolveOffhandBone(workingForm);
+
             if (!hasItem)
             {
-                renderBareArm(workingForm, stack, light, hand, arm, equipProgress, swingProgress, sidePose, state, target.transition, stencilMap);
+                renderBareArm(workingForm, armBone, stack, light, hand, arm, equipProgress, swingProgress, sidePose, state, target.transition, stencilMap);
             }
             else if (stencilMap == null)
             {
+                stack.push();
+                applyHandObjectTransform(stack, arm, equipProgress, swingProgress);
+                PovHandMatrices.putFull(armBone, stack.peek().getPositionMatrix());
+                stack.pop();
+
                 renderHeldItem(state, hand, item, equipProgress, swingProgress, viewPitchForItem(state, target), stack, vertexConsumers, light);
             }
             else if (armVisible)
             {
-                renderBareArm(workingForm, stack, light, hand, arm, equipProgress, swingProgress, sidePose, state, target.transition, stencilMap);
+                renderBareArm(workingForm, armBone, stack, light, hand, arm, equipProgress, swingProgress, sidePose, state, target.transition, stencilMap);
             }
         }
         finally
@@ -568,7 +604,7 @@ public class PovHandRenderer
     }
 
 
-    private static void renderBareArm(Form workingForm, MatrixStack stack, int light, Hand hand, Arm arm, float equipProgress, float swingProgress, PoseTransform sidePose, HandState state, float transition, StencilMap stencilMap)
+    private static void renderBareArm(Form workingForm, String armBone, MatrixStack stack, int light, Hand hand, Arm arm, float equipProgress, float swingProgress, PoseTransform sidePose, HandState state, float transition, StencilMap stencilMap)
     {
         FormRenderer<?> renderer = FormUtilsClient.getRenderer(workingForm);
 
@@ -581,9 +617,26 @@ public class PovHandRenderer
 
         tint.mul(sidePose.color);
 
+        boolean hasArmBranch = modelRenderer.hasPovArmBranch(hand);
+
         stack.push();
-        applyBareArmTransform(stack, arm, equipProgress, swingProgress);
+
+        if (hasArmBranch)
+        {
+            applyBareArmTransform(stack, arm, equipProgress, swingProgress);
+        }
+        else
+        {
+            applyHandObjectTransform(stack, arm, equipProgress, swingProgress);
+        }
+
         modelRenderer.renderPovArmBranch(stack, light, hand, tint, transition, stencilMap);
+
+        if (!hasArmBranch && PovHandMatrices.getFull(armBone) == null)
+        {
+            PovHandMatrices.putFull(armBone, stack.peek().getPositionMatrix());
+        }
+
         stack.pop();
     }
 

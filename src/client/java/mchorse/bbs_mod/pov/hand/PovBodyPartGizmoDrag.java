@@ -1,21 +1,34 @@
 package mchorse.bbs_mod.pov.hand;
 
 import mchorse.bbs_mod.camera.Camera;
+import mchorse.bbs_mod.cubic.IBoneHierarchy;
+import mchorse.bbs_mod.cubic.ModelInstance;
+import mchorse.bbs_mod.cubic.model.ArmorSlot;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.IEntity;
+import mchorse.bbs_mod.forms.entities.StubEntity;
 import mchorse.bbs_mod.forms.forms.BodyPart;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.FormRenderer;
+import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCacheEntry;
+import mchorse.bbs_mod.pov.data.HandBoneUtils;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.framework.elements.input.UIPropTransform;
 import mchorse.bbs_mod.ui.framework.elements.input.drag.TransformSpace;
 import mchorse.bbs_mod.ui.utils.Area;
 import mchorse.bbs_mod.ui.utils.GizmoDrag;
+import mchorse.bbs_mod.utils.MathUtils;
+import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.Pair;
+import mchorse.bbs_mod.utils.pose.PoseTransform;
+import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.util.Arm;
+import net.minecraft.util.Hand;
+import net.minecraft.util.math.RotationAxis;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -144,13 +157,6 @@ public class PovBodyPartGizmoDrag
             HandStateApplier.apply(workingForm, replay, state, exactTick);
             PovBodyPartPlayback.syncParts(workingForm, HandSampler.resolveBaseForm(replay));
 
-            Matrix4f cached = !key.isEmpty() ? PovHandMatrices.getFull(key) : null;
-
-            if (cached != null)
-            {
-                return new Matrix4f(cached);
-            }
-
             BodyPart directPart = findBodyPartByPath(workingForm, key);
 
             if (directPart != null)
@@ -161,34 +167,115 @@ public class PovBodyPartGizmoDrag
                 return attach.mul(local, new Matrix4f());
             }
 
-            if (!key.isEmpty() && entity != null)
+            MatrixStack handStack = new MatrixStack();
+            boolean hasYaw = !replay.keyframes.hand.renderYaw.isEmpty();
+            boolean hasPitch = !replay.keyframes.hand.renderPitch.isEmpty();
+
+            PovHandRenderer.applyCameraLag(handStack, state, state.viewYaw, state.viewPitch, hasYaw, hasPitch);
+            PovHandRenderer.applyBobbing(handStack, state);
+            MatrixStackUtils.applyTransform(handStack, state.cameraOffset);
+
+            Hand handSide = resolveHandForBone(workingForm, key);
+            FormRenderer<?> renderer = FormUtilsClient.getRenderer(FormUtils.getRoot(workingForm));
+
+            if (handSide != null)
             {
-                Form root = FormUtils.getRoot(workingForm);
-                FormRenderer<?> renderer = FormUtilsClient.getRenderer(root);
+                boolean isMain = handSide == Hand.MAIN_HAND;
+                boolean isRight = isMain != state.mainArm;
+                PoseTransform sidePose = isRight ? state.rightPose : state.leftPose;
+                Arm arm = isRight ? Arm.RIGHT : Arm.LEFT;
+                float equipProgress = 1F - (isMain ? state.mainEquip : state.offEquip);
+                float swingProgress = HandPlaybackSession.getEffectiveSwingProgress(state, handSide);
 
-                if (renderer != null)
+                MatrixStackUtils.applyTransform(handStack, sidePose);
+
+                if (renderer instanceof ModelFormRenderer modelRenderer)
                 {
-                    MatrixCache cache = renderer.collectMatrices(entity, transition);
-                    MatrixCacheEntry entry = cache.get(key);
+                    boolean hasArmBranch = modelRenderer.hasPovArmBranch(handSide);
 
-                    if (entry != null)
+                    if (hasArmBranch)
                     {
-                        Matrix4f local = ownFrame ? entry.matrix() : entry.origin();
+                        PovHandRenderer.applyBareArmTransform(handStack, arm, equipProgress, swingProgress);
 
-                        if (local != null)
+                        ModelInstance model = modelRenderer.getModel();
+                        ArmorSlot slot = model == null ? null : (isMain ? model.getFpMain() : model.getFpOffhand());
+
+                        if (slot != null)
                         {
-                            return new Matrix4f(PovHandMatrices.getCameraRoot()).mul(local);
+                            handStack.multiply(RotationAxis.POSITIVE_Y.rotation(MathUtils.PI));
+                            MatrixStackUtils.applyTransform(handStack, slot.transform);
+                            handStack.multiply(RotationAxis.POSITIVE_Y.rotation(-MathUtils.PI));
                         }
+                    }
+                    else
+                    {
+                        PovHandRenderer.applyHandObjectTransform(handStack, arm, equipProgress, swingProgress);
                     }
                 }
             }
 
-            return new Matrix4f(PovHandMatrices.getCameraRoot());
+            if (!key.isEmpty() && renderer != null)
+            {
+                IEntity evalEntity = entity != null ? entity : new StubEntity();
+                MatrixCache cache = renderer.collectMatrices(evalEntity, transition);
+                MatrixCacheEntry entry = cache.get(key);
+
+                if (entry != null)
+                {
+                    Matrix4f local = ownFrame ? entry.matrix() : entry.origin();
+
+                    if (local != null)
+                    {
+                        return new Matrix4f(handStack.peek().getPositionMatrix()).mul(local);
+                    }
+                }
+            }
+
+            return new Matrix4f(handStack.peek().getPositionMatrix());
         }
         finally
         {
             HandStateApplier.reset(workingForm, replay);
         }
+    }
+
+
+    private static Hand resolveHandForBone(Form form, String key)
+    {
+        if (form == null || key == null || key.isEmpty())
+        {
+            return null;
+        }
+
+        String mainBone = HandBoneUtils.resolveMainBone(form);
+        String offBone = HandBoneUtils.resolveOffhandBone(form);
+
+        if (key.equals(mainBone))
+        {
+            return Hand.MAIN_HAND;
+        }
+
+        if (key.equals(offBone))
+        {
+            return Hand.OFF_HAND;
+        }
+
+        IBoneHierarchy hierarchy = FormUtilsClient.getBoneHierarchy(form);
+
+        if (hierarchy != null)
+        {
+            if (hierarchy.getAllChildrenKeys(mainBone).contains(key))
+            {
+                return Hand.MAIN_HAND;
+            }
+
+            if (hierarchy.getAllChildrenKeys(offBone).contains(key))
+            {
+                return Hand.OFF_HAND;
+            }
+        }
+
+        return null;
     }
 
 

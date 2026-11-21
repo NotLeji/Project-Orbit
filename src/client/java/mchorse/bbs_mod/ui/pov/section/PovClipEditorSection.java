@@ -217,9 +217,16 @@ public class PovClipEditorSection extends UIElement
         this.addSheet(sheets, camera, "Perspective", Colors.ORANGE, Icons.USER, clip.perspectiveKeyframes, clip.perspective);
         this.addSheet(sheets, camera, "Head Look", Colors.YELLOW, Icons.VISIBLE, clip.headLookKeyframes, clip.headLook);
         this.addSheet(sheets, camera, "Hardcore Look", Colors.RED, Icons.LIMB, clip.hardcoreLookKeyframes, clip.hardcoreLook);
+        this.addSheet(sheets, camera, "First-Person Model", Colors.GREEN, Icons.POSE, clip.firstPersonModelKeyframes, clip.firstPersonModel);
         this.addSheet(sheets, camera, "Block Outline", Colors.CYAN, Icons.BLOCK, clip.blockOutlineKeyframes, clip.blockOutline);
 
         this.addSheet(sheets, hud, "HUD", Colors.CYAN, Icons.HOTBAR, clip.hudKeyframes, clip.hud);
+        this.addSheet(sheets, hud, "HUD Mode", Colors.YELLOW, Icons.PROPERTIES, clip.hudGameModeKeyframes, clip.hudGameMode);
+        this.addSheet(sheets, hud, "Hearts", Colors.RED, Icons.HEART, clip.hudHeartsKeyframes, clip.hudHearts);
+        this.addSheet(sheets, hud, "Food", Colors.ORANGE, Icons.CHICKEN, clip.hudFoodKeyframes, clip.hudFood);
+        this.addSheet(sheets, hud, "Armor", Colors.LIGHTEST_GRAY, Icons.ARMOR_CHESTPLATE, clip.hudArmorKeyframes, clip.hudArmor);
+        this.addSheet(sheets, hud, "Air", Colors.CYAN, Icons.BUBBLE, clip.hudAirKeyframes, clip.hudAir);
+        this.addSheet(sheets, hud, "XP", Colors.GREEN, Icons.FIVE_STAR, clip.hudExperienceKeyframes, clip.hudExperience);
         this.addSheet(sheets, hud, "HUD Scale", Colors.CYAN, Icons.SCALE, clip.hudScaleKeyframes, clip.hudScale);
         this.addSheet(sheets, hud, "HUD X", Colors.CYAN, Icons.HORIZONTAL, clip.hudXKeyframes, clip.hudX);
         this.addSheet(sheets, hud, "HUD Y", Colors.CYAN, Icons.VERTICAL, clip.hudYKeyframes, clip.hudY);

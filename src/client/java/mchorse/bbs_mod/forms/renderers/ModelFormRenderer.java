@@ -46,6 +46,8 @@ import mchorse.bbs_mod.ui.utils.pose.PoseBones;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCacheEntry;
 import mchorse.bbs_mod.forms.renderers.utils.RenderFrame;
 import mchorse.bbs_mod.math.Operation;
+import mchorse.bbs_mod.pov.camera.PovFirstPersonModel;
+import mchorse.bbs_mod.pov.camera.PovHeadLookEvaluator;
 import mchorse.bbs_mod.pov.data.HandBoneUtils;
 import mchorse.bbs_mod.pov.hand.PovHandMatrices;
 import mchorse.bbs_mod.resources.Link;
@@ -82,9 +84,11 @@ import org.lwjgl.opengl.GL11;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Supplier;
 
 public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITickable
@@ -486,31 +490,47 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         final boolean ignoreMaterials = model.materials.size() <= 1;
         final Link materialFallback = ignoreMaterials ? resolvedDefault : model.getTexture();
 
-        model.render(newStack, program, finalColor, light, overlay, stencilMap, this.form.shapeKeys.get(), (material) ->
+        boolean suppressHead = PovFirstPersonModel.isHeadSuppressed(this.form);
+        List<ModelGroup> hiddenHeadGroups = suppressHead ? this.hideHeadGroups(model) : null;
+
+        try
         {
-            if (ignoreMaterials)
+            model.render(newStack, program, finalColor, light, overlay, stencilMap, this.form.shapeKeys.get(), (material) ->
             {
-                return resolvedDefault;
-            }
+                if (ignoreMaterials)
+                {
+                    return resolvedDefault;
+                }
 
-            /* Resolution order: animated per-material track > editor-picked static per-material
-             * texture > the material's loaded default (folder/Kd) > the model base texture. */
-            Link override = this.form.materialTextureOverrides.get(material);
+                /* Resolution order: animated per-material track > editor-picked static per-material
+                 * texture > the material's loaded default (folder/Kd) > the model base texture. */
+                Link override = this.form.materialTextureOverrides.get(material);
 
-            if (override != null)
+                if (override != null)
+                {
+                    return override;
+                }
+
+                Link picked = this.form.materialTextures.getLink(material);
+
+                if (picked != null)
+                {
+                    return picked;
+                }
+
+                return model.getMaterialTexture(material, materialFallback);
+            });
+        }
+        finally
+        {
+            if (hiddenHeadGroups != null)
             {
-                return override;
+                for (ModelGroup group : hiddenHeadGroups)
+                {
+                    group.visible = true;
+                }
             }
-
-            Link picked = this.form.materialTextures.getLink(material);
-
-            if (picked != null)
-            {
-                return picked;
-            }
-
-            return model.getMaterialTexture(material, materialFallback);
-        });
+        }
 
         if (stencilMap == null && !this.renderingArm && this.form != null)
         {
@@ -551,6 +571,11 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
             for (Map.Entry<ArmorType, ArmorSlot> entry : model.getArmorSlots().entrySet())
             {
+                if (suppressHead && entry.getKey() == ArmorType.HELMET)
+                {
+                    continue;
+                }
+
                 this.renderArmor(target, stack, entry.getKey(), entry.getValue(), finalColor, overlay, light);
             }
         }
@@ -902,6 +927,27 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
     }
 
 
+    /**
+     * Returns whether this renderer's active model exposes the configured first-person arm bone
+     * ({@code fpMain}/{@code fpOffhand} or {@code right_arm}/{@code left_arm}) for {@code hand}.
+     */
+    public boolean hasPovArmBranch(Hand hand)
+    {
+        ModelInstance model = this.getModel();
+
+        if (model == null || model.getModel() == null)
+        {
+            return false;
+        }
+
+        ArmorSlot slot = hand == Hand.MAIN_HAND ? model.getFpMain() : model.getFpOffhand();
+        String fallbackBone = hand == Hand.MAIN_HAND ? HandBoneUtils.resolveMainBone(this.form) : HandBoneUtils.resolveOffhandBone(this.form);
+        String groupId = this.resolveArmGroupId(model, slot, fallbackBone);
+
+        return groupId != null;
+    }
+
+
     public boolean renderPovArmBranch(MatrixStack matrices, int light, Hand hand, Color tint, StencilMap stencilMap)
     {
         return this.renderPovArmBranch(matrices, light, hand, tint, 0F, stencilMap);
@@ -910,7 +956,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
     /**
      * Renders a first-person POV hand branch with evaluated pose tracks/overlays,
-     * optional stencil picking, and {@link PovHandMatrices} capture.
+     * falling back to rendering the whole model upright at the hand pivot when no arm bone exists.
      */
     public boolean renderPovArmBranch(MatrixStack matrices, int light, Hand hand, Color tint, float transition, StencilMap stencilMap)
     {
@@ -924,14 +970,9 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         }
 
         ArmorSlot slot = hand == Hand.MAIN_HAND ? model.getFpMain() : model.getFpOffhand();
-        String groupId = slot != null && !slot.group.isEmpty()
-            ? slot.group
-            : (hand == Hand.MAIN_HAND ? HandBoneUtils.resolveMainBone(this.form) : HandBoneUtils.resolveOffhandBone(this.form));
-
-        if (!this.isolateBranchVisibility(model, groupId))
-        {
-            return false;
-        }
+        String fallbackBone = hand == Hand.MAIN_HAND ? HandBoneUtils.resolveMainBone(this.form) : HandBoneUtils.resolveOffhandBone(this.form);
+        String groupId = this.resolveArmGroupId(model, slot, fallbackBone);
+        boolean hasArmBranch = groupId != null && this.isolateBranchVisibility(model, groupId);
 
         Link link = this.form.texture.get();
         Link texture = link == null ? model.getTexture() : link;
@@ -946,7 +987,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         matrices.push();
         matrices.multiply(RotationAxis.POSITIVE_Y.rotation(MathUtils.PI));
 
-        if (slot != null)
+        if (hasArmBranch && slot != null)
         {
             MatrixStackUtils.applyTransform(matrices, slot.transform);
         }
@@ -998,25 +1039,119 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
     }
 
 
+    private String resolveArmGroupId(ModelInstance model, ArmorSlot slot, String fallbackBone)
+    {
+        if (slot != null && !slot.group.isEmpty() && this.hasGroup(model, slot.group))
+        {
+            return slot.group;
+        }
+
+        return fallbackBone != null && !fallbackBone.isEmpty() && this.hasGroup(model, fallbackBone) ? fallbackBone : null;
+    }
+
+
+    private boolean hasGroup(ModelInstance model, String groupId)
+    {
+        for (ModelGroup group : model.getModel().getAllGroups())
+        {
+            if (group.id.equals(groupId))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+
+    private static boolean isGroupInBranch(ModelGroup group, String rootGroupId)
+    {
+        ModelGroup current = group;
+
+        while (current != null)
+        {
+            if (current.id.equals(rootGroupId))
+            {
+                return true;
+            }
+
+            current = current.parent;
+        }
+
+        return false;
+    }
+
+
+    private String resolveHeadBone(ModelInstance model)
+    {
+        if (model == null || model.getModel() == null)
+        {
+            return null;
+        }
+
+        Set<String> names = new HashSet<>();
+
+        for (ModelGroup group : model.getModel().getAllGroups())
+        {
+            names.add(group.id);
+        }
+
+        return PovHeadLookEvaluator.findHeadBone(names);
+    }
+
+
+    private List<ModelGroup> hideHeadGroups(ModelInstance model)
+    {
+        String headBone = this.resolveHeadBone(model);
+
+        if (headBone == null)
+        {
+            return Collections.emptyList();
+        }
+
+        List<ModelGroup> hidden = new ArrayList<>();
+
+        for (ModelGroup group : model.getModel().getAllGroups())
+        {
+            if (group.visible && isGroupInBranch(group, headBone))
+            {
+                group.visible = false;
+                hidden.add(group);
+            }
+        }
+
+        return hidden;
+    }
+
+
+    private boolean isHeadBone(ModelInstance model, String boneName)
+    {
+        String headBone = boneName == null || boneName.isEmpty() ? null : this.resolveHeadBone(model);
+
+        if (headBone == null)
+        {
+            return false;
+        }
+
+        for (ModelGroup group : model.getModel().getAllGroups())
+        {
+            if (group.id.equals(boneName))
+            {
+                return isGroupInBranch(group, headBone);
+            }
+        }
+
+        return false;
+    }
+
+
     private boolean isolateBranchVisibility(ModelInstance model, String rootGroupId)
     {
         boolean anyVisible = false;
 
         for (ModelGroup group : model.getModel().getAllGroups())
         {
-            ModelGroup current = group;
-            boolean visible = false;
-
-            while (current != null)
-            {
-                if (current.id.equals(rootGroupId))
-                {
-                    visible = true;
-                    break;
-                }
-
-                current = current.parent;
-            }
+            boolean visible = isGroupInBranch(group, rootGroupId);
 
             group.visible = visible;
             anyVisible |= visible;
@@ -1197,8 +1332,16 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
             context.world.push();
         }
 
+        boolean suppressHead = PovFirstPersonModel.isHeadSuppressed(this.form);
+        ModelInstance model = this.getModel();
+
         for (BodyPart part : this.form.parts.getAllTyped())
         {
+            if (suppressHead && this.isHeadBone(model, part.bone.get()))
+            {
+                continue;
+            }
+
             Matrix4f matrix = part.filterBoneMatrix(this.bones.get(part.bone.get()).matrix());
 
             context.stack.push();

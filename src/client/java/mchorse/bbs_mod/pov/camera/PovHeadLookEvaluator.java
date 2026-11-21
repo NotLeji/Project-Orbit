@@ -179,7 +179,7 @@ public class PovHeadLookEvaluator
             angles = interpolateKeyframeAngle(replay, replayTick, entity, fov, context.transition);
         }
 
-        applyPerspective(clip.getEffectivePerspective(relativeTick), eye, angles, fov, position);
+        applyPerspective(clip.getEffectivePerspective(relativeTick), clip.isFirstPersonModelActive(relativeTick), eye, angles, fov, position);
     }
 
 
@@ -288,11 +288,18 @@ public class PovHeadLookEvaluator
     }
 
 
-    private static void applyPerspective(int perspective, Vector3d eye, Angle angles, float fov, Position position)
+    private static void applyPerspective(int perspective, boolean firstPersonModel, Vector3d eye, Angle angles, float fov, Position position)
     {
         if (perspective == 0)
         {
-            position.point.set(eye.x, eye.y, eye.z);
+            Vector3d finalEye = new Vector3d(eye);
+
+            if (firstPersonModel)
+            {
+                PovFirstPersonModel.applyEyeOffset(finalEye, angles.yaw);
+            }
+
+            position.point.set(finalEye.x, finalEye.y, finalEye.z);
             position.angle.set(angles.yaw, angles.pitch, angles.roll, fov);
 
             return;

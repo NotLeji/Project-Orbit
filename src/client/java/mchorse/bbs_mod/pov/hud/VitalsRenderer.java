@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.pov.hud;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.pov.data.RecordedHudData;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
@@ -336,12 +337,28 @@ public class VitalsRenderer
      */
     public void render(DrawContext drawContext, MinecraftClient mc, RecordedHudData hud, float exactTick)
     {
+        this.render(drawContext, mc, hud, exactTick, null, 0F);
+    }
+
+
+    /**
+     * Renders hearts, absorption, armor, mount hearts / hunger, air bubbles, and XP bar/level in HUD space,
+     * filtered by optional {@link PovClip} per-bar overrides.
+     */
+    public void render(DrawContext drawContext, MinecraftClient mc, RecordedHudData hud, float exactTick, PovClip povClip, float clipRelTick)
+    {
         if (drawContext == null || hud == null)
         {
             return;
         }
 
         int floorTick = Math.max(0, (int) Math.floor(exactTick));
+        boolean showHearts = povClip == null || povClip.isHudHeartsActive(clipRelTick);
+        boolean showArmor = povClip == null || povClip.isHudArmorActive(clipRelTick);
+        boolean showFood = povClip == null || povClip.isHudFoodActive(clipRelTick);
+        boolean showAir = povClip == null || povClip.isHudAirActive(clipRelTick);
+        boolean showExp = povClip == null || povClip.isHudExperienceActive(clipRelTick);
+        boolean forceHardcore = povClip != null && povClip.isHardcoreLookActive(clipRelTick);
 
         this.random.setSeed(floorTick * 312871L);
 
@@ -354,23 +371,32 @@ public class VitalsRenderer
 
         MatrixStack matrices = drawContext.getMatrices();
 
-        HotbarLayoutTransform.pushSubLayout(matrices, heartsLayout, HotbarLayoutTransform.HEARTS_PIVOT_X, HotbarLayoutTransform.HEARTS_PIVOT_Y);
-        this.renderHeartsAndArmor(drawContext, hud, exactTick, floorTick);
-        matrices.pop();
+        if (showHearts || showArmor)
+        {
+            HotbarLayoutTransform.pushSubLayout(matrices, heartsLayout, HotbarLayoutTransform.HEARTS_PIVOT_X, HotbarLayoutTransform.HEARTS_PIVOT_Y);
+            this.renderHeartsAndArmor(drawContext, hud, exactTick, floorTick, showHearts, showArmor, forceHardcore);
+            matrices.pop();
+        }
 
-        HotbarLayoutTransform.pushSubLayout(matrices, foodLayout, HotbarLayoutTransform.FOOD_PIVOT_X, HotbarLayoutTransform.FOOD_PIVOT_Y);
-        this.renderFoodOrMountAndAir(drawContext, hud, exactTick, floorTick);
-        matrices.pop();
+        if (showFood || showAir)
+        {
+            HotbarLayoutTransform.pushSubLayout(matrices, foodLayout, HotbarLayoutTransform.FOOD_PIVOT_X, HotbarLayoutTransform.FOOD_PIVOT_Y);
+            this.renderFoodOrMountAndAir(drawContext, hud, exactTick, floorTick, showFood, showAir);
+            matrices.pop();
+        }
 
-        HotbarLayoutTransform.pushSubLayout(matrices, expLayout, HotbarLayoutTransform.EXP_PIVOT_X, HotbarLayoutTransform.EXP_PIVOT_Y);
-        this.renderExperience(drawContext, mc, hud, exactTick);
-        matrices.pop();
+        if (showExp)
+        {
+            HotbarLayoutTransform.pushSubLayout(matrices, expLayout, HotbarLayoutTransform.EXP_PIVOT_X, HotbarLayoutTransform.EXP_PIVOT_Y);
+            this.renderExperience(drawContext, mc, hud, exactTick);
+            matrices.pop();
+        }
 
         RenderSystem.disableBlend();
     }
 
 
-    private void renderHeartsAndArmor(DrawContext drawContext, RecordedHudData hud, float exactTick, int floorTick)
+    private void renderHeartsAndArmor(DrawContext drawContext, RecordedHudData hud, float exactTick, int floorTick, boolean showHearts, boolean showArmor, boolean forceHardcore)
     {
         int healthContainer = MathUtils.clamp(hud.healthContainer.isEmpty() ? 20 : hud.healthContainer.interpolate(exactTick), 0, MAX_CONTAINER_HP);
         int currentHealth = MathUtils.clamp(hud.health.isEmpty() ? 20 : hud.health.interpolate(exactTick), 0, healthContainer);
@@ -378,7 +404,7 @@ public class VitalsRenderer
         int absorption = MathUtils.clamp(hud.absorption.isEmpty() ? 0 : hud.absorption.interpolate(exactTick), 0, MAX_CONTAINER_HP);
         int absContainer = Math.max(absorption, MathUtils.clamp(hud.absorptionContainer.isEmpty() ? 0 : hud.absorptionContainer.interpolate(exactTick), 0, MAX_CONTAINER_HP));
         int heartTypeIndex = MathUtils.clamp(hud.heartType.isEmpty() ? 0 : hud.heartType.interpolate(exactTick), 0, 4);
-        boolean hardcore = !hud.hardcore.isEmpty() && Boolean.TRUE.equals(hud.hardcore.interpolate(exactTick));
+        boolean hardcore = forceHardcore || (!hud.hardcore.isEmpty() && Boolean.TRUE.equals(hud.hardcore.interpolate(exactTick)));
         boolean regeneration = !hud.regeneration.isEmpty() && Boolean.TRUE.equals(hud.regeneration.interpolate(exactTick));
         int armor = MathUtils.clamp(hud.armor.isEmpty() ? 0 : hud.armor.interpolate(exactTick), 0, 20);
 
@@ -394,11 +420,16 @@ public class VitalsRenderer
         int rowStep = computeRowStep(rows);
         HeartStyle style = HeartStyle.fromIndex(heartTypeIndex);
 
-        if (armor > 0)
+        if (showArmor && armor > 0)
         {
-            int armorY = -17 - (rows - 1) * rowStep - 10;
+            int armorY = showHearts ? -17 - (rows - 1) * rowStep - 10 : -17;
 
             this.renderArmorRow(drawContext, armor, armorY);
+        }
+
+        if (!showHearts)
+        {
+            return;
         }
 
         int totalSlots = Math.min(MAX_HEART_ROWS * 10, healthSlots + absSlots);
@@ -471,31 +502,35 @@ public class VitalsRenderer
     }
 
 
-    private void renderFoodOrMountAndAir(DrawContext drawContext, RecordedHudData hud, float exactTick, int floorTick)
+    private void renderFoodOrMountAndAir(DrawContext drawContext, RecordedHudData hud, float exactTick, int floorTick, boolean showFood, boolean showAir)
     {
-        int mountContainer = MathUtils.clamp(hud.mountHealthContainer.isEmpty() ? 0 : hud.mountHealthContainer.interpolate(exactTick), 0, MAX_MOUNT_CONTAINER_HP);
-        int mountSlots = computeMountSlots(mountContainer);
-        int rightRows;
+        int rightRows = 0;
 
-        if (mountSlots > 0)
+        if (showFood)
         {
-            int mountHealth = resolveEffectiveMountHealth(hud.mountHealth.isEmpty() ? 0 : hud.mountHealth.interpolate(exactTick), mountContainer);
+            int mountContainer = MathUtils.clamp(hud.mountHealthContainer.isEmpty() ? 0 : hud.mountHealthContainer.interpolate(exactTick), 0, MAX_MOUNT_CONTAINER_HP);
+            int mountSlots = computeMountSlots(mountContainer);
 
-            this.renderMountHearts(drawContext, mountSlots, mountHealth);
-            rightRows = MathHelper.ceil(mountSlots / 10D);
-        }
-        else
-        {
-            int hunger = MathUtils.clamp(hud.hunger.isEmpty() ? 20 : hud.hunger.interpolate(exactTick), 0, 20);
-            boolean hungerEffect = !hud.hungerEffect.isEmpty() && Boolean.TRUE.equals(hud.hungerEffect.interpolate(exactTick));
+            if (mountSlots > 0)
+            {
+                int mountHealth = resolveEffectiveMountHealth(hud.mountHealth.isEmpty() ? 0 : hud.mountHealth.interpolate(exactTick), mountContainer);
 
-            this.renderFoodRow(drawContext, hunger, hungerEffect, floorTick);
-            rightRows = 1;
+                this.renderMountHearts(drawContext, mountSlots, mountHealth);
+                rightRows = MathHelper.ceil(mountSlots / 10D);
+            }
+            else
+            {
+                int hunger = MathUtils.clamp(hud.hunger.isEmpty() ? 20 : hud.hunger.interpolate(exactTick), 0, 20);
+                boolean hungerEffect = !hud.hungerEffect.isEmpty() && Boolean.TRUE.equals(hud.hungerEffect.interpolate(exactTick));
+
+                this.renderFoodRow(drawContext, hunger, hungerEffect, floorTick);
+                rightRows = 1;
+            }
         }
 
         int air = MathUtils.clamp(hud.air.isEmpty() ? 300 : hud.air.interpolate(exactTick), 0, 300);
 
-        if (shouldRenderAir(air))
+        if (showAir && shouldRenderAir(air))
         {
             int airY = -17 - rightRows * 10;
 

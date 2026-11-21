@@ -17,6 +17,12 @@ import mchorse.bbs_mod.utils.pose.Transform;
  */
 public class PovClip extends CameraClip
 {
+    public static final int HUD_MODE_AUTO = 0;
+    public static final int HUD_MODE_SURVIVAL = 1;
+    public static final int HUD_MODE_CREATIVE = 2;
+    public static final int HUD_MODE_ADVENTURE = 3;
+    public static final int HUD_MODE_SPECTATOR = 4;
+
     private static IHeadLookEvaluator headLookEvaluator;
 
     public final ValueInt selector = new ValueInt("selector", -1);
@@ -31,9 +37,16 @@ public class PovClip extends CameraClip
 
     public final ValueBoolean headLook = new ValueBoolean("head_look", true);
     public final ValueBoolean hardcoreLook = new ValueBoolean("hardcore_look", false);
+    public final ValueBoolean firstPersonModel = new ValueBoolean("first_person_model", false);
     public final ValueBoolean blockOutline = new ValueBoolean("block_outline", true);
     public final ValueInt perspective = new ValueInt("perspective", 0, 0, 2);
     public final ValueFloat fov = new ValueFloat("fov", 70F, 1F, 180F);
+    public final ValueInt hudGameMode = new ValueInt("hud_game_mode", HUD_MODE_AUTO, HUD_MODE_AUTO, HUD_MODE_SPECTATOR);
+    public final ValueBoolean hudHearts = new ValueBoolean("hud_hearts", true);
+    public final ValueBoolean hudFood = new ValueBoolean("hud_food", true);
+    public final ValueBoolean hudArmor = new ValueBoolean("hud_armor", true);
+    public final ValueBoolean hudAir = new ValueBoolean("hud_air", true);
+    public final ValueBoolean hudExperience = new ValueBoolean("hud_experience", true);
     public final ValueFloat hudScale = new ValueFloat("hud_scale", 1F, 0.05F, 10F);
     public final ValueFloat hudX = new ValueFloat("hud_x", 0F, -1000F, 1000F);
     public final ValueFloat hudY = new ValueFloat("hud_y", 0F, -1000F, 1000F);
@@ -46,9 +59,16 @@ public class PovClip extends CameraClip
     public final KeyframeChannel<Integer> perspectiveKeyframes = new KeyframeChannel<>("perspective_keyframes", KeyframeFactories.INTEGER);
     public final KeyframeChannel<Boolean> headLookKeyframes = new KeyframeChannel<>("head_look_keyframes", KeyframeFactories.BOOLEAN);
     public final KeyframeChannel<Boolean> hardcoreLookKeyframes = new KeyframeChannel<>("hardcore_look_keyframes", KeyframeFactories.BOOLEAN);
+    public final KeyframeChannel<Boolean> firstPersonModelKeyframes = new KeyframeChannel<>("first_person_model_keyframes", KeyframeFactories.BOOLEAN);
     public final KeyframeChannel<Boolean> blockOutlineKeyframes = new KeyframeChannel<>("block_outline_keyframes", KeyframeFactories.BOOLEAN);
     public final KeyframeChannel<Boolean> handsKeyframes = new KeyframeChannel<>("hands_keyframes", KeyframeFactories.BOOLEAN);
     public final KeyframeChannel<Boolean> hudKeyframes = new KeyframeChannel<>("hud_keyframes", KeyframeFactories.BOOLEAN);
+    public final KeyframeChannel<Integer> hudGameModeKeyframes = new KeyframeChannel<>("hud_game_mode_keyframes", KeyframeFactories.INTEGER);
+    public final KeyframeChannel<Boolean> hudHeartsKeyframes = new KeyframeChannel<>("hud_hearts_keyframes", KeyframeFactories.BOOLEAN);
+    public final KeyframeChannel<Boolean> hudFoodKeyframes = new KeyframeChannel<>("hud_food_keyframes", KeyframeFactories.BOOLEAN);
+    public final KeyframeChannel<Boolean> hudArmorKeyframes = new KeyframeChannel<>("hud_armor_keyframes", KeyframeFactories.BOOLEAN);
+    public final KeyframeChannel<Boolean> hudAirKeyframes = new KeyframeChannel<>("hud_air_keyframes", KeyframeFactories.BOOLEAN);
+    public final KeyframeChannel<Boolean> hudExperienceKeyframes = new KeyframeChannel<>("hud_experience_keyframes", KeyframeFactories.BOOLEAN);
     public final KeyframeChannel<Float> hudScaleKeyframes = new KeyframeChannel<>("hud_scale_keyframes", KeyframeFactories.FLOAT);
     public final KeyframeChannel<Float> hudXKeyframes = new KeyframeChannel<>("hud_x_keyframes", KeyframeFactories.FLOAT);
     public final KeyframeChannel<Float> hudYKeyframes = new KeyframeChannel<>("hud_y_keyframes", KeyframeFactories.FLOAT);
@@ -89,6 +109,15 @@ public class PovClip extends CameraClip
     }
 
 
+    private static int evalInt(KeyframeChannel<Integer> channel, ValueInt fallback, float relativeTick, int min, int max)
+    {
+        Integer value = (channel != null && !channel.isEmpty()) ? channel.interpolate(relativeTick) : null;
+        int resolved = value != null ? value : fallback.get();
+
+        return MathUtils.clamp(resolved, min, max);
+    }
+
+
     private static Transform applyOffsetAndScale(Transform base, float scale, float offsetX, float offsetY)
     {
         Transform result = (base == null ? Transform.DEFAULT : base).copy();
@@ -117,9 +146,16 @@ public class PovClip extends CameraClip
 
         this.add(this.headLook);
         this.add(this.hardcoreLook);
+        this.add(this.firstPersonModel);
         this.add(this.blockOutline);
         this.add(this.perspective);
         this.add(this.fov);
+        this.add(this.hudGameMode);
+        this.add(this.hudHearts);
+        this.add(this.hudFood);
+        this.add(this.hudArmor);
+        this.add(this.hudAir);
+        this.add(this.hudExperience);
         this.add(this.hudScale);
         this.add(this.hudX);
         this.add(this.hudY);
@@ -131,9 +167,16 @@ public class PovClip extends CameraClip
         this.add(this.perspectiveKeyframes);
         this.add(this.headLookKeyframes);
         this.add(this.hardcoreLookKeyframes);
+        this.add(this.firstPersonModelKeyframes);
         this.add(this.blockOutlineKeyframes);
         this.add(this.handsKeyframes);
         this.add(this.hudKeyframes);
+        this.add(this.hudGameModeKeyframes);
+        this.add(this.hudHeartsKeyframes);
+        this.add(this.hudFoodKeyframes);
+        this.add(this.hudArmorKeyframes);
+        this.add(this.hudAirKeyframes);
+        this.add(this.hudExperienceKeyframes);
         this.add(this.hudScaleKeyframes);
         this.add(this.hudXKeyframes);
         this.add(this.hudYKeyframes);
@@ -179,17 +222,7 @@ public class PovClip extends CameraClip
 
     public int getEffectivePerspective(float relativeTick)
     {
-        if (!this.perspectiveKeyframes.isEmpty())
-        {
-            Integer value = this.perspectiveKeyframes.interpolate(relativeTick);
-
-            if (value != null)
-            {
-                return Math.max(0, Math.min(2, value));
-            }
-        }
-
-        return this.perspective.get();
+        return evalInt(this.perspectiveKeyframes, this.perspective, relativeTick, 0, 2);
     }
 
 
@@ -202,6 +235,48 @@ public class PovClip extends CameraClip
     public boolean isHardcoreLookActive(float relativeTick)
     {
         return evalFlag(this.hardcoreLookKeyframes, this.hardcoreLook, relativeTick);
+    }
+
+
+    public boolean isFirstPersonModelActive(float relativeTick)
+    {
+        return evalFlag(this.firstPersonModelKeyframes, this.firstPersonModel, relativeTick);
+    }
+
+
+    public int getEffectiveHudGameMode(float relativeTick)
+    {
+        return evalInt(this.hudGameModeKeyframes, this.hudGameMode, relativeTick, HUD_MODE_AUTO, HUD_MODE_SPECTATOR);
+    }
+
+
+    public boolean isHudHeartsActive(float relativeTick)
+    {
+        return evalFlag(this.hudHeartsKeyframes, this.hudHearts, relativeTick);
+    }
+
+
+    public boolean isHudFoodActive(float relativeTick)
+    {
+        return evalFlag(this.hudFoodKeyframes, this.hudFood, relativeTick);
+    }
+
+
+    public boolean isHudArmorActive(float relativeTick)
+    {
+        return evalFlag(this.hudArmorKeyframes, this.hudArmor, relativeTick);
+    }
+
+
+    public boolean isHudAirActive(float relativeTick)
+    {
+        return evalFlag(this.hudAirKeyframes, this.hudAir, relativeTick);
+    }
+
+
+    public boolean isHudExperienceActive(float relativeTick)
+    {
+        return evalFlag(this.hudExperienceKeyframes, this.hudExperience, relativeTick);
     }
 
 

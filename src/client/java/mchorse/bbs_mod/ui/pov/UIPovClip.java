@@ -8,6 +8,7 @@ import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
+import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
@@ -39,9 +40,16 @@ public class UIPovClip extends UIClip<PovClip>
 
     public UIToggle headLook;
     public UIToggle hardcoreLook;
+    public UIToggle firstPersonModel;
     public UIToggle blockOutline;
 
     public UIToggle hud;
+    public UICirculate hudGameMode;
+    public UIToggle hudHearts;
+    public UIToggle hudFood;
+    public UIToggle hudArmor;
+    public UIToggle hudAir;
+    public UIToggle hudExperience;
     public UITrackpad hudScale;
     public UITrackpad hudX;
     public UITrackpad hudY;
@@ -99,9 +107,32 @@ public class UIPovClip extends UIClip<PovClip>
 
         this.headLook = this.quickToggle(IKey.constant("Head look"), this.clip.headLook, true, this.clip.headLookKeyframes, "Head Look");
         this.hardcoreLook = this.quickToggle(IKey.constant("Hardcore look"), this.clip.hardcoreLook, false, this.clip.hardcoreLookKeyframes, "Hardcore Look");
+        this.firstPersonModel = this.quickToggle(IKey.constant("First-person model"), this.clip.firstPersonModel, false, this.clip.firstPersonModelKeyframes, "First-Person Model");
+        this.firstPersonModel.tooltip(IKey.constant("Show full actor body in first person (head hidden)"));
         this.blockOutline = this.quickToggle(IKey.constant("Block outline"), this.clip.blockOutline, true, this.clip.blockOutlineKeyframes, "Block Outline");
 
         this.hud = this.quickToggle(IKey.constant("HUD"), this.clip.hud, true, this.clip.hudKeyframes, "HUD");
+        this.hudGameMode = new UICirculate((b) -> this.editor.editMultiple(this.clip.hudGameMode, (v) -> v.set(b.getValue())));
+        this.hudGameMode.addLabel(IKey.constant("Auto"));
+        this.hudGameMode.addLabel(IKey.constant("Survival"));
+        this.hudGameMode.addLabel(IKey.constant("Creative"));
+        this.hudGameMode.addLabel(IKey.constant("Adventure"));
+        this.hudGameMode.addLabel(IKey.constant("Spectator"));
+        this.hudGameMode.tooltip(IKey.constant("Override HUD GameMode style (right-click to reset)"));
+        this.withResetMenu(this.hudGameMode, "HUD Mode", () -> this.resetInt(this.clip.hudGameMode, PovClip.HUD_MODE_AUTO, this.clip.hudGameModeKeyframes));
+        this.bind(this.hudGameMode, () ->
+        {
+            int val = this.clip.hudGameModeKeyframes.isEmpty()
+                ? this.clip.hudGameMode.get()
+                : MathUtils.clamp(this.clip.hudGameModeKeyframes.interpolate(this.getRelativeCursor()), PovClip.HUD_MODE_AUTO, PovClip.HUD_MODE_SPECTATOR);
+
+            this.hudGameMode.setValue(val);
+        });
+        this.hudHearts = this.quickToggle(IKey.constant("Hearts"), this.clip.hudHearts, true, this.clip.hudHeartsKeyframes, "Hearts");
+        this.hudFood = this.quickToggle(IKey.constant("Food"), this.clip.hudFood, true, this.clip.hudFoodKeyframes, "Food");
+        this.hudArmor = this.quickToggle(IKey.constant("Armor"), this.clip.hudArmor, true, this.clip.hudArmorKeyframes, "Armor");
+        this.hudAir = this.quickToggle(IKey.constant("Air"), this.clip.hudAir, true, this.clip.hudAirKeyframes, "Air");
+        this.hudExperience = this.quickToggle(IKey.constant("XP"), this.clip.hudExperience, true, this.clip.hudExperienceKeyframes, "XP");
         this.crosshair = this.quickToggle(IKey.constant("Crosshair"), this.clip.crosshair, true, this.clip.crosshairKeyframes, "Crosshair");
         this.hudScale = this.quickFloatTrackpad(this.clip.hudScale, 1F, this.clip.hudScaleKeyframes, "HUD Scale", 0.05F, 10F, 0.05D, 0.01D, 0.25D);
         this.hudX = this.quickFloatTrackpad(this.clip.hudX, 0F, this.clip.hudXKeyframes, "HUD X", -1000F, 1000F, 1D, 0.25D, 5D);
@@ -168,6 +199,7 @@ public class UIPovClip extends UIClip<PovClip>
             UI.labelRow(UIKeys.CAMERA_PANELS_FOV, this.fov),
             this.headLook,
             this.hardcoreLook,
+            this.firstPersonModel,
             this.blockOutline
         );
 
@@ -176,7 +208,10 @@ public class UIPovClip extends UIClip<PovClip>
         UISection hudSection = this.section(
             IKey.constant("HUD"),
             this.hud,
-            this.crosshair,
+            UI.labelRow(IKey.constant("Mode"), this.hudGameMode),
+            UI.row(this.hudHearts, this.hudFood),
+            UI.row(this.hudArmor, this.hudAir),
+            UI.row(this.hudExperience, this.crosshair),
             UI.labelRow(IKey.constant("Scale"), this.hudScale),
             UI.row(this.hudX, this.hudY)
         );
@@ -308,6 +343,7 @@ public class UIPovClip extends UIClip<PovClip>
         this.resetFloat(this.clip.fov, 70F, this.clip.fovKeyframes);
         this.resetBool(this.clip.headLook, true, this.clip.headLookKeyframes);
         this.resetBool(this.clip.hardcoreLook, false, this.clip.hardcoreLookKeyframes);
+        this.resetBool(this.clip.firstPersonModel, false, this.clip.firstPersonModelKeyframes);
         this.resetBool(this.clip.blockOutline, true, this.clip.blockOutlineKeyframes);
     }
 
@@ -315,6 +351,12 @@ public class UIPovClip extends UIClip<PovClip>
     private void resetHudSection()
     {
         this.resetBool(this.clip.hud, true, this.clip.hudKeyframes);
+        this.resetInt(this.clip.hudGameMode, PovClip.HUD_MODE_AUTO, this.clip.hudGameModeKeyframes);
+        this.resetBool(this.clip.hudHearts, true, this.clip.hudHeartsKeyframes);
+        this.resetBool(this.clip.hudFood, true, this.clip.hudFoodKeyframes);
+        this.resetBool(this.clip.hudArmor, true, this.clip.hudArmorKeyframes);
+        this.resetBool(this.clip.hudAir, true, this.clip.hudAirKeyframes);
+        this.resetBool(this.clip.hudExperience, true, this.clip.hudExperienceKeyframes);
         this.resetBool(this.clip.crosshair, true, this.clip.crosshairKeyframes);
         this.resetFloat(this.clip.hudScale, 1F, this.clip.hudScaleKeyframes);
         this.resetFloat(this.clip.hudX, 0F, this.clip.hudXKeyframes);
@@ -368,11 +410,17 @@ public class UIPovClip extends UIClip<PovClip>
 
     private void resetPerspective()
     {
-        this.editor.editMultiple(this.clip.perspective, (v) -> v.set(0));
+        this.resetInt(this.clip.perspective, 0, this.clip.perspectiveKeyframes);
+    }
 
-        if (!this.clip.perspectiveKeyframes.isEmpty())
+
+    private void resetInt(ValueInt base, int def, KeyframeChannel<Integer> channel)
+    {
+        this.editor.editMultiple(base, (v) -> v.set(def));
+
+        if (!channel.isEmpty())
         {
-            this.editor.editMultiple(this.clip.perspectiveKeyframes, KeyframeChannel::removeAll);
+            this.editor.editMultiple(channel, KeyframeChannel::removeAll);
         }
     }
 

@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.ui.pov;
 
+import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UICirculate;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
@@ -42,6 +43,7 @@ public class UIHotbarIntegerKeyframeFactory extends UIIntegerKeyframeFactory
         BOUNDS.put("pov_hand_active_hand", new int[] {0, 2});
         BOUNDS.put("pov_hand_use_time", new int[] {0, Integer.MAX_VALUE});
         BOUNDS.put("perspective_keyframes", new int[] {0, 2});
+        BOUNDS.put("hud_game_mode_keyframes", new int[] {0, 4});
     }
 
 
@@ -105,6 +107,24 @@ public class UIHotbarIntegerKeyframeFactory extends UIIntegerKeyframeFactory
             this.perspective.setValue(MathUtils.clamp(keyframe.getValue(), 0, 2));
             this.scroll.add(this.perspective);
         }
+        else if ("hud_game_mode_keyframes".equals(channelId))
+        {
+            this.perspective = new UICirculate((b) ->
+            {
+                Keyframe<Integer> target = this.getEditTarget();
+
+                target.setValue(b.getValue());
+                this.value.setValue(b.getValue());
+                this.editor.getGraph().setValue(target.getValue(), true, true);
+            });
+            this.perspective.addLabel(IKey.constant("Auto"));
+            this.perspective.addLabel(IKey.constant("Survival"));
+            this.perspective.addLabel(IKey.constant("Creative"));
+            this.perspective.addLabel(IKey.constant("Adventure"));
+            this.perspective.addLabel(IKey.constant("Spectator"));
+            this.perspective.setValue(MathUtils.clamp(keyframe.getValue(), 0, 4));
+            this.scroll.add(this.perspective);
+        }
     }
 
 
@@ -115,7 +135,12 @@ public class UIHotbarIntegerKeyframeFactory extends UIIntegerKeyframeFactory
 
         if (this.perspective != null)
         {
-            this.perspective.setValue(MathUtils.clamp(this.keyframe.getValue(), 0, 2));
+            IUIKeyframeGraph graph = this.editor == null ? null : this.editor.getGraph();
+            UIKeyframeSheet sheet = graph == null ? null : graph.getSheet(this.keyframe);
+            String channelId = sheet != null && sheet.channel != null ? sheet.channel.getId() : null;
+            int max = "hud_game_mode_keyframes".equals(channelId) ? 4 : 2;
+
+            this.perspective.setValue(MathUtils.clamp(this.keyframe.getValue(), 0, max));
         }
     }
 }

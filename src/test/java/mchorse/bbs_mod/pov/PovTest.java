@@ -45,6 +45,7 @@ import mchorse.bbs_mod.pov.gui.screens.BookScreenRenderer;
 import mchorse.bbs_mod.pov.camera.CameraShakeApplier;
 import mchorse.bbs_mod.pov.camera.PovBlockOutlineRenderer;
 import mchorse.bbs_mod.pov.camera.PovEffectSuppression;
+import mchorse.bbs_mod.pov.camera.PovFirstPersonModel;
 import mchorse.bbs_mod.pov.camera.PovHeadLookEvaluator;
 import mchorse.bbs_mod.pov.camera.PovPlaybackContext;
 import mchorse.bbs_mod.pov.camera.PovPlayerProtection;
@@ -133,6 +134,7 @@ import net.minecraft.util.Hand;
 import net.minecraft.util.UseAction;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
@@ -2089,6 +2091,63 @@ public class PovTest
         check(guiXBounds != null && guiXBounds[0] == -1000D && guiXBounds[1] == 1000D, "gui_x_keyframes bounds registered");
         check(cursorScaleBounds != null && cursorScaleBounds[0] == 0.05D && cursorScaleBounds[1] == 10D, "cursor_scale_keyframes bounds registered");
         check(perspectiveBounds != null && perspectiveBounds[0] == 0 && perspectiveBounds[1] == 2, "perspective_keyframes bounds registered [0, 2]");
+
+        int[] hudModeBounds = UIHotbarIntegerKeyframeFactory.getBounds("hud_game_mode_keyframes");
+
+        check(hudModeBounds != null && hudModeBounds[0] == 0 && hudModeBounds[1] == 4, "hud_game_mode_keyframes bounds registered [0, 4]");
+
+        PovClip customClip = new PovClip();
+
+        check(customClip.getEffectiveHudGameMode(0F) == PovClip.HUD_MODE_AUTO, "PovClip defaults HUD mode to Auto");
+        check(!customClip.isFirstPersonModelActive(0F), "PovClip defaults firstPersonModel to false");
+        check(customClip.isHudHeartsActive(0F) && customClip.isHudFoodActive(0F) && customClip.isHudArmorActive(0F)
+            && customClip.isHudAirActive(0F) && customClip.isHudExperienceActive(0F), "PovClip defaults all vitals bars enabled");
+
+        customClip.hudGameMode.set(PovClip.HUD_MODE_CREATIVE);
+        customClip.firstPersonModel.set(true);
+        customClip.hudHearts.set(false);
+        customClip.hudExperience.set(false);
+
+        BaseType customData = customClip.toData();
+        PovClip restoredClip = new PovClip();
+
+        restoredClip.fromData(customData);
+        check(restoredClip.getEffectiveHudGameMode(0F) == PovClip.HUD_MODE_CREATIVE, "PovClip round-trips hud_game_mode");
+        check(restoredClip.isFirstPersonModelActive(0F), "PovClip round-trips first_person_model");
+        check(!restoredClip.isHudHeartsActive(0F) && !restoredClip.isHudExperienceActive(0F) && restoredClip.isHudFoodActive(0F),
+            "PovClip round-trips individual vitals bar toggles");
+        check(PovFirstPersonModel.isFirstPersonModelActive(restoredClip, 0F), "PovFirstPersonModel active in 1P with headLook");
+
+        restoredClip.perspective.set(1);
+        check(!PovFirstPersonModel.isFirstPersonModelActive(restoredClip, 0F), "PovFirstPersonModel inactive in 3rd-person");
+
+        Vector3d eye = new Vector3d(10D, 65D, 20D);
+
+        PovFirstPersonModel.applyEyeOffset(eye, 180F);
+        check(eye.z > 20.17D && eye.z < 20.19D, "PovFirstPersonModel.applyEyeOffset nudges eye forward along yaw=180 (+Z)");
+
+        ModelForm primaryForm = new ModelForm();
+        ModelForm siblingForm = new ModelForm();
+
+        try (PovFirstPersonModel.Scope ignored = PovFirstPersonModel.suppressHead(primaryForm))
+        {
+            check(PovFirstPersonModel.isHeadSuppressed(primaryForm), "PovFirstPersonModel suppresses root actor form inside scope");
+            check(!PovFirstPersonModel.isHeadSuppressed(siblingForm), "PovFirstPersonModel does not suppress sibling forms");
+        }
+
+        check(!PovFirstPersonModel.isHeadSuppressed(primaryForm), "PovFirstPersonModel scope clears head suppression on close");
+
+        MatrixStack handIdle = new MatrixStack();
+        MatrixStack handSwing = new MatrixStack();
+
+        PovHandRenderer.applyHandObjectTransform(handIdle, Arm.RIGHT, 0F, 0F);
+        PovHandRenderer.applyHandObjectTransform(handSwing, Arm.RIGHT, 0F, 0.5F);
+
+        Vector3f idlePos = handIdle.peek().getPositionMatrix().getTranslation(new Vector3f());
+        Vector3f swingPos = handSwing.peek().getPositionMatrix().getTranslation(new Vector3f());
+
+        check(Math.abs(idlePos.x - 0.56F) < 0.001F && Math.abs(idlePos.z + 0.72F) < 0.001F, "applyHandObjectTransform places non-arm model at right hand anchor");
+        check(idlePos.distance(swingPos) > 0.05F, "applyHandObjectTransform animates non-arm model during swing");
     }
 
 

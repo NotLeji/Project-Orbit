@@ -1,14 +1,19 @@
 package mchorse.bbs_mod.ui.pov.section;
 
 import mchorse.bbs_mod.BBSSettings;
+import mchorse.bbs_mod.cubic.IBoneHierarchy;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.tracks.TrackCatalog;
 import mchorse.bbs_mod.film.replays.tracks.TrackDescriptor;
+import mchorse.bbs_mod.film.replays.tracks.TrackKind;
+import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.l10n.keys.IKey;
+import mchorse.bbs_mod.pov.data.HandBoneUtils;
 import mchorse.bbs_mod.pov.data.RecordedHandData;
+import mchorse.bbs_mod.pov.hand.HandBoneHierarchy;
 import mchorse.bbs_mod.pov.hand.HandSampler;
 import mchorse.bbs_mod.settings.values.base.BaseValueBasic;
 import mchorse.bbs_mod.ui.UIKeys;
@@ -25,6 +30,7 @@ import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeEditor;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframes;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.UIPoseKeyframeFactory;
+import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.UIPoseTransformKeyframeFactory;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
 import mchorse.bbs_mod.ui.utils.icons.Icon;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
@@ -231,13 +237,35 @@ public class HandEditorSection extends UIElement
         this.addSheet(sheets, poseSection, "Pose", Colors.ORANGE, Icons.POSE, hand.pose, modelBase != null ? modelBase.pose : null);
         this.addSheet(sheets, poseSection, "Item Pose", Colors.CYAN, Icons.BLOCK, hand.itemPose, null);
         this.addSheet(sheets, poseSection, "Right Hand Visible", Colors.WHITE, Icons.VISIBLE, hand.rightHandVisible);
-        this.addSheet(sheets, poseSection, "Right Hand Pose", Colors.RED, Icons.POSE, hand.rightPose);
+        this.addSheet(sheets, poseSection, "Right Hand Pose (Main)", Colors.RED, Icons.POSE, hand.rightPose);
         this.addSheet(sheets, poseSection, "Left Hand Visible", Colors.WHITE, Icons.VISIBLE, hand.leftHandVisible);
-        this.addSheet(sheets, poseSection, "Left Hand Pose", Colors.BLUE, Icons.POSE, hand.leftPose);
+        this.addSheet(sheets, poseSection, "Left Hand Pose (Off)", Colors.BLUE, Icons.POSE, hand.leftPose);
 
         if (effectiveBase != null)
         {
             List<TrackDescriptor> boneCatalog = TrackCatalog.forPart(effectiveBase, hand.handPoseTracks, "");
+            IBoneHierarchy hierarchy = FormUtilsClient.getBoneHierarchy(effectiveBase);
+            HandBoneHierarchy handBones = hierarchy == null ? null : new HandBoneHierarchy(hierarchy, HandBoneUtils.resolveMainBone(effectiveBase), HandBoneUtils.resolveOffhandBone(effectiveBase));
+            boolean hasHandBones = handBones != null && !handBones.getRootGroupKeys().isEmpty();
+
+            if (hasHandBones)
+            {
+                boneCatalog.removeIf((descriptor) ->
+                {
+                    if (descriptor.channel() != null && !descriptor.channel().isEmpty())
+                    {
+                        return false;
+                    }
+
+                    if (!descriptor.id().is(TrackKind.BONE) && !descriptor.id().is(TrackKind.BONE_CONSTRAINT))
+                    {
+                        return false;
+                    }
+
+                    return !handBones.isHandBone(descriptor.id().subject());
+                });
+            }
+
             List<UIKeyframeSheet> boneSheets = new ArrayList<>();
 
             UIReplaysEditorUtils.buildSheets(boneCatalog, boneSheets);
@@ -309,6 +337,24 @@ public class HandEditorSection extends UIElement
             if (current != null && !current.isEmpty())
             {
                 return new Pair<>(current, poseFactory.poseEditor.transform.getSpace());
+            }
+        }
+
+        if (this.keyframeEditor.editor instanceof UIPoseTransformKeyframeFactory poseTransform && this.replay != null)
+        {
+            UIKeyframeSheet sheet = this.keyframeEditor.view.getGraph().getSheet(poseTransform.getKeyframe());
+            String channelId = sheet != null && sheet.channel != null ? sheet.channel.getId() : null;
+
+            if ("pov_hand_right_pose".equals(channelId) || "pov_hand_left_pose".equals(channelId))
+            {
+                Form effectiveBase = HandSampler.resolveBaseForm(this.replay);
+                float tick = this.replay.getTick(this.filmPanel.getCursor());
+                boolean leftMain = !this.replay.keyframes.hand.mainArm.isEmpty() && Boolean.TRUE.equals(this.replay.keyframes.hand.mainArm.interpolate(tick));
+                String rightBone = leftMain ? HandBoneUtils.resolveOffhandBone(effectiveBase) : HandBoneUtils.resolveMainBone(effectiveBase);
+                String leftBone = leftMain ? HandBoneUtils.resolveMainBone(effectiveBase) : HandBoneUtils.resolveOffhandBone(effectiveBase);
+                String targetBone = "pov_hand_right_pose".equals(channelId) ? rightBone : leftBone;
+
+                return new Pair<>(targetBone, poseTransform.transform.getSpace());
             }
         }
 

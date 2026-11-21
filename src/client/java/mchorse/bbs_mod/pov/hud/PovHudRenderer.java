@@ -190,8 +190,21 @@ public class PovHudRenderer
             }
         }
 
+        int hudGameMode = povClip == null ? PovClip.HUD_MODE_AUTO : povClip.getEffectiveHudGameMode(clipRelTick);
+        boolean showHotbar = hudGameMode != PovClip.HUD_MODE_SPECTATOR;
+
+        if (!showHotbar)
+        {
+            return;
+        }
+
         Transform slotsLayout = hud.slotsLayout.isEmpty() ? Transform.DEFAULT : hud.slotsLayout.interpolate(exactTick);
-        boolean statusBarsVisible = resolveStatusBarsVisible(hud, exactTick);
+        boolean statusBarsVisible = switch (hudGameMode)
+        {
+            case PovClip.HUD_MODE_SURVIVAL, PovClip.HUD_MODE_ADVENTURE -> true;
+            case PovClip.HUD_MODE_CREATIVE, PovClip.HUD_MODE_SPECTATOR -> false;
+            default -> resolveStatusBarsVisible(hud, exactTick);
+        };
 
         HotbarLayoutTransform.pushMaster(matrices, originX, originY, width, height, masterLayout);
 
@@ -201,7 +214,7 @@ public class PovHudRenderer
 
         if (statusBarsVisible)
         {
-            this.vitals.render(drawContext, mc, hud, exactTick);
+            this.vitals.render(drawContext, mc, hud, exactTick, povClip, clipRelTick);
         }
 
         this.tooltip.render(drawContext, mc, keyframes.getMainHandStack(exactTick), exactTick, statusBarsVisible, guiActive);
