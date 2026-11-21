@@ -6,6 +6,7 @@ import mchorse.bbs_mod.film.BaseFilmController;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayItemUse;
 import mchorse.bbs_mod.forms.entities.IEntity;
+import mchorse.bbs_mod.mixin.client.AbstractSoundInstanceAccessor;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.framework.UIScreen;
@@ -199,7 +200,10 @@ public class ItemUseEffects
             return sound;
         }
 
-        return createCenteredSound(sound.getId(), sound.getVolume(), sound.getPitch());
+        float volume = sound instanceof AbstractSoundInstanceAccessor accessor ? accessor.bbs$getVolume() : (sound.getSound() != null ? sound.getVolume() : 1F);
+        float pitch = sound instanceof AbstractSoundInstanceAccessor accessor ? accessor.bbs$getPitch() : (sound.getSound() != null ? sound.getPitch() : 1F);
+
+        return createCenteredSound(sound.getId(), volume, pitch);
     }
 
     private static boolean isAnyFilmPlaying()

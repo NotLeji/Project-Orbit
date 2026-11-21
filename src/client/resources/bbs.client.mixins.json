@@ -89,6 +89,7 @@
         "RecipeToastPovAccessor",
         "TutorialToastPovAccessor",
         "SystemToastPovAccessor",
+        "AbstractSoundInstanceAccessor",
         "DrawContextGuiMixin",
         "SoundManagerMixin"
     ],
