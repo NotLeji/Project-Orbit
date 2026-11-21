@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.ui.forms.editors.panels;
 
+import mchorse.bbs_mod.actions.ActionPlayer;
 import mchorse.bbs_mod.film.replays.tracks.TrackCatalog;
 import mchorse.bbs_mod.film.replays.tracks.TrackDescriptor;
 import mchorse.bbs_mod.forms.forms.Form;
@@ -104,7 +105,7 @@ public class UIGeneralFormPanel extends UIFormPanel
         this.hitboxEyeHeight.limit(0, 1);
 
         this.hp = UIValues.trackpad(() -> this.form.hp);
-        this.hp.limit(1F);
+        this.hp.limit(1F, ActionPlayer.MAX_ACTOR_HEALTH);
         this.speed = UIValues.trackpad(() -> this.form.speed);
         this.speed.limit(0F);
         this.stepHeight = UIValues.trackpad(() -> this.form.stepHeight);

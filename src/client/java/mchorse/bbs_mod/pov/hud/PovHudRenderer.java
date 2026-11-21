@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.pov.hud;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import mchorse.bbs_mod.film.LiveActorState;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.forms.FormUtilsClient;
@@ -173,6 +174,21 @@ public class PovHudRenderer
         boolean guiActive, boolean menuBlocksCrosshair,
         PovClip povClip, float clipRelTick)
     {
+        this.render(drawContext, mc, replay, exactTick, originX, originY, width, height,
+            clipHud, clipCrosshair, firstPerson, guiActive, menuBlocksCrosshair, povClip, clipRelTick, null);
+    }
+
+
+    /**
+     * Renders crosshair, attack indicator, hotbar slots, vitals, and held item tooltip for {@code replay}
+     * with optional {@link PovClip} overrides and live server {@link LiveActorState}.
+     */
+    public void render(DrawContext drawContext, MinecraftClient mc, Replay replay, float exactTick,
+        int originX, int originY, int width, int height,
+        boolean clipHud, boolean clipCrosshair, boolean firstPerson,
+        boolean guiActive, boolean menuBlocksCrosshair,
+        PovClip povClip, float clipRelTick, LiveActorState liveActor)
+    {
         if (drawContext == null || replay == null)
         {
             return;
@@ -226,7 +242,7 @@ public class PovHudRenderer
 
         if (statusBarsVisible)
         {
-            this.vitals.render(drawContext, mc, hud, exactTick, povClip, clipRelTick);
+            this.vitals.render(drawContext, mc, hud, exactTick, povClip, clipRelTick, liveActor);
         }
 
         this.tooltip.render(drawContext, mc, keyframes.getMainHandStack(exactTick), exactTick, statusBarsVisible, guiActive);

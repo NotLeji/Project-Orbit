@@ -2,6 +2,7 @@ package mchorse.bbs_mod.pov.clip;
 
 import mchorse.bbs_mod.camera.clips.CameraClip;
 import mchorse.bbs_mod.camera.data.Position;
+import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
@@ -52,6 +53,7 @@ public class PovClip extends CameraClip
     public final ValueFloat guiScale = new ValueFloat("gui_scale", 1F, 0.05F, 10F);
     public final ValueFloat guiX = new ValueFloat("gui_x", 0F, -1000F, 1000F);
     public final ValueFloat guiY = new ValueFloat("gui_y", 0F, -1000F, 1000F);
+    public final ValueString deathMessage = new ValueString("death_message", "");
     public final ValueFloat cursorScale = new ValueFloat("cursor_scale", 1F, 0.05F, 10F);
 
     public final KeyframeChannel<Float> fovKeyframes = new KeyframeChannel<>("fov_keyframes", KeyframeFactories.FLOAT);
@@ -74,6 +76,7 @@ public class PovClip extends CameraClip
     public final KeyframeChannel<Float> guiScaleKeyframes = new KeyframeChannel<>("gui_scale_keyframes", KeyframeFactories.FLOAT);
     public final KeyframeChannel<Float> guiXKeyframes = new KeyframeChannel<>("gui_x_keyframes", KeyframeFactories.FLOAT);
     public final KeyframeChannel<Float> guiYKeyframes = new KeyframeChannel<>("gui_y_keyframes", KeyframeFactories.FLOAT);
+    public final KeyframeChannel<String> deathMessageKeyframes = new KeyframeChannel<>("death_message_keyframes", KeyframeFactories.STRING);
     public final KeyframeChannel<Boolean> crosshairKeyframes = new KeyframeChannel<>("crosshair_keyframes", KeyframeFactories.BOOLEAN);
     public final KeyframeChannel<Boolean> actionsKeyframes = new KeyframeChannel<>("actions_keyframes", KeyframeFactories.BOOLEAN);
     public final KeyframeChannel<Boolean> screenEffectsKeyframes = new KeyframeChannel<>("screen_effects_keyframes", KeyframeFactories.BOOLEAN);
@@ -159,6 +162,7 @@ public class PovClip extends CameraClip
         this.add(this.guiScale);
         this.add(this.guiX);
         this.add(this.guiY);
+        this.add(this.deathMessage);
         this.add(this.cursorScale);
         this.add(this.fovKeyframes);
         this.add(this.perspectiveKeyframes);
@@ -180,6 +184,7 @@ public class PovClip extends CameraClip
         this.add(this.guiScaleKeyframes);
         this.add(this.guiXKeyframes);
         this.add(this.guiYKeyframes);
+        this.add(this.deathMessageKeyframes);
         this.add(this.crosshairKeyframes);
         this.add(this.actionsKeyframes);
         this.add(this.screenEffectsKeyframes);
@@ -327,6 +332,24 @@ public class PovClip extends CameraClip
     public float getEffectiveGuiY(float relativeTick)
     {
         return evalFloat(this.guiYKeyframes, this.guiY, relativeTick, -1000F, 1000F);
+    }
+
+
+    /**
+     * Evaluates custom death message override from keyframe track if populated, otherwise static {@link #deathMessage}.
+     */
+    public String getEffectiveDeathMessage(float relativeTick)
+    {
+        if (!this.deathMessageKeyframes.isEmpty())
+        {
+            String value = this.deathMessageKeyframes.interpolate(relativeTick);
+
+            return value == null ? "" : value;
+        }
+
+        String fallback = this.deathMessage.get();
+
+        return fallback == null ? "" : fallback;
     }
 
 

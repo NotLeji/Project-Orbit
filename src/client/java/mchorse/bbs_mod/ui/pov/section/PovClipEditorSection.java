@@ -243,6 +243,7 @@ public class PovClipEditorSection extends UIElement
         this.addSheet(sheets, gui, "GUI Scale", 0x40bfff, Icons.SCALE, clip.guiScaleKeyframes, clip.guiScale);
         this.addSheet(sheets, gui, "GUI X", 0x40bfff, Icons.HORIZONTAL, clip.guiXKeyframes, clip.guiX);
         this.addSheet(sheets, gui, "GUI Y", 0x40bfff, Icons.VERTICAL, clip.guiYKeyframes, clip.guiY);
+        this.addSheet(sheets, gui, "Death Message", Colors.RED, Icons.SKULL, clip.deathMessageKeyframes, clip.deathMessage);
         this.addSheet(sheets, gui, "Cursor", Colors.YELLOW, Icons.CURSOR, clip.cursorKeyframes, clip.cursor);
         this.addSheet(sheets, gui, "Cursor Scale", Colors.YELLOW, Icons.SCALE, clip.cursorScaleKeyframes, clip.cursorScale);
 

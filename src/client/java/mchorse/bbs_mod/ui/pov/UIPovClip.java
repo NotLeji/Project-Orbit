@@ -6,6 +6,7 @@ import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
@@ -20,6 +21,7 @@ import mchorse.bbs_mod.ui.framework.elements.buttons.UICirculate;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
 import mchorse.bbs_mod.ui.framework.elements.input.UITexturePicker;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
+import mchorse.bbs_mod.ui.framework.elements.input.text.UITextbox;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
@@ -58,6 +60,7 @@ public class UIPovClip extends UIClip<PovClip>
     public UITrackpad guiScale;
     public UITrackpad guiX;
     public UITrackpad guiY;
+    public UITextbox deathMessage;
 
     public UIToggle cursor;
     public UITrackpad cursorScale;
@@ -203,6 +206,34 @@ public class UIPovClip extends UIClip<PovClip>
         this.guiY = this.quickFloatTrackpad(this.clip.guiY, 0F, this.clip.guiYKeyframes, "GUI Y", -1000F, 1000F, 1D, 0.25D, 5D);
         this.guiY.tooltip(IKey.constant("Vertical GUI & menu offset in pixels (right-click to reset)"));
 
+        this.deathMessage = new UITextbox(512, (text) ->
+        {
+            String value = text == null ? "" : text;
+
+            if (this.shouldAutoKeyframe())
+            {
+                this.insertAutoKeyframe(this.clip.deathMessageKeyframes, value);
+            }
+            else
+            {
+                this.editor.editMultiple(this.clip.deathMessage, (v) -> v.set(value));
+            }
+        });
+        this.deathMessage.placeholder(IKey.constant("Auto (vanilla death message)"));
+        this.deathMessage.tooltip(IKey.constant("Custom Death Screen message; leave empty to use automatic death message (right-click to reset)"));
+        this.withResetMenu(this.deathMessage, "Death Message", () -> this.resetString(this.clip.deathMessage, "", this.clip.deathMessageKeyframes));
+        this.bind(this.deathMessage, () ->
+        {
+            if (!this.deathMessage.isFocused())
+            {
+                String val = this.clip.deathMessageKeyframes.isEmpty()
+                    ? this.clip.deathMessage.get()
+                    : this.clip.deathMessageKeyframes.interpolate(this.getRelativeCursor());
+
+                this.deathMessage.setText(val == null ? "" : val);
+            }
+        });
+
         this.cursor = this.quickToggle(IKey.constant("Show Cursor"), this.clip.cursor, true, this.clip.cursorKeyframes, "Cursor");
         this.cursor.tooltip(IKey.constant("Show/hide recorded mouse cursor over GUIs and menus"));
         this.cursorScale = this.quickFloatTrackpad(this.clip.cursorScale, 1F, this.clip.cursorScaleKeyframes, "Cursor Scale", 0.05F, 10F, 0.05D, 0.01D, 0.25D);
@@ -282,7 +313,8 @@ public class UIPovClip extends UIClip<PovClip>
             IKey.constant("GUI & Menus"),
             this.gui,
             UI.labelRow(IKey.constant("Scale"), this.guiScale),
-            UI.labelRow(IKey.constant("Offset X / Y"), UI.row(this.guiX, this.guiY))
+            UI.labelRow(IKey.constant("Offset X / Y"), UI.row(this.guiX, this.guiY)),
+            UI.labelRow(IKey.constant("Death message"), this.deathMessage)
         );
 
         this.withResetMenu(guiSection, "GUI & Menus", this::resetGuiSection);
@@ -446,6 +478,7 @@ public class UIPovClip extends UIClip<PovClip>
         this.resetFloat(this.clip.guiScale, 1F, this.clip.guiScaleKeyframes);
         this.resetFloat(this.clip.guiX, 0F, this.clip.guiXKeyframes);
         this.resetFloat(this.clip.guiY, 0F, this.clip.guiYKeyframes);
+        this.resetString(this.clip.deathMessage, "", this.clip.deathMessageKeyframes);
     }
 
 
@@ -513,6 +546,17 @@ public class UIPovClip extends UIClip<PovClip>
 
 
     private void resetBool(ValueBoolean base, boolean def, KeyframeChannel<Boolean> channel)
+    {
+        this.editor.editMultiple(base, (v) -> v.set(def));
+
+        if (!channel.isEmpty())
+        {
+            this.editor.editMultiple(channel, KeyframeChannel::removeAll);
+        }
+    }
+
+
+    private void resetString(ValueString base, String def, KeyframeChannel<String> channel)
     {
         this.editor.editMultiple(base, (v) -> v.set(def));
 

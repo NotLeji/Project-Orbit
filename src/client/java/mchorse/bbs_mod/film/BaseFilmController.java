@@ -69,6 +69,7 @@ public abstract class BaseFilmController
     public int exception = -1;
 
     private final AnchorResolver anchors = this::resolveAnchor;
+    private final Map<String, LiveActorState> liveActorStates = new LinkedHashMap<>();
 
     private static final Matrix4f IDENTITY = new Matrix4f();
     private static final Vector3f TEMP_VECTOR = new Vector3f();
@@ -96,6 +97,76 @@ public abstract class BaseFilmController
         return this.entities;
     }
 
+    /**
+     * Returns tracked live server {@link ActorEntity} combat and death state for {@code replay}.
+     */
+    public LiveActorState getLiveActorState(Replay replay)
+    {
+        return replay == null ? null : this.liveActorStates.get(replay.getId());
+    }
+
+    protected void syncLiveActorStates(int ticks)
+    {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        World world = mc == null ? null : mc.world;
+        Map<String, Integer> actors = this.getActors();
+
+        for (Replay replay : this.replays())
+        {
+            if (replay == null)
+            {
+                continue;
+            }
+
+            ActorEntity liveActor = null;
+
+            if (world != null && actors != null)
+            {
+                Integer entityId = actors.get(replay.getId());
+
+                if (entityId != null && world.getEntityById(entityId) instanceof ActorEntity actor)
+                {
+                    liveActor = actor;
+                }
+            }
+
+            if (liveActor != null)
+            {
+                LiveActorState state = this.liveActorStates.computeIfAbsent(replay.getId(), (k) -> new LiveActorState());
+
+                state.updateFromActor(
+                    liveActor.getId(),
+                    ticks,
+                    liveActor.getHealth(),
+                    liveActor.getMaxHealth(),
+                    liveActor.getAbsorptionAmount(),
+                    liveActor.hurtTime,
+                    liveActor.maxHurtTime,
+                    liveActor.getDamageTiltYaw(),
+                    liveActor.deathTime,
+                    liveActor.isDead(),
+                    liveActor.getDeathMessageText()
+                );
+            }
+            else
+            {
+                LiveActorState existing = this.liveActorStates.get(replay.getId());
+
+                if (existing != null)
+                {
+                    if (!replay.actor.get())
+                    {
+                        this.liveActorStates.remove(replay.getId());
+                    }
+                    else if (existing.dead)
+                    {
+                        existing.tickAfterRemoval(ticks);
+                    }
+                }
+            }
+        }
+    }
+
     public void togglePause()
     {
         this.paused = !this.paused;
@@ -104,6 +175,7 @@ public abstract class BaseFilmController
     public void createEntities()
     {
         this.entities.clear();
+        this.liveActorStates.clear();
 
         if (this.film == null)
         {
@@ -157,6 +229,8 @@ public abstract class BaseFilmController
 
     protected void updateEntities(int ticks)
     {
+        this.syncLiveActorStates(ticks);
+
         FilmEvents.TICK_BEFORE.invoker().onFilmTick(this, ticks);
 
         List<Replay> replays = this.replays();

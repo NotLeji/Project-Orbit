@@ -5,6 +5,7 @@ import com.mojang.blaze3d.systems.VertexSorter;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.LiveActorState;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.IEntity;
@@ -18,6 +19,7 @@ import mchorse.bbs_mod.pov.camera.PovPlaybackContext;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.pov.data.HandBoneUtils;
+import mchorse.bbs_mod.pov.overlay.PovOverlayRenderer;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
@@ -505,6 +507,15 @@ public class PovHandRenderer
 
     private static void renderHandsInternal(RenderTarget target, HandState state, MatrixStack stack, VertexConsumerProvider vertexConsumers, int light, float viewYaw, float viewPitch, StencilMap stencilMap)
     {
+        LiveActorState liveActor = PovOverlayRenderer.resolveLiveActorState(target.replay);
+
+        if (liveActor != null && liveActor.isDeadAt(target.exactTick))
+        {
+            PovHandMatrices.clear();
+
+            return;
+        }
+
         Form workingForm = HandStateApplier.prepareRenderForm(target.replay, state, target.exactTick);
 
         if (workingForm == null)

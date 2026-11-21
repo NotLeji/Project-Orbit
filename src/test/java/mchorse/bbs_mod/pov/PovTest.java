@@ -21,6 +21,7 @@ import mchorse.bbs_mod.cubic.animation.ItemUsePose;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.IntType;
 import mchorse.bbs_mod.data.types.MapType;
+import mchorse.bbs_mod.film.LiveActorState;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayItemUse;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
@@ -2441,6 +2442,87 @@ public class PovTest
         check(AttackActionClip.isRecordingCrit(), "AttackActionClip ThreadLocal crit flag tracks active attack");
         AttackActionClip.clearRecordingCrit();
         check(!AttackActionClip.isRecordingCrit(), "AttackActionClip ThreadLocal crit flag clears cleanly");
+
+        /* Item #6: High-HP resolution across Form.hp and HUD channels clamped to 1024F */
+        ModelForm highHpForm = new ModelForm();
+        RecordedHudData emptyHud = new RecordedHudData();
+
+        check(Math.abs(ActionPlayer.resolveEffectiveMaxHealth((Form) null, null) - 20F) < 0.001F,
+            "Null form and HUD resolve to default 20 HP");
+        highHpForm.hp.set(250F);
+        check(Math.abs(ActionPlayer.resolveEffectiveMaxHealth(highHpForm, emptyHud) - 250F) < 0.001F,
+            "High Form.hp raises actor max health to 250");
+
+        RecordedHudData highHud = new RecordedHudData();
+
+        highHud.healthContainer.insert(0F, 300);
+        highHud.health.insert(0F, 300);
+        check(Math.abs(ActionPlayer.resolveEffectiveMaxHealth(highHpForm, highHud) - 300F) < 0.001F,
+            "Higher HUD health container (300) raises actor max health above Form.hp");
+
+        highHpForm.hp.set(5000F);
+        check(Math.abs(ActionPlayer.resolveEffectiveMaxHealth(highHpForm, highHud) - ActionPlayer.MAX_ACTOR_HEALTH) < 0.001F,
+            "Excessive max HP clamps cleanly to vanilla 1024 cap");
+
+        /* Item #3: Custom PovClip deathMessage + keyframes + DeathScreen precedence */
+        PovClip deathPov = new PovClip();
+
+        check("".equals(deathPov.getEffectiveDeathMessage(0F)),
+            "PovClip.deathMessage defaults to empty string");
+        deathPov.deathMessage.set("Fell for the trap");
+        check("Fell for the trap".equals(deathPov.getEffectiveDeathMessage(5F)),
+            "PovClip.getEffectiveDeathMessage returns static custom message");
+        deathPov.deathMessageKeyframes.insert(10F, "Keyframed demise");
+        check("Keyframed demise".equals(deathPov.getEffectiveDeathMessage(12F)),
+            "PovClip.getEffectiveDeathMessage evaluates keyframes when populated");
+
+        PovClip deathPovRoundtrip = new PovClip();
+
+        deathPovRoundtrip.fromData(deathPov.toData());
+        check("Fell for the trap".equals(deathPovRoundtrip.deathMessage.get())
+            && "Keyframed demise".equals(deathPovRoundtrip.getEffectiveDeathMessage(12F)),
+            "PovClip deathMessage and keyframes serialize roundtrip");
+
+        check("Custom".equals(MenuActionRenderer.resolveDeathScreenMessage("Custom", "Menu", "Live")),
+            "Death Screen message prefers PovClip custom override");
+        check("Menu".equals(MenuActionRenderer.resolveDeathScreenMessage("", "Menu", "Live")),
+            "Death Screen message falls back to MenuPovActionClip message");
+        check("Live".equals(MenuActionRenderer.resolveDeathScreenMessage("", "", "Live")),
+            "Death Screen message falls back to live ActorEntity death message");
+        check("".equals(MenuActionRenderer.resolveDeathScreenMessage("", "", "")),
+            "Death Screen message resolves empty when no source provides text");
+
+        /* Item #4: LiveActorState combat, death persistence, scrub rewind, and respawn */
+        LiveActorState liveState = new LiveActorState();
+
+        liveState.updateFromActor(42, 10, 20F, 20F, 0F, 0, 10, 0F, 0, false, "");
+        check(liveState.hasActor && !liveState.isDeadAt(10F) && !liveState.isHeartFlashing(10),
+            "Fresh alive LiveActorState is alive and not flashing");
+
+        liveState.updateFromActor(42, 15, 14F, 20F, 0F, 9, 10, 45F, 0, false, "");
+        check(liveState.previousHealth == 20 && liveState.isHeartFlashing(15) && !liveState.isHeartFlashing(40),
+            "Damage lowers health, preserves previousHealth, and triggers 20-tick heart flash");
+
+        liveState.updateFromActor(42, 30, 0F, 20F, 0F, 10, 10, 0F, 1, true, "Replay 2 was slain by Replay 1");
+        check(liveState.isDeadAt(30F) && liveState.deathTick == 30
+            && "Replay 2 was slain by Replay 1".equals(liveState.deathMessage),
+            "Fatal update latches dead flag, deathTick, and deathMessage");
+        check(MenuActionRenderer.isLiveDeathActive(liveState, 30F)
+            && !MenuActionRenderer.isLiveDeathActive(liveState, 25F),
+            "Live Death Screen is active from deathTick onward only");
+
+        liveState.tickAfterRemoval(45);
+        check(liveState.isDeadAt(45F) && liveState.deathTime == 15 && liveState.getDeathAge(50F) >= 20,
+            "Killed actor stays dead after entity removal and activates respawn buttons after 20 ticks");
+
+        liveState.tickAfterRemoval(20);
+        check(!liveState.isDeadAt(20F) && liveState.deathTick == -1,
+            "Scrubbing backward before deathTick clears latched death state");
+
+        liveState.updateFromActor(42, 30, 0F, 20F, 0F, 10, 10, 0F, 1, true, "Died");
+        liveState.updateFromActor(99, 0, 20F, 20F, 0F, 0, 10, 0F, 0, false, "");
+        check(!liveState.isDeadAt(5F) && liveState.actorEntityId == 99 && "".equals(liveState.deathMessage),
+            "Respawned actor entityId resets LiveActorState cleanly");
     }
 
 

@@ -1,10 +1,12 @@
 package mchorse.bbs_mod.pov.camera;
 
 import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.LiveActorState;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.pov.actions.CameraShakePovActionClip;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.pov.clip.PovClip;
+import mchorse.bbs_mod.pov.overlay.PovOverlayRenderer;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
@@ -151,12 +153,21 @@ public class CameraShakeApplier
 
         if (clip != null)
         {
-            return new ResolvedShake(clip, exactTick - clip.tick.get(), frozenDelta, 0);
+            return new ResolvedShake(clip, exactTick - clip.tick.get(), frozenDelta, 0, 10, 0F, 0);
+        }
+
+        LiveActorState liveActor = PovOverlayRenderer.resolveLiveActorState(replay);
+
+        if (liveActor != null && (liveActor.hurtTime > 0 || liveActor.isDeadAt(exactTick)))
+        {
+            int deathTime = liveActor.isDeadAt(exactTick) ? Math.min(20, Math.max(1, liveActor.getDeathAge(exactTick))) : 0;
+
+            return new ResolvedShake(null, 0F, frozenDelta, liveActor.hurtTime, Math.max(1, liveActor.maxHurtTime), liveActor.damageTiltYaw, deathTime);
         }
 
         int fallbackHurt = resolveFallbackHurtTime(replay, exactTick);
 
-        return fallbackHurt > 0 ? new ResolvedShake(null, 0F, frozenDelta, fallbackHurt) : null;
+        return fallbackHurt > 0 ? new ResolvedShake(null, 0F, frozenDelta, fallbackHurt, 10, 0F, 0) : null;
     }
 
 
@@ -167,7 +178,7 @@ public class CameraShakeApplier
 
         if (resolved.clip == null)
         {
-            applyHurtTilt(matrices, resolved.fallbackHurtTime, 10, 0F, 0, 1F, resolved.frozenDelta, damageTiltScale);
+            applyHurtTilt(matrices, resolved.hurtTime, resolved.maxHurtTime, resolved.damageTiltYaw, resolved.deathTime, 1F, resolved.frozenDelta, damageTiltScale);
 
             return;
         }
@@ -250,6 +261,7 @@ public class CameraShakeApplier
     }
 
 
-    private record ResolvedShake(CameraShakePovActionClip clip, float relativeTick, float frozenDelta, int fallbackHurtTime)
+    private record ResolvedShake(CameraShakePovActionClip clip, float relativeTick, float frozenDelta,
+        int hurtTime, int maxHurtTime, float damageTiltYaw, int deathTime)
     {}
 }

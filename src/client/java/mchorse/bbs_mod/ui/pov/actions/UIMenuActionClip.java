@@ -75,6 +75,8 @@ public class UIMenuActionClip extends UIPovActionClip<MenuPovActionClip>
         });
 
         this.deathMessage = new UITextbox(512, (text) -> this.writeChannelConstant(this.clip.deathMessage, text));
+        this.deathMessage.placeholder(IKey.constant("Custom death message..."));
+        this.deathMessage.tooltip(IKey.constant("Custom message shown below 'You Died!' on the Death Screen"));
         this.bind(this.deathMessage, () ->
         {
             if (!this.deathMessage.isFocused())

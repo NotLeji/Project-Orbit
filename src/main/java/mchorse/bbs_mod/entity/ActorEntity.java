@@ -13,6 +13,9 @@ import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.attribute.DefaultAttributeContainer;
 import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.entity.damage.DamageSource;
+import net.minecraft.entity.data.DataTracker;
+import net.minecraft.entity.data.TrackedData;
+import net.minecraft.entity.data.TrackedDataHandlerRegistry;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.packet.s2c.play.ItemPickupAnimationS2CPacket;
@@ -21,6 +24,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvent;
 import net.minecraft.sound.SoundEvents;
+import net.minecraft.text.Text;
 import net.minecraft.util.Arm;
 import net.minecraft.util.math.Box;
 import net.minecraft.world.World;
@@ -32,6 +36,8 @@ import java.util.Map;
 
 public class ActorEntity extends LivingEntity implements IEntityFormProvider
 {
+    private static final TrackedData<String> DEATH_MESSAGE = DataTracker.registerData(ActorEntity.class, TrackedDataHandlerRegistry.STRING);
+
     public static DefaultAttributeContainer.Builder createActorAttributes()
     {
         return LivingEntity.createLivingAttributes()
@@ -53,6 +59,7 @@ public class ActorEntity extends LivingEntity implements IEntityFormProvider
      */
     private String filmId = "";
     private String replayId = "";
+    private String replayName = "";
 
     private boolean pickUpItems = true;
     private final List<ItemStack> pickedUp = new ArrayList<>();
@@ -64,10 +71,39 @@ public class ActorEntity extends LivingEntity implements IEntityFormProvider
         super(entityType, world);
     }
 
+    @Override
+    protected void initDataTracker(DataTracker.Builder builder)
+    {
+        super.initDataTracker(builder);
+        builder.add(DEATH_MESSAGE, "");
+    }
+
     public void setReplay(String filmId, String replayId)
     {
         this.filmId = filmId;
         this.replayId = replayId;
+    }
+
+    public void setReplayName(String name)
+    {
+        this.replayName = name == null ? "" : name;
+    }
+
+    public String getReplayName()
+    {
+        return this.replayName;
+    }
+
+    public String getDeathMessageText()
+    {
+        String msg = this.dataTracker.get(DEATH_MESSAGE);
+
+        return msg == null ? "" : msg;
+    }
+
+    public void setDeathMessageText(String message)
+    {
+        this.dataTracker.set(DEATH_MESSAGE, message == null ? "" : message);
     }
 
     public String getFilmId()
@@ -199,6 +235,36 @@ public class ActorEntity extends LivingEntity implements IEntityFormProvider
     public SoundCategory getSoundCategory()
     {
         return SoundCategory.PLAYERS;
+    }
+
+    @Override
+    public void onDeath(DamageSource damageSource)
+    {
+        if (!this.getWorld().isClient())
+        {
+            Text message = this.getDamageTracker().getDeathMessage();
+            String text = message == null ? "" : message.getString();
+            String ownName = this.getDisplayName().getString();
+
+            if (!this.replayName.isEmpty() && !ownName.isEmpty())
+            {
+                text = text.replace(ownName, this.replayName);
+            }
+
+            if (damageSource != null && damageSource.getAttacker() instanceof ActorEntity attacker && !attacker.getReplayName().isEmpty())
+            {
+                String attackerName = attacker.getDisplayName().getString();
+
+                if (!attackerName.isEmpty())
+                {
+                    text = text.replace(attackerName, attacker.getReplayName());
+                }
+            }
+
+            this.dataTracker.set(DEATH_MESSAGE, text);
+        }
+
+        super.onDeath(damageSource);
     }
 
     @Override

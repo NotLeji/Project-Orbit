@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.pov.hud;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import mchorse.bbs_mod.film.LiveActorState;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.pov.data.RecordedHudData;
 import mchorse.bbs_mod.utils.MathUtils;
@@ -347,6 +348,16 @@ public class VitalsRenderer
      */
     public void render(DrawContext drawContext, MinecraftClient mc, RecordedHudData hud, float exactTick, PovClip povClip, float clipRelTick)
     {
+        this.render(drawContext, mc, hud, exactTick, povClip, clipRelTick, null);
+    }
+
+
+    /**
+     * Renders hearts, absorption, armor, mount hearts / hunger, air bubbles, and XP bar/level in HUD space,
+     * reflecting optional {@link PovClip} bar overrides and live server {@link LiveActorState}.
+     */
+    public void render(DrawContext drawContext, MinecraftClient mc, RecordedHudData hud, float exactTick, PovClip povClip, float clipRelTick, LiveActorState liveActor)
+    {
         if (drawContext == null || hud == null)
         {
             return;
@@ -376,7 +387,7 @@ public class VitalsRenderer
         if (showHearts || showArmor)
         {
             HotbarLayoutTransform.pushSubLayout(matrices, heartsLayout, HotbarLayoutTransform.HEARTS_PIVOT_X, HotbarLayoutTransform.HEARTS_PIVOT_Y);
-            this.renderHeartsAndArmor(drawContext, hud, exactTick, floorTick, showHearts, showArmor, forceHardcore);
+            this.renderHeartsAndArmor(drawContext, hud, exactTick, floorTick, showHearts, showArmor, forceHardcore, liveActor);
             matrices.pop();
         }
 
@@ -398,7 +409,7 @@ public class VitalsRenderer
     }
 
 
-    private void renderHeartsAndArmor(DrawContext drawContext, RecordedHudData hud, float exactTick, int floorTick, boolean showHearts, boolean showArmor, boolean forceHardcore)
+    private void renderHeartsAndArmor(DrawContext drawContext, RecordedHudData hud, float exactTick, int floorTick, boolean showHearts, boolean showArmor, boolean forceHardcore, LiveActorState liveActor)
     {
         int healthContainer = MathUtils.clamp(hud.healthContainer.isEmpty() ? 20 : hud.healthContainer.interpolate(exactTick), 0, MAX_CONTAINER_HP);
         int currentHealth = MathUtils.clamp(hud.health.isEmpty() ? 20 : hud.health.interpolate(exactTick), 0, healthContainer);
@@ -409,8 +420,19 @@ public class VitalsRenderer
         boolean hardcore = forceHardcore || (!hud.hardcore.isEmpty() && Boolean.TRUE.equals(hud.hardcore.interpolate(exactTick)));
         boolean regeneration = !hud.regeneration.isEmpty() && Boolean.TRUE.equals(hud.regeneration.interpolate(exactTick));
         int armor = MathUtils.clamp(hud.armor.isEmpty() ? 0 : hud.armor.interpolate(exactTick), 0, 20);
+        boolean liveActive = liveActor != null && liveActor.hasActor;
 
-        boolean showBlinkingPhase = resolveHeartFlashPhase(hud.heartFlash, floorTick);
+        if (liveActive)
+        {
+            healthContainer = MathUtils.clamp(Math.round(liveActor.maxHealth), 1, MAX_CONTAINER_HP);
+            currentHealth = liveActor.isDeadAt(exactTick) ? 0 : MathUtils.clamp(Math.round(liveActor.health), 0, healthContainer);
+            previousHealth = Math.max(currentHealth, MathUtils.clamp(liveActor.previousHealth, 0, healthContainer));
+            absorption = MathUtils.clamp(Math.round(liveActor.absorption), 0, MAX_CONTAINER_HP);
+            absContainer = Math.max(absContainer, absorption);
+            heartTypeIndex = 0;
+        }
+
+        boolean showBlinkingPhase = resolveHeartFlashPhase(hud.heartFlash, floorTick) || (liveActive && liveActor.isHeartFlashing(floorTick));
         boolean absorptionBlink = isAbsorptionBlinking(hud, floorTick, showBlinkingPhase);
         boolean paleDamage = shouldDrawPaleDamageFill(showBlinkingPhase, currentHealth, previousHealth);
         boolean jitter = isLowHealthJitter(currentHealth, absorption);

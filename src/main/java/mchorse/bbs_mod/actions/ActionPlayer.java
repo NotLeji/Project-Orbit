@@ -18,12 +18,18 @@ import mchorse.bbs_mod.network.ServerNetwork;
 import mchorse.bbs_mod.pov.actions.StatusEffectEntry;
 import mchorse.bbs_mod.pov.actions.StatusEffectsPovActionClip;
 import mchorse.bbs_mod.pov.camera.PovPlayerProtection;
+import mchorse.bbs_mod.pov.data.RecordedHudData;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.utils.DataPath;
+import mchorse.bbs_mod.utils.MathUtils;
+import mchorse.bbs_mod.utils.keyframes.Keyframe;
+import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.MovementType;
+import net.minecraft.entity.attribute.EntityAttributeInstance;
+import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.player.PlayerInventory;
@@ -47,6 +53,8 @@ import java.util.Set;
 
 public class ActionPlayer
 {
+    public static final float MAX_ACTOR_HEALTH = 1024F;
+
     public Film film;
     public int tick;
     public boolean playing = true;
@@ -89,6 +97,87 @@ public class ActionPlayer
     public static boolean shouldRefreshStatusEffect(int currentAmp, int currentDuration, int targetAmp, int targetDuration)
     {
         return currentAmp != targetAmp || Math.abs(currentDuration - targetDuration) > 25;
+    }
+
+    /**
+     * Resolves an actor's effective maximum HP across its {@code Form.hp} and recorded HUD channels,
+     * clamped to vanilla {@code GENERIC_MAX_HEALTH} bounds {@code [1, 1024]}.
+     */
+    public static float resolveEffectiveMaxHealth(Replay replay)
+    {
+        if (replay == null)
+        {
+            return 20F;
+        }
+
+        return resolveEffectiveMaxHealth(replay.form.get(), replay.keyframes.hud);
+    }
+
+    /**
+     * Resolves effective maximum HP from optional {@code form} and {@code hud} channels.
+     */
+    public static float resolveEffectiveMaxHealth(Form form, RecordedHudData hud)
+    {
+        float formHp = form != null ? form.hp.get() : 20F;
+        int hudMax = hud == null ? 0 : Math.max(
+            maxIntChannel(hud.healthContainer),
+            maxIntChannel(hud.health)
+        );
+
+        return MathUtils.clamp(Math.max(formHp, hudMax), 1F, MAX_ACTOR_HEALTH);
+    }
+
+    private static int maxIntChannel(KeyframeChannel<Integer> channel)
+    {
+        if (channel == null || channel.isEmpty())
+        {
+            return 0;
+        }
+
+        int max = 0;
+
+        for (Keyframe<Integer> kf : channel.getKeyframes())
+        {
+            if (kf.getValue() != null)
+            {
+                max = Math.max(max, kf.getValue());
+            }
+        }
+
+        return max;
+    }
+
+    private static void applyEffectiveMaxHealth(ActorEntity actor, Replay replay, boolean refillHealth)
+    {
+        float maxHp = resolveEffectiveMaxHealth(replay);
+        EntityAttributeInstance attr = actor.getAttributeInstance(EntityAttributes.GENERIC_MAX_HEALTH);
+
+        if (attr != null)
+        {
+            attr.setBaseValue(maxHp);
+        }
+
+        if (refillHealth || actor.getHealth() > maxHp)
+        {
+            actor.setHealth(maxHp);
+        }
+    }
+
+    private static Replay findEnclosingReplay(BaseValue value)
+    {
+        BaseValue current = value.getParent();
+
+        while (current != null)
+        {
+            if (current instanceof Replay replay)
+            {
+                return replay;
+            }
+
+            current = current.getParent();
+        }
+
+        return null;
     }
 
     public ActionPlayer(ServerPlayerEntity serverPlayer, ServerWorld world, Film film, int tick, int countdown, int exception, PlayerType type)
@@ -293,15 +382,19 @@ public class ActionPlayer
 
         this.updateReplayEntities();
 
-        for (LivingEntity entity : this.actors.values())
+        for (Map.Entry<String, LivingEntity> entry : this.actors.entrySet())
         {
-            if (entity instanceof ActorEntity actor)
+            if (entry.getValue() instanceof ActorEntity actor)
             {
-                actor.setHealth(actor.getMaxHealth());
+                Replay replay = (Replay) this.film.replays.get(entry.getKey());
+
+                applyEffectiveMaxHealth(actor, replay, true);
+                actor.timeUntilRegen = 0;
                 actor.hurtTime = 0;
                 actor.maxHurtTime = 0;
                 actor.deathTime = 0;
                 actor.fallDistance = 0F;
+                actor.setDeathMessageText("");
                 actor.extinguish();
                 actor.clearStatusEffects();
             }
@@ -320,8 +413,10 @@ public class ActionPlayer
         ActorEntity actor = new ActorEntity(BBSMod.ACTOR_ENTITY, this.world);
 
         actor.setReplay(this.film.getId(), replay.getId());
+        actor.setReplayName(replay.getName());
         actor.setPickUpItems(replay.actorPickup.get());
         actor.setForm(FormUtils.copy(replay.form.get()));
+        applyEffectiveMaxHealth(actor, replay, true);
 
         this.apply(actor, replay, this.tick, false);
         this.world.spawnEntity(actor);
@@ -519,7 +614,7 @@ public class ActionPlayer
 
         actor.fallDistance = replay.keyframes.fall.interpolate(tick).floatValue();
 
-        if (this.type == PlayerType.NORMAL && tick >= 0F)
+        if (tick >= 0F && (this.type == PlayerType.NORMAL || actor instanceof ActorEntity))
         {
             this.syncStatusEffects(actor, replay, tick);
         }
@@ -642,7 +737,7 @@ public class ActionPlayer
 
         this.tick += 1;
 
-        return !this.syncing && this.tick >= this.duration;
+        return !this.syncing && this.type != PlayerType.RECORDING && this.tick >= this.duration;
     }
 
     private void applyAction()
@@ -711,6 +806,16 @@ public class ActionPlayer
                 if (this.actors.get(replay.getId()) instanceof ActorEntity actor)
                 {
                     actor.setForm(FormUtils.copy(replay.form.get()));
+                    applyEffectiveMaxHealth(actor, replay, true);
+                }
+            }
+            else if (baseValue.getId().equals("hp") || baseValue.getId().equals("hotbar_health") || baseValue.getId().equals("hotbar_health_container"))
+            {
+                Replay replay = findEnclosingReplay(baseValue);
+
+                if (replay != null && this.actors.get(replay.getId()) instanceof ActorEntity actor && !actor.isDead())
+                {
+                    applyEffectiveMaxHealth(actor, replay, true);
                 }
             }
         }
