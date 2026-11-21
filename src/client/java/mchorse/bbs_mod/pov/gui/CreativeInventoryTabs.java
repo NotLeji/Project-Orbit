@@ -1,6 +1,8 @@
 package mchorse.bbs_mod.pov.gui;
 
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.ClientPlayNetworkHandler;
+import net.minecraft.client.search.SearchManager;
 import net.minecraft.item.ItemGroup;
 import net.minecraft.item.ItemGroups;
 import net.minecraft.item.ItemStack;
@@ -18,20 +20,45 @@ import java.util.Locale;
 public final class CreativeInventoryTabs
 {
     /**
+     * Populates {@link ItemGroups} display stacks and syncs {@link SearchManager} reloaders whenever
+     * the display context changes, so vanilla Creative Search stays initialized when opened later.
+     */
+    public static void ensureDisplayContext(MinecraftClient mc)
+    {
+        if (mc == null || mc.world == null || mc.getNetworkHandler() == null)
+        {
+            return;
+        }
+
+        boolean showOperatorTab = mc.player != null
+            && mc.player.isCreativeLevelTwoOp()
+            && mc.options != null
+            && mc.options.getOperatorItemsTab().getValue();
+
+        if (!ItemGroups.updateDisplayContext(mc.world.getEnabledFeatures(), showOperatorTab, mc.world.getRegistryManager()))
+        {
+            return;
+        }
+
+        ClientPlayNetworkHandler networkHandler = mc.getNetworkHandler();
+        SearchManager searchManager = networkHandler.getSearchManager();
+
+        if (searchManager != null)
+        {
+            List<ItemStack> stacks = List.copyOf(ItemGroups.getSearchGroup().getDisplayStacks());
+
+            searchManager.addItemTooltipReloader(mc.world.getRegistryManager(), stacks);
+            searchManager.addItemTagReloader(stacks);
+        }
+    }
+
+
+    /**
      * Returns all displayable {@link ItemGroup} tabs in presentation order.
      */
     public static List<ItemGroup> getTabs()
     {
-        MinecraftClient mc = MinecraftClient.getInstance();
-
-        if (mc != null && mc.world != null)
-        {
-            ItemGroups.updateDisplayContext(
-                mc.world.getEnabledFeatures(),
-                mc.options != null && mc.options.getOperatorItemsTab().getValue(),
-                mc.world.getRegistryManager()
-            );
-        }
+        ensureDisplayContext(MinecraftClient.getInstance());
 
         List<ItemGroup> groups = ItemGroups.getGroupsToDisplay();
 

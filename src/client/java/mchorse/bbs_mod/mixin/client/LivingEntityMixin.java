@@ -15,6 +15,7 @@ import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.world.World;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -23,6 +24,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class LivingEntityMixin extends Entity implements ISelectorOwnerProvider
 {
     public SelectorOwner selector = new SelectorOwner((LivingEntity) (Object) this);
+
+    @Unique
+    private StatusEffectInstance bbs$povNauseaInstance;
 
     protected LivingEntityMixin(EntityType<?> type, World world)
     {
@@ -81,6 +85,24 @@ public abstract class LivingEntityMixin extends Entity implements ISelectorOwner
         if (effect == StatusEffects.DARKNESS && NightVision.isEnabled() && this.bbs$isCameraSubject())
         {
             cir.setReturnValue(null);
+        }
+    }
+
+    /**
+     * ClientPlayerEntity#tickNausea dereferences getStatusEffect(NAUSEA) right after hasStatusEffect(NAUSEA)
+     * returns true; provide a non-mutating silent instance when POV nausea overrides it.
+     */
+    @Inject(method = "getStatusEffect", at = @At("RETURN"), cancellable = true)
+    private void bbs$getSyntheticPovNausea(RegistryEntry<StatusEffect> effect, CallbackInfoReturnable<StatusEffectInstance> cir)
+    {
+        if (cir.getReturnValue() == null && effect == StatusEffects.NAUSEA && PovNauseaApplier.getIntensity() > 0.001F && this.bbs$isCameraSubject())
+        {
+            if (this.bbs$povNauseaInstance == null)
+            {
+                this.bbs$povNauseaInstance = new StatusEffectInstance(StatusEffects.NAUSEA, 200, 0, false, false, false);
+            }
+
+            cir.setReturnValue(this.bbs$povNauseaInstance);
         }
     }
 

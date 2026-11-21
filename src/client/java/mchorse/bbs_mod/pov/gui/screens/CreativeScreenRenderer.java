@@ -15,7 +15,6 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.item.ItemGroup;
-import net.minecraft.item.ItemGroups;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.Identifier;
 
@@ -46,11 +45,6 @@ public final class CreativeScreenRenderer
         if (drawContext == null || clip == null)
         {
             return;
-        }
-
-        if (mc != null && mc.world != null)
-        {
-            ItemGroups.updateDisplayContext(mc.world.getEnabledFeatures(), mc.options != null && mc.options.getOperatorItemsTab().getValue(), mc.world.getRegistryManager());
         }
 
         List<ItemGroup> tabs = CreativeInventoryTabs.getTabs();
