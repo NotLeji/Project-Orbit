@@ -1,6 +1,8 @@
 package mchorse.bbs_mod.pov.overlay;
 
 import mchorse.bbs_mod.utils.MathUtils;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.util.math.MathHelper;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -16,15 +18,49 @@ public class PovNauseaApplier
 
     public static void update(float nauseaIntensity, float tick)
     {
-        intensity = MathUtils.clamp(nauseaIntensity, 0F, 1F);
+        float clamped = MathUtils.clamp(nauseaIntensity, 0F, 1F);
+        boolean clearing = intensity > 0.001F && clamped <= 0.001F;
+
+        intensity = clamped;
         animTick = tick;
+
+        if (clearing)
+        {
+            clearResidualClientNausea();
+        }
     }
 
 
     public static void reset()
     {
+        boolean clearing = intensity > 0.001F;
+
         intensity = 0F;
         animTick = 0F;
+
+        if (clearing)
+        {
+            clearResidualClientNausea();
+        }
+    }
+
+
+    private static void clearResidualClientNausea()
+    {
+        MinecraftClient mc = MinecraftClient.getInstance();
+
+        if (mc == null || mc.player == null)
+        {
+            return;
+        }
+
+        boolean inPortal = mc.player.portalManager != null && mc.player.portalManager.isInPortal();
+
+        if (!inPortal && !mc.player.hasStatusEffect(StatusEffects.NAUSEA))
+        {
+            mc.player.nauseaIntensity = 0F;
+            mc.player.prevNauseaIntensity = 0F;
+        }
     }
 
 

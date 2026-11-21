@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.film;
 
+import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.pov.camera.PovFirstPersonModel;
@@ -16,6 +17,13 @@ public class FirstPersonFilmController extends WorldFilmController
     @Override
     protected void renderEntity(WorldRenderContext context, Replay replay, IEntity entity)
     {
+        if (BBSRendering.isIrisShadowPass())
+        {
+            super.renderEntity(context, replay, entity);
+
+            return;
+        }
+
         if (replay.fp.get())
         {
             return;

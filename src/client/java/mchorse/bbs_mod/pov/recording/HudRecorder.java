@@ -2,16 +2,19 @@ package mchorse.bbs_mod.pov.recording;
 
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.pov.actions.PovActionClip;
+import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.pov.data.RecordedHandData;
 import mchorse.bbs_mod.pov.data.RecordedHudData;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.MathHelper;
+import net.minecraft.world.GameMode;
 
 import java.util.List;
 
@@ -50,6 +53,8 @@ public class HudRecorder
     private boolean lastHeartFlash;
     private float lastAttackCooldown = 1F;
     private boolean hasAttackCooldown;
+    private boolean lastStatusBarsVisible = true;
+    private int lastGameMode = PovClip.HUD_MODE_SURVIVAL;
     private final ItemStack[] lastInventory = new ItemStack[RecordedHudData.INVENTORY_SIZE];
 
 
@@ -207,14 +212,42 @@ public class HudRecorder
     }
 
 
+    /**
+     * Maps live player {@link GameMode} and hardcore state into a {@link PovClip} HUD mode constant.
+     */
+    public static int resolveRecordedHudMode(GameMode gameMode, boolean hardcore)
+    {
+        if (gameMode == GameMode.CREATIVE)
+        {
+            return PovClip.HUD_MODE_CREATIVE;
+        }
+
+        if (gameMode == GameMode.SPECTATOR)
+        {
+            return PovClip.HUD_MODE_SPECTATOR;
+        }
+
+        return hardcore ? PovClip.HUD_MODE_HARDCORE : PovClip.HUD_MODE_SURVIVAL;
+    }
+
+
     public HudRecorder()
     {}
 
 
     /**
-     * Captures live player vitals, attack cooldown, and main inventory slots at {@code tick}.
+     * Captures live player vitals, attack cooldown, game mode, and main inventory slots at {@code tick}.
      */
     public void capture(ClientPlayerEntity player, ReplayKeyframes keyframes, int tick)
+    {
+        this.capture(MinecraftClient.getInstance(), player, keyframes, tick);
+    }
+
+
+    /**
+     * Captures live player vitals, attack cooldown, game mode, and main inventory slots at {@code tick}.
+     */
+    public void capture(MinecraftClient mc, ClientPlayerEntity player, ReplayKeyframes keyframes, int tick)
     {
         if (player == null || keyframes == null)
         {
@@ -244,6 +277,11 @@ public class HudRecorder
         double experience = MathUtils.clamp((double) player.experienceProgress, 0D, 1D);
         int experienceLevel = MathUtils.clamp(player.experienceLevel, 0, 9999);
         float attackCooldown = MathUtils.clamp(player.getAttackCooldownProgress(0.5F), 0F, 1F);
+        GameMode gm = mc != null && mc.interactionManager != null ? mc.interactionManager.getCurrentGameMode() : GameMode.SURVIVAL;
+        int hudMode = resolveRecordedHudMode(gm, hardcore);
+        boolean statusBarsVisible = mc != null && mc.interactionManager != null
+            ? mc.interactionManager.hasStatusBars()
+            : (hudMode == PovClip.HUD_MODE_SURVIVAL || hudMode == PovClip.HUD_MODE_HARDCORE);
 
         this.recordVitalsAndExp(
             keyframes.hud,
@@ -263,7 +301,9 @@ public class HudRecorder
             air,
             experience,
             experienceLevel,
-            attackCooldown
+            attackCooldown,
+            statusBarsVisible,
+            hudMode
         );
 
         this.captureInventory(player, keyframes.hud, tick);
@@ -292,6 +332,57 @@ public class HudRecorder
         double experience,
         int experienceLevel,
         float attackCooldown
+    )
+    {
+        this.recordVitalsAndExp(
+            hud,
+            tick,
+            currentHealth,
+            healthContainer,
+            absorption,
+            absorptionContainer,
+            heartType,
+            hardcore,
+            regeneration,
+            armor,
+            hunger,
+            hungerEffect,
+            mountHealth,
+            mountHealthContainer,
+            air,
+            experience,
+            experienceLevel,
+            attackCooldown,
+            true,
+            hardcore ? PovClip.HUD_MODE_HARDCORE : PovClip.HUD_MODE_SURVIVAL
+        );
+    }
+
+
+    /**
+     * Records vitals, experience, status-bar visibility, and recorded game mode with deduplication.
+     */
+    public void recordVitalsAndExp(
+        RecordedHudData hud,
+        int tick,
+        int currentHealth,
+        int healthContainer,
+        int absorption,
+        int absorptionContainer,
+        int heartType,
+        boolean hardcore,
+        boolean regeneration,
+        int armor,
+        int hunger,
+        boolean hungerEffect,
+        int mountHealth,
+        int mountHealthContainer,
+        int air,
+        double experience,
+        int experienceLevel,
+        float attackCooldown,
+        boolean statusBarsVisible,
+        int gameMode
     )
     {
         if (hud == null)
@@ -392,6 +483,12 @@ public class HudRecorder
 
         this.recordBool(hud.heartFlash, tick, heartFlash, first, this.lastHeartFlash);
         this.lastHeartFlash = heartFlash;
+
+        this.recordBool(hud.statusBarsVisible, tick, statusBarsVisible, first, this.lastStatusBarsVisible);
+        this.lastStatusBarsVisible = statusBarsVisible;
+
+        this.recordInt(hud.gameMode, tick, gameMode, first, this.lastGameMode);
+        this.lastGameMode = gameMode;
 
         this.recordAttackCooldown(hud, tick, attackCooldown);
     }

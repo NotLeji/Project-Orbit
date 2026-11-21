@@ -328,7 +328,7 @@ public class PovRecordingSession
             scrolledLines = accessor.bbs$getScrolledLines();
         }
 
-        this.hudRecorder.capture(player, keyframes, tick);
+        this.hudRecorder.capture(mc, player, keyframes, tick);
         this.handRecorder.capture(mc, player, keyframes, tick);
         this.guiRecorder.capture(mc, this.actions, keyframes.hud, tick);
         this.cameraShakeRecorder.capture(player, this.actions, tick);

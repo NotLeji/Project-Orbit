@@ -101,7 +101,7 @@ public class UIFilmKeyframes extends UIKeyframes
 
         if (!this.absolute && this.editor.getClip() instanceof CameraClip cameraClip)
         {
-            return cameraClip.autoTrack.get() ? this.getOffset() : null;
+            return (cameraClip.autoTrack.get() || BBSSettings.autoKeyframe.get()) ? this.getOffset() : null;
         }
 
         return BBSSettings.autoKeyframe.get() ? this.getOffset() : null;

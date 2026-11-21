@@ -3,8 +3,11 @@ package mchorse.bbs_mod.pov.overlay;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.pov.actions.MenuPovActionClip;
+import mchorse.bbs_mod.pov.clip.PovClip;
+import mchorse.bbs_mod.pov.gui.GuiStandardLayoutRenderer;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.clips.Clip;
+import mchorse.bbs_mod.utils.pose.Transform;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -106,6 +109,17 @@ public class MenuActionRenderer
     public static void render(DrawContext drawContext, MinecraftClient mc, Replay replay, float exactTick,
         int originX, int originY, int width, int height)
     {
+        render(drawContext, mc, replay, exactTick, originX, originY, width, height, null, 0F);
+    }
+
+
+    /**
+     * Renders the top active menu overlay for {@code replay} at {@code exactTick},
+     * applying {@link PovClip} GUI scale and offset transforms to menu controls.
+     */
+    public static void render(DrawContext drawContext, MinecraftClient mc, Replay replay, float exactTick,
+        int originX, int originY, int width, int height, PovClip povClip, float clipRelTick)
+    {
         if (drawContext == null || mc == null)
         {
             return;
@@ -124,29 +138,66 @@ public class MenuActionRenderer
 
         float rel = exactTick - menu.tick.get();
         String type = menu.menuType.get();
+        Transform guiLayout = povClip != null ? povClip.applyGuiTransform(Transform.DEFAULT, clipRelTick) : Transform.DEFAULT;
 
-        if (MenuPovActionClip.MENU_DEATH.equals(type))
+        renderBackgroundDim(drawContext, menu, type, rel, originX, originY, width, height);
+        GuiStandardLayoutRenderer.pushGuiTransform(drawContext, originX, originY, width, height, guiLayout, 1F);
+
+        try
         {
-            renderDeathScreen(drawContext, mc, menu, rel, originX, originY, width, height);
+            if (MenuPovActionClip.MENU_DEATH.equals(type))
+            {
+                renderDeathScreenBody(drawContext, mc, menu, rel, originX, originY, width, height);
+            }
+            else if (MenuPovActionClip.MENU_SLEEP.equals(type))
+            {
+                renderSleepScreenBody(drawContext, mc, menu, rel, originX, originY, width, height);
+            }
+            else
+            {
+                renderGameMenuBody(drawContext, mc, originX, originY, width, height);
+            }
         }
-        else if (MenuPovActionClip.MENU_SLEEP.equals(type))
+        finally
         {
-            renderSleepScreen(drawContext, mc, menu, rel, originX, originY, width, height);
-        }
-        else
-        {
-            renderGameMenu(drawContext, mc, menu, rel, originX, originY, width, height);
+            GuiStandardLayoutRenderer.popGuiTransform(drawContext);
         }
     }
 
 
-    private static void renderGameMenu(DrawContext drawContext, MinecraftClient mc, MenuPovActionClip menu,
+    private static void renderBackgroundDim(DrawContext drawContext, MenuPovActionClip menu, String type,
         float rel, int originX, int originY, int width, int height)
     {
-        int bgAlpha = MathUtils.clamp(Math.round(menu.resolveBgOpacity(rel) * 180F), 0, 255);
+        if (MenuPovActionClip.MENU_DEATH.equals(type))
+        {
+            float opacity = menu.resolveBgOpacity(rel);
+            int topColor = (Math.round(96F * opacity) << 24) | 0x00500000;
+            int bottomColor = (Math.round(128F * opacity) << 24) | 0x00500000;
 
-        drawContext.fill(originX, originY, originX + width, originY + height, bgAlpha << 24);
+            drawContext.fillGradient(originX, originY, originX + width, originY + height, topColor, bottomColor);
+        }
+        else if (MenuPovActionClip.MENU_SLEEP.equals(type))
+        {
+            int alpha = MathUtils.clamp(Math.round(220F * menu.resolveSleepProgress(rel)), 0, 255);
 
+            drawContext.fill(originX, originY, originX + width, originY + height, (alpha << 24) | 0x00101020);
+        }
+        else
+        {
+            int bgAlpha = MathUtils.clamp(Math.round(menu.resolveBgOpacity(rel) * 180F), 0, 255);
+
+            drawContext.fill(originX, originY, originX + width, originY + height, bgAlpha << 24);
+        }
+
+        drawContext.draw();
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+    }
+
+
+    private static void renderGameMenuBody(DrawContext drawContext, MinecraftClient mc,
+        int originX, int originY, int width, int height)
+    {
         TextRenderer font = mc.textRenderer;
         int centerX = originX + width / 2;
         int topY = originY + height / 4;
@@ -167,15 +218,9 @@ public class MenuActionRenderer
     }
 
 
-    private static void renderDeathScreen(DrawContext drawContext, MinecraftClient mc, MenuPovActionClip menu,
+    private static void renderDeathScreenBody(DrawContext drawContext, MinecraftClient mc, MenuPovActionClip menu,
         float rel, int originX, int originY, int width, int height)
     {
-        float opacity = menu.resolveBgOpacity(rel);
-        int topColor = (Math.round(96F * opacity) << 24) | 0x00500000;
-        int bottomColor = (Math.round(128F * opacity) << 24) | 0x00500000;
-
-        drawContext.fillGradient(originX, originY, originX + width, originY + height, topColor, bottomColor);
-
         TextRenderer font = mc.textRenderer;
         int centerX = originX + width / 2;
 
@@ -205,13 +250,9 @@ public class MenuActionRenderer
     }
 
 
-    private static void renderSleepScreen(DrawContext drawContext, MinecraftClient mc, MenuPovActionClip menu,
+    private static void renderSleepScreenBody(DrawContext drawContext, MinecraftClient mc, MenuPovActionClip menu,
         float rel, int originX, int originY, int width, int height)
     {
-        int alpha = MathUtils.clamp(Math.round(220F * menu.resolveSleepProgress(rel)), 0, 255);
-
-        drawContext.fill(originX, originY, originX + width, originY + height, (alpha << 24) | 0x00101020);
-
         if (menu.isLeaveBedVisible(rel))
         {
             int centerX = originX + width / 2;

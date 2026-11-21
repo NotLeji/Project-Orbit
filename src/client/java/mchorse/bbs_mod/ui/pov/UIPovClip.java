@@ -76,21 +76,57 @@ public class UIPovClip extends UIClip<PovClip>
 
 
     @Override
+    protected boolean hasKeyframeTracks()
+    {
+        return true;
+    }
+
+
+    private boolean shouldAutoKeyframe()
+    {
+        return this.isAutoTrackEnabled() || (BBSSettings.autoKeyframe != null && BBSSettings.autoKeyframe.get());
+    }
+
+
+    private <V> void insertAutoKeyframe(KeyframeChannel<V> channel, V value)
+    {
+        float tick = this.getRelativeCursor();
+
+        this.editor.editMultiple(channel, (ch) -> ch.insert(tick, value));
+    }
+
+
+    @Override
     protected void registerUI()
     {
         super.registerUI();
 
         this.selector = new UIButton(IKey.constant("Target: Select source"), (b) -> this.openSelectorMenu());
+        this.selector.tooltip(IKey.constant("Choose which replay actor supplies POV camera, hands, HUD, and GUI"));
 
         this.perspective = new UICirculate((b) ->
         {
-            this.clip.setPerspective(b.getValue());
+            int next = b.getValue();
+
+            if (this.shouldAutoKeyframe())
+            {
+                this.insertAutoKeyframe(this.clip.perspectiveKeyframes, next);
+                boolean firstPerson = next == 0;
+                this.insertAutoKeyframe(this.clip.handsKeyframes, firstPerson);
+                this.insertAutoKeyframe(this.clip.crosshairKeyframes, firstPerson);
+            }
+            else
+            {
+                this.clip.setPerspective(next);
+            }
+
             this.hands.setValue(this.evalBool(this.clip.handsKeyframes, this.clip.hands));
             this.crosshair.setValue(this.evalBool(this.clip.crosshairKeyframes, this.clip.crosshair));
         });
         this.perspective.addLabel(UIKeys.FILM_REPLAY_ORBIT_FIRST_PERSON);
         this.perspective.addLabel(UIKeys.FILM_REPLAY_ORBIT_THIRD_PERSON_BACK);
         this.perspective.addLabel(UIKeys.FILM_REPLAY_ORBIT_THIRD_PERSON_FRONT);
+        this.perspective.tooltip(IKey.constant("Switch between First-person, Third-person Back, and Third-person Front (right-click to reset)"));
         this.withResetMenu(this.perspective, "Perspective", this::resetPerspective);
         this.bind(this.perspective, () ->
         {
@@ -102,21 +138,34 @@ public class UIPovClip extends UIClip<PovClip>
         });
 
         this.fov = this.quickFloatTrackpad(this.clip.fov, 70F, this.clip.fovKeyframes, "FOV", 1F, 180F, 1D, 0.25D, 5D);
-        this.fov.tooltip(IKey.constant("Field of View (right-click to reset)"));
+        this.fov.tooltip(IKey.constant("Field of View in degrees; right-click to reset"));
 
         this.headLook = this.quickToggle(IKey.constant("Head look"), this.clip.headLook, true, this.clip.headLookKeyframes, "Head Look");
+        this.headLook.tooltip(IKey.constant("Lock camera position and look angles to the replay actor's head"));
         this.firstPersonModel = this.quickToggle(IKey.constant("First-person model"), this.clip.firstPersonModel, false, this.clip.firstPersonModelKeyframes, "First-Person Model");
-        this.firstPersonModel.tooltip(IKey.constant("Show full actor body in first person (head hidden)"));
+        this.firstPersonModel.tooltip(IKey.constant("Render full 3D body in 1st person with head hidden (tr7zw style)"));
         this.blockOutline = this.quickToggle(IKey.constant("Block outline"), this.clip.blockOutline, true, this.clip.blockOutlineKeyframes, "Block Outline");
+        this.blockOutline.tooltip(IKey.constant("Show vanilla targeted block outline wireframe in 1st person"));
 
-        this.hud = this.quickToggle(IKey.constant("HUD"), this.clip.hud, true, this.clip.hudKeyframes, "HUD");
-        this.hudGameMode = new UICirculate((b) -> this.editor.editMultiple(this.clip.hudGameMode, (v) -> v.set(b.getValue())));
+        this.hud = this.quickToggle(IKey.constant("Show HUD"), this.clip.hud, true, this.clip.hudKeyframes, "HUD");
+        this.hud.tooltip(IKey.constant("Show/hide hotbar, vitals, XP, and held-item tooltip"));
+        this.hudGameMode = new UICirculate((b) ->
+        {
+            if (this.shouldAutoKeyframe())
+            {
+                this.insertAutoKeyframe(this.clip.hudGameModeKeyframes, b.getValue());
+            }
+            else
+            {
+                this.editor.editMultiple(this.clip.hudGameMode, (v) -> v.set(b.getValue()));
+            }
+        });
         this.hudGameMode.addLabel(IKey.constant("Auto"));
         this.hudGameMode.addLabel(IKey.constant("Survival"));
         this.hudGameMode.addLabel(IKey.constant("Creative"));
         this.hudGameMode.addLabel(IKey.constant("Hardcore"));
         this.hudGameMode.addLabel(IKey.constant("Spectator"));
-        this.hudGameMode.tooltip(IKey.constant("Override HUD GameMode style (right-click to reset)"));
+        this.hudGameMode.tooltip(IKey.constant("Auto follows recorded Survival/Creative/Hardcore/Spectator mode, or force a HUD style (right-click to reset)"));
         this.withResetMenu(this.hudGameMode, "HUD Mode", () -> this.resetInt(this.clip.hudGameMode, PovClip.HUD_MODE_AUTO, this.clip.hudGameModeKeyframes));
         this.bind(this.hudGameMode, () ->
         {
@@ -127,27 +176,38 @@ public class UIPovClip extends UIClip<PovClip>
             this.hudGameMode.setValue(val);
         });
         this.hudHearts = this.quickToggle(IKey.constant("Hearts"), this.clip.hudHearts, true, this.clip.hudHeartsKeyframes, "Hearts");
+        this.hudHearts.tooltip(IKey.constant("Show health and absorption hearts"));
         this.hudFood = this.quickToggle(IKey.constant("Food"), this.clip.hudFood, true, this.clip.hudFoodKeyframes, "Food");
+        this.hudFood.tooltip(IKey.constant("Show hunger bar and mount hearts"));
         this.hudArmor = this.quickToggle(IKey.constant("Armor"), this.clip.hudArmor, true, this.clip.hudArmorKeyframes, "Armor");
+        this.hudArmor.tooltip(IKey.constant("Show armor bar"));
         this.hudAir = this.quickToggle(IKey.constant("Air"), this.clip.hudAir, true, this.clip.hudAirKeyframes, "Air");
+        this.hudAir.tooltip(IKey.constant("Show oxygen bubbles underwater"));
         this.hudExperience = this.quickToggle(IKey.constant("XP"), this.clip.hudExperience, true, this.clip.hudExperienceKeyframes, "XP");
+        this.hudExperience.tooltip(IKey.constant("Show experience bar and level"));
         this.crosshair = this.quickToggle(IKey.constant("Crosshair"), this.clip.crosshair, true, this.clip.crosshairKeyframes, "Crosshair");
+        this.crosshair.tooltip(IKey.constant("Show center crosshair"));
         this.hudScale = this.quickFloatTrackpad(this.clip.hudScale, 1F, this.clip.hudScaleKeyframes, "HUD Scale", 0.05F, 10F, 0.05D, 0.01D, 0.25D);
+        this.hudScale.tooltip(IKey.constant("Resize hotbar, vitals, crosshair, and potion HUD icons (right-click to reset)"));
         this.hudX = this.quickFloatTrackpad(this.clip.hudX, 0F, this.clip.hudXKeyframes, "HUD X", -1000F, 1000F, 1D, 0.25D, 5D);
-        this.hudX.tooltip(IKey.constant("HUD X Offset"));
+        this.hudX.tooltip(IKey.constant("Horizontal HUD offset in pixels (right-click to reset)"));
         this.hudY = this.quickFloatTrackpad(this.clip.hudY, 0F, this.clip.hudYKeyframes, "HUD Y", -1000F, 1000F, 1D, 0.25D, 5D);
-        this.hudY.tooltip(IKey.constant("HUD Y Offset"));
+        this.hudY.tooltip(IKey.constant("Vertical HUD offset in pixels (right-click to reset)"));
 
-        this.gui = this.quickToggle(IKey.constant("GUI"), this.clip.gui, true, this.clip.guiKeyframes, "GUI");
+        this.gui = this.quickToggle(IKey.constant("Show GUI & Menus"), this.clip.gui, true, this.clip.guiKeyframes, "GUI");
+        this.gui.tooltip(IKey.constant("Show/hide inventories, containers, Pause Menu, and Death Screen"));
         this.guiScale = this.quickFloatTrackpad(this.clip.guiScale, 1F, this.clip.guiScaleKeyframes, "GUI Scale", 0.05F, 10F, 0.05D, 0.01D, 0.25D);
+        this.guiScale.tooltip(IKey.constant("Resize inventories, Pause Menu, Death Screen, and effect icons (right-click to reset)"));
         this.guiX = this.quickFloatTrackpad(this.clip.guiX, 0F, this.clip.guiXKeyframes, "GUI X", -1000F, 1000F, 1D, 0.25D, 5D);
-        this.guiX.tooltip(IKey.constant("GUI X Offset"));
+        this.guiX.tooltip(IKey.constant("Horizontal GUI & menu offset in pixels (right-click to reset)"));
         this.guiY = this.quickFloatTrackpad(this.clip.guiY, 0F, this.clip.guiYKeyframes, "GUI Y", -1000F, 1000F, 1D, 0.25D, 5D);
-        this.guiY.tooltip(IKey.constant("GUI Y Offset"));
+        this.guiY.tooltip(IKey.constant("Vertical GUI & menu offset in pixels (right-click to reset)"));
 
-        this.cursor = this.quickToggle(IKey.constant("Cursor"), this.clip.cursor, true, this.clip.cursorKeyframes, "Cursor");
+        this.cursor = this.quickToggle(IKey.constant("Show Cursor"), this.clip.cursor, true, this.clip.cursorKeyframes, "Cursor");
+        this.cursor.tooltip(IKey.constant("Show/hide recorded mouse cursor over GUIs and menus"));
         this.cursorScale = this.quickFloatTrackpad(this.clip.cursorScale, 1F, this.clip.cursorScaleKeyframes, "Cursor Scale", 0.05F, 10F, 0.05D, 0.01D, 0.25D);
-        this.cursorTexture = new UIButton(IKey.constant("Cursor Texture"), (b) ->
+        this.cursorScale.tooltip(IKey.constant("Resize GUI cursor pointer (right-click to reset)"));
+        this.cursorTexture = new UIButton(IKey.constant("Texture"), (b) ->
         {
             Link current = BBSSettings.povCursorTexture != null ? BBSSettings.povCursorTexture.get() : null;
 
@@ -178,9 +238,12 @@ public class UIPovClip extends UIClip<PovClip>
         this.cursorCrop.tooltip(IKey.constant("Crop custom cursor texture region (right-click to reset)"));
         this.withResetMenu(this.cursorCrop, "Cursor Crop", this::resetCursorCrop);
 
-        this.hands = this.quickToggle(IKey.constant("Hands"), this.clip.hands, true, this.clip.handsKeyframes, "Hands");
-        this.actions = this.quickToggle(IKey.constant("Actions"), this.clip.actions, true, this.clip.actionsKeyframes, "Actions");
+        this.hands = this.quickToggle(IKey.constant("1P Hands"), this.clip.hands, true, this.clip.handsKeyframes, "Hands");
+        this.hands.tooltip(IKey.constant("Render animated first-person hands and held items"));
+        this.actions = this.quickToggle(IKey.constant("World Actions & Chat"), this.clip.actions, true, this.clip.actionsKeyframes, "Actions");
+        this.actions.tooltip(IKey.constant("Render chat, boss bars, toasts, status icons, and 1P particles"));
         this.screenEffects = this.quickToggle(IKey.constant("Screen effects"), this.clip.screenEffects, true, this.clip.screenEffectsKeyframes, "Screen Effects");
+        this.screenEffects.tooltip(IKey.constant("Render fire, underwater, spyglass, frost, portal, nausea, totem, and darkness"));
     }
 
 
@@ -192,7 +255,7 @@ public class UIPovClip extends UIClip<PovClip>
         UISection source = this.section(IKey.constant("POV Source"), this.selector);
 
         UISection camera = this.section(
-            IKey.constant("POV Camera"),
+            IKey.constant("Camera"),
             UI.labelRow(IKey.constant("Perspective"), this.perspective),
             UI.labelRow(UIKeys.CAMERA_PANELS_FOV, this.fov),
             this.headLook,
@@ -200,29 +263,29 @@ public class UIPovClip extends UIClip<PovClip>
             this.blockOutline
         );
 
-        this.withResetMenu(camera, "POV Camera", this::resetCameraSection);
+        this.withResetMenu(camera, "Camera", this::resetCameraSection);
 
         UISection hudSection = this.section(
             IKey.constant("HUD"),
             this.hud,
-            UI.labelRow(IKey.constant("Mode"), this.hudGameMode),
+            UI.labelRow(IKey.constant("Game Mode"), this.hudGameMode),
+            UI.labelRow(IKey.constant("Scale"), this.hudScale),
+            UI.labelRow(IKey.constant("Offset X / Y"), UI.row(this.hudX, this.hudY)),
             UI.row(this.hudHearts, this.hudFood),
             UI.row(this.hudArmor, this.hudAir),
-            UI.row(this.hudExperience, this.crosshair),
-            UI.labelRow(IKey.constant("Scale"), this.hudScale),
-            UI.row(this.hudX, this.hudY)
+            UI.row(this.hudExperience, this.crosshair)
         );
 
         this.withResetMenu(hudSection, "HUD", this::resetHudSection);
 
         UISection guiSection = this.section(
-            IKey.constant("GUI"),
+            IKey.constant("GUI & Menus"),
             this.gui,
             UI.labelRow(IKey.constant("Scale"), this.guiScale),
-            UI.row(this.guiX, this.guiY)
+            UI.labelRow(IKey.constant("Offset X / Y"), UI.row(this.guiX, this.guiY))
         );
 
-        this.withResetMenu(guiSection, "GUI", this::resetGuiSection);
+        this.withResetMenu(guiSection, "GUI & Menus", this::resetGuiSection);
 
         UISection cursorSection = this.section(
             IKey.constant("Cursor"),
@@ -271,7 +334,14 @@ public class UIPovClip extends UIClip<PovClip>
         {
             float clamped = MathUtils.clamp(v.floatValue(), min, max);
 
-            this.editor.editMultiple(base, (f) -> f.set(clamped));
+            if (this.shouldAutoKeyframe())
+            {
+                this.insertAutoKeyframe(channel, clamped);
+            }
+            else
+            {
+                this.editor.editMultiple(base, (f) -> f.set(clamped));
+            }
         });
 
         trackpad.limit(min, max).values(normal, fine, strong);
@@ -290,7 +360,17 @@ public class UIPovClip extends UIClip<PovClip>
 
     private UIToggle quickToggle(IKey label, ValueBoolean base, boolean def, KeyframeChannel<Boolean> channel, String resetName)
     {
-        UIToggle toggle = new UIToggle(label, (b) -> this.editor.editMultiple(base, (v) -> v.set(b.getValue())));
+        UIToggle toggle = new UIToggle(label, (b) ->
+        {
+            if (this.shouldAutoKeyframe())
+            {
+                this.insertAutoKeyframe(channel, b.getValue());
+            }
+            else
+            {
+                this.editor.editMultiple(base, (v) -> v.set(b.getValue()));
+            }
+        });
 
         this.withResetMenu(toggle, resetName, () -> this.resetBool(base, def, channel));
 

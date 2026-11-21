@@ -6,6 +6,7 @@ import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.pov.data.RecordedHudData;
+import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.pose.Transform;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -103,6 +104,21 @@ public class PovHudRenderer
 
 
     /**
+     * Resolves recorded Auto HUD mode ({@link PovClip#HUD_MODE_SURVIVAL}..{@link PovClip#HUD_MODE_SPECTATOR}),
+     * falling back to {@code hotbar_status_bars_visible} on legacy recordings without {@code hotbar_game_mode}.
+     */
+    public static int resolveAutoGameMode(RecordedHudData hud, float exactTick)
+    {
+        if (hud != null && !hud.gameMode.isEmpty())
+        {
+            return MathUtils.clamp(hud.gameMode.interpolate(exactTick), PovClip.HUD_MODE_SURVIVAL, PovClip.HUD_MODE_SPECTATOR);
+        }
+
+        return resolveStatusBarsVisible(hud, exactTick) ? PovClip.HUD_MODE_SURVIVAL : PovClip.HUD_MODE_CREATIVE;
+    }
+
+
+    /**
      * Returns whether {@code hotbar_crosshair} evaluates to {@code true} (default {@code true}).
      */
     public static boolean resolveCrosshairVisible(RecordedHudData hud, float exactTick)
@@ -191,7 +207,8 @@ public class PovHudRenderer
         }
 
         int hudGameMode = povClip == null ? PovClip.HUD_MODE_AUTO : povClip.getEffectiveHudGameMode(clipRelTick);
-        boolean showHotbar = hudGameMode != PovClip.HUD_MODE_SPECTATOR;
+        int effectiveMode = hudGameMode == PovClip.HUD_MODE_AUTO ? resolveAutoGameMode(hud, exactTick) : hudGameMode;
+        boolean showHotbar = effectiveMode != PovClip.HUD_MODE_SPECTATOR;
 
         if (!showHotbar)
         {
@@ -199,12 +216,7 @@ public class PovHudRenderer
         }
 
         Transform slotsLayout = hud.slotsLayout.isEmpty() ? Transform.DEFAULT : hud.slotsLayout.interpolate(exactTick);
-        boolean statusBarsVisible = switch (hudGameMode)
-        {
-            case PovClip.HUD_MODE_SURVIVAL, PovClip.HUD_MODE_HARDCORE -> true;
-            case PovClip.HUD_MODE_CREATIVE, PovClip.HUD_MODE_SPECTATOR -> false;
-            default -> resolveStatusBarsVisible(hud, exactTick);
-        };
+        boolean statusBarsVisible = effectiveMode == PovClip.HUD_MODE_SURVIVAL || effectiveMode == PovClip.HUD_MODE_HARDCORE;
 
         HotbarLayoutTransform.pushMaster(matrices, originX, originY, width, height, masterLayout);
 

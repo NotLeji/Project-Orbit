@@ -4,6 +4,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.systems.VertexSorter;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.VideoExportSession;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.pov.actions.ChatPovActionClip;
 import mchorse.bbs_mod.pov.actions.GuiPovActionClip;
@@ -35,6 +36,7 @@ public class PovOverlayRenderer
 {
     private static boolean renderedThisFrame;
     private static boolean renderingPov;
+    private static float lastPreviewScaledHeight;
 
 
     public static boolean isRenderingPov()
@@ -262,10 +264,36 @@ public class PovOverlayRenderer
 
     private static void renderWithGuiProjection(MinecraftClient mc, OverlayTarget target)
     {
-        float scaledWidth = (float) (mc.getWindow().getFramebufferWidth() / mc.getWindow().getScaleFactor());
-        float scaledHeight = (float) (mc.getWindow().getFramebufferHeight() / mc.getWindow().getScaleFactor());
-        int intWidth = Math.max(1, mc.getWindow().getScaledWidth());
-        int intHeight = Math.max(1, mc.getWindow().getScaledHeight());
+        int fbWidth = Math.max(1, mc.getWindow().getFramebufferWidth());
+        int fbHeight = Math.max(1, mc.getWindow().getFramebufferHeight());
+        double scaleFactor = Math.max(0.5D, mc.getWindow().getScaleFactor());
+        float scaledWidth = (float) (fbWidth / scaleFactor);
+        float scaledHeight = (float) (fbHeight / scaleFactor);
+        boolean exporting = VideoExportSession.isAnyExportActive()
+            || (BBSModClient.getVideoRecorder() != null && BBSModClient.getVideoRecorder().isRecording());
+
+        if (exporting)
+        {
+            if (lastPreviewScaledHeight > 1F)
+            {
+                scaledHeight = lastPreviewScaledHeight;
+                scaledWidth = scaledHeight * (fbWidth / (float) fbHeight);
+            }
+            else
+            {
+                int autoScale = Math.max(1, mc.getWindow().calculateScaleFactor(0, mc.forcesUnicodeFont()));
+
+                scaledWidth = fbWidth / (float) autoScale;
+                scaledHeight = fbHeight / (float) autoScale;
+            }
+        }
+        else
+        {
+            lastPreviewScaledHeight = scaledHeight;
+        }
+
+        int intWidth = Math.max(1, Math.round(scaledWidth));
+        int intHeight = Math.max(1, Math.round(scaledHeight));
 
         Matrix4f oldProj = new Matrix4f(RenderSystem.getProjectionMatrix());
         Matrix4f ortho = new Matrix4f().setOrtho(0F, scaledWidth, scaledHeight, 0F, 1000F, 21000F);
@@ -332,7 +360,7 @@ public class PovOverlayRenderer
         GuiPovActionClip activeGui = (target.actions && target.gui) ? GuiActionRenderer.findActiveGui(replay, exactTick) : null;
         boolean guiActive = activeGui != null;
         boolean hideEffectsForInventory = guiActive && GuiActionRenderer.isInventoryGui(activeGui);
-        boolean menuBlocksCrosshair = MenuActionRenderer.blocksCrosshair(replay, exactTick, target.actions);
+        boolean menuBlocksCrosshair = MenuActionRenderer.blocksCrosshair(replay, exactTick, target.actions && target.gui);
 
         PovHudRenderer.getInstance().render(
             drawContext,
@@ -375,13 +403,16 @@ public class PovOverlayRenderer
                 }
             }
 
-            MenuActionRenderer.render(drawContext, mc, replay, exactTick, originX, originY, width, height);
+            if (target.gui)
+            {
+                MenuActionRenderer.render(drawContext, mc, replay, exactTick, originX, originY, width, height, target.povClip, target.clipRelTick);
+            }
         }
 
         if (target.cursor)
         {
-            boolean forceVisible = MenuActionRenderer.forcesCursor(replay, exactTick, target.actions);
-            boolean forceHidden = MenuActionRenderer.hidesCursor(replay, exactTick, target.actions);
+            boolean forceVisible = MenuActionRenderer.forcesCursor(replay, exactTick, target.actions && target.gui);
+            boolean forceHidden = MenuActionRenderer.hidesCursor(replay, exactTick, target.actions && target.gui);
 
             PovCursorRenderer.render(drawContext, mc, replay, exactTick, originX, originY, width, height, forceVisible, forceHidden, activeGui, target.povClip, target.clipRelTick);
         }

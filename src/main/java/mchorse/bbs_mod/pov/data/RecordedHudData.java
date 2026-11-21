@@ -28,6 +28,7 @@ public class RecordedHudData extends ValueGroup
 
     public final KeyframeChannel<Boolean> visible = new KeyframeChannel<>("hotbar_visible", KeyframeFactories.BOOLEAN);
     public final KeyframeChannel<Boolean> statusBarsVisible = new KeyframeChannel<>("hotbar_status_bars_visible", KeyframeFactories.BOOLEAN);
+    public final KeyframeChannel<Integer> gameMode = new KeyframeChannel<>("hotbar_game_mode", KeyframeFactories.INTEGER);
     public final KeyframeChannel<Boolean> crosshair = new KeyframeChannel<>("hotbar_crosshair", KeyframeFactories.BOOLEAN);
     public final KeyframeChannel<Boolean> absorptionFlash = new KeyframeChannel<>("hotbar_absorption_flash", KeyframeFactories.BOOLEAN);
     public final KeyframeChannel<Transform> cursorLayout = new KeyframeChannel<>("hotbar_cursor_layout", KeyframeFactories.TRANSFORM);
@@ -77,6 +78,7 @@ public class RecordedHudData extends ValueGroup
 
         this.add(this.visible);
         this.add(this.statusBarsVisible);
+        this.add(this.gameMode);
         this.add(this.crosshair);
         this.add(this.absorptionFlash);
         this.add(this.cursorLayout);

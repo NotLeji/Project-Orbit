@@ -3,6 +3,7 @@ package mchorse.bbs_mod.ui.film.controller;
 import com.mojang.blaze3d.systems.RenderSystem;
 import org.joml.Matrix4f;
 
+import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.ui.framework.elements.input.drag.TransformSpace;
 import mchorse.bbs_mod.film.BaseFilmController;
 import mchorse.bbs_mod.film.FilmEntityRenderer;
@@ -203,6 +204,13 @@ public class FilmEditorController extends BaseFilmController
     @Override
     protected void renderEntity(WorldRenderContext context, Replay replay, IEntity entity)
     {
+        if (BBSRendering.isIrisShadowPass())
+        {
+            super.renderEntity(context, replay, entity);
+
+            return;
+        }
+
         boolean current = this.isCurrent(entity);
         int mode = this.controller.getPovMode();
         boolean hideSelectedPov = (mode == UIFilmController.CAMERA_MODE_FIRST_PERSON || mode == UIFilmController.CAMERA_MODE_POV) && current;

@@ -133,6 +133,7 @@ import net.minecraft.item.ThrowablePotionItem;
 import net.minecraft.util.Arm;
 import net.minecraft.util.Hand;
 import net.minecraft.util.UseAction;
+import net.minecraft.world.GameMode;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
 import org.joml.Vector3d;
@@ -2156,6 +2157,29 @@ public class PovTest
         check(CreativeInventoryTabs.matchesSearchQuery("Diamond Sword", "minecraft:diamond_sword", "diamond"), "CreativeInventoryTabs matches item display/id substring");
         check(CreativeInventoryTabs.matchesSearchQuery("Diamond Sword", "minecraft:diamond_sword", "diamond_sword"), "CreativeInventoryTabs matches registry id path");
         check(!CreativeInventoryTabs.matchesSearchQuery("Diamond Sword", "minecraft:diamond_sword", "emerald"), "CreativeInventoryTabs excludes non-matching search query");
+
+        check(HudRecorder.resolveRecordedHudMode(GameMode.SURVIVAL, false) == PovClip.HUD_MODE_SURVIVAL, "resolveRecordedHudMode maps Survival");
+        check(HudRecorder.resolveRecordedHudMode(GameMode.SURVIVAL, true) == PovClip.HUD_MODE_HARDCORE, "resolveRecordedHudMode maps Hardcore Survival");
+        check(HudRecorder.resolveRecordedHudMode(GameMode.CREATIVE, false) == PovClip.HUD_MODE_CREATIVE, "resolveRecordedHudMode maps Creative");
+        check(HudRecorder.resolveRecordedHudMode(GameMode.SPECTATOR, false) == PovClip.HUD_MODE_SPECTATOR, "resolveRecordedHudMode maps Spectator");
+
+        RecordedHudData modeHud = new RecordedHudData();
+
+        modeHud.statusBarsVisible.insert(0F, false);
+        check(PovHudRenderer.resolveAutoGameMode(modeHud, 0F) == PovClip.HUD_MODE_CREATIVE, "resolveAutoGameMode falls back to statusBarsVisible=false as Creative");
+
+        modeHud.gameMode.insert(0F, PovClip.HUD_MODE_SPECTATOR);
+        check(PovHudRenderer.resolveAutoGameMode(modeHud, 0F) == PovClip.HUD_MODE_SPECTATOR, "resolveAutoGameMode reads recorded gameMode channel");
+
+        PovClip autoClip = new PovClip();
+
+        check(!autoClip.autoTrack.get(), "PovClip autoTrack defaults to false");
+        autoClip.autoTrack.set(true);
+
+        PovClip loadedAutoClip = new PovClip();
+
+        loadedAutoClip.fromData(autoClip.toData());
+        check(loadedAutoClip.autoTrack.get(), "PovClip autoTrack round-trips through serialization");
     }
 
 
