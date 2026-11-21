@@ -1100,7 +1100,7 @@ public class UIKeyframes extends UITimelineCanvas
         this.labelResizer.setVisible(showLabelResizer);
         if (showLabelResizer)
         {
-            this.labelResizer.relative(this).x(labelWidth - 3).y(0.35F).w(6).h(0.3F);
+            this.labelResizer.relative(this).x(labelWidth - 3).y(IUIKeyframeGraph.TOP_MARGIN).w(6).h(1F, -IUIKeyframeGraph.TOP_MARGIN);
         }
 
         super.resize();

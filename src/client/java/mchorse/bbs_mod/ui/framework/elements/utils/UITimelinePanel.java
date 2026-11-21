@@ -27,6 +27,7 @@ public abstract class UITimelinePanel extends UIElement
 
     protected boolean timelineVisible = true;
     protected boolean propertiesVisible = true;
+    protected UISplitter propertiesSplitter;
 
     /**
      * What the panel's spot says while nothing is picked, asked every frame because the answer
@@ -51,6 +52,11 @@ public abstract class UITimelinePanel extends UIElement
     public void setTarget(UIElement target)
     {
         this.target = target;
+
+        if (this.propertiesSplitter != null && target != null)
+        {
+            this.propertiesSplitter.setVisible(false);
+        }
 
         this.updateEmptyState();
     }
@@ -152,6 +158,50 @@ public abstract class UITimelinePanel extends UIElement
         {
             panel.setVisible(visible);
         }
+
+        if (this.target == null && this.propertiesSplitter != null)
+        {
+            this.layoutEmbeddedPanel();
+        }
+    }
+
+    /** Installs a persistent width splitter for the standalone (non-docked) properties strip. */
+    protected UISplitter initEmbeddedSplitter(String key, int defaultWidth)
+    {
+        this.propertiesSplitter = UISplitter.pixels(key, defaultWidth, 80, 4096)
+            .range(80F, () -> (float) Math.max(80, this.area.w - 80))
+            .fromEnd()
+            .measure(this)
+            .onChange(this::layoutEmbeddedPanel);
+        this.propertiesSplitter.setVisible(false);
+
+        return this.propertiesSplitter;
+    }
+
+    /** Lays out timeline, properties strip, and splitter grip when embedded without a dock target. */
+    protected void layoutEmbeddedPanel()
+    {
+        if (this.target != null || this.propertiesSplitter == null)
+        {
+            return;
+        }
+
+        UIElement panel = this.getPropertiesPanel();
+        boolean showPanel = panel != null && this.propertiesVisible;
+        int width = showPanel ? this.propertiesSplitter.getPixels() : 0;
+
+        this.getTimeline().w(1F, -width);
+        this.propertiesSplitter.setVisible(showPanel);
+
+        if (showPanel)
+        {
+            panel.resetFlex().relative(this).x(1F, -width).y(0).w(width).h(1F);
+            this.propertiesSplitter.relative(this).x(1F, -width - 3).y(0).w(6).h(1F);
+            this.propertiesSplitter.removeFromParent();
+            this.add(this.propertiesSplitter);
+        }
+
+        this.resize();
     }
 
     /**

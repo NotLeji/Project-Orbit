@@ -1,7 +1,6 @@
 package mchorse.bbs_mod.pov.camera;
 
 import mchorse.bbs_mod.BBSModClient;
-import mchorse.bbs_mod.client.PreviewSnap;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.pov.clip.PovClip;
@@ -69,7 +68,7 @@ public class PovBlockOutlineRenderer
      */
     public static boolean isActive()
     {
-        if (PreviewSnap.active || PovHandRenderer.isInHandEditor())
+        if (PovHandRenderer.isInHandEditor())
         {
             return false;
         }

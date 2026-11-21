@@ -3,7 +3,6 @@ package mchorse.bbs_mod.pov.overlay;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.systems.VertexSorter;
 import mchorse.bbs_mod.BBSModClient;
-import mchorse.bbs_mod.client.PreviewSnap;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.pov.actions.ChatPovActionClip;
@@ -94,7 +93,7 @@ public class PovOverlayRenderer
      */
     public static void renderWorldEnd()
     {
-        if (PreviewSnap.active || PovHandRenderer.isInHandEditor())
+        if (PovHandRenderer.isInHandEditor())
         {
             return;
         }
@@ -142,7 +141,7 @@ public class PovOverlayRenderer
      */
     public static void renderHudFallback(DrawContext drawContext, float tickDelta)
     {
-        if (renderedThisFrame || PreviewSnap.active || PovHandRenderer.isInHandEditor())
+        if (renderedThisFrame || PovHandRenderer.isInHandEditor())
         {
             return;
         }

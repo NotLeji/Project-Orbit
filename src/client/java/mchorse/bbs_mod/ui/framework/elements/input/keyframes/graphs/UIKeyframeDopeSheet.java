@@ -130,7 +130,11 @@ public class UIKeyframeDopeSheet implements IUIKeyframeGraph
         this.dopeSheet.smoothScrolling(() -> !BBSSettings.scrollingDisableSmoothnessInEditors.get());
         this.dopeSheet.wheelScrollStep(() -> (int) this.trackHeight);
 
-        this.setTrackHeight(16);
+        double initialHeight = BBSSettings.editorLayoutSettings != null
+            ? BBSSettings.editorLayoutSettings.getSplitSize("keyframe.track_height", 16F)
+            : 16D;
+
+        this.setTrackHeight(initialHeight);
     }
 
     @Override
@@ -766,6 +770,11 @@ public class UIKeyframeDopeSheet implements IUIKeyframeGraph
             else
             {
                 this.setTrackHeight(this.trackHeight - context.mouseWheel);
+
+                if (BBSSettings.editorLayoutSettings != null)
+                {
+                    BBSSettings.editorLayoutSettings.setSplitSize("keyframe.track_height", (float) this.trackHeight);
+                }
             }
         }
         else if (context.mouseWheel != 0D)
@@ -1605,7 +1614,11 @@ public class UIKeyframeDopeSheet implements IUIKeyframeGraph
     @Override
     public void restoreState(MapType extra)
     {
-        this.setTrackHeight(extra.getDouble("track_height"));
+        if (extra.has("track_height"))
+        {
+            this.setTrackHeight(extra.getDouble("track_height"));
+        }
+
         this.dopeSheet.setScroll(extra.getDouble("scroll"));
 
         if (extra.has("folds"))

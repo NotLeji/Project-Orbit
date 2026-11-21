@@ -17,6 +17,7 @@ import org.lwjgl.glfw.GLFW;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 
+import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.ui.framework.elements.input.drag.TransformSpace;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.camera.Camera;
@@ -72,6 +73,7 @@ import mchorse.bbs_mod.utils.RayTracing;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.GameOptions;
+import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.util.hit.HitResult;
@@ -715,6 +717,22 @@ public class UIFilmController extends UIElement implements GizmoViewport
             this.picker.cancelTargetPick();
 
             return true;
+        }
+
+        if (context.getKeyAction() == KeyAction.PRESSED
+            && !Window.isCtrlPressed()
+            && !Window.isShiftPressed()
+            && !this.panel.isFlying()
+            && this.getCurrentEntity() != null)
+        {
+            KeyBinding recordKey = BBSModClient.getKeyRecordReplay();
+
+            if (recordKey != null && recordKey.matchesKey(context.getKeyCode(), context.getScanCode()))
+            {
+                this.pickRecording();
+
+                return true;
+            }
         }
 
         if (this.canControl())

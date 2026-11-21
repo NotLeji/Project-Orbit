@@ -48,7 +48,7 @@ public class UIKeyframeEditor extends UITimelinePanel
             }
         });
 
-        this.add(this.view.full(this).w(1F, -140));
+        this.add(this.view.full(this), this.initEmbeddedSplitter("keyframe_editor.properties", 140));
     }
 
     @Override
@@ -109,19 +109,30 @@ public class UIKeyframeEditor extends UITimelinePanel
 
             if (this.editor != null)
             {
-                this.attachPropertiesPanel(this.editor, 140);
+                this.attachPropertiesPanel(this.editor, this.propertiesSplitter.getPixels());
                 this.editor.setVisible(this.propertiesVisible);
-                this.resize();
 
-                if (this.target != null)
+                if (this.target == null)
                 {
+                    this.layoutEmbeddedPanel();
+                }
+                else
+                {
+                    this.resize();
                     this.target.resize();
                     this.editor.resize();
                 }
             }
         }
 
-        this.resize();
+        if (this.target == null)
+        {
+            this.layoutEmbeddedPanel();
+        }
+        else
+        {
+            this.resize();
+        }
 
         if (this.editor != null)
         {

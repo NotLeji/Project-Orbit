@@ -4,7 +4,6 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.systems.VertexSorter;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.client.PreviewSnap;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.FormUtilsClient;
@@ -220,7 +219,7 @@ public class PovHandRenderer
      */
     public static boolean shouldRenderInGame()
     {
-        if (inHandEditor || renderingStencil || PreviewSnap.active)
+        if (inHandEditor || renderingStencil)
         {
             return false;
         }

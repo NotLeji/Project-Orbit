@@ -36,7 +36,7 @@ public class UIClipsPanel extends UITimelinePanel implements IUIClipsDelegate
         this.filmPanel = panel;
         this.clips = new UIClips(this, factory);
 
-        this.add(this.clips.full(this));
+        this.add(this.clips.full(this), this.initEmbeddedSplitter("clips_panel.properties", 160));
     }
 
     @Override
@@ -182,6 +182,7 @@ public class UIClipsPanel extends UITimelinePanel implements IUIClipsDelegate
             this.panel = null;
 
             this.clips.w(1F, 0);
+            this.propertiesSplitter.setVisible(false);
             this.clips.clearSelection();
             this.resize();
 
@@ -195,9 +196,18 @@ public class UIClipsPanel extends UITimelinePanel implements IUIClipsDelegate
             this.panel = UIClip.createPanel(clip, this);
             this.panel.setUndoId("clip_panel");
 
-            this.attachPropertiesPanel(this.panel, 160);
-            this.resize();
-            this.resizeTarget();
+            this.attachPropertiesPanel(this.panel, this.propertiesSplitter.getPixels());
+
+            if (this.target == null)
+            {
+                this.layoutEmbeddedPanel();
+            }
+            else
+            {
+                this.resize();
+                this.resizeTarget();
+            }
+
             this.panel.fillData();
             this.panel.setVisible(this.propertiesVisible);
             this.panel.restoreScroll();
@@ -212,9 +222,12 @@ public class UIClipsPanel extends UITimelinePanel implements IUIClipsDelegate
             e.printStackTrace();
         }
 
-        this.clips.w(1F, this.target == null ? -160 : 0);
-        this.resize();
-        this.resizeTarget();
+        if (this.target != null)
+        {
+            this.clips.w(1F, 0);
+            this.resize();
+            this.resizeTarget();
+        }
 
         this.filmPanel.pickClip(clip, this);
     }

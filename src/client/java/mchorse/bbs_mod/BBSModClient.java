@@ -376,6 +376,11 @@ public class BBSModClient implements ClientModInitializer
         return keyRecordVideo;
     }
 
+    public static KeyBinding getKeyRecordReplay()
+    {
+        return keyRecordReplay;
+    }
+
     public static KeyBinding getKeyPlayFilm()
     {
         return keyPlayFilm;
@@ -1384,8 +1389,9 @@ public class BBSModClient implements ClientModInitializer
             }
             else
             {
+                List<Replay> replays = panel.getData().replays.getList();
                 Replay replay = panel.replayEditor.getReplay();
-                int index = panel.getData().replays.getList().indexOf(replay);
+                int index = replay == null && !replays.isEmpty() ? 0 : replays.indexOf(replay);
 
                 if (index >= 0)
                 {

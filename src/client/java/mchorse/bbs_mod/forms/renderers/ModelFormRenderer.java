@@ -537,12 +537,14 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         boolean hasEquipment = !model.getItemsMain().isEmpty() || !model.getItemsOff().isEmpty() || !model.getArmorSlots().isEmpty();
         boolean hasBodyParts = this.form != null && !this.form.parts.getAllTyped().isEmpty();
 
-        if (hasBodyParts || (stencilMap == null && hasEquipment))
+        boolean canRenderEquipment = stencilMap == null && !this.renderingArm && target != null && hasEquipment;
+
+        if (hasBodyParts || canRenderEquipment)
         {
             this.captureMatrices(model);
         }
 
-        if (stencilMap == null && hasEquipment)
+        if (canRenderEquipment)
         {
             this.renderItems(target, model, stack, EquipmentSlot.MAINHAND, ModelTransformationMode.THIRD_PERSON_RIGHT_HAND, model.getItemsMain(), finalColor, overlay, light);
             this.renderItems(target, model, stack, EquipmentSlot.OFFHAND, ModelTransformationMode.THIRD_PERSON_LEFT_HAND, model.getItemsOff(), finalColor, overlay, light);
