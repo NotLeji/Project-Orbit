@@ -189,29 +189,39 @@ public class PovCursorRenderer
         MatrixStack matrices = drawContext.getMatrices();
 
         drawContext.draw();
+        RenderSystem.disableDepthTest();
         matrices.push();
-        matrices.translate(cx, cy, 450F);
-        matrices.multiply(layout.createRotation());
-        matrices.scale(sx, sy, 1F);
 
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-
-        if (texture != null && texture.width > 0 && texture.height > 0)
+        try
         {
-            Vector4f rawCrop = BBSSettings.povCursorCrop != null ? BBSSettings.povCursorCrop.get() : null;
-            float[] region = computeCropRegion(texture.width, texture.height, rawCrop);
-            float drawW = region[2] - region[0];
-            float drawH = region[3] - region[1];
+            matrices.translate(cx, cy, 600F);
+            matrices.multiply(layout.createRotation());
+            matrices.scale(sx, sy, 1F);
 
-            batcher.texturedBox(texture, Colors.WHITE, 0F, 0F, drawW, drawH, region[0], region[1], region[2], region[3], texture.width, texture.height);
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
+
+            if (texture != null && texture.width > 0 && texture.height > 0)
+            {
+                Vector4f rawCrop = BBSSettings.povCursorCrop != null ? BBSSettings.povCursorCrop.get() : null;
+                float[] region = computeCropRegion(texture.width, texture.height, rawCrop);
+                float drawW = region[2] - region[0];
+                float drawH = region[3] - region[1];
+
+                batcher.texturedBox(texture, Colors.WHITE, 0F, 0F, drawW, drawH, region[0], region[1], region[2], region[3], texture.width, texture.height);
+            }
+            else
+            {
+                batcher.icon(Icons.CURSOR, Colors.WHITE, 0F, 0F);
+            }
+
+            drawContext.draw();
         }
-        else
+        finally
         {
-            batcher.icon(Icons.CURSOR, Colors.WHITE, 0F, 0F);
+            RenderSystem.disableBlend();
+            RenderSystem.enableDepthTest();
+            matrices.pop();
         }
-
-        RenderSystem.disableBlend();
-        matrices.pop();
     }
 }

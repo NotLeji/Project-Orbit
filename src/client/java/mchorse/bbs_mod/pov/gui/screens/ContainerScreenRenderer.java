@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.pov.gui.screens;
 
+import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.pov.actions.GuiPovActionClip;
 import mchorse.bbs_mod.pov.actions.gui.GuiSlotChannels;
@@ -35,7 +36,7 @@ public final class ContainerScreenRenderer
     /**
      * Renders container slots, crafting slots, and screen-specific container details for {@code schema}.
      */
-    public static void render(DrawContext drawContext, MinecraftClient mc, ReplayKeyframes keyframes,
+    public static void render(DrawContext drawContext, MinecraftClient mc, Replay replay, ReplayKeyframes keyframes,
         GuiPovActionClip clip, float relTick, float exactTick, GuiSlotSchema schema,
         Map<Integer, ItemStack> containerSlots, Map<Integer, ItemStack> craftingSlots,
         int guiX, int guiY, float cursorScreenX, float cursorScreenY,
@@ -50,7 +51,7 @@ public final class ContainerScreenRenderer
 
         if (GuiSlotSchema.GUI_INVENTORY.equals(guiId))
         {
-            GuiEntityPreviewRenderer.renderPlayerPreview(drawContext, mc, guiX + 26, guiY + 8, guiX + 75, guiY + 78, 30, cursorScreenX, cursorScreenY);
+            GuiEntityPreviewRenderer.renderPlayerPreview(drawContext, mc, replay, exactTick, guiX + 26, guiY + 8, guiX + 75, guiY + 78, 30, cursorScreenX, cursorScreenY);
             renderInventoryEquipmentSlots(drawContext, mc, keyframes, exactTick, schema, containerSlots, guiX, guiY, dragState, dragPreviewStack);
         }
         else
@@ -68,6 +69,40 @@ public final class ContainerScreenRenderer
         {
             drawContext.drawGuiTexture(GRINDSTONE_ERROR_TEX, guiX + 92, guiY + 31, 28, 21);
         }
+    }
+
+
+    /**
+     * Renders one equipment slot with its empty vanilla silhouette texture when {@code stack} is empty.
+     */
+    public static void renderEquipmentSlot(DrawContext drawContext, MinecraftClient mc, ItemStack stack,
+        int slotIndex, int sx, int sy, String dragKey, GuiSlotDragPreview.DragState dragState, ItemStack dragPreviewStack)
+    {
+        if (stack == null || stack.isEmpty())
+        {
+            Identifier emptyTex = slotIndex < 4 ? EMPTY_ARMOR_SPRITES[slotIndex] : EMPTY_OFFHAND_SPRITE;
+
+            drawContext.drawGuiTexture(emptyTex, sx, sy, 16, 16);
+        }
+
+        GuiPlayerInventoryRenderer.renderSlotWithDrag(drawContext, mc, stack, sx, sy, dragKey, dragState, dragPreviewStack);
+    }
+
+
+    /**
+     * Resolves an equipment slot stack from {@code keyframes} at {@code exactTick}.
+     */
+    public static ItemStack resolveReplayEquipment(ReplayKeyframes keyframes, float exactTick, int slotIndex)
+    {
+        return switch (slotIndex)
+        {
+            case 0 -> keyframes.armorHead.isEmpty() ? ItemStack.EMPTY : keyframes.armorHead.interpolate(exactTick, ItemStack.EMPTY);
+            case 1 -> keyframes.armorChest.isEmpty() ? ItemStack.EMPTY : keyframes.armorChest.interpolate(exactTick, ItemStack.EMPTY);
+            case 2 -> keyframes.armorLegs.isEmpty() ? ItemStack.EMPTY : keyframes.armorLegs.interpolate(exactTick, ItemStack.EMPTY);
+            case 3 -> keyframes.armorFeet.isEmpty() ? ItemStack.EMPTY : keyframes.armorFeet.interpolate(exactTick, ItemStack.EMPTY);
+            case 4 -> keyframes.offHand.isEmpty() ? ItemStack.EMPTY : keyframes.offHand.interpolate(exactTick, ItemStack.EMPTY);
+            default -> ItemStack.EMPTY;
+        };
     }
 
 
@@ -100,32 +135,8 @@ public final class ContainerScreenRenderer
                 stack = resolveReplayEquipment(keyframes, exactTick, i);
             }
 
-            int sx = guiX + def.x();
-            int sy = guiY + def.y();
-
-            if (stack == null || stack.isEmpty())
-            {
-                Identifier emptyTex = i < 4 ? EMPTY_ARMOR_SPRITES[i] : EMPTY_OFFHAND_SPRITE;
-
-                drawContext.drawGuiTexture(emptyTex, sx, sy, 16, 16);
-            }
-
-            GuiPlayerInventoryRenderer.renderSlotWithDrag(drawContext, mc, stack, sx, sy, "slot_" + def.index(), dragState, dragPreviewStack);
+            renderEquipmentSlot(drawContext, mc, stack, i, guiX + def.x(), guiY + def.y(), "slot_" + def.index(), dragState, dragPreviewStack);
         }
-    }
-
-
-    private static ItemStack resolveReplayEquipment(ReplayKeyframes keyframes, float exactTick, int slotIndex)
-    {
-        return switch (slotIndex)
-        {
-            case 0 -> keyframes.armorHead.isEmpty() ? ItemStack.EMPTY : keyframes.armorHead.interpolate(exactTick, ItemStack.EMPTY);
-            case 1 -> keyframes.armorChest.isEmpty() ? ItemStack.EMPTY : keyframes.armorChest.interpolate(exactTick, ItemStack.EMPTY);
-            case 2 -> keyframes.armorLegs.isEmpty() ? ItemStack.EMPTY : keyframes.armorLegs.interpolate(exactTick, ItemStack.EMPTY);
-            case 3 -> keyframes.armorFeet.isEmpty() ? ItemStack.EMPTY : keyframes.armorFeet.interpolate(exactTick, ItemStack.EMPTY);
-            case 4 -> keyframes.offHand.isEmpty() ? ItemStack.EMPTY : keyframes.offHand.interpolate(exactTick, ItemStack.EMPTY);
-            default -> ItemStack.EMPTY;
-        };
     }
 
 

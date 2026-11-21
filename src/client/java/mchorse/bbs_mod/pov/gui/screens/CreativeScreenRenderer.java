@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.pov.gui.screens;
 
+import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.pov.actions.GuiPovActionClip;
 import mchorse.bbs_mod.pov.actions.gui.GuiSlotChannels;
@@ -18,20 +19,26 @@ import net.minecraft.item.ItemGroups;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.Identifier;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Renders the {@code creative_inventory} tabs (Fabric + Forge compatible via {@link CreativeInventoryTabs}),
+ * Renders the {@code creative_inventory} tabs (with Fabric page pagination and {@code < | >} controls),
  * search bar, scrollbar, 9x5 catalog grid, and survival inventory tab.
  */
 public final class CreativeScreenRenderer
 {
+    private static final int CATEGORY_TABS_PER_PAGE = 10;
     private static final Identifier SCROLLER_TEX = Identifier.ofVanilla("container/creative_inventory/scroller");
     private static final Identifier SCROLLER_DIS_TEX = Identifier.ofVanilla("container/creative_inventory/scroller_disabled");
+    private static final Identifier FABRIC_BUTTONS_TEX = Identifier.of("fabric", "textures/gui/creative_buttons.png");
 
 
-    public static void render(DrawContext drawContext, MinecraftClient mc, ReplayKeyframes keyframes,
+    /**
+     * Renders the active creative inventory screen, paged category tabs, special tabs, and body slots.
+     */
+    public static void render(DrawContext drawContext, MinecraftClient mc, Replay replay, ReplayKeyframes keyframes,
         GuiPovActionClip clip, float relTick, float exactTick, GuiSlotSchema schema,
         Map<Integer, ItemStack> containerSlots, int guiX, int guiY,
         float cursorScreenX, float cursorScreenY, GuiSlotDragPreview.DragState dragState, ItemStack dragPreviewStack)
@@ -50,26 +57,34 @@ public final class CreativeScreenRenderer
         int tabIdx = clip.resolveScreenInt(GuiSlotChannels.CREATIVE_TAB, relTick, 0);
         String tabId = clip.resolveScreenString(GuiSlotChannels.CREATIVE_TAB_ID, relTick, "");
         ItemGroup activeTab = CreativeInventoryTabs.resolveTab(tabs, tabIdx, tabId);
+        List<ItemGroup> categoryTabs = new ArrayList<>();
+        List<ItemGroup> specialTabs = new ArrayList<>();
+
+        partitionTabs(tabs, categoryTabs, specialTabs);
+
+        int pageCount = Math.max(1, (categoryTabs.size() + CATEGORY_TABS_PER_PAGE - 1) / CATEGORY_TABS_PER_PAGE);
+        int currentPage = resolveCurrentPage(clip, relTick, activeTab, categoryTabs, pageCount);
+        List<TabSlot> visibleTabs = collectVisibleTabs(categoryTabs, specialTabs, currentPage, guiX, guiY);
+
         ItemGroup.Type tabType = activeTab != null ? activeTab.getType() : ItemGroup.Type.CATEGORY;
         boolean isSearch = tabType == ItemGroup.Type.SEARCH;
         boolean isInventoryTab = tabType == ItemGroup.Type.INVENTORY;
-
         Identifier bgTex = isInventoryTab ? GuiTypeEntry.CREATIVE_INVENTORY_TEXTURE
             : (isSearch ? GuiTypeEntry.CREATIVE_SEARCH_TEXTURE : GuiTypeEntry.CREATIVE_ITEMS_TEXTURE);
 
-        renderTabs(drawContext, mc, tabs, activeTab, guiX, guiY, false);
+        renderTabs(drawContext, mc, visibleTabs, activeTab, false);
         drawContext.drawTexture(bgTex, guiX, guiY, 0, 0, 195, 136);
-        renderTabs(drawContext, mc, tabs, activeTab, guiX, guiY, true);
-
-        TextRenderer font = mc != null ? mc.textRenderer : null;
+        renderTabs(drawContext, mc, visibleTabs, activeTab, true);
+        renderPageButtons(drawContext, currentPage, pageCount, guiX, guiY, cursorScreenX, cursorScreenY);
 
         if (isInventoryTab)
         {
-            renderSurvivalTab(drawContext, mc, keyframes, exactTick, guiX, guiY, cursorScreenX, cursorScreenY, dragState, dragPreviewStack);
+            renderSurvivalTab(drawContext, mc, replay, keyframes, exactTick, guiX, guiY, cursorScreenX, cursorScreenY, dragState, dragPreviewStack);
 
             return;
         }
 
+        TextRenderer font = mc != null ? mc.textRenderer : null;
         String search = clip.resolveScreenString(GuiSlotChannels.CREATIVE_SEARCH, relTick, "");
         float scroll = MathUtils.clamp(clip.resolveScreenFloat(GuiSlotChannels.CREATIVE_SCROLL, relTick, 0F), 0F, 1F);
 
@@ -108,20 +123,118 @@ public final class CreativeScreenRenderer
     }
 
 
-    private static void renderSurvivalTab(DrawContext drawContext, MinecraftClient mc, ReplayKeyframes keyframes,
-        float exactTick, int guiX, int guiY, float cursorScreenX, float cursorScreenY,
+    private static void partitionTabs(List<ItemGroup> tabs, List<ItemGroup> categoryTabs, List<ItemGroup> specialTabs)
+    {
+        for (ItemGroup group : tabs)
+        {
+            if (group == null)
+            {
+                continue;
+            }
+
+            if (group.isSpecial() || group.getType() != ItemGroup.Type.CATEGORY || group.getColumn() >= 5)
+            {
+                specialTabs.add(group);
+            }
+            else
+            {
+                categoryTabs.add(group);
+            }
+        }
+    }
+
+
+    private static int resolveCurrentPage(GuiPovActionClip clip, float relTick, ItemGroup activeTab,
+        List<ItemGroup> categoryTabs, int pageCount)
+    {
+        int activeCategoryIndex = activeTab != null ? categoryTabs.indexOf(activeTab) : -1;
+
+        if (activeCategoryIndex >= 0)
+        {
+            return activeCategoryIndex / CATEGORY_TABS_PER_PAGE;
+        }
+
+        int recordedPage = clip.resolveScreenInt(GuiSlotChannels.CREATIVE_PAGE, relTick, -1);
+
+        return recordedPage >= 0 ? MathUtils.clamp(recordedPage, 0, pageCount - 1) : 0;
+    }
+
+
+    private static List<TabSlot> collectVisibleTabs(List<ItemGroup> categoryTabs, List<ItemGroup> specialTabs,
+        int currentPage, int guiX, int guiY)
+    {
+        List<TabSlot> visible = new ArrayList<>();
+        int start = currentPage * CATEGORY_TABS_PER_PAGE;
+        int end = Math.min(categoryTabs.size(), start + CATEGORY_TABS_PER_PAGE);
+
+        for (int idx = start; idx < end; idx++)
+        {
+            int local = idx - start;
+            boolean topRow = local < 5;
+            int col = local % 5;
+            int tx = guiX + col * 27;
+            int ty = topRow ? (guiY - 28) : (guiY + 132);
+
+            visible.add(new TabSlot(categoryTabs.get(idx), topRow, col + 1, tx, ty));
+        }
+
+        for (ItemGroup group : specialTabs)
+        {
+            boolean topRow = group.getRow() == ItemGroup.Row.TOP;
+            int col = MathUtils.clamp(group.getColumn(), 0, 6);
+            int tx = guiX + 195 - 27 * (7 - col) + 1;
+            int ty = topRow ? (guiY - 28) : (guiY + 132);
+
+            visible.add(new TabSlot(group, topRow, Math.min(7, col + 1), tx, ty));
+        }
+
+        return visible;
+    }
+
+
+    private static void renderPageButtons(DrawContext drawContext, int currentPage, int pageCount,
+        int guiX, int guiY, float cursorScreenX, float cursorScreenY)
+    {
+        if (pageCount <= 1)
+        {
+            return;
+        }
+
+        int y = guiY + 4;
+
+        renderPageButton(drawContext, guiX + 171, y, false, currentPage > 0, cursorScreenX, cursorScreenY);
+        renderPageButton(drawContext, guiX + 181, y, true, currentPage + 1 < pageCount, cursorScreenX, cursorScreenY);
+    }
+
+
+    private static void renderPageButton(DrawContext drawContext, int x, int y, boolean next,
+        boolean enabled, float cursorScreenX, float cursorScreenY)
+    {
+        boolean hovered = enabled && cursorScreenX >= x && cursorScreenX < x + 10 && cursorScreenY >= y && cursorScreenY < y + 12;
+        int u = (hovered ? 20 : 0) + (next ? 10 : 0);
+        int v = enabled ? 0 : 12;
+
+        drawContext.drawTexture(FABRIC_BUTTONS_TEX, x, y, (float) u, (float) v, 10, 12, 256, 256);
+    }
+
+
+    private static void renderSurvivalTab(DrawContext drawContext, MinecraftClient mc, Replay replay,
+        ReplayKeyframes keyframes, float exactTick, int guiX, int guiY, float cursorScreenX, float cursorScreenY,
         GuiSlotDragPreview.DragState dragState, ItemStack dragPreviewStack)
     {
-        GuiEntityPreviewRenderer.renderPlayerPreview(drawContext, mc, guiX + 73, guiY + 6, guiX + 105, guiY + 49, 20, cursorScreenX, cursorScreenY);
+        GuiEntityPreviewRenderer.renderPlayerPreview(drawContext, mc, replay, exactTick, guiX + 73, guiY + 6, guiX + 105, guiY + 49, 20, cursorScreenX, cursorScreenY);
 
-        if (keyframes != null)
-        {
-            GuiPlayerInventoryRenderer.drawSlotStack(drawContext, mc, keyframes.armorHead.interpolate(exactTick, ItemStack.EMPTY), guiX + 54, guiY + 6);
-            GuiPlayerInventoryRenderer.drawSlotStack(drawContext, mc, keyframes.armorChest.interpolate(exactTick, ItemStack.EMPTY), guiX + 54, guiY + 33);
-            GuiPlayerInventoryRenderer.drawSlotStack(drawContext, mc, keyframes.armorLegs.interpolate(exactTick, ItemStack.EMPTY), guiX + 108, guiY + 6);
-            GuiPlayerInventoryRenderer.drawSlotStack(drawContext, mc, keyframes.armorFeet.interpolate(exactTick, ItemStack.EMPTY), guiX + 108, guiY + 33);
-            GuiPlayerInventoryRenderer.drawSlotStack(drawContext, mc, keyframes.offHand.interpolate(exactTick, ItemStack.EMPTY), guiX + 35, guiY + 20);
-        }
+        ItemStack head = keyframes != null ? ContainerScreenRenderer.resolveReplayEquipment(keyframes, exactTick, 0) : ItemStack.EMPTY;
+        ItemStack chest = keyframes != null ? ContainerScreenRenderer.resolveReplayEquipment(keyframes, exactTick, 1) : ItemStack.EMPTY;
+        ItemStack legs = keyframes != null ? ContainerScreenRenderer.resolveReplayEquipment(keyframes, exactTick, 2) : ItemStack.EMPTY;
+        ItemStack feet = keyframes != null ? ContainerScreenRenderer.resolveReplayEquipment(keyframes, exactTick, 3) : ItemStack.EMPTY;
+        ItemStack offhand = keyframes != null ? ContainerScreenRenderer.resolveReplayEquipment(keyframes, exactTick, 4) : ItemStack.EMPTY;
+
+        ContainerScreenRenderer.renderEquipmentSlot(drawContext, mc, head, 0, guiX + 54, guiY + 6, "armor_0", dragState, dragPreviewStack);
+        ContainerScreenRenderer.renderEquipmentSlot(drawContext, mc, chest, 1, guiX + 54, guiY + 33, "armor_1", dragState, dragPreviewStack);
+        ContainerScreenRenderer.renderEquipmentSlot(drawContext, mc, legs, 2, guiX + 108, guiY + 6, "armor_2", dragState, dragPreviewStack);
+        ContainerScreenRenderer.renderEquipmentSlot(drawContext, mc, feet, 3, guiX + 108, guiY + 33, "armor_3", dragState, dragPreviewStack);
+        ContainerScreenRenderer.renderEquipmentSlot(drawContext, mc, offhand, 4, guiX + 35, guiY + 20, "offhand", dragState, dragPreviewStack);
 
         GuiSlotSchema survivalSchema = GuiSlotSchema.get(GuiSlotSchema.GUI_CREATIVE_INVENTORY);
 
@@ -150,31 +263,23 @@ public final class CreativeScreenRenderer
     }
 
 
-    private static void renderTabs(DrawContext drawContext, MinecraftClient mc, List<ItemGroup> tabs, ItemGroup active,
-        int guiX, int guiY, boolean selectedPass)
+    private static void renderTabs(DrawContext drawContext, MinecraftClient mc, List<TabSlot> visibleTabs,
+        ItemGroup active, boolean selectedPass)
     {
-        int count = Math.min(14, tabs.size());
-
-        for (int i = 0; i < count; i++)
+        for (TabSlot slot : visibleTabs)
         {
-            ItemGroup group = tabs.get(i);
-            boolean selected = group == active;
+            boolean selected = slot.group() == active;
 
             if (selected != selectedPass)
             {
                 continue;
             }
 
-            boolean topRow = i < 7;
-            int col = i % 7;
-            int tx = guiX + (col == 6 ? 169 : col * 27);
-            int ty = topRow ? (guiY - (selected ? 28 : 28)) : (guiY + 136 - (selected ? 0 : 4));
-            int spriteNum = Math.min(7, col + 1);
-            String prefix = (topRow ? "container/creative_inventory/tab_top_" : "container/creative_inventory/tab_bottom_")
-                + (selected ? "selected_" : "unselected_") + spriteNum;
+            String prefix = (slot.topRow() ? "container/creative_inventory/tab_top_" : "container/creative_inventory/tab_bottom_")
+                + (selected ? "selected_" : "unselected_") + slot.spriteNum();
 
-            drawContext.drawGuiTexture(Identifier.ofVanilla(prefix), tx, ty, 26, 32);
-            GuiPlayerInventoryRenderer.drawSlotStack(drawContext, mc, group.getIcon(), tx + 5, ty + (topRow ? 8 : 6));
+            drawContext.drawGuiTexture(Identifier.ofVanilla(prefix), slot.tx(), slot.ty(), 26, 32);
+            GuiPlayerInventoryRenderer.drawSlotStack(drawContext, mc, slot.group().getIcon(), slot.tx() + 5, slot.ty() + (slot.topRow() ? 9 : 7));
         }
     }
 
@@ -191,5 +296,9 @@ public final class CreativeScreenRenderer
 
 
     private CreativeScreenRenderer()
+    {}
+
+
+    private record TabSlot(ItemGroup group, boolean topRow, int spriteNum, int tx, int ty)
     {}
 }

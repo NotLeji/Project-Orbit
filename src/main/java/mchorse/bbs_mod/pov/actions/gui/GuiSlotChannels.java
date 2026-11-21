@@ -61,6 +61,7 @@ public class GuiSlotChannels extends ValueGroup
 
     public static final String CREATIVE_TAB = "creative_tab";
     public static final String CREATIVE_TAB_ID = "creative_tab_id";
+    public static final String CREATIVE_PAGE = "creative_page";
     public static final String CREATIVE_SEARCH = "creative_search";
     public static final String CREATIVE_SCROLL = "creative_scroll";
 
@@ -143,6 +144,7 @@ public class GuiSlotChannels extends ValueGroup
         CHANNEL_FACTORIES.put(CRAFTER_POWERED, KeyframeFactories.BOOLEAN);
         CHANNEL_FACTORIES.put(CREATIVE_TAB, KeyframeFactories.INTEGER);
         CHANNEL_FACTORIES.put(CREATIVE_TAB_ID, KeyframeFactories.STRING);
+        CHANNEL_FACTORIES.put(CREATIVE_PAGE, KeyframeFactories.INTEGER);
         CHANNEL_FACTORIES.put(CREATIVE_SEARCH, KeyframeFactories.STRING);
         CHANNEL_FACTORIES.put(CREATIVE_SCROLL, KeyframeFactories.FLOAT);
         CHANNEL_FACTORIES.put(ENCHANT_SEED, KeyframeFactories.INTEGER);

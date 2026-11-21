@@ -149,7 +149,7 @@ public final class GuiActionRenderer
         try
         {
             renderScreenBody(
-                drawContext, mc, replay.keyframes, clip, relTick, exactTick, entry, schema,
+                drawContext, mc, replay, replay.keyframes, clip, relTick, exactTick, entry, schema,
                 recipeBook, containerSlots, craftingSlots, guiX, guiY,
                 cursorScreenX, cursorScreenY, dragState, dragPreviewStack
             );
@@ -168,7 +168,7 @@ public final class GuiActionRenderer
     }
 
 
-    private static void renderScreenBody(DrawContext drawContext, MinecraftClient mc, ReplayKeyframes keyframes,
+    private static void renderScreenBody(DrawContext drawContext, MinecraftClient mc, Replay replay, ReplayKeyframes keyframes,
         GuiPovActionClip clip, float relTick, float exactTick, GuiTypeEntry entry, GuiSlotSchema schema,
         GuiRecipeBook recipeBook, Map<Integer, ItemStack> containerSlots, Map<Integer, ItemStack> craftingSlots,
         int guiX, int guiY, float cursorScreenX, float cursorScreenY,
@@ -193,7 +193,7 @@ public final class GuiActionRenderer
         if (GuiSlotSchema.GUI_CREATIVE_INVENTORY.equals(guiId))
         {
             CreativeScreenRenderer.render(
-                drawContext, mc, keyframes, clip, relTick, exactTick, schema,
+                drawContext, mc, replay, keyframes, clip, relTick, exactTick, schema,
                 containerSlots, guiX, guiY, cursorScreenX, cursorScreenY, dragState, dragPreviewStack
             );
 
@@ -210,7 +210,7 @@ public final class GuiActionRenderer
         renderSpecializedOverlay(drawContext, mc, clip, relTick, exactTick, schema, containerSlots, guiX, guiY, cursorScreenX, cursorScreenY);
 
         ContainerScreenRenderer.render(
-            drawContext, mc, keyframes, clip, relTick, exactTick, schema,
+            drawContext, mc, replay, keyframes, clip, relTick, exactTick, schema,
             containerSlots, craftingSlots, guiX, guiY, cursorScreenX, cursorScreenY, dragState, dragPreviewStack
         );
 

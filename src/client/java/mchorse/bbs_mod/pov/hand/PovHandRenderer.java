@@ -247,7 +247,7 @@ public class PovHandRenderer
 
         HandState state = HandSampler.sample(target.replay, target.exactTick);
 
-        return state.visible && (BBSRendering.isIrisShadersEnabled() || !state.worldInteraction || !state.replayInteraction);
+        return state.visible && (BBSRendering.isIrisShadersEnabled() || state.worldInteraction != state.replayInteraction);
     }
 
 

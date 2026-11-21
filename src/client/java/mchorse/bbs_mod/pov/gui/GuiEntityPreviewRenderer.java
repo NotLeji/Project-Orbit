@@ -1,13 +1,27 @@
 package mchorse.bbs_mod.pov.gui;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import mchorse.bbs_mod.client.PreviewSnap;
+import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.forms.FormUtils;
+import mchorse.bbs_mod.forms.FormUtilsClient;
+import mchorse.bbs_mod.forms.entities.StubEntity;
+import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.forms.forms.IPosedForm;
+import mchorse.bbs_mod.forms.forms.MobForm;
+import mchorse.bbs_mod.forms.renderers.FormRenderType;
+import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
+import mchorse.bbs_mod.utils.joml.Vectors;
+import mchorse.bbs_mod.utils.pose.Pose;
+import mchorse.bbs_mod.utils.pose.Transform;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.ingame.InventoryScreen;
 import net.minecraft.client.model.ModelPart;
 import net.minecraft.client.render.DiffuseLighting;
+import net.minecraft.client.render.LightmapTextureManager;
 import net.minecraft.client.render.OverlayTexture;
-import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.block.entity.BannerBlockEntityRenderer;
 import net.minecraft.client.render.entity.model.BookModel;
@@ -18,6 +32,7 @@ import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.BannerPatternsComponent;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.EquipmentSlot;
+import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.decoration.ArmorStandEntity;
 import net.minecraft.entity.passive.AbstractHorseEntity;
 import net.minecraft.entity.passive.DonkeyEntity;
@@ -33,6 +48,7 @@ import net.minecraft.util.Identifier;
 import net.minecraft.util.math.RotationAxis;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+import org.lwjgl.opengl.GL11;
 
 /**
  * Renders 3D previews inside POV GUI screens: Player in {@code inventory},
@@ -42,6 +58,7 @@ import org.joml.Vector3f;
 public final class GuiEntityPreviewRenderer
 {
     private static final Identifier ENCHANT_BOOK_TEX = Identifier.ofVanilla("textures/entity/enchanting_table_book.png");
+    private static final StubEntity PREVIEW_STUB = new StubEntity();
 
     private static BookModel bookModel;
     private static ModelPart bannerFlagPart;
@@ -51,6 +68,10 @@ public final class GuiEntityPreviewRenderer
     private static MuleEntity mulePreview;
     private static AbstractHorseEntity skeletonHorsePreview;
     private static AbstractHorseEntity zombieHorsePreview;
+    private static Form cachedSourceForm;
+    private static Form cachedPreviewForm;
+    private static int previewCopyAge;
+    private static int lastPreviewUpdateTick = Integer.MIN_VALUE;
 
 
     /**
@@ -59,12 +80,34 @@ public final class GuiEntityPreviewRenderer
     public static void renderPlayerPreview(DrawContext drawContext, MinecraftClient mc,
         int x1, int y1, int x2, int y2, int size, float cursorScreenX, float cursorScreenY)
     {
-        if (drawContext == null || mc == null || mc.player == null)
+        renderPlayerPreview(drawContext, mc, null, 0F, x1, y1, x2, y2, size, cursorScreenX, cursorScreenY);
+    }
+
+
+    /**
+     * Renders the replay's 3D form (or local player fallback) looking toward {@code (cursorScreenX, cursorScreenY)}.
+     */
+    public static void renderPlayerPreview(DrawContext drawContext, MinecraftClient mc, Replay replay, float exactTick,
+        int x1, int y1, int x2, int y2, int size, float cursorScreenX, float cursorScreenY)
+    {
+        if (drawContext == null || mc == null)
         {
             return;
         }
 
-        InventoryScreen.drawEntity(drawContext, x1, y1, x2, y2, size, 0.0625F, cursorScreenX, cursorScreenY, mc.player);
+        Form baseForm = replay != null ? replay.form.get() : null;
+
+        if (baseForm != null)
+        {
+            renderFormPreview(drawContext, mc, replay, exactTick, x1, y1, x2, y2, size, cursorScreenX, cursorScreenY);
+
+            return;
+        }
+
+        if (mc.player != null)
+        {
+            renderLivingPreview(drawContext, mc.player, x1, y1, x2, y2, size, cursorScreenX, cursorScreenY);
+        }
     }
 
 
@@ -85,8 +128,213 @@ public final class GuiEntityPreviewRenderer
 
         if (entity != null)
         {
-            InventoryScreen.drawEntity(drawContext, x1, y1, x2, y2, 17, 0.0625F, cursorScreenX, cursorScreenY, entity);
+            renderLivingPreview(drawContext, entity, x1, y1, x2, y2, 17, cursorScreenX, cursorScreenY);
         }
+    }
+
+
+    private static void renderFormPreview(DrawContext drawContext, MinecraftClient mc, Replay replay,
+        float exactTick, int x1, int y1, int x2, int y2, int size, float cursorScreenX, float cursorScreenY)
+    {
+        Form previewForm = resolvePreviewForm(replay, exactTick);
+
+        if (previewForm == null || FormUtilsClient.getRenderer(previewForm) == null)
+        {
+            if (mc.player != null)
+            {
+                renderLivingPreview(drawContext, mc.player, x1, y1, x2, y2, size, cursorScreenX, cursorScreenY);
+            }
+
+            return;
+        }
+
+        float cx = (x1 + x2) * 0.5F;
+        float cy = (y1 + y2) * 0.5F;
+        float atanX = (float) Math.atan((cx - cursorScreenX) / 40.0F);
+        float atanY = (float) Math.atan((cy - cursorScreenY) / 40.0F);
+
+        preparePreviewStub(mc, replay, exactTick, previewForm, atanX, atanY);
+
+        MatrixStack matrices = drawContext.getMatrices();
+
+        drawContext.draw();
+        RenderSystem.depthMask(true);
+        RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, MinecraftClient.IS_SYSTEM_MAC);
+        RenderSystem.enableDepthTest();
+        RenderSystem.depthFunc(GL11.GL_LEQUAL);
+        RenderSystem.setupLevelDiffuseLighting(
+            new Vector3f(0F, 1F, -0.2F).normalize(),
+            new Vector3f(-0.85F, 0.85F, 1F).normalize()
+        );
+
+        matrices.push();
+        matrices.translate(cx, cy + size * 0.9625F, 50.0F);
+        matrices.scale(size, -size, size);
+        matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-atanY * 20.0F));
+        matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-atanX * 20.0F));
+        matrices.peek().getNormalMatrix().getScale(Vectors.EMPTY_3F);
+        matrices.peek().getNormalMatrix().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
+
+        try
+        {
+            FormRenderingContext formContext = new FormRenderingContext()
+                .set(FormRenderType.ENTITY, PREVIEW_STUB, matrices, LightmapTextureManager.MAX_LIGHT_COORDINATE, OverlayTexture.DEFAULT_UV, 1F)
+                .inUI();
+
+            if (mc.gameRenderer != null && mc.gameRenderer.getCamera() != null)
+            {
+                formContext.camera(mc.gameRenderer.getCamera());
+            }
+
+            FormUtilsClient.render(previewForm, formContext);
+            drawContext.draw();
+        }
+        finally
+        {
+            matrices.pop();
+            DiffuseLighting.enableGuiDepthLighting();
+            RenderSystem.depthMask(true);
+            RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, MinecraftClient.IS_SYSTEM_MAC);
+            RenderSystem.enableDepthTest();
+            RenderSystem.depthFunc(GL11.GL_LEQUAL);
+        }
+    }
+
+
+    private static Form resolvePreviewForm(Replay replay, float exactTick)
+    {
+        Form baseForm = replay.form.get();
+
+        if (baseForm == null)
+        {
+            cachedSourceForm = null;
+            cachedPreviewForm = null;
+
+            return null;
+        }
+
+        previewCopyAge += 1;
+
+        if (cachedSourceForm != baseForm || cachedPreviewForm == null || previewCopyAge >= 20)
+        {
+            cachedSourceForm = baseForm;
+            cachedPreviewForm = FormUtils.copy(baseForm);
+            previewCopyAge = 0;
+        }
+
+        if (cachedPreviewForm != null)
+        {
+            replay.properties.applyProperties(cachedPreviewForm, exactTick);
+            cachedPreviewForm.transform.set(new Transform());
+            cachedPreviewForm.transformOverlay.set(new Transform());
+            cachedPreviewForm.additionalTransforms.clear();
+            cachedPreviewForm.additionalOverlays.clear();
+
+            if (cachedPreviewForm instanceof IPosedForm posed)
+            {
+                posed.getPose().set(new Pose());
+                posed.getPoseOverlay().set(new Pose());
+            }
+        }
+
+        return cachedPreviewForm;
+    }
+
+
+    private static void preparePreviewStub(MinecraftClient mc, Replay replay, float exactTick,
+        Form previewForm, float atanX, float atanY)
+    {
+        PREVIEW_STUB.setWorld(mc.world);
+        PREVIEW_STUB.setForm(previewForm);
+        PREVIEW_STUB.setSneaking(false);
+        PREVIEW_STUB.setSprinting(false);
+        PREVIEW_STUB.setOnGround(true);
+
+        for (EquipmentSlot slot : EquipmentSlot.values())
+        {
+            PREVIEW_STUB.setEquipmentStack(slot, ItemStack.EMPTY);
+        }
+
+        for (int i = 0; i < ReplayKeyframes.HOTBAR_SIZE; i++)
+        {
+            PREVIEW_STUB.setHotbarStack(i, ItemStack.EMPTY);
+        }
+
+        replay.keyframes.applyEquipment(exactTick, PREVIEW_STUB);
+
+        float bodyYaw = 180.0F + atanX * 20.0F;
+        float headYaw = 180.0F + atanX * 40.0F;
+        float pitch = -atanY * 20.0F;
+
+        PREVIEW_STUB.setBodyYaw(bodyYaw);
+        PREVIEW_STUB.setPrevBodyYaw(bodyYaw);
+        PREVIEW_STUB.setHeadYaw(headYaw);
+        PREVIEW_STUB.setPrevHeadYaw(headYaw);
+        PREVIEW_STUB.setYaw(headYaw);
+        PREVIEW_STUB.setPrevYaw(headYaw);
+        PREVIEW_STUB.setPitch(pitch);
+        PREVIEW_STUB.setPrevPitch(pitch);
+
+        int intTick = (int) Math.floor(exactTick);
+
+        if (previewForm instanceof MobForm || intTick != lastPreviewUpdateTick)
+        {
+            lastPreviewUpdateTick = intTick;
+            previewForm.update(PREVIEW_STUB);
+        }
+    }
+
+
+    private static void renderLivingPreview(DrawContext drawContext, LivingEntity entity,
+        int x1, int y1, int x2, int y2, int size, float cursorScreenX, float cursorScreenY)
+    {
+        float cx = (x1 + x2) * 0.5F;
+        float cy = (y1 + y2) * 0.5F;
+        float atanX = (float) Math.atan((cx - cursorScreenX) / 40.0F);
+        float atanY = (float) Math.atan((cy - cursorScreenY) / 40.0F);
+        Quaternionf bodyRot = new Quaternionf().rotateZ((float) Math.PI);
+        Quaternionf cameraRot = new Quaternionf().rotateX(atanY * 20.0F * 0.017453292F);
+
+        bodyRot.mul(cameraRot);
+
+        float prevBodyYaw = entity.bodyYaw;
+        float prevYaw = entity.getYaw();
+        float prevPitch = entity.getPitch();
+        float prevHeadYaw = entity.headYaw;
+        float prevPrevHeadYaw = entity.prevHeadYaw;
+
+        entity.bodyYaw = 180.0F + atanX * 20.0F;
+        entity.setYaw(180.0F + atanX * 40.0F);
+        entity.setPitch(-atanY * 20.0F);
+        entity.headYaw = entity.getYaw();
+        entity.prevHeadYaw = entity.getYaw();
+
+        float scale = entity.getScale();
+        Vector3f offset = new Vector3f(0F, entity.getHeight() * 0.5F + 0.0625F * scale, 0F);
+        boolean wasSnapActive = PreviewSnap.active;
+
+        drawContext.draw();
+        RenderSystem.depthMask(true);
+        RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, MinecraftClient.IS_SYSTEM_MAC);
+        PreviewSnap.active = false;
+
+        try
+        {
+            InventoryScreen.drawEntity(drawContext, cx, cy, size / scale, offset, bodyRot, cameraRot, entity);
+        }
+        finally
+        {
+            PreviewSnap.active = wasSnapActive;
+            entity.bodyYaw = prevBodyYaw;
+            entity.setYaw(prevYaw);
+            entity.setPitch(prevPitch);
+            entity.headYaw = prevHeadYaw;
+            entity.prevHeadYaw = prevPrevHeadYaw;
+        }
+
+        RenderSystem.depthMask(true);
+        RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, MinecraftClient.IS_SYSTEM_MAC);
+        RenderSystem.depthFunc(GL11.GL_LEQUAL);
     }
 
 

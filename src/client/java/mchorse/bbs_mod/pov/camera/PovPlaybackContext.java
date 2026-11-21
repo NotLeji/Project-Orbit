@@ -1,16 +1,11 @@
 package mchorse.bbs_mod.pov.camera;
 
 import mchorse.bbs_mod.BBSModClient;
-import mchorse.bbs_mod.camera.controller.PlayCameraController;
 import mchorse.bbs_mod.camera.controller.RunnerCameraController;
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.film.BaseFilmController;
 import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.FirstPersonFilmController;
-import mchorse.bbs_mod.film.FrozenFilmController;
 import mchorse.bbs_mod.film.WorldFilmController;
 import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.utils.VideoRecorder;
 
@@ -56,63 +51,10 @@ public class PovPlaybackContext
 
 
     /**
-     * Returns the active POV world playback context, or {@code null} if recording or inactive.
+     * World-playback POV override is disabled; all POV previews run inside the film/camera editor.
      */
     public static PovPlaybackContext getActive()
     {
-        if (BBSModClient.getFilms().getRecorder() != null)
-        {
-            return null;
-        }
-
-        for (BaseFilmController base : BBSModClient.getFilms().getControllers())
-        {
-            if (base instanceof FrozenFilmController || !(base instanceof WorldFilmController world))
-            {
-                continue;
-            }
-
-            Film film = world.film;
-
-            if (film == null)
-            {
-                continue;
-            }
-
-            int tick = world.getTick();
-            PovClip activeClip = PovCameraClips.getActivePovClip(film.camera, tick);
-            boolean legacyFp = film.hasFirstPerson();
-            boolean cameraControlled = BBSModClient.getCameraController().getCurrent() instanceof PlayCameraController play
-                && play.getContext() != null
-                && play.getContext().clips == film.camera;
-
-            if (legacyFp)
-            {
-                Replay replay = activeClip != null ? PovCameraClips.resolveReplay(film, activeClip) : film.getFirstPersonReplay();
-
-                if (replay == null)
-                {
-                    replay = film.getFirstPersonReplay();
-                }
-
-                float cursor = getPlaybackCursor(world, 0F);
-
-                return new PovPlaybackContext(film, world, activeClip, replay, tick, cursor);
-            }
-
-            if (cameraControlled && activeClip != null)
-            {
-                Replay replay = PovCameraClips.resolveReplay(film, activeClip);
-
-                if (replay != null)
-                {
-                    float cursor = getPlaybackCursor(world, 0F);
-
-                    return new PovPlaybackContext(film, world, activeClip, replay, tick, cursor);
-                }
-            }
-        }
-
         return null;
     }
 

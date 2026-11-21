@@ -29,6 +29,7 @@ import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 import mchorse.bbs_mod.utils.pose.Transform;
+import net.fabricmc.fabric.api.client.itemgroup.v1.FabricCreativeInventoryScreen;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.GameModeSelectionScreen;
 import net.minecraft.client.gui.screen.Screen;
@@ -888,6 +889,11 @@ public class GuiRecorder
 
         this.putInt(GuiSlotChannels.CREATIVE_TAB, rel, tabIndex);
         this.putString(GuiSlotChannels.CREATIVE_TAB_ID, rel, tabId);
+
+        if (creative instanceof FabricCreativeInventoryScreen fabricCreative)
+        {
+            this.putInt(GuiSlotChannels.CREATIVE_PAGE, rel, Math.max(0, fabricCreative.getCurrentPage()));
+        }
 
         if (creative instanceof CreativeInventoryScreenPovAccessor accessor)
         {
