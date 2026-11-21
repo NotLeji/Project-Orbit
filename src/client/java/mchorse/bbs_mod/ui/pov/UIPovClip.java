@@ -48,6 +48,7 @@ public class UIPovClip extends UIClip<PovClip>
 
     public UIToggle hands;
     public UIToggle hud;
+    public UIToggle gui;
     public UIToggle crosshair;
     public UIToggle actions;
     public UIToggle screenEffects;
@@ -110,6 +111,7 @@ public class UIPovClip extends UIClip<PovClip>
 
         this.hands = this.toggle(IKey.constant("Hands"), this.clip.hands);
         this.hud = this.toggle(IKey.constant("HUD"), this.clip.hud);
+        this.gui = this.toggle(IKey.constant("GUI"), this.clip.gui);
         this.crosshair = this.toggle(IKey.constant("Crosshair"), this.clip.crosshair);
         this.actions = this.toggle(IKey.constant("Actions"), this.clip.actions);
         this.screenEffects = this.toggle(IKey.constant("Screen effects"), this.clip.screenEffects);
@@ -139,6 +141,7 @@ public class UIPovClip extends UIClip<PovClip>
             IKey.constant("POV Layers"),
             this.hands,
             this.hud,
+            this.gui,
             this.crosshair,
             this.actions,
             this.screenEffects,
@@ -198,6 +201,7 @@ public class UIPovClip extends UIClip<PovClip>
 
         this.addSheet(layers, "Hands", Colors.ORANGE, Icons.LIMB, this.clip.handsKeyframes, this.clip.hands);
         this.addSheet(layers, "HUD", Colors.CYAN, Icons.HOTBAR, this.clip.hudKeyframes, this.clip.hud);
+        this.addSheet(layers, "GUI", 0x40bfff, Icons.LAYOUT, this.clip.guiKeyframes, this.clip.gui);
         this.addSheet(layers, "Crosshair", Colors.WHITE, Icons.MORE, this.clip.crosshairKeyframes, this.clip.crosshair);
         this.addSheet(layers, "Actions", Colors.GREEN, Icons.ACTION, this.clip.actionsKeyframes, this.clip.actions);
         this.addSheet(layers, "Screen Effects", 0x9d6cff, Icons.FILTER, this.clip.screenEffectsKeyframes, this.clip.screenEffects);

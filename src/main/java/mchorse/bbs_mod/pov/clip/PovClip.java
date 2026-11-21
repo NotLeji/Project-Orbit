@@ -20,6 +20,7 @@ public class PovClip extends CameraClip
     public final ValueInt selector = new ValueInt("selector", -1);
     public final ValueBoolean hands = new ValueBoolean("hands", true);
     public final ValueBoolean hud = new ValueBoolean("hud", true);
+    public final ValueBoolean gui = new ValueBoolean("gui", true);
     public final ValueBoolean crosshair = new ValueBoolean("crosshair", true);
     public final ValueBoolean actions = new ValueBoolean("actions", true);
     public final ValueBoolean screenEffects = new ValueBoolean("screen_effects", true);
@@ -38,6 +39,7 @@ public class PovClip extends CameraClip
     public final KeyframeChannel<Boolean> blockOutlineKeyframes = new KeyframeChannel<>("block_outline_keyframes", KeyframeFactories.BOOLEAN);
     public final KeyframeChannel<Boolean> handsKeyframes = new KeyframeChannel<>("hands_keyframes", KeyframeFactories.BOOLEAN);
     public final KeyframeChannel<Boolean> hudKeyframes = new KeyframeChannel<>("hud_keyframes", KeyframeFactories.BOOLEAN);
+    public final KeyframeChannel<Boolean> guiKeyframes = new KeyframeChannel<>("gui_keyframes", KeyframeFactories.BOOLEAN);
     public final KeyframeChannel<Boolean> crosshairKeyframes = new KeyframeChannel<>("crosshair_keyframes", KeyframeFactories.BOOLEAN);
     public final KeyframeChannel<Boolean> actionsKeyframes = new KeyframeChannel<>("actions_keyframes", KeyframeFactories.BOOLEAN);
     public final KeyframeChannel<Boolean> screenEffectsKeyframes = new KeyframeChannel<>("screen_effects_keyframes", KeyframeFactories.BOOLEAN);
@@ -57,6 +59,7 @@ public class PovClip extends CameraClip
         this.add(this.selector);
         this.add(this.hands);
         this.add(this.hud);
+        this.add(this.gui);
         this.add(this.crosshair);
         this.add(this.actions);
         this.add(this.screenEffects);
@@ -75,6 +78,7 @@ public class PovClip extends CameraClip
         this.add(this.blockOutlineKeyframes);
         this.add(this.handsKeyframes);
         this.add(this.hudKeyframes);
+        this.add(this.guiKeyframes);
         this.add(this.crosshairKeyframes);
         this.add(this.actionsKeyframes);
         this.add(this.screenEffectsKeyframes);
@@ -164,6 +168,12 @@ public class PovClip extends CameraClip
     public boolean isHudActive(float relativeTick)
     {
         return evalFlag(this.hudKeyframes, this.hud, relativeTick);
+    }
+
+
+    public boolean isGuiActive(float relativeTick)
+    {
+        return evalFlag(this.guiKeyframes, this.gui, relativeTick);
     }
 
 

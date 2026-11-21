@@ -26,25 +26,10 @@ import java.util.List;
  */
 public class HandRecorder
 {
-    private static final float FLOAT_EPSILON = 0.0005F;
     private static final int SPYGLASS_COOLDOWN_TICKS = 4;
 
     private boolean initialized;
     private int startTick = -1;
-
-    private boolean lastMainArm;
-    private float lastRightSwing;
-    private float lastLeftSwing;
-    private float lastMainEquip;
-    private float lastOffEquip;
-    private int lastActiveHand;
-    private ItemStack lastActiveItem;
-    private boolean lastShowUseParticles = true;
-    private int lastUseTime;
-    private float lastBobPhase;
-    private float lastBobStrength;
-    private float lastRenderYaw;
-    private float lastRenderPitch;
 
     private int mainSpyglassCooldown;
     private int offSpyglassCooldown;
@@ -284,9 +269,7 @@ public class HandRecorder
             return;
         }
 
-        boolean first = !this.initialized;
-
-        if (first)
+        if (!this.initialized)
         {
             this.initialized = true;
             this.startTick = tick;
@@ -313,59 +296,26 @@ public class HandRecorder
         float effectiveMainEquip = this.mainSpyglassCooldown > 0 ? 0F : MathUtils.clamp(mainEquip, 0F, 1F);
         float effectiveOffEquip = this.offSpyglassCooldown > 0 ? 0F : MathUtils.clamp(offEquip, 0F, 1F);
 
-        if (first || mainIsLeft != this.lastMainArm)
-        {
-            PovActionClip.constant(hand.mainArm, (float) tick, mainIsLeft);
-            this.lastMainArm = mainIsLeft;
-        }
+        /* Record every tick so idle plateaus keep their end-of-plateau keyframe
+         * and linear playback never creeps slowly across silent gaps. */
+        PovActionClip.constant(hand.mainArm, (float) tick, mainIsLeft);
+        PovActionClip.linear(hand.rightSwingProgress, (float) tick, rightSwing);
+        PovActionClip.linear(hand.leftSwingProgress, (float) tick, leftSwing);
+        PovActionClip.linear(hand.mainEquip, (float) tick, effectiveMainEquip);
+        PovActionClip.linear(hand.offEquip, (float) tick, effectiveOffEquip);
+        PovActionClip.constant(hand.activeHand, (float) tick, activeHand);
 
-        this.recordFloat(hand.rightSwingProgress, tick, rightSwing, first, this.lastRightSwing);
-        this.lastRightSwing = rightSwing;
-
-        this.recordFloat(hand.leftSwingProgress, tick, leftSwing, first, this.lastLeftSwing);
-        this.lastLeftSwing = leftSwing;
-
-        this.recordFloat(hand.mainEquip, tick, effectiveMainEquip, first, this.lastMainEquip);
-        this.lastMainEquip = effectiveMainEquip;
-
-        this.recordFloat(hand.offEquip, tick, effectiveOffEquip, first, this.lastOffEquip);
-        this.lastOffEquip = effectiveOffEquip;
-
-        if (first || activeHand != this.lastActiveHand)
-        {
-            PovActionClip.constant(hand.activeHand, (float) tick, activeHand);
-            this.lastActiveHand = activeHand;
-        }
-
-        if (safeActiveItem != null && (first || this.lastActiveItem == null || !ItemStack.areEqual(safeActiveItem, this.lastActiveItem)))
+        if (safeActiveItem != null)
         {
             PovActionClip.constant(hand.activeItem, (float) tick, safeActiveItem);
-            this.lastActiveItem = safeActiveItem.isEmpty() ? ItemStack.EMPTY : safeActiveItem.copy();
         }
 
-        if (first || showUseParticles != this.lastShowUseParticles)
-        {
-            PovActionClip.constant(hand.showUseParticles, (float) tick, showUseParticles);
-            this.lastShowUseParticles = showUseParticles;
-        }
-
-        if (first || useTime != this.lastUseTime)
-        {
-            PovActionClip.constant(hand.useTime, (float) tick, useTime);
-            this.lastUseTime = useTime;
-        }
-
-        this.recordFloat(hand.bobPhase, tick, bobPhase, first, this.lastBobPhase);
-        this.lastBobPhase = bobPhase;
-
-        this.recordFloat(hand.bobStrength, tick, bobStrength, first, this.lastBobStrength);
-        this.lastBobStrength = bobStrength;
-
-        this.recordFloat(hand.renderYaw, tick, renderYaw, first, this.lastRenderYaw);
-        this.lastRenderYaw = renderYaw;
-
-        this.recordFloat(hand.renderPitch, tick, renderPitch, first, this.lastRenderPitch);
-        this.lastRenderPitch = renderPitch;
+        PovActionClip.constant(hand.showUseParticles, (float) tick, showUseParticles);
+        PovActionClip.constant(hand.useTime, (float) tick, useTime);
+        PovActionClip.linear(hand.bobPhase, (float) tick, bobPhase);
+        PovActionClip.linear(hand.bobStrength, (float) tick, bobStrength);
+        PovActionClip.linear(hand.renderYaw, (float) tick, renderYaw);
+        PovActionClip.linear(hand.renderPitch, (float) tick, renderPitch);
     }
 
 
@@ -375,14 +325,5 @@ public class HandRecorder
     public void ensureEndRecordingBounds(ReplayKeyframes keyframes, int endTick)
     {
         addRecordingEndKeyframes(keyframes, endTick);
-    }
-
-
-    private void recordFloat(KeyframeChannel<Float> channel, int tick, float value, boolean force, float previous)
-    {
-        if (force || Math.abs(value - previous) > FLOAT_EPSILON)
-        {
-            PovActionClip.linear(channel, (float) tick, value);
-        }
     }
 }

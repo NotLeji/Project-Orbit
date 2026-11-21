@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.ui.pov;
 
 import mchorse.bbs_mod.BBSSettings;
+import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.pov.actions.GuiPovActionClip;
@@ -8,7 +9,10 @@ import mchorse.bbs_mod.pov.actions.PovActionClip;
 import mchorse.bbs_mod.pov.actions.gui.GuiSlotChannels;
 import mchorse.bbs_mod.pov.actions.gui.GuiSlotSchema;
 import mchorse.bbs_mod.pov.camera.PovPlaybackContext;
+import mchorse.bbs_mod.pov.clip.PovCameraClips;
+import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.pov.data.RecordedHudData;
+import mchorse.bbs_mod.pov.gui.GuiActionRenderer;
 import mchorse.bbs_mod.pov.gui.GuiStandardLayoutRenderer;
 import mchorse.bbs_mod.pov.hud.HotbarLayoutTransform;
 import mchorse.bbs_mod.pov.hud.PovHudRenderer;
@@ -297,7 +301,7 @@ public class PovOverlayGizmo
         this.startRect = null;
         this.startTransform = null;
 
-        if (this.dragTarget != null && this.dragTarget.isActionClip && this.panel.povEditor != null)
+        if (this.dragTarget != null && this.dragTarget.isActionClip && this.panel.povEditor != null && this.panel.povEditor.isVisible())
         {
             this.panel.povEditor.actionsSection.clipsPanel.markLastUndoNoMerging();
             this.panel.povEditor.actionsSection.clipsPanel.fillData();
@@ -432,7 +436,7 @@ public class PovOverlayGizmo
 
         Transform edited = this.computeTransform(target, x1, y1, x2, y2);
 
-        if (target.isActionClip && this.panel.povEditor != null)
+        if (target.isActionClip && this.panel.povEditor != null && this.panel.povEditor.isVisible())
         {
             this.panel.povEditor.actionsSection.clipsPanel.editMultiple(this.editedChannel, (ch) -> this.writeLinear(ch, this.dragTick, edited));
         }
@@ -445,11 +449,6 @@ public class PovOverlayGizmo
 
     private Target resolveTarget()
     {
-        if (this.panel.povEditor == null || !this.panel.povEditor.isVisible())
-        {
-            return null;
-        }
-
         MinecraftClient mc = MinecraftClient.getInstance();
 
         if (mc == null || mc.getWindow() == null)
@@ -462,19 +461,68 @@ public class PovOverlayGizmo
         int intW = Math.max(1, mc.getWindow().getScaledWidth());
         int intH = Math.max(1, mc.getWindow().getScaledHeight());
         float cursor = PovPlaybackContext.getRunnerCursor(this.panel.getRunner(), 0F);
-        UIPovEditor.Section section = this.panel.povEditor.getActiveSection();
 
-        if (section == UIPovEditor.Section.ACTIONS)
+        if (this.panel.povEditor != null && this.panel.povEditor.isVisible())
         {
-            return this.resolveGuiActionTarget(cursor, scaledW, scaledH, intW, intH);
+            UIPovEditor.Section section = this.panel.povEditor.getActiveSection();
+
+            if (section == UIPovEditor.Section.ACTIONS)
+            {
+                return this.resolveGuiActionTarget(cursor, scaledW, scaledH, intW, intH);
+            }
+
+            if (section == UIPovEditor.Section.HOTBAR)
+            {
+                return this.resolveHudTarget(cursor, scaledW, scaledH);
+            }
+
+            return null;
         }
 
-        if (section == UIPovEditor.Section.HOTBAR)
+        if (this.panel.cameraEditor != null && this.panel.cameraEditor.isVisible() && this.panel.cameraEditor.getClip() instanceof PovClip povClip)
         {
-            return this.resolveHudTarget(cursor, scaledW, scaledH);
+            return this.resolveCameraPovGuiTarget(povClip, cursor, scaledW, scaledH, intW, intH);
         }
 
         return null;
+    }
+
+
+    private Target resolveCameraPovGuiTarget(PovClip povClip, float cursor, float scaledW, float scaledH, int intW, int intH)
+    {
+        Film film = this.panel.getData();
+
+        if (film == null || !povClip.isInside((int) Math.floor(cursor)))
+        {
+            return null;
+        }
+
+        float rel = cursor - povClip.tick.get();
+
+        if (!povClip.isActionsActive(rel) || !povClip.isGuiActive(rel))
+        {
+            return null;
+        }
+
+        Replay replay = PovCameraClips.resolveReplay(film, povClip);
+
+        if (replay == null)
+        {
+            return null;
+        }
+
+        float exactTick = replay.getTick(cursor);
+        GuiPovActionClip activeGui = GuiActionRenderer.findActiveGui(replay, exactTick);
+
+        if (activeGui == null)
+        {
+            return null;
+        }
+
+        float relTick = exactTick - activeGui.tick.get();
+        boolean recipeOpen = activeGui.resolveScreenBool(GuiSlotChannels.RECIPE_BOOK_OPEN, relTick, false);
+
+        return new Target(KIND_GUI, activeGui.guiLayout, null, relTick, scaledW, scaledH, intW, intH, activeGui.getSchema(), recipeOpen, true);
     }
 
 

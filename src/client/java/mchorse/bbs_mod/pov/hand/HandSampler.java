@@ -56,27 +56,23 @@ public class HandSampler
             return 0F;
         }
 
-        KeyframeSegment<Float> segment = channel.find(tick);
+        int wholeTick = (int) Math.floor(tick);
+        float transition = tick - wholeTick;
+        float current = MathUtils.clamp(channel.interpolate((float) wholeTick), 0F, 1F);
 
-        if (segment == null)
+        if (transition <= 0F)
         {
-            return 0F;
+            return current;
         }
 
-        if (segment.isSame())
+        float next = MathUtils.clamp(channel.interpolate((float) (wholeTick + 1)), 0F, 1F);
+
+        if (current > 0F && next < current)
         {
-            return MathUtils.clamp(segment.a.getValue(), 0F, 1F);
+            return unwrapCyclic(current, next, transition);
         }
 
-        float v0 = segment.a.getValue();
-        float v1 = segment.b.getValue();
-
-        if (v0 > 0F && v1 < v0)
-        {
-            return unwrapCyclic(v0, v1, segment.getInterpolationProgress());
-        }
-
-        return MathUtils.clamp(segment.createInterpolated(), 0F, 1F);
+        return MathUtils.clamp(channel.interpolate(tick), 0F, 1F);
     }
 
 
@@ -259,8 +255,10 @@ public class HandSampler
         state.useTime = Math.max(0, sampleFloored(hand.useTime, exactTick, 0));
         state.bobPhase = hand.bobPhase.isEmpty() ? 0F : hand.bobPhase.interpolate(exactTick, 0F);
         state.bobStrength = Math.max(0F, hand.bobStrength.isEmpty() ? 0F : hand.bobStrength.interpolate(exactTick, 0F));
-        state.renderYaw = hand.renderYaw.isEmpty() ? 0F : hand.renderYaw.interpolate(exactTick, 0F);
-        state.renderPitch = hand.renderPitch.isEmpty() ? 0F : hand.renderPitch.interpolate(exactTick, 0F);
+        state.viewYaw = keyframes.yaw.isEmpty() ? 0F : keyframes.yaw.interpolate(exactTick, 0D).floatValue();
+        state.viewPitch = keyframes.pitch.isEmpty() ? 0F : keyframes.pitch.interpolate(exactTick, 0D).floatValue();
+        state.renderYaw = hand.renderYaw.isEmpty() ? state.viewYaw : hand.renderYaw.interpolate(exactTick, state.viewYaw);
+        state.renderPitch = hand.renderPitch.isEmpty() ? state.viewPitch : hand.renderPitch.interpolate(exactTick, state.viewPitch);
 
         int selectedSlot = keyframes.getSelectedSlot(exactTick);
 

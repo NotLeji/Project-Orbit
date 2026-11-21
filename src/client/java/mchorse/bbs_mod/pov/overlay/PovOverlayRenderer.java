@@ -260,7 +260,7 @@ public class PovOverlayRenderer
 
         ScreenEffectActionRenderer.renderAndSync(drawContext, mc, replay, exactTick, originX, originY, width, height, target.screenEffects);
 
-        GuiPovActionClip activeGui = target.actions ? GuiActionRenderer.findActiveGui(replay, exactTick) : null;
+        GuiPovActionClip activeGui = (target.actions && target.gui) ? GuiActionRenderer.findActiveGui(replay, exactTick) : null;
         boolean guiActive = activeGui != null;
         boolean hideEffectsForInventory = guiActive && GuiActionRenderer.isInventoryGui(activeGui);
         boolean menuBlocksCrosshair = MenuActionRenderer.blocksCrosshair(replay, exactTick, target.actions);
@@ -375,6 +375,7 @@ public class PovOverlayRenderer
             playback.replay,
             exactTick,
             clip == null || clip.isHudActive(rel),
+            clip == null || clip.isGuiActive(rel),
             clip == null || clip.isCrosshairActive(rel),
             clip == null || clip.isActionsActive(rel),
             clip == null || clip.isScreenEffectsActive(rel),
@@ -402,7 +403,7 @@ public class PovOverlayRenderer
                 replay = film.replays.getList().get(0);
             }
 
-            return replay == null ? null : new OverlayTarget(film, replay, replay.getTick(cursor), true, true, true, true, true, true);
+            return replay == null ? null : new OverlayTarget(film, replay, replay.getTick(cursor), true, true, true, true, true, true, true);
         }
 
         if (mode == UIFilmController.CAMERA_MODE_CAMERA)
@@ -423,6 +424,7 @@ public class PovOverlayRenderer
                 replay,
                 replay.getTick(cursor),
                 activeClip.isHudActive(rel),
+                activeClip.isGuiActive(rel),
                 activeClip.isCrosshairActive(rel),
                 activeClip.isActionsActive(rel),
                 activeClip.isScreenEffectsActive(rel),
@@ -443,6 +445,7 @@ public class PovOverlayRenderer
         Replay replay,
         float exactTick,
         boolean hud,
+        boolean gui,
         boolean crosshair,
         boolean actions,
         boolean screenEffects,

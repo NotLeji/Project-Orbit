@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.pov.camera;
 
 import mchorse.bbs_mod.BBSModClient;
+import mchorse.bbs_mod.camera.controller.PlayCameraController;
 import mchorse.bbs_mod.camera.controller.RunnerCameraController;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.film.BaseFilmController;
@@ -81,13 +82,34 @@ public class PovPlaybackContext
             int tick = world.getTick();
             PovClip activeClip = PovCameraClips.getActivePovClip(film.camera, tick);
             boolean legacyFp = film.hasFirstPerson();
+            boolean cameraControlled = BBSModClient.getCameraController().getCurrent() instanceof PlayCameraController play
+                && play.getContext() != null
+                && play.getContext().clips == film.camera;
 
-            if (activeClip != null || legacyFp || world instanceof FirstPersonFilmController && PovCameraClips.hasPovClip(film.camera))
+            if (legacyFp)
             {
                 Replay replay = activeClip != null ? PovCameraClips.resolveReplay(film, activeClip) : film.getFirstPersonReplay();
+
+                if (replay == null)
+                {
+                    replay = film.getFirstPersonReplay();
+                }
+
                 float cursor = getPlaybackCursor(world, 0F);
 
                 return new PovPlaybackContext(film, world, activeClip, replay, tick, cursor);
+            }
+
+            if (cameraControlled && activeClip != null)
+            {
+                Replay replay = PovCameraClips.resolveReplay(film, activeClip);
+
+                if (replay != null)
+                {
+                    float cursor = getPlaybackCursor(world, 0F);
+
+                    return new PovPlaybackContext(film, world, activeClip, replay, tick, cursor);
+                }
             }
         }
 

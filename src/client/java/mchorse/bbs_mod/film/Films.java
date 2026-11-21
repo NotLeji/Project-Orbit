@@ -100,9 +100,8 @@ public class Films
         PovCameraClips.ensureLegacyClip(film);
 
         FirstPersonFilmController filmController = new FirstPersonFilmController(film);
-        boolean hasPov = PovCameraClips.hasPovClip(film.camera);
 
-        if ((withCamera || hasPov) && !film.hasFirstPerson())
+        if (withCamera && !film.hasFirstPerson())
         {
             PlayCameraController controller = new PlayCameraController(film.camera).setFilmController(filmController);
 

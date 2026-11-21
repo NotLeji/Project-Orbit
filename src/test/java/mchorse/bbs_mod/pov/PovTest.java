@@ -1839,6 +1839,8 @@ public class PovTest
         clip.handsKeyframes.insert(10F, false);
         clip.hudKeyframes.insert(0F, true);
         clip.hudKeyframes.insert(10F, false);
+        clip.guiKeyframes.insert(0F, true);
+        clip.guiKeyframes.insert(10F, false);
         clip.crosshairKeyframes.insert(0F, true);
         clip.crosshairKeyframes.insert(10F, false);
         clip.actionsKeyframes.insert(0F, true);
@@ -1857,6 +1859,7 @@ public class PovTest
         check(restored.isBlockOutlineActive(0F) && !restored.isBlockOutlineActive(12F), "PovClip blockOutline keyframes evaluate per-tick");
         check(restored.isHandsActive(0F) && !restored.isHandsActive(12F), "PovClip hands keyframes evaluate per-tick");
         check(restored.isHudActive(0F) && !restored.isHudActive(12F), "PovClip hud keyframes evaluate per-tick");
+        check(restored.isGuiActive(0F) && !restored.isGuiActive(12F), "PovClip gui keyframes evaluate per-tick");
         check(restored.isCrosshairActive(0F) && !restored.isCrosshairActive(12F), "PovClip crosshair keyframes evaluate per-tick");
         check(restored.isActionsActive(0F) && !restored.isActionsActive(12F), "PovClip actions keyframes evaluate per-tick");
         check(restored.isScreenEffectsActive(0F) && !restored.isScreenEffectsActive(12F), "PovClip screenEffects keyframes evaluate per-tick");
@@ -1898,6 +1901,21 @@ public class PovTest
         check(Math.abs(cursorRect.x1 - 300F) < 0.01F && Math.abs(cursorRect.y1 - 100F) < 0.01F
             && Math.abs(cursorRect.x2 - 332F) < 0.01F && Math.abs(cursorRect.y2 - 132F) < 0.01F,
             "Cursor gizmo rect round-trips through applyCursorRect/computeCursorRect");
+
+        HandRecorder denseRecorder = new HandRecorder();
+        ReplayKeyframes denseFrames = new ReplayKeyframes("dense_hand");
+
+        denseRecorder.recordValues(denseFrames.hand, 0, false, 0F, 0F, 0F, 0F, 0, null, false, false, 0, 0F, 0F, 90F, 10F);
+        denseRecorder.recordValues(denseFrames.hand, 1, false, 0F, 0F, 0F, 0F, 0, null, false, false, 0, 0F, 0F, 90F, 10F);
+        denseRecorder.recordValues(denseFrames.hand, 2, false, 0F, 0F, 0F, 0F, 0, null, false, false, 0, 0F, 0F, 90F, 10F);
+        denseRecorder.recordValues(denseFrames.hand, 3, false, 0.25F, 0F, 0F, 0F, 0, null, false, false, 0, 0F, 0F, 90F, 10F);
+        denseFrames.yaw.insert(2F, 110D);
+        denseFrames.pitch.insert(2F, -15D);
+
+        HandState denseAtHalf = HandSampler.sample(denseFrames, 1.5F);
+
+        check(Math.abs(denseAtHalf.rightSwingProgress - 0F) < 0.0001F, "Dense HandRecorder holds idle plateau without slow pre-swing creep");
+        check(Math.abs(denseAtHalf.viewYaw - 110F) < 0.0001F && Math.abs(denseAtHalf.viewPitch - (-15F)) < 0.0001F, "HandSampler samples viewYaw/viewPitch from replay rotation");
     }
 
 

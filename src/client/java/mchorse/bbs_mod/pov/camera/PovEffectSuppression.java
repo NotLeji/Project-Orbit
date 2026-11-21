@@ -5,6 +5,7 @@ import mchorse.bbs_mod.camera.controller.PlayCameraController;
 import mchorse.bbs_mod.client.PreviewSnap;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
+import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.pov.gui.LiveGuiPreviewRenderer;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
@@ -101,8 +102,9 @@ public class PovEffectSuppression
             if (mode == UIFilmController.CAMERA_MODE_CAMERA)
             {
                 float cursor = PovPlaybackContext.getRunnerCursor(filmPanel.getRunner(), 0F);
+                PovClip activeClip = PovCameraClips.getActivePovClip(film.camera, (int) Math.floor(cursor));
 
-                return PovCameraClips.getActivePovClip(film.camera, (int) Math.floor(cursor)) != null;
+                return activeClip != null && PovCameraClips.resolveReplay(film, activeClip) != null;
             }
         }
 

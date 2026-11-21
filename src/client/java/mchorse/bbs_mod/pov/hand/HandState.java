@@ -41,6 +41,8 @@ public class HandState
     public float bobStrength;
     public float renderYaw;
     public float renderPitch;
+    public float viewYaw;
+    public float viewPitch;
     public float lagInfluence = 1F;
 
     public ItemStack mainHandItem;

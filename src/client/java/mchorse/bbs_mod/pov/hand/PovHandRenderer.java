@@ -467,7 +467,7 @@ public class PovHandRenderer
 
         stack.push();
         CameraShakeApplier.applyToHand(stack, target.replay, target.exactTick, target.transition, target.paused, target.cameraShake);
-        applyCameraLag(stack, state, viewYaw, viewPitch, hasYaw, hasPitch);
+        applyCameraLag(stack, state, state.viewYaw, state.viewPitch, hasYaw, hasPitch);
         applyBobbing(stack, state);
         MatrixStackUtils.applyTransform(stack, state.cameraOffset);
         PovHandMatrices.setCameraRoot(stack.peek().getPositionMatrix());
@@ -526,7 +526,7 @@ public class PovHandRenderer
         {
             if (!hasItem)
             {
-                renderBareArm(workingForm, stack, light, hand, arm, equipProgress, swingProgress, sidePose, state, stencilMap);
+                renderBareArm(workingForm, stack, light, hand, arm, equipProgress, swingProgress, sidePose, state, target.transition, stencilMap);
             }
             else if (stencilMap == null)
             {
@@ -534,7 +534,7 @@ public class PovHandRenderer
             }
             else if (armVisible)
             {
-                renderBareArm(workingForm, stack, light, hand, arm, equipProgress, swingProgress, sidePose, state, stencilMap);
+                renderBareArm(workingForm, stack, light, hand, arm, equipProgress, swingProgress, sidePose, state, target.transition, stencilMap);
             }
         }
         finally
@@ -545,7 +545,7 @@ public class PovHandRenderer
     }
 
 
-    private static void renderBareArm(Form workingForm, MatrixStack stack, int light, Hand hand, Arm arm, float equipProgress, float swingProgress, PoseTransform sidePose, HandState state, StencilMap stencilMap)
+    private static void renderBareArm(Form workingForm, MatrixStack stack, int light, Hand hand, Arm arm, float equipProgress, float swingProgress, PoseTransform sidePose, HandState state, float transition, StencilMap stencilMap)
     {
         FormRenderer<?> renderer = FormUtilsClient.getRenderer(workingForm);
 
@@ -560,7 +560,7 @@ public class PovHandRenderer
 
         stack.push();
         applyBareArmTransform(stack, arm, equipProgress, swingProgress);
-        modelRenderer.renderPovArmBranch(stack, light, hand, tint, stencilMap);
+        modelRenderer.renderPovArmBranch(stack, light, hand, tint, transition, stencilMap);
         stack.pop();
     }
 
