@@ -32,6 +32,16 @@ public class PovClip extends CameraClip
     public final ValueInt perspective = new ValueInt("perspective", 0, 0, 2);
     public final ValueFloat fov = new ValueFloat("fov", 70F, 1F, 180F);
     public final KeyframeChannel<Float> fovKeyframes = new KeyframeChannel<>("fov_keyframes", KeyframeFactories.FLOAT);
+    public final KeyframeChannel<Integer> perspectiveKeyframes = new KeyframeChannel<>("perspective_keyframes", KeyframeFactories.INTEGER);
+    public final KeyframeChannel<Boolean> headLookKeyframes = new KeyframeChannel<>("head_look_keyframes", KeyframeFactories.BOOLEAN);
+    public final KeyframeChannel<Boolean> hardcoreLookKeyframes = new KeyframeChannel<>("hardcore_look_keyframes", KeyframeFactories.BOOLEAN);
+    public final KeyframeChannel<Boolean> blockOutlineKeyframes = new KeyframeChannel<>("block_outline_keyframes", KeyframeFactories.BOOLEAN);
+    public final KeyframeChannel<Boolean> handsKeyframes = new KeyframeChannel<>("hands_keyframes", KeyframeFactories.BOOLEAN);
+    public final KeyframeChannel<Boolean> hudKeyframes = new KeyframeChannel<>("hud_keyframes", KeyframeFactories.BOOLEAN);
+    public final KeyframeChannel<Boolean> crosshairKeyframes = new KeyframeChannel<>("crosshair_keyframes", KeyframeFactories.BOOLEAN);
+    public final KeyframeChannel<Boolean> actionsKeyframes = new KeyframeChannel<>("actions_keyframes", KeyframeFactories.BOOLEAN);
+    public final KeyframeChannel<Boolean> screenEffectsKeyframes = new KeyframeChannel<>("screen_effects_keyframes", KeyframeFactories.BOOLEAN);
+    public final KeyframeChannel<Boolean> cursorKeyframes = new KeyframeChannel<>("cursor_keyframes", KeyframeFactories.BOOLEAN);
 
 
     public static void setHeadLookEvaluator(IHeadLookEvaluator evaluator)
@@ -59,6 +69,16 @@ public class PovClip extends CameraClip
         this.add(this.perspective);
         this.add(this.fov);
         this.add(this.fovKeyframes);
+        this.add(this.perspectiveKeyframes);
+        this.add(this.headLookKeyframes);
+        this.add(this.hardcoreLookKeyframes);
+        this.add(this.blockOutlineKeyframes);
+        this.add(this.handsKeyframes);
+        this.add(this.hudKeyframes);
+        this.add(this.crosshairKeyframes);
+        this.add(this.actionsKeyframes);
+        this.add(this.screenEffectsKeyframes);
+        this.add(this.cursorKeyframes);
     }
 
 
@@ -87,6 +107,87 @@ public class PovClip extends CameraClip
         }
 
         return this.fov.get();
+    }
+
+
+    private static boolean evalFlag(KeyframeChannel<Boolean> channel, ValueBoolean fallback, float relativeTick)
+    {
+        if (channel != null && !channel.isEmpty())
+        {
+            return Boolean.TRUE.equals(channel.interpolate(relativeTick));
+        }
+
+        return fallback.get();
+    }
+
+
+    public int getEffectivePerspective(float relativeTick)
+    {
+        if (!this.perspectiveKeyframes.isEmpty())
+        {
+            Integer value = this.perspectiveKeyframes.interpolate(relativeTick);
+
+            if (value != null)
+            {
+                return Math.max(0, Math.min(2, value));
+            }
+        }
+
+        return this.perspective.get();
+    }
+
+
+    public boolean isHeadLookActive(float relativeTick)
+    {
+        return evalFlag(this.headLookKeyframes, this.headLook, relativeTick);
+    }
+
+
+    public boolean isHardcoreLookActive(float relativeTick)
+    {
+        return evalFlag(this.hardcoreLookKeyframes, this.hardcoreLook, relativeTick);
+    }
+
+
+    public boolean isBlockOutlineActive(float relativeTick)
+    {
+        return evalFlag(this.blockOutlineKeyframes, this.blockOutline, relativeTick);
+    }
+
+
+    public boolean isHandsActive(float relativeTick)
+    {
+        return evalFlag(this.handsKeyframes, this.hands, relativeTick);
+    }
+
+
+    public boolean isHudActive(float relativeTick)
+    {
+        return evalFlag(this.hudKeyframes, this.hud, relativeTick);
+    }
+
+
+    public boolean isCrosshairActive(float relativeTick)
+    {
+        return evalFlag(this.crosshairKeyframes, this.crosshair, relativeTick);
+    }
+
+
+    public boolean isActionsActive(float relativeTick)
+    {
+        return evalFlag(this.actionsKeyframes, this.actions, relativeTick);
+    }
+
+
+    public boolean isScreenEffectsActive(float relativeTick)
+    {
+        return evalFlag(this.screenEffectsKeyframes, this.screenEffects, relativeTick);
+    }
+
+
+    public boolean isCursorActive(float relativeTick)
+    {
+        return evalFlag(this.cursorKeyframes, this.cursor, relativeTick);
     }
 
 

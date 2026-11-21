@@ -75,7 +75,17 @@ public class PovCameraClips
 
 
     /**
-     * Resolves the target {@link Replay} referenced by {@link PovClip#selector}.
+     * Resolves an explicit replay index or {@code -1} when unset/out of bounds (no auto-selection).
+     */
+    public static int resolveReplayIndex(int selector, int replayCount)
+    {
+        return selector >= 0 && selector < replayCount ? selector : -1;
+    }
+
+
+    /**
+     * Resolves the target {@link Replay} explicitly selected by {@link PovClip#selector},
+     * returning {@code null} when unset or out of range (no automatic replay selection).
      */
     public static Replay resolveReplay(Film film, PovClip clip)
     {
@@ -85,37 +95,9 @@ public class PovCameraClips
         }
 
         List<Replay> list = film.replays.getList();
-        int selector = clip.selector.get();
+        int index = resolveReplayIndex(clip.selector.get(), list.size());
 
-        if (selector >= 0 && selector < list.size())
-        {
-            return list.get(selector);
-        }
-
-        Replay fpReplay = film.getFirstPersonReplay();
-
-        if (fpReplay != null)
-        {
-            return fpReplay;
-        }
-
-        for (Replay replay : list)
-        {
-            if (replay.povEnabled.get())
-            {
-                return replay;
-            }
-        }
-
-        for (Replay replay : list)
-        {
-            if (replay.enabled.get())
-            {
-                return replay;
-            }
-        }
-
-        return list.isEmpty() ? null : list.get(0);
+        return index >= 0 ? list.get(index) : null;
     }
 
 
@@ -131,7 +113,14 @@ public class PovCameraClips
 
         PovClip active = getActivePovClip(film.camera, ticks);
 
-        if (active == null || !active.headLook.get() || active.perspective.get() != 0)
+        if (active == null)
+        {
+            return false;
+        }
+
+        float rel = ticks - active.tick.get();
+
+        if (!active.isHeadLookActive(rel) || active.getEffectivePerspective(rel) != 0)
         {
             return false;
         }

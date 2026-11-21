@@ -111,11 +111,12 @@ public class PovHeadLookEvaluator
             return;
         }
 
+        float relativeTick = context.relativeTick + context.transition;
         float fov = clip.getEffectiveFov(context);
 
         position.angle.fov = fov;
 
-        if (!clip.headLook.get())
+        if (!clip.isHeadLookActive(relativeTick))
         {
             return;
         }
@@ -138,7 +139,7 @@ public class PovHeadLookEvaluator
         Vector3d eye = null;
         Angle angles = null;
 
-        if (clip.hardcoreLook.get() && form != null && context instanceof CameraClipContext cameraContext)
+        if (clip.isHardcoreLookActive(relativeTick) && form != null && context instanceof CameraClipContext cameraContext)
         {
             MatrixCache matrices = FormUtilsClient.getRenderer(form).collectMatrices(entity, context.transition);
             String headBone = findHeadBone(matrices.keySet());
@@ -172,7 +173,7 @@ public class PovHeadLookEvaluator
             angles = interpolateEntityAngle(entity, fov, context.transition);
         }
 
-        applyPerspective(clip.perspective.get(), eye, angles, fov, position);
+        applyPerspective(clip.getEffectivePerspective(relativeTick), eye, angles, fov, position);
     }
 
 

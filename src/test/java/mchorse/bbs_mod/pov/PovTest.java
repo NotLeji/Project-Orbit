@@ -96,6 +96,7 @@ import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
 import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
+import mchorse.bbs_mod.ui.pov.PovOverlayGizmo;
 import mchorse.bbs_mod.ui.pov.UIConstrainedNumericKeyframeFactory;
 import mchorse.bbs_mod.ui.pov.UIHotbarIntegerKeyframeFactory;
 import mchorse.bbs_mod.ui.pov.UIHotbarItemKeyframeFactory;
@@ -166,6 +167,7 @@ public class PovTest
         testRecordingRangeBoundariesAndSubRecorders();
         testActionRecordersDeduplicationAndThresholds();
         testRecordingSessionMergeAndActionSuppression();
+        testPovClipExplicitSelectorKeyframesAndOverlayGizmoMath();
 
         if (failures > 0)
         {
@@ -1811,6 +1813,91 @@ public class PovTest
         check(fullTargetKeyframes.hud.health.interpolate(0F) == 20, "Full record replaces non-authored hotbar_health");
         check(fullTargetKeyframes.hud.armor.isEmpty(), "Full record clears stale non-authored hotbar_armor");
         check(fullTargetActions.get().size() == 1 && fullTargetActions.get(0).layer.get() == RecordedPovActions.LAYER_BOSS_BAR_MIN, "Full record preserves BossBar seeded layer 12");
+    }
+
+
+    private static void testPovClipExplicitSelectorKeyframesAndOverlayGizmoMath()
+    {
+        PovClip clip = new PovClip();
+
+        check(PovCameraClips.resolveReplayIndex(clip.selector.get(), 3) == -1, "Unset PovClip selector (-1) never auto-selects a replay");
+        check(PovCameraClips.resolveReplayIndex(5, 3) == -1, "Out-of-bounds PovClip selector never auto-selects a replay");
+        check(PovCameraClips.resolveReplayIndex(1, 3) == 1, "Explicit PovClip selector resolves selected replay index");
+        check(PovCameraClips.resolveReplay(null, clip) == null, "Null film returns null replay safely");
+
+        check(!clip.isHardcoreLookActive(0F) && clip.isHandsActive(0F), "Empty PovClip keyframe channels fall back to base toggles");
+
+        clip.perspectiveKeyframes.insert(0F, 0);
+        clip.perspectiveKeyframes.insert(10F, 2);
+        clip.headLookKeyframes.insert(0F, true);
+        clip.headLookKeyframes.insert(10F, false);
+        clip.hardcoreLookKeyframes.insert(0F, false);
+        clip.hardcoreLookKeyframes.insert(10F, true);
+        clip.blockOutlineKeyframes.insert(0F, true);
+        clip.blockOutlineKeyframes.insert(10F, false);
+        clip.handsKeyframes.insert(0F, true);
+        clip.handsKeyframes.insert(10F, false);
+        clip.hudKeyframes.insert(0F, true);
+        clip.hudKeyframes.insert(10F, false);
+        clip.crosshairKeyframes.insert(0F, true);
+        clip.crosshairKeyframes.insert(10F, false);
+        clip.actionsKeyframes.insert(0F, true);
+        clip.actionsKeyframes.insert(10F, false);
+        clip.screenEffectsKeyframes.insert(0F, true);
+        clip.screenEffectsKeyframes.insert(10F, false);
+        clip.cursorKeyframes.insert(0F, true);
+        clip.cursorKeyframes.insert(10F, false);
+
+        PovClip restored = new PovClip();
+        restored.fromData(clip.toData());
+
+        check(restored.getEffectivePerspective(0F) == 0 && restored.getEffectivePerspective(12F) == 2, "PovClip perspective keyframes evaluate per-tick across serialization");
+        check(restored.isHeadLookActive(0F) && !restored.isHeadLookActive(12F), "PovClip headLook keyframes evaluate per-tick");
+        check(!restored.isHardcoreLookActive(0F) && restored.isHardcoreLookActive(12F), "PovClip hardcoreLook keyframes evaluate per-tick");
+        check(restored.isBlockOutlineActive(0F) && !restored.isBlockOutlineActive(12F), "PovClip blockOutline keyframes evaluate per-tick");
+        check(restored.isHandsActive(0F) && !restored.isHandsActive(12F), "PovClip hands keyframes evaluate per-tick");
+        check(restored.isHudActive(0F) && !restored.isHudActive(12F), "PovClip hud keyframes evaluate per-tick");
+        check(restored.isCrosshairActive(0F) && !restored.isCrosshairActive(12F), "PovClip crosshair keyframes evaluate per-tick");
+        check(restored.isActionsActive(0F) && !restored.isActionsActive(12F), "PovClip actions keyframes evaluate per-tick");
+        check(restored.isScreenEffectsActive(0F) && !restored.isScreenEffectsActive(12F), "PovClip screenEffects keyframes evaluate per-tick");
+        check(restored.isCursorActive(0F) && !restored.isCursorActive(12F), "PovClip cursor keyframes evaluate per-tick");
+
+        GuiSlotSchema schema = GuiSlotSchema.getOrDefault(GuiSlotSchema.GUI_INVENTORY);
+        Transform guiEdited = PovOverlayGizmo.applyGuiRect(schema, Transform.DEFAULT, 120F, 50F, 384F, 299F, 480, 270, false);
+        PovOverlayGizmo.Rect guiRect = PovOverlayGizmo.computeGuiRect(schema, guiEdited, 480, 270, false);
+
+        check(Math.abs(guiRect.x1 - 120F) < 0.01F && Math.abs(guiRect.y1 - 50F) < 0.01F
+            && Math.abs(guiRect.x2 - 384F) < 0.01F && Math.abs(guiRect.y2 - 299F) < 0.01F,
+            "Fake GUI gizmo rect round-trips through applyGuiRect/computeGuiRect");
+
+        Transform hotbarEdited = PovOverlayGizmo.applyHotbarRect(Transform.DEFAULT, 140F, 220F, 413F, 253F, 480F, 270F);
+        PovOverlayGizmo.Rect hotbarRect = PovOverlayGizmo.computeHotbarRect(hotbarEdited, 480F, 270F);
+
+        check(Math.abs(hotbarRect.x1 - 140F) < 0.01F && Math.abs(hotbarRect.y1 - 220F) < 0.01F
+            && Math.abs(hotbarRect.x2 - 413F) < 0.01F && Math.abs(hotbarRect.y2 - 253F) < 0.01F,
+            "Hotbar gizmo rect round-trips through applyHotbarRect/computeHotbarRect");
+
+        Transform heartsEdited = PovOverlayGizmo.applySubLayoutRect(
+            hotbarEdited, Transform.DEFAULT,
+            HotbarLayoutTransform.HEARTS_PIVOT_X, HotbarLayoutTransform.HEARTS_PIVOT_Y,
+            81F, 9F, 150F, 200F, 271.5F, 213.5F, 480F, 270F
+        );
+        PovOverlayGizmo.Rect heartsRect = PovOverlayGizmo.computeSubLayoutRect(
+            hotbarEdited, heartsEdited,
+            HotbarLayoutTransform.HEARTS_PIVOT_X, HotbarLayoutTransform.HEARTS_PIVOT_Y,
+            81F, 9F, 480F, 270F
+        );
+
+        check(Math.abs(heartsRect.x1 - 150F) < 0.01F && Math.abs(heartsRect.y1 - 200F) < 0.01F
+            && Math.abs(heartsRect.x2 - 271.5F) < 0.01F && Math.abs(heartsRect.y2 - 213.5F) < 0.01F,
+            "HUD sub-layout gizmo rect round-trips under scaled master layout");
+
+        Transform cursorEdited = PovOverlayGizmo.applyCursorRect(Transform.DEFAULT, 300F, 100F, 332F, 132F, 1F, 480F, 270F);
+        PovOverlayGizmo.Rect cursorRect = PovOverlayGizmo.computeCursorRect(cursorEdited, 1F, 480F, 270F);
+
+        check(Math.abs(cursorRect.x1 - 300F) < 0.01F && Math.abs(cursorRect.y1 - 100F) < 0.01F
+            && Math.abs(cursorRect.x2 - 332F) < 0.01F && Math.abs(cursorRect.y2 - 132F) < 0.01F,
+            "Cursor gizmo rect round-trips through applyCursorRect/computeCursorRect");
     }
 
 

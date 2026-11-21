@@ -12,6 +12,7 @@ import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.replays.UIRecordOverlayPanel;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
+import mchorse.bbs_mod.ui.utils.UIUtils;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.camera.controller.RunnerCameraController;
@@ -42,6 +43,8 @@ public class FilmRecordingController
     private int recordingTick;
     private boolean recording;
     private int recordingCountdown;
+    private int lastCountdownSec = -1;
+    private boolean startSoundPlayed;
     private List<String> recordingGroups;
     private BaseType recordingOld;
 
@@ -87,6 +90,8 @@ public class FilmRecordingController
         this.recordingTick = this.controller.getTick();
         this.recording = true;
         this.recordingCountdown = Math.max(0, TimeUtils.toTick(BBSSettings.recordingCountdown.get()));
+        this.lastCountdownSec = -1;
+        this.startSoundPlayed = false;
         this.recordingGroups = groups;
 
         this.recordingOld = this.controller.getReplay().keyframes.toData();
@@ -152,7 +157,14 @@ public class FilmRecordingController
             return;
         }
 
+        if (this.startSoundPlayed)
+        {
+            UIUtils.playClick(0.5F);
+        }
+
         this.recording = false;
+        this.startSoundPlayed = false;
+        this.lastCountdownSec = -1;
         this.recordingGroups = null;
 
         if (this.controller.getControlled() != null)
@@ -231,6 +243,14 @@ public class FilmRecordingController
         {
             if (this.recordingCountdown > 0)
             {
+                int sec = (int) Math.ceil(this.recordingCountdown / 20D);
+
+                if (sec != this.lastCountdownSec)
+                {
+                    this.lastCountdownSec = sec;
+                    UIUtils.playClick(1F);
+                }
+
                 this.recordingCountdown -= 1;
 
                 this.startPlayback();
@@ -238,6 +258,12 @@ public class FilmRecordingController
 
             if (this.recordingCountdown <= 0)
             {
+                if (!this.startSoundPlayed)
+                {
+                    this.startSoundPlayed = true;
+                    UIUtils.playClick(2F);
+                }
+
                 boolean stopped = !runner.isRunning();
 
                 if (BBSSettings.editorLoop.get())

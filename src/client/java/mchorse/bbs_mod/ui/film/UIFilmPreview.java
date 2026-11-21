@@ -21,6 +21,7 @@ import mchorse.bbs_mod.settings.ui.UISettingsOverlayPanel;
 import mchorse.bbs_mod.ui.Keys;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.overlays.UIFrameOverlays;
+import mchorse.bbs_mod.ui.pov.PovOverlayGizmo;
 import mchorse.bbs_mod.ui.utils.context.ContextMenuManager;
 import mchorse.bbs_mod.ui.film.controller.UIMotionPathContextMenu;
 import mchorse.bbs_mod.ui.film.lod.UILodContextMenu;
@@ -78,6 +79,7 @@ public class UIFilmPreview extends UIElement
     private UIFilmPanel panel;
     private UIPlacementGizmo placementGizmo;
     private UICircleGizmo circleGizmo;
+    private PovOverlayGizmo povOverlayGizmo;
     private boolean showPreviewControls = true;
 
     public UIElement icons;
@@ -119,6 +121,7 @@ public class UIFilmPreview extends UIElement
         this.panel = filmPanel;
         this.placementGizmo = new UIPlacementGizmo(filmPanel);
         this.circleGizmo = new UICircleGizmo(filmPanel);
+        this.povOverlayGizmo = new PovOverlayGizmo(filmPanel);
 
         this.icons = UI.row(0, 0);
         this.icons.row().resize();
@@ -561,6 +564,11 @@ public class UIFilmPreview extends UIElement
                 return true;
             }
 
+            if (this.showPreviewControls && this.povOverlayGizmo.mouseClicked(context, area))
+            {
+                return true;
+            }
+
             return this.panel.replayEditor.clickViewport(context, area);
         }
 
@@ -577,6 +585,11 @@ public class UIFilmPreview extends UIElement
         }
 
         if (this.placementGizmo.mouseReleased(context))
+        {
+            return true;
+        }
+
+        if (this.povOverlayGizmo.mouseReleased(context))
         {
             return true;
         }
@@ -694,6 +707,7 @@ public class UIFilmPreview extends UIElement
         {
             this.placementGizmo.render(context, area);
             this.circleGizmo.render(context, area);
+            this.povOverlayGizmo.render(context, area);
         }
 
         this.panel.getController().renderHUD(context, this.hud, this.navBlock);

@@ -56,7 +56,6 @@ public class UIReplayPropertiesPanel extends UIElement
     public UISection povSection;
     public UINestedEdit povPickEdit;
     public UIToggle hardcoreLook;
-    public UIToggle cameraShake;
     public UIToggle shadow;
     public UITrackpad shadowSize;
     public UIToggle shadowFollow;
@@ -132,9 +131,8 @@ public class UIReplayPropertiesPanel extends UIElement
         this.nameTag.textbox.setPlaceholder(UIKeys.FILM_REPLAY_NAME_TAG);
         this.povPickEdit = new UINestedEdit((editing) -> this.openPovBaseFormEditor(editing));
         this.hardcoreLook = this.bound(new UIToggle(IKey.constant("Hardcore look"), (b) -> this.edit((replay) -> replay.povHardcoreLook.set(b.getValue()))), (r) -> this.hardcoreLook.setValue(r.povHardcoreLook.get()));
-        this.cameraShake = this.bound(new UIToggle(IKey.constant("Camera shake"), (b) -> this.edit((replay) -> replay.povCameraShake.set(b.getValue()))), (r) -> this.cameraShake.setValue(r.povCameraShake.get()));
         this.povSection = new UISection(IKey.constant("POV"));
-        this.povSection.fields.add(this.povPickEdit, this.hardcoreLook, this.cameraShake);
+        this.povSection.fields.add(this.povPickEdit, this.hardcoreLook);
         this.povSection.setExpanded(false);
         this.shadow = this.bound(new UIToggle(UIKeys.CAMERA_PANELS_ENABLED, (b) -> this.edit((replay) -> replay.shadow.set(b.getValue()))), (r) -> this.shadow.setValue(r.shadow.get()));
         this.shadowSize = this.bound(new UITrackpad((v) -> this.edit((replay) -> replay.shadowSize.set(v.floatValue()))), (r) -> this.shadowSize.setValue(r.shadowSize.get()));

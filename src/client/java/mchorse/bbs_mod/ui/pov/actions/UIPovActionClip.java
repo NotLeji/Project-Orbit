@@ -10,6 +10,7 @@ import mchorse.bbs_mod.ui.film.clips.UIClip;
 import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
 import mchorse.bbs_mod.ui.film.utils.keyframes.UIFilmKeyframes;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
+import mchorse.bbs_mod.ui.framework.elements.input.items.FoldState;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeEditor;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.utils.icons.Icon;
@@ -17,7 +18,9 @@ import mchorse.bbs_mod.utils.clips.Clips;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Shared base inspector for panel-first {@link PovActionClip} UIs with embedded
@@ -25,6 +28,7 @@ import java.util.List;
  */
 public abstract class UIPovActionClip <T extends PovActionClip> extends UIClip<T>
 {
+    private static final Map<Class<?>, FoldState<String>> SECTION_FOLDS = new HashMap<>();
     public UIButton editKeyframes;
     public UIKeyframeEditor keyframeEditor;
 
@@ -57,12 +61,21 @@ public abstract class UIPovActionClip <T extends PovActionClip> extends UIClip<T
 
     protected void addSheet(List<UIKeyframeSheet> sheets, String label, int color, Icon icon, KeyframeChannel<?> channel)
     {
+        this.addSheet(sheets, null, label, color, icon, channel);
+    }
+
+
+    protected void addSheet(List<UIKeyframeSheet> sheets, UIKeyframeSheet.Section section, String label, int color, Icon icon, KeyframeChannel<?> channel)
+    {
         if (channel == null)
         {
             return;
         }
 
-        sheets.add(new UIKeyframeSheet(channel.getId(), IKey.constant(label), color, channel, null).icon(icon));
+        UIKeyframeSheet sheet = new UIKeyframeSheet(channel.getId(), IKey.constant(label), color, channel, null).icon(icon);
+
+        sheet.section = section;
+        sheets.add(sheet);
     }
 
 
@@ -113,6 +126,10 @@ public abstract class UIPovActionClip <T extends PovActionClip> extends UIClip<T
         {
             this.keyframeEditor.view.addSheet(sheet);
         }
+
+        FoldState<String> folds = SECTION_FOLDS.computeIfAbsent(this.getClass(), (k) -> new FoldState<>(true));
+
+        this.keyframeEditor.view.getDopeSheet().setExpanded(folds);
     }
 
 

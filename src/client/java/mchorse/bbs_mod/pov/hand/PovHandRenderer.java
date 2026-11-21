@@ -237,12 +237,13 @@ public class PovHandRenderer
 
         if (playback != null && playback.replay != null)
         {
-            if (playback.povClip != null && !playback.povClip.hands.get())
+            float cursor = PovPlaybackContext.getPlaybackCursor(playback.controller, tickDelta);
+
+            if (playback.povClip != null && !playback.povClip.isHandsActive(cursor - playback.povClip.tick.get()))
             {
                 return null;
             }
 
-            float cursor = PovPlaybackContext.getPlaybackCursor(playback.controller, tickDelta);
             IEntity entity = playback.controller.getEntities().get(playback.replay.getId());
             boolean cameraShake = playback.povClip == null || playback.povClip.cameraShake.get();
 
@@ -281,7 +282,7 @@ public class PovHandRenderer
             {
                 PovClip activeClip = PovCameraClips.getActivePovClip(film.camera, (int) Math.floor(cursor));
 
-                if (activeClip == null || !activeClip.hands.get())
+                if (activeClip == null || !activeClip.isHandsActive(cursor - activeClip.tick.get()))
                 {
                     return null;
                 }

@@ -59,7 +59,23 @@ public class PovBlockOutlineRenderer
      */
     public static boolean shouldRenderForClip(PovClip clip)
     {
-        return clip != null && clip.headLook.get() && clip.blockOutline.get();
+        return shouldRenderForClip(clip, 0F);
+    }
+
+
+    /**
+     * Returns whether {@code clip} enables POV block outline rendering at {@code cursor}.
+     */
+    public static boolean shouldRenderForClip(PovClip clip, float cursor)
+    {
+        if (clip == null)
+        {
+            return false;
+        }
+
+        float relativeTick = cursor - clip.tick.get();
+
+        return clip.isHeadLookActive(relativeTick) && clip.isBlockOutlineActive(relativeTick);
     }
 
 
@@ -79,7 +95,7 @@ public class PovBlockOutlineRenderer
         {
             if (playback.povClip != null)
             {
-                return shouldRenderForClip(playback.povClip);
+                return shouldRenderForClip(playback.povClip, playback.cursor);
             }
 
             return playback.film != null && playback.film.hasFirstPerson();
@@ -106,7 +122,7 @@ public class PovBlockOutlineRenderer
                 float cursor = PovPlaybackContext.getRunnerCursor(filmPanel.getRunner(), 0F);
                 PovClip activeClip = PovCameraClips.getActivePovClip(film.camera, (int) Math.floor(cursor));
 
-                return shouldRenderForClip(activeClip);
+                return shouldRenderForClip(activeClip, cursor);
             }
         }
 

@@ -10,6 +10,7 @@ import mchorse.bbs_mod.ui.forms.editors.panels.widgets.UIItemStack;
 import mchorse.bbs_mod.ui.framework.elements.UISection;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
+import mchorse.bbs_mod.ui.framework.elements.input.UIPropTransform;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.framework.elements.input.text.UITextbox;
@@ -17,6 +18,7 @@ import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
+import mchorse.bbs_mod.utils.pose.Transform;
 import net.minecraft.item.ItemStack;
 
 import java.util.List;
@@ -45,6 +47,7 @@ public class UIGuiActionClip extends UIPovActionClip<GuiPovActionClip>
 
     public UIButton guiTypeButton;
     public UITextbox guiTitle;
+    public UIPropTransform guiLayoutTransform;
     public UITrackpad guiOpacity;
     public UITrackpad bgOpacity;
     public UIToggle cursorVisible;
@@ -144,6 +147,21 @@ public class UIGuiActionClip extends UIPovActionClip<GuiPovActionClip>
 
         this.guiTitle = this.textbox(128, this.clip.guiTitle);
         this.guiTitle.placeholder(IKey.constant("Custom Title (optional)"));
+
+        this.guiLayoutTransform = new UIPropTransform();
+        this.guiLayoutTransform.callbacks(
+            () -> {},
+            () ->
+            {
+                Transform copy = this.guiLayoutTransform.getTransform().copy();
+
+                this.writeChannelLinear(this.clip.guiLayout, copy);
+            }
+        );
+        this.bind(this.guiLayoutTransform, () ->
+        {
+            this.guiLayoutTransform.setTransform(this.clip.resolveGuiLayout(this.getActionSampleTick()).copy());
+        });
 
         this.guiOpacity = new UITrackpad((v) -> this.writeChannelLinear(this.clip.guiOpacity, v.floatValue()));
         this.guiOpacity.limit(0F, 1F);
@@ -463,6 +481,8 @@ public class UIGuiActionClip extends UIPovActionClip<GuiPovActionClip>
             IKey.constant("GUI"),
             this.guiTypeButton,
             this.guiTitle,
+            UI.label(IKey.constant("Layout")),
+            this.guiLayoutTransform,
             UI.label(IKey.constant("GUI Opacity / BG Opacity")),
             UI.row(this.guiOpacity, this.bgOpacity),
             this.cursorVisible,
@@ -615,37 +635,43 @@ public class UIGuiActionClip extends UIPovActionClip<GuiPovActionClip>
     @Override
     protected void collectKeyframeSheets(List<UIKeyframeSheet> sheets)
     {
-        this.addSheet(sheets, "GUI Layout", Colors.GREEN, Icons.POSE, this.clip.guiLayout);
-        this.addSheet(sheets, "GUI Opacity", Colors.WHITE, Icons.FADING, this.clip.guiOpacity);
-        this.addSheet(sheets, "BG Opacity", Colors.LIGHTEST_GRAY, Icons.FADING, this.clip.bgOpacity);
-        this.addSheet(sheets, "Cursor Layout", Colors.CYAN, Icons.POINTER, this.clip.cursorLayout);
-        this.addSheet(sheets, "Cursor Visible", Colors.WHITE, Icons.VISIBLE, this.clip.cursorVisible);
-        this.addSheet(sheets, "Cursor Item", Colors.ORANGE, Icons.BLOCK, this.clip.cursorItem);
-        this.addSheet(sheets, "Mouse Buttons", Colors.YELLOW, Icons.POINTER, this.clip.mouseButtons);
-        this.addSheet(sheets, "Mouse Scroll", Colors.BLUE, Icons.MOVE_UP, this.clip.mouseScroll);
-        this.addSheet(sheets, "Drag Slots", Colors.MAGENTA, Icons.EXCHANGE, this.clip.guiDragSlots);
+        UIKeyframeSheet.Section guiSection = new UIKeyframeSheet.Section("gui_action/gui", IKey.constant("GUI"), Icons.LAYOUT, Colors.GREEN);
+        UIKeyframeSheet.Section cursorSection = new UIKeyframeSheet.Section("gui_action/cursor", IKey.constant("Cursor"), Icons.POINTER, Colors.CYAN);
+        UIKeyframeSheet.Section slotsSection = new UIKeyframeSheet.Section("gui_action/slots", IKey.constant("Slots"), Icons.ADD, Colors.ORANGE);
+        UIKeyframeSheet.Section recipeSection = new UIKeyframeSheet.Section("gui_action/recipe_book", IKey.constant("Recipe Book"), Icons.FILE, 0x40bfff);
+        UIKeyframeSheet.Section screenSection = new UIKeyframeSheet.Section("gui_action/screen", IKey.constant("Screen"), Icons.PROPERTIES, Colors.LIGHTEST_GRAY);
+
+        this.addSheet(sheets, guiSection, "GUI Layout", Colors.GREEN, Icons.POSE, this.clip.guiLayout);
+        this.addSheet(sheets, guiSection, "GUI Opacity", Colors.WHITE, Icons.FADING, this.clip.guiOpacity);
+        this.addSheet(sheets, guiSection, "BG Opacity", Colors.LIGHTEST_GRAY, Icons.FADING, this.clip.bgOpacity);
+        this.addSheet(sheets, cursorSection, "Cursor Layout", Colors.CYAN, Icons.POINTER, this.clip.cursorLayout);
+        this.addSheet(sheets, cursorSection, "Cursor Visible", Colors.WHITE, Icons.VISIBLE, this.clip.cursorVisible);
+        this.addSheet(sheets, cursorSection, "Cursor Item", Colors.ORANGE, Icons.BLOCK, this.clip.cursorItem);
+        this.addSheet(sheets, cursorSection, "Mouse Buttons", Colors.YELLOW, Icons.POINTER, this.clip.mouseButtons);
+        this.addSheet(sheets, cursorSection, "Mouse Scroll", Colors.BLUE, Icons.MOVE_UP, this.clip.mouseScroll);
+        this.addSheet(sheets, cursorSection, "Drag Slots", Colors.MAGENTA, Icons.EXCHANGE, this.clip.guiDragSlots);
 
         String guiId = this.clip.guiId.get();
         GuiSlotSchema schema = this.clip.getSchema();
 
         if (!schema.containerSlots().isEmpty())
         {
-            this.addSheet(sheets, guiId + " Slots", Colors.ORANGE, Icons.LAYOUT, this.clip.slotChannels.getStringChannel(guiId, GuiSlotChannels.GUI_SLOTS));
+            this.addSheet(sheets, slotsSection, guiId + " Slots", Colors.ORANGE, Icons.LAYOUT, this.clip.slotChannels.getStringChannel(guiId, GuiSlotChannels.GUI_SLOTS));
         }
 
         if (!schema.craftingSlots().isEmpty())
         {
-            this.addSheet(sheets, guiId + " Crafting Grid", Colors.GREEN, Icons.ADD, this.clip.slotChannels.getStringChannel(guiId, GuiSlotChannels.CRAFTING_GRID));
+            this.addSheet(sheets, slotsSection, guiId + " Crafting Grid", Colors.GREEN, Icons.ADD, this.clip.slotChannels.getStringChannel(guiId, GuiSlotChannels.CRAFTING_GRID));
         }
 
         if (schema.supportsRecipeBook())
         {
-            this.addSheet(sheets, "Recipe Book Open", Colors.CYAN, Icons.FILE, this.clip.slotChannels.getBooleanChannel(guiId, GuiSlotChannels.RECIPE_BOOK_OPEN));
-            this.addSheet(sheets, "Recipe Book Filter", Colors.CYAN, Icons.FILTER, this.clip.slotChannels.getBooleanChannel(guiId, GuiSlotChannels.RECIPE_BOOK_FILTER));
-            this.addSheet(sheets, "Recipe Book Tab", Colors.CYAN, Icons.PROPERTIES, this.clip.slotChannels.getIntChannel(guiId, GuiSlotChannels.RECIPE_BOOK_TAB));
-            this.addSheet(sheets, "Recipe Book Page", Colors.CYAN, Icons.ARROW_RIGHT, this.clip.slotChannels.getIntChannel(guiId, GuiSlotChannels.RECIPE_BOOK_PAGE));
-            this.addSheet(sheets, "Recipe Book Search", Colors.CYAN, Icons.SEARCH, this.clip.slotChannels.getStringChannel(guiId, GuiSlotChannels.RECIPE_BOOK_SEARCH));
-            this.addSheet(sheets, "Recipe Book Ghost", Colors.CYAN, Icons.VISIBLE, this.clip.slotChannels.getStringChannel(guiId, GuiSlotChannels.RECIPE_BOOK_GHOST));
+            this.addSheet(sheets, recipeSection, "Recipe Book Open", Colors.CYAN, Icons.FILE, this.clip.slotChannels.getBooleanChannel(guiId, GuiSlotChannels.RECIPE_BOOK_OPEN));
+            this.addSheet(sheets, recipeSection, "Recipe Book Filter", Colors.CYAN, Icons.FILTER, this.clip.slotChannels.getBooleanChannel(guiId, GuiSlotChannels.RECIPE_BOOK_FILTER));
+            this.addSheet(sheets, recipeSection, "Recipe Book Tab", Colors.CYAN, Icons.PROPERTIES, this.clip.slotChannels.getIntChannel(guiId, GuiSlotChannels.RECIPE_BOOK_TAB));
+            this.addSheet(sheets, recipeSection, "Recipe Book Page", Colors.CYAN, Icons.ARROW_RIGHT, this.clip.slotChannels.getIntChannel(guiId, GuiSlotChannels.RECIPE_BOOK_PAGE));
+            this.addSheet(sheets, recipeSection, "Recipe Book Search", Colors.CYAN, Icons.SEARCH, this.clip.slotChannels.getStringChannel(guiId, GuiSlotChannels.RECIPE_BOOK_SEARCH));
+            this.addSheet(sheets, recipeSection, "Recipe Book Ghost", Colors.CYAN, Icons.VISIBLE, this.clip.slotChannels.getStringChannel(guiId, GuiSlotChannels.RECIPE_BOOK_GHOST));
         }
 
         for (KeyframeChannel<?> extra : this.clip.slotChannels.getChannelsForGui(guiId))
@@ -656,7 +682,7 @@ public class UIGuiActionClip extends UIPovActionClip<GuiPovActionClip>
                 && !GuiSlotChannels.CRAFTING_GRID.equals(base)
                 && !base.startsWith("recipe_book_"))
             {
-                this.addSheet(sheets, guiId + "." + base, Colors.LIGHTEST_GRAY, Icons.PROPERTIES, extra);
+                this.addSheet(sheets, screenSection, guiId + "." + base, Colors.LIGHTEST_GRAY, Icons.PROPERTIES, extra);
             }
         }
     }

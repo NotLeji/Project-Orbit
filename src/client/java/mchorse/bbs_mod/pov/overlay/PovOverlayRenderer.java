@@ -63,7 +63,7 @@ public class PovOverlayRenderer
 
         if (playback != null && playback.replay != null)
         {
-            boolean actionsEnabled = playback.povClip == null || playback.povClip.actions.get();
+            boolean actionsEnabled = playback.povClip == null || playback.povClip.isActionsActive(playback.tick - playback.povClip.tick.get());
 
             ParticleActionRenderer.tickReplayParticles(mc, playback.replay, playback.tick, actionsEnabled);
 
@@ -368,17 +368,18 @@ public class PovOverlayRenderer
         float cursor = PovPlaybackContext.getPlaybackCursor(playback.controller, tickDelta);
         float exactTick = playback.replay.getTick(cursor);
         PovClip clip = playback.povClip;
+        float rel = clip == null ? 0F : cursor - clip.tick.get();
 
         return new OverlayTarget(
             playback.film,
             playback.replay,
             exactTick,
-            clip == null || clip.hud.get(),
-            clip == null || clip.crosshair.get(),
-            clip == null || clip.actions.get(),
-            clip == null || clip.screenEffects.get(),
-            clip == null || clip.cursor.get(),
-            clip == null || clip.perspective.get() == 0
+            clip == null || clip.isHudActive(rel),
+            clip == null || clip.isCrosshairActive(rel),
+            clip == null || clip.isActionsActive(rel),
+            clip == null || clip.isScreenEffectsActive(rel),
+            clip == null || clip.isCursorActive(rel),
+            clip == null || clip.getEffectivePerspective(rel) == 0
         );
     }
 
@@ -415,16 +416,18 @@ public class PovOverlayRenderer
 
             Replay replay = PovCameraClips.resolveReplay(film, activeClip);
 
+            float rel = cursor - activeClip.tick.get();
+
             return replay == null ? null : new OverlayTarget(
                 film,
                 replay,
                 replay.getTick(cursor),
-                activeClip.hud.get(),
-                activeClip.crosshair.get(),
-                activeClip.actions.get(),
-                activeClip.screenEffects.get(),
-                activeClip.cursor.get(),
-                activeClip.perspective.get() == 0
+                activeClip.isHudActive(rel),
+                activeClip.isCrosshairActive(rel),
+                activeClip.isActionsActive(rel),
+                activeClip.isScreenEffectsActive(rel),
+                activeClip.isCursorActive(rel),
+                activeClip.getEffectivePerspective(rel) == 0
             );
         }
 

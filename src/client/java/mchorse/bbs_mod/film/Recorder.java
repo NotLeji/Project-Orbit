@@ -15,6 +15,7 @@ import mchorse.bbs_mod.graphics.Draw;
 import mchorse.bbs_mod.morphing.Morph;
 import mchorse.bbs_mod.network.ClientNetwork;
 import mchorse.bbs_mod.pov.recording.PovRecordingSession;
+import mchorse.bbs_mod.ui.utils.UIUtils;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.PlayerUtils;
 import mchorse.bbs_mod.utils.joml.Matrices;
@@ -69,6 +70,8 @@ public class Recorder extends WorldFilmController
     public final PovRecordingSession povSession;
 
     private boolean outside;
+    private boolean startSoundPlayed;
+    private int lastCountdownSec = -1;
 
     /**
      * Where the take is meant to begin, when starting the recording put the player on
@@ -207,6 +210,14 @@ public class Recorder extends WorldFilmController
 
         if (this.countdown > 0)
         {
+            int sec = (int) Math.ceil(this.countdown / 20D);
+
+            if (sec != this.lastCountdownSec)
+            {
+                this.lastCountdownSec = sec;
+                UIUtils.playClick(1F);
+            }
+
             this.countdown -= 1;
 
             return;
@@ -215,6 +226,12 @@ public class Recorder extends WorldFilmController
         if (this.mark != null && !this.giveUpOnMark())
         {
             return;
+        }
+
+        if (!this.startSoundPlayed)
+        {
+            this.startSoundPlayed = true;
+            UIUtils.playClick(2F);
         }
 
         ClientPlayerEntity player = MinecraftClient.getInstance().player;
@@ -354,6 +371,11 @@ public class Recorder extends WorldFilmController
     @Override
     public void shutdown()
     {
+        if (this.startSoundPlayed)
+        {
+            UIUtils.playClick(0.5F);
+        }
+
         this.povSession.finish(this.keyframes, this.getEndTick(), this.getClipEndTick());
 
         Vector3d pos = this.lastPosition;

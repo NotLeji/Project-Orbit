@@ -5,6 +5,7 @@ import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.pov.clip.PovClip;
+import mchorse.bbs_mod.settings.values.base.BaseValueBasic;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
 import mchorse.bbs_mod.ui.film.UIClipsPanel;
@@ -16,23 +17,30 @@ import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UICirculate;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
+import mchorse.bbs_mod.ui.framework.elements.input.items.FoldState;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeEditor;
+import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.utils.UI;
+import mchorse.bbs_mod.ui.utils.icons.Icon;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.clips.Clips;
+import mchorse.bbs_mod.utils.colors.Colors;
+import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 
 import java.util.List;
 
 /**
- * Panel-first clip inspector for {@link PovClip} with embedded FOV keyframe track editor.
+ * Panel-first clip inspector for {@link PovClip} with multi-section keyframe track editor.
  */
 public class UIPovClip extends UIClip<PovClip>
 {
+    private static final FoldState<String> SECTION_FOLDS = new FoldState<>(true);
+
     public UIButton selector;
     public UICirculate perspective;
     public UITrackpad fov;
     public UIButton editKeyframes;
-    public UIKeyframeEditor fovEditor;
+    public UIKeyframeEditor keyframeEditor;
 
     public UIToggle headLook;
     public UIToggle hardcoreLook;
@@ -44,7 +52,6 @@ public class UIPovClip extends UIClip<PovClip>
     public UIToggle actions;
     public UIToggle screenEffects;
     public UIToggle cursor;
-    public UIToggle cameraShake;
 
 
     public UIPovClip(PovClip clip, IUIClipsDelegate editor)
@@ -65,7 +72,7 @@ public class UIPovClip extends UIClip<PovClip>
     {
         super.registerUI();
 
-        this.selector = new UIButton(IKey.constant("Target: Auto (-1)"), (b) -> this.openSelectorMenu());
+        this.selector = new UIButton(IKey.constant("Target: Select source"), (b) -> this.openSelectorMenu());
 
         this.perspective = new UICirculate((b) ->
         {
@@ -81,19 +88,20 @@ public class UIPovClip extends UIClip<PovClip>
         this.fov = this.trackpad(this.clip.fov);
         this.fov.limit(1F, 180F);
 
-        this.fovEditor = new UIKeyframeEditor((consumer) -> new UIFilmKeyframes(this.editor, consumer));
-        this.fovEditor.view.rulerRenderer((context) ->
+        this.keyframeEditor = new UIKeyframeEditor((consumer) -> new UIFilmKeyframes(this.editor, consumer));
+        this.keyframeEditor.view.rulerRenderer((context) ->
         {
-            UIReplaysEditor.renderRuler(context, this.fovEditor.view, (UIClipsPanel) this.editor, (Clips) this.clip.getParent(), this.clip.tick.get());
+            UIReplaysEditor.renderRuler(context, this.keyframeEditor.view, (UIClipsPanel) this.editor, (Clips) this.clip.getParent(), this.clip.tick.get());
         });
-        this.fovEditor.view.single().duration(() -> this.clip.duration.get());
-        this.fovEditor.setUndoId("pov_fov_keyframes");
+        this.keyframeEditor.view.duration(() -> this.clip.duration.get());
+        this.keyframeEditor.setUndoId("pov_keyframes");
 
         this.editKeyframes = new UIButton(UIKeys.CAMERA_PANELS_EDIT_KEYFRAMES, (b) ->
         {
-            this.editor.embedView(this.fovEditor);
-            this.fovEditor.view.resetView();
-            this.fovEditor.view.getGraph().clearSelection();
+            this.rebuildKeyframeSheets();
+            this.editor.embedView(this.keyframeEditor);
+            this.keyframeEditor.view.resetView();
+            this.keyframeEditor.view.getGraph().clearSelection();
         });
 
         this.headLook = this.toggle(IKey.constant("Head look"), this.clip.headLook);
@@ -106,7 +114,6 @@ public class UIPovClip extends UIClip<PovClip>
         this.actions = this.toggle(IKey.constant("Actions"), this.clip.actions);
         this.screenEffects = this.toggle(IKey.constant("Screen effects"), this.clip.screenEffects);
         this.cursor = this.toggle(IKey.constant("Cursor"), this.clip.cursor);
-        this.cameraShake = this.toggle(IKey.constant("Camera shake"), this.clip.cameraShake);
     }
 
 
@@ -135,8 +142,7 @@ public class UIPovClip extends UIClip<PovClip>
             this.crosshair,
             this.actions,
             this.screenEffects,
-            this.cursor,
-            this.cameraShake
+            this.cursor
         ));
     }
 
@@ -147,17 +153,18 @@ public class UIPovClip extends UIClip<PovClip>
         super.fillData();
 
         this.updateSelectorLabel();
-        this.fovEditor.setChannel(this.clip.fovKeyframes, 0x55AAFF);
+        this.rebuildKeyframeSheets();
     }
 
 
     @Override
     public void applyUndoData(MapType data)
     {
-        if ("pov_fov_keyframes".equals(data.getString("embed")))
+        if ("pov_keyframes".equals(data.getString("embed")))
         {
-            this.editor.embedView(this.fovEditor);
-            this.fovEditor.view.resetView();
+            this.rebuildKeyframeSheets();
+            this.editor.embedView(this.keyframeEditor);
+            this.keyframeEditor.view.resetView();
         }
 
         super.applyUndoData(data);
@@ -167,12 +174,45 @@ public class UIPovClip extends UIClip<PovClip>
     @Override
     public void collectUndoData(MapType data)
     {
-        if (this.fovEditor.hasParent())
+        if (this.keyframeEditor.hasParent())
         {
-            data.putString("embed", "pov_fov_keyframes");
+            data.putString("embed", "pov_keyframes");
         }
 
         super.collectUndoData(data);
+    }
+
+
+    private void rebuildKeyframeSheets()
+    {
+        this.keyframeEditor.view.removeAllSheets();
+
+        UIKeyframeSheet.Section camera = new UIKeyframeSheet.Section("pov_clip/camera", IKey.constant("POV Camera"), Icons.CAMERA, 0x40bfff);
+        UIKeyframeSheet.Section layers = new UIKeyframeSheet.Section("pov_clip/layers", IKey.constant("POV Layers"), Icons.VISIBLE, Colors.GREEN);
+
+        this.addSheet(camera, "FOV", 0x55AAFF, Icons.CAMERA, this.clip.fovKeyframes, this.clip.fov);
+        this.addSheet(camera, "Perspective", Colors.ORANGE, Icons.USER, this.clip.perspectiveKeyframes, this.clip.perspective);
+        this.addSheet(camera, "Head Look", Colors.YELLOW, Icons.VISIBLE, this.clip.headLookKeyframes, this.clip.headLook);
+        this.addSheet(camera, "Hardcore Look", Colors.RED, Icons.LIMB, this.clip.hardcoreLookKeyframes, this.clip.hardcoreLook);
+        this.addSheet(camera, "Block Outline", Colors.CYAN, Icons.BLOCK, this.clip.blockOutlineKeyframes, this.clip.blockOutline);
+
+        this.addSheet(layers, "Hands", Colors.ORANGE, Icons.LIMB, this.clip.handsKeyframes, this.clip.hands);
+        this.addSheet(layers, "HUD", Colors.CYAN, Icons.HOTBAR, this.clip.hudKeyframes, this.clip.hud);
+        this.addSheet(layers, "Crosshair", Colors.WHITE, Icons.MORE, this.clip.crosshairKeyframes, this.clip.crosshair);
+        this.addSheet(layers, "Actions", Colors.GREEN, Icons.ACTION, this.clip.actionsKeyframes, this.clip.actions);
+        this.addSheet(layers, "Screen Effects", 0x9d6cff, Icons.FILTER, this.clip.screenEffectsKeyframes, this.clip.screenEffects);
+        this.addSheet(layers, "Cursor", Colors.YELLOW, Icons.CURSOR, this.clip.cursorKeyframes, this.clip.cursor);
+
+        this.keyframeEditor.view.getDopeSheet().setExpanded(SECTION_FOLDS);
+    }
+
+
+    private void addSheet(UIKeyframeSheet.Section section, String label, int color, Icon icon, KeyframeChannel<?> channel, BaseValueBasic property)
+    {
+        UIKeyframeSheet sheet = new UIKeyframeSheet(channel.getId(), IKey.constant(label), color, channel, property).icon(icon);
+
+        sheet.section = section;
+        this.keyframeEditor.view.addSheet(sheet);
     }
 
 
@@ -183,12 +223,6 @@ public class UIPovClip extends UIClip<PovClip>
 
         this.getContext().replaceContextMenu((menu) ->
         {
-            menu.action(Icons.VISIBLE, IKey.constant("Auto (First-person replay)"), () ->
-            {
-                this.clip.selector.set(-1);
-                this.updateSelectorLabel();
-            });
-
             if (film != null)
             {
                 List<Replay> replays = film.replays.getList();
@@ -200,7 +234,7 @@ public class UIPovClip extends UIClip<PovClip>
 
                     menu.action(Icons.USER, IKey.constant(index + ": " + replay.getName()), () ->
                     {
-                        this.clip.selector.set(index);
+                        this.editor.editMultiple(this.clip.selector, (value) -> value.set(index));
                         this.updateSelectorLabel();
                     });
                 }
@@ -217,7 +251,7 @@ public class UIPovClip extends UIClip<PovClip>
 
         if (index < 0)
         {
-            this.selector.label = IKey.constant("Target: Auto (-1)");
+            this.selector.label = IKey.constant("Target: Select source");
         }
         else if (film != null && index < film.replays.getList().size())
         {
