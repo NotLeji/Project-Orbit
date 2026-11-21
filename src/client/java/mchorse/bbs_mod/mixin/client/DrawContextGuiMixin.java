@@ -38,14 +38,13 @@ public abstract class DrawContextGuiMixin
             return;
         }
 
-        float[] insetU = PovHudRenderer.insetAtlasUv(u1, u2);
         float[] insetV = PovHudRenderer.insetAtlasUv(v1, v2);
 
         this.bbs$insetting = true;
 
         try
         {
-            this.drawTexturedQuad(texture, x1, x2, y1, y2, z, insetU[0], insetU[1], insetV[0], insetV[1]);
+            this.drawTexturedQuad(texture, x1, x2, y1, y2, z, u1, u2, insetV[0], insetV[1]);
         }
         finally
         {
@@ -65,14 +64,13 @@ public abstract class DrawContextGuiMixin
             return;
         }
 
-        float[] insetU = PovHudRenderer.insetAtlasUv(u1, u2);
         float[] insetV = PovHudRenderer.insetAtlasUv(v1, v2);
 
         this.bbs$insetting = true;
 
         try
         {
-            this.drawTexturedQuad(texture, x1, x2, y1, y2, z, insetU[0], insetU[1], insetV[0], insetV[1], red, green, blue, alpha);
+            this.drawTexturedQuad(texture, x1, x2, y1, y2, z, u1, u2, insetV[0], insetV[1], red, green, blue, alpha);
         }
         finally
         {

@@ -831,7 +831,12 @@ public class PovTest
         /* UIModelKeyframeFactory, UIPovEditor sections, PovBodyPartGizmoDrag camera */
         UIModelKeyframeFactory.register();
         check("pov_hand_model".equals(UIModelKeyframeFactory.MODEL_PROPERTY), "UIModelKeyframeFactory targets pov_hand_model");
-        check(UIPovEditor.Section.values().length == 4, "UIPovEditor has 4 section tabs (Hotbar, Hand, BodyPart, Actions)");
+        check(UIPovEditor.Section.values().length == 5, "UIPovEditor has 5 section tabs (Hotbar, Hand, BodyPart, Actions, Clip)");
+        check(UIPovEditor.Section.CLIP != null, "UIPovEditor includes CLIP tab");
+
+        float[] inset = PovHudRenderer.insetAtlasUv(0.1F, 0.2F);
+
+        check(inset[0] > 0.1F && (inset[0] - 0.1F) < 5.0E-6F && inset[1] < 0.2F && (0.2F - inset[1]) < 5.0E-6F, "PovHudRenderer.insetAtlasUv applies tight sub-texel inset");
 
         Camera povCam = PovBodyPartGizmoDrag.createPovCamera();
 

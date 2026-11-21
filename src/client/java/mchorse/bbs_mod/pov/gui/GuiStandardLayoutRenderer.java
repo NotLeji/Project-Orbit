@@ -73,21 +73,29 @@ public final class GuiStandardLayoutRenderer
     public static void pushGuiTransform(DrawContext drawContext, int guiX, int guiY, int bgW, int bgH, Transform layout, float guiOpacity)
     {
         MatrixStack matrices = drawContext.getMatrices();
-        float cx = guiX + bgW * 0.5F;
-        float cy = guiY + bgH * 0.5F;
 
         matrices.push();
 
         if (layout != null)
         {
-            matrices.translate(cx + layout.translate.x * 2F, cy - layout.translate.y * 2F, 0F);
-            matrices.multiply(layout.createRotation());
-            matrices.scale(
-                Math.abs(layout.scale.x) < 0.05F ? Math.copySign(0.05F, layout.scale.x) : layout.scale.x,
-                Math.abs(layout.scale.y) < 0.05F ? Math.copySign(0.05F, layout.scale.y) : layout.scale.y,
-                1F
-            );
-            matrices.translate(-cx, -cy, 0F);
+            float sx = Math.abs(layout.scale.x) < 0.05F ? Math.copySign(0.05F, layout.scale.x) : layout.scale.x;
+            float sy = Math.abs(layout.scale.y) < 0.05F ? Math.copySign(0.05F, layout.scale.y) : layout.scale.y;
+            boolean hasRotate = layout.rotate.lengthSquared() > 1.0E-6F || (layout.rotationMode == Transform.RotationMode.QUATERNION && Math.abs(layout.quat.w) < 0.9999F);
+
+            if (!hasRotate && Math.abs(sx - 1F) < 1.0E-4F && Math.abs(sy - 1F) < 1.0E-4F)
+            {
+                matrices.translate(layout.translate.x * 2F, -layout.translate.y * 2F, 0F);
+            }
+            else
+            {
+                int cx = guiX + Math.round(bgW * 0.5F);
+                int cy = guiY + Math.round(bgH * 0.5F);
+
+                matrices.translate(cx + layout.translate.x * 2F, cy - layout.translate.y * 2F, 0F);
+                matrices.multiply(layout.createRotation());
+                matrices.scale(sx, sy, 1F);
+                matrices.translate(-cx, -cy, 0F);
+            }
         }
 
         RenderSystem.enableBlend();

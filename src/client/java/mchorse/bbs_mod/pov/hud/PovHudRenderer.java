@@ -52,7 +52,7 @@ public class PovHudRenderer
             return new float[] {min, max};
         }
 
-        float eps = Math.min(2.0E-5F, span * 0.005F);
+        float eps = Math.min(2.0E-6F, span * 0.0005F);
 
         return max > min ? new float[] {min + eps, max - eps} : new float[] {min - eps, max + eps};
     }

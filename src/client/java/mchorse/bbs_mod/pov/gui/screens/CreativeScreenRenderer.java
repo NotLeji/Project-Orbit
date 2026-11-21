@@ -279,7 +279,10 @@ public final class CreativeScreenRenderer
                 + (selected ? "selected_" : "unselected_") + slot.spriteNum();
 
             drawContext.drawGuiTexture(Identifier.ofVanilla(prefix), slot.tx(), slot.ty(), 26, 32);
+            drawContext.getMatrices().push();
+            drawContext.getMatrices().translate(0F, 0F, 100F);
             GuiPlayerInventoryRenderer.drawSlotStack(drawContext, mc, slot.group().getIcon(), slot.tx() + 5, slot.ty() + (slot.topRow() ? 9 : 7));
+            drawContext.getMatrices().pop();
         }
     }
 

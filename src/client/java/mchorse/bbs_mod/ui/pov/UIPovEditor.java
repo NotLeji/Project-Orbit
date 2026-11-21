@@ -19,6 +19,7 @@ import mchorse.bbs_mod.ui.pov.section.ActionsEditorSection;
 import mchorse.bbs_mod.ui.pov.section.BodyPartEditorSection;
 import mchorse.bbs_mod.ui.pov.section.HandEditorSection;
 import mchorse.bbs_mod.ui.pov.section.HudEditorSection;
+import mchorse.bbs_mod.ui.pov.section.PovClipEditorSection;
 import mchorse.bbs_mod.ui.utils.icons.Icon;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.Direction;
@@ -39,6 +40,7 @@ public class UIPovEditor extends UIElement
     public final HandEditorSection handSection;
     public final BodyPartEditorSection bodyPartSection;
     public final ActionsEditorSection actionsSection;
+    public final PovClipEditorSection clipSection;
 
     private Section activeSection = Section.HAND;
     private Replay replay;
@@ -54,6 +56,7 @@ public class UIPovEditor extends UIElement
         this.handSection = new HandEditorSection(filmPanel);
         this.bodyPartSection = new BodyPartEditorSection(filmPanel);
         this.actionsSection = new ActionsEditorSection(filmPanel);
+        this.clipSection = new PovClipEditorSection(filmPanel);
 
         this.iconBar.relative(this).x(0).y(0).w(CATEGORY_BAR_WIDTH).h(1F);
         this.content.relative(this).x(CATEGORY_BAR_WIDTH).y(0).w(1F, -CATEGORY_BAR_WIDTH).h(1F);
@@ -62,6 +65,7 @@ public class UIPovEditor extends UIElement
         this.addTab(Section.HAND, Icons.LIMB, "Hand");
         this.addTab(Section.BODY_PART, Icons.POSE, "Body parts");
         this.addTab(Section.ACTIONS, Icons.ACTION, "Actions");
+        this.addTab(Section.CLIP, Icons.CAMERA, "POV Clip");
 
         this.add(this.iconBar, this.content);
         this.markContainer();
@@ -90,12 +94,18 @@ public class UIPovEditor extends UIElement
         this.activeSection = section == null ? Section.HAND : section;
         this.content.removeAll();
 
+        if (this.activeSection == Section.CLIP)
+        {
+            this.clipSection.refresh();
+        }
+
         UIElement view = switch (this.activeSection)
         {
             case HOTBAR -> this.hudSection;
             case HAND -> this.handSection;
             case BODY_PART -> this.bodyPartSection;
             case ACTIONS -> this.actionsSection;
+            case CLIP -> this.clipSection;
         };
 
         view.relative(this.content).full(this.content);
@@ -144,6 +154,7 @@ public class UIPovEditor extends UIElement
 
         this.bodyPartSection.setReplay(replay, partPath);
         this.actionsSection.setReplay(replay);
+        this.clipSection.refresh();
         this.updateVisibility();
         this.syncReplayEditorKeyframeDelegate();
     }
@@ -240,6 +251,7 @@ public class UIPovEditor extends UIElement
         boolean handActive = visible && this.activeSection == Section.HAND;
         boolean bodyPartActive = visible && this.activeSection == Section.BODY_PART;
         boolean actionsActive = visible && this.activeSection == Section.ACTIONS;
+        boolean clipActive = visible && this.activeSection == Section.CLIP;
 
         this.hudSection.setTimelineVisible(this.timelineVisible && hotbarActive);
         this.hudSection.setPropertiesVisible(this.propertiesVisible && hotbarActive);
@@ -249,6 +261,8 @@ public class UIPovEditor extends UIElement
         this.bodyPartSection.setPropertiesVisible(this.propertiesVisible && bodyPartActive);
         this.actionsSection.setTimelineVisible(this.timelineVisible && actionsActive);
         this.actionsSection.setPropertiesVisible(this.propertiesVisible && actionsActive);
+        this.clipSection.setTimelineVisible(this.timelineVisible && clipActive);
+        this.clipSection.setPropertiesVisible(this.propertiesVisible && clipActive);
     }
 
 
@@ -267,6 +281,11 @@ public class UIPovEditor extends UIElement
         if (this.activeSection == Section.BODY_PART)
         {
             return this.bodyPartSection.keyframeEditor;
+        }
+
+        if (this.activeSection == Section.CLIP)
+        {
+            return this.clipSection.keyframeEditor;
         }
 
         return null;
@@ -344,6 +363,7 @@ public class UIPovEditor extends UIElement
         HOTBAR,
         HAND,
         BODY_PART,
-        ACTIONS
+        ACTIONS,
+        CLIP
     }
 }
