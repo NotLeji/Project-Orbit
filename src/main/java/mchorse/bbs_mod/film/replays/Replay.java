@@ -71,7 +71,6 @@ public class Replay extends ValueGroup
     public final ValueString axesPreviewBone = new ValueString("axes_preview_bone", "");
 
     public final ValueBoolean povEnabled = new ValueBoolean("bbs_pov_enabled", false);
-    public final ValueBoolean povHardcoreLook = new ValueBoolean("bbs_pov_hardcore_look", false);
     public final ValueBoolean povCameraShake = new ValueBoolean("bbs_pov_camera_shake", true);
 
     public Replay(String id)
@@ -104,7 +103,6 @@ public class Replay extends ValueGroup
         this.add(this.axesPreviewBone);
 
         this.add(this.povEnabled);
-        this.add(this.povHardcoreLook);
         this.add(this.povCameraShake);
 
         this.enabled.postCallback((value, flag) ->

@@ -358,7 +358,7 @@ public class VitalsRenderer
         boolean showFood = povClip == null || povClip.isHudFoodActive(clipRelTick);
         boolean showAir = povClip == null || povClip.isHudAirActive(clipRelTick);
         boolean showExp = povClip == null || povClip.isHudExperienceActive(clipRelTick);
-        boolean forceHardcore = povClip != null && povClip.isHardcoreLookActive(clipRelTick);
+        boolean forceHardcore = povClip != null && povClip.getEffectiveHudGameMode(clipRelTick) == PovClip.HUD_MODE_HARDCORE;
 
         this.random.setSeed(floorTick * 312871L);
 

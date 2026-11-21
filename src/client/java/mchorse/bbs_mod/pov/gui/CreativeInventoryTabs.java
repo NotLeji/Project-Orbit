@@ -99,8 +99,12 @@ public final class CreativeInventoryTabs
             return result;
         }
 
-        Collection<ItemStack> raw = group.getDisplayStacks();
+        Collection<ItemStack> raw = group.getType() == ItemGroup.Type.SEARCH && !group.getSearchTabStacks().isEmpty()
+            ? group.getSearchTabStacks()
+            : group.getDisplayStacks();
         String query = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
+        boolean tagSearch = query.startsWith("#") && query.length() > 1;
+        String tagQuery = tagSearch ? query.substring(1) : "";
 
         for (ItemStack stack : raw)
         {
@@ -109,20 +113,68 @@ public final class CreativeInventoryTabs
                 continue;
             }
 
-            if (!query.isEmpty())
+            if (!query.isEmpty() && !matchesSearch(stack, query, tagSearch, tagQuery))
             {
-                String name = stack.getName().getString().toLowerCase(Locale.ROOT);
-
-                if (!name.contains(query))
-                {
-                    continue;
-                }
+                continue;
             }
 
             result.add(stack);
         }
 
         return result;
+    }
+
+
+    /**
+     * Checks whether {@code stack} matches vanilla display name, item identifier, or {@code #tag} search.
+     */
+    public static boolean matchesSearch(ItemStack stack, String query, boolean tagSearch, String tagQuery)
+    {
+        if (stack == null || stack.isEmpty())
+        {
+            return false;
+        }
+
+        if (query == null || query.isEmpty())
+        {
+            return true;
+        }
+
+        if (tagSearch)
+        {
+            return stack.streamTags().anyMatch((tag) ->
+            {
+                String full = tag.id().toString().toLowerCase(Locale.ROOT);
+
+                return full.contains(tagQuery);
+            });
+        }
+
+        String name = stack.getName().getString();
+        String itemId = Registries.ITEM.getId(stack.getItem()).toString();
+
+        return matchesSearchQuery(name, itemId, query);
+    }
+
+
+    /**
+     * Matches lower/mixed-case item display name or registry identifier against a search query.
+     */
+    public static boolean matchesSearchQuery(String displayName, String itemId, String query)
+    {
+        if (query == null || query.trim().isEmpty())
+        {
+            return true;
+        }
+
+        String normalized = query.trim().toLowerCase(Locale.ROOT);
+
+        if (displayName != null && displayName.toLowerCase(Locale.ROOT).contains(normalized))
+        {
+            return true;
+        }
+
+        return itemId != null && itemId.toLowerCase(Locale.ROOT).contains(normalized);
     }
 
 

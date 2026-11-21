@@ -110,10 +110,9 @@ public final class CreativeScreenRenderer
             for (int col = 0; col < 9; col++)
             {
                 int slotIdx = row * 9 + col;
-                ItemStack overrideStack = containerSlots.get(slotIdx);
-                ItemStack stack = overrideStack != null && !overrideStack.isEmpty()
-                    ? overrideStack
-                    : resolveCatalogItem(catalog, (startRow + row) * 9 + col);
+                ItemStack catalogStack = resolveCatalogItem(catalog, (startRow + row) * 9 + col);
+                ItemStack overrideStack = isSearch || !catalog.isEmpty() ? ItemStack.EMPTY : containerSlots.get(slotIdx);
+                ItemStack stack = overrideStack != null && !overrideStack.isEmpty() ? overrideStack : catalogStack;
 
                 GuiPlayerInventoryRenderer.drawSlotStack(drawContext, mc, stack, guiX + 9 + col * 18, guiY + 18 + row * 18);
             }

@@ -471,6 +471,11 @@ public class GuiRecorder
 
     private void recordHandlerSlots(ScreenHandler handler, int rel)
     {
+        if (GuiSlotSchema.GUI_CREATIVE_INVENTORY.equals(this.activeGuiId))
+        {
+            return;
+        }
+
         Map<Integer, ItemStack> containerMap = new LinkedHashMap<>();
         Map<Integer, ItemStack> craftingMap = new LinkedHashMap<>();
         GuiSlotSchema schema = this.activeClip.getSchema();

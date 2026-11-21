@@ -120,7 +120,7 @@ public class UIHotbarIntegerKeyframeFactory extends UIIntegerKeyframeFactory
             this.perspective.addLabel(IKey.constant("Auto"));
             this.perspective.addLabel(IKey.constant("Survival"));
             this.perspective.addLabel(IKey.constant("Creative"));
-            this.perspective.addLabel(IKey.constant("Adventure"));
+            this.perspective.addLabel(IKey.constant("Hardcore"));
             this.perspective.addLabel(IKey.constant("Spectator"));
             this.perspective.setValue(MathUtils.clamp(keyframe.getValue(), 0, 4));
             this.scroll.add(this.perspective);

@@ -2,6 +2,7 @@ package mchorse.bbs_mod.pov.camera;
 
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.pov.clip.PovClip;
@@ -9,19 +10,19 @@ import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
 import mchorse.bbs_mod.ui.framework.UIScreen;
-import mchorse.bbs_mod.utils.MathUtils;
-import mchorse.bbs_mod.utils.joml.Matrices;
+import mchorse.bbs_mod.utils.interps.Lerps;
 import org.joml.Vector3d;
-import org.joml.Vector3f;
 
 /**
  * Coordinates First-Person Model rendering ({@link PovClip#firstPersonModel}):
- * renders the actor's full 3D world body with its head branch suppressed, pushes the
- * first-person eye forward past the neck, and suppresses redundant 2D floating arms.
+ * keeps the camera fixed at eye height, shifts the 3D actor body backward along
+ * {@code bodyYaw} (matching {@code tr7zw/FirstPersonModel}), suppresses the head
+ * branch and helmet, and hides redundant 2D floating arms.
  */
 public class PovFirstPersonModel
 {
-    public static final double EYE_FORWARD_OFFSET = 0.18D;
+    public static final double STANDING_BODY_OFFSET = 0.25D;
+    public static final double SNEAK_BODY_OFFSET = 0.27D;
 
     private static final ThreadLocal<Form> SUPPRESSED_HEAD_FORM = new ThreadLocal<>();
 
@@ -122,20 +123,33 @@ public class PovFirstPersonModel
 
 
     /**
-     * Nudges the first-person eye position slightly forward along horizontal look yaw so looking down
-     * reveals chest, arms, and legs cleanly without neck clipping.
+     * Computes horizontal world-space body offset (matching {@code tr7zw/FirstPersonModel})
+     * shifting the rendered actor backward along interpolated {@code bodyYaw} so the camera remains
+     * anchored at the true eye position without lag or head/neck clipping.
      */
-    public static void applyEyeOffset(Vector3d eye, float yawDegrees)
+    public static Vector3d computeBodyOffset(IEntity entity, float transition)
     {
-        if (eye == null)
+        if (entity == null)
         {
-            return;
+            return new Vector3d();
         }
 
-        Vector3f forward = Matrices.rotation(0F, MathUtils.PI - MathUtils.toRad(yawDegrees));
+        float bodyYaw = (float) Lerps.lerpYaw(entity.getPrevBodyYaw(), entity.getBodyYaw(), transition);
 
-        eye.x += forward.x * EYE_FORWARD_OFFSET;
-        eye.z += forward.z * EYE_FORWARD_OFFSET;
+        return computeBodyOffset(bodyYaw, entity.isSneaking());
+    }
+
+
+    /**
+     * Pure-math overload shifting the actor backward by {@link #STANDING_BODY_OFFSET} or
+     * {@link #SNEAK_BODY_OFFSET} along {@code bodyYaw} in Minecraft world coordinates.
+     */
+    public static Vector3d computeBodyOffset(float bodyYaw, boolean sneaking)
+    {
+        double offset = sneaking ? SNEAK_BODY_OFFSET : STANDING_BODY_OFFSET;
+        double rad = Math.toRadians(bodyYaw);
+
+        return new Vector3d(offset * Math.sin(rad), 0D, -offset * Math.cos(rad));
     }
 
 

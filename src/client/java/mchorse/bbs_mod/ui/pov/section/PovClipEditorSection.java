@@ -216,7 +216,6 @@ public class PovClipEditorSection extends UIElement
         this.addSheet(sheets, camera, "FOV", 0x55AAFF, Icons.CAMERA, clip.fovKeyframes, clip.fov);
         this.addSheet(sheets, camera, "Perspective", Colors.ORANGE, Icons.USER, clip.perspectiveKeyframes, clip.perspective);
         this.addSheet(sheets, camera, "Head Look", Colors.YELLOW, Icons.VISIBLE, clip.headLookKeyframes, clip.headLook);
-        this.addSheet(sheets, camera, "Hardcore Look", Colors.RED, Icons.LIMB, clip.hardcoreLookKeyframes, clip.hardcoreLook);
         this.addSheet(sheets, camera, "First-Person Model", Colors.GREEN, Icons.POSE, clip.firstPersonModelKeyframes, clip.firstPersonModel);
         this.addSheet(sheets, camera, "Block Outline", Colors.CYAN, Icons.BLOCK, clip.blockOutlineKeyframes, clip.blockOutline);
 

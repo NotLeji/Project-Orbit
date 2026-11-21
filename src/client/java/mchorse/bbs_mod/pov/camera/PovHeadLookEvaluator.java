@@ -1,18 +1,14 @@
 package mchorse.bbs_mod.pov.camera;
 
 import mchorse.bbs_mod.camera.clips.CameraClipContext;
-import mchorse.bbs_mod.camera.clips.misc.TrackerFrame;
 import mchorse.bbs_mod.camera.data.Angle;
-import mchorse.bbs_mod.camera.data.Point;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.LookTrack;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
-import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
@@ -140,46 +136,11 @@ public class PovHeadLookEvaluator
             ? PovSmoothSneak.computeEyeHeight(replay, form, exactTick)
             : PovSmoothSneak.computeStandingEyeHeight(form);
 
-        Vector3d eye = null;
-        Angle angles = null;
+        float replayTick = replay != null ? replay.getTick(exactTick) : exactTick;
+        Vector3d eye = interpolateKeyframeEye(replay, replayTick, entity, eyeHeight, context.transition);
+        Angle angles = interpolateKeyframeAngle(replay, replayTick, entity, fov, context.transition);
 
-        if (clip.isHardcoreLookActive(relativeTick) && form != null && context instanceof CameraClipContext cameraContext)
-        {
-            MatrixCache matrices = FormUtilsClient.getRenderer(form).collectMatrices(entity, context.transition);
-            String headBone = findHeadBone(matrices.keySet());
-
-            if (headBone != null)
-            {
-                TrackerFrame frame = TrackerFrame.resolve(
-                    cameraContext.entities,
-                    entity,
-                    headBone,
-                    position.point.x,
-                    position.point.y,
-                    position.point.z,
-                    context.transition
-                );
-
-                if (frame != null)
-                {
-                    double scaleY = Math.max(0.001D, form.transform.get().scale.y);
-                    double eyeDiff = (eyeHeight - 1.5D) / scaleY;
-
-                    eye = frame.position(new Point(0D, eyeDiff, 0D));
-                    angles = frame.angles(new Point(0D, 0D, 0D));
-                }
-            }
-        }
-
-        if (eye == null || angles == null)
-        {
-            float replayTick = replay != null ? replay.getTick(exactTick) : exactTick;
-
-            eye = interpolateKeyframeEye(replay, replayTick, entity, eyeHeight, context.transition);
-            angles = interpolateKeyframeAngle(replay, replayTick, entity, fov, context.transition);
-        }
-
-        applyPerspective(clip.getEffectivePerspective(relativeTick), clip.isFirstPersonModelActive(relativeTick), eye, angles, fov, position);
+        applyPerspective(clip.getEffectivePerspective(relativeTick), eye, angles, fov, position);
     }
 
 
@@ -288,18 +249,11 @@ public class PovHeadLookEvaluator
     }
 
 
-    private static void applyPerspective(int perspective, boolean firstPersonModel, Vector3d eye, Angle angles, float fov, Position position)
+    private static void applyPerspective(int perspective, Vector3d eye, Angle angles, float fov, Position position)
     {
         if (perspective == 0)
         {
-            Vector3d finalEye = new Vector3d(eye);
-
-            if (firstPersonModel)
-            {
-                PovFirstPersonModel.applyEyeOffset(finalEye, angles.yaw);
-            }
-
-            position.point.set(finalEye.x, finalEye.y, finalEye.z);
+            position.point.set(eye.x, eye.y, eye.z);
             position.angle.set(angles.yaw, angles.pitch, angles.roll, fov);
 
             return;

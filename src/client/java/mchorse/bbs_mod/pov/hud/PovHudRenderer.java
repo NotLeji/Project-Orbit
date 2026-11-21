@@ -201,7 +201,7 @@ public class PovHudRenderer
         Transform slotsLayout = hud.slotsLayout.isEmpty() ? Transform.DEFAULT : hud.slotsLayout.interpolate(exactTick);
         boolean statusBarsVisible = switch (hudGameMode)
         {
-            case PovClip.HUD_MODE_SURVIVAL, PovClip.HUD_MODE_ADVENTURE -> true;
+            case PovClip.HUD_MODE_SURVIVAL, PovClip.HUD_MODE_HARDCORE -> true;
             case PovClip.HUD_MODE_CREATIVE, PovClip.HUD_MODE_SPECTATOR -> false;
             default -> resolveStatusBarsVisible(hud, exactTick);
         };

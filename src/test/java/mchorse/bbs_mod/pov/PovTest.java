@@ -56,6 +56,7 @@ import mchorse.bbs_mod.pov.data.HandBoneUtils;
 import mchorse.bbs_mod.pov.data.RecordedHandData;
 import mchorse.bbs_mod.pov.data.RecordedHudData;
 import mchorse.bbs_mod.pov.data.RecordedPovActions;
+import mchorse.bbs_mod.pov.gui.CreativeInventoryTabs;
 import mchorse.bbs_mod.pov.hand.HandBoneHierarchy;
 import mchorse.bbs_mod.pov.hand.HandPlaybackSession;
 import mchorse.bbs_mod.pov.hand.HandSampler;
@@ -370,7 +371,6 @@ public class PovTest
         try
         {
             check(Replay.class.getField("povEnabled").getType() == ValueBoolean.class, "Replay has povEnabled");
-            check(Replay.class.getField("povHardcoreLook").getType() == ValueBoolean.class, "Replay has povHardcoreLook");
             check(Replay.class.getField("povCameraShake").getType() == ValueBoolean.class, "Replay has povCameraShake");
             check(Replay.class.getField("povActions").getType() == RecordedPovActions.class, "Replay has povActions");
         }
@@ -394,7 +394,6 @@ public class PovTest
         clip.cursor.set(false);
         clip.cameraShake.set(false);
         clip.headLook.set(false);
-        clip.hardcoreLook.set(true);
         clip.blockOutline.set(false);
         clip.fov.set(95F);
         clip.hudScale.set(1.5F);
@@ -418,7 +417,7 @@ public class PovTest
         check(loaded.selector.get() == 2, "PovClip selector round-trips");
         check(!loaded.hud.get() && !loaded.actions.get() && !loaded.screenEffects.get(), "PovClip output toggles round-trip");
         check(!loaded.cursor.get() && !loaded.cameraShake.get() && !loaded.blockOutline.get(), "PovClip extra toggles round-trip");
-        check(!loaded.headLook.get() && loaded.hardcoreLook.get(), "PovClip look flags round-trip");
+        check(!loaded.headLook.get(), "PovClip headLook flag round-trips");
         check(loaded.perspective.get() == 2, "PovClip perspective round-trips");
         check(Math.abs(loaded.fov.get() - 95F) < 0.001F, "PovClip fov round-trips");
         check(Math.abs(loaded.hudScale.get() - 1.5F) < 0.001F
@@ -470,13 +469,12 @@ public class PovTest
         idle.duration.set(120);
         legacyClips.addClip(idle);
 
-        PovClip migrated = PovCameraClips.createLegacyClip(legacyClips, 0, true, 120);
+        PovClip migrated = PovCameraClips.createLegacyClip(legacyClips, 0, 120);
 
         check(migrated != null, "createLegacyClip creates PovClip");
         check(migrated.layer.get() == 10, "createLegacyClip places clip at topLayer + 1");
         check(migrated.duration.get() == 120, "createLegacyClip spans full duration");
-        check(migrated.hardcoreLook.get(), "createLegacyClip carries hardcore_look flag");
-        check(PovCameraClips.createLegacyClip(legacyClips, 0, false, 120) == null, "createLegacyClip skips when PovClip already exists");
+        check(PovCameraClips.createLegacyClip(legacyClips, 0, 120) == null, "createLegacyClip skips when PovClip already exists");
     }
 
 
@@ -1856,14 +1854,12 @@ public class PovTest
         check(PovCameraClips.resolveReplayIndex(1, 3) == 1, "Explicit PovClip selector resolves selected replay index");
         check(PovCameraClips.resolveReplay(null, clip) == null, "Null film returns null replay safely");
 
-        check(!clip.isHardcoreLookActive(0F) && clip.isHandsActive(0F), "Empty PovClip keyframe channels fall back to base toggles");
+        check(clip.isHeadLookActive(0F) && clip.isHandsActive(0F), "Empty PovClip keyframe channels fall back to base toggles");
 
         clip.perspectiveKeyframes.insert(0F, 0);
         clip.perspectiveKeyframes.insert(10F, 2);
         clip.headLookKeyframes.insert(0F, true);
         clip.headLookKeyframes.insert(10F, false);
-        clip.hardcoreLookKeyframes.insert(0F, false);
-        clip.hardcoreLookKeyframes.insert(10F, true);
         clip.blockOutlineKeyframes.insert(0F, true);
         clip.blockOutlineKeyframes.insert(10F, false);
         clip.handsKeyframes.insert(0F, true);
@@ -1901,7 +1897,6 @@ public class PovTest
 
         check(restored.getEffectivePerspective(0F) == 0 && restored.getEffectivePerspective(12F) == 2, "PovClip perspective keyframes evaluate per-tick across serialization");
         check(restored.isHeadLookActive(0F) && !restored.isHeadLookActive(12F), "PovClip headLook keyframes evaluate per-tick");
-        check(!restored.isHardcoreLookActive(0F) && restored.isHardcoreLookActive(12F), "PovClip hardcoreLook keyframes evaluate per-tick");
         check(restored.isBlockOutlineActive(0F) && !restored.isBlockOutlineActive(12F), "PovClip blockOutline keyframes evaluate per-tick");
         check(restored.isHandsActive(0F) && !restored.isHandsActive(12F), "PovClip hands keyframes evaluate per-tick");
         check(restored.isHudActive(0F) && !restored.isHudActive(12F), "PovClip hud keyframes evaluate per-tick");
@@ -2037,7 +2032,13 @@ public class PovTest
 
         ScreenEffectActionRenderer.syncWorldEffects(effectActions, 10F, true, true);
 
-        check(Math.abs(PovSpyglassZoomHelper.getStatusFovMultiplier() - 1.1F) < 0.001F, "syncWorldEffects syncs Speed FOV multiplier");
+        check(Math.abs(PovSpyglassZoomHelper.getTargetStatusFovMultiplier() - 1.1F) < 0.001F, "syncWorldEffects syncs target Speed FOV multiplier");
+        check(PovSpyglassZoomHelper.getStatusFovMultiplier() < 1.05F, "Status FOV starts smooth instead of snapping immediately");
+        PovSpyglassZoomHelper.stepStatusFov(0.05F);
+        check(PovSpyglassZoomHelper.getStatusFovMultiplier() > 1.04F && PovSpyglassZoomHelper.getStatusFovMultiplier() < 1.09F, "stepStatusFov eases smoothly toward target FOV multiplier");
+        PovSpyglassZoomHelper.stepStatusFov(0.25F);
+        PovSpyglassZoomHelper.stepStatusFov(0.25F);
+        check(Math.abs(PovSpyglassZoomHelper.getStatusFovMultiplier() - 1.1F) < 0.002F, "stepStatusFov converges smoothly to target FOV multiplier");
         check(Math.abs(PovNauseaApplier.getIntensity() - 1F) < 0.001F, "syncWorldEffects syncs Nausea wobble");
         check(Math.abs(PovDarknessHelper.getNightVisionStrength() - 1F) < 0.001F, "syncWorldEffects syncs Night Vision");
         check(Math.abs(PovDarknessHelper.getBlindnessIntensity() - 1F) < 0.001F, "syncWorldEffects syncs Blindness");
@@ -2103,7 +2104,7 @@ public class PovTest
         check(customClip.isHudHeartsActive(0F) && customClip.isHudFoodActive(0F) && customClip.isHudArmorActive(0F)
             && customClip.isHudAirActive(0F) && customClip.isHudExperienceActive(0F), "PovClip defaults all vitals bars enabled");
 
-        customClip.hudGameMode.set(PovClip.HUD_MODE_CREATIVE);
+        customClip.hudGameMode.set(PovClip.HUD_MODE_HARDCORE);
         customClip.firstPersonModel.set(true);
         customClip.hudHearts.set(false);
         customClip.hudExperience.set(false);
@@ -2112,7 +2113,7 @@ public class PovTest
         PovClip restoredClip = new PovClip();
 
         restoredClip.fromData(customData);
-        check(restoredClip.getEffectiveHudGameMode(0F) == PovClip.HUD_MODE_CREATIVE, "PovClip round-trips hud_game_mode");
+        check(restoredClip.getEffectiveHudGameMode(0F) == PovClip.HUD_MODE_HARDCORE, "PovClip round-trips hud_game_mode=Hardcore");
         check(restoredClip.isFirstPersonModelActive(0F), "PovClip round-trips first_person_model");
         check(!restoredClip.isHudHeartsActive(0F) && !restoredClip.isHudExperienceActive(0F) && restoredClip.isHudFoodActive(0F),
             "PovClip round-trips individual vitals bar toggles");
@@ -2121,10 +2122,13 @@ public class PovTest
         restoredClip.perspective.set(1);
         check(!PovFirstPersonModel.isFirstPersonModelActive(restoredClip, 0F), "PovFirstPersonModel inactive in 3rd-person");
 
-        Vector3d eye = new Vector3d(10D, 65D, 20D);
+        Vector3d standingOffset = PovFirstPersonModel.computeBodyOffset(180F, false);
+        Vector3d sneakOffset = PovFirstPersonModel.computeBodyOffset(90F, true);
 
-        PovFirstPersonModel.applyEyeOffset(eye, 180F);
-        check(eye.z > 20.17D && eye.z < 20.19D, "PovFirstPersonModel.applyEyeOffset nudges eye forward along yaw=180 (+Z)");
+        check(Math.abs(standingOffset.x) < 0.001D && Math.abs(standingOffset.z - PovFirstPersonModel.STANDING_BODY_OFFSET) < 0.001D,
+            "PovFirstPersonModel shifts standing body backward along yaw=180 (+Z)");
+        check(Math.abs(sneakOffset.x - PovFirstPersonModel.SNEAK_BODY_OFFSET) < 0.001D && Math.abs(sneakOffset.z) < 0.001D,
+            "PovFirstPersonModel shifts sneaking body backward along yaw=90 (+X)");
 
         ModelForm primaryForm = new ModelForm();
         ModelForm siblingForm = new ModelForm();
@@ -2148,6 +2152,10 @@ public class PovTest
 
         check(Math.abs(idlePos.x - 0.56F) < 0.001F && Math.abs(idlePos.z + 0.72F) < 0.001F, "applyHandObjectTransform places non-arm model at right hand anchor");
         check(idlePos.distance(swingPos) > 0.05F, "applyHandObjectTransform animates non-arm model during swing");
+
+        check(CreativeInventoryTabs.matchesSearchQuery("Diamond Sword", "minecraft:diamond_sword", "diamond"), "CreativeInventoryTabs matches item display/id substring");
+        check(CreativeInventoryTabs.matchesSearchQuery("Diamond Sword", "minecraft:diamond_sword", "diamond_sword"), "CreativeInventoryTabs matches registry id path");
+        check(!CreativeInventoryTabs.matchesSearchQuery("Diamond Sword", "minecraft:diamond_sword", "emerald"), "CreativeInventoryTabs excludes non-matching search query");
     }
 
 

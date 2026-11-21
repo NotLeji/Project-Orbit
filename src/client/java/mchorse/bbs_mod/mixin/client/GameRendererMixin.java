@@ -256,12 +256,6 @@ public class GameRendererMixin
 
         Matrix4f projection = BBSRendering.getOrthoProjection((GameRenderer) (Object) this, projectionMatrix, 0F);
 
-        if (PovNauseaApplier.getIntensity() > 0.001F)
-        {
-            projection = new Matrix4f(projection);
-            PovNauseaApplier.applyProjectionWobble(projection);
-        }
-
         if (projection != projectionMatrix)
         {
             RenderSystem.setProjectionMatrix(projection, VertexSorter.BY_Z);
@@ -317,18 +311,25 @@ public class GameRendererMixin
     @Inject(method = "renderNausea", at = @At("HEAD"), cancellable = true)
     private void bbs$cancelNauseaOverlayForPov(DrawContext context, float distortionStrength, CallbackInfo info)
     {
-        if (PovEffectSuppression.shouldSuppressVanillaEffects())
+        if (PovEffectSuppression.shouldSuppressVanillaEffects() && PovNauseaApplier.getIntensity() <= 0.001F)
         {
             info.cancel();
         }
     }
 
     @WrapOperation(
-        method = "renderWorld",
+        method = {"render", "renderWorld"},
         at = @At(value = "FIELD", target = "Lnet/minecraft/client/network/ClientPlayerEntity;prevNauseaIntensity:F", opcode = Opcodes.GETFIELD)
     )
     private float bbs$suppressPrevNauseaWobble(ClientPlayerEntity player, Operation<Float> original)
     {
+        float povNausea = PovNauseaApplier.getIntensity();
+
+        if (povNausea > 0.001F)
+        {
+            return povNausea;
+        }
+
         if (PovEffectSuppression.shouldSuppressVanillaEffects())
         {
             return 0F;
@@ -338,11 +339,18 @@ public class GameRendererMixin
     }
 
     @WrapOperation(
-        method = "renderWorld",
+        method = {"render", "renderWorld"},
         at = @At(value = "FIELD", target = "Lnet/minecraft/client/network/ClientPlayerEntity;nauseaIntensity:F", opcode = Opcodes.GETFIELD)
     )
     private float bbs$suppressNauseaWobble(ClientPlayerEntity player, Operation<Float> original)
     {
+        float povNausea = PovNauseaApplier.getIntensity();
+
+        if (povNausea > 0.001F)
+        {
+            return povNausea;
+        }
+
         if (PovEffectSuppression.shouldSuppressVanillaEffects())
         {
             return 0F;

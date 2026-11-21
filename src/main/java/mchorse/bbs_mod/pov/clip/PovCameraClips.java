@@ -142,7 +142,6 @@ public class PovCameraClips
 
         List<Replay> replays = film.replays.getList();
         int legacyIndex = -1;
-        boolean hardcore = false;
 
         for (int i = 0; i < replays.size(); i++)
         {
@@ -153,7 +152,6 @@ public class PovCameraClips
                 if (legacyIndex < 0)
                 {
                     legacyIndex = i;
-                    hardcore = replay.povHardcoreLook.get();
                 }
 
                 replay.povEnabled.set(false);
@@ -167,14 +165,14 @@ public class PovCameraClips
 
         int duration = Math.max(1, film.calculateDuration());
 
-        return createLegacyClip(film.camera, legacyIndex, hardcore, duration) != null;
+        return createLegacyClip(film.camera, legacyIndex, duration) != null;
     }
 
 
     /**
      * Creates and adds a migrated full-duration {@link PovClip} when {@code camera} has none.
      */
-    public static PovClip createLegacyClip(Clips camera, int selectorIndex, boolean hardcoreLook, int duration)
+    public static PovClip createLegacyClip(Clips camera, int selectorIndex, int duration)
     {
         if (camera == null)
         {
@@ -195,7 +193,6 @@ public class PovCameraClips
         povClip.duration.set(Math.max(1, duration));
         povClip.layer.set(camera.getTopLayer() + 1);
         povClip.selector.set(selectorIndex);
-        povClip.hardcoreLook.set(hardcoreLook);
 
         camera.addClip(povClip);
 

@@ -39,7 +39,6 @@ public class UIPovClip extends UIClip<PovClip>
     public UITrackpad fov;
 
     public UIToggle headLook;
-    public UIToggle hardcoreLook;
     public UIToggle firstPersonModel;
     public UIToggle blockOutline;
 
@@ -106,7 +105,6 @@ public class UIPovClip extends UIClip<PovClip>
         this.fov.tooltip(IKey.constant("Field of View (right-click to reset)"));
 
         this.headLook = this.quickToggle(IKey.constant("Head look"), this.clip.headLook, true, this.clip.headLookKeyframes, "Head Look");
-        this.hardcoreLook = this.quickToggle(IKey.constant("Hardcore look"), this.clip.hardcoreLook, false, this.clip.hardcoreLookKeyframes, "Hardcore Look");
         this.firstPersonModel = this.quickToggle(IKey.constant("First-person model"), this.clip.firstPersonModel, false, this.clip.firstPersonModelKeyframes, "First-Person Model");
         this.firstPersonModel.tooltip(IKey.constant("Show full actor body in first person (head hidden)"));
         this.blockOutline = this.quickToggle(IKey.constant("Block outline"), this.clip.blockOutline, true, this.clip.blockOutlineKeyframes, "Block Outline");
@@ -116,7 +114,7 @@ public class UIPovClip extends UIClip<PovClip>
         this.hudGameMode.addLabel(IKey.constant("Auto"));
         this.hudGameMode.addLabel(IKey.constant("Survival"));
         this.hudGameMode.addLabel(IKey.constant("Creative"));
-        this.hudGameMode.addLabel(IKey.constant("Adventure"));
+        this.hudGameMode.addLabel(IKey.constant("Hardcore"));
         this.hudGameMode.addLabel(IKey.constant("Spectator"));
         this.hudGameMode.tooltip(IKey.constant("Override HUD GameMode style (right-click to reset)"));
         this.withResetMenu(this.hudGameMode, "HUD Mode", () -> this.resetInt(this.clip.hudGameMode, PovClip.HUD_MODE_AUTO, this.clip.hudGameModeKeyframes));
@@ -198,7 +196,6 @@ public class UIPovClip extends UIClip<PovClip>
             UI.labelRow(IKey.constant("Perspective"), this.perspective),
             UI.labelRow(UIKeys.CAMERA_PANELS_FOV, this.fov),
             this.headLook,
-            this.hardcoreLook,
             this.firstPersonModel,
             this.blockOutline
         );
@@ -342,7 +339,6 @@ public class UIPovClip extends UIClip<PovClip>
         this.resetPerspective();
         this.resetFloat(this.clip.fov, 70F, this.clip.fovKeyframes);
         this.resetBool(this.clip.headLook, true, this.clip.headLookKeyframes);
-        this.resetBool(this.clip.hardcoreLook, false, this.clip.hardcoreLookKeyframes);
         this.resetBool(this.clip.firstPersonModel, false, this.clip.firstPersonModelKeyframes);
         this.resetBool(this.clip.blockOutline, true, this.clip.blockOutlineKeyframes);
     }

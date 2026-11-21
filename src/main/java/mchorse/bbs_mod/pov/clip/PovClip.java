@@ -20,7 +20,7 @@ public class PovClip extends CameraClip
     public static final int HUD_MODE_AUTO = 0;
     public static final int HUD_MODE_SURVIVAL = 1;
     public static final int HUD_MODE_CREATIVE = 2;
-    public static final int HUD_MODE_ADVENTURE = 3;
+    public static final int HUD_MODE_HARDCORE = 3;
     public static final int HUD_MODE_SPECTATOR = 4;
 
     private static IHeadLookEvaluator headLookEvaluator;
@@ -36,7 +36,6 @@ public class PovClip extends CameraClip
     public final ValueBoolean cameraShake = new ValueBoolean("camera_shake", true);
 
     public final ValueBoolean headLook = new ValueBoolean("head_look", true);
-    public final ValueBoolean hardcoreLook = new ValueBoolean("hardcore_look", false);
     public final ValueBoolean firstPersonModel = new ValueBoolean("first_person_model", false);
     public final ValueBoolean blockOutline = new ValueBoolean("block_outline", true);
     public final ValueInt perspective = new ValueInt("perspective", 0, 0, 2);
@@ -58,7 +57,6 @@ public class PovClip extends CameraClip
     public final KeyframeChannel<Float> fovKeyframes = new KeyframeChannel<>("fov_keyframes", KeyframeFactories.FLOAT);
     public final KeyframeChannel<Integer> perspectiveKeyframes = new KeyframeChannel<>("perspective_keyframes", KeyframeFactories.INTEGER);
     public final KeyframeChannel<Boolean> headLookKeyframes = new KeyframeChannel<>("head_look_keyframes", KeyframeFactories.BOOLEAN);
-    public final KeyframeChannel<Boolean> hardcoreLookKeyframes = new KeyframeChannel<>("hardcore_look_keyframes", KeyframeFactories.BOOLEAN);
     public final KeyframeChannel<Boolean> firstPersonModelKeyframes = new KeyframeChannel<>("first_person_model_keyframes", KeyframeFactories.BOOLEAN);
     public final KeyframeChannel<Boolean> blockOutlineKeyframes = new KeyframeChannel<>("block_outline_keyframes", KeyframeFactories.BOOLEAN);
     public final KeyframeChannel<Boolean> handsKeyframes = new KeyframeChannel<>("hands_keyframes", KeyframeFactories.BOOLEAN);
@@ -145,7 +143,6 @@ public class PovClip extends CameraClip
         this.add(this.cameraShake);
 
         this.add(this.headLook);
-        this.add(this.hardcoreLook);
         this.add(this.firstPersonModel);
         this.add(this.blockOutline);
         this.add(this.perspective);
@@ -166,7 +163,6 @@ public class PovClip extends CameraClip
         this.add(this.fovKeyframes);
         this.add(this.perspectiveKeyframes);
         this.add(this.headLookKeyframes);
-        this.add(this.hardcoreLookKeyframes);
         this.add(this.firstPersonModelKeyframes);
         this.add(this.blockOutlineKeyframes);
         this.add(this.handsKeyframes);
@@ -229,12 +225,6 @@ public class PovClip extends CameraClip
     public boolean isHeadLookActive(float relativeTick)
     {
         return evalFlag(this.headLookKeyframes, this.headLook, relativeTick);
-    }
-
-
-    public boolean isHardcoreLookActive(float relativeTick)
-    {
-        return evalFlag(this.hardcoreLookKeyframes, this.hardcoreLook, relativeTick);
     }
 
 

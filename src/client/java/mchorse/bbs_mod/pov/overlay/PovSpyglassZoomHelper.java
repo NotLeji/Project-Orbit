@@ -12,6 +12,8 @@ public class PovSpyglassZoomHelper
     private static float spyglassIntensity;
     private static float frostIntensity;
     private static float statusFovMultiplier = 1F;
+    private static float targetStatusFovMultiplier = 1F;
+    private static long lastStatusUpdateNanos;
 
 
     public static void update(float spyglass, float frost)
@@ -23,7 +25,35 @@ public class PovSpyglassZoomHelper
 
     public static void updateStatusFov(float multiplier)
     {
-        statusFovMultiplier = MathUtils.clamp(multiplier, 0.1F, 3F);
+        targetStatusFovMultiplier = MathUtils.clamp(multiplier, 0.1F, 3F);
+
+        long now = System.nanoTime();
+
+        if (lastStatusUpdateNanos != 0L)
+        {
+            float dtSeconds = (now - lastStatusUpdateNanos) * 1.0E-9F;
+
+            stepStatusFov(dtSeconds);
+        }
+
+        lastStatusUpdateNanos = now;
+    }
+
+
+    /**
+     * Smoothly approaches {@link #targetStatusFovMultiplier} matching vanilla 20 Hz FOV multiplier decay.
+     */
+    public static void stepStatusFov(float dtSeconds)
+    {
+        if (dtSeconds <= 0F)
+        {
+            return;
+        }
+
+        double clampedDt = Math.min(dtSeconds, 0.25D);
+        float alpha = 1F - (float) Math.pow(0.5D, clampedDt * 20D);
+
+        statusFovMultiplier = Lerps.lerp(statusFovMultiplier, targetStatusFovMultiplier, alpha);
     }
 
 
@@ -32,6 +62,8 @@ public class PovSpyglassZoomHelper
         spyglassIntensity = 0F;
         frostIntensity = 0F;
         statusFovMultiplier = 1F;
+        targetStatusFovMultiplier = 1F;
+        lastStatusUpdateNanos = 0L;
     }
 
 
@@ -50,6 +82,12 @@ public class PovSpyglassZoomHelper
     public static float getStatusFovMultiplier()
     {
         return statusFovMultiplier;
+    }
+
+
+    public static float getTargetStatusFovMultiplier()
+    {
+        return targetStatusFovMultiplier;
     }
 
 
@@ -76,7 +114,10 @@ public class PovSpyglassZoomHelper
 
     public static boolean hasActiveFovModifier()
     {
-        return spyglassIntensity > 0.001F || frostIntensity > 0.001F || Math.abs(statusFovMultiplier - 1F) > 0.001F;
+        return spyglassIntensity > 0.001F
+            || frostIntensity > 0.001F
+            || Math.abs(statusFovMultiplier - 1F) > 0.001F
+            || Math.abs(targetStatusFovMultiplier - 1F) > 0.001F;
     }
 
 

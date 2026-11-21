@@ -2,6 +2,7 @@ package mchorse.bbs_mod.mixin.client;
 
 import mchorse.bbs_mod.client.NightVision;
 import mchorse.bbs_mod.pov.overlay.PovDarknessHelper;
+import mchorse.bbs_mod.pov.overlay.PovNauseaApplier;
 import mchorse.bbs_mod.selectors.ISelectorOwnerProvider;
 import mchorse.bbs_mod.selectors.SelectorOwner;
 import net.minecraft.client.MinecraftClient;
@@ -42,6 +43,13 @@ public abstract class LivingEntityMixin extends Entity implements ISelectorOwner
     private void bbs$hasNightVision(RegistryEntry<StatusEffect> effect, CallbackInfoReturnable<Boolean> cir)
     {
         if (effect == StatusEffects.NIGHT_VISION && PovDarknessHelper.getNightVisionStrength() > 0F && this.bbs$isCameraSubject())
+        {
+            cir.setReturnValue(true);
+
+            return;
+        }
+
+        if (effect == StatusEffects.NAUSEA && PovNauseaApplier.getIntensity() > 0.001F && this.bbs$isCameraSubject())
         {
             cir.setReturnValue(true);
 

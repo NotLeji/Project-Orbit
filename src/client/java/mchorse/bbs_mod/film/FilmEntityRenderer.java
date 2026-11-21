@@ -19,6 +19,7 @@ import mchorse.bbs_mod.forms.renderers.utils.FormFrameCache;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCacheEntry;
 import mchorse.bbs_mod.graphics.Draw;
+import mchorse.bbs_mod.pov.camera.PovFirstPersonModel;
 import mchorse.bbs_mod.pov.overlay.PovEntityFireRenderer;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
 import mchorse.bbs_mod.ui.framework.elements.input.drag.TransformSpace;
@@ -152,8 +153,23 @@ public class FilmEntityRenderer
             stack.peek().getNormalMatrix().identity();
         }
 
+        Vector3d firstPersonBodyOffset = !relative && PovFirstPersonModel.isHeadSuppressed(form)
+            ? PovFirstPersonModel.computeBodyOffset(entity, transition)
+            : null;
+
+        if (firstPersonBodyOffset != null)
+        {
+            stack.translate(firstPersonBodyOffset.x, 0D, firstPersonBodyOffset.z);
+        }
+
         formContext.world.peek().getPositionMatrix().identity();
         formContext.world.peek().getNormalMatrix().identity();
+
+        if (firstPersonBodyOffset != null)
+        {
+            formContext.world.translate(firstPersonBodyOffset.x, 0D, firstPersonBodyOffset.z);
+        }
+
         MatrixStackUtils.multiply(formContext.world, targetWorld);
 
         MatrixStackUtils.multiply(stack, target);

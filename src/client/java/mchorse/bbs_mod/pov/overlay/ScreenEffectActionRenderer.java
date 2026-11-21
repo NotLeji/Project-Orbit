@@ -189,7 +189,7 @@ public class ScreenEffectActionRenderer
 
 
     /**
-     * Synchronizes world/potion helpers and renders active 2D screen effects + nausea fallback tint.
+     * Synchronizes world/potion helpers and renders active 2D screen effects.
      */
     public static void renderAndSync(DrawContext drawContext, MinecraftClient mc, Replay replay, float exactTick,
         int originX, int originY, int width, int height, boolean screenEffectsEnabled, boolean actionsEnabled)
@@ -200,8 +200,6 @@ public class ScreenEffectActionRenderer
         {
             return;
         }
-
-        boolean renderedNauseaTint = false;
 
         if (screenEffectsEnabled)
         {
@@ -217,18 +215,8 @@ public class ScreenEffectActionRenderer
                     continue;
                 }
 
-                if (ScreenEffectPovActionClip.EFFECT_NAUSEA.equals(clip.effectType.get()))
-                {
-                    renderedNauseaTint = true;
-                }
-
                 renderSingleEffect(drawContext, mc, clip, rel, intensity, exactTick, originX, originY, width, height);
             }
-        }
-
-        if (!renderedNauseaTint && PovNauseaApplier.getIntensity() > 0.001F)
-        {
-            renderNauseaTint(drawContext, PovNauseaApplier.getIntensity() * 0.2F, originX, originY, width, height);
         }
     }
 
@@ -249,7 +237,6 @@ public class ScreenEffectActionRenderer
             case ScreenEffectPovActionClip.EFFECT_FIRE -> renderFireOverlay(drawContext, intensity, originX, originY, width, height);
             case ScreenEffectPovActionClip.EFFECT_VIGNETTE -> renderVignette(drawContext, intensity, originX, originY, width, height);
             case ScreenEffectPovActionClip.EFFECT_TOTEM -> renderTotemPop(drawContext, mc, clip, rel, intensity, originX, originY, width, height);
-            case ScreenEffectPovActionClip.EFFECT_NAUSEA -> renderNauseaTint(drawContext, intensity * 0.2F, originX, originY, width, height);
             default -> {}
         }
     }
@@ -402,17 +389,6 @@ public class ScreenEffectActionRenderer
         }
 
         drawContext.draw();
-    }
-
-
-    private static void renderNauseaTint(DrawContext drawContext, float alpha, int originX, int originY, int width, int height)
-    {
-        int a = MathUtils.clamp(Math.round(alpha * 255F), 0, 255);
-
-        if (a > 0)
-        {
-            drawContext.fill(originX, originY, originX + width, originY + height, (a << 24) | 0x00409920);
-        }
     }
 
 

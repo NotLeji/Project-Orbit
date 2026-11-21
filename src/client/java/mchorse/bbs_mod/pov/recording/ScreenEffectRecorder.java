@@ -42,6 +42,7 @@ public class ScreenEffectRecorder
 
     private int spyglassTicks;
     private int lastFloatingTimeLeft;
+    private boolean portalDecayActive;
 
 
     /**
@@ -120,7 +121,9 @@ public class ScreenEffectRecorder
 
         this.updateSimple(actions, tick, ScreenEffectPovActionClip.EFFECT_SPYGLASS, this.spyglassTicks > 0 ? computeSpyglassIntensity(this.spyglassTicks) : 0F, 1F);
         this.updateSimple(actions, tick, ScreenEffectPovActionClip.EFFECT_FROST, player.getFrozenTicks() > 0 ? MathUtils.clamp(player.getFreezingScale(), 0F, 1F) : 0F, 1F);
-        this.updateSimple(actions, tick, ScreenEffectPovActionClip.EFFECT_PORTAL, MathUtils.clamp(player.nauseaIntensity, 0F, 1F), 1F);
+        float portalIntensity = this.resolvePortalIntensity(player);
+
+        this.updateSimple(actions, tick, ScreenEffectPovActionClip.EFFECT_PORTAL, portalIntensity, 1F);
         this.updateSimple(actions, tick, ScreenEffectPovActionClip.EFFECT_FIRE, player.isOnFire() && !player.isSpectator() ? 1F : 0F, 1F);
 
         World world = player.getWorld();
@@ -180,6 +183,37 @@ public class ScreenEffectRecorder
             tracked.clip.trimToRecording(tracked.clip.tick.get() + dur);
             it.remove();
         }
+
+        this.portalDecayActive = false;
+    }
+
+
+    private float resolvePortalIntensity(ClientPlayerEntity player)
+    {
+        boolean inPortal = player.portalManager != null && player.portalManager.isInPortal();
+
+        if (inPortal)
+        {
+            this.portalDecayActive = true;
+        }
+
+        if (!this.portalDecayActive || player.hasStatusEffect(StatusEffects.NAUSEA))
+        {
+            this.portalDecayActive = inPortal;
+
+            return 0F;
+        }
+
+        float intensity = MathUtils.clamp(player.nauseaIntensity, 0F, 1F);
+
+        if (intensity <= 0.001F)
+        {
+            this.portalDecayActive = false;
+
+            return 0F;
+        }
+
+        return intensity;
     }
 
 
