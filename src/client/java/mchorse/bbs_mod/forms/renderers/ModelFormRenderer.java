@@ -1389,6 +1389,8 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
     {
         FormPoseEvents.PARENT_FRAME.invoker().capture(this.form, entity, stack.peek().getPositionMatrix(), prefix, transition);
 
+        this.ensureAnimator(transition);
+
         ModelInstance model = this.getModel();
         Matrix4f mm = new Matrix4f();
         Matrix4f oo = new Matrix4f();

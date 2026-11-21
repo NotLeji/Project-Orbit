@@ -3,10 +3,13 @@ package mchorse.bbs_mod.ui.film.clips.actions;
 import mchorse.bbs_mod.actions.types.AttackActionClip;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
+import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
+
 public class UIAttackActionClip extends UIActionClip<AttackActionClip>
 {
     public UITrackpad damage;
+    public UIToggle critical;
 
     public UIAttackActionClip(AttackActionClip clip, IUIClipsDelegate editor)
     {
@@ -19,6 +22,7 @@ public class UIAttackActionClip extends UIActionClip<AttackActionClip>
         super.registerUI();
 
         this.damage = this.trackpad(this.clip.damage).limit(0F);
+        this.critical = this.toggle(UIKeys.ACTIONS_ATTACK_CRITICAL, this.clip.critical);
     }
 
     @Override
@@ -27,5 +31,6 @@ public class UIAttackActionClip extends UIActionClip<AttackActionClip>
         super.registerPanels();
 
         this.panels.add(this.section(UIKeys.ACTIONS_ATTACK_DAMAGE, this.damage));
+        this.panels.add(this.critical);
     }
 }

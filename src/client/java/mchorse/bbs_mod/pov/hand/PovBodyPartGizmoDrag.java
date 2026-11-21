@@ -26,12 +26,14 @@ import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.Pair;
 import mchorse.bbs_mod.utils.pose.PoseTransform;
 import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.Arm;
 import net.minecraft.util.Hand;
 import net.minecraft.util.math.RotationAxis;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 
 import java.util.function.Supplier;
 
@@ -93,9 +95,11 @@ public class PovBodyPartGizmoDrag
         float exactTick = replay.getTick(panel.getKeyframeCursor(transition));
         Pair<String, TransformSpace> target = panel.povEditor != null ? panel.povEditor.getSelectedTargetBone() : null;
         String boneKey = target != null && target.a != null ? target.a : "";
+        TransformSpace space = target != null && target.b != null ? target.b : transform.getSpace();
+        Vector3f displayOffset = resolveDisplayOffset(panel, resolveCurrentMatrix(panel, space));
 
-        Supplier<Matrix4f> fullSampler = () -> sampleTargetMatrix(replay, entity, exactTick, transition, boneKey, true);
-        Supplier<Matrix4f> originSampler = () -> sampleTargetMatrix(replay, entity, exactTick, transition, boneKey, false);
+        Supplier<Matrix4f> fullSampler = () -> applyDisplayOffset(sampleTargetMatrix(replay, entity, exactTick, transition, boneKey, true), displayOffset);
+        Supplier<Matrix4f> originSampler = () -> applyDisplayOffset(sampleTargetMatrix(replay, entity, exactTick, transition, boneKey, false), displayOffset);
 
         drag.setRotateAxes(GizmoDrag.computeRotateAxes(transform.getTransform(), fullSampler));
         drag.setJacobian(GizmoDrag.computeTranslateJacobian(
@@ -109,7 +113,7 @@ public class PovBodyPartGizmoDrag
 
 
     /**
-     * Resolves the camera-space matrix for the currently edited POV target ({@code ownFrame}
+     * Resolves the camera-space matrix for the currently edited POV target ({@code space}
      * selects full bone matrix vs. parent/origin frame).
      */
     public static Matrix4f resolveCurrentMatrix(UIFilmPanel panel, TransformSpace space)
@@ -121,11 +125,12 @@ public class PovBodyPartGizmoDrag
 
         Pair<String, TransformSpace> target = panel.povEditor != null ? panel.povEditor.getSelectedTargetBone() : null;
         String key = target != null && target.a != null ? target.a : "";
-        Matrix4f cached = !key.isEmpty() ? PovHandMatrices.getFull(key) : null;
+        boolean ownFrame = space == null || space.placesOnOwnFrame();
+        Matrix4f cached = !key.isEmpty() ? (ownFrame ? PovHandMatrices.getFull(key) : PovHandMatrices.getOrigin(key)) : null;
 
         if (cached != null)
         {
-            return new Matrix4f(cached);
+            return cached;
         }
 
         Replay replay = panel.getReplay();
@@ -135,10 +140,205 @@ public class PovBodyPartGizmoDrag
         {
             float exactTick = replay.getTick(panel.getKeyframeCursor(0F));
 
-            return sampleTargetMatrix(replay, entity, exactTick, 0F, key, space == null || space.placesOnOwnFrame());
+            return sampleTargetMatrix(replay, entity, exactTick, 0F, key, ownFrame);
         }
 
         return PovHandMatrices.getFallbackBodyPartMatrix();
+    }
+
+
+    /**
+     * Resolves the camera-space matrix shifted by the display offset so off-screen shoulder pivots
+     * anchor their 3D gizmo on the visible forearm/hand segment.
+     */
+    public static Matrix4f resolveDisplayMatrix(UIFilmPanel panel, TransformSpace space)
+    {
+        Matrix4f base = resolveCurrentMatrix(panel, space);
+
+        if (base == null)
+        {
+            return null;
+        }
+
+        return applyDisplayOffset(base, resolveDisplayOffset(panel, base));
+    }
+
+
+    /**
+     * Returns {@code matrix} translated in its local frame by {@code localOffset}, or {@code matrix} unchanged.
+     */
+    public static Matrix4f applyDisplayOffset(Matrix4f matrix, Vector3f localOffset)
+    {
+        if (matrix == null || localOffset == null || localOffset.lengthSquared() == 0F)
+        {
+            return matrix;
+        }
+
+        return new Matrix4f(matrix).translate(localOffset);
+    }
+
+
+    /**
+     * Returns whether a local offset point under {@code matrix} projects comfortably inside viewport NDC.
+     */
+    public static boolean isProjectedVisible(Matrix4f matrix, Matrix4f projection, float localX, float localY, float localZ)
+    {
+        if (matrix == null || projection == null)
+        {
+            return false;
+        }
+
+        Vector4f clip = new Matrix4f(projection).mul(matrix).transform(new Vector4f(localX, localY, localZ, 1F));
+
+        if (clip.w <= 0.05F)
+        {
+            return false;
+        }
+
+        float ndcX = clip.x / clip.w;
+        float ndcY = clip.y / clip.w;
+        float ndcZ = clip.z / clip.w;
+
+        return Math.abs(ndcX) <= 0.90F && Math.abs(ndcY) <= 0.90F && ndcZ >= -1F && ndcZ <= 1F;
+    }
+
+
+    /**
+     * Chooses a bone-local display offset keeping off-screen hand/arm pivots inside the {@code 70°} hand frustum.
+     */
+    public static Vector3f resolveDisplayOffset(Matrix4f boneMatrix, Matrix4f projection, boolean preferForearm)
+    {
+        if (boneMatrix == null || projection == null)
+        {
+            return new Vector3f();
+        }
+
+        if (preferForearm)
+        {
+            if (isProjectedVisible(boneMatrix, projection, 0F, -0.55F, 0F))
+            {
+                return new Vector3f(0F, -0.55F, 0F);
+            }
+
+            if (isProjectedVisible(boneMatrix, projection, 0F, 0F, 0F))
+            {
+                return new Vector3f();
+            }
+
+            Vector3f[] candidates = new Vector3f[] {
+                new Vector3f(0F, -0.35F, 0F),
+                new Vector3f(0F, 0.55F, 0F),
+                new Vector3f(0F, 0F, -0.55F),
+                new Vector3f(0F, 0F, 0.55F)
+            };
+
+            for (Vector3f candidate : candidates)
+            {
+                if (isProjectedVisible(boneMatrix, projection, candidate.x, candidate.y, candidate.z))
+                {
+                    return candidate;
+                }
+            }
+
+            Vector4f clip = new Matrix4f(projection).mul(boneMatrix).transform(new Vector4f(0F, -0.55F, 0F, 1F));
+
+            return clip.w > 0.05F ? new Vector3f(0F, -0.55F, 0F) : new Vector3f();
+        }
+
+        if (isProjectedVisible(boneMatrix, projection, 0F, 0F, 0F))
+        {
+            return new Vector3f();
+        }
+
+        Vector3f[] objectCandidates = new Vector3f[] {
+            new Vector3f(0F, 0.35F, 0F),
+            new Vector3f(0F, -0.55F, 0F),
+            new Vector3f(0F, 0.55F, 0F)
+        };
+
+        for (Vector3f candidate : objectCandidates)
+        {
+            if (isProjectedVisible(boneMatrix, projection, candidate.x, candidate.y, candidate.z))
+            {
+                return candidate;
+            }
+        }
+
+        return new Vector3f();
+    }
+
+
+    /**
+     * Resolves the local display offset for the currently selected POV gizmo bone in {@code panel}.
+     */
+    public static Vector3f resolveDisplayOffset(UIFilmPanel panel, Matrix4f boneMatrix)
+    {
+        Matrix4f projection = PovHandRenderer.createHandProjection(PovHandRenderer.getGameAspect());
+
+        return resolveDisplayOffset(boneMatrix, projection, isBareArmRootBone(panel));
+    }
+
+
+    private static boolean isBareArmRootBone(UIFilmPanel panel)
+    {
+        if (panel == null || panel.getReplay() == null || panel.povEditor == null)
+        {
+            return false;
+        }
+
+        Pair<String, TransformSpace> target = panel.povEditor.getSelectedTargetBone();
+        String key = target != null && target.a != null ? target.a : "";
+
+        if (key.isEmpty())
+        {
+            return false;
+        }
+
+        Replay replay = panel.getReplay();
+        float exactTick = replay.getTick(panel.getKeyframeCursor(0F));
+        HandState state = HandSampler.sample(replay, exactTick);
+        Form base = HandStateApplier.prepareRenderForm(replay, state, exactTick);
+
+        if (base == null)
+        {
+            return false;
+        }
+
+        try
+        {
+            String mainBone = HandBoneUtils.resolveMainBone(base);
+            String offBone = HandBoneUtils.resolveOffhandBone(base);
+            Hand handSide = null;
+
+            if (key.equals(mainBone))
+            {
+                handSide = Hand.MAIN_HAND;
+            }
+            else if (key.equals(offBone))
+            {
+                handSide = Hand.OFF_HAND;
+            }
+
+            if (handSide == null)
+            {
+                return false;
+            }
+
+            ItemStack item = handSide == Hand.MAIN_HAND ? state.mainHandItem : state.offHandItem;
+
+            if (item != null && !item.isEmpty())
+            {
+                return false;
+            }
+
+            FormRenderer<?> renderer = FormUtilsClient.getRenderer(FormUtils.getRoot(base));
+
+            return renderer instanceof ModelFormRenderer modelRenderer && modelRenderer.hasPovArmBranch(handSide);
+        }
+        finally
+        {
+            HandStateApplier.reset(base, replay);
+        }
     }
 
 
@@ -186,8 +386,17 @@ public class PovBodyPartGizmoDrag
                 Arm arm = isRight ? Arm.RIGHT : Arm.LEFT;
                 float equipProgress = 1F - (isMain ? state.mainEquip : state.offEquip);
                 float swingProgress = HandPlaybackSession.getEffectiveSwingProgress(state, handSide);
+                ItemStack item = isMain ? state.mainHandItem : state.offHandItem;
+                boolean hasItem = item != null && !item.isEmpty();
 
                 MatrixStackUtils.applyTransform(handStack, sidePose);
+
+                if (hasItem)
+                {
+                    PovHandRenderer.applyHandObjectTransform(handStack, arm, equipProgress, swingProgress);
+
+                    return new Matrix4f(handStack.peek().getPositionMatrix());
+                }
 
                 if (renderer instanceof ModelFormRenderer modelRenderer)
                 {

@@ -3,11 +3,16 @@ package mchorse.bbs_mod.actions.types;
 import mchorse.bbs_mod.actions.SuperFakePlayer;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.utils.clips.Clip;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.projectile.ProjectileUtil;
+import net.minecraft.network.packet.s2c.play.EntityAnimationS2CPacket;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.sound.SoundCategory;
+import net.minecraft.sound.SoundEvents;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.Box;
@@ -15,13 +20,45 @@ import net.minecraft.util.math.Vec3d;
 
 public class AttackActionClip extends ActionClip
 {
+    private static final ThreadLocal<Boolean> RECORDING_CRIT = ThreadLocal.withInitial(() -> Boolean.FALSE);
+
     public final ValueFloat damage = new ValueFloat("damage", 0F);
+    public final ValueBoolean critical = new ValueBoolean("critical", false);
+
+    public static void setRecordingCrit(boolean value)
+    {
+        RECORDING_CRIT.set(value);
+    }
+
+    public static boolean isRecordingCrit()
+    {
+        return Boolean.TRUE.equals(RECORDING_CRIT.get());
+    }
+
+    public static void clearRecordingCrit()
+    {
+        RECORDING_CRIT.remove();
+    }
+
+    public static boolean evaluateVanillaCrit(float cooldownProgress, float fallDistance, boolean onGround, boolean climbing, boolean touchingWater, boolean blind, boolean hasVehicle, boolean targetLiving, boolean sprinting)
+    {
+        return cooldownProgress > 0.9F
+            && fallDistance > 0F
+            && !onGround
+            && !climbing
+            && !touchingWater
+            && !blind
+            && !hasVehicle
+            && targetLiving
+            && !sprinting;
+    }
 
     public AttackActionClip()
     {
         super();
 
         this.add(this.damage);
+        this.add(this.critical);
     }
 
     @Override
@@ -52,7 +89,24 @@ public class AttackActionClip extends ActionClip
 
             if (entity != null)
             {
-                entity.damage(player.getWorld().getDamageSources().mobAttack(player), damage);
+                LivingEntity attacker = actor != null ? actor : player;
+                boolean hit = entity.damage(player.getWorld().getDamageSources().mobAttack(attacker), damage);
+
+                if (hit && this.critical.get())
+                {
+                    player.getWorld().playSound(
+                        null,
+                        entity.getX(), entity.getY(), entity.getZ(),
+                        SoundEvents.ENTITY_PLAYER_ATTACK_CRIT,
+                        SoundCategory.PLAYERS,
+                        1F, 1F
+                    );
+
+                    if (player.getWorld() instanceof ServerWorld serverWorld)
+                    {
+                        serverWorld.getChunkManager().sendToNearbyPlayers(entity, new EntityAnimationS2CPacket(entity, EntityAnimationS2CPacket.CRIT));
+                    }
+                }
             }
         }
     }

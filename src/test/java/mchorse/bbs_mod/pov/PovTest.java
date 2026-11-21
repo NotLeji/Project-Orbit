@@ -3,6 +3,8 @@ package mchorse.bbs_mod.pov;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.actions.ActionPlayer;
 import mchorse.bbs_mod.actions.ActionRecorder;
+import mchorse.bbs_mod.actions.types.AttackActionClip;
+import mchorse.bbs_mod.actions.types.DamageActionClip;
 import mchorse.bbs_mod.client.renderer.ItemUseEffects;
 import mchorse.bbs_mod.actions.types.SwipeActionClip;
 import mchorse.bbs_mod.actions.types.chat.ChatActionClip;
@@ -133,6 +135,7 @@ import mchorse.bbs_mod.ui.utils.ScrollDirection;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.DataPath;
 import mchorse.bbs_mod.utils.MathUtils;
+import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.clips.ClipFactory;
 import mchorse.bbs_mod.utils.clips.Clips;
 import mchorse.bbs_mod.utils.colors.Color;
@@ -151,6 +154,7 @@ import net.minecraft.item.ThrowablePotionItem;
 import net.minecraft.util.Arm;
 import net.minecraft.util.Hand;
 import net.minecraft.util.UseAction;
+import net.minecraft.util.math.RotationAxis;
 import net.minecraft.world.GameMode;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
@@ -2354,6 +2358,89 @@ public class PovTest
         durationUndo.redo(undoRoot);
         check(undoCamera.calculateDuration() == 80,
             "Second redo of ValueChangeUndo invalidates camera calculateDuration back to 80");
+
+        /* Item #8: POV arm gizmo display anchor + PovHandMatrices origin cache */
+        Matrix4f proj70 = PovHandRenderer.createHandProjection(16F / 9F);
+        MatrixStack armStack = new MatrixStack();
+
+        PovHandRenderer.applyBareArmTransform(armStack, Arm.RIGHT, 0F, 0F);
+        armStack.multiply(RotationAxis.POSITIVE_Y.rotation(MathUtils.PI));
+
+        Transform fpMain = new Transform();
+
+        fpMain.translate.set(0.13875F, 1.525F, 0F);
+        fpMain.rotate.set(MathUtils.toRad(180F), 0F, MathUtils.toRad(-5.729F));
+        MatrixStackUtils.applyTransform(armStack, fpMain);
+        armStack.translate(6F / 16F, 22F / 16F, 0F);
+
+        Matrix4f rightShoulder = new Matrix4f(armStack.peek().getPositionMatrix());
+        Vector3f armOffset = PovBodyPartGizmoDrag.resolveDisplayOffset(rightShoulder, proj70, true);
+        Matrix4f shiftedRightArm = PovBodyPartGizmoDrag.applyDisplayOffset(rightShoulder, armOffset);
+
+        check(!PovBodyPartGizmoDrag.isProjectedVisible(rightShoulder, proj70, 0F, 0F, 0F),
+            "Bare right_arm shoulder pivot starts below the 70-deg viewport frustum");
+        check(armOffset.y < 0F && PovBodyPartGizmoDrag.isProjectedVisible(shiftedRightArm, proj70, 0F, 0F, 0F),
+            "Bare right_arm display offset shifts gizmo onto visible forearm/hand segment");
+
+        Matrix4f visibleDummy = new Matrix4f().translate(0F, 0F, -1.5F);
+        Vector3f noOffset = PovBodyPartGizmoDrag.resolveDisplayOffset(visibleDummy, proj70, false);
+
+        check(noOffset.lengthSquared() == 0F,
+            "Already-visible bone keeps zero display offset");
+
+        PovHandMatrices.clear();
+        PovHandMatrices.putFull("right_arm", rightShoulder);
+        PovHandMatrices.putOrigin("right_arm", visibleDummy);
+        check(PovHandMatrices.getFull("right_arm") != null && PovHandMatrices.getOrigin("right_arm") != null,
+            "PovHandMatrices stores both full and parent/origin matrices");
+        PovHandMatrices.clear();
+        check(PovHandMatrices.getOrigin("right_arm") == null,
+            "PovHandMatrices.clear() clears parent/origin matrices");
+
+        /* Item #2: DamageActionClip fatal flag + /kill detection */
+        DamageActionClip dmg = new DamageActionClip();
+
+        check(!dmg.fatal.getDefaultValue() && !dmg.fatal.get(),
+            "DamageActionClip.fatal defaults to false for backward compatibility");
+        dmg.damage.set(20F);
+        dmg.fatal.set(true);
+
+        DamageActionClip dmgRoundtrip = new DamageActionClip();
+
+        dmgRoundtrip.fromData(dmg.toData());
+        check(dmgRoundtrip.fatal.get() && Math.abs(dmgRoundtrip.damage.get() - 20F) < 0.001F,
+            "DamageActionClip fatal + damage serialize cleanly");
+        check(DamageActionClip.isFatalDamage(10F, 20F, 0F, true),
+            "BYPASSES_INVULNERABILITY (/kill) marks DamageActionClip fatal");
+        check(DamageActionClip.isFatalDamage(25F, 20F, 4F, false),
+            "Damage >= health + absorption marks DamageActionClip fatal");
+        check(!DamageActionClip.isFatalDamage(10F, 20F, 0F, false),
+            "Non-lethal damage does not mark DamageActionClip fatal");
+
+        /* Item #5: AttackActionClip critical hit detection + serialization */
+        AttackActionClip atk = new AttackActionClip();
+
+        check(!atk.critical.getDefaultValue() && !atk.critical.get(),
+            "AttackActionClip.critical defaults to false for backward compatibility");
+        atk.damage.set(9F);
+        atk.critical.set(true);
+
+        AttackActionClip atkRoundtrip = new AttackActionClip();
+
+        atkRoundtrip.fromData(atk.toData());
+        check(atkRoundtrip.critical.get() && Math.abs(atkRoundtrip.damage.get() - 9F) < 0.001F,
+            "AttackActionClip critical + damage serialize cleanly");
+        check(AttackActionClip.evaluateVanillaCrit(1.0F, 0.5F, false, false, false, false, false, true, false),
+            "Full cooldown falling non-sprinting living target qualifies as vanilla crit");
+        check(!AttackActionClip.evaluateVanillaCrit(0.85F, 0.5F, false, false, false, false, false, true, false),
+            "Partial cooldown <= 0.9F does not qualify as vanilla crit");
+        check(!AttackActionClip.evaluateVanillaCrit(1.0F, 0.5F, false, false, false, false, false, true, true),
+            "Sprinting attack does not qualify as vanilla crit");
+
+        AttackActionClip.setRecordingCrit(true);
+        check(AttackActionClip.isRecordingCrit(), "AttackActionClip ThreadLocal crit flag tracks active attack");
+        AttackActionClip.clearRecordingCrit();
+        check(!AttackActionClip.isRecordingCrit(), "AttackActionClip ThreadLocal crit flag clears cleanly");
     }
 
 

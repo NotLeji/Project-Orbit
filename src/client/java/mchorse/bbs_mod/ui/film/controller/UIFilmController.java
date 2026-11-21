@@ -1074,6 +1074,11 @@ public class UIFilmController extends UIElement implements GizmoViewport
 
     public Pair<String, TransformSpace> getBone()
     {
+        if (this.panel.isPovEditorSelected() && this.panel.povEditor != null)
+        {
+            return this.panel.povEditor.getSelectedTargetBone();
+        }
+
         UIKeyframeEditor keyframeEditor = this.panel.replayEditor.keyframeEditor;
 
         return keyframeEditor != null ? keyframeEditor.getBone() : null;

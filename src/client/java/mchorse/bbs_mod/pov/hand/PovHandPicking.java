@@ -6,6 +6,9 @@ import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.graphics.window.Window;
+import mchorse.bbs_mod.pov.camera.PovFirstPersonModel;
+import mchorse.bbs_mod.pov.clip.PovCameraClips;
+import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
@@ -39,15 +42,40 @@ public class PovHandPicking
      */
     public static boolean isPovGizmoActive(UIFilmPanel panel)
     {
-        if (panel == null || panel.getData() == null || panel.getController() == null || panel.povEditor == null)
+        if (panel == null
+            || panel.getData() == null
+            || panel.getController() == null
+            || panel.povEditor == null
+            || !panel.isPovEditorSelected()
+            || panel.getReplay() == null
+            || panel.isFlying())
         {
             return false;
         }
 
-        return panel.getController().getPovMode() == UIFilmController.CAMERA_MODE_POV
-            && panel.isPovEditorSelected()
-            && panel.getReplay() != null
-            && !panel.isFlying();
+        if (PovFirstPersonModel.shouldSuppressFloatingHands(0F))
+        {
+            return false;
+        }
+
+        int mode = panel.getController().getPovMode();
+
+        if (mode == UIFilmController.CAMERA_MODE_POV)
+        {
+            return true;
+        }
+
+        if (mode == UIFilmController.CAMERA_MODE_CAMERA)
+        {
+            float cursor = panel.getCursor();
+            PovClip activeClip = PovCameraClips.getActivePovClip(panel.getData().camera, (int) Math.floor(cursor));
+
+            return activeClip != null
+                && activeClip.isHandsActive(cursor - activeClip.tick.get())
+                && PovCameraClips.resolveReplay(panel.getData(), activeClip) == panel.getReplay();
+        }
+
+        return false;
     }
 
 
@@ -177,7 +205,7 @@ public class PovHandPicking
 
         Pair<String, TransformSpace> target = panel.povEditor.getSelectedTargetBone();
         TransformSpace space = target != null ? target.b : editable.getSpace();
-        Matrix4f matrix = PovBodyPartGizmoDrag.resolveCurrentMatrix(panel, space);
+        Matrix4f matrix = PovBodyPartGizmoDrag.resolveDisplayMatrix(panel, space);
 
         if (matrix == null)
         {

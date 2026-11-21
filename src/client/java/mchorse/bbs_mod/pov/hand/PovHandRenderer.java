@@ -587,6 +587,7 @@ public class PovHandRenderer
                 stack.push();
                 applyHandObjectTransform(stack, arm, equipProgress, swingProgress);
                 PovHandMatrices.putFull(armBone, stack.peek().getPositionMatrix());
+                PovHandMatrices.putOrigin(armBone, stack.peek().getPositionMatrix());
                 stack.pop();
 
                 renderHeldItem(state, hand, item, equipProgress, swingProgress, viewPitchForItem(state, target), stack, vertexConsumers, light);
@@ -594,6 +595,14 @@ public class PovHandRenderer
             else if (armVisible)
             {
                 renderBareArm(workingForm, armBone, stack, light, hand, arm, equipProgress, swingProgress, sidePose, state, target.transition, stencilMap);
+            }
+            else
+            {
+                stack.push();
+                applyHandObjectTransform(stack, arm, equipProgress, swingProgress);
+                PovHandMatrices.putFull(armBone, stack.peek().getPositionMatrix());
+                PovHandMatrices.putOrigin(armBone, stack.peek().getPositionMatrix());
+                stack.pop();
             }
         }
         finally

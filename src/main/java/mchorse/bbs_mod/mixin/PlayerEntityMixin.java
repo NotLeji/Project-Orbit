@@ -1,11 +1,15 @@
 package mchorse.bbs_mod.mixin;
 
+import mchorse.bbs_mod.actions.types.AttackActionClip;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.morphing.IMorphProvider;
-import mchorse.bbs_mod.morphing.Morph;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityDimensions;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.server.network.ServerPlayerEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -38,6 +42,36 @@ public class PlayerEntityMixin
             {
                 provider.getMorph().fromNbt(nbt.getCompound("BBSMorph"));
             }
+        }
+    }
+
+    @Inject(method = "attack", at = @At("HEAD"))
+    public void onAttackHead(Entity target, CallbackInfo info)
+    {
+        if ((Object) this instanceof ServerPlayerEntity player && player.getClass() == ServerPlayerEntity.class)
+        {
+            boolean critical = AttackActionClip.evaluateVanillaCrit(
+                player.getAttackCooldownProgress(0.5F),
+                player.fallDistance,
+                player.isOnGround(),
+                player.isClimbing(),
+                player.isTouchingWater(),
+                player.hasStatusEffect(StatusEffects.BLINDNESS),
+                player.hasVehicle(),
+                target instanceof LivingEntity,
+                player.isSprinting()
+            );
+
+            AttackActionClip.setRecordingCrit(critical);
+        }
+    }
+
+    @Inject(method = "attack", at = @At("RETURN"))
+    public void onAttackReturn(Entity target, CallbackInfo info)
+    {
+        if ((Object) this instanceof ServerPlayerEntity player && player.getClass() == ServerPlayerEntity.class)
+        {
+            AttackActionClip.clearRecordingCrit();
         }
     }
 

@@ -21,6 +21,7 @@ import java.util.Set;
 public class PovHandMatrices
 {
     private static final Map<String, Matrix4f> FULL_MATRICES = new LinkedHashMap<>();
+    private static final Map<String, Matrix4f> ORIGIN_MATRICES = new LinkedHashMap<>();
     private static final Matrix4f CAMERA_ROOT = new Matrix4f();
 
 
@@ -30,6 +31,7 @@ public class PovHandMatrices
     public static void clear()
     {
         FULL_MATRICES.clear();
+        ORIGIN_MATRICES.clear();
         CAMERA_ROOT.identity();
     }
 
@@ -88,6 +90,34 @@ public class PovHandMatrices
 
 
     /**
+     * Stores a parent/origin camera-space matrix under {@code key}.
+     */
+    public static void putOrigin(String key, Matrix4f matrix)
+    {
+        if (key != null && !key.isEmpty() && matrix != null)
+        {
+            ORIGIN_MATRICES.put(key, new Matrix4f(matrix));
+        }
+    }
+
+
+    /**
+     * Returns a copy of the captured parent/origin camera-space matrix for {@code key}, or {@code null}.
+     */
+    public static Matrix4f getOrigin(String key)
+    {
+        if (key == null || key.isEmpty())
+        {
+            return null;
+        }
+
+        Matrix4f matrix = ORIGIN_MATRICES.get(key);
+
+        return matrix == null ? null : new Matrix4f(matrix);
+    }
+
+
+    /**
      * Returns all captured keys and matrices as a snapshot map.
      */
     public static Map<String, Matrix4f> getAll()
@@ -130,13 +160,25 @@ public class PovHandMatrices
             }
 
             Matrix4f combined = new Matrix4f(base).mul(entry.getValue().matrix());
+            Matrix4f originSource = entry.getValue().origin();
+            Matrix4f combinedOrigin = originSource == null ? null : new Matrix4f(base).mul(originSource);
             String key = StringUtils.combinePaths(prefix, boneName);
 
             FULL_MATRICES.put(key, combined);
 
+            if (combinedOrigin != null)
+            {
+                ORIGIN_MATRICES.put(key, combinedOrigin);
+            }
+
             if (prefix != null && !prefix.isEmpty())
             {
                 FULL_MATRICES.putIfAbsent(boneName, combined);
+
+                if (combinedOrigin != null)
+                {
+                    ORIGIN_MATRICES.putIfAbsent(boneName, combinedOrigin);
+                }
             }
         }
     }
