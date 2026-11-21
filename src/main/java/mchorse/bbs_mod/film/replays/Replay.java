@@ -5,6 +5,7 @@ import mchorse.bbs_mod.data.migration.FormStableIds;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.actions.SuperFakePlayer;
 import mchorse.bbs_mod.actions.types.ActionClip;
+import mchorse.bbs_mod.actions.types.DamageActionClip;
 import mchorse.bbs_mod.camera.data.Point;
 import org.joml.Vector3d;
 import mchorse.bbs_mod.camera.values.ValuePoint;
@@ -227,11 +228,25 @@ public class Replay extends ValueGroup
 
     public void applyActions(LivingEntity actor, SuperFakePlayer fakePlayer, Film film, int tick)
     {
+        this.applyActions(actor, fakePlayer, film, tick, false);
+        this.applyActions(actor, fakePlayer, film, tick, true);
+    }
+
+
+    /**
+     * Applies either non-damage action clips ({@code damagePass = false}) or {@link DamageActionClip}s
+     * ({@code damagePass = true}) so attacks always run before fallback self-damage clips regardless of replay order.
+     */
+    public void applyActions(LivingEntity actor, SuperFakePlayer fakePlayer, Film film, int tick, boolean damagePass)
+    {
         List<Clip> clips = this.actions.getClips(tick);
 
         for (Clip clip : clips)
         {
-            ((ActionClip) clip).apply(actor, fakePlayer, film, this, tick);
+            if ((clip instanceof DamageActionClip) == damagePass)
+            {
+                ((ActionClip) clip).apply(actor, fakePlayer, film, this, tick);
+            }
         }
     }
 

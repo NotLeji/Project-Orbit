@@ -90,9 +90,21 @@ public class AttackActionClip extends ActionClip
             if (entity != null)
             {
                 LivingEntity attacker = actor != null ? actor : player;
-                boolean hit = entity.damage(player.getWorld().getDamageSources().mobAttack(attacker), damage);
+                boolean crit = this.critical.get();
+                boolean hit;
 
-                if (hit && this.critical.get())
+                setRecordingCrit(crit);
+
+                try
+                {
+                    hit = entity.damage(player.getWorld().getDamageSources().mobAttack(attacker), damage);
+                }
+                finally
+                {
+                    clearRecordingCrit();
+                }
+
+                if (hit && crit)
                 {
                     player.getWorld().playSound(
                         null,

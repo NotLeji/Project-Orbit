@@ -2,6 +2,7 @@ package mchorse.bbs_mod.film;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.BBSModClient;
+import mchorse.bbs_mod.actions.types.DamageActionClip;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -303,8 +304,8 @@ public abstract class BaseFilmController
                             actor.setPosition(x, y, z);
 
                             /* The blow itself lands on the entity, but the body that shows it is the
-                             * replay's, so the flash has to be carried across. */
-                            entity.setHurtTimer(actor.hurtTime);
+                             * replay's, so the flash has to be carried across without wiping clip flashes. */
+                            entity.setHurtTimer(Math.max(entity.getHurtTimer(), actor.hurtTime));
 
                             replay.applyClientActions(replayTicks, new MCEntity(anEntity), this.film);
                         }
@@ -448,6 +449,11 @@ public abstract class BaseFilmController
         replay.keyframes.apply(ticks, entity);
         LookTrack.applyLiveLookAt(replay, this.replays(), this.getTick(), entity, null);
         replay.applyClientActions(ticks, entity, this.film);
+
+        if (DamageActionClip.hasHurtAt(replay, ticks))
+        {
+            entity.setHurtTimer(Math.max(entity.getHurtTimer(), DamageActionClip.HURT_FLASH_TICKS));
+        }
     }
 
     public void startRenderFrame(float transition)

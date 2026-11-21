@@ -448,10 +448,11 @@ public class PovOverlayRenderer
 
         Replay replay = target.replay;
         float exactTick = target.exactTick;
+        boolean spectator = PovHudRenderer.isSpectatorMode(target.povClip, target.clipRelTick, replay, exactTick);
 
         ScreenEffectActionRenderer.renderAndSync(drawContext, mc, replay, exactTick, originX, originY, width, height, target.screenEffects, target.actions);
 
-        GuiPovActionClip activeGui = (target.actions && target.gui) ? GuiActionRenderer.findActiveGui(replay, exactTick) : null;
+        GuiPovActionClip activeGui = (!spectator && target.actions && target.gui) ? GuiActionRenderer.findActiveGui(replay, exactTick) : null;
         boolean guiActive = activeGui != null;
         boolean hideEffectsForInventory = guiActive && GuiActionRenderer.isInventoryGui(activeGui);
         LiveActorState menuActor = target.gui ? target.liveActor : null;
@@ -486,13 +487,20 @@ public class PovOverlayRenderer
 
                 renderAnchored(drawContext, originX, originY + height, hudLayout,
                     () -> renderChat(drawContext, mc, target.film, replay, exactTick, originX, originY, width, height));
-                renderAnchored(drawContext, originX + width * 0.5F, originY, hudLayout,
-                    () -> BossBarActionRenderer.render(drawContext, mc, replay, exactTick, originX, originY, width));
-                renderAnchored(drawContext, originX + width, originY, hudLayout,
-                    () -> ToastActionRenderer.render(drawContext, mc, replay, exactTick, originX, originY, width));
+
+                if (!spectator)
+                {
+                    renderAnchored(drawContext, originX + width * 0.5F, originY, hudLayout,
+                        () -> BossBarActionRenderer.render(drawContext, mc, replay, exactTick, originX, originY, width));
+                    renderAnchored(drawContext, originX + width, originY, hudLayout,
+                        () -> ToastActionRenderer.render(drawContext, mc, replay, exactTick, originX, originY, width));
+                }
             }
 
-            StatusEffectsActionRenderer.renderHud(drawContext, mc, replay, exactTick, originX, originY, width, hideEffectsForInventory, target.hud, target.povClip, target.clipRelTick);
+            if (!spectator)
+            {
+                StatusEffectsActionRenderer.renderHud(drawContext, mc, replay, exactTick, originX, originY, width, hideEffectsForInventory, target.hud, target.povClip, target.clipRelTick);
+            }
 
             if (activeGui != null)
             {

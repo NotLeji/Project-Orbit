@@ -2,9 +2,11 @@ package mchorse.bbs_mod.pov.camera;
 
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.pov.hand.PovHandRenderer;
+import mchorse.bbs_mod.pov.hud.PovHudRenderer;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
@@ -95,7 +97,11 @@ public class PovBlockOutlineRenderer
         {
             if (playback.povClip != null)
             {
-                return shouldRenderForClip(playback.povClip, playback.cursor);
+                float rel = playback.cursor - playback.povClip.tick.get();
+                float exactTick = playback.replay != null ? playback.replay.getTick(playback.cursor) : playback.cursor;
+
+                return !PovHudRenderer.isSpectatorMode(playback.povClip, rel, playback.replay, exactTick)
+                    && shouldRenderForClip(playback.povClip, playback.cursor);
             }
 
             return playback.film != null && playback.film.hasFirstPerson();
@@ -111,18 +117,43 @@ public class PovBlockOutlineRenderer
             }
 
             int mode = filmPanel.getController().getPovMode();
+            float cursor = PovPlaybackContext.getRunnerCursor(filmPanel.getRunner(), 0F);
 
             if (mode == UIFilmController.CAMERA_MODE_POV)
             {
-                return true;
+                Replay replay = filmPanel.replayEditor != null ? filmPanel.replayEditor.getReplay() : null;
+
+                if (replay == null)
+                {
+                    replay = film.getFirstPersonReplay();
+                }
+
+                if (replay == null && !film.replays.getList().isEmpty())
+                {
+                    replay = film.replays.getList().get(0);
+                }
+
+                PovClip activeClip = replay == null ? null : PovFirstPersonModel.resolveActiveEditorClip(filmPanel, film, replay, cursor);
+                float rel = activeClip == null ? 0F : cursor - activeClip.tick.get();
+                float exactTick = replay == null ? cursor : replay.getTick(cursor);
+
+                if (PovHudRenderer.isSpectatorMode(activeClip, rel, replay, exactTick))
+                {
+                    return false;
+                }
+
+                return activeClip == null || shouldRenderForClip(activeClip, cursor);
             }
 
             if (mode == UIFilmController.CAMERA_MODE_CAMERA)
             {
-                float cursor = PovPlaybackContext.getRunnerCursor(filmPanel.getRunner(), 0F);
                 PovClip activeClip = PovCameraClips.getActivePovClip(film.camera, (int) Math.floor(cursor));
+                Replay replay = activeClip == null ? null : PovCameraClips.resolveReplay(film, activeClip);
+                float rel = activeClip == null ? 0F : cursor - activeClip.tick.get();
+                float exactTick = replay == null ? cursor : replay.getTick(cursor);
 
-                return shouldRenderForClip(activeClip, cursor);
+                return !PovHudRenderer.isSpectatorMode(activeClip, rel, replay, exactTick)
+                    && shouldRenderForClip(activeClip, cursor);
             }
         }
 

@@ -34,7 +34,7 @@ public class FirstPersonFilmController extends WorldFilmController
             PovPlaybackContext playback = PovPlaybackContext.getActive();
             float cursor = PovPlaybackContext.getPlaybackCursor(playback.controller, 0F);
 
-            if (PovFirstPersonModel.isFirstPersonModelActive(playback.povClip, cursor - playback.povClip.tick.get()))
+            if (PovFirstPersonModel.isFirstPersonModelActive(playback.povClip, cursor - playback.povClip.tick.get(), replay, replay.getTick(cursor)))
             {
                 try (PovFirstPersonModel.Scope ignored = PovFirstPersonModel.suppressHead(entity.getForm()))
                 {

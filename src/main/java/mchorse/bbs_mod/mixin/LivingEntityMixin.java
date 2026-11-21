@@ -2,7 +2,6 @@ package mchorse.bbs_mod.mixin;
 
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.actions.types.AttackActionClip;
-import mchorse.bbs_mod.actions.types.DamageActionClip;
 import mchorse.bbs_mod.actions.types.item.ReleaseUseItemActionClip;
 import net.minecraft.enchantment.EnchantmentHelper;
 import net.minecraft.entity.Entity;
@@ -11,7 +10,6 @@ import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.item.RangedWeaponItem;
-import net.minecraft.registry.tag.DamageTypeTags;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Hand;
 import org.spongepowered.asm.mixin.Mixin;
@@ -40,28 +38,6 @@ public class LivingEntityMixin
 
                 return clip;
             });
-        }
-
-        if ((Object) this instanceof ServerPlayerEntity victim && victim.getClass() == ServerPlayerEntity.class && amount > 0F)
-        {
-            boolean directPlayerMelee = source.isDirect() && attacker instanceof ServerPlayerEntity && attacker != victim;
-
-            if (!directPlayerMelee)
-            {
-                boolean bypasses = source.isIn(DamageTypeTags.BYPASSES_INVULNERABILITY);
-                boolean fatal = DamageActionClip.isFatalDamage(amount, victim.getHealth(), victim.getAbsorptionAmount(), bypasses);
-                float recordedDamage = Math.min(amount, 10000F);
-
-                BBSMod.getActions().addAction(victim, () ->
-                {
-                    DamageActionClip clip = new DamageActionClip();
-
-                    clip.damage.set(recordedDamage);
-                    clip.fatal.set(fatal);
-
-                    return clip;
-                });
-            }
         }
     }
 

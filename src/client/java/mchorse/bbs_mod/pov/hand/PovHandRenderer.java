@@ -3,6 +3,7 @@ package mchorse.bbs_mod.pov.hand;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.systems.VertexSorter;
 import mchorse.bbs_mod.BBSSettings;
+import mchorse.bbs_mod.actions.types.DamageActionClip;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.LiveActorState;
@@ -19,6 +20,7 @@ import mchorse.bbs_mod.pov.camera.PovPlaybackContext;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.pov.data.HandBoneUtils;
+import mchorse.bbs_mod.pov.hud.PovHudRenderer;
 import mchorse.bbs_mod.pov.overlay.PovOverlayRenderer;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
@@ -69,6 +71,7 @@ public class PovHandRenderer
     private static Form activeHandForm;
     private static HandState activeHandState;
     private static Hand activeRenderHand = Hand.MAIN_HAND;
+    private static int activeHandOverlay = OverlayTexture.DEFAULT_UV;
     private static ItemStack activeIdentityStack;
 
 
@@ -292,8 +295,15 @@ public class PovHandRenderer
         if (playback != null && playback.replay != null)
         {
             float cursor = PovPlaybackContext.getPlaybackCursor(playback.controller, tickDelta);
+            float clipRelTick = playback.povClip == null ? 0F : cursor - playback.povClip.tick.get();
+            float exactTick = playback.replay.getTick(cursor);
 
-            if (playback.povClip != null && !playback.povClip.isHandsActive(cursor - playback.povClip.tick.get()))
+            if (playback.povClip != null && !playback.povClip.isHandsActive(clipRelTick))
+            {
+                return null;
+            }
+
+            if (PovHudRenderer.isSpectatorMode(playback.povClip, clipRelTick, playback.replay, exactTick))
             {
                 return null;
             }
@@ -301,7 +311,7 @@ public class PovHandRenderer
             IEntity entity = playback.controller.getEntities().get(playback.replay.getId());
             boolean cameraShake = playback.povClip == null || playback.povClip.cameraShake.get();
 
-            return new RenderTarget(playback.replay, entity, playback.replay.getTick(cursor), playback.controller.paused ? 0F : tickDelta, playback.controller.paused, cameraShake);
+            return new RenderTarget(playback.replay, entity, exactTick, playback.controller.paused ? 0F : tickDelta, playback.controller.paused, cameraShake);
         }
 
         if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIFilmPanel filmPanel)
@@ -316,6 +326,7 @@ public class PovHandRenderer
             int mode = filmPanel.getController().getPovMode();
             float cursor = PovPlaybackContext.getRunnerCursor(filmPanel.getRunner(), tickDelta);
             Replay replay = null;
+            PovClip activeClip = null;
             boolean cameraShake = true;
 
             if (mode == UIFilmController.CAMERA_MODE_POV)
@@ -331,10 +342,15 @@ public class PovHandRenderer
                 {
                     replay = film.replays.getList().get(0);
                 }
+
+                if (replay != null)
+                {
+                    activeClip = PovFirstPersonModel.resolveActiveEditorClip(filmPanel, film, replay, cursor);
+                }
             }
             else if (mode == UIFilmController.CAMERA_MODE_CAMERA)
             {
-                PovClip activeClip = PovCameraClips.getActivePovClip(film.camera, (int) Math.floor(cursor));
+                activeClip = PovCameraClips.getActivePovClip(film.camera, (int) Math.floor(cursor));
 
                 if (activeClip == null || !activeClip.isHandsActive(cursor - activeClip.tick.get()))
                 {
@@ -350,10 +366,18 @@ public class PovHandRenderer
                 return null;
             }
 
+            float exactTick = replay.getTick(cursor);
+            float clipRelTick = activeClip == null ? 0F : cursor - activeClip.tick.get();
+
+            if (PovHudRenderer.isSpectatorMode(activeClip, clipRelTick, replay, exactTick))
+            {
+                return null;
+            }
+
             IEntity entity = filmPanel.getController().getEntities().get(replay.getId());
             boolean paused = !filmPanel.isRunning();
 
-            return new RenderTarget(replay, entity, replay.getTick(cursor), paused ? 0F : tickDelta, paused, cameraShake);
+            return new RenderTarget(replay, entity, exactTick, paused ? 0F : tickDelta, paused, cameraShake);
         }
 
         return null;
@@ -484,6 +508,30 @@ public class PovHandRenderer
 
 
     /**
+     * Resolves vanilla hurt flash {@link OverlayTexture} UV from entity timer, {@link DamageActionClip},
+     * or live server actor state.
+     */
+    public static int resolveHurtOverlay(Replay replay, IEntity entity, float exactTick)
+    {
+        LiveActorState liveActor = PovOverlayRenderer.resolveLiveActorState(replay);
+        boolean hurt = (entity != null && entity.getHurtTimer() > 0)
+            || DamageActionClip.hasHurtAt(replay, exactTick)
+            || (liveActor != null && liveActor.hurtTime > 0 && !liveActor.isDeadAt(exactTick));
+
+        return packHurtOverlay(hurt);
+    }
+
+
+    /**
+     * Packs vanilla red hurt flash {@link OverlayTexture} UV for {@code hurt}.
+     */
+    public static int packHurtOverlay(boolean hurt)
+    {
+        return OverlayTexture.packUv(OverlayTexture.getU(0F), OverlayTexture.getV(hurt));
+    }
+
+
+    /**
      * Renders the Form-backed arm when vanilla {@code HeldItemRenderer} invokes {@code renderArm} or {@code renderArmHoldingItem}.
      */
     public static void renderHeldItemArm(MatrixStack matrices, int light, Arm arm)
@@ -500,7 +548,7 @@ public class PovHandRenderer
             Hand hand = activeRenderHand;
             Color tint = activeHandState != null ? activeHandState.color : Color.white();
 
-            modelRenderer.renderPovArmBranch(matrices, light, hand, tint, null);
+            modelRenderer.renderPovArmBranch(matrices, light, activeHandOverlay, hand, tint, 0F, null);
         }
     }
 
@@ -527,6 +575,7 @@ public class PovHandRenderer
 
         boolean hasYaw = !target.replay.keyframes.hand.renderYaw.isEmpty();
         boolean hasPitch = !target.replay.keyframes.hand.renderPitch.isEmpty();
+        int overlay = resolveHurtOverlay(target.replay, target.entity, target.exactTick);
 
         stack.push();
         CameraShakeApplier.applyToHand(stack, target.replay, target.exactTick, target.transition, target.paused, target.cameraShake);
@@ -537,26 +586,28 @@ public class PovHandRenderer
 
         activeHandForm = workingForm;
         activeHandState = state;
+        activeHandOverlay = overlay;
         HandPlaybackSession.begin(state, target.exactTick);
 
         try
         {
-            renderSingleHand(target, state, workingForm, Hand.MAIN_HAND, stack, vertexConsumers, light, stencilMap);
-            renderSingleHand(target, state, workingForm, Hand.OFF_HAND, stack, vertexConsumers, light, stencilMap);
-            PovBodyPartPlayback.render(workingForm, target.replay, target.entity, stack, light, OverlayTexture.DEFAULT_UV, target.exactTick, target.transition, stencilMap);
+            renderSingleHand(target, state, workingForm, Hand.MAIN_HAND, stack, vertexConsumers, light, overlay, stencilMap);
+            renderSingleHand(target, state, workingForm, Hand.OFF_HAND, stack, vertexConsumers, light, overlay, stencilMap);
+            PovBodyPartPlayback.render(workingForm, target.replay, target.entity, stack, light, overlay, target.exactTick, target.transition, stencilMap);
         }
         finally
         {
             HandPlaybackSession.end();
             activeHandForm = null;
             activeHandState = null;
+            activeHandOverlay = OverlayTexture.DEFAULT_UV;
             HandStateApplier.reset(workingForm, target.replay);
             stack.pop();
         }
     }
 
 
-    private static void renderSingleHand(RenderTarget target, HandState state, Form workingForm, Hand hand, MatrixStack stack, VertexConsumerProvider vertexConsumers, int light, StencilMap stencilMap)
+    private static void renderSingleHand(RenderTarget target, HandState state, Form workingForm, Hand hand, MatrixStack stack, VertexConsumerProvider vertexConsumers, int light, int overlay, StencilMap stencilMap)
     {
         boolean isMain = hand == Hand.MAIN_HAND;
         boolean isRight = isMain != state.mainArm;
@@ -591,7 +642,7 @@ public class PovHandRenderer
 
             if (!hasItem)
             {
-                renderBareArm(workingForm, armBone, stack, light, hand, arm, equipProgress, swingProgress, sidePose, state, target.transition, stencilMap);
+                renderBareArm(workingForm, armBone, stack, light, overlay, hand, arm, equipProgress, swingProgress, sidePose, state, target.transition, stencilMap);
             }
             else if (stencilMap == null)
             {
@@ -605,7 +656,7 @@ public class PovHandRenderer
             }
             else if (armVisible)
             {
-                renderBareArm(workingForm, armBone, stack, light, hand, arm, equipProgress, swingProgress, sidePose, state, target.transition, stencilMap);
+                renderBareArm(workingForm, armBone, stack, light, overlay, hand, arm, equipProgress, swingProgress, sidePose, state, target.transition, stencilMap);
             }
             else
             {
@@ -624,7 +675,7 @@ public class PovHandRenderer
     }
 
 
-    private static void renderBareArm(Form workingForm, String armBone, MatrixStack stack, int light, Hand hand, Arm arm, float equipProgress, float swingProgress, PoseTransform sidePose, HandState state, float transition, StencilMap stencilMap)
+    private static void renderBareArm(Form workingForm, String armBone, MatrixStack stack, int light, int overlay, Hand hand, Arm arm, float equipProgress, float swingProgress, PoseTransform sidePose, HandState state, float transition, StencilMap stencilMap)
     {
         FormRenderer<?> renderer = FormUtilsClient.getRenderer(workingForm);
 
@@ -650,7 +701,7 @@ public class PovHandRenderer
             applyHandObjectTransform(stack, arm, equipProgress, swingProgress);
         }
 
-        modelRenderer.renderPovArmBranch(stack, light, hand, tint, transition, stencilMap);
+        modelRenderer.renderPovArmBranch(stack, light, overlay, hand, tint, transition, stencilMap);
 
         if (!hasArmBranch && PovHandMatrices.getFull(armBone) == null)
         {

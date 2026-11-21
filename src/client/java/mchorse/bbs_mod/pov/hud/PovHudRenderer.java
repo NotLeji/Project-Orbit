@@ -120,6 +120,51 @@ public class PovHudRenderer
 
 
     /**
+     * Resolves effective HUD game mode ({@link PovClip#HUD_MODE_SURVIVAL}..{@link PovClip#HUD_MODE_SPECTATOR})
+     * from {@code povClip} and {@code replay}.
+     */
+    public static int resolveEffectiveGameMode(PovClip povClip, float clipRelTick, Replay replay, float exactTick)
+    {
+        return resolveEffectiveGameMode(povClip, clipRelTick, replay == null ? null : replay.keyframes.hud, exactTick);
+    }
+
+
+    /**
+     * Resolves effective HUD game mode ({@link PovClip#HUD_MODE_SURVIVAL}..{@link PovClip#HUD_MODE_SPECTATOR})
+     * from {@code povClip} and recorded {@code hud} channels.
+     */
+    public static int resolveEffectiveGameMode(PovClip povClip, float clipRelTick, RecordedHudData hud, float exactTick)
+    {
+        int hudGameMode = povClip == null ? PovClip.HUD_MODE_AUTO : povClip.getEffectiveHudGameMode(clipRelTick);
+
+        if (hudGameMode != PovClip.HUD_MODE_AUTO)
+        {
+            return hudGameMode;
+        }
+
+        return hud == null ? PovClip.HUD_MODE_SURVIVAL : resolveAutoGameMode(hud, exactTick);
+    }
+
+
+    /**
+     * Returns whether effective POV HUD mode evaluates to Spectator.
+     */
+    public static boolean isSpectatorMode(PovClip povClip, float clipRelTick, Replay replay, float exactTick)
+    {
+        return resolveEffectiveGameMode(povClip, clipRelTick, replay, exactTick) == PovClip.HUD_MODE_SPECTATOR;
+    }
+
+
+    /**
+     * Returns whether effective POV HUD mode evaluates to Spectator from recorded {@code hud} channels.
+     */
+    public static boolean isSpectatorMode(PovClip povClip, float clipRelTick, RecordedHudData hud, float exactTick)
+    {
+        return resolveEffectiveGameMode(povClip, clipRelTick, hud, exactTick) == PovClip.HUD_MODE_SPECTATOR;
+    }
+
+
+    /**
      * Returns whether {@code hotbar_crosshair} evaluates to {@code true} (default {@code true}).
      */
     public static boolean resolveCrosshairVisible(RecordedHudData hud, float exactTick)
@@ -203,6 +248,8 @@ public class PovHudRenderer
             return;
         }
 
+        int effectiveMode = resolveEffectiveGameMode(povClip, clipRelTick, replay, exactTick);
+        boolean spectator = effectiveMode == PovClip.HUD_MODE_SPECTATOR;
         boolean crosshairVisible = resolveCrosshairVisible(hud, exactTick);
         Transform masterLayout = resolveMasterLayout(hud, exactTick, povClip, clipRelTick);
         MatrixStack matrices = drawContext.getMatrices();
@@ -214,7 +261,11 @@ public class PovHudRenderer
             try
             {
                 PovCrosshairRenderer.render(drawContext, originX, originY, width, height);
-                AttackIndicatorRenderer.render(drawContext, mc, keyframes, exactTick, originX, originY, width, height);
+
+                if (!spectator)
+                {
+                    AttackIndicatorRenderer.render(drawContext, mc, keyframes, exactTick, originX, originY, width, height);
+                }
             }
             finally
             {
@@ -222,11 +273,7 @@ public class PovHudRenderer
             }
         }
 
-        int hudGameMode = povClip == null ? PovClip.HUD_MODE_AUTO : povClip.getEffectiveHudGameMode(clipRelTick);
-        int effectiveMode = hudGameMode == PovClip.HUD_MODE_AUTO ? resolveAutoGameMode(hud, exactTick) : hudGameMode;
-        boolean showHotbar = effectiveMode != PovClip.HUD_MODE_SPECTATOR;
-
-        if (!showHotbar)
+        if (spectator)
         {
             return;
         }

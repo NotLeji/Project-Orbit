@@ -1,11 +1,14 @@
 package mchorse.bbs_mod.mixin;
 
+import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.actions.types.AttackActionClip;
+import mchorse.bbs_mod.actions.types.DamageActionClip;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.morphing.IMorphProvider;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityDimensions;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
@@ -44,6 +47,47 @@ public class PlayerEntityMixin
             }
         }
     }
+
+
+    @Inject(method = "applyDamage", at = @At("TAIL"))
+    public void onApplyDamage(DamageSource source, float amount, CallbackInfo info)
+    {
+        Entity attacker = source.getAttacker();
+
+        if (source.isDirect() && attacker != null && attacker.getClass() == ServerPlayerEntity.class && amount > 0F)
+        {
+            boolean critical = AttackActionClip.isRecordingCrit();
+
+            BBSMod.getActions().addAction((ServerPlayerEntity) attacker, () ->
+            {
+                AttackActionClip clip = new AttackActionClip();
+
+                clip.damage.set(amount);
+                clip.critical.set(critical);
+
+                return clip;
+            });
+        }
+
+        if ((Object) this instanceof ServerPlayerEntity victim && victim.getClass() == ServerPlayerEntity.class && amount > 0F)
+        {
+            boolean fatal = victim.isDead() || victim.getHealth() <= 0F;
+            boolean critical = AttackActionClip.isRecordingCrit();
+            float recordedDamage = Math.min(amount, 10000F);
+
+            BBSMod.getActions().addAction(victim, () ->
+            {
+                DamageActionClip clip = new DamageActionClip();
+
+                clip.damage.set(recordedDamage);
+                clip.fatal.set(fatal);
+                clip.critical.set(critical);
+
+                return clip;
+            });
+        }
+    }
+
 
     @Inject(method = "attack", at = @At("HEAD"))
     public void onAttackHead(Entity target, CallbackInfo info)

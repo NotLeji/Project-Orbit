@@ -183,7 +183,8 @@ public class ActionManager
 
     public void startRecording(Film film, ServerPlayerEntity entity, int tick, int countdown, int replayId)
     {
-        ActionRecorder recorder = new ActionRecorder(film, entity, tick, countdown);
+        /* Recorded action ticks remain relative to 0 because UIFilmPanel shifts copied clips by initialTick. */
+        ActionRecorder recorder = new ActionRecorder(film, entity, 0, countdown);
 
         this.play(entity, entity.getServerWorld(), film, tick, countdown, replayId, PlayerType.RECORDING);
 

@@ -10,6 +10,7 @@ public class UIDamageActionClip extends UIActionClip<DamageActionClip>
 {
     public UITrackpad damage;
     public UIToggle fatal;
+    public UIToggle critical;
 
     public UIDamageActionClip(DamageActionClip clip, IUIClipsDelegate editor)
     {
@@ -23,6 +24,7 @@ public class UIDamageActionClip extends UIActionClip<DamageActionClip>
 
         this.damage = this.trackpad(this.clip.damage).limit(0F);
         this.fatal = this.toggle(UIKeys.ACTIONS_DAMAGE_FATAL, this.clip.fatal);
+        this.critical = this.toggle(UIKeys.ACTIONS_ATTACK_CRITICAL, this.clip.critical);
     }
 
     @Override
@@ -32,5 +34,6 @@ public class UIDamageActionClip extends UIActionClip<DamageActionClip>
 
         this.panels.add(this.section(UIKeys.ACTIONS_ATTACK_DAMAGE, this.damage));
         this.panels.add(this.fatal);
+        this.panels.add(this.critical);
     }
 }

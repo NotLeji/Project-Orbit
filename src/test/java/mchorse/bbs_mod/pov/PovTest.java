@@ -146,6 +146,7 @@ import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 import mchorse.bbs_mod.utils.pose.Pose;
 import mchorse.bbs_mod.utils.pose.PoseTransform;
 import mchorse.bbs_mod.utils.pose.Transform;
+import net.minecraft.client.render.OverlayTexture;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.LingeringPotionItem;
@@ -207,6 +208,7 @@ public class PovTest
         testPovClipExplicitSelectorKeyframesAndOverlayGizmoMath();
         testPotionFixesAndHudAnchoredScaling();
         testAtlasInsetStatusPlaybackSpatialAudioAndPovTrackBounds();
+        testDamageFlashCriticalAndSpectatorHudMode();
 
         if (failures > 0)
         {
@@ -2523,6 +2525,80 @@ public class PovTest
         liveState.updateFromActor(99, 0, 20F, 20F, 0F, 0, 10, 0F, 0, false, "");
         check(!liveState.isDeadAt(5F) && liveState.actorEntityId == 99 && "".equals(liveState.deathMessage),
             "Respawned actor entityId resets LiveActorState cleanly");
+    }
+
+
+    private static void testDamageFlashCriticalAndSpectatorHudMode()
+    {
+        /* DamageActionClip critical round-trip + hasHurtAt window + PovHandRenderer hurt overlay */
+        DamageActionClip dmg = new DamageActionClip();
+
+        dmg.tick.set(40);
+        dmg.damage.set(6F);
+        dmg.critical.set(true);
+        dmg.fatal.set(false);
+
+        BaseType serializedDmg = dmg.toData();
+        DamageActionClip restoredDmg = new DamageActionClip();
+
+        restoredDmg.fromData(serializedDmg);
+        check(restoredDmg.critical.get() && Math.abs(restoredDmg.damage.get() - 6F) < 0.001F,
+            "DamageActionClip critical flag and damage round-trip");
+
+        Replay replay = null;
+        Clips actions = new Clips("actions", new ClipFactory());
+
+        actions.addClip(restoredDmg);
+
+        DamageActionClip disabledDmg = new DamageActionClip();
+
+        disabledDmg.tick.set(80);
+        disabledDmg.damage.set(4F);
+        disabledDmg.enabled.set(false);
+        actions.addClip(disabledDmg);
+
+        check(!DamageActionClip.hasHurtAt(actions, 0, 39F), "hasHurtAt is false before DamageActionClip tick");
+        check(DamageActionClip.hasHurtAt(actions, 0, 40F) && DamageActionClip.hasHurtAt(actions, 0, 49.5F),
+            "hasHurtAt is true across 10-tick hurt flash window [40, 50)");
+        check(!DamageActionClip.hasHurtAt(actions, 0, 50F), "hasHurtAt ends at tick + 10");
+        check(!DamageActionClip.hasHurtAt(actions, 0, 82F), "Disabled DamageActionClip does not trigger hurt flash");
+        check(DamageActionClip.hasHurtAt(actions, 100, 145F), "hasHurtAt wraps across looping replay tick");
+
+        int hurtUv = OverlayTexture.packUv(OverlayTexture.getU(0F), OverlayTexture.getV(true));
+
+        check(PovHandRenderer.resolveHurtOverlay(null, null, 60F) == OverlayTexture.DEFAULT_UV,
+            "PovHandRenderer returns default UV when replay and entity are null");
+        check(PovHandRenderer.packHurtOverlay(false) == OverlayTexture.DEFAULT_UV,
+            "PovHandRenderer packs default UV when not hurt");
+        check(PovHandRenderer.packHurtOverlay(true) == hurtUv,
+            "PovHandRenderer packs red damage overlay when hurt is active");
+
+        /* Spectator HUD mode hides FirstPersonModel & triggers isSpectatorMode for explicit and Auto modes */
+        PovClip clip = new PovClip();
+        RecordedHudData hud = new RecordedHudData();
+
+        clip.headLook.set(true);
+        clip.perspective.set(0);
+        clip.firstPersonModel.set(true);
+        clip.hudGameMode.set(PovClip.HUD_MODE_SPECTATOR);
+
+        check(PovHudRenderer.isSpectatorMode(clip, 5F, hud, 5F),
+            "Explicit HUD_MODE_SPECTATOR evaluates isSpectatorMode == true");
+        check(!PovFirstPersonModel.isFirstPersonModelActive(clip, 5F, hud, 5F),
+            "Spectator mode suppresses FirstPersonModel even when firstPersonModel is true");
+
+        clip.hudGameMode.set(PovClip.HUD_MODE_AUTO);
+        hud.gameMode.insert(0F, PovClip.HUD_MODE_SPECTATOR);
+        hud.gameMode.insert(20F, PovClip.HUD_MODE_SURVIVAL);
+
+        check(PovHudRenderer.isSpectatorMode(clip, 10F, hud, 10F),
+            "Auto HUD mode follows recorded Spectator game mode");
+        check(!PovFirstPersonModel.isFirstPersonModelActive(clip, 10F, hud, 10F),
+            "Auto Spectator hides FirstPersonModel");
+        check(!PovHudRenderer.isSpectatorMode(clip, 25F, hud, 25F),
+            "Auto HUD mode leaves Spectator when keyframe changes to Survival");
+        check(PovFirstPersonModel.isFirstPersonModelActive(clip, 25F, hud, 25F),
+            "FirstPersonModel becomes active once Auto mode returns to Survival");
     }
 
 

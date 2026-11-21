@@ -950,7 +950,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
     public boolean renderPovArmBranch(MatrixStack matrices, int light, Hand hand, Color tint, StencilMap stencilMap)
     {
-        return this.renderPovArmBranch(matrices, light, hand, tint, 0F, stencilMap);
+        return this.renderPovArmBranch(matrices, light, OverlayTexture.DEFAULT_UV, hand, tint, 0F, stencilMap);
     }
 
 
@@ -959,6 +959,16 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
      * falling back to rendering the whole model upright at the hand pivot when no arm bone exists.
      */
     public boolean renderPovArmBranch(MatrixStack matrices, int light, Hand hand, Color tint, float transition, StencilMap stencilMap)
+    {
+        return this.renderPovArmBranch(matrices, light, OverlayTexture.DEFAULT_UV, hand, tint, transition, stencilMap);
+    }
+
+
+    /**
+     * Renders a first-person POV hand branch with an explicit damage {@code overlay} UV,
+     * falling back to rendering the whole model upright at the hand pivot when no arm bone exists.
+     */
+    public boolean renderPovArmBranch(MatrixStack matrices, int light, int overlay, Hand hand, Color tint, float transition, StencilMap stencilMap)
     {
         this.ensureAnimator(transition);
 
@@ -1017,7 +1027,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
         try
         {
-            this.renderModel(this.entity, shader, matrices, model, light, OverlayTexture.DEFAULT_UV, contextColor, formColor, false, stencilMap, transition, null);
+            this.renderModel(this.entity, shader, matrices, model, light, overlay, contextColor, formColor, false, stencilMap, transition, null);
             this.captureMatrices(model);
             PovHandMatrices.capture("", model, matrices, this.bones);
             this.bones.clear();

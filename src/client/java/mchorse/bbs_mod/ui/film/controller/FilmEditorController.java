@@ -221,7 +221,7 @@ public class FilmEditorController extends BaseFilmController
         {
             PovClip activeClip = PovFirstPersonModel.resolveActiveEditorClip(this.controller.panel, this.film, replay, this.getTick());
 
-            if (activeClip != null && PovFirstPersonModel.isFirstPersonModelActive(activeClip, this.getTick() - activeClip.tick.get()))
+            if (activeClip != null && PovFirstPersonModel.isFirstPersonModelActive(activeClip, this.getTick() - activeClip.tick.get(), replay, replay.getTick(this.getTick())))
             {
                 firstPersonModel = true;
             }

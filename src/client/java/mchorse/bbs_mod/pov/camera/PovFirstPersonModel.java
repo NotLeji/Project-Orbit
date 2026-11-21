@@ -6,6 +6,8 @@ import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.pov.clip.PovClip;
+import mchorse.bbs_mod.pov.data.RecordedHudData;
+import mchorse.bbs_mod.pov.hud.PovHudRenderer;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
@@ -36,6 +38,26 @@ public class PovFirstPersonModel
             && clip.isHeadLookActive(relativeTick)
             && clip.getEffectivePerspective(relativeTick) == 0
             && clip.isFirstPersonModelActive(relativeTick);
+    }
+
+
+    /**
+     * Returns whether {@code clip} enables First-Person Model for {@code replay} without being hidden by Spectator mode.
+     */
+    public static boolean isFirstPersonModelActive(PovClip clip, float relativeTick, Replay replay, float exactTick)
+    {
+        return isFirstPersonModelActive(clip, relativeTick)
+            && !PovHudRenderer.isSpectatorMode(clip, relativeTick, replay, exactTick);
+    }
+
+
+    /**
+     * Returns whether {@code clip} enables First-Person Model for {@code hud} without being hidden by Spectator mode.
+     */
+    public static boolean isFirstPersonModelActive(PovClip clip, float relativeTick, RecordedHudData hud, float exactTick)
+    {
+        return isFirstPersonModelActive(clip, relativeTick)
+            && !PovHudRenderer.isSpectatorMode(clip, relativeTick, hud, exactTick);
     }
 
 
@@ -95,8 +117,10 @@ public class PovFirstPersonModel
         if (playback != null && playback.povClip != null)
         {
             float cursor = PovPlaybackContext.getPlaybackCursor(playback.controller, tickDelta);
+            float rel = cursor - playback.povClip.tick.get();
+            float exactTick = playback.replay != null ? playback.replay.getTick(cursor) : cursor;
 
-            return isFirstPersonModelActive(playback.povClip, cursor - playback.povClip.tick.get());
+            return isFirstPersonModelActive(playback.povClip, rel, playback.replay, exactTick);
         }
 
         if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIFilmPanel filmPanel && filmPanel.isVisible())
@@ -114,8 +138,9 @@ public class PovFirstPersonModel
                 ? (filmPanel.replayEditor != null ? filmPanel.replayEditor.getReplay() : film.getFirstPersonReplay())
                 : PovCameraClips.resolveReplay(film, PovCameraClips.getActivePovClip(film.camera, (int) Math.floor(cursor)));
             PovClip active = resolveActiveEditorClip(filmPanel, film, replay, cursor);
+            float exactTick = replay != null ? replay.getTick(cursor) : cursor;
 
-            return active != null && isFirstPersonModelActive(active, cursor - active.tick.get());
+            return active != null && isFirstPersonModelActive(active, cursor - active.tick.get(), replay, exactTick);
         }
 
         return false;

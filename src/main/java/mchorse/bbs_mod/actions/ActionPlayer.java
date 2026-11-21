@@ -745,25 +745,30 @@ public class ActionPlayer
         SuperFakePlayer fakePlayer = SuperFakePlayer.get(this.world);
         List<Replay> list = this.film.replays.getList();
 
-        for (int i = 0; i < list.size(); i++)
+        for (int pass = 0; pass < 2; pass++)
         {
-            if (i == this.exception)
+            boolean damagePass = pass == 1;
+
+            for (int i = 0; i < list.size(); i++)
             {
-                continue;
+                if (i == this.exception)
+                {
+                    continue;
+                }
+
+                Replay replay = list.get(i);
+
+                if (!replay.enabled.get())
+                {
+                    continue;
+                }
+
+                LivingEntity actor = this.actors.get(replay.getId());
+
+                /* Replay-local for the same reason the pose is - see apply(). The client answers its
+                 * own clips on the wrapped tick, so an unwrapped one here had the two disagreeing. */
+                replay.applyActions(actor, fakePlayer, this.film, replay.getTick(this.tick), damagePass);
             }
-
-            Replay replay = list.get(i);
-
-            if (!replay.enabled.get())
-            {
-                continue;
-            }
-
-            LivingEntity actor = this.actors.get(replay.getId());
-
-            /* Replay-local for the same reason the pose is - see apply(). The client answers its
-             * own clips on the wrapped tick, so an unwrapped one here had the two disagreeing. */
-            replay.applyActions(actor, fakePlayer, this.film, replay.getTick(this.tick));
         }
 
         /* Chests the clips of this tick still hold open go up, the rest come
