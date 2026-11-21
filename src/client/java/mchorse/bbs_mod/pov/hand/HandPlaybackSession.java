@@ -148,7 +148,7 @@ public class HandPlaybackSession
 
         if (state.activeHand == 0 && state.activeItem != null && !state.activeItem.isEmpty())
         {
-            if (shouldSuppressConsumeSwing(state.activeHand, state.activeItem.getUseAction()))
+            if (shouldSuppressConsumeSwing(state.activeHand, ItemUsePose.useActionOf(state.activeItem)))
             {
                 return 0F;
             }

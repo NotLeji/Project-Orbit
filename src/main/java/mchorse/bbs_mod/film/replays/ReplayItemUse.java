@@ -35,6 +35,11 @@ public class ReplayItemUse
      */
     public static ItemUsePose.Use compute(Replay replay, float tick, boolean mainHand, LivingEntity user)
     {
+        if (replay == null)
+        {
+            return null;
+        }
+
         ItemStack displayed = mainHand
             ? itemAt(replay.keyframes.hotbar.get(replay.keyframes.getSelectedSlot(tick)), tick)
             : itemAt(replay.keyframes.offHand, tick);
@@ -51,14 +56,15 @@ public class ReplayItemUse
             }
 
             ItemStack clipStack = useClip.itemStack.get();
-            UseAction action = displayed.getUseAction() != UseAction.NONE ? displayed.getUseAction() : clipStack.getUseAction();
+            UseAction displayedAction = ItemUsePose.useActionOf(displayed);
+            UseAction action = displayedAction != UseAction.NONE ? displayedAction : ItemUsePose.useActionOf(clipStack);
 
             if (action == UseAction.NONE)
             {
                 continue;
             }
 
-            ItemStack timing = displayed.getUseAction() != UseAction.NONE ? displayed : clipStack;
+            ItemStack timing = displayedAction != UseAction.NONE ? displayed : clipStack;
             float window = useClip.duration.get() > 1 ? useClip.duration.get() : naturalWindow(action, timing, user);
 
             fires.clear();

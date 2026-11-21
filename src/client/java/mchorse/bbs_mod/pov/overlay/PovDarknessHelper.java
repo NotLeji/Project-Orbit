@@ -93,17 +93,22 @@ public class PovDarknessHelper
             RenderSystem.setShaderFogEnd(end);
 
             float darken = 1F - blindnessIntensity;
+            float fogColor = 0.02F * (1F - darken);
 
-            RenderSystem.setShaderFogColor(0.02F * (1F - darken), 0.02F * (1F - darken), 0.02F * (1F - darken));
+            RenderSystem.setShaderFogColor(fogColor, fogColor, fogColor);
+            RenderSystem.clearColor(fogColor, fogColor, fogColor, 0F);
         }
 
         if (darknessIntensity > 0.001F)
         {
             float dist = MathHelper.lerp(darknessIntensity, viewDistance, 15F);
             float start = fogType == BackgroundRenderer.FogType.FOG_SKY ? 0F : dist * 0.75F;
+            float darkColor = 0.03F * (1F - darknessIntensity);
 
             RenderSystem.setShaderFogStart(Math.min(RenderSystem.getShaderFogStart(), start));
             RenderSystem.setShaderFogEnd(Math.min(RenderSystem.getShaderFogEnd(), dist));
+            RenderSystem.setShaderFogColor(darkColor, darkColor, darkColor);
+            RenderSystem.clearColor(darkColor, darkColor, darkColor, 0F);
         }
     }
 }

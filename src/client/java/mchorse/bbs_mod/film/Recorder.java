@@ -388,6 +388,13 @@ public class Recorder extends WorldFilmController
             ClientNetwork.sendPlayerForm(this.lastForm);
         }
 
+        ClientPlayerEntity player = MinecraftClient.getInstance().player;
+
+        if (player != null)
+        {
+            player.clearStatusEffects();
+        }
+
         super.shutdown();
     }
 }

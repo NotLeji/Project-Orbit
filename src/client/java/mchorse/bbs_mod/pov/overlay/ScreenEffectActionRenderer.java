@@ -5,6 +5,9 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.pov.actions.ScreenEffectPovActionClip;
+import mchorse.bbs_mod.pov.actions.StatusEffectEntry;
+import mchorse.bbs_mod.pov.data.RecordedPovActions;
+import mchorse.bbs_mod.pov.recording.ScreenEffectRecorder;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.clips.Clip;
 import net.minecraft.block.Block;
@@ -40,24 +43,35 @@ public class ScreenEffectActionRenderer
 
 
     /**
-     * Synchronizes non-2D world/shader helpers (spyglass zoom, nausea wobble, darkness/blindness/night-vision)
-     * and renders active 2D screen effects in ascending {@code getEffectLayer} order.
+     * Computes remaining-duration fade ramp in {@code [0, 1]} for status-effect fallback visuals.
      */
-    public static void renderAndSync(DrawContext drawContext, MinecraftClient mc, Replay replay, float exactTick,
-        int originX, int originY, int width, int height, boolean enabled)
+    public static float computeStatusRamp(int durationTicks, float fadeTicks)
     {
-        if (!enabled || replay == null)
-        {
-            PovSpyglassZoomHelper.reset();
-            PovNauseaApplier.reset();
-            PovDarknessHelper.reset();
+        return durationTicks <= 0 ? 0F : MathUtils.clamp(durationTicks / Math.max(1F, fadeTicks), 0F, 1F);
+    }
 
-            return;
+
+    private static String normalizeEffectId(String effectId)
+    {
+        if (effectId == null)
+        {
+            return "";
         }
 
+        return effectId.startsWith("minecraft:") ? effectId.substring(10) : effectId;
+    }
+
+
+    private static List<ScreenEffectPovActionClip> collectActiveScreenClips(RecordedPovActions actions, float exactTick)
+    {
         List<ScreenEffectPovActionClip> active = new ArrayList<>();
 
-        for (Clip clip : replay.povActions.getClips((int) Math.floor(exactTick)))
+        if (actions == null)
+        {
+            return active;
+        }
+
+        for (Clip clip : actions.getClips((int) Math.floor(exactTick)))
         {
             if (clip.enabled.get() && clip instanceof ScreenEffectPovActionClip effect)
             {
@@ -65,7 +79,28 @@ public class ScreenEffectActionRenderer
             }
         }
 
-        if (active.isEmpty())
+        active.sort(Comparator.comparingInt(c -> ScreenEffectPovActionClip.getEffectLayer(c.effectType.get())));
+
+        return active;
+    }
+
+
+    /**
+     * Synchronizes world/camera potion & screen effect helpers (Speed/Slowness FOV, spyglass,
+     * nausea wobble, night vision, blindness, darkness) prior to world rendering.
+     */
+    public static void syncWorldEffects(Replay replay, float exactTick, boolean screenEffectsEnabled, boolean actionsEnabled)
+    {
+        syncWorldEffects(replay == null ? null : replay.povActions, exactTick, screenEffectsEnabled, actionsEnabled);
+    }
+
+
+    /**
+     * Synchronizes world/camera potion & screen effect helpers from {@code actions}.
+     */
+    public static void syncWorldEffects(RecordedPovActions actions, float exactTick, boolean screenEffectsEnabled, boolean actionsEnabled)
+    {
+        if (actions == null || (!screenEffectsEnabled && !actionsEnabled))
         {
             PovSpyglassZoomHelper.reset();
             PovNauseaApplier.reset();
@@ -73,8 +108,6 @@ public class ScreenEffectActionRenderer
 
             return;
         }
-
-        active.sort(Comparator.comparingInt(c -> ScreenEffectPovActionClip.getEffectLayer(c.effectType.get())));
 
         float spyglass = 0F;
         float frost = 0F;
@@ -83,45 +116,119 @@ public class ScreenEffectActionRenderer
         float blindness = 0F;
         float darkness = 0F;
         float darknessPulse = 0F;
+        int speedAmp = -1;
+        int slownessAmp = -1;
 
-        for (ScreenEffectPovActionClip clip : active)
+        if (screenEffectsEnabled)
         {
-            float rel = exactTick - clip.tick.get();
-            float intensity = clip.resolveIntensity(rel);
-            String type = clip.effectType.get();
-
-            if (ScreenEffectPovActionClip.EFFECT_SPYGLASS.equals(type)) spyglass = Math.max(spyglass, intensity);
-            else if (ScreenEffectPovActionClip.EFFECT_FROST.equals(type)) frost = Math.max(frost, intensity);
-            else if (ScreenEffectPovActionClip.EFFECT_NAUSEA.equals(type)) nausea = Math.max(nausea, intensity);
-            else if (ScreenEffectPovActionClip.EFFECT_NIGHT_VISION.equals(type)) nightVision = Math.max(nightVision, intensity);
-            else if (ScreenEffectPovActionClip.EFFECT_BLINDNESS.equals(type)) blindness = Math.max(blindness, intensity);
-            else if (ScreenEffectPovActionClip.EFFECT_DARKNESS.equals(type))
+            for (ScreenEffectPovActionClip clip : collectActiveScreenClips(actions, exactTick))
             {
-                darkness = Math.max(darkness, intensity);
-                darknessPulse = Math.max(darknessPulse, clip.resolvePulse(rel));
+                float rel = exactTick - clip.tick.get();
+                float intensity = clip.resolveIntensity(rel);
+                String type = clip.effectType.get();
+
+                if (ScreenEffectPovActionClip.EFFECT_SPYGLASS.equals(type)) spyglass = Math.max(spyglass, intensity);
+                else if (ScreenEffectPovActionClip.EFFECT_FROST.equals(type)) frost = Math.max(frost, intensity);
+                else if (ScreenEffectPovActionClip.EFFECT_NAUSEA.equals(type)) nausea = Math.max(nausea, intensity);
+                else if (ScreenEffectPovActionClip.EFFECT_NIGHT_VISION.equals(type)) nightVision = Math.max(nightVision, intensity);
+                else if (ScreenEffectPovActionClip.EFFECT_BLINDNESS.equals(type)) blindness = Math.max(blindness, intensity);
+                else if (ScreenEffectPovActionClip.EFFECT_DARKNESS.equals(type))
+                {
+                    darkness = Math.max(darkness, intensity);
+                    darknessPulse = Math.max(darknessPulse, clip.resolvePulse(rel));
+                }
+            }
+        }
+
+        for (StatusEffectEntry entry : StatusEffectsActionRenderer.collectAllActiveEffects(actions, exactTick))
+        {
+            String id = normalizeEffectId(entry.effectId);
+
+            if ("speed".equals(id))
+            {
+                speedAmp = Math.max(speedAmp, entry.amplifier);
+            }
+            else if ("slowness".equals(id))
+            {
+                slownessAmp = Math.max(slownessAmp, entry.amplifier);
+            }
+            else if ("nausea".equals(id))
+            {
+                nausea = Math.max(nausea, computeStatusRamp(entry.durationTicks, 20F));
+            }
+            else if ("night_vision".equals(id))
+            {
+                nightVision = Math.max(nightVision, ScreenEffectRecorder.computeNightVisionIntensity(entry.durationTicks));
+            }
+            else if ("blindness".equals(id))
+            {
+                blindness = Math.max(blindness, computeStatusRamp(entry.durationTicks, 20F));
+            }
+            else if ("darkness".equals(id))
+            {
+                darkness = Math.max(darkness, computeStatusRamp(entry.durationTicks, 20F));
             }
         }
 
         PovSpyglassZoomHelper.update(spyglass, frost);
+        PovSpyglassZoomHelper.updateStatusFov(PovSpyglassZoomHelper.computeStatusFovMultiplier(speedAmp, slownessAmp));
         PovNauseaApplier.update(nausea, exactTick);
         PovDarknessHelper.update(nightVision, blindness, darkness, darknessPulse);
+    }
 
-        if (drawContext == null)
+
+    /**
+     * Synchronizes non-2D world/shader helpers (spyglass zoom, nausea wobble, darkness/blindness/night-vision)
+     * and renders active 2D screen effects in ascending {@code getEffectLayer} order.
+     */
+    public static void renderAndSync(DrawContext drawContext, MinecraftClient mc, Replay replay, float exactTick,
+        int originX, int originY, int width, int height, boolean enabled)
+    {
+        renderAndSync(drawContext, mc, replay, exactTick, originX, originY, width, height, enabled, enabled);
+    }
+
+
+    /**
+     * Synchronizes world/potion helpers and renders active 2D screen effects + nausea fallback tint.
+     */
+    public static void renderAndSync(DrawContext drawContext, MinecraftClient mc, Replay replay, float exactTick,
+        int originX, int originY, int width, int height, boolean screenEffectsEnabled, boolean actionsEnabled)
+    {
+        syncWorldEffects(replay, exactTick, screenEffectsEnabled, actionsEnabled);
+
+        if (drawContext == null || replay == null || (!screenEffectsEnabled && !actionsEnabled))
         {
             return;
         }
 
-        for (ScreenEffectPovActionClip clip : active)
+        boolean renderedNauseaTint = false;
+
+        if (screenEffectsEnabled)
         {
-            float rel = exactTick - clip.tick.get();
-            float intensity = clip.resolveIntensity(rel);
+            List<ScreenEffectPovActionClip> active = collectActiveScreenClips(replay.povActions, exactTick);
 
-            if (intensity <= 0.001F)
+            for (ScreenEffectPovActionClip clip : active)
             {
-                continue;
-            }
+                float rel = exactTick - clip.tick.get();
+                float intensity = clip.resolveIntensity(rel);
 
-            renderSingleEffect(drawContext, mc, clip, rel, intensity, exactTick, originX, originY, width, height);
+                if (intensity <= 0.001F)
+                {
+                    continue;
+                }
+
+                if (ScreenEffectPovActionClip.EFFECT_NAUSEA.equals(clip.effectType.get()))
+                {
+                    renderedNauseaTint = true;
+                }
+
+                renderSingleEffect(drawContext, mc, clip, rel, intensity, exactTick, originX, originY, width, height);
+            }
+        }
+
+        if (!renderedNauseaTint && PovNauseaApplier.getIntensity() > 0.001F)
+        {
+            renderNauseaTint(drawContext, PovNauseaApplier.getIntensity() * 0.2F, originX, originY, width, height);
         }
     }
 

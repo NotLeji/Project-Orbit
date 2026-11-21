@@ -61,13 +61,29 @@ public class HotbarLayoutTransform
         Vector2f origin = computeMasterOrigin(originX, originY, width, height, safe);
         float sx = safeScale(safe.scale.x);
         float sy = safeScale(safe.scale.y);
-        float sz = safeScale(safe.scale.z);
 
         matrices.push();
         matrices.translate(origin.x + MASTER_PIVOT_X, origin.y + MASTER_PIVOT_Y, safe.translate.z * PIXELS_PER_UNIT);
         matrices.multiply(safe.createRotation());
-        matrices.scale(sx, sy, sz);
+        matrices.scale(sx, sy, 1F);
         matrices.translate(-MASTER_PIVOT_X, -MASTER_PIVOT_Y, 0F);
+    }
+
+
+    /**
+     * Pushes and applies a HUD transform anchored around viewport {@code (anchorX, anchorY)}.
+     */
+    public static void pushAnchored(MatrixStack matrices, float anchorX, float anchorY, Transform layout)
+    {
+        Transform safe = layout == null ? Transform.DEFAULT : layout;
+        float sx = safeScale(safe.scale.x);
+        float sy = safeScale(safe.scale.y);
+
+        matrices.push();
+        matrices.translate(anchorX + safe.translate.x * PIXELS_PER_UNIT, anchorY - safe.translate.y * PIXELS_PER_UNIT, safe.translate.z * PIXELS_PER_UNIT);
+        matrices.multiply(safe.createRotation());
+        matrices.scale(sx, sy, 1F);
+        matrices.translate(-anchorX, -anchorY, 0F);
     }
 
 
@@ -79,12 +95,11 @@ public class HotbarLayoutTransform
         Transform safe = subLayout == null ? Transform.DEFAULT : subLayout;
         float sx = safeScale(safe.scale.x);
         float sy = safeScale(safe.scale.y);
-        float sz = safeScale(safe.scale.z);
 
         matrices.push();
         matrices.translate(safe.translate.x * PIXELS_PER_UNIT + pivotX, -safe.translate.y * PIXELS_PER_UNIT + pivotY, safe.translate.z * PIXELS_PER_UNIT);
         matrices.multiply(safe.createRotation());
-        matrices.scale(sx, sy, sz);
+        matrices.scale(sx, sy, 1F);
         matrices.translate(-pivotX, -pivotY, 0F);
     }
 }

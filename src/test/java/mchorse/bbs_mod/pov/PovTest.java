@@ -8,9 +8,11 @@ import mchorse.bbs_mod.actions.types.chat.CommandActionClip;
 import mchorse.bbs_mod.camera.Camera;
 import mchorse.bbs_mod.camera.clips.overwrite.IdleClip;
 import mchorse.bbs_mod.cubic.IBoneHierarchy;
+import mchorse.bbs_mod.cubic.animation.ItemUsePose;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.ReplayItemUse;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.film.replays.tracks.TrackId;
 import mchorse.bbs_mod.forms.forms.Form;
@@ -73,8 +75,10 @@ import mchorse.bbs_mod.pov.overlay.ChatHistoryRenderer;
 import mchorse.bbs_mod.pov.overlay.ChatMorphHelper;
 import mchorse.bbs_mod.pov.overlay.ParticleActionRenderer;
 import mchorse.bbs_mod.pov.overlay.PovCursorRenderer;
+import mchorse.bbs_mod.pov.overlay.PovDarknessHelper;
 import mchorse.bbs_mod.pov.overlay.PovNauseaApplier;
 import mchorse.bbs_mod.pov.overlay.PovSpyglassZoomHelper;
+import mchorse.bbs_mod.pov.overlay.ScreenEffectActionRenderer;
 import mchorse.bbs_mod.pov.overlay.StatusEffectsActionRenderer;
 import mchorse.bbs_mod.pov.overlay.ToastActionRenderer;
 import mchorse.bbs_mod.pov.recording.ActiveRecordingRange;
@@ -118,6 +122,10 @@ import mchorse.bbs_mod.utils.pose.PoseTransform;
 import mchorse.bbs_mod.utils.pose.Transform;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.LingeringPotionItem;
+import net.minecraft.item.PotionItem;
+import net.minecraft.item.SplashPotionItem;
+import net.minecraft.item.ThrowablePotionItem;
 import net.minecraft.util.Arm;
 import net.minecraft.util.Hand;
 import net.minecraft.util.UseAction;
@@ -168,6 +176,7 @@ public class PovTest
         testActionRecordersDeduplicationAndThresholds();
         testRecordingSessionMergeAndActionSuppression();
         testPovClipExplicitSelectorKeyframesAndOverlayGizmoMath();
+        testPotionFixesAndHudAnchoredScaling();
 
         if (failures > 0)
         {
@@ -1966,6 +1975,67 @@ public class PovTest
 
         check(Math.abs(denseAtHalf.rightSwingProgress - 0F) < 0.0001F, "Dense HandRecorder holds idle plateau without slow pre-swing creep");
         check(Math.abs(denseAtHalf.viewYaw - 110F) < 0.0001F && Math.abs(denseAtHalf.viewPitch - (-15F)) < 0.0001F, "HandSampler samples viewYaw/viewPitch from replay rotation");
+    }
+
+
+    private static void testPotionFixesAndHudAnchoredScaling()
+    {
+        check(PotionItem.class.isAssignableFrom(ThrowablePotionItem.class)
+            && ThrowablePotionItem.class.isAssignableFrom(SplashPotionItem.class)
+            && ThrowablePotionItem.class.isAssignableFrom(LingeringPotionItem.class),
+            "SplashPotionItem and LingeringPotionItem extend ThrowablePotionItem -> PotionItem");
+        check(ItemUsePose.useActionOf(null) == UseAction.NONE, "Null ItemStack yields UseAction.NONE");
+        check(ReplayItemUse.compute(null, 12F, true, null) == null, "ReplayItemUse returns null when replay is null");
+
+        RecordedHudData hudData = new RecordedHudData();
+        PovClip hudClip = new PovClip();
+
+        hudClip.hudScale.set(2F);
+        hudClip.hudX.set(10F);
+        hudClip.hudY.set(-5F);
+
+        Transform master = PovHudRenderer.resolveMasterLayout(hudData, 0F, hudClip, 0F);
+
+        check(Math.abs(master.scale.x - 2F) < 0.001F && Math.abs(master.translate.x - 10F) < 0.001F && Math.abs(master.translate.y - (-5F)) < 0.001F,
+            "PovHudRenderer.resolveMasterLayout combines PovClip HUD scale & offset");
+
+        MatrixStack matrices = new MatrixStack();
+
+        HotbarLayoutTransform.pushAnchored(matrices, 240F, 135F, master);
+        Vector3f centerMapped = matrices.peek().getPositionMatrix().transformPosition(240F, 135F, 50F, new Vector3f());
+
+        check(Math.abs(centerMapped.x - 260F) < 0.01F && Math.abs(centerMapped.y - 145F) < 0.01F && Math.abs(centerMapped.z - 50F) < 0.01F,
+            "HotbarLayoutTransform.pushAnchored transforms around anchor while keeping Z-scale 1F");
+        matrices.pop();
+
+        check(Math.abs(PovSpyglassZoomHelper.computeStatusFovMultiplier(0, -1) - 1.1F) < 0.0001F, "Speed I increases FOV multiplier to 1.1");
+        check(Math.abs(PovSpyglassZoomHelper.computeStatusFovMultiplier(-1, 0) - 0.925F) < 0.0001F, "Slowness I reduces FOV multiplier to 0.925");
+
+        RecordedPovActions effectActions = new RecordedPovActions();
+        StatusEffectsPovActionClip statusClip = new StatusEffectsPovActionClip();
+
+        statusClip.tick.set(0);
+        statusClip.duration.set(40);
+        statusClip.effectsData.insert(0F, StatusEffectsPovActionClip.serializeEntries(List.of(
+            new StatusEffectEntry("minecraft:speed", 0, 100, false, true, true),
+            new StatusEffectEntry("minecraft:nausea", 0, 60, false, true, true),
+            new StatusEffectEntry("minecraft:night_vision", 0, 300, false, true, true),
+            new StatusEffectEntry("minecraft:blindness", 0, 60, false, true, true),
+            new StatusEffectEntry("minecraft:darkness", 0, 60, false, true, true)
+        )));
+        effectActions.addClip(statusClip);
+
+        ScreenEffectActionRenderer.syncWorldEffects(effectActions, 10F, true, true);
+
+        check(Math.abs(PovSpyglassZoomHelper.getStatusFovMultiplier() - 1.1F) < 0.001F, "syncWorldEffects syncs Speed FOV multiplier");
+        check(Math.abs(PovNauseaApplier.getIntensity() - 1F) < 0.001F, "syncWorldEffects syncs Nausea wobble");
+        check(Math.abs(PovDarknessHelper.getNightVisionStrength() - 1F) < 0.001F, "syncWorldEffects syncs Night Vision");
+        check(Math.abs(PovDarknessHelper.getBlindnessIntensity() - 1F) < 0.001F, "syncWorldEffects syncs Blindness");
+        check(Math.abs(PovDarknessHelper.getDarknessIntensity() - 1F) < 0.001F, "syncWorldEffects syncs Darkness");
+
+        PovSpyglassZoomHelper.reset();
+        PovNauseaApplier.reset();
+        PovDarknessHelper.reset();
     }
 
 

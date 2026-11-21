@@ -31,6 +31,12 @@ public class PixelArt
         drawingUI = drawing;
     }
 
+
+    public static boolean isDrawingUI()
+    {
+        return drawingUI;
+    }
+
     /**
      * Program to draw text with, or null to leave vanilla's in charge (also
      * when the shader failed to compile).

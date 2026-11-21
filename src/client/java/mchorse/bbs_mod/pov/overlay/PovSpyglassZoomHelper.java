@@ -11,6 +11,7 @@ public class PovSpyglassZoomHelper
 {
     private static float spyglassIntensity;
     private static float frostIntensity;
+    private static float statusFovMultiplier = 1F;
 
 
     public static void update(float spyglass, float frost)
@@ -20,10 +21,17 @@ public class PovSpyglassZoomHelper
     }
 
 
+    public static void updateStatusFov(float multiplier)
+    {
+        statusFovMultiplier = MathUtils.clamp(multiplier, 0.1F, 3F);
+    }
+
+
     public static void reset()
     {
         spyglassIntensity = 0F;
         frostIntensity = 0F;
+        statusFovMultiplier = 1F;
     }
 
 
@@ -39,12 +47,45 @@ public class PovSpyglassZoomHelper
     }
 
 
+    public static float getStatusFovMultiplier()
+    {
+        return statusFovMultiplier;
+    }
+
+
     /**
-     * Applies spyglass ({@code 0.1x}) and frost ({@code 0.85x}) FOV scaling onto {@code baseFov}.
+     * Computes vanilla FOV scale factor for Speed and Slowness amplifiers ({@code -1} when absent).
+     */
+    public static float computeStatusFovMultiplier(int speedAmplifier, int slownessAmplifier)
+    {
+        float speedRatio = 1F;
+
+        if (speedAmplifier >= 0)
+        {
+            speedRatio *= 1F + 0.2F * (speedAmplifier + 1);
+        }
+
+        if (slownessAmplifier >= 0)
+        {
+            speedRatio *= Math.max(0F, 1F - 0.15F * (slownessAmplifier + 1));
+        }
+
+        return (speedRatio + 1F) * 0.5F;
+    }
+
+
+    public static boolean hasActiveFovModifier()
+    {
+        return spyglassIntensity > 0.001F || frostIntensity > 0.001F || Math.abs(statusFovMultiplier - 1F) > 0.001F;
+    }
+
+
+    /**
+     * Applies potion Speed/Slowness, spyglass ({@code 0.1x}), and frost ({@code 0.85x}) FOV scaling onto {@code baseFov}.
      */
     public static double applyFovZoom(double baseFov)
     {
-        double fov = baseFov;
+        double fov = baseFov * statusFovMultiplier;
 
         if (spyglassIntensity > 0.001F)
         {

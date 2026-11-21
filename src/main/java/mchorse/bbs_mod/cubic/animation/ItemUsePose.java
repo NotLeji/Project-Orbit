@@ -5,6 +5,7 @@ import mchorse.bbs_mod.forms.entities.MCEntity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.item.CrossbowItem;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.ThrowablePotionItem;
 import net.minecraft.util.Hand;
 import net.minecraft.util.UseAction;
 
@@ -32,6 +33,21 @@ public class ItemUsePose
     public static LivingEntity livingOf(IEntity entity)
     {
         return entity instanceof MCEntity mc && mc.getMcEntity() instanceof LivingEntity living ? living : null;
+    }
+
+
+    /**
+     * Returns effective animation/sound use action; splash and lingering potions
+     * extend {@code PotionItem} and inherit {@code DRINK} despite being thrown.
+     */
+    public static UseAction useActionOf(ItemStack stack)
+    {
+        if (stack == null || stack.isEmpty() || stack.getItem() instanceof ThrowablePotionItem)
+        {
+            return UseAction.NONE;
+        }
+
+        return stack.getUseAction();
     }
 
     /**
@@ -116,7 +132,7 @@ public class ItemUsePose
         }
 
         ItemStack stack = living.getActiveItem();
-        UseAction action = stack.getUseAction();
+        UseAction action = useActionOf(stack);
 
         return action == UseAction.NONE ? null : new Use(action, living.getItemUseTime(), stack, maxUseTime(stack, living), living);
     }

@@ -120,16 +120,43 @@ public class CameraShakeApplier
             return;
         }
 
-        CameraShakePovActionClip clip = findActiveClip(replay, exactTick);
+        float frozenDelta = paused ? 0F : transition;
+        ResolvedShake resolved = resolveForReplay(replay, exactTick, frozenDelta);
 
-        if (clip == null)
+        if (resolved == null)
         {
             return;
         }
 
-        float frozenDelta = paused ? 0F : transition;
+        applyResolved(matrices, resolved);
+    }
 
-        applyResolved(matrices, new ResolvedShake(clip, exactTick - clip.tick.get(), frozenDelta));
+
+    private static int resolveFallbackHurtTime(Replay replay, float exactTick)
+    {
+        if (replay == null || replay.keyframes.damage.isEmpty())
+        {
+            return 0;
+        }
+
+        long damage = Math.round(replay.keyframes.damage.interpolate(exactTick));
+
+        return damage > 0L ? (int) Math.min(10L, damage) : 0;
+    }
+
+
+    private static ResolvedShake resolveForReplay(Replay replay, float exactTick, float frozenDelta)
+    {
+        CameraShakePovActionClip clip = findActiveClip(replay, exactTick);
+
+        if (clip != null)
+        {
+            return new ResolvedShake(clip, exactTick - clip.tick.get(), frozenDelta, 0);
+        }
+
+        int fallbackHurt = resolveFallbackHurtTime(replay, exactTick);
+
+        return fallbackHurt > 0 ? new ResolvedShake(null, 0F, frozenDelta, fallbackHurt) : null;
     }
 
 
@@ -137,6 +164,14 @@ public class CameraShakeApplier
     {
         MinecraftClient mc = MinecraftClient.getInstance();
         float damageTiltScale = mc != null && mc.options != null ? mc.options.getDamageTiltStrength().getValue().floatValue() : 1F;
+
+        if (resolved.clip == null)
+        {
+            applyHurtTilt(matrices, resolved.fallbackHurtTime, 10, 0F, 0, 1F, resolved.frozenDelta, damageTiltScale);
+
+            return;
+        }
+
         CameraShakePovActionClip clip = resolved.clip;
         float rel = resolved.relativeTick;
 
@@ -166,16 +201,9 @@ public class CameraShakeApplier
 
             float cursor = PovPlaybackContext.getPlaybackCursor(playback.controller, tickDelta);
             float exactTick = playback.replay.getTick(cursor);
-            CameraShakePovActionClip clip = findActiveClip(playback.replay, exactTick);
-
-            if (clip == null)
-            {
-                return null;
-            }
-
             float frozenDelta = playback.controller.paused ? 0F : tickDelta;
 
-            return new ResolvedShake(clip, exactTick - clip.tick.get(), frozenDelta);
+            return resolveForReplay(playback.replay, exactTick, frozenDelta);
         }
 
         if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIFilmPanel filmPanel)
@@ -213,22 +241,15 @@ public class CameraShakeApplier
             }
 
             float exactTick = replay.getTick(cursor);
-            CameraShakePovActionClip clip = findActiveClip(replay, exactTick);
-
-            if (clip == null)
-            {
-                return null;
-            }
-
             float frozenDelta = filmPanel.isRunning() ? tickDelta : 0F;
 
-            return new ResolvedShake(clip, exactTick - clip.tick.get(), frozenDelta);
+            return resolveForReplay(replay, exactTick, frozenDelta);
         }
 
         return null;
     }
 
 
-    private record ResolvedShake(CameraShakePovActionClip clip, float relativeTick, float frozenDelta)
+    private record ResolvedShake(CameraShakePovActionClip clip, float relativeTick, float frozenDelta, int fallbackHurtTime)
     {}
 }

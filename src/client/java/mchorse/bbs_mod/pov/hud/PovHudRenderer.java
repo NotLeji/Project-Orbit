@@ -41,6 +41,22 @@ public class PovHudRenderer
 
 
     /**
+     * Resolves the combined HUD master transform from recorded keyframes and optional {@link PovClip} overrides.
+     */
+    public static Transform resolveMasterLayout(RecordedHudData hud, float exactTick, PovClip povClip, float clipRelTick)
+    {
+        Transform masterLayout = (hud == null || hud.layout.isEmpty()) ? Transform.DEFAULT : hud.layout.interpolate(exactTick);
+
+        if (povClip != null)
+        {
+            masterLayout = povClip.applyHudTransform(masterLayout, clipRelTick);
+        }
+
+        return masterLayout;
+    }
+
+
+    /**
      * Returns whether {@code hotbar_visible} evaluates to {@code true} (default {@code true}).
      */
     public static boolean resolveHudVisible(RecordedHudData hud, float exactTick)
@@ -131,29 +147,33 @@ public class PovHudRenderer
         ReplayKeyframes keyframes = replay.keyframes;
         RecordedHudData hud = keyframes.hud;
         boolean hudVisible = resolveHudVisible(hud, exactTick);
-        boolean crosshairVisible = resolveCrosshairVisible(hud, exactTick);
-
-        if (PovCrosshairRenderer.shouldRender(clipHud && hudVisible, clipCrosshair && crosshairVisible, firstPerson, guiActive, menuBlocksCrosshair))
-        {
-            PovCrosshairRenderer.render(drawContext, originX, originY, width, height);
-            AttackIndicatorRenderer.render(drawContext, mc, keyframes, exactTick, originX, originY, width, height);
-        }
 
         if (!clipHud || !hudVisible)
         {
             return;
         }
 
-        Transform masterLayout = hud.layout.isEmpty() ? Transform.DEFAULT : hud.layout.interpolate(exactTick);
+        boolean crosshairVisible = resolveCrosshairVisible(hud, exactTick);
+        Transform masterLayout = resolveMasterLayout(hud, exactTick, povClip, clipRelTick);
+        MatrixStack matrices = drawContext.getMatrices();
 
-        if (povClip != null)
+        if (PovCrosshairRenderer.shouldRender(true, clipCrosshair && crosshairVisible, firstPerson, guiActive, menuBlocksCrosshair))
         {
-            masterLayout = povClip.applyHudTransform(masterLayout, clipRelTick);
+            HotbarLayoutTransform.pushAnchored(matrices, originX + width * 0.5F, originY + height * 0.5F, masterLayout);
+
+            try
+            {
+                PovCrosshairRenderer.render(drawContext, originX, originY, width, height);
+                AttackIndicatorRenderer.render(drawContext, mc, keyframes, exactTick, originX, originY, width, height);
+            }
+            finally
+            {
+                matrices.pop();
+            }
         }
 
         Transform slotsLayout = hud.slotsLayout.isEmpty() ? Transform.DEFAULT : hud.slotsLayout.interpolate(exactTick);
         boolean statusBarsVisible = resolveStatusBarsVisible(hud, exactTick);
-        MatrixStack matrices = drawContext.getMatrices();
 
         HotbarLayoutTransform.pushMaster(matrices, originX, originY, width, height, masterLayout);
 

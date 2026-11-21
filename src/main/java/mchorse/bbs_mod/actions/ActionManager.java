@@ -221,6 +221,11 @@ public class ActionManager
         this.stop(remove.getFilm().getId());
         this.stopDamage(remove.getWorld(), remove);
 
+        if (entity != null)
+        {
+            entity.clearStatusEffects();
+        }
+
         return remove;
     }
 

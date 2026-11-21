@@ -285,6 +285,11 @@ public class ActionPlayer
                 actor.clearStatusEffects();
             }
         }
+
+        if (this.serverPlayer != null && this.borrowedEquipment)
+        {
+            this.serverPlayer.clearStatusEffects();
+        }
     }
 
     private ActorEntity spawnActor(Replay replay)
@@ -697,6 +702,11 @@ public class ActionPlayer
          * place that has to let damage control go. Releasing a hold that was already released
          * does nothing, which is what makes stopping twice harmless. */
         BBSMod.getActions().stopDamage(this.world, this);
+
+        if (this.serverPlayer != null && (this.borrowedEquipment || this.type == PlayerType.RECORDING))
+        {
+            this.serverPlayer.clearStatusEffects();
+        }
 
         /* Whether the equipment was borrowed, not whether it would be borrowed now: the film's
          * first person replay can be toggled off mid-playback, and then there would be nothing

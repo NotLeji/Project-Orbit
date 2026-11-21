@@ -179,6 +179,13 @@ public class FilmRecordingController
             this.controller.panel.togglePlayback();
         }
 
+        MinecraftClient mc = MinecraftClient.getInstance();
+
+        if (mc.player != null)
+        {
+            mc.player.clearStatusEffects();
+        }
+
         if (this.recordingCountdown > 0)
         {
             return;

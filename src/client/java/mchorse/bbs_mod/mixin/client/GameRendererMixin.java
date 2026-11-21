@@ -106,7 +106,7 @@ public class GameRendererMixin
             return;
         }
 
-        if (!BBSRendering.isIrisShadowPass() && (PovSpyglassZoomHelper.getSpyglassIntensity() > 0F || PovSpyglassZoomHelper.getFrostIntensity() > 0F))
+        if (!BBSRendering.isIrisShadowPass() && PovSpyglassZoomHelper.hasActiveFovModifier())
         {
             info.setReturnValue(PovSpyglassZoomHelper.applyFovZoom(info.getReturnValue()));
         }

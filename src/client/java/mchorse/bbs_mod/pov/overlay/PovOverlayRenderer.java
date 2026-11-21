@@ -3,6 +3,7 @@ package mchorse.bbs_mod.pov.overlay;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.systems.VertexSorter;
 import mchorse.bbs_mod.BBSModClient;
+import mchorse.bbs_mod.client.PixelArt;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.pov.actions.ChatPovActionClip;
@@ -39,6 +40,31 @@ public class PovOverlayRenderer
     public static void beginFrame()
     {
         renderedThisFrame = false;
+
+        if (PovHandRenderer.isInHandEditor())
+        {
+            return;
+        }
+
+        MinecraftClient mc = MinecraftClient.getInstance();
+
+        if (mc == null || mc.getWindow() == null)
+        {
+            return;
+        }
+
+        OverlayTarget target = resolveCurrentTarget(mc, mc.getRenderTickCounter().getTickDelta(false));
+
+        if (target != null && target.replay != null)
+        {
+            ScreenEffectActionRenderer.syncWorldEffects(target.replay, target.exactTick, target.screenEffects, target.actions);
+        }
+        else
+        {
+            PovSpyglassZoomHelper.reset();
+            PovNauseaApplier.reset();
+            PovDarknessHelper.reset();
+        }
     }
 
 
@@ -106,19 +132,11 @@ public class PovOverlayRenderer
         }
 
         float tickDelta = mc.getRenderTickCounter().getTickDelta(false);
-        PovPlaybackContext playback = PovPlaybackContext.getActive();
+        OverlayTarget target = resolveCurrentTarget(mc, tickDelta);
 
-        if (playback != null && playback.replay != null)
+        if (target != null && target.replay != null)
         {
-            renderPlayback(mc, playback, tickDelta);
-            renderedThisFrame = true;
-
-            return;
-        }
-
-        if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIFilmPanel filmPanel)
-        {
-            renderEditor(mc, filmPanel, tickDelta);
+            renderWithGuiProjection(mc, target);
             renderedThisFrame = true;
 
             return;
@@ -132,6 +150,31 @@ public class PovOverlayRenderer
         PovSpyglassZoomHelper.reset();
         PovNauseaApplier.reset();
         PovDarknessHelper.reset();
+    }
+
+
+    private static OverlayTarget resolveCurrentTarget(MinecraftClient mc, float tickDelta)
+    {
+        PovPlaybackContext playback = PovPlaybackContext.getActive();
+
+        if (playback != null && playback.replay != null)
+        {
+            return targetFromPlayback(playback, tickDelta);
+        }
+
+        if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIFilmPanel filmPanel)
+        {
+            Film film = filmPanel.getData();
+
+            if (film != null && filmPanel.isVisible())
+            {
+                float cursor = PovPlaybackContext.getRunnerCursor(filmPanel.getRunner(), tickDelta);
+
+                return resolveEditorTarget(filmPanel, film, cursor);
+            }
+        }
+
+        return null;
     }
 
 
@@ -157,8 +200,19 @@ public class PovOverlayRenderer
         int width = Math.max(1, mc.getWindow().getScaledWidth());
         int height = Math.max(1, mc.getWindow().getScaledHeight());
         OverlayTarget target = targetFromPlayback(playback, tickDelta);
+        boolean prevDrawingUI = PixelArt.isDrawingUI();
 
-        render(drawContext, mc, target, 0, 0, width, height);
+        PixelArt.setDrawingUI(true);
+
+        try
+        {
+            render(drawContext, mc, target, 0, 0, width, height);
+            drawContext.draw();
+        }
+        finally
+        {
+            PixelArt.setDrawingUI(prevDrawingUI);
+        }
     }
 
 
@@ -229,6 +283,9 @@ public class PovOverlayRenderer
         RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, MinecraftClient.IS_SYSTEM_MAC);
 
         DrawContext drawContext = new DrawContext(mc, mc.getBufferBuilders().getEntityVertexConsumers());
+        boolean prevDrawingUI = PixelArt.isDrawingUI();
+
+        PixelArt.setDrawingUI(true);
 
         try
         {
@@ -237,6 +294,7 @@ public class PovOverlayRenderer
         }
         finally
         {
+            PixelArt.setDrawingUI(prevDrawingUI);
             mvStack.popMatrix();
             RenderSystem.applyModelViewMatrix();
             RenderSystem.setProjectionMatrix(oldProj, VertexSorter.BY_Z);
@@ -258,7 +316,7 @@ public class PovOverlayRenderer
         Replay replay = target.replay;
         float exactTick = target.exactTick;
 
-        ScreenEffectActionRenderer.renderAndSync(drawContext, mc, replay, exactTick, originX, originY, width, height, target.screenEffects);
+        ScreenEffectActionRenderer.renderAndSync(drawContext, mc, replay, exactTick, originX, originY, width, height, target.screenEffects, target.actions);
 
         GuiPovActionClip activeGui = (target.actions && target.gui) ? GuiActionRenderer.findActiveGui(replay, exactTick) : null;
         boolean guiActive = activeGui != null;
@@ -288,7 +346,7 @@ public class PovOverlayRenderer
             renderChat(drawContext, mc, target.film, replay, exactTick, originX, originY, width, height);
             BossBarActionRenderer.render(drawContext, mc, replay, exactTick, originX, originY, width);
             ToastActionRenderer.render(drawContext, mc, replay, exactTick, originX, originY, width);
-            StatusEffectsActionRenderer.renderHud(drawContext, mc, replay, exactTick, originX, originY, width, hideEffectsForInventory);
+            StatusEffectsActionRenderer.renderHud(drawContext, mc, replay, exactTick, originX, originY, width, hideEffectsForInventory, target.hud, target.povClip, target.clipRelTick);
 
             if (activeGui != null)
             {
@@ -300,8 +358,9 @@ public class PovOverlayRenderer
                 {
                     int sidebarX = bounds.right() + 2;
                     int availWidth = Math.max(0, originX + width - sidebarX);
+                    float guiScale = target.povClip == null ? 1F : target.povClip.getEffectiveGuiScale(target.clipRelTick);
 
-                    StatusEffectsActionRenderer.renderInventorySidebar(drawContext, mc, replay, exactTick, sidebarX, bounds.top(), availWidth);
+                    StatusEffectsActionRenderer.renderInventorySidebar(drawContext, mc, replay, exactTick, sidebarX, bounds.top(), availWidth, guiScale);
                 }
             }
 

@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.pov.recording;
 
+import mchorse.bbs_mod.cubic.animation.ItemUsePose;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.pov.actions.PovActionClip;
 import mchorse.bbs_mod.pov.data.RecordedHandData;
@@ -131,7 +132,7 @@ public class HandRecorder
             activeItem = currentActive == null || currentActive.isEmpty() ? ItemStack.EMPTY : currentActive.copy();
             useTime = Math.max(0, player.getItemUseTime());
 
-            UseAction action = activeItem.isEmpty() ? UseAction.NONE : activeItem.getUseAction();
+            UseAction action = ItemUsePose.useActionOf(activeItem);
 
             showUseParticles = action == UseAction.EAT || action == UseAction.DRINK;
             this.wasConsumingMainOrOff = showUseParticles;
@@ -144,7 +145,7 @@ public class HandRecorder
         if (activeHand == 0 && rawSwing > 0F)
         {
             ItemStack preferredStack = player.getStackInHand(player.preferredHand == null ? Hand.MAIN_HAND : player.preferredHand);
-            UseAction prefAction = preferredStack == null || preferredStack.isEmpty() ? UseAction.NONE : preferredStack.getUseAction();
+            UseAction prefAction = ItemUsePose.useActionOf(preferredStack);
 
             if (this.wasConsumingMainOrOff && HandPlaybackSession.shouldSuppressConsumeSwing(0, prefAction))
             {
