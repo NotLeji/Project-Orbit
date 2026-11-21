@@ -4,6 +4,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.forms.FormUtilsClient;
+import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.pov.data.RecordedHudData;
 import mchorse.bbs_mod.utils.pose.Transform;
 import net.minecraft.client.MinecraftClient;
@@ -107,6 +108,21 @@ public class PovHudRenderer
         boolean clipHud, boolean clipCrosshair, boolean firstPerson,
         boolean guiActive, boolean menuBlocksCrosshair)
     {
+        this.render(drawContext, mc, replay, exactTick, originX, originY, width, height,
+            clipHud, clipCrosshair, firstPerson, guiActive, menuBlocksCrosshair, null, 0F);
+    }
+
+
+    /**
+     * Renders crosshair, attack indicator, hotbar slots, vitals, and held item tooltip for {@code replay}
+     * with optional {@link PovClip} HUD scale and offset overrides.
+     */
+    public void render(DrawContext drawContext, MinecraftClient mc, Replay replay, float exactTick,
+        int originX, int originY, int width, int height,
+        boolean clipHud, boolean clipCrosshair, boolean firstPerson,
+        boolean guiActive, boolean menuBlocksCrosshair,
+        PovClip povClip, float clipRelTick)
+    {
         if (drawContext == null || replay == null)
         {
             return;
@@ -129,6 +145,12 @@ public class PovHudRenderer
         }
 
         Transform masterLayout = hud.layout.isEmpty() ? Transform.DEFAULT : hud.layout.interpolate(exactTick);
+
+        if (povClip != null)
+        {
+            masterLayout = povClip.applyHudTransform(masterLayout, clipRelTick);
+        }
+
         Transform slotsLayout = hud.slotsLayout.isEmpty() ? Transform.DEFAULT : hud.slotsLayout.interpolate(exactTick);
         boolean statusBarsVisible = resolveStatusBarsVisible(hud, exactTick);
         MatrixStack matrices = drawContext.getMatrices();

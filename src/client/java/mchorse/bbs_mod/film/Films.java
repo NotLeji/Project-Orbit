@@ -15,7 +15,6 @@ import mchorse.bbs_mod.camera.utils.TimeUtils;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.morphing.Morph;
 import mchorse.bbs_mod.network.ClientNetwork;
-import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.pov.overlay.PovOverlayRenderer;
 import mchorse.bbs_mod.ui.ContentType;
 import mchorse.bbs_mod.ui.UIKeys;
@@ -97,8 +96,6 @@ public class Films
 
     public static void playFilm(Film film, boolean withCamera)
     {
-        PovCameraClips.ensureLegacyClip(film);
-
         FirstPersonFilmController filmController = new FirstPersonFilmController(film);
 
         if (withCamera && !film.hasFirstPerson())

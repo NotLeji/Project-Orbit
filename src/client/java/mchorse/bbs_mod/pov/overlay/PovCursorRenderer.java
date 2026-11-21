@@ -7,7 +7,12 @@ import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.pov.actions.GuiPovActionClip;
+import mchorse.bbs_mod.pov.actions.gui.GuiSlotSchema;
+import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.pov.data.RecordedHudData;
+import mchorse.bbs_mod.pov.gui.GuiRecipeBook;
+import mchorse.bbs_mod.pov.gui.GuiStandardLayoutRenderer;
+import mchorse.bbs_mod.pov.gui.GuiTypeEntry;
 import mchorse.bbs_mod.pov.hud.HotbarLayoutTransform;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.framework.elements.utils.Batcher2D;
@@ -20,6 +25,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.item.ItemStack;
+import org.joml.Vector3f;
 import org.joml.Vector4f;
 import org.lwjgl.opengl.GL11;
 
@@ -68,6 +74,17 @@ public class PovCursorRenderer
         int originX, int originY, int width, int height, boolean forceVisible, boolean forceHidden,
         GuiPovActionClip activeGui)
     {
+        render(drawContext, mc, replay, exactTick, originX, originY, width, height, forceVisible, forceHidden, activeGui, null, 0F);
+    }
+
+
+    /**
+     * Renders the POV cursor aligned with {@code activeGui} and any {@link PovClip} GUI scale/offset transform.
+     */
+    public static void render(DrawContext drawContext, MinecraftClient mc, Replay replay, float exactTick,
+        int originX, int originY, int width, int height, boolean forceVisible, boolean forceHidden,
+        GuiPovActionClip activeGui, PovClip povClip, float clipRelTick)
+    {
         if (drawContext == null || replay == null || forceHidden)
         {
             return;
@@ -89,27 +106,56 @@ public class PovCursorRenderer
             : (activeGui != null ? activeGui.resolveCursorLayout(relGuiTick) : Transform.DEFAULT);
         float cx = originX + width * 0.5F + layout.translate.x * HotbarLayoutTransform.PIXELS_PER_UNIT;
         float cy = originY + height * 0.5F - layout.translate.y * HotbarLayoutTransform.PIXELS_PER_UNIT;
+        float guiSx = 1F;
+        float guiSy = 1F;
+
+        if (activeGui != null)
+        {
+            GuiSlotSchema schema = GuiTypeEntry.get(activeGui.guiId.get()).schema();
+            GuiRecipeBook recipeBook = GuiRecipeBook.fromClip(activeGui, relGuiTick);
+            int[] guiOrigin = GuiStandardLayoutRenderer.computeGuiOrigin(schema, originX, originY, width, height, recipeBook.open);
+            float guiCx = guiOrigin[0] + guiOrigin[2] * 0.5F;
+            float guiCy = guiOrigin[1] + guiOrigin[3] * 0.5F;
+            Transform guiLayout = activeGui.resolveGuiLayout(relGuiTick);
+
+            if (povClip != null)
+            {
+                guiLayout = povClip.applyGuiTransform(guiLayout, clipRelTick);
+            }
+
+            guiSx = HotbarLayoutTransform.safeScale(guiLayout.scale.x);
+            guiSy = HotbarLayoutTransform.safeScale(guiLayout.scale.y);
+
+            Vector3f offset = new Vector3f((cx - guiCx) * guiSx, (cy - guiCy) * guiSy, 0F);
+
+            guiLayout.createRotation().transform(offset);
+            cx = guiCx + guiLayout.translate.x * HotbarLayoutTransform.PIXELS_PER_UNIT + offset.x;
+            cy = guiCy - guiLayout.translate.y * HotbarLayoutTransform.PIXELS_PER_UNIT + offset.y;
+        }
+
         ItemStack cursorItem = !hud.cursorItem.isEmpty()
             ? hud.cursorItem.interpolate(exactTick, ItemStack.EMPTY)
             : (activeGui != null ? activeGui.resolveCursorItem(relGuiTick) : ItemStack.EMPTY);
 
         if (cursorItem != null && !cursorItem.isEmpty())
         {
-            renderCursorItem(drawContext, mc, cursorItem, cx, cy);
+            renderCursorItem(drawContext, mc, cursorItem, cx, cy, Math.abs(guiSx), Math.abs(guiSy));
         }
 
-        renderCursorSprite(drawContext, cx, cy, layout);
+        renderCursorSprite(drawContext, cx, cy, layout, Math.abs(guiSx), Math.abs(guiSy));
     }
 
 
-    private static void renderCursorItem(DrawContext drawContext, MinecraftClient mc, ItemStack stack, float cx, float cy)
+    private static void renderCursorItem(DrawContext drawContext, MinecraftClient mc, ItemStack stack, float cx, float cy, float scaleX, float scaleY)
     {
         MatrixStack matrices = drawContext.getMatrices();
 
         drawContext.draw();
         RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, MinecraftClient.IS_SYSTEM_MAC);
         matrices.push();
-        matrices.translate(cx - 8F, cy - 8F, 350F);
+        matrices.translate(cx, cy, 350F);
+        matrices.scale(scaleX, scaleY, 1F);
+        matrices.translate(-8F, -8F, 0F);
 
         FormUtilsClient.getProvider().setUI(true);
 
@@ -132,11 +178,11 @@ public class PovCursorRenderer
     }
 
 
-    private static void renderCursorSprite(DrawContext drawContext, float cx, float cy, Transform layout)
+    private static void renderCursorSprite(DrawContext drawContext, float cx, float cy, Transform layout, float guiScaleX, float guiScaleY)
     {
         float baseScale = BBSSettings.povCursorScale != null ? BBSSettings.povCursorScale.get() : 1F;
-        float sx = HotbarLayoutTransform.safeScale(layout.scale.x) * baseScale;
-        float sy = HotbarLayoutTransform.safeScale(layout.scale.y) * baseScale;
+        float sx = HotbarLayoutTransform.safeScale(layout.scale.x) * baseScale * guiScaleX;
+        float sy = HotbarLayoutTransform.safeScale(layout.scale.y) * baseScale * guiScaleY;
         Link textureLink = BBSSettings.povCursorTexture != null ? BBSSettings.povCursorTexture.get() : null;
         Texture texture = textureLink != null ? BBSModClient.getTextures().getTexture(textureLink) : null;
         Batcher2D batcher = new Batcher2D(drawContext);

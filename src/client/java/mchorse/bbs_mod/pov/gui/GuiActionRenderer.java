@@ -4,6 +4,7 @@ import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.pov.actions.GuiPovActionClip;
 import mchorse.bbs_mod.pov.actions.gui.GuiSlotSchema;
+import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.pov.data.RecordedPovActions;
 import mchorse.bbs_mod.pov.gui.screens.AnvilScreenRenderer;
 import mchorse.bbs_mod.pov.gui.screens.BeaconScreenRenderer;
@@ -94,6 +95,18 @@ public final class GuiActionRenderer
     public static GuiRenderBounds render(DrawContext drawContext, MinecraftClient mc, Replay replay,
         GuiPovActionClip clip, float exactTick, int originX, int originY, int width, int height)
     {
+        return render(drawContext, mc, replay, clip, exactTick, originX, originY, width, height, null, 0F);
+    }
+
+
+    /**
+     * Renders {@code clip} into {@code (originX, originY, width, height)} with optional {@link PovClip}
+     * GUI scale/offset overrides and returns its transformed screen bounds.
+     */
+    public static GuiRenderBounds render(DrawContext drawContext, MinecraftClient mc, Replay replay,
+        GuiPovActionClip clip, float exactTick, int originX, int originY, int width, int height,
+        PovClip povClip, float clipRelTick)
+    {
         if (drawContext == null || replay == null || clip == null)
         {
             return null;
@@ -106,6 +119,12 @@ public final class GuiActionRenderer
         float bgOpacity = clip.resolveBgOpacity(relTick);
         float guiOpacity = clip.resolveGuiOpacity(relTick);
         Transform guiLayout = clip.resolveGuiLayout(relTick);
+
+        if (povClip != null)
+        {
+            guiLayout = povClip.applyGuiTransform(guiLayout, clipRelTick);
+        }
+
         GuiRecipeBook recipeBook = GuiRecipeBook.fromClip(clip, relTick);
 
         GuiStandardLayoutRenderer.renderBackgroundDim(drawContext, originX, originY, width, height, bgOpacity);
@@ -140,7 +159,12 @@ public final class GuiActionRenderer
             GuiStandardLayoutRenderer.popGuiTransform(drawContext);
         }
 
-        return new GuiRenderBounds(guiX, guiY, guiX + bgW, guiY + bgH);
+        float cx = guiX + bgW * 0.5F + guiLayout.translate.x * HotbarLayoutTransform.PIXELS_PER_UNIT;
+        float cy = guiY + bgH * 0.5F - guiLayout.translate.y * HotbarLayoutTransform.PIXELS_PER_UNIT;
+        float halfW = bgW * 0.5F * Math.abs(HotbarLayoutTransform.safeScale(guiLayout.scale.x));
+        float halfH = bgH * 0.5F * Math.abs(HotbarLayoutTransform.safeScale(guiLayout.scale.y));
+
+        return new GuiRenderBounds(Math.round(cx - halfW), Math.round(cy - halfH), Math.round(cx + halfW), Math.round(cy + halfH));
     }
 
 

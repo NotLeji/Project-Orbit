@@ -229,6 +229,29 @@ public class PovHandRenderer
 
 
     /**
+     * Returns whether auxiliary world/replay depth buffer copies are needed for POV hand depth masking.
+     */
+    public static boolean shouldCaptureDepth(float tickDelta)
+    {
+        if (inHandEditor || renderingStencil)
+        {
+            return false;
+        }
+
+        RenderTarget target = resolveRenderTarget(tickDelta);
+
+        if (target == null)
+        {
+            return false;
+        }
+
+        HandState state = HandSampler.sample(target.replay, target.exactTick);
+
+        return state.visible && (BBSRendering.isIrisShadersEnabled() || !state.worldInteraction || !state.replayInteraction);
+    }
+
+
+    /**
      * Resolves the active world-playback or film-editor POV target, or {@code null} when inactive.
      */
     public static RenderTarget resolveRenderTarget(float tickDelta)

@@ -6,18 +6,22 @@ import mchorse.bbs_mod.camera.data.Angle;
 import mchorse.bbs_mod.camera.data.Point;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.replays.LookTrack;
 import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.pov.clip.PovClip;
+import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.RayTracing;
 import mchorse.bbs_mod.utils.clips.ClipContext;
 import mchorse.bbs_mod.utils.interps.Lerps;
 import mchorse.bbs_mod.utils.joml.Matrices;
+import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
@@ -169,11 +173,67 @@ public class PovHeadLookEvaluator
 
         if (eye == null || angles == null)
         {
-            eye = interpolateEntityEye(entity, eyeHeight, context.transition);
-            angles = interpolateEntityAngle(entity, fov, context.transition);
+            float replayTick = replay != null ? replay.getTick(exactTick) : exactTick;
+
+            eye = interpolateKeyframeEye(replay, replayTick, entity, eyeHeight, context.transition);
+            angles = interpolateKeyframeAngle(replay, replayTick, entity, fov, context.transition);
         }
 
         applyPerspective(clip.getEffectivePerspective(relativeTick), eye, angles, fov, position);
+    }
+
+
+    private static Vector3d interpolateKeyframeEye(Replay replay, float replayTick, IEntity entity, double eyeHeight, float transition)
+    {
+        if (replay == null || replay.keyframes == null)
+        {
+            return interpolateEntityEye(entity, eyeHeight, transition);
+        }
+
+        ReplayKeyframes keyframes = replay.keyframes;
+        double x = keyframes.x.isEmpty() ? Lerps.lerp(entity.getPrevX(), entity.getX(), transition) : keyframes.x.interpolate(replayTick);
+        double y = keyframes.y.isEmpty() ? Lerps.lerp(entity.getPrevY(), entity.getY(), transition) : keyframes.y.interpolate(replayTick);
+        double z = keyframes.z.isEmpty() ? Lerps.lerp(entity.getPrevZ(), entity.getZ(), transition) : keyframes.z.interpolate(replayTick);
+
+        return new Vector3d(x, y + eyeHeight, z);
+    }
+
+
+    private static Angle interpolateKeyframeAngle(Replay replay, float replayTick, IEntity entity, float fov, float transition)
+    {
+        if (replay == null || replay.keyframes == null)
+        {
+            return interpolateEntityAngle(entity, fov, transition);
+        }
+
+        ReplayKeyframes keyframes = replay.keyframes;
+        BaseValue lookAtVal = keyframes.get(LookTrack.TRACK_LOOK_AT);
+
+        if (lookAtVal instanceof KeyframeChannel<?> lookAtCh && !lookAtCh.isEmpty())
+        {
+            return interpolateEntityAngle(entity, fov, transition);
+        }
+
+        double headYaw = keyframes.headYaw.isEmpty()
+            ? Lerps.lerpYaw(entity.getPrevHeadYaw(), entity.getHeadYaw(), transition)
+            : keyframes.headYaw.interpolate(replayTick);
+        double pitch = keyframes.pitch.isEmpty()
+            ? Lerps.lerp(entity.getPrevPitch(), entity.getPitch(), transition)
+            : keyframes.pitch.interpolate(replayTick);
+        BaseValue yawVal = keyframes.get(LookTrack.TRACK_LOOK_YAW);
+        BaseValue pitchVal = keyframes.get(LookTrack.TRACK_LOOK_PITCH);
+
+        if (yawVal instanceof KeyframeChannel<?> yawCh && !yawCh.isEmpty())
+        {
+            headYaw += ((Number) yawCh.interpolate(replayTick)).doubleValue();
+        }
+
+        if (pitchVal instanceof KeyframeChannel<?> pitchCh && !pitchCh.isEmpty())
+        {
+            pitch += ((Number) pitchCh.interpolate(replayTick)).doubleValue();
+        }
+
+        return new Angle((float) headYaw + 180F, (float) pitch, 0F, fov);
     }
 
 

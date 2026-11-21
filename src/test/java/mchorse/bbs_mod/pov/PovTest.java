@@ -383,6 +383,12 @@ public class PovTest
         clip.hardcoreLook.set(true);
         clip.blockOutline.set(false);
         clip.fov.set(95F);
+        clip.hudScale.set(1.5F);
+        clip.hudX.set(12F);
+        clip.hudY.set(-8F);
+        clip.guiScale.set(0.75F);
+        clip.guiX.set(-16F);
+        clip.guiY.set(20F);
         clip.setPerspective(1);
 
         check(!clip.hands.get() && !clip.crosshair.get(), "3P perspective disables hands and crosshair");
@@ -401,6 +407,12 @@ public class PovTest
         check(!loaded.headLook.get() && loaded.hardcoreLook.get(), "PovClip look flags round-trip");
         check(loaded.perspective.get() == 2, "PovClip perspective round-trips");
         check(Math.abs(loaded.fov.get() - 95F) < 0.001F, "PovClip fov round-trips");
+        check(Math.abs(loaded.hudScale.get() - 1.5F) < 0.001F
+            && Math.abs(loaded.hudX.get() - 12F) < 0.001F
+            && Math.abs(loaded.hudY.get() - (-8F)) < 0.001F, "PovClip HUD scale & offset round-trip");
+        check(Math.abs(loaded.guiScale.get() - 0.75F) < 0.001F
+            && Math.abs(loaded.guiX.get() - (-16F)) < 0.001F
+            && Math.abs(loaded.guiY.get() - 20F) < 0.001F, "PovClip GUI scale & offset round-trip");
         check(!loaded.hands.get() && !loaded.crosshair.get(), "PovClip 3P hands/crosshair state round-trips");
     }
 
@@ -1849,6 +1861,18 @@ public class PovTest
         clip.screenEffectsKeyframes.insert(10F, false);
         clip.cursorKeyframes.insert(0F, true);
         clip.cursorKeyframes.insert(10F, false);
+        clip.hudScaleKeyframes.insert(0F, 1F);
+        clip.hudScaleKeyframes.insert(10F, 2F);
+        clip.hudXKeyframes.insert(0F, 0F);
+        clip.hudXKeyframes.insert(10F, 20F);
+        clip.hudYKeyframes.insert(0F, 0F);
+        clip.hudYKeyframes.insert(10F, -10F);
+        clip.guiScaleKeyframes.insert(0F, 1F);
+        clip.guiScaleKeyframes.insert(10F, 0.5F);
+        clip.guiXKeyframes.insert(0F, 0F);
+        clip.guiXKeyframes.insert(10F, -30F);
+        clip.guiYKeyframes.insert(0F, 0F);
+        clip.guiYKeyframes.insert(10F, 40F);
 
         PovClip restored = new PovClip();
         restored.fromData(clip.toData());
@@ -1864,6 +1888,25 @@ public class PovTest
         check(restored.isActionsActive(0F) && !restored.isActionsActive(12F), "PovClip actions keyframes evaluate per-tick");
         check(restored.isScreenEffectsActive(0F) && !restored.isScreenEffectsActive(12F), "PovClip screenEffects keyframes evaluate per-tick");
         check(restored.isCursorActive(0F) && !restored.isCursorActive(12F), "PovClip cursor keyframes evaluate per-tick");
+
+        Transform hudBase = Transform.DEFAULT.copy();
+
+        hudBase.translate.set(5F, 2F, 0F);
+        hudBase.scale.set(2F, 2F, 1F);
+
+        Transform hudApplied = restored.applyHudTransform(hudBase, 10F);
+        Transform guiApplied = restored.applyGuiTransform(Transform.DEFAULT, 10F);
+
+        check(Math.abs(hudApplied.translate.x - 25F) < 0.001F
+            && Math.abs(hudApplied.translate.y - (-8F)) < 0.001F
+            && Math.abs(hudApplied.scale.x - 4F) < 0.001F
+            && Math.abs(hudApplied.scale.y - 4F) < 0.001F,
+            "PovClip applyHudTransform combines base transform with clip HUD scale & offset keyframes");
+        check(Math.abs(guiApplied.translate.x - (-30F)) < 0.001F
+            && Math.abs(guiApplied.translate.y - 40F) < 0.001F
+            && Math.abs(guiApplied.scale.x - 0.5F) < 0.001F
+            && Math.abs(guiApplied.scale.y - 0.5F) < 0.001F,
+            "PovClip applyGuiTransform applies clip GUI scale & offset keyframes");
 
         GuiSlotSchema schema = GuiSlotSchema.getOrDefault(GuiSlotSchema.GUI_INVENTORY);
         Transform guiEdited = PovOverlayGizmo.applyGuiRect(schema, Transform.DEFAULT, 120F, 50F, 384F, 299F, 480, 270, false);

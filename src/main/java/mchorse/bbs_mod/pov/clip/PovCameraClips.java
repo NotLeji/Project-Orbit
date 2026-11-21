@@ -156,7 +156,6 @@ public class PovCameraClips
                     hardcore = replay.povHardcoreLook.get();
                 }
 
-                replay.fp.set(false);
                 replay.povEnabled.set(false);
             }
         }

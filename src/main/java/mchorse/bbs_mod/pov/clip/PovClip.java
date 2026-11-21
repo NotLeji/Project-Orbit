@@ -5,10 +5,12 @@ import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
+import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.ClipContext;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
+import mchorse.bbs_mod.utils.pose.Transform;
 
 /**
  * Camera clip enabling first-person / third-person POV camera, hand, HUD, and overlay playback.
@@ -32,6 +34,13 @@ public class PovClip extends CameraClip
     public final ValueBoolean blockOutline = new ValueBoolean("block_outline", true);
     public final ValueInt perspective = new ValueInt("perspective", 0, 0, 2);
     public final ValueFloat fov = new ValueFloat("fov", 70F, 1F, 180F);
+    public final ValueFloat hudScale = new ValueFloat("hud_scale", 1F, 0.05F, 10F);
+    public final ValueFloat hudX = new ValueFloat("hud_x", 0F, -1000F, 1000F);
+    public final ValueFloat hudY = new ValueFloat("hud_y", 0F, -1000F, 1000F);
+    public final ValueFloat guiScale = new ValueFloat("gui_scale", 1F, 0.05F, 10F);
+    public final ValueFloat guiX = new ValueFloat("gui_x", 0F, -1000F, 1000F);
+    public final ValueFloat guiY = new ValueFloat("gui_y", 0F, -1000F, 1000F);
+
     public final KeyframeChannel<Float> fovKeyframes = new KeyframeChannel<>("fov_keyframes", KeyframeFactories.FLOAT);
     public final KeyframeChannel<Integer> perspectiveKeyframes = new KeyframeChannel<>("perspective_keyframes", KeyframeFactories.INTEGER);
     public final KeyframeChannel<Boolean> headLookKeyframes = new KeyframeChannel<>("head_look_keyframes", KeyframeFactories.BOOLEAN);
@@ -39,7 +48,13 @@ public class PovClip extends CameraClip
     public final KeyframeChannel<Boolean> blockOutlineKeyframes = new KeyframeChannel<>("block_outline_keyframes", KeyframeFactories.BOOLEAN);
     public final KeyframeChannel<Boolean> handsKeyframes = new KeyframeChannel<>("hands_keyframes", KeyframeFactories.BOOLEAN);
     public final KeyframeChannel<Boolean> hudKeyframes = new KeyframeChannel<>("hud_keyframes", KeyframeFactories.BOOLEAN);
+    public final KeyframeChannel<Float> hudScaleKeyframes = new KeyframeChannel<>("hud_scale_keyframes", KeyframeFactories.FLOAT);
+    public final KeyframeChannel<Float> hudXKeyframes = new KeyframeChannel<>("hud_x_keyframes", KeyframeFactories.FLOAT);
+    public final KeyframeChannel<Float> hudYKeyframes = new KeyframeChannel<>("hud_y_keyframes", KeyframeFactories.FLOAT);
     public final KeyframeChannel<Boolean> guiKeyframes = new KeyframeChannel<>("gui_keyframes", KeyframeFactories.BOOLEAN);
+    public final KeyframeChannel<Float> guiScaleKeyframes = new KeyframeChannel<>("gui_scale_keyframes", KeyframeFactories.FLOAT);
+    public final KeyframeChannel<Float> guiXKeyframes = new KeyframeChannel<>("gui_x_keyframes", KeyframeFactories.FLOAT);
+    public final KeyframeChannel<Float> guiYKeyframes = new KeyframeChannel<>("gui_y_keyframes", KeyframeFactories.FLOAT);
     public final KeyframeChannel<Boolean> crosshairKeyframes = new KeyframeChannel<>("crosshair_keyframes", KeyframeFactories.BOOLEAN);
     public final KeyframeChannel<Boolean> actionsKeyframes = new KeyframeChannel<>("actions_keyframes", KeyframeFactories.BOOLEAN);
     public final KeyframeChannel<Boolean> screenEffectsKeyframes = new KeyframeChannel<>("screen_effects_keyframes", KeyframeFactories.BOOLEAN);
@@ -49,6 +64,38 @@ public class PovClip extends CameraClip
     public static void setHeadLookEvaluator(IHeadLookEvaluator evaluator)
     {
         headLookEvaluator = evaluator;
+    }
+
+
+    private static boolean evalFlag(KeyframeChannel<Boolean> channel, ValueBoolean fallback, float relativeTick)
+    {
+        if (channel != null && !channel.isEmpty())
+        {
+            return Boolean.TRUE.equals(channel.interpolate(relativeTick));
+        }
+
+        return fallback.get();
+    }
+
+
+    private static float evalFloat(KeyframeChannel<Float> channel, ValueFloat fallback, float relativeTick, float min, float max)
+    {
+        Float value = (channel != null && !channel.isEmpty()) ? channel.interpolate(relativeTick) : null;
+        float resolved = value != null ? value : fallback.get();
+
+        return MathUtils.clamp(resolved, min, max);
+    }
+
+
+    private static Transform applyOffsetAndScale(Transform base, float scale, float offsetX, float offsetY)
+    {
+        Transform result = (base == null ? Transform.DEFAULT : base).copy();
+
+        result.translate.x += offsetX;
+        result.translate.y += offsetY;
+        result.scale.mul(scale, scale, scale);
+
+        return result;
     }
 
 
@@ -71,6 +118,12 @@ public class PovClip extends CameraClip
         this.add(this.blockOutline);
         this.add(this.perspective);
         this.add(this.fov);
+        this.add(this.hudScale);
+        this.add(this.hudX);
+        this.add(this.hudY);
+        this.add(this.guiScale);
+        this.add(this.guiX);
+        this.add(this.guiY);
         this.add(this.fovKeyframes);
         this.add(this.perspectiveKeyframes);
         this.add(this.headLookKeyframes);
@@ -78,7 +131,13 @@ public class PovClip extends CameraClip
         this.add(this.blockOutlineKeyframes);
         this.add(this.handsKeyframes);
         this.add(this.hudKeyframes);
+        this.add(this.hudScaleKeyframes);
+        this.add(this.hudXKeyframes);
+        this.add(this.hudYKeyframes);
         this.add(this.guiKeyframes);
+        this.add(this.guiScaleKeyframes);
+        this.add(this.guiXKeyframes);
+        this.add(this.guiYKeyframes);
         this.add(this.crosshairKeyframes);
         this.add(this.actionsKeyframes);
         this.add(this.screenEffectsKeyframes);
@@ -111,17 +170,6 @@ public class PovClip extends CameraClip
         }
 
         return this.fov.get();
-    }
-
-
-    private static boolean evalFlag(KeyframeChannel<Boolean> channel, ValueBoolean fallback, float relativeTick)
-    {
-        if (channel != null && !channel.isEmpty())
-        {
-            return Boolean.TRUE.equals(channel.interpolate(relativeTick));
-        }
-
-        return fallback.get();
     }
 
 
@@ -171,9 +219,63 @@ public class PovClip extends CameraClip
     }
 
 
+    public float getEffectiveHudScale(float relativeTick)
+    {
+        return evalFloat(this.hudScaleKeyframes, this.hudScale, relativeTick, 0.05F, 10F);
+    }
+
+
+    public float getEffectiveHudX(float relativeTick)
+    {
+        return evalFloat(this.hudXKeyframes, this.hudX, relativeTick, -1000F, 1000F);
+    }
+
+
+    public float getEffectiveHudY(float relativeTick)
+    {
+        return evalFloat(this.hudYKeyframes, this.hudY, relativeTick, -1000F, 1000F);
+    }
+
+
     public boolean isGuiActive(float relativeTick)
     {
         return evalFlag(this.guiKeyframes, this.gui, relativeTick);
+    }
+
+
+    public float getEffectiveGuiScale(float relativeTick)
+    {
+        return evalFloat(this.guiScaleKeyframes, this.guiScale, relativeTick, 0.05F, 10F);
+    }
+
+
+    public float getEffectiveGuiX(float relativeTick)
+    {
+        return evalFloat(this.guiXKeyframes, this.guiX, relativeTick, -1000F, 1000F);
+    }
+
+
+    public float getEffectiveGuiY(float relativeTick)
+    {
+        return evalFloat(this.guiYKeyframes, this.guiY, relativeTick, -1000F, 1000F);
+    }
+
+
+    /**
+     * Combines a base HUD master transform with this clip's HUD offset and uniform scale.
+     */
+    public Transform applyHudTransform(Transform base, float relativeTick)
+    {
+        return applyOffsetAndScale(base, this.getEffectiveHudScale(relativeTick), this.getEffectiveHudX(relativeTick), this.getEffectiveHudY(relativeTick));
+    }
+
+
+    /**
+     * Combines a base GUI transform with this clip's GUI offset and uniform scale.
+     */
+    public Transform applyGuiTransform(Transform base, float relativeTick)
+    {
+        return applyOffsetAndScale(base, this.getEffectiveGuiScale(relativeTick), this.getEffectiveGuiX(relativeTick), this.getEffectiveGuiY(relativeTick));
     }
 
 

@@ -278,7 +278,9 @@ public class PovOverlayRenderer
             target.crosshair,
             target.firstPerson,
             guiActive,
-            menuBlocksCrosshair
+            menuBlocksCrosshair,
+            target.povClip,
+            target.clipRelTick
         );
 
         if (target.actions)
@@ -290,7 +292,9 @@ public class PovOverlayRenderer
 
             if (activeGui != null)
             {
-                GuiActionRenderer.GuiRenderBounds bounds = GuiActionRenderer.render(drawContext, mc, replay, activeGui, exactTick, originX, originY, width, height);
+                GuiActionRenderer.GuiRenderBounds bounds = GuiActionRenderer.render(
+                    drawContext, mc, replay, activeGui, exactTick, originX, originY, width, height, target.povClip, target.clipRelTick
+                );
 
                 if (hideEffectsForInventory && bounds != null)
                 {
@@ -309,7 +313,7 @@ public class PovOverlayRenderer
             boolean forceVisible = MenuActionRenderer.forcesCursor(replay, exactTick, target.actions);
             boolean forceHidden = MenuActionRenderer.hidesCursor(replay, exactTick, target.actions);
 
-            PovCursorRenderer.render(drawContext, mc, replay, exactTick, originX, originY, width, height, forceVisible, forceHidden, activeGui);
+            PovCursorRenderer.render(drawContext, mc, replay, exactTick, originX, originY, width, height, forceVisible, forceHidden, activeGui, target.povClip, target.clipRelTick);
         }
     }
 
@@ -380,7 +384,9 @@ public class PovOverlayRenderer
             clip == null || clip.isActionsActive(rel),
             clip == null || clip.isScreenEffectsActive(rel),
             clip == null || clip.isCursorActive(rel),
-            clip == null || clip.getEffectivePerspective(rel) == 0
+            clip == null || clip.getEffectivePerspective(rel) == 0,
+            clip,
+            rel
         );
     }
 
@@ -403,7 +409,30 @@ public class PovOverlayRenderer
                 replay = film.replays.getList().get(0);
             }
 
-            return replay == null ? null : new OverlayTarget(film, replay, replay.getTick(cursor), true, true, true, true, true, true, true);
+            if (replay == null)
+            {
+                return null;
+            }
+
+            int intCursor = (int) Math.floor(cursor);
+            PovClip activeClip = PovCameraClips.getActivePovClip(film.camera, intCursor);
+
+            if (activeClip == null && filmPanel.cameraEditor != null && filmPanel.cameraEditor.getClip() instanceof PovClip selected && selected.isInside(intCursor))
+            {
+                activeClip = selected;
+            }
+
+            if (activeClip != null)
+            {
+                Replay clipReplay = PovCameraClips.resolveReplay(film, activeClip);
+
+                if (clipReplay != null && clipReplay != replay)
+                {
+                    activeClip = null;
+                }
+            }
+
+            return new OverlayTarget(film, replay, replay.getTick(cursor), true, true, true, true, true, true, true, activeClip, activeClip == null ? 0F : cursor - activeClip.tick.get());
         }
 
         if (mode == UIFilmController.CAMERA_MODE_CAMERA)
@@ -429,7 +458,9 @@ public class PovOverlayRenderer
                 activeClip.isActionsActive(rel),
                 activeClip.isScreenEffectsActive(rel),
                 activeClip.isCursorActive(rel),
-                activeClip.getEffectivePerspective(rel) == 0
+                activeClip.getEffectivePerspective(rel) == 0,
+                activeClip,
+                rel
             );
         }
 
@@ -450,7 +481,16 @@ public class PovOverlayRenderer
         boolean actions,
         boolean screenEffects,
         boolean cursor,
-        boolean firstPerson
+        boolean firstPerson,
+        PovClip povClip,
+        float clipRelTick
     )
-    {}
+    {
+        public OverlayTarget(Film film, Replay replay, float exactTick,
+            boolean hud, boolean gui, boolean crosshair, boolean actions,
+            boolean screenEffects, boolean cursor, boolean firstPerson)
+        {
+            this(film, replay, exactTick, hud, gui, crosshair, actions, screenEffects, cursor, firstPerson, null, 0F);
+        }
+    }
 }

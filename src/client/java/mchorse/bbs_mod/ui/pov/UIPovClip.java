@@ -48,7 +48,13 @@ public class UIPovClip extends UIClip<PovClip>
 
     public UIToggle hands;
     public UIToggle hud;
+    public UITrackpad hudScale;
+    public UITrackpad hudX;
+    public UITrackpad hudY;
     public UIToggle gui;
+    public UITrackpad guiScale;
+    public UITrackpad guiX;
+    public UITrackpad guiY;
     public UIToggle crosshair;
     public UIToggle actions;
     public UIToggle screenEffects;
@@ -111,7 +117,19 @@ public class UIPovClip extends UIClip<PovClip>
 
         this.hands = this.toggle(IKey.constant("Hands"), this.clip.hands);
         this.hud = this.toggle(IKey.constant("HUD"), this.clip.hud);
+        this.hudScale = this.trackpad(this.clip.hudScale);
+        this.hudScale.limit(0.05F, 10F).tooltip(IKey.constant("HUD Scale"));
+        this.hudX = this.trackpad(this.clip.hudX);
+        this.hudX.limit(-1000F, 1000F).tooltip(IKey.constant("HUD X Offset"));
+        this.hudY = this.trackpad(this.clip.hudY);
+        this.hudY.limit(-1000F, 1000F).tooltip(IKey.constant("HUD Y Offset"));
         this.gui = this.toggle(IKey.constant("GUI"), this.clip.gui);
+        this.guiScale = this.trackpad(this.clip.guiScale);
+        this.guiScale.limit(0.05F, 10F).tooltip(IKey.constant("GUI Scale"));
+        this.guiX = this.trackpad(this.clip.guiX);
+        this.guiX.limit(-1000F, 1000F).tooltip(IKey.constant("GUI X Offset"));
+        this.guiY = this.trackpad(this.clip.guiY);
+        this.guiY.limit(-1000F, 1000F).tooltip(IKey.constant("GUI Y Offset"));
         this.crosshair = this.toggle(IKey.constant("Crosshair"), this.clip.crosshair);
         this.actions = this.toggle(IKey.constant("Actions"), this.clip.actions);
         this.screenEffects = this.toggle(IKey.constant("Screen effects"), this.clip.screenEffects);
@@ -141,7 +159,13 @@ public class UIPovClip extends UIClip<PovClip>
             IKey.constant("POV Layers"),
             this.hands,
             this.hud,
+            UI.label(IKey.constant("HUD Size & Offset")),
+            this.hudScale,
+            UI.row(this.hudX, this.hudY),
             this.gui,
+            UI.label(IKey.constant("GUI Size & Offset")),
+            this.guiScale,
+            UI.row(this.guiX, this.guiY),
             this.crosshair,
             this.actions,
             this.screenEffects,
@@ -201,7 +225,13 @@ public class UIPovClip extends UIClip<PovClip>
 
         this.addSheet(layers, "Hands", Colors.ORANGE, Icons.LIMB, this.clip.handsKeyframes, this.clip.hands);
         this.addSheet(layers, "HUD", Colors.CYAN, Icons.HOTBAR, this.clip.hudKeyframes, this.clip.hud);
+        this.addSheet(layers, "HUD Scale", Colors.CYAN, Icons.SCALE, this.clip.hudScaleKeyframes, this.clip.hudScale);
+        this.addSheet(layers, "HUD X", Colors.CYAN, Icons.HORIZONTAL, this.clip.hudXKeyframes, this.clip.hudX);
+        this.addSheet(layers, "HUD Y", Colors.CYAN, Icons.VERTICAL, this.clip.hudYKeyframes, this.clip.hudY);
         this.addSheet(layers, "GUI", 0x40bfff, Icons.LAYOUT, this.clip.guiKeyframes, this.clip.gui);
+        this.addSheet(layers, "GUI Scale", 0x40bfff, Icons.SCALE, this.clip.guiScaleKeyframes, this.clip.guiScale);
+        this.addSheet(layers, "GUI X", 0x40bfff, Icons.HORIZONTAL, this.clip.guiXKeyframes, this.clip.guiX);
+        this.addSheet(layers, "GUI Y", 0x40bfff, Icons.VERTICAL, this.clip.guiYKeyframes, this.clip.guiY);
         this.addSheet(layers, "Crosshair", Colors.WHITE, Icons.MORE, this.clip.crosshairKeyframes, this.clip.crosshair);
         this.addSheet(layers, "Actions", Colors.GREEN, Icons.ACTION, this.clip.actionsKeyframes, this.clip.actions);
         this.addSheet(layers, "Screen Effects", 0x9d6cff, Icons.FILTER, this.clip.screenEffectsKeyframes, this.clip.screenEffects);

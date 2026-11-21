@@ -35,6 +35,7 @@ import mchorse.bbs_mod.mixin.LivingEntityRollAccessor;
 import mchorse.bbs_mod.mixin.client.ClientPlayerEntityAccessor;
 import mchorse.bbs_mod.morphing.Morph;
 import mchorse.bbs_mod.pov.hand.PovHandDepthManager;
+import mchorse.bbs_mod.pov.hand.PovHandRenderer;
 import mchorse.bbs_mod.utils.Pair;
 import mchorse.bbs_mod.utils.iris.IrisUtils;
 import mchorse.bbs_mod.utils.profiler.BBSProfiler;
@@ -539,7 +540,9 @@ public abstract class BaseFilmController
 
     public void render(WorldRenderContext context)
     {
-        boolean captureDepth = !BBSRendering.isIrisShadowPass() && !IrisUtils.isRenderingOffscreen();
+        boolean captureDepth = !BBSRendering.isIrisShadowPass()
+            && !IrisUtils.isRenderingOffscreen()
+            && PovHandRenderer.shouldCaptureDepth(context.tickCounter().getTickDelta(false));
 
         if (captureDepth)
         {
