@@ -93,6 +93,11 @@ public class ValueChangeUndo extends FilmEditorUndo
             if (!prop.invalid)
             {
                 this.newValue = prop.newValue;
+
+                if (prop.uiAfter != null)
+                {
+                    this.uiAfter = prop.uiAfter;
+                }
             }
         }
     }
@@ -125,6 +130,7 @@ public class ValueChangeUndo extends FilmEditorUndo
         if (value != null)
         {
             value.fromData(this.oldValue);
+            value.postNotify();
         }
     }
 
@@ -136,6 +142,7 @@ public class ValueChangeUndo extends FilmEditorUndo
         if (value != null)
         {
             value.fromData(this.newValue);
+            value.postNotify();
         }
     }
 }

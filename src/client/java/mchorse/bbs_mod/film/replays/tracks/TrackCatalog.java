@@ -311,7 +311,7 @@ public class TrackCatalog
 
             /* No icon: a skeleton is most of the rows in the timeline, and the same limb icon on every
              * one of them is a column of noise. Their colour already groups them by parent. */
-            out.add(new TrackDescriptor(id, channel(properties, id), owner, IKey.constant(title),
+            out.add(new TrackDescriptor(id, channel(properties, id), owner, TrackStyle.boneLabel(title),
                 null, color, new ValueTransform(id.toKey(), new PoseTransform()))
                 .under(ancestor == null ? pose : TrackId.bone(path, ancestor)));
 
@@ -339,12 +339,11 @@ public class TrackCatalog
             return;
         }
 
-        String title = bone + FormUtils.PATH_SEPARATOR + "constraints";
         BaseValueBasic property = formBone != null
             ? formBone.constraints
             : new ValueBoneConstraint(id.toKey(), new BoneConstraint());
 
-        out.add(new TrackDescriptor(id, channel(properties, id), modelForm, IKey.constant(title),
+        out.add(new TrackDescriptor(id, channel(properties, id), modelForm, TrackStyle.boneConstraintLabel(bone),
             Icons.LOCKED, color, property)
             .seed(() -> formBone != null ? formBone.constraints.get().copy() : new BoneConstraint())
             .under(boneTrack));
@@ -439,32 +438,31 @@ public class TrackCatalog
     private static void materialProps(ModelForm modelForm, String path, String material, TrackId parent, FormProperties properties, List<TrackDescriptor> out)
     {
         FormMaterial staticMaterial = modelForm.materials.getMaterial(material);
-        String prefix = material + FormUtils.PATH_SEPARATOR;
 
         TrackId visible = TrackId.materialProp(path, material, TrackId.MATERIAL_PROP_VISIBLE);
 
-        out.add(prop(modelForm, visible, parent, prefix + TrackId.MATERIAL_PROP_VISIBLE, Icons.VISIBLE,
+        out.add(prop(modelForm, visible, parent, material, Icons.VISIBLE,
             new ValueBoolean(visible.toKey(), staticMaterial == null || staticMaterial.visible.get()), properties));
 
         TrackId color = TrackId.materialProp(path, material, TrackId.MATERIAL_PROP_COLOR);
 
-        out.add(prop(modelForm, color, parent, prefix + TrackId.MATERIAL_PROP_COLOR, Icons.BUCKET,
+        out.add(prop(modelForm, color, parent, material, Icons.BUCKET,
             new ValueColor(color.toKey(), staticMaterial == null ? Color.white() : staticMaterial.color.get().copy()), properties));
 
         TrackId overlay = TrackId.materialProp(path, material, TrackId.MATERIAL_PROP_OVERLAY);
         ValueColor overlayValue = new ValueColor(overlay.toKey(), staticMaterial == null ? new Color(1F, 1F, 1F, 0F) : staticMaterial.overlayColor.get().copy());
 
-        out.add(prop(modelForm, overlay, parent, prefix + TrackId.MATERIAL_PROP_OVERLAY, Icons.COLOR, overlayValue, properties)
+        out.add(prop(modelForm, overlay, parent, material, Icons.COLOR, overlayValue, properties)
             .seed(() -> opaqueOverlaySeed(overlayValue.get())));
 
         TrackId lighting = TrackId.materialProp(path, material, TrackId.MATERIAL_PROP_LIGHTING);
 
-        out.add(prop(modelForm, lighting, parent, prefix + TrackId.MATERIAL_PROP_LIGHTING, Icons.LIGHT,
+        out.add(prop(modelForm, lighting, parent, material, Icons.LIGHT,
             new ValueFloat(lighting.toKey(), staticMaterial == null ? 1F : staticMaterial.lighting.get()), properties));
 
         TrackId culling = TrackId.materialProp(path, material, TrackId.MATERIAL_PROP_CULLING);
 
-        out.add(prop(modelForm, culling, parent, prefix + TrackId.MATERIAL_PROP_CULLING, Icons.CONVERT,
+        out.add(prop(modelForm, culling, parent, material, Icons.CONVERT,
             new ValueInt(culling.toKey(), staticMaterial == null ? 0 : staticMaterial.culling.get()), properties));
 
         pbr(modelForm, path, material, staticMaterial, parent, properties, out);
@@ -476,10 +474,6 @@ public class TrackCatalog
      */
     private static void pbr(ModelForm modelForm, String path, String material, FormMaterial staticMaterial, TrackId parent, FormProperties properties, List<TrackDescriptor> out)
     {
-        /* The whole-form level names nothing: its sliders read as the form's own, which is what they
-         * are. A material's sliders keep the material name in front of them. */
-        String prefix = material.isEmpty() ? "" : material + FormUtils.PATH_SEPARATOR;
-
         for (String slider : new String[] {
             TrackId.MATERIAL_PROP_SMOOTHNESS, TrackId.MATERIAL_PROP_METALLIC, TrackId.MATERIAL_PROP_SSS,
             TrackId.MATERIAL_PROP_PIXEL_EMISSION, TrackId.MATERIAL_PROP_RELIEF })
@@ -487,14 +481,14 @@ public class TrackCatalog
             TrackId id = TrackId.materialProp(path, material, slider);
             float value = staticMaterial == null ? 0F : pbrSlider(staticMaterial, slider);
 
-            out.add(prop(modelForm, id, parent, prefix + slider, Icons.MATERIAL,
+            out.add(prop(modelForm, id, parent, material, Icons.MATERIAL,
                 new ValueFloat(id.toKey(), value), properties));
         }
     }
 
-    private static TrackDescriptor prop(ModelForm modelForm, TrackId id, TrackId parent, String title, Icon icon, BaseValueBasic value, FormProperties properties)
+    private static TrackDescriptor prop(ModelForm modelForm, TrackId id, TrackId parent, String material, Icon icon, BaseValueBasic value, FormProperties properties)
     {
-        return new TrackDescriptor(id, channel(properties, id), modelForm, IKey.constant(title),
+        return new TrackDescriptor(id, channel(properties, id), modelForm, TrackStyle.materialPropLabel(material, id.property()),
             icon, TrackStyle.color(id.property()), value).under(parent);
     }
 
@@ -548,7 +542,7 @@ public class TrackCatalog
             TrackId id = TrackId.ikControls(path);
 
             out.add(new TrackDescriptor(id, channel(properties, id), modelForm,
-                IKey.constant("ik"), Icons.IK, Colors.YELLOW, null)
+                TrackStyle.label("ik"), Icons.IK, Colors.YELLOW, null)
                 .seed(() -> ikControls(modelForm)));
         }
 
@@ -558,7 +552,7 @@ public class TrackCatalog
             {
                 TrackId id = TrackId.ikTarget(path, controller);
 
-                out.add(target(modelForm, id, properties, "ik/" + controller, Colors.CYAN));
+                out.add(target(modelForm, id, properties, "IK / " + TrackStyle.formatIdentifier(controller), Colors.CYAN));
             }
         }
 
@@ -568,7 +562,7 @@ public class TrackCatalog
             {
                 TrackId id = TrackId.poleTarget(path, controller);
 
-                out.add(target(modelForm, id, properties, "pole/" + controller, Colors.ORANGE));
+                out.add(target(modelForm, id, properties, "Pole / " + TrackStyle.formatIdentifier(controller), Colors.ORANGE));
             }
         }
     }
@@ -597,14 +591,14 @@ public class TrackCatalog
         TrackId controls = TrackId.physicsControls(path);
 
         out.add(new TrackDescriptor(controls, channel(properties, controls), modelForm,
-            IKey.constant("physics"), Icons.PHYSICS, Colors.GREEN, null)
+            TrackStyle.label("physics"), Icons.PHYSICS, Colors.GREEN, null)
             .seed(() -> physicsControls(modelForm)));
 
         /* The wind is global to the form, so — unlike the physics controls — it is not keyed by chain. */
         TrackId wind = TrackId.windControls(path);
 
         out.add(new TrackDescriptor(wind, channel(properties, wind), modelForm,
-            IKey.constant("wind"), Icons.ARROW_RIGHT, Colors.CYAN, null)
+            TrackStyle.label("wind"), Icons.ARROW_RIGHT, Colors.CYAN, null)
             .seed(() -> modelForm.wind.get().copy()));
 
         for (BaseValue value : modelForm.bones.getAll())
@@ -616,7 +610,7 @@ public class TrackCatalog
 
             TrackId id = TrackId.physicsTarget(path, bone.getId());
 
-            out.add(target(modelForm, id, properties, "physics/" + bone.getId(), Colors.MAGENTA));
+            out.add(target(modelForm, id, properties, "Physics / " + TrackStyle.formatIdentifier(bone.getId()), Colors.MAGENTA));
         }
     }
 

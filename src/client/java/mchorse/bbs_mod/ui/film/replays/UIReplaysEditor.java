@@ -920,7 +920,7 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
                 if (replaySection(key).equals(group))
                 {
                     KeyframeChannel channel = (KeyframeChannel) this.replay.keyframes.get(key);
-                    UIKeyframeSheet sheet = new UIKeyframeSheet(getColor(key), channel, null).icon(getIcon(key));
+                    UIKeyframeSheet sheet = new UIKeyframeSheet(key, TrackStyle.label(key), getColor(key), channel, null).icon(getIcon(key));
                     sheet.section = section;
                     sheets.add(sheet);
                 }

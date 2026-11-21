@@ -17,11 +17,14 @@ import mchorse.bbs_mod.camera.clips.screen.ColorClip;
 import mchorse.bbs_mod.cubic.IBoneHierarchy;
 import mchorse.bbs_mod.cubic.animation.ItemUsePose;
 import mchorse.bbs_mod.data.types.BaseType;
+import mchorse.bbs_mod.data.types.IntType;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayItemUse;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.tracks.TrackDescriptor;
 import mchorse.bbs_mod.film.replays.tracks.TrackId;
+import mchorse.bbs_mod.film.replays.tracks.TrackStyle;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.pov.actions.BossBarPovActionClip;
@@ -81,6 +84,7 @@ import mchorse.bbs_mod.pov.hud.PovHudRenderer;
 import mchorse.bbs_mod.pov.hud.VitalsRenderer;
 import mchorse.bbs_mod.pov.overlay.BossBarActionRenderer;
 import mchorse.bbs_mod.pov.overlay.ChatHistoryRenderer;
+import mchorse.bbs_mod.pov.overlay.ChatInputBarRenderer;
 import mchorse.bbs_mod.pov.overlay.ChatMorphHelper;
 import mchorse.bbs_mod.pov.overlay.MenuActionRenderer;
 import mchorse.bbs_mod.pov.overlay.ParticleActionRenderer;
@@ -106,11 +110,13 @@ import mchorse.bbs_mod.pov.recording.ScreenEffectRecorder;
 import mchorse.bbs_mod.pov.recording.StatusEffectRecorder;
 import mchorse.bbs_mod.pov.recording.ToastRecorder;
 import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.settings.values.core.ValueGroup;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.ui.film.clips.UIClip;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
 import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
+import mchorse.bbs_mod.ui.film.utils.undo.ValueChangeUndo;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.pov.PovOverlayGizmo;
 import mchorse.bbs_mod.ui.pov.UIConstrainedNumericKeyframeFactory;
@@ -124,6 +130,8 @@ import mchorse.bbs_mod.ui.pov.section.HudEditorSection;
 import mchorse.bbs_mod.ui.utils.Area;
 import mchorse.bbs_mod.ui.utils.Scale;
 import mchorse.bbs_mod.ui.utils.ScrollDirection;
+import mchorse.bbs_mod.ui.utils.icons.Icons;
+import mchorse.bbs_mod.utils.DataPath;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.clips.ClipFactory;
 import mchorse.bbs_mod.utils.clips.Clips;
@@ -2284,6 +2292,68 @@ public class PovTest
             "computeAutoGuiScale picks vanilla factor 4 for 1920x1080");
         check(Math.abs(coldExportProj[0] - 480F) < 0.001F && Math.abs(coldExportProj[1] - 270F) < 0.001F,
             "resolveProjectionSize uses export FBO dimensions when no preview cache exists");
+
+        /* Item #1: Vanilla Minecraft chat input/suggestor default opacity (0.5 -> 0x80000000) */
+        check(ChatInputBarRenderer.resolveBackgroundColor(null) == 0x80000000,
+            "ChatInputBarRenderer default background opacity matches vanilla 0.5 (0x80000000)");
+
+        /* Item #9: Friendly track labels without underscores while preserving filterKey */
+        check("Left Arm".equals(TrackStyle.formatIdentifier("left_arm")),
+            "TrackStyle.formatIdentifier formats left_arm to Left Arm");
+        check("Right Arm End".equals(TrackStyle.formatIdentifier("right_arm_end")),
+            "TrackStyle.formatIdentifier formats right_arm_end to Right Arm End");
+        check("Pose Overlay 2".equals(TrackStyle.formatIdentifier("pose_overlay_2")),
+            "TrackStyle.formatIdentifier formats pose_overlay_2 to Pose Overlay 2");
+        check("Head Yaw".equals(TrackStyle.formatIdentifier("headYaw")),
+            "TrackStyle.formatIdentifier splits camelCase headYaw to Head Yaw");
+        check("Mob NBT".equals(TrackStyle.formatIdentifier("mobNbt")),
+            "TrackStyle.formatIdentifier formats mobNbt to Mob NBT");
+        check("Left Arm".equals(TrackStyle.boneLabel("left_arm").get()),
+            "TrackStyle.boneLabel removes underscore for left_arm");
+        check("Color Overlay".equals(TrackStyle.label("color_overlay").get()),
+            "TrackStyle.label removes underscore for color_overlay");
+
+        TrackDescriptor leftArmDescriptor = new TrackDescriptor(
+            TrackId.bone("", "left_arm"),
+            new KeyframeChannel<>("pose.bones.left_arm", KeyframeFactories.POSE_TRANSFORM),
+            null,
+            TrackStyle.boneLabel("left_arm"),
+            Icons.LIMB,
+            0xFFFFFF,
+            null
+        );
+        UIKeyframeSheet leftArmSheet = new UIKeyframeSheet(leftArmDescriptor);
+
+        check("left_arm".equals(leftArmDescriptor.filterKey()) && "left_arm".equals(leftArmSheet.getFilterKey()),
+            "Bone TrackDescriptor and UIKeyframeSheet preserve raw left_arm filterKey");
+
+        /* Item #7: ValueChangeUndo undo/redo invalidates Clips.cachedDuration cleanly */
+        ValueGroup undoRoot = new ValueGroup("test_film");
+        Clips undoCamera = new Clips("camera", null);
+        IdleClip undoClip = new IdleClip();
+
+        undoClip.tick.set(0);
+        undoClip.duration.set(12);
+        undoCamera.addClip(undoClip);
+        undoRoot.add(undoCamera);
+        check(undoCamera.calculateDuration() == 12,
+            "Initial camera duration calculates as 12");
+
+        ValueChangeUndo durationUndo = new ValueChangeUndo(
+            new DataPath("test_film/camera/0/duration"),
+            new IntType(12),
+            new IntType(80)
+        );
+
+        durationUndo.redo(undoRoot);
+        check(undoCamera.calculateDuration() == 80,
+            "Redo of ValueChangeUndo updates camera calculateDuration to 80");
+        durationUndo.undo(undoRoot);
+        check(undoCamera.calculateDuration() == 12,
+            "Undo of ValueChangeUndo invalidates camera calculateDuration back to 12");
+        durationUndo.redo(undoRoot);
+        check(undoCamera.calculateDuration() == 80,
+            "Second redo of ValueChangeUndo invalidates camera calculateDuration back to 80");
     }
 
 

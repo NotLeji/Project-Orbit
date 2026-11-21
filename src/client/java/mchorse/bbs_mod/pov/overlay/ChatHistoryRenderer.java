@@ -207,12 +207,13 @@ public class ChatHistoryRenderer
         int baseX = originX + 4;
         int baseY = originY + height - 40;
         int row = 0;
+        float bgOpacity = mc.options != null ? mc.options.getTextBackgroundOpacity(ChatInputBarRenderer.DEFAULT_BG_OPACITY) : ChatInputBarRenderer.DEFAULT_BG_OPACITY;
 
         for (int i = endIndex - 1; i >= startIndex; i--)
         {
             RenderedLine line = lines.get(i);
             int alphaByte = Math.max(4, Math.min(255, Math.round(line.alpha() * 255F)));
-            int bgAlpha = Math.max(2, Math.round(line.alpha() * 128F));
+            int bgAlpha = Math.max(2, Math.round(line.alpha() * bgOpacity * 255F));
             int y = baseY - row * 9;
 
             drawContext.fill(baseX - 2, y - 1, baseX + chatWidth + 4, y + 8, bgAlpha << 24);

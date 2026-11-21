@@ -13,6 +13,20 @@ public class ChatInputBarRenderer
 {
     public static final int BAR_HEIGHT = 12;
     public static final int BAR_MARGIN = 2;
+    public static final float DEFAULT_BG_OPACITY = 0.5F;
+
+
+    /**
+     * Resolves vanilla Minecraft chat text background ARGB color using {@code textBackgroundOpacity}
+     * (default {@code 0.5F} -> {@code 0x80000000}).
+     */
+    public static int resolveBackgroundColor(MinecraftClient mc)
+    {
+        float opacity = mc != null && mc.options != null ? mc.options.getTextBackgroundOpacity(DEFAULT_BG_OPACITY) : DEFAULT_BG_OPACITY;
+        int alpha = MathUtils.clamp(Math.round(opacity * 255F), 0, 255);
+
+        return alpha << 24;
+    }
 
 
     /**
@@ -43,7 +57,7 @@ public class ChatInputBarRenderer
         int y = originY + height - BAR_HEIGHT - BAR_MARGIN;
         int w = Math.max(40, width - BAR_MARGIN * 2);
 
-        drawContext.fill(x, y, x + w, y + BAR_HEIGHT, 0xD0000000);
+        drawContext.fill(x, y, x + w, y + BAR_HEIGHT, resolveBackgroundColor(mc));
 
         int textX = x + 2;
         int textY = y + 2;

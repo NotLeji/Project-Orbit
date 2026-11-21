@@ -1,6 +1,6 @@
 package mchorse.bbs_mod.film.replays.tracks;
 
-import java.util.Objects;
+import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.l10n.L10n;
 import mchorse.bbs_mod.l10n.keys.IKey;
 
@@ -14,7 +14,10 @@ import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.utils.colors.Colors;
 
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 /**
  * What each kind of track looks like in a timeline: its colour and its icon.
@@ -29,17 +32,199 @@ public class TrackStyle
     private static final Map<String, Integer> COLORS = new HashMap<>();
     private static final Map<String, Icon> ICONS = new HashMap<>();
     private static final Map<String, IKey> LABELS = new HashMap<>();
+    private static final Map<String, IKey> BONE_LABELS = new HashMap<>();
+    private static final Set<String> UPPERCASE_WORDS = Set.of("x", "y", "z", "ik", "id", "nbt", "fov", "uv", "xp", "hud", "gui", "sss");
 
     public static void registerLabel(String property, IKey label)
     {
         LABELS.put(property, Objects.requireNonNull(label));
     }
 
+
+    /**
+     * Converts raw underscore/hyphen/camelCase identifiers (e.g. {@code left_arm},
+     * {@code headYaw}, {@code pose_overlay_2}) into readable display words without altering ids.
+     */
+    public static String formatIdentifier(String raw)
+    {
+        if (raw == null || raw.isEmpty())
+        {
+            return "";
+        }
+
+        StringBuilder spaced = new StringBuilder(raw.length() + 4);
+
+        for (int i = 0; i < raw.length(); i++)
+        {
+            char c = raw.charAt(i);
+
+            if (c == '_' || c == '-')
+            {
+                spaced.append(' ');
+            }
+            else if (i > 0 && Character.isUpperCase(c) && Character.isLowerCase(raw.charAt(i - 1)))
+            {
+                spaced.append(' ').append(c);
+            }
+            else
+            {
+                spaced.append(c);
+            }
+        }
+
+        StringBuilder result = new StringBuilder(spaced.length());
+        String[] parts = spaced.toString().trim().split("\\s+");
+
+        for (String part : parts)
+        {
+            if (part.isEmpty())
+            {
+                continue;
+            }
+
+            if (result.length() > 0)
+            {
+                result.append(' ');
+            }
+
+            String lower = part.toLowerCase(Locale.ROOT);
+
+            if (UPPERCASE_WORDS.contains(lower))
+            {
+                result.append(part.toUpperCase(Locale.ROOT));
+            }
+            else
+            {
+                result.append(Character.toUpperCase(lower.charAt(0))).append(lower.substring(1));
+            }
+        }
+
+        return result.toString();
+    }
+
+
+    private static IKey langOrFallback(String langKey, String fallback)
+    {
+        return BBSModClient.getL10n() != null ? L10n.lang(langKey) : IKey.constant(fallback);
+    }
+
+
+    private static boolean hasTranslation(String langKey)
+    {
+        return BBSModClient.getL10n() != null && BBSModClient.getL10n().getStrings().containsKey(langKey);
+    }
+
+
+    /**
+     * Resolves a friendly property or curated track label without altering serialized channel ids.
+     */
+    public static IKey label(String key)
+    {
+        if (key == null || key.isEmpty())
+        {
+            return IKey.EMPTY;
+        }
+
+        IKey registered = LABELS.get(key);
+
+        if (registered != null)
+        {
+            return registered;
+        }
+
+        String langKey = "bbs.ui.tracks." + key;
+
+        if (hasTranslation(langKey))
+        {
+            return L10n.lang(langKey);
+        }
+
+        return IKey.constant(formatIdentifier(key));
+    }
+
+
+    /**
+     * Resolves a friendly bone display label without altering its serialized bone id.
+     */
+    public static IKey boneLabel(String bone)
+    {
+        if (bone == null || bone.isEmpty())
+        {
+            return IKey.EMPTY;
+        }
+
+        IKey registered = BONE_LABELS.get(bone);
+
+        if (registered != null)
+        {
+            return registered;
+        }
+
+        String langKey = "bbs.ui.tracks.bone." + bone;
+
+        if (hasTranslation(langKey))
+        {
+            return L10n.lang(langKey);
+        }
+
+        return IKey.constant(formatIdentifier(bone));
+    }
+
+
+    /**
+     * Resolves a friendly label for a bone's constraint track.
+     */
+    public static IKey boneConstraintLabel(String bone)
+    {
+        IKey boneKey = boneLabel(bone);
+        IKey constraintKey = label("constraints");
+
+        return () -> boneKey.get() + " " + constraintKey.get();
+    }
+
+
+    /**
+     * Resolves a friendly label for a whole-form or per-material appearance slider.
+     */
+    public static IKey materialPropLabel(String material, String prop)
+    {
+        IKey propKey = label(prop);
+
+        if (material == null || material.isEmpty())
+        {
+            return propKey;
+        }
+
+        String matLabel = formatIdentifier(material);
+
+        return () -> matLabel + " / " + propKey.get();
+    }
+
+
     /** Labels never change serialized addresses. IKey remains live across language reloads. */
     public static IKey label(TrackId id)
     {
-        return id.kind() == TrackKind.PROPERTY && LABELS.containsKey(id.subject())
-            ? LABELS.get(id.subject()) : IKey.constant(id.label());
+        if (id == null)
+        {
+            return IKey.EMPTY;
+        }
+
+        if (id.kind() == TrackKind.PROPERTY)
+        {
+            return label(id.subject());
+        }
+
+        if (id.kind() == TrackKind.BONE)
+        {
+            return boneLabel(id.subject());
+        }
+
+        if (id.kind() == TrackKind.BONE_CONSTRAINT)
+        {
+            return boneConstraintLabel(id.subject());
+        }
+
+        return IKey.constant(formatIdentifier(id.label()));
     }
 
     /**
@@ -65,12 +250,64 @@ public class TrackStyle
     {
         setupColors();
         setupIcons();
+        setupLabels();
         LABELS.put("look_yaw", L10n.lang("bbs.ui.film.replays.look_yaw"));
         LABELS.put("look_pitch", L10n.lang("bbs.ui.film.replays.look_pitch"));
         LABELS.put("bbs:look_yaw", L10n.lang("bbs.ui.film.replays.look_yaw"));
         LABELS.put("bbs:look_pitch", L10n.lang("bbs.ui.film.replays.look_pitch"));
         registerLabel("illusion", UIKeys.FORMS_EDITORS_ILLUSION_TITLE);
         registerLabel("illusion_transform", UIKeys.FORMS_EDITORS_ILLUSION_SECTION_TRANSFORM);
+    }
+
+
+    private static void setupLabels()
+    {
+        String[] bones = {
+            "anchor", "anchor_low", "body", "low_body", "body_end", "head", "headwear",
+            "left_arm", "left_arm_end", "right_arm", "right_arm_end",
+            "left_leg", "left_leg_end", "right_leg", "right_leg_end",
+            "left_sleeve", "right_sleeve", "left_pants", "right_pants",
+            "jacket", "cape", "left_hand", "right_hand", "left_foot", "right_foot"
+        };
+
+        for (String bone : bones)
+        {
+            BONE_LABELS.put(bone, langOrFallback("bbs.ui.tracks.bone." + bone, formatIdentifier(bone)));
+        }
+
+        String[] properties = {
+            "x", "y", "z", "yaw", "pitch", "headYaw", "bodyYaw",
+            "sneaking", "sprinting", "grounded", "swimming", "riding", "flying", "gliding", "damage",
+            "item_off_hand", "item_head", "item_chest", "item_legs", "item_feet", "selected_slot",
+            "stick_lx", "stick_ly", "stick_rx", "stick_ry", "trigger_l", "trigger_r",
+            "extra1_x", "extra1_y", "extra2_x", "extra2_y",
+            "visible", "lighting", "color", "color_overlay", "culling", "texture", "model", "actions",
+            "pose", "pose_overlay", "transform", "transform_overlay", "anchor", "shape_keys", "physics_targets",
+            "smoothness", "metallic", "sss", "pixel_emission", "relief",
+            "block_state", "item_stack", "modelTransform", "scale", "mobId", "mobNbt", "length", "loop",
+            "text", "anchorLines", "shadowX", "shadowY", "shadowColor", "background",
+            "offset", "offset_x", "offset_y", "offset_z",
+            "paused", "frequency", "count", "settings",
+            "intensity", "range", "temperature", "shadow_softness", "flicker", "shadows",
+            "air", "style", "toon", "barn", "source_radius", "angle", "inner_angle",
+            "width", "height", "spread", "flare", "ik", "physics", "wind", "constraints"
+        };
+
+        for (String prop : properties)
+        {
+            LABELS.put(prop, langOrFallback("bbs.ui.tracks." + prop, formatIdentifier(prop)));
+        }
+
+        LABELS.put("vX", langOrFallback("bbs.ui.tracks.vX", "Velocity X"));
+        LABELS.put("vY", langOrFallback("bbs.ui.tracks.vY", "Velocity Y"));
+        LABELS.put("vZ", langOrFallback("bbs.ui.tracks.vZ", "Velocity Z"));
+
+        for (int i = 0; i < ReplayKeyframes.HOTBAR_SIZE; i++)
+        {
+            String id = ReplayKeyframes.hotbarChannelId(i);
+
+            LABELS.put(id, langOrFallback("bbs.ui.tracks." + id, "Hotbar " + (i + 1)));
+        }
     }
 
     /**

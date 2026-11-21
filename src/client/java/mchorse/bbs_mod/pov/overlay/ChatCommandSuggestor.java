@@ -148,7 +148,7 @@ public class ChatCommandSuggestor
         int y = originY + height - ChatInputBarRenderer.BAR_HEIGHT - ChatInputBarRenderer.BAR_MARGIN - 2 - boxH;
         int clampedX = Math.min(x, Math.max(originX + 2, originX + width - maxW - 4));
 
-        drawContext.fill(clampedX, y, clampedX + maxW, y + boxH, 0xD0000000);
+        drawContext.fill(clampedX, y, clampedX + maxW, y + boxH, ChatInputBarRenderer.resolveBackgroundColor(mc));
 
         for (int i = 0; i < suggestions.size(); i++)
         {

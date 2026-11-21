@@ -70,7 +70,7 @@ public record TrackDescriptor(
      */
     public String filterKey()
     {
-        return this.kind() == TrackKind.BONE ? this.title.get() : StringUtils.fileName(this.key());
+        return this.kind() == TrackKind.BONE ? this.id.subject() : StringUtils.fileName(this.key());
     }
 
     public TrackKind kind()
