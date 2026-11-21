@@ -142,7 +142,9 @@ public class PovCursorRenderer
             renderCursorItem(drawContext, mc, cursorItem, cx, cy, Math.abs(guiSx), Math.abs(guiSy));
         }
 
-        renderCursorSprite(drawContext, cx, cy, layout, Math.abs(guiSx), Math.abs(guiSy));
+        float clipCursorScale = povClip != null ? povClip.getEffectiveCursorScale(clipRelTick) : 1F;
+
+        renderCursorSprite(drawContext, cx, cy, layout, Math.abs(guiSx), Math.abs(guiSy), clipCursorScale);
     }
 
 
@@ -178,9 +180,9 @@ public class PovCursorRenderer
     }
 
 
-    private static void renderCursorSprite(DrawContext drawContext, float cx, float cy, Transform layout, float guiScaleX, float guiScaleY)
+    private static void renderCursorSprite(DrawContext drawContext, float cx, float cy, Transform layout, float guiScaleX, float guiScaleY, float clipCursorScale)
     {
-        float baseScale = BBSSettings.povCursorScale != null ? BBSSettings.povCursorScale.get() : 1F;
+        float baseScale = (BBSSettings.povCursorScale != null ? BBSSettings.povCursorScale.get() : 1F) * clipCursorScale;
         float sx = HotbarLayoutTransform.safeScale(layout.scale.x) * baseScale * guiScaleX;
         float sy = HotbarLayoutTransform.safeScale(layout.scale.y) * baseScale * guiScaleY;
         Link textureLink = BBSSettings.povCursorTexture != null ? BBSSettings.povCursorTexture.get() : null;

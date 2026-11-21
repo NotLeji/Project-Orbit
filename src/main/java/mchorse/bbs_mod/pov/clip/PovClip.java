@@ -40,6 +40,7 @@ public class PovClip extends CameraClip
     public final ValueFloat guiScale = new ValueFloat("gui_scale", 1F, 0.05F, 10F);
     public final ValueFloat guiX = new ValueFloat("gui_x", 0F, -1000F, 1000F);
     public final ValueFloat guiY = new ValueFloat("gui_y", 0F, -1000F, 1000F);
+    public final ValueFloat cursorScale = new ValueFloat("cursor_scale", 1F, 0.05F, 10F);
 
     public final KeyframeChannel<Float> fovKeyframes = new KeyframeChannel<>("fov_keyframes", KeyframeFactories.FLOAT);
     public final KeyframeChannel<Integer> perspectiveKeyframes = new KeyframeChannel<>("perspective_keyframes", KeyframeFactories.INTEGER);
@@ -59,6 +60,7 @@ public class PovClip extends CameraClip
     public final KeyframeChannel<Boolean> actionsKeyframes = new KeyframeChannel<>("actions_keyframes", KeyframeFactories.BOOLEAN);
     public final KeyframeChannel<Boolean> screenEffectsKeyframes = new KeyframeChannel<>("screen_effects_keyframes", KeyframeFactories.BOOLEAN);
     public final KeyframeChannel<Boolean> cursorKeyframes = new KeyframeChannel<>("cursor_keyframes", KeyframeFactories.BOOLEAN);
+    public final KeyframeChannel<Float> cursorScaleKeyframes = new KeyframeChannel<>("cursor_scale_keyframes", KeyframeFactories.FLOAT);
 
 
     public static void setHeadLookEvaluator(IHeadLookEvaluator evaluator)
@@ -124,6 +126,7 @@ public class PovClip extends CameraClip
         this.add(this.guiScale);
         this.add(this.guiX);
         this.add(this.guiY);
+        this.add(this.cursorScale);
         this.add(this.fovKeyframes);
         this.add(this.perspectiveKeyframes);
         this.add(this.headLookKeyframes);
@@ -142,6 +145,7 @@ public class PovClip extends CameraClip
         this.add(this.actionsKeyframes);
         this.add(this.screenEffectsKeyframes);
         this.add(this.cursorKeyframes);
+        this.add(this.cursorScaleKeyframes);
     }
 
 
@@ -300,6 +304,12 @@ public class PovClip extends CameraClip
     public boolean isCursorActive(float relativeTick)
     {
         return evalFlag(this.cursorKeyframes, this.cursor, relativeTick);
+    }
+
+
+    public float getEffectiveCursorScale(float relativeTick)
+    {
+        return evalFloat(this.cursorScaleKeyframes, this.cursorScale, relativeTick, 0.05F, 10F);
     }
 
 

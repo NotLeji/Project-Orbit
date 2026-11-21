@@ -128,7 +128,7 @@ public final class PerfPolicy
             }
 
             Map<String, Integer> actors = controller.getActors();
-            boolean shellActor = replay != null && replay.actor.get() && actors != null && actors.containsKey(replay.getId());
+            boolean shellActor = replay != null && (replay.fp.get() || (replay.actor.get() && actors != null && actors.containsKey(replay.getId())));
             boolean anchoredByOther = replay != null && anchorTargets(controller).contains(replay.getId());
             boolean cameraLocked = form != null && form.anchor.get().hasTarget();
 

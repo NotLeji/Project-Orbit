@@ -1873,6 +1873,9 @@ public class PovTest
         clip.guiXKeyframes.insert(10F, -30F);
         clip.guiYKeyframes.insert(0F, 0F);
         clip.guiYKeyframes.insert(10F, 40F);
+        clip.cursorScale.set(1.5F);
+        clip.cursorScaleKeyframes.insert(0F, 1F);
+        clip.cursorScaleKeyframes.insert(10F, 2.5F);
 
         PovClip restored = new PovClip();
         restored.fromData(clip.toData());
@@ -1907,6 +1910,10 @@ public class PovTest
             && Math.abs(guiApplied.scale.x - 0.5F) < 0.001F
             && Math.abs(guiApplied.scale.y - 0.5F) < 0.001F,
             "PovClip applyGuiTransform applies clip GUI scale & offset keyframes");
+        check(Math.abs(restored.cursorScale.get() - 1.5F) < 0.001F
+            && Math.abs(restored.getEffectiveCursorScale(0F) - 1F) < 0.001F
+            && Math.abs(restored.getEffectiveCursorScale(10F) - 2.5F) < 0.001F,
+            "PovClip cursorScale & cursorScaleKeyframes round-trip and evaluate per-tick");
 
         GuiSlotSchema schema = GuiSlotSchema.getOrDefault(GuiSlotSchema.GUI_INVENTORY);
         Transform guiEdited = PovOverlayGizmo.applyGuiRect(schema, Transform.DEFAULT, 120F, 50F, 384F, 299F, 480, 270, false);

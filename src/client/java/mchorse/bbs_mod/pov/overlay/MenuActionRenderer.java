@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.pov.overlay;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.pov.actions.MenuPovActionClip;
 import mchorse.bbs_mod.utils.MathUtils;
@@ -9,6 +10,7 @@ import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.util.Identifier;
+import org.lwjgl.opengl.GL11;
 
 import java.util.List;
 
@@ -115,6 +117,10 @@ public class MenuActionRenderer
         {
             return;
         }
+
+        drawContext.draw();
+        RenderSystem.depthMask(true);
+        RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, MinecraftClient.IS_SYSTEM_MAC);
 
         float rel = exactTick - menu.tick.get();
         String type = menu.menuType.get();

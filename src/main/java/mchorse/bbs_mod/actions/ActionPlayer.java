@@ -462,6 +462,11 @@ public class ActionPlayer
             {
                 this.dressPlayer(player, replay.keyframes, tick);
             }
+
+            if (player.networkHandler != null)
+            {
+                player.networkHandler.syncWithPlayerPosition();
+            }
         }
         else
         {

@@ -9,6 +9,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.util.math.MatrixStack;
+import org.lwjgl.opengl.GL11;
 
 /**
  * Renders the standard container backdrop dim ({@code #C0101010..#D0101010}),
@@ -37,7 +38,13 @@ public final class GuiStandardLayoutRenderer
         int topColor = (topAlpha << 24) | 0x101010;
         int bottomColor = (bottomAlpha << 24) | 0x101010;
 
+        drawContext.draw();
+        RenderSystem.depthMask(true);
+        RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, MinecraftClient.IS_SYSTEM_MAC);
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
         drawContext.fillGradient(originX, originY, originX + width, originY + height, topColor, bottomColor);
+        drawContext.draw();
     }
 
 

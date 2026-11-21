@@ -23,12 +23,12 @@ import java.util.Map;
 public final class ContainerScreenRenderer
 {
     private static final Identifier[] EMPTY_ARMOR_SPRITES = {
-        Identifier.ofVanilla("item/empty_armor_slot_helmet"),
-        Identifier.ofVanilla("item/empty_armor_slot_chestplate"),
-        Identifier.ofVanilla("item/empty_armor_slot_leggings"),
-        Identifier.ofVanilla("item/empty_armor_slot_boots")
+        Identifier.ofVanilla("textures/item/empty_armor_slot_helmet.png"),
+        Identifier.ofVanilla("textures/item/empty_armor_slot_chestplate.png"),
+        Identifier.ofVanilla("textures/item/empty_armor_slot_leggings.png"),
+        Identifier.ofVanilla("textures/item/empty_armor_slot_boots.png")
     };
-    private static final Identifier EMPTY_OFFHAND_SPRITE = Identifier.ofVanilla("item/empty_armor_slot_shield");
+    private static final Identifier EMPTY_OFFHAND_SPRITE = Identifier.ofVanilla("textures/item/empty_armor_slot_shield.png");
     private static final Identifier GRINDSTONE_ERROR_TEX = Identifier.ofVanilla("container/grindstone/error");
     private static final Identifier SLOT_BOX_TEX = Identifier.ofVanilla("container/slot");
 
@@ -82,7 +82,7 @@ public final class ContainerScreenRenderer
         {
             Identifier emptyTex = slotIndex < 4 ? EMPTY_ARMOR_SPRITES[slotIndex] : EMPTY_OFFHAND_SPRITE;
 
-            drawContext.drawGuiTexture(emptyTex, sx, sy, 16, 16);
+            drawContext.drawTexture(emptyTex, sx, sy, 0F, 0F, 16, 16, 16, 16);
         }
 
         GuiPlayerInventoryRenderer.renderSlotWithDrag(drawContext, mc, stack, sx, sy, dragKey, dragState, dragPreviewStack);

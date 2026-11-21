@@ -241,13 +241,12 @@ public class LodEngine
         {
             IEntity entity = entry.getValue();
             Form form = entity.getForm();
+            Replay replay = replaysById == null ? null : replaysById.get(entry.getKey());
 
-            if (form == null || form.anchor.get().hasTarget() || !form.visible.get())
+            if (form == null || form.anchor.get().hasTarget() || !form.visible.get() || (replay != null && replay.fp.get()))
             {
                 continue;
             }
-
-            Replay replay = replaysById == null ? null : replaysById.get(entry.getKey());
             double ex = entity.getX();
             double ey = entity.getY();
             double ez = entity.getZ();

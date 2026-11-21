@@ -3,8 +3,15 @@ package mchorse.bbs_mod.ui.pov;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.tracks.TrackCatalog;
+import mchorse.bbs_mod.film.replays.tracks.TrackDescriptor;
+import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.l10n.keys.IKey;
+import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.pov.clip.PovClip;
+import mchorse.bbs_mod.pov.data.RecordedHandData;
+import mchorse.bbs_mod.pov.hand.HandSampler;
 import mchorse.bbs_mod.settings.values.base.BaseValueBasic;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
@@ -12,6 +19,7 @@ import mchorse.bbs_mod.ui.film.UIClipsPanel;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.film.clips.UIClip;
 import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
+import mchorse.bbs_mod.ui.film.replays.UIReplaysEditorUtils;
 import mchorse.bbs_mod.ui.film.utils.keyframes.UIFilmKeyframes;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UICirculate;
@@ -27,6 +35,7 @@ import mchorse.bbs_mod.utils.clips.Clips;
 import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -59,6 +68,7 @@ public class UIPovClip extends UIClip<PovClip>
     public UIToggle actions;
     public UIToggle screenEffects;
     public UIToggle cursor;
+    public UITrackpad cursorScale;
 
 
     public UIPovClip(PovClip clip, IUIClipsDelegate editor)
@@ -134,6 +144,8 @@ public class UIPovClip extends UIClip<PovClip>
         this.actions = this.toggle(IKey.constant("Actions"), this.clip.actions);
         this.screenEffects = this.toggle(IKey.constant("Screen effects"), this.clip.screenEffects);
         this.cursor = this.toggle(IKey.constant("Cursor"), this.clip.cursor);
+        this.cursorScale = this.trackpad(this.clip.cursorScale);
+        this.cursorScale.limit(0.05F, 10F).tooltip(IKey.constant("Cursor Scale"));
     }
 
 
@@ -169,7 +181,9 @@ public class UIPovClip extends UIClip<PovClip>
             this.crosshair,
             this.actions,
             this.screenEffects,
-            this.cursor
+            this.cursor,
+            UI.label(IKey.constant("Cursor Size")),
+            this.cursorScale
         ));
     }
 
@@ -236,8 +250,92 @@ public class UIPovClip extends UIClip<PovClip>
         this.addSheet(layers, "Actions", Colors.GREEN, Icons.ACTION, this.clip.actionsKeyframes, this.clip.actions);
         this.addSheet(layers, "Screen Effects", 0x9d6cff, Icons.FILTER, this.clip.screenEffectsKeyframes, this.clip.screenEffects);
         this.addSheet(layers, "Cursor", Colors.YELLOW, Icons.CURSOR, this.clip.cursorKeyframes, this.clip.cursor);
+        this.addSheet(layers, "Cursor Scale", Colors.YELLOW, Icons.SCALE, this.clip.cursorScaleKeyframes, this.clip.cursorScale);
+
+        Replay targetReplay = this.resolveTargetReplay();
+
+        if (targetReplay != null)
+        {
+            this.addHandKeyframeSheets(targetReplay);
+        }
 
         this.keyframeEditor.view.getDopeSheet().setExpanded(SECTION_FOLDS);
+    }
+
+
+    private Replay resolveTargetReplay()
+    {
+        UIFilmPanel filmPanel = this.getParent(UIFilmPanel.class);
+        Film film = filmPanel == null ? null : filmPanel.getData();
+
+        return PovCameraClips.resolveReplay(film, this.clip);
+    }
+
+
+    private void addHandKeyframeSheets(Replay replay)
+    {
+        RecordedHandData hand = replay.keyframes.hand;
+
+        UIKeyframeSheet.Section handSection = new UIKeyframeSheet.Section("pov_section/hand", IKey.constant("Hand"), Icons.LIMB, 0x40bfff);
+        UIKeyframeSheet.Section poseSection = new UIKeyframeSheet.Section("pov_section/pose", IKey.constant("Hand Pose"), Icons.POSE, Colors.ORANGE);
+        UIKeyframeSheet.Section playbackSection = new UIKeyframeSheet.Section("pov_section/playback", IKey.constant("Hand Playback"), Icons.TIME, Colors.GREEN);
+
+        this.addSheet(handSection, "Visible", Colors.WHITE, Icons.VISIBLE, hand.visible);
+        this.addSheet(handSection, "Model", 0x9d6cff, Icons.MORPH, hand.model);
+        this.addSheet(handSection, "Texture", Colors.CYAN, Icons.BUCKET, hand.texture);
+        this.addSheet(handSection, "Color", Colors.YELLOW, Icons.COLOR, hand.color);
+        this.addSheet(handSection, "Camera Offset", Colors.GREEN, Icons.CAMERA, hand.cameraOffset);
+        this.addSheet(handSection, "Main Arm", Colors.CYAN, Icons.LIMB, hand.mainArm);
+        this.addSheet(handSection, "World Interaction", Colors.ORANGE, Icons.BLOCK, hand.worldInteraction);
+        this.addSheet(handSection, "Replay Interaction", Colors.MAGENTA, Icons.PLAYER, hand.replayInteraction);
+        this.addSheet(handSection, "Color Overlay", Colors.RED, Icons.COLOR, hand.colorOverlay);
+
+        Form effectiveBase = HandSampler.resolveBaseForm(replay);
+        ModelForm modelBase = effectiveBase instanceof ModelForm modelForm ? modelForm : null;
+
+        this.addSheet(poseSection, "Pose", Colors.ORANGE, Icons.POSE, hand.pose, modelBase != null ? modelBase.pose : null);
+        this.addSheet(poseSection, "Item Pose", Colors.CYAN, Icons.BLOCK, hand.itemPose, null);
+        this.addSheet(poseSection, "Right Hand Visible", Colors.WHITE, Icons.VISIBLE, hand.rightHandVisible);
+        this.addSheet(poseSection, "Right Hand Pose", Colors.RED, Icons.POSE, hand.rightPose);
+        this.addSheet(poseSection, "Left Hand Visible", Colors.WHITE, Icons.VISIBLE, hand.leftHandVisible);
+        this.addSheet(poseSection, "Left Hand Pose", Colors.BLUE, Icons.POSE, hand.leftPose);
+
+        if (effectiveBase != null)
+        {
+            List<TrackDescriptor> boneCatalog = TrackCatalog.forPart(effectiveBase, hand.handPoseTracks, "");
+            List<UIKeyframeSheet> boneSheets = new ArrayList<>();
+
+            UIReplaysEditorUtils.buildSheets(boneCatalog, boneSheets);
+
+            for (UIKeyframeSheet sheet : boneSheets)
+            {
+                if (sheet.section == null)
+                {
+                    sheet.section = poseSection;
+                }
+
+                this.keyframeEditor.view.addSheet(sheet);
+            }
+        }
+
+        this.addSheet(playbackSection, "Right Swing", Colors.RED, Icons.FORWARD, hand.rightSwingProgress);
+        this.addSheet(playbackSection, "Left Swing", Colors.BLUE, Icons.FORWARD, hand.leftSwingProgress);
+        this.addSheet(playbackSection, "Main Equip", Colors.ORANGE, Icons.ARROW_DOWN, hand.mainEquip);
+        this.addSheet(playbackSection, "Off Equip", Colors.CYAN, Icons.ARROW_DOWN, hand.offEquip);
+        this.addSheet(playbackSection, "Active Hand", Colors.YELLOW, Icons.LIMB, hand.activeHand);
+        this.addSheet(playbackSection, "Active Item", Colors.GREEN, Icons.BLOCK, hand.activeItem);
+        this.addSheet(playbackSection, "Use Particles", Colors.MAGENTA, Icons.PARTICLE, hand.showUseParticles);
+        this.addSheet(playbackSection, "Use Time", Colors.CYAN, Icons.STOPWATCH, hand.useTime);
+        this.addSheet(playbackSection, "Bob Phase", Colors.GREEN, Icons.CURVES, hand.bobPhase);
+        this.addSheet(playbackSection, "Bob Strength", Colors.YELLOW, Icons.CURVES, hand.bobStrength);
+        this.addSheet(playbackSection, "Render Yaw", Colors.YELLOW, Icons.VERTICAL, hand.renderYaw);
+        this.addSheet(playbackSection, "Render Pitch", Colors.CYAN, Icons.HORIZONTAL, hand.renderPitch);
+    }
+
+
+    private void addSheet(UIKeyframeSheet.Section section, String label, int color, Icon icon, KeyframeChannel<?> channel)
+    {
+        this.addSheet(section, label, color, icon, channel, null);
     }
 
 
@@ -270,6 +368,7 @@ public class UIPovClip extends UIClip<PovClip>
                     {
                         this.editor.editMultiple(this.clip.selector, (value) -> value.set(index));
                         this.updateSelectorLabel();
+                        this.rebuildKeyframeSheets();
                     });
                 }
             }

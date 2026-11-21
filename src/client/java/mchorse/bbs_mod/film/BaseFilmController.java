@@ -36,8 +36,11 @@ import mchorse.bbs_mod.mixin.client.ClientPlayerEntityAccessor;
 import mchorse.bbs_mod.morphing.Morph;
 import mchorse.bbs_mod.pov.hand.PovHandDepthManager;
 import mchorse.bbs_mod.pov.hand.PovHandRenderer;
+import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.utils.Pair;
+import mchorse.bbs_mod.utils.interps.Lerps;
 import mchorse.bbs_mod.utils.iris.IrisUtils;
+import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.profiler.BBSProfiler;
 import mchorse.bbs_mod.api.client.events.FilmEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
@@ -302,6 +305,15 @@ public abstract class BaseFilmController
                             player.move(MovementType.SELF, new Vec3d(x - pos.x, dY, z - pos.z));
                             player.setPosition(x, y, z);
 
+                            float yawHead = entity.getHeadYaw();
+                            float yawBody = entity.getBodyYaw();
+                            float pitch = entity.getPitch();
+
+                            player.setYaw(yawHead);
+                            player.setHeadYaw(yawHead);
+                            player.setPitch(pitch);
+                            player.setBodyYaw(yawBody);
+
                             player.setSneaking(sneaking);
                             player.setOnGround(grounded);
 
@@ -430,22 +442,86 @@ public abstract class BaseFilmController
                             this.applyTracks(replay, morph.getForm(), tick + delta, delta);
                         }
 
-                        float yawHead = entity.getHeadYaw();
-                        float yawBody = entity.getBodyYaw();
-                        float pitch = entity.getPitch();
+                        float subTick = replay.getTick(Math.max(0F, this.getTick() - 1F + delta));
+                        float yawHead = this.interpolatePlayerYawHead(replay, entity, subTick, delta);
+                        float yawBody = this.interpolatePlayerYawBody(replay, entity, subTick, delta);
+                        float pitch = this.interpolatePlayerPitch(replay, entity, subTick, delta);
 
+                        player.prevYaw = yawHead;
                         player.setYaw(yawHead);
+                        player.prevHeadYaw = yawHead;
                         player.setHeadYaw(yawHead);
+                        player.prevPitch = pitch;
                         player.setPitch(pitch);
+                        player.prevBodyYaw = yawBody;
                         player.setBodyYaw(yawBody);
-                        player.prevYaw = entity.getPrevHeadYaw();
-                        player.prevHeadYaw = entity.getPrevHeadYaw();
-                        player.prevPitch = entity.getPrevPitch();
-                        player.prevBodyYaw = entity.getPrevBodyYaw();
                     }
                 }
             }
         }
+    }
+
+
+    private boolean hasLookAtTarget(Replay replay)
+    {
+        BaseValue lookAt = replay.keyframes.get(LookTrack.TRACK_LOOK_AT);
+
+        return lookAt instanceof KeyframeChannel<?> channel && !channel.isEmpty();
+    }
+
+
+    private float getLookDelta(Replay replay, String channelId, float subTick)
+    {
+        BaseValue value = replay.keyframes.get(channelId);
+
+        if (value instanceof KeyframeChannel<?> channel && !channel.isEmpty())
+        {
+            return ((Number) channel.interpolate(subTick)).floatValue();
+        }
+
+        return 0F;
+    }
+
+
+    private float interpolatePlayerYaw(Replay replay, KeyframeChannel<Double> channel, float prevYaw, float yaw, float subTick, float delta)
+    {
+        if (this.hasLookAtTarget(replay))
+        {
+            return (float) Lerps.lerpYaw(prevYaw, yaw, delta);
+        }
+
+        float base = channel.isEmpty()
+            ? (float) Lerps.lerpYaw(prevYaw, yaw, delta)
+            : channel.interpolate(subTick).floatValue();
+
+        return base + this.getLookDelta(replay, LookTrack.TRACK_LOOK_YAW, subTick);
+    }
+
+
+    private float interpolatePlayerYawHead(Replay replay, IEntity entity, float subTick, float delta)
+    {
+        return this.interpolatePlayerYaw(replay, replay.keyframes.headYaw, entity.getPrevHeadYaw(), entity.getHeadYaw(), subTick, delta);
+    }
+
+
+    private float interpolatePlayerYawBody(Replay replay, IEntity entity, float subTick, float delta)
+    {
+        return this.interpolatePlayerYaw(replay, replay.keyframes.bodyYaw, entity.getPrevBodyYaw(), entity.getBodyYaw(), subTick, delta);
+    }
+
+
+    private float interpolatePlayerPitch(Replay replay, IEntity entity, float subTick, float delta)
+    {
+        if (this.hasLookAtTarget(replay))
+        {
+            return Lerps.lerp(entity.getPrevPitch(), entity.getPitch(), delta);
+        }
+
+        float base = replay.keyframes.pitch.isEmpty()
+            ? Lerps.lerp(entity.getPrevPitch(), entity.getPitch(), delta)
+            : replay.keyframes.pitch.interpolate(subTick).floatValue();
+
+        return base + this.getLookDelta(replay, LookTrack.TRACK_LOOK_PITCH, subTick);
     }
 
     /**
