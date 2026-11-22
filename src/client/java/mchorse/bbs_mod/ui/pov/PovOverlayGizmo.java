@@ -51,7 +51,21 @@ public class PovOverlayGizmo
     private static final float EXP_H = 5F;
     private static final float CURSOR_SIZE = 16F;
 
+    private static boolean directCursorDrag;
+
     private final UIFilmPanel panel;
+
+
+    public static boolean isDirectCursorDragEnabled()
+    {
+        return directCursorDrag;
+    }
+
+
+    public static void setDirectCursorDragEnabled(boolean enabled)
+    {
+        directCursorDrag = enabled;
+    }
 
     private boolean dragging;
     private boolean moveMode;
@@ -259,10 +273,10 @@ public class PovOverlayGizmo
         int my = (y1 + y2) / 2;
         int hit = HANDLE_SIZE + 2;
 
-        boolean left = this.isNearX(context, x1, y1, my, y2, hit);
-        boolean right = !left && this.isNearX(context, x2, y1, my, y2, hit);
-        boolean top = this.isNearY(context, y1, x1, mx, x2, hit);
-        boolean bottom = !top && this.isNearY(context, y2, x1, mx, x2, hit);
+        boolean left = target.kind != KIND_CURSOR && this.isNearX(context, x1, y1, my, y2, hit);
+        boolean right = target.kind != KIND_CURSOR && !left && this.isNearX(context, x2, y1, my, y2, hit);
+        boolean top = target.kind != KIND_CURSOR && this.isNearY(context, y1, x1, mx, x2, hit);
+        boolean bottom = target.kind != KIND_CURSOR && !top && this.isNearY(context, y2, x1, mx, x2, hit);
         boolean inside = context.mouseX >= x1 && context.mouseX <= x2 && context.mouseY >= y1 && context.mouseY <= y2;
 
         boolean snapMove = target.kind == KIND_CURSOR && !left && !right && !top && !bottom && !inside && viewport.isInside(context);
@@ -306,6 +320,19 @@ public class PovOverlayGizmo
             return false;
         }
 
+        this.reset();
+
+        return true;
+    }
+
+
+    public void reset()
+    {
+        if (!this.dragging)
+        {
+            return;
+        }
+
         this.dragging = false;
         this.moveMode = false;
         this.editedChannel = null;
@@ -323,8 +350,6 @@ public class PovOverlayGizmo
         }
 
         this.dragTarget = null;
-
-        return true;
     }
 
 
@@ -353,12 +378,19 @@ public class PovOverlayGizmo
                 return;
             }
 
-            this.updateDrag(context, viewport, target);
-            target = this.resolveTarget();
-
-            if (target == null)
+            if (Window.isMouseButtonPressed(0))
             {
-                return;
+                this.updateDrag(context, viewport, target);
+                target = this.resolveTarget();
+
+                if (target == null)
+                {
+                    return;
+                }
+            }
+            else
+            {
+                this.reset();
             }
         }
 
@@ -371,6 +403,27 @@ public class PovOverlayGizmo
         int my = (y1 + y2) / 2;
 
         context.batcher.clip(viewport.x, viewport.y, viewport.w, viewport.h, context.menu.width, context.menu.height);
+
+        if (target.kind == KIND_CURSOR)
+        {
+            int color = BBSSettings.editorCircleGizmoColor == null ? Colors.WHITE : BBSSettings.editorCircleGizmoColor.get();
+            Transform current = this.sampleChannel(target.channel, target.sampleTick);
+
+            context.batcher.outline(mx - 5, my - 5, mx + 6, my + 6, color);
+            context.batcher.box(mx - 9, my, mx - 5, my + 1, color);
+            context.batcher.box(mx + 6, my, mx + 10, my + 1, color);
+            context.batcher.box(mx, my - 9, mx + 1, my - 5, color);
+            context.batcher.box(mx, my + 6, mx + 1, my + 10, color);
+            context.batcher.box(mx - 1, my - 1, mx + 2, my + 2, color);
+            context.batcher.unclip(context);
+
+            String label = String.format("Cursor (%.2f, %.2f)", current.translate.x, current.translate.y);
+
+            context.batcher.text(label, mx + 9, my - 8, color);
+
+            return;
+        }
+
         context.batcher.outline(x1, y1, x2, y2, this.dragging ? Colors.WHITE : Colors.A75 | (Colors.WHITE & Colors.RGB));
 
         this.renderHandle(context, x1, y1);
@@ -606,7 +659,7 @@ public class PovOverlayGizmo
 
         if ("hotbar_cursor_layout".equals(id))
         {
-            if (!this.isDirectCursorDragEnabled())
+            if (!isDirectCursorDragEnabled())
             {
                 return null;
             }
@@ -623,15 +676,9 @@ public class PovOverlayGizmo
     }
 
 
-    private boolean isDirectCursorDragEnabled()
-    {
-        return this.panel.povEditor != null && this.panel.povEditor.isDirectCursorDragEnabled();
-    }
-
-
     private Target resolveClipCursorTarget(float cursor, float scaledW, float scaledH)
     {
-        if (!this.isDirectCursorDragEnabled() || this.panel.povEditor.clipSection.keyframeEditor == null)
+        if (!isDirectCursorDragEnabled() || this.panel.povEditor.clipSection.keyframeEditor == null)
         {
             return null;
         }

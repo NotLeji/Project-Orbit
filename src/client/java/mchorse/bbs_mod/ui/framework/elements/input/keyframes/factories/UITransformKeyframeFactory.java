@@ -1,9 +1,12 @@
 package mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories;
 
+import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.film.replays.UIReplaysEditorUtils;
+import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
 import mchorse.bbs_mod.ui.framework.elements.input.UIPropTransform;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframes;
+import mchorse.bbs_mod.ui.pov.PovOverlayGizmo;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
 import mchorse.bbs_mod.utils.pose.Transform;
 
@@ -16,6 +19,19 @@ public class UITransformKeyframeFactory extends UIKeyframeFactory<Transform>
     public UITransformKeyframeFactory(Keyframe<Transform> keyframe, UIKeyframes editor)
     {
         super(keyframe, editor);
+
+        UIKeyframeSheet sheet = editor.getGraph().getSheet(keyframe);
+
+        if (sheet != null && ("hotbar_cursor_layout".equals(sheet.id) || "cursor_layout".equals(sheet.id)))
+        {
+            UIToggle previewDrag = new UIToggle(IKey.constant("Drag in Preview"), PovOverlayGizmo.isDirectCursorDragEnabled(), (b) ->
+            {
+                PovOverlayGizmo.setDirectCursorDragEnabled(b.getValue());
+            });
+
+            previewDrag.tooltip(IKey.constant("Enable dragging the cursor point directly in the preview viewport"));
+            this.scroll.add(previewDrag);
+        }
 
         this.transform = new UIPoseTransforms(this);
         this.transform.enableHotkeys();
