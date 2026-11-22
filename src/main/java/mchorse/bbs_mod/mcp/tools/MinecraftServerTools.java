@@ -148,6 +148,8 @@ public class MinecraftServerTools
             hidePlayerSchema(),
             (args) -> McpProtocol.textResult(McpDispatcher.runOnServer(() -> hidePlayer(requireServer(), args)).toString())
         ));
+
+        MinecraftWorldMcpTools.register(registry);
     }
 
 
@@ -657,7 +659,7 @@ public class MinecraftServerTools
     }
 
 
-    private static ServerWorld resolveWorld(MinecraftServer server, JsonObject args)
+    public static ServerWorld resolveWorld(MinecraftServer server, JsonObject args)
     {
         if (args.has("dimension") && !args.get("dimension").getAsString().isEmpty())
         {
@@ -681,7 +683,7 @@ public class MinecraftServerTools
     }
 
 
-    private static Vec3d resolveCenter(MinecraftServer server, JsonObject args)
+    public static Vec3d resolveCenter(MinecraftServer server, JsonObject args)
     {
         if (args.has("x") && args.has("y") && args.has("z"))
         {

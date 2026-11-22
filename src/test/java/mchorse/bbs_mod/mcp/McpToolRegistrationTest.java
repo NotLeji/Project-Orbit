@@ -111,6 +111,12 @@ public class McpToolRegistrationTest
         assertTool(registry, "bbs_physics_form", true);
         assertTool(registry, "bbs_physics_scene", true);
 
+        /* Phase 4: world build/scan, ModelBlocks, structures */
+        assertTool(registry, "mc_world_build", true);
+        assertTool(registry, "mc_world_scan", false);
+        assertTool(registry, "bbs_model_block", true);
+        assertTool(registry, "bbs_structure", true);
+
         if (!BbsCommonTools.isProtectedMcpPath("mcp") || !BbsCommonTools.isProtectedMcpPath("mcp.token/"))
         {
             throw new AssertionError("Expected mcp and mcp.token/ to be protected");

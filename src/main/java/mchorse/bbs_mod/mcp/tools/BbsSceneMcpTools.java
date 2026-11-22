@@ -4,8 +4,14 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import mchorse.bbs_mod.BBSMod;
+import mchorse.bbs_mod.blocks.ModelBlock;
+import mchorse.bbs_mod.blocks.entities.ModelBlockEntity;
+import mchorse.bbs_mod.blocks.entities.ModelProperties;
+import mchorse.bbs_mod.data.DataToString;
+import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.forms.BodyPart;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
@@ -39,6 +45,16 @@ import mchorse.bbs_mod.physics.ragdoll.FormRagdoll;
 import mchorse.bbs_mod.physics.ragdoll.FormRagdolls;
 import mchorse.bbs_mod.physics.structure.StructureDestruction;
 import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.utils.StructureSaver;
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
+import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.chunk.WorldChunk;
 
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -68,6 +84,22 @@ public class BbsSceneMcpTools
             true,
             physicsFormSchema(),
             (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handlePhysicsForm(args)).toString())
+        ));
+
+        registry.register(new McpTool(
+            "bbs_model_block",
+            "List, inspect, place, update, or remove BBS ModelBlocks in a Minecraft world (list, get, place, set, remove).",
+            true,
+            modelBlockSchema(),
+            (args) -> McpProtocol.textResult(McpDispatcher.runOnServer(() -> handleModelBlock(MinecraftServerTools.requireServer(), args)).toString())
+        ));
+
+        registry.register(new McpTool(
+            "bbs_structure",
+            "List saved BBS structure assets, save a world region to assets/structures/<name>.nbt, or clear a region (list, save, clear).",
+            true,
+            structureSchema(),
+            (args) -> McpProtocol.textResult(handleStructureDispatch(args).toString())
         ));
     }
 
@@ -843,6 +875,290 @@ public class BbsSceneMcpTools
             "muscles", "number", "For set_ragdoll: muscle strength",
             "muscleDamping", "number", "For set_ragdoll: muscle damping",
             "strength", "number", "For set_destruction: structure strength"
+        );
+    }
+
+
+    private static JsonObject handleModelBlock(MinecraftServer server, JsonObject args)
+    {
+        String action = MinecraftServerTools.requireString(args, "action");
+        ServerWorld world = MinecraftServerTools.resolveWorld(server, args);
+
+        if ("list".equals(action))
+        {
+            Vec3d center = MinecraftServerTools.resolveCenter(server, args);
+            int radius = args.has("radius") && !args.get("radius").isJsonNull() ? Math.min(128, Math.max(1, args.get("radius").getAsInt())) : 64;
+            int minCx = ((int) Math.floor(center.x) - radius) >> 4;
+            int maxCx = ((int) Math.floor(center.x) + radius) >> 4;
+            int minCz = ((int) Math.floor(center.z) - radius) >> 4;
+            int maxCz = ((int) Math.floor(center.z) + radius) >> 4;
+            double r2 = (double) radius * radius;
+            JsonArray arr = new JsonArray();
+
+            for (int cx = minCx; cx <= maxCx; cx++)
+            {
+                for (int cz = minCz; cz <= maxCz; cz++)
+                {
+                    if (!world.isChunkLoaded(cx, cz))
+                    {
+                        continue;
+                    }
+
+                    WorldChunk chunk = world.getChunk(cx, cz);
+
+                    for (BlockEntity be : chunk.getBlockEntities().values())
+                    {
+                        if (be instanceof ModelBlockEntity mb)
+                        {
+                            BlockPos p = mb.getPos();
+
+                            if (p.getSquaredDistance(center.x, center.y, center.z) <= r2)
+                            {
+                                arr.add(serializeModelBlock(mb));
+                            }
+                        }
+                    }
+                }
+            }
+
+            JsonObject out = new JsonObject();
+            out.addProperty("count", arr.size());
+            out.add("modelBlocks", arr);
+
+            return out;
+        }
+
+        BlockPos pos = new BlockPos(
+            MinecraftServerTools.requireInt(args, "x"),
+            MinecraftServerTools.requireInt(args, "y"),
+            MinecraftServerTools.requireInt(args, "z")
+        );
+
+        if ("remove".equals(action))
+        {
+            world.setBlockState(pos, Blocks.AIR.getDefaultState(), Block.NOTIFY_ALL);
+            JsonObject out = new JsonObject();
+            out.addProperty("removed", true);
+
+            return out;
+        }
+
+        if ("place".equals(action))
+        {
+            world.setBlockState(pos, BBSMod.MODEL_BLOCK.getDefaultState(), Block.NOTIFY_ALL);
+        }
+
+        BlockEntity be = world.getBlockEntity(pos);
+
+        if (!(be instanceof ModelBlockEntity mb))
+        {
+            throw new IllegalArgumentException("No ModelBlockEntity at " + pos.toShortString());
+        }
+
+        if ("get".equals(action))
+        {
+            JsonObject out = serializeModelBlock(mb);
+            out.addProperty("data", DataToString.toString(mb.getProperties().toData(), true));
+
+            return out;
+        }
+
+        if ("place".equals(action) || "set".equals(action))
+        {
+            ModelProperties props = mb.getProperties();
+
+            if (args.has("formType") && !args.get("formType").isJsonNull())
+            {
+                String raw = args.get("formType").getAsString();
+                Link link = raw.contains(":") ? Link.create(raw) : Link.bbs(raw);
+                Form form = BBSMod.getForms().create(link);
+
+                if (form == null)
+                {
+                    throw new IllegalArgumentException("Unknown formType: " + raw);
+                }
+
+                props.setForm(form);
+            }
+            else if (args.has("formData") && !args.get("formData").isJsonNull())
+            {
+                MapType map = DataToString.mapFromString(args.get("formData").getAsString());
+
+                if (map != null)
+                {
+                    props.setForm(FormUtils.fromData(map));
+                }
+            }
+
+            if (args.has("properties") && args.get("properties").isJsonObject() && props.getForm() != null)
+            {
+                BbsAnimationMcpTools.applyPropertyMap(props.getForm(), args.getAsJsonObject("properties"));
+            }
+
+            if (args.has("transform") && args.get("transform").isJsonObject())
+            {
+                BbsAnimationMcpTools.applyTransform(props.getTransform(), args.getAsJsonObject("transform"), !BbsAnimationMcpTools.optionalBool(args, "radians", false));
+            }
+
+            if (args.has("enabled") && !args.get("enabled").isJsonNull())
+            {
+                props.setEnabled(args.get("enabled").getAsBoolean());
+            }
+
+            if (args.has("global") && !args.get("global").isJsonNull())
+            {
+                props.setGlobal(args.get("global").getAsBoolean());
+            }
+
+            if (args.has("shadow") && !args.get("shadow").isJsonNull())
+            {
+                props.setShadow(args.get("shadow").getAsBoolean());
+            }
+
+            if (args.has("lookAt") && !args.get("lookAt").isJsonNull())
+            {
+                props.setLookAt(args.get("lookAt").getAsBoolean());
+            }
+
+            ModelBlock.mirrorBlockState(world, pos);
+            BlockState st = world.getBlockState(pos);
+            world.updateListeners(pos, st, st, Block.NOTIFY_LISTENERS);
+            world.markDirty(pos);
+
+            return serializeModelBlock(mb);
+        }
+
+        throw new IllegalArgumentException("Unsupported model_block action: " + action);
+    }
+
+
+    private static JsonObject serializeModelBlock(ModelBlockEntity mb)
+    {
+        ModelProperties props = mb.getProperties();
+        BlockPos pos = mb.getPos();
+        JsonObject o = new JsonObject();
+        o.addProperty("x", pos.getX());
+        o.addProperty("y", pos.getY());
+        o.addProperty("z", pos.getZ());
+        o.addProperty("enabled", props.isEnabled());
+        o.addProperty("global", props.isGlobal());
+        o.addProperty("shadow", props.isShadow());
+        o.addProperty("lookAt", props.isLookAt());
+
+        if (props.getForm() != null)
+        {
+            o.addProperty("formType", props.getForm().getFormId());
+
+            if (props.getForm() instanceof ModelForm mf)
+            {
+                o.addProperty("model", mf.model.get());
+            }
+        }
+
+        return o;
+    }
+
+
+    private static JsonObject handleStructureDispatch(JsonObject args)
+    {
+        String action = MinecraftServerTools.requireString(args, "action");
+
+        if ("list".equals(action))
+        {
+            return McpDispatcher.runOnMain(() ->
+            {
+                JsonArray arr = new JsonArray();
+
+                for (Link link : BBSMod.getProvider().getLinksFromPath(Link.assets(StructureSaver.ASSETS_FOLDER), true))
+                {
+                    if (link.path.endsWith(".nbt"))
+                    {
+                        arr.add(link.toString());
+                    }
+                }
+
+                JsonObject out = new JsonObject();
+                out.addProperty("count", arr.size());
+                out.add("structures", arr);
+
+                return out;
+            });
+        }
+
+        return McpDispatcher.runOnServer(() ->
+        {
+            ServerWorld world = MinecraftServerTools.resolveWorld(MinecraftServerTools.requireServer(), args);
+            BlockPos from = new BlockPos(
+                MinecraftServerTools.requireInt(args, "x1"),
+                MinecraftServerTools.requireInt(args, "y1"),
+                MinecraftServerTools.requireInt(args, "z1")
+            );
+            BlockPos to = new BlockPos(
+                MinecraftServerTools.requireInt(args, "x2"),
+                MinecraftServerTools.requireInt(args, "y2"),
+                MinecraftServerTools.requireInt(args, "z2")
+            );
+
+            if ("save".equals(action))
+            {
+                String name = MinecraftServerTools.requireString(args, "name");
+                boolean ok = StructureSaver.save(world, name, from, to);
+                JsonObject out = new JsonObject();
+                out.addProperty("saved", ok);
+                out.addProperty("assetId", "assets:" + StructureSaver.ASSETS_FOLDER + "/" + name + ".nbt");
+
+                return out;
+            }
+
+            if ("clear".equals(action))
+            {
+                MinecraftWorldMcpTools.validateBoxVolume(from.getX(), from.getY(), from.getZ(), to.getX(), to.getY(), to.getZ(), MinecraftWorldMcpTools.MAX_BUILD_BLOCKS);
+                int cleared = StructureSaver.clear(world, from, to);
+                JsonObject out = new JsonObject();
+                out.addProperty("cleared", cleared);
+
+                return out;
+            }
+
+            throw new IllegalArgumentException("Unsupported structure action: " + action);
+        });
+    }
+
+
+    private static JsonObject modelBlockSchema()
+    {
+        return MinecraftServerTools.schema(new String[] {"action"},
+            "action", "string", "list | get | place | set | remove",
+            "dimension", "string", "Optional dimension ID",
+            "x", "integer", "Block X (or search center X for list)",
+            "y", "integer", "Block Y",
+            "z", "integer", "Block Z",
+            "radius", "integer", "For list: search radius in blocks (default 64, max 128)",
+            "formType", "string", "Registered form type (e.g. bbs:model, bbs:point_light, bbs:structure)",
+            "formData", "string", "Optional raw serialized Form SNBT/JSON",
+            "properties", "object", "Form property overrides",
+            "transform", "object", "{translate: [x,y,z], rotate: [x,y,z], scale: [x,y,z]}",
+            "radians", "boolean", "Interpret transform rotate as radians",
+            "enabled", "boolean", "ModelBlock enabled flag",
+            "global", "boolean", "Render globally regardless of frustum",
+            "shadow", "boolean", "Cast shadow flag",
+            "lookAt", "boolean", "Look-at camera flag"
+        );
+    }
+
+
+    private static JsonObject structureSchema()
+    {
+        return MinecraftServerTools.schema(new String[] {"action"},
+            "action", "string", "list | save | clear",
+            "dimension", "string", "Optional dimension ID",
+            "name", "string", "For save: relative structure name under assets/structures/",
+            "x1", "integer", "Corner 1 X",
+            "y1", "integer", "Corner 1 Y",
+            "z1", "integer", "Corner 1 Z",
+            "x2", "integer", "Corner 2 X",
+            "y2", "integer", "Corner 2 Y",
+            "z2", "integer", "Corner 2 Z"
         );
     }
 }
