@@ -47,6 +47,7 @@ public class UIPovEditor extends UIElement
     private boolean active;
     private boolean timelineVisible = true;
     private boolean propertiesVisible = true;
+    private boolean directCursorDrag;
 
 
     public UIPovEditor(UIFilmPanel filmPanel)
@@ -67,6 +68,14 @@ public class UIPovEditor extends UIElement
         this.addTab(Section.ACTIONS, Icons.ACTION, "Actions");
         this.addTab(Section.CLIP, Icons.CAMERA, "POV Clip");
 
+        UIIcon cursorDragButton = new UIIcon(Icons.CURSOR, (b) -> this.setDirectCursorDragEnabled(!this.directCursorDrag));
+
+        cursorDragButton.tooltip(() -> this.directCursorDrag
+            ? "Direct Cursor Drag in Preview: ON (drag preview to move Cursor Layout)"
+            : "Direct Cursor Drag in Preview: OFF (enable to drag cursor directly in preview)", Direction.RIGHT);
+        cursorDragButton.highlight(() -> this.directCursorDrag, Direction.LEFT);
+        this.iconBar.add(cursorDragButton);
+
         this.add(this.iconBar, this.content);
         this.markContainer();
         this.setSection(Section.HAND);
@@ -86,6 +95,18 @@ public class UIPovEditor extends UIElement
     public Section getActiveSection()
     {
         return this.activeSection;
+    }
+
+
+    public boolean isDirectCursorDragEnabled()
+    {
+        return this.directCursorDrag;
+    }
+
+
+    public void setDirectCursorDragEnabled(boolean enabled)
+    {
+        this.directCursorDrag = enabled;
     }
 
 

@@ -265,7 +265,9 @@ public class PovOverlayGizmo
         boolean bottom = !top && this.isNearY(context, y2, x1, mx, x2, hit);
         boolean inside = context.mouseX >= x1 && context.mouseX <= x2 && context.mouseY >= y1 && context.mouseY <= y2;
 
-        if (!left && !right && !top && !bottom && !inside)
+        boolean snapMove = target.kind == KIND_CURSOR && !left && !right && !top && !bottom && !inside && viewport.isInside(context);
+
+        if (!left && !right && !top && !bottom && !inside && !snapMove)
         {
             return false;
         }
@@ -283,6 +285,15 @@ public class PovOverlayGizmo
         this.startRect = rect;
         this.startTransform = this.sampleChannel(target.channel, target.sampleTick);
         this.dragTarget = target;
+
+        if (snapMove)
+        {
+            float halfW = rect.width() * 0.5F;
+            float halfH = rect.height() * 0.5F;
+
+            this.startRect = new Rect(this.startGuiX - halfW, this.startGuiY - halfH, this.startGuiX + halfW, this.startGuiY + halfH);
+            this.updateDrag(context, viewport, target);
+        }
 
         return true;
     }
@@ -476,6 +487,11 @@ public class PovOverlayGizmo
                 return this.resolveHudTarget(cursor, scaledW, scaledH);
             }
 
+            if (section == UIPovEditor.Section.CLIP)
+            {
+                return this.resolveClipCursorTarget(cursor, scaledW, scaledH);
+            }
+
             return null;
         }
 
@@ -590,6 +606,11 @@ public class PovOverlayGizmo
 
         if ("hotbar_cursor_layout".equals(id))
         {
+            if (!this.isDirectCursorDragEnabled())
+            {
+                return null;
+            }
+
             return new Target(KIND_CURSOR, hud.cursorLayout, null, exactTick, scaledW, scaledH, 0F, 0F, CURSOR_SIZE, CURSOR_SIZE, false);
         }
 
@@ -599,6 +620,39 @@ public class PovOverlayGizmo
         }
 
         return new Target(KIND_HOTBAR, hud.layout, null, exactTick, scaledW, scaledH, 0F, 0F, HOTBAR_W, HOTBAR_H, false);
+    }
+
+
+    private boolean isDirectCursorDragEnabled()
+    {
+        return this.panel.povEditor != null && this.panel.povEditor.isDirectCursorDragEnabled();
+    }
+
+
+    private Target resolveClipCursorTarget(float cursor, float scaledW, float scaledH)
+    {
+        if (!this.isDirectCursorDragEnabled() || this.panel.povEditor.clipSection.keyframeEditor == null)
+        {
+            return null;
+        }
+
+        UIKeyframeSheet sheet = this.panel.povEditor.clipSection.keyframeEditor.view.getDopeSheet().getLastSheet();
+        String id = sheet != null ? sheet.id : "";
+
+        if (!"cursor_keyframes".equals(id) && !"cursor_scale_keyframes".equals(id)
+            && !"cursor_x_keyframes".equals(id) && !"cursor_y_keyframes".equals(id))
+        {
+            return null;
+        }
+
+        Replay replay = this.panel.getReplay();
+
+        if (replay == null)
+        {
+            return null;
+        }
+
+        return new Target(KIND_CURSOR, replay.keyframes.hud.cursorLayout, null, replay.getTick(cursor), scaledW, scaledH, 0F, 0F, CURSOR_SIZE, CURSOR_SIZE, false);
     }
 
 
