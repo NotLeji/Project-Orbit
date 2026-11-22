@@ -54,7 +54,8 @@ public class HandRendererMixin
     }
 
 
-    @Inject(method = {"isHandTranslucent(Lnet/minecraft/util/Hand;)Z", "isHandTranslucent(Lnet/minecraft/class_1268;)Z"}, at = @At("HEAD"), cancellable = true, require = 0)
+    /* ponytail: intermediary descriptor only so Loom remapJar does not strip it to bare "isHandTranslucent" */
+    @Inject(method = "isHandTranslucent(Lnet/minecraft/class_1268;)Z", at = @At("HEAD"), cancellable = true, require = 0, remap = false)
     private void onIsHandTranslucentHand(Hand hand, CallbackInfoReturnable<Boolean> info)
     {
         if (IrisUtils.isRenderingOffscreen() || PovHandRenderer.isRenderingStencil())
@@ -72,7 +73,7 @@ public class HandRendererMixin
 
 
     /* ponytail: temporary compatibility for Iris 1.8.14-beta.1 paired with stable Sodium 0.8.13; revisit when stable Iris releases */
-    @Inject(method = {"isHandTranslucent(Lnet/minecraft/item/ItemStack;)Z", "isHandTranslucent(Lnet/minecraft/class_1799;)Z"}, at = @At("HEAD"), cancellable = true, require = 0)
+    @Inject(method = "isHandTranslucent(Lnet/minecraft/class_1799;)Z", at = @At("HEAD"), cancellable = true, require = 0, remap = false)
     private void onIsHandTranslucentItem(ItemStack stack, CallbackInfoReturnable<Boolean> info)
     {
         if (IrisUtils.isRenderingOffscreen() || PovHandRenderer.isRenderingStencil())
