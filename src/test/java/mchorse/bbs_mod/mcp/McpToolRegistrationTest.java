@@ -55,11 +55,14 @@ public class McpToolRegistrationTest
         assertTool(registry, "bbs_camera_set_clip", true);
         assertTool(registry, "bbs_camera_add_clip", true);
         assertTool(registry, "bbs_camera_remove_clip", true);
+        assertTool(registry, "bbs_camera_clip_keyframe", true);
         assertTool(registry, "bbs_replay_list", false);
         assertTool(registry, "bbs_replay_add", true);
         assertTool(registry, "bbs_replay_remove", true);
         assertTool(registry, "bbs_replay_duplicate", true);
         assertTool(registry, "bbs_replay_set", true);
+        assertTool(registry, "bbs_replay_actions", true);
+        assertTool(registry, "bbs_pov_actions", true);
         assertTool(registry, "bbs_replay_add_keyframe", true);
         assertTool(registry, "bbs_keyframes_add_bulk", true);
         assertTool(registry, "bbs_keyframe_list", false);

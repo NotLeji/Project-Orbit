@@ -24,6 +24,7 @@ import mchorse.bbs_mod.ui.framework.UIBaseMenu;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.ui.model_blocks.UIModelBlockPanel;
 import mchorse.bbs_mod.ui.morphing.UIMorphingPanel;
+import mchorse.bbs_mod.ui.pov.PovOverlayGizmo;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.clips.Clip;
 import net.minecraft.client.MinecraftClient;
@@ -183,6 +184,10 @@ public class BbsClientTools
         {
             panel.setCursor(MinecraftServerTools.requireInt(args, "tick"));
         }
+        else if ("restart".equals(action))
+        {
+            panel.restartActions();
+        }
 
         JsonObject out = new JsonObject();
         out.addProperty("running", panel.isRunning());
@@ -238,6 +243,7 @@ public class BbsClientTools
 
         if (film != null)
         {
+            boolean includeData = args.has("includeData") && !args.get("includeData").isJsonNull() && args.get("includeData").getAsBoolean();
             JsonArray clips = new JsonArray();
             int i = 0;
 
@@ -249,6 +255,12 @@ public class BbsClientTools
                 co.addProperty("tick", clip.tick.get());
                 co.addProperty("duration", clip.duration.get());
                 co.addProperty("layer", clip.layer.get());
+
+                if (includeData)
+                {
+                    co.addProperty("data", DataToString.toString(clip.toData()));
+                }
+
                 clips.add(co);
             }
 
@@ -294,6 +306,8 @@ public class BbsClientTools
         {
             clip.layer.set(args.get("layer").getAsInt());
         }
+
+        BbsPovMcpTools.applyClipArgs(clip, args);
 
         JsonObject out = new JsonObject();
         out.addProperty("index", index);
@@ -482,6 +496,13 @@ public class BbsClientTools
         if (bbsMenu instanceof UIDashboard dashboard && dashboard.getPanels().panel != null)
         {
             out.addProperty("dashboardPanel", dashboard.getPanels().panel.getClass().getSimpleName());
+
+            if (dashboard.getPanels().panel instanceof UIFilmPanel filmPanel && filmPanel.povEditor != null)
+            {
+                out.addProperty("povEditorOpen", filmPanel.povEditor.isVisible());
+                out.addProperty("povSection", filmPanel.povEditor.getActiveSection().name());
+                out.addProperty("directCursorDrag", PovOverlayGizmo.isDirectCursorDragEnabled());
+            }
         }
 
         return out;
@@ -516,7 +537,7 @@ public class BbsClientTools
     {
         JsonObject schema = MinecraftServerTools.objectSchema();
         JsonObject props = schema.getAsJsonObject("properties");
-        MinecraftServerTools.addProp(props, "action", "string", "play | pause | stop | seek | open | status");
+        MinecraftServerTools.addProp(props, "action", "string", "play | pause | stop | seek | restart | open | status");
         MinecraftServerTools.addProp(props, "tick", "integer", "Target tick for seek");
         MinecraftServerTools.addProp(props, "id", "string", "Film ID for open");
         MinecraftServerTools.setRequired(schema, "action");
@@ -528,7 +549,10 @@ public class BbsClientTools
     private static JsonObject cameraGetSchema()
     {
         JsonObject schema = MinecraftServerTools.objectSchema();
-        MinecraftServerTools.addProp(schema.getAsJsonObject("properties"), "id", "string", "Optional film ID (defaults to open film)");
+        JsonObject props = schema.getAsJsonObject("properties");
+
+        MinecraftServerTools.addProp(props, "id", "string", "Optional film ID (defaults to open film)");
+        MinecraftServerTools.addProp(props, "includeData", "boolean", "Include serialized clip properties/data");
 
         return schema;
     }
@@ -542,6 +566,14 @@ public class BbsClientTools
         MinecraftServerTools.addProp(props, "tick", "integer", "Start tick");
         MinecraftServerTools.addProp(props, "duration", "integer", "Duration in ticks");
         MinecraftServerTools.addProp(props, "layer", "integer", "Track layer");
+        MinecraftServerTools.addProp(props, "enabled", "boolean", "Enabled flag");
+        MinecraftServerTools.addProp(props, "data", "string", "Optional SNBT/JSON clip data");
+
+        JsonObject extraProps = new JsonObject();
+
+        extraProps.addProperty("type", "object");
+        extraProps.addProperty("description", "Optional map of clip property keys to values (e.g. PovClip hud_game_mode, death_message, cursor_x, cursor_y, hud_scale, gui_scale)");
+        props.add("properties", extraProps);
         MinecraftServerTools.setRequired(schema, "index");
 
         return schema;

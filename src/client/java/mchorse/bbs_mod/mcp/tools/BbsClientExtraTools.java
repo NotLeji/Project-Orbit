@@ -491,6 +491,11 @@ public class BbsClientExtraTools
             }
         }
 
+        if (args.has("hp") && !args.get("hp").isJsonNull())
+        {
+            form.hp.set(args.get("hp").getAsFloat());
+        }
+
         if (args.has("properties") && args.get("properties").isJsonObject())
         {
             for (Map.Entry<String, JsonElement> entry : args.getAsJsonObject("properties").entrySet())
@@ -616,7 +621,14 @@ public class BbsClientExtraTools
         MinecraftServerTools.addProp(props, "color", "string", "Hex ARGB/RGB color");
         MinecraftServerTools.addProp(props, "scale", "number", "Uniform scale");
         MinecraftServerTools.addProp(props, "name", "string", "Form display name");
+        MinecraftServerTools.addProp(props, "hp", "number", "Form max HP (1..1024)");
         MinecraftServerTools.addProp(props, "pose", "string", "Serialized Pose MapType");
+
+        JsonObject extraProps = new JsonObject();
+
+        extraProps.addProperty("type", "object");
+        extraProps.addProperty("description", "Optional map of arbitrary form BaseValue property keys to SNBT values");
+        props.add("properties", extraProps);
         MinecraftServerTools.setRequired(schema, "replayIndex");
 
         return schema;

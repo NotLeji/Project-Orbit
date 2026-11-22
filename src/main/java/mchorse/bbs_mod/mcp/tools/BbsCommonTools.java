@@ -368,7 +368,11 @@ public class BbsCommonTools
             JsonObject ro = new JsonObject();
             ro.addProperty("index", i++);
             ro.addProperty("label", replay.label.get());
+            ro.addProperty("nameTag", replay.nameTag.get());
             ro.addProperty("enabled", replay.enabled.get());
+            ro.addProperty("actor", replay.actor.get());
+            ro.addProperty("fp", replay.fp.get());
+            ro.addProperty("povEnabled", replay.povEnabled.get());
             ro.addProperty("formId", replay.form.get() != null ? replay.form.get().getFormId() : "");
             arr.add(ro);
         }

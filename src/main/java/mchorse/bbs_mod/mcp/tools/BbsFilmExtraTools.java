@@ -149,11 +149,13 @@ public class BbsFilmExtraTools
 
         registry.register(new McpTool(
             "bbs_replay_set",
-            "Update replay label, enabled state, formId, or model.",
+            "Update replay label, nameTag, enabled, actor, fp, povEnabled, povCameraShake, formId, or model.",
             true,
             replaySetSchema(),
             (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> setReplay(args)).toString())
         ));
+
+        BbsPovMcpTools.register(registry);
     }
 
 
@@ -346,9 +348,34 @@ public class BbsFilmExtraTools
             replay.label.set(args.get("label").getAsString());
         }
 
+        if (args.has("nameTag") && !args.get("nameTag").isJsonNull())
+        {
+            replay.nameTag.set(args.get("nameTag").getAsString());
+        }
+
         if (args.has("enabled") && !args.get("enabled").isJsonNull())
         {
             replay.enabled.set(args.get("enabled").getAsBoolean());
+        }
+
+        if (args.has("actor") && !args.get("actor").isJsonNull())
+        {
+            replay.actor.set(args.get("actor").getAsBoolean());
+        }
+
+        if (args.has("fp") && !args.get("fp").isJsonNull())
+        {
+            replay.fp.set(args.get("fp").getAsBoolean());
+        }
+
+        if (args.has("povEnabled") && !args.get("povEnabled").isJsonNull())
+        {
+            replay.povEnabled.set(args.get("povEnabled").getAsBoolean());
+        }
+
+        if (args.has("povCameraShake") && !args.get("povCameraShake").isJsonNull())
+        {
+            replay.povCameraShake.set(args.get("povCameraShake").getAsBoolean());
         }
 
         if (args.has("formId") && !args.get("formId").isJsonNull())
@@ -960,7 +987,12 @@ public class BbsFilmExtraTools
         JsonObject schema = replayTargetSchema();
         JsonObject props = schema.getAsJsonObject("properties");
         MinecraftServerTools.addProp(props, "label", "string", "New label");
+        MinecraftServerTools.addProp(props, "nameTag", "string", "In-world name tag & death message actor name");
         MinecraftServerTools.addProp(props, "enabled", "boolean", "Enabled flag");
+        MinecraftServerTools.addProp(props, "actor", "boolean", "Spawn server ActorEntity");
+        MinecraftServerTools.addProp(props, "fp", "boolean", "First-person actor flag");
+        MinecraftServerTools.addProp(props, "povEnabled", "boolean", "Enable POV recording/playback");
+        MinecraftServerTools.addProp(props, "povCameraShake", "boolean", "Enable POV camera shake");
         MinecraftServerTools.addProp(props, "formId", "string", "Replace form by ID");
         MinecraftServerTools.addProp(props, "model", "string", "Set ModelForm model key");
 
@@ -1009,7 +1041,7 @@ public class BbsFilmExtraTools
         JsonObject schema = MinecraftServerTools.objectSchema();
         JsonObject props = schema.getAsJsonObject("properties");
         MinecraftServerTools.addProp(props, "id", "string", "Film ID");
-        MinecraftServerTools.addProp(props, "type", "string", "Clip type (idle, dolly, orbit, shake, look, tracker, audio)");
+        MinecraftServerTools.addProp(props, "type", "string", "Clip type (idle, dolly, orbit, shake, look, tracker, audio, pov, etc.)");
         MinecraftServerTools.addProp(props, "tick", "integer", "Start tick");
         MinecraftServerTools.addProp(props, "duration", "integer", "Duration in ticks");
         MinecraftServerTools.addProp(props, "layer", "integer", "Track layer");
