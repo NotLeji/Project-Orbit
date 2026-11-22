@@ -106,6 +106,11 @@ public class McpToolRegistrationTest
         assertTool(registry, "bbs_viewport_camera", true);
         assertTool(registry, "bbs_storyboard_preview", false);
 
+        /* Phase 3: LezyLight scene, physics form & scene */
+        assertTool(registry, "bbs_light_scene", true);
+        assertTool(registry, "bbs_physics_form", true);
+        assertTool(registry, "bbs_physics_scene", true);
+
         if (!BbsCommonTools.isProtectedMcpPath("mcp") || !BbsCommonTools.isProtectedMcpPath("mcp.token/"))
         {
             throw new AssertionError("Expected mcp and mcp.token/ to be protected");

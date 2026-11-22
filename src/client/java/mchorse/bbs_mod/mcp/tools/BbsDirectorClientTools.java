@@ -12,10 +12,16 @@ import mchorse.bbs_mod.cubic.IModel;
 import mchorse.bbs_mod.cubic.ModelInstance;
 import mchorse.bbs_mod.cubic.RigBone;
 import mchorse.bbs_mod.cubic.data.animation.Animation;
+import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.mcp.McpDispatcher;
 import mchorse.bbs_mod.mcp.McpProtocol;
 import mchorse.bbs_mod.mcp.McpTool;
 import mchorse.bbs_mod.mcp.McpToolRegistry;
+import mchorse.bbs_mod.physics.client.scene.FilmScene;
+import mchorse.bbs_mod.physics.client.scene.FilmScenes;
+import mchorse.bbs_mod.physics.client.scene.PhysicsBake;
+import mchorse.bbs_mod.physics.client.scene.SceneStatus;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
@@ -67,6 +73,14 @@ public class BbsDirectorClientTools
             false,
             storyboardSchema(),
             BbsDirectorClientTools::captureStoryboard
+        ));
+
+        registry.register(new McpTool(
+            "bbs_physics_scene",
+            "Inspect, invalidate, step, or bake the live client Jolt physics scene for the open film (status, invalidate, step_to, bake).",
+            true,
+            physicsSceneSchema(),
+            (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> handlePhysicsScene(args)).toString())
         ));
     }
 
@@ -556,6 +570,117 @@ public class BbsDirectorClientTools
             "cameraPov", "boolean", "Switch to CAMERA POV mode before capturing (default true)",
             "cellWidth", "integer", "Contact sheet cell width in px (120..640, default 320)",
             "settleMs", "integer", "Render settle delay per frame in ms (20..500, default 60)"
+        );
+    }
+
+
+    private static JsonObject handlePhysicsScene(JsonObject args)
+    {
+        String action = MinecraftServerTools.requireString(args, "action");
+        UIFilmPanel panel = BbsClientTools.requireOpenPanel();
+        Film film = panel.getData();
+
+        if ("status".equals(action))
+        {
+            return serializeSceneStatus(FilmScenes.getStatus(panel.getController().editorController));
+        }
+
+        if ("invalidate".equals(action))
+        {
+            FilmScene scene = FilmScenes.get(panel.getController().editorController);
+
+            if (scene != null)
+            {
+                scene.invalidate();
+            }
+
+            JsonObject out = serializeSceneStatus(FilmScenes.getStatus(panel.getController().editorController));
+            out.addProperty("invalidated", scene != null);
+
+            return out;
+        }
+
+        if ("step_to".equals(action))
+        {
+            int tick = MinecraftServerTools.requireInt(args, "tick");
+            FilmScenes.onTick(panel.getController().editorController, tick);
+
+            return serializeSceneStatus(FilmScenes.getStatus(panel.getController().editorController));
+        }
+
+        if ("bake".equals(action))
+        {
+            int replayIndex = MinecraftServerTools.requireInt(args, "replayIndex");
+            Replay replay = BbsClientTools.requireOpenReplay(replayIndex);
+            String formPath = BbsAnimationMcpTools.optionalString(args, "formPath");
+            FilmScene scene = FilmScenes.get(panel.getController().editorController);
+
+            if (scene == null)
+            {
+                FilmScenes.onTick(panel.getController().editorController, panel.getCursor());
+                scene = FilmScenes.get(panel.getController().editorController);
+            }
+
+            if (scene == null)
+            {
+                throw new IllegalStateException("No active physics scene for open film");
+            }
+
+            PhysicsBake.Result res = formPath != null && !formPath.isEmpty()
+                ? scene.bake(replay, formPath)
+                : scene.bake(replay);
+            BbsCommonTools.saveFilmToDiskAndBridge(film.getId(), film);
+
+            JsonObject out = new JsonObject();
+            out.addProperty("baked", res != null);
+
+            if (res != null)
+            {
+                out.addProperty("ticks", res.ticks());
+                out.addProperty("keys", res.keys());
+                out.addProperty("channels", res.channels());
+            }
+
+            out.addProperty("saved", true);
+
+            return out;
+        }
+
+        throw new IllegalArgumentException("Unsupported physics_scene action: " + action);
+    }
+
+
+    private static JsonObject serializeSceneStatus(SceneStatus status)
+    {
+        JsonObject out = new JsonObject();
+        out.addProperty("sceneCount", FilmScenes.getSceneCount());
+        out.addProperty("active", status != null);
+
+        if (status != null)
+        {
+            out.addProperty("filmTick", status.filmTick());
+            out.addProperty("computed", status.computed());
+            out.addProperty("end", status.end());
+            out.addProperty("ready", status.ready());
+            out.addProperty("waiting", status.waiting());
+            out.addProperty("full", status.full());
+            out.addProperty("bodies", status.bodies());
+            out.addProperty("ghosts", status.ghosts());
+            out.addProperty("outside", status.outside());
+            out.addProperty("lost", status.lost());
+        }
+
+        return out;
+    }
+
+
+    private static JsonObject physicsSceneSchema()
+    {
+        return MinecraftServerTools.schema(new String[] {"action"},
+            "action", "string", "status | invalidate | step_to | bake",
+            "tick", "integer", "Target tick for step_to",
+            "replayIndex", "integer", "Replay index for bake",
+            "formPath", "string", "Optional nested form path for bake"
         );
     }
 }
