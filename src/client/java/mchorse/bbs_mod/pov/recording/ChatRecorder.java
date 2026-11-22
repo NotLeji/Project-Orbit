@@ -8,6 +8,7 @@ import mchorse.bbs_mod.pov.actions.PovActionClip;
 import mchorse.bbs_mod.pov.data.RecordedHudData;
 import mchorse.bbs_mod.pov.data.RecordedPovActions;
 import mchorse.bbs_mod.pov.hud.HotbarLayoutTransform;
+import mchorse.bbs_mod.pov.overlay.ChatMorphHelper;
 import mchorse.bbs_mod.utils.pose.Transform;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.ChatScreen;
@@ -51,6 +52,7 @@ public class ChatRecorder
     private float lastCursorTick = -1F;
     private float lastCursorTx;
     private float lastCursorTy;
+    private String actorName = "";
 
 
     /**
@@ -98,6 +100,12 @@ public class ChatRecorder
         }
 
         String formatted = toLegacyFormattedString(message);
+        MinecraftClient mc = MinecraftClient.getInstance();
+
+        if (mc != null && mc.player != null && !recorder.actorName.isEmpty())
+        {
+            formatted = ChatMorphHelper.replacePlayerName(formatted, mc.player.getName().getString(), recorder.actorName);
+        }
 
         if (!formatted.isEmpty())
         {
@@ -106,6 +114,12 @@ public class ChatRecorder
                 recorder.pendingMessages.add(new PendingMessage(formatted));
             }
         }
+    }
+
+
+    public void setActorName(String actorName)
+    {
+        this.actorName = actorName == null ? "" : actorName;
     }
 
 

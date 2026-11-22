@@ -7,6 +7,7 @@ import mchorse.bbs_mod.pov.actions.PovActionClip;
 import mchorse.bbs_mod.pov.data.RecordedHudData;
 import mchorse.bbs_mod.pov.data.RecordedPovActions;
 import mchorse.bbs_mod.pov.hud.HotbarLayoutTransform;
+import mchorse.bbs_mod.pov.overlay.ChatMorphHelper;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.pose.Transform;
 import net.minecraft.client.MinecraftClient;
@@ -40,6 +41,7 @@ public class MenuRecorder
     private float lastCursorSampleTick = -1F;
     private float lastCursorTx;
     private float lastCursorTy;
+    private String actorName = "";
 
 
     /**
@@ -164,6 +166,12 @@ public class MenuRecorder
     }
 
 
+    public void setActorName(String actorName)
+    {
+        this.actorName = actorName == null ? "" : actorName;
+    }
+
+
     /**
      * Closes any open menu clip cleanly at {@code endTick}.
      */
@@ -186,7 +194,7 @@ public class MenuRecorder
 
         if (MenuPovActionClip.MENU_DEATH.equals(type))
         {
-            String msg = readDeathMessage(screen);
+            String msg = this.resolveRecordedDeathMessage(player, screen);
             boolean active = isDeathButtonsActive(screen);
 
             this.activeClip.score.set(Math.max(0, player.getScore()));
@@ -227,7 +235,7 @@ public class MenuRecorder
 
         if (MenuPovActionClip.MENU_DEATH.equals(this.activeType))
         {
-            String msg = readDeathMessage(screen);
+            String msg = this.resolveRecordedDeathMessage(player, screen);
             boolean active = isDeathButtonsActive(screen);
 
             this.activeClip.score.set(Math.max(0, player.getScore()));
@@ -342,6 +350,19 @@ public class MenuRecorder
         }
 
         return null;
+    }
+
+
+    private String resolveRecordedDeathMessage(ClientPlayerEntity player, Screen screen)
+    {
+        String msg = readDeathMessage(screen);
+
+        if (player != null && !this.actorName.isEmpty())
+        {
+            return ChatMorphHelper.replacePlayerName(msg, player.getName().getString(), this.actorName);
+        }
+
+        return msg;
     }
 
 

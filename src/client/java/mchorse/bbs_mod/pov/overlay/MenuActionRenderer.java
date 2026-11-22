@@ -268,6 +268,11 @@ public class MenuActionRenderer
                 String menuMsg = menu != null ? menu.resolveDeathMessage(rel) : "";
                 String liveMsg = liveActor != null ? liveActor.deathMessage : "";
                 String deathMsg = resolveDeathScreenMessage(clipMsg, menuMsg, liveMsg);
+
+                if (replay != null && mc.player != null && !replay.nameTag.get().isEmpty())
+                {
+                    deathMsg = ChatMorphHelper.replacePlayerName(deathMsg, mc.player.getName().getString(), replay.nameTag.get());
+                }
                 int score = menu != null ? menu.score.get() : 0;
                 boolean buttonsActive = menu != null ? menu.isButtonsActive(rel) : liveActor.getDeathAge(exactTick) >= 20;
 

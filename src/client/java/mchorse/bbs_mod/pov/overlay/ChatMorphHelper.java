@@ -98,4 +98,18 @@ public class ChatMorphHelper
 
         return message.replace("@s", selfName);
     }
+
+
+    /**
+     * Replaces occurrences of {@code playerName} with {@code actorName} when both are non-empty.
+     */
+    public static String replacePlayerName(String message, String playerName, String actorName)
+    {
+        if (message == null || message.isEmpty() || playerName == null || playerName.isEmpty() || actorName == null || actorName.isEmpty() || playerName.equals(actorName))
+        {
+            return message == null ? "" : message;
+        }
+
+        return message.replace(playerName, actorName);
+    }
 }

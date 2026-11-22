@@ -1395,6 +1395,7 @@ public class BBSModClient implements ClientModInitializer
 
                 if (index >= 0)
                 {
+                    panel.save();
                     getFilms().startRecording(panel.getData(), index, 0);
                 }
             }

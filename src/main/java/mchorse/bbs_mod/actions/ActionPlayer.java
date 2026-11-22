@@ -123,8 +123,31 @@ public class ActionPlayer
             maxIntChannel(hud.healthContainer),
             maxIntChannel(hud.health)
         );
+        float effective = (form != null && formHp < 20F && hudMax <= 20) ? formHp : Math.max(formHp, hudMax);
 
-        return MathUtils.clamp(Math.max(formHp, hudMax), 1F, MAX_ACTOR_HEALTH);
+        return MathUtils.clamp(effective, 1F, MAX_ACTOR_HEALTH);
+    }
+
+
+    public static String resolveActorName(Replay replay)
+    {
+        if (replay == null)
+        {
+            return "";
+        }
+
+        return resolveActorName(replay.nameTag.get(), replay.getName());
+    }
+
+
+    public static String resolveActorName(String nameTag, String fallbackName)
+    {
+        if (nameTag != null && !nameTag.isEmpty())
+        {
+            return nameTag;
+        }
+
+        return fallbackName == null ? "" : fallbackName;
     }
 
     private static int maxIntChannel(KeyframeChannel<Integer> channel)
@@ -413,7 +436,7 @@ public class ActionPlayer
         ActorEntity actor = new ActorEntity(BBSMod.ACTOR_ENTITY, this.world);
 
         actor.setReplay(this.film.getId(), replay.getId());
-        actor.setReplayName(replay.getName());
+        actor.setReplayName(resolveActorName(replay));
         actor.setPickUpItems(replay.actorPickup.get());
         actor.setForm(FormUtils.copy(replay.form.get()));
         applyEffectiveMaxHealth(actor, replay, true);
@@ -823,6 +846,13 @@ public class ActionPlayer
                     applyEffectiveMaxHealth(actor, replay, true);
                 }
             }
+            else if ((baseValue.getId().equals("name_tag") || baseValue.getId().equals("label")) && baseValue.getParent() instanceof Replay replay)
+            {
+                if (this.actors.get(replay.getId()) instanceof ActorEntity actor)
+                {
+                    actor.setReplayName(resolveActorName(replay));
+                }
+            }
         }
         else if (!this.pendingResync && this.serverPlayer != null)
         {
@@ -849,6 +879,19 @@ public class ActionPlayer
             while (this.tick != tick)
             {
                 this.tick += this.tick > tick ? -1 : 1;
+
+                for (LivingEntity actor : this.actors.values())
+                {
+                    if (actor.timeUntilRegen > 0)
+                    {
+                        actor.timeUntilRegen -= 1;
+                    }
+
+                    if (actor.hurtTime > 0)
+                    {
+                        actor.hurtTime -= 1;
+                    }
+                }
 
                 this.applyAction();
             }

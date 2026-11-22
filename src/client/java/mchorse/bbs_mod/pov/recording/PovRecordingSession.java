@@ -14,6 +14,7 @@ import mchorse.bbs_mod.pov.actions.PovActionClip;
 import mchorse.bbs_mod.pov.actions.ToastPovActionClip;
 import mchorse.bbs_mod.pov.data.RecordedHandData;
 import mchorse.bbs_mod.pov.data.RecordedPovActions;
+import mchorse.bbs_mod.pov.overlay.ChatMorphHelper;
 import mchorse.bbs_mod.utils.CollectionUtils;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
@@ -245,6 +246,12 @@ public class PovRecordingSession
     {
         this.startTick = Math.max(0, startTick);
         this.seedInitialCursor(film, keyframes, replayId, this.startTick);
+
+        Replay target = film == null ? null : CollectionUtils.getSafe(film.replays.getList(), replayId);
+        String actorName = ChatMorphHelper.resolveActorName(target);
+
+        this.chatRecorder.setActorName(actorName);
+        this.menuRecorder.setActorName(actorName);
     }
 
 

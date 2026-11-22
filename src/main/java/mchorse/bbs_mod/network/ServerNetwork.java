@@ -489,6 +489,11 @@ public class ServerNetwork
 
                     /* Send recorded clips to the client */
                     sendRecordedActions(player, filmId, replayId, tick, clips);
+
+                    for (Map.Entry<Integer, Clips> entry : recorder.composeOtherReplayClips(tick).entrySet())
+                    {
+                        sendRecordedActions(player, filmId, entry.getKey(), tick, entry.getValue());
+                    }
                 }
             }
         });

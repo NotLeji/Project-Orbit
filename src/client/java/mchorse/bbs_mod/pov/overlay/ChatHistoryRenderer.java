@@ -1,11 +1,15 @@
 package mchorse.bbs_mod.pov.overlay;
 
+import mchorse.bbs_mod.actions.types.chat.ChatActionClip;
 import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.LiveActorState;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.pov.actions.ChatPovActionClip;
 import mchorse.bbs_mod.pov.data.RecordedPovActions;
 import mchorse.bbs_mod.utils.MathUtils;
+import mchorse.bbs_mod.utils.StringUtils;
 import mchorse.bbs_mod.utils.clips.Clip;
+import mchorse.bbs_mod.utils.clips.Clips;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -107,7 +111,110 @@ public class ChatHistoryRenderer
 
     private static void collectFromReplay(Replay replay, float cursor, List<ChatEntry> entries)
     {
-        collectFromActions(replay.povActions, replay.getTick(cursor), entries);
+        float replayTick = replay.getTick(cursor);
+        String localPlayerName = resolveLocalPlayerName();
+        String replayNameTag = replay.nameTag.get();
+        int startIndex = entries.size();
+
+        collectFromActions(replay.povActions, replayTick, entries);
+        collectLegacyChatActions(replay, replayTick, entries);
+
+        if (!localPlayerName.isEmpty() && replayNameTag != null && !replayNameTag.isEmpty())
+        {
+            for (int i = startIndex; i < entries.size(); i++)
+            {
+                ChatEntry entry = entries.get(i);
+                String replaced = ChatMorphHelper.replacePlayerName(entry.text(), localPlayerName, replayNameTag);
+
+                if (!replaced.equals(entry.text()))
+                {
+                    entries.set(i, new ChatEntry(entry.emitTick(), replaced));
+                }
+            }
+        }
+
+        collectLiveActorDeath(replay, cursor, localPlayerName, replayNameTag, entries);
+    }
+
+
+    private static void collectLegacyChatActions(Replay replay, float replayTick, List<ChatEntry> entries)
+    {
+        if (replay == null)
+        {
+            return;
+        }
+
+        collectFromLegacyClips(replay.actions, replayTick, entries);
+    }
+
+
+    /**
+     * Collects enabled legacy {@link ChatActionClip} messages from {@code actions} up to {@code replayTick}.
+     */
+    public static void collectFromLegacyClips(Clips actions, float replayTick, List<ChatEntry> entries)
+    {
+        if (actions == null || entries == null)
+        {
+            return;
+        }
+
+        for (Clip clip : actions.get())
+        {
+            if (!clip.enabled.get() || !(clip instanceof ChatActionClip chatClip))
+            {
+                continue;
+            }
+
+            float emitTick = clip.tick.get();
+
+            if (emitTick > replayTick)
+            {
+                continue;
+            }
+
+            String text = StringUtils.processColoredText(chatClip.message.get());
+
+            if (!text.isEmpty())
+            {
+                entries.add(new ChatEntry(emitTick, text));
+            }
+        }
+    }
+
+
+    private static void collectLiveActorDeath(Replay replay, float cursor, String localPlayerName, String replayNameTag, List<ChatEntry> entries)
+    {
+        LiveActorState live = PovOverlayRenderer.resolveLiveActorState(replay);
+
+        if (live == null || !live.dead || live.deathTick < 0 || live.deathTick > cursor || live.deathMessage == null || live.deathMessage.isEmpty())
+        {
+            return;
+        }
+
+        String text = ChatMorphHelper.replacePlayerName(live.deathMessage, localPlayerName, replayNameTag);
+
+        if (text.isEmpty())
+        {
+            return;
+        }
+
+        for (ChatEntry existing : entries)
+        {
+            if (Math.abs(existing.emitTick() - live.deathTick) <= 2F && text.equals(existing.text()))
+            {
+                return;
+            }
+        }
+
+        entries.add(new ChatEntry(live.deathTick, text));
+    }
+
+
+    private static String resolveLocalPlayerName()
+    {
+        MinecraftClient mc = MinecraftClient.getInstance();
+
+        return mc != null && mc.player != null ? mc.player.getName().getString() : "";
     }
 
 

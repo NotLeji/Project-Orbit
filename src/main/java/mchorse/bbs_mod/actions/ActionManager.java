@@ -2,6 +2,7 @@ package mchorse.bbs_mod.actions;
 
 import mchorse.bbs_mod.actions.types.ActionClip;
 import mchorse.bbs_mod.data.types.BaseType;
+import mchorse.bbs_mod.entity.ActorEntity;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.utils.DataPath;
 import net.minecraft.block.BlockState;
@@ -16,12 +17,13 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Supplier;
 
 public class ActionManager
 {
     private List<ActionPlayer> players = new ArrayList<>();
-    private Map<ServerPlayerEntity, ActionRecorder> recorders = new HashMap<>();
+    private Map<UUID, ActionRecorder> recorders = new HashMap<>();
     private Map<ServerWorld, DamageControl> dc = new HashMap<>();
 
     /**
@@ -74,7 +76,7 @@ public class ActionManager
             return false;
         });
 
-        ActionRecorder recorder = this.recorders.remove(player);
+        ActionRecorder recorder = player == null ? null : this.recorders.remove(player.getUuid());
 
         if (recorder != null)
         {
@@ -96,9 +98,14 @@ public class ActionManager
             return tick;
         });
 
-        for (Map.Entry<ServerPlayerEntity, ActionRecorder> entry : this.recorders.entrySet())
+        for (ActionRecorder recorder : this.recorders.values())
         {
-            entry.getValue().tick(entry.getKey());
+            ServerPlayerEntity player = recorder.resolvePlayer();
+
+            if (player != null)
+            {
+                recorder.tick(player);
+            }
         }
     }
 
@@ -184,7 +191,7 @@ public class ActionManager
     public void startRecording(Film film, ServerPlayerEntity entity, int tick, int countdown, int replayId)
     {
         /* Recorded action ticks remain relative to 0 because UIFilmPanel shifts copied clips by initialTick. */
-        ActionRecorder recorder = new ActionRecorder(film, entity, 0, countdown);
+        ActionRecorder recorder = new ActionRecorder(film, entity, 0, countdown, replayId);
 
         this.play(entity, entity.getServerWorld(), film, tick, countdown, replayId, PlayerType.RECORDING);
 
@@ -192,12 +199,12 @@ public class ActionManager
          * the take is still going - so the recorder holds damage control in its own right. */
         this.trackDamage(recorder.getWorld(), recorder);
 
-        this.recorders.put(entity, recorder);
+        this.recorders.put(entity.getUuid(), recorder);
     }
 
     public void addAction(ServerPlayerEntity entity, Supplier<ActionClip> supplier)
     {
-        ActionRecorder recorder = this.recorders.get(entity);
+        ActionRecorder recorder = entity == null ? null : this.recorders.get(entity.getUuid());
 
         if (recorder != null && supplier != null)
         {
@@ -210,9 +217,30 @@ public class ActionManager
         }
     }
 
+    public void addActorAction(ActorEntity actor, Supplier<ActionClip> supplier)
+    {
+        if (actor == null || supplier == null || actor.getFilmId().isEmpty() || actor.getReplayId().isEmpty())
+        {
+            return;
+        }
+
+        for (ActionRecorder recorder : this.recorders.values())
+        {
+            if (recorder.getFilm() != null && actor.getFilmId().equals(recorder.getFilm().getId()))
+            {
+                ActionClip actionClip = supplier.get();
+
+                if (actionClip != null)
+                {
+                    recorder.addForReplay(actor.getReplayId(), actionClip);
+                }
+            }
+        }
+    }
+
     public ActionRecorder stopRecording(ServerPlayerEntity entity)
     {
-        ActionRecorder remove = this.recorders.remove(entity);
+        ActionRecorder remove = entity == null ? null : this.recorders.remove(entity.getUuid());
 
         if (remove == null)
         {

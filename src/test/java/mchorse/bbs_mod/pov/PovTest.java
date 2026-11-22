@@ -164,6 +164,7 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -209,6 +210,7 @@ public class PovTest
         testPotionFixesAndHudAnchoredScaling();
         testAtlasInsetStatusPlaybackSpatialAudioAndPovTrackBounds();
         testDamageFlashCriticalAndSpectatorHudMode();
+        testMultiReplayDamageHpNameTagAndChatUnification();
 
         if (failures > 0)
         {
@@ -2599,6 +2601,83 @@ public class PovTest
             "Auto HUD mode leaves Spectator when keyframe changes to Survival");
         check(PovFirstPersonModel.isFirstPersonModelActive(clip, 25F, hud, 25F),
             "FirstPersonModel becomes active once Auto mode returns to Survival");
+    }
+
+
+    private static void testMultiReplayDamageHpNameTagAndChatUnification()
+    {
+        /* Lowering Form.hp below 20 overrides recorded HUD max health; default 20 still allows boosted HUD max */
+        ModelForm form = new ModelForm();
+        RecordedHudData hud = new RecordedHudData();
+
+        hud.health.insert(0F, 20);
+        hud.healthContainer.insert(0F, 20);
+        form.hp.set(10F);
+
+        check(ActionPlayer.resolveEffectiveMaxHealth(form, hud) == 10F,
+            "Lowering Form.hp to 10 overrides recorded 20 HUD health");
+
+        form.hp.set(100F);
+        check(ActionPlayer.resolveEffectiveMaxHealth(form, hud) == 100F,
+            "Raising Form.hp to 100 increases max health above 20");
+
+        form.hp.set(20F);
+        hud.healthContainer.insert(10F, 40);
+        check(ActionPlayer.resolveEffectiveMaxHealth(form, hud) == 40F,
+            "Default Form.hp 20 still respects boosted recorded HUD max health");
+
+        /* Actor name resolution prioritizes nameTag over label and form */
+        check("Grox".equals(ActionPlayer.resolveActorName("Grox", "ActorLabel")),
+            "ActionPlayer.resolveActorName prioritizes nameTag over fallback label");
+        check("ActorLabel".equals(ActionPlayer.resolveActorName("", "ActorLabel")),
+            "ActionPlayer.resolveActorName falls back to label when nameTag is empty");
+
+        /* Player name substitution in death/chat messages */
+        check("Grox fell out of the world".equals(ChatMorphHelper.replacePlayerName("Player678 fell out of the world", "Player678", "Grox")),
+            "ChatMorphHelper.replacePlayerName replaces local player name with replay actor name");
+
+        /* Multi-replay DamageActionClip capture preserves non-damage clips and overwrites old damage clips >= startTick */
+        Clips existing = new Clips("existing", new ClipFactory());
+        Clips recorded = new Clips("recorded", new ClipFactory());
+        AttackActionClip keepAttack = new AttackActionClip();
+        DamageActionClip oldDamage = new DamageActionClip();
+        DamageActionClip newDamage = new DamageActionClip();
+
+        keepAttack.tick.set(30);
+        keepAttack.damage.set(4F);
+        oldDamage.tick.set(40);
+        oldDamage.damage.set(2F);
+        existing.addClip(keepAttack);
+        existing.addClip(oldDamage);
+
+        newDamage.tick.set(15);
+        newDamage.damage.set(6F);
+        newDamage.critical.set(true);
+        recorded.addClip(newDamage);
+
+        Clips merged = ActionRecorder.mergeOtherReplayClips(existing, recorded, 20);
+
+        check(merged.get().size() == 2,
+            "mergeOtherReplayClips preserves non-damage clips and replaces stale DamageActionClip >= startTick");
+        check(merged.get().stream().anyMatch((c) -> c instanceof AttackActionClip && c.tick.get() == 10),
+            "mergeOtherReplayClips shifts preserved non-damage clips relative to startTick");
+        check(merged.get().stream().anyMatch((c) -> c instanceof DamageActionClip d && d.tick.get() == 15 && d.damage.get() == 6F && d.critical.get()),
+            "mergeOtherReplayClips includes new DamageActionClip and drops stale DamageActionClip >= startTick");
+
+        /* Legacy ChatActionClip is unified into POV ChatHistoryRenderer */
+        Clips legacyActions = new Clips("legacy", new ClipFactory());
+        ChatActionClip legacyChat = new ChatActionClip();
+
+        legacyChat.tick.set(15);
+        legacyChat.message.set("Legacy hello");
+        legacyActions.addClip(legacyChat);
+
+        List<ChatHistoryRenderer.ChatEntry> entries = new ArrayList<>();
+
+        ChatHistoryRenderer.collectFromLegacyClips(legacyActions, 20F, entries);
+
+        check(entries.stream().anyMatch((e) -> "Legacy hello".equals(e.text()) && e.emitTick() == 15F),
+            "ChatHistoryRenderer collects legacy ChatActionClip messages from replay.actions");
     }
 
 

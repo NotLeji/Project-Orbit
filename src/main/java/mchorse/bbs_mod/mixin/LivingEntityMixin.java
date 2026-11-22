@@ -2,7 +2,9 @@ package mchorse.bbs_mod.mixin;
 
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.actions.types.AttackActionClip;
+import mchorse.bbs_mod.actions.types.DamageActionClip;
 import mchorse.bbs_mod.actions.types.item.ReleaseUseItemActionClip;
+import mchorse.bbs_mod.entity.ActorEntity;
 import net.minecraft.enchantment.EnchantmentHelper;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
@@ -34,6 +36,29 @@ public class LivingEntityMixin
                 AttackActionClip clip = new AttackActionClip();
 
                 clip.damage.set(amount);
+                clip.critical.set(critical);
+
+                return clip;
+            });
+        }
+    }
+
+
+    @Inject(method = "applyDamage", at = @At("TAIL"))
+    public void onApplyDamageTail(DamageSource source, float amount, CallbackInfo info)
+    {
+        if ((Object) this instanceof ActorEntity victim && amount > 0F)
+        {
+            boolean fatal = victim.isDead() || victim.getHealth() <= 0F;
+            boolean critical = AttackActionClip.isRecordingCrit();
+            float recordedDamage = Math.min(amount, 10000F);
+
+            BBSMod.getActions().addActorAction(victim, () ->
+            {
+                DamageActionClip clip = new DamageActionClip();
+
+                clip.damage.set(recordedDamage);
+                clip.fatal.set(fatal);
                 clip.critical.set(critical);
 
                 return clip;
