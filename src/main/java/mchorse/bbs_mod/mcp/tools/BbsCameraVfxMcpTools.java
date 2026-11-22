@@ -28,7 +28,6 @@ import mchorse.bbs_mod.utils.keyframes.KeyframeStyle;
 
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -209,6 +208,12 @@ public class BbsCameraVfxMcpTools
         if ("remove".equals(action))
         {
             int idx = MinecraftServerTools.requireInt(args, "index");
+
+            if (idx < 0 || idx >= pathClip.points.size())
+            {
+                throw new IllegalArgumentException("Invalid point index: " + idx);
+            }
+
             pathClip.points.remove(idx);
             BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
 
@@ -219,6 +224,13 @@ public class BbsCameraVfxMcpTools
         {
             int from = MinecraftServerTools.requireInt(args, "index");
             int to = MinecraftServerTools.requireInt(args, "toIndex");
+            int size = pathClip.points.size();
+
+            if (from < 0 || from >= size || to < 0 || to >= size)
+            {
+                throw new IllegalArgumentException("Invalid point reorder indices: " + from + " -> " + to);
+            }
+
             pathClip.points.move(from, to);
             BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
 
@@ -439,71 +451,7 @@ public class BbsCameraVfxMcpTools
         if ("set_interp".equals(action))
         {
             Keyframe<?> kf = findKeyframe(channel, args);
-            kf.preNotify();
-
-            if (args.has("interp") && !args.get("interp").isJsonNull())
-            {
-                kf.getInterpolation().setInterp(Interpolations.get(args.get("interp").getAsString()));
-            }
-
-            if (args.has("v1") && !args.get("v1").isJsonNull())
-            {
-                kf.getInterpolation().setV1(args.get("v1").getAsDouble());
-            }
-
-            if (args.has("v2") && !args.get("v2").isJsonNull())
-            {
-                kf.getInterpolation().setV2(args.get("v2").getAsDouble());
-            }
-
-            if (args.has("v3") && !args.get("v3").isJsonNull())
-            {
-                kf.getInterpolation().setV3(args.get("v3").getAsDouble());
-            }
-
-            if (args.has("v4") && !args.get("v4").isJsonNull())
-            {
-                kf.getInterpolation().setV4(args.get("v4").getAsDouble());
-            }
-
-            if (args.has("lx") && !args.get("lx").isJsonNull())
-            {
-                kf.lx = args.get("lx").getAsFloat();
-            }
-
-            if (args.has("ly") && !args.get("ly").isJsonNull())
-            {
-                kf.ly = args.get("ly").getAsFloat();
-            }
-
-            if (args.has("rx") && !args.get("rx").isJsonNull())
-            {
-                kf.rx = args.get("rx").getAsFloat();
-            }
-
-            if (args.has("ry") && !args.get("ry").isJsonNull())
-            {
-                kf.ry = args.get("ry").getAsFloat();
-            }
-
-            if (args.has("duration") && !args.get("duration").isJsonNull())
-            {
-                kf.setDuration(args.get("duration").getAsFloat());
-            }
-
-            if (args.has("motionShift") && !args.get("motionShift").isJsonNull())
-            {
-                kf.setMotionShift(args.get("motionShift").getAsFloat());
-            }
-
-            if (args.has("shape") && !args.get("shape").isJsonNull())
-            {
-                KeyframeStyle style = kf.getStyle().copy();
-                style.setShape(KeyframeShape.valueOf(args.get("shape").getAsString().toUpperCase(Locale.ROOT)));
-                kf.setStyle(style);
-            }
-
-            kf.postNotify();
+            applyCurveInterpArgs(kf, args);
             BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
 
             JsonObject out = new JsonObject();
@@ -534,7 +482,7 @@ public class BbsCameraVfxMcpTools
 
         if ("shift".equals(action))
         {
-            float offset = args.get("offset").getAsFloat();
+            float offset = BbsAnimationMcpTools.requireFloat(args, "offset");
             channel.moveX(offset);
             BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
 
@@ -578,6 +526,76 @@ public class BbsCameraVfxMcpTools
         }
 
         throw new IllegalArgumentException("Unsupported keyframe_curve action: " + action);
+    }
+
+
+    public static void applyCurveInterpArgs(Keyframe<?> kf, JsonObject args)
+    {
+        kf.preNotify();
+
+        if (BbsAnimationMcpTools.hasArg(args, "interp"))
+        {
+            kf.getInterpolation().setInterp(Interpolations.get(args.get("interp").getAsString()));
+        }
+
+        if (BbsAnimationMcpTools.hasArg(args, "v1"))
+        {
+            kf.getInterpolation().setV1(args.get("v1").getAsDouble());
+        }
+
+        if (BbsAnimationMcpTools.hasArg(args, "v2"))
+        {
+            kf.getInterpolation().setV2(args.get("v2").getAsDouble());
+        }
+
+        if (BbsAnimationMcpTools.hasArg(args, "v3"))
+        {
+            kf.getInterpolation().setV3(args.get("v3").getAsDouble());
+        }
+
+        if (BbsAnimationMcpTools.hasArg(args, "v4"))
+        {
+            kf.getInterpolation().setV4(args.get("v4").getAsDouble());
+        }
+
+        if (BbsAnimationMcpTools.hasArg(args, "lx"))
+        {
+            kf.lx = args.get("lx").getAsFloat();
+        }
+
+        if (BbsAnimationMcpTools.hasArg(args, "ly"))
+        {
+            kf.ly = args.get("ly").getAsFloat();
+        }
+
+        if (BbsAnimationMcpTools.hasArg(args, "rx"))
+        {
+            kf.rx = args.get("rx").getAsFloat();
+        }
+
+        if (BbsAnimationMcpTools.hasArg(args, "ry"))
+        {
+            kf.ry = args.get("ry").getAsFloat();
+        }
+
+        if (BbsAnimationMcpTools.hasArg(args, "duration"))
+        {
+            kf.setDuration(args.get("duration").getAsFloat());
+        }
+
+        if (BbsAnimationMcpTools.hasArg(args, "motionShift"))
+        {
+            kf.setMotionShift(args.get("motionShift").getAsFloat());
+        }
+
+        if (BbsAnimationMcpTools.hasArg(args, "shape"))
+        {
+            KeyframeStyle style = kf.getStyle().copy();
+            style.setShape(KeyframeShape.valueOf(args.get("shape").getAsString().toUpperCase(Locale.ROOT)));
+            kf.setStyle(style);
+        }
+
+        kf.postNotify();
     }
 
 

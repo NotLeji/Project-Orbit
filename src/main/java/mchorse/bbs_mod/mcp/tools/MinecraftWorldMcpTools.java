@@ -73,39 +73,7 @@ public class MinecraftWorldMcpTools
 
         if ("sphere".equals(action))
         {
-            int cx = MinecraftServerTools.requireInt(args, "x");
-            int cy = MinecraftServerTools.requireInt(args, "y");
-            int cz = MinecraftServerTools.requireInt(args, "z");
-            int r = MinecraftServerTools.requireInt(args, "radius");
-            boolean hollow = BbsAnimationMcpTools.optionalBool(args, "hollow", false);
-            validateBoxVolume(cx - r, cy - r, cz - r, cx + r, cy + r, cz + r, MAX_BUILD_BLOCKS);
-            BlockState state = parseBlockState(world, MinecraftServerTools.requireString(args, "block"));
-            int placed = 0;
-            int r2 = r * r;
-            int inner2 = hollow ? Math.max(0, (r - 1) * (r - 1)) : -1;
-
-            for (int x = cx - r; x <= cx + r; x++)
-            {
-                for (int y = cy - r; y <= cy + r; y++)
-                {
-                    for (int z = cz - r; z <= cz + r; z++)
-                    {
-                        int d2 = (x - cx) * (x - cx) + (y - cy) * (y - cy) + (z - cz) * (z - cz);
-
-                        if (d2 <= r2 && (!hollow || d2 >= inner2))
-                        {
-                            world.setBlockState(new BlockPos(x, y, z), state, Block.NOTIFY_ALL);
-                            placed++;
-                        }
-                    }
-                }
-            }
-
-            JsonObject out = new JsonObject();
-            out.addProperty("action", action);
-            out.addProperty("placed", placed);
-
-            return out;
+            return buildSphere(world, args);
         }
 
         int x1 = MinecraftServerTools.requireInt(args, "x1");
@@ -125,126 +93,174 @@ public class MinecraftWorldMcpTools
         if ("clear".equals(action))
         {
             int cleared = StructureSaver.clear(world, new BlockPos(minX, minY, minZ), new BlockPos(maxX, maxY, maxZ));
-            JsonObject out = new JsonObject();
-            out.addProperty("action", action);
-            out.addProperty("cleared", cleared);
 
-            return out;
+            return countResult(action, "cleared", cleared);
         }
 
         if ("clone".equals(action))
         {
-            int destX = MinecraftServerTools.requireInt(args, "destX");
-            int destY = MinecraftServerTools.requireInt(args, "destY");
-            int destZ = MinecraftServerTools.requireInt(args, "destZ");
-            boolean skipAir = BbsAnimationMcpTools.optionalBool(args, "skipAir", false);
-            int dx = maxX - minX + 1;
-            int dy = maxY - minY + 1;
-            int dz = maxZ - minZ + 1;
-            BlockState[] snapshot = new BlockState[dx * dy * dz];
-            int idx = 0;
-
-            for (int x = minX; x <= maxX; x++)
-            {
-                for (int y = minY; y <= maxY; y++)
-                {
-                    for (int z = minZ; z <= maxZ; z++)
-                    {
-                        snapshot[idx++] = world.getBlockState(new BlockPos(x, y, z));
-                    }
-                }
-            }
-
-            idx = 0;
-            int copied = 0;
-
-            for (int ox = 0; ox < dx; ox++)
-            {
-                for (int oy = 0; oy < dy; oy++)
-                {
-                    for (int oz = 0; oz < dz; oz++)
-                    {
-                        BlockState st = snapshot[idx++];
-
-                        if (skipAir && st.isAir())
-                        {
-                            continue;
-                        }
-
-                        world.setBlockState(new BlockPos(destX + ox, destY + oy, destZ + oz), st, Block.NOTIFY_ALL);
-                        copied++;
-                    }
-                }
-            }
-
-            JsonObject out = new JsonObject();
-            out.addProperty("action", action);
-            out.addProperty("copied", copied);
-
-            return out;
+            return cloneRegion(world, args, minX, minY, minZ, maxX, maxY, maxZ);
         }
 
         BlockState state = parseBlockState(world, MinecraftServerTools.requireString(args, "block"));
 
         if ("fill".equals(action) || "hollow_box".equals(action))
         {
-            boolean hollow = "hollow_box".equals(action);
-            int placed = 0;
-
-            for (int x = minX; x <= maxX; x++)
-            {
-                for (int y = minY; y <= maxY; y++)
-                {
-                    for (int z = minZ; z <= maxZ; z++)
-                    {
-                        if (hollow && x > minX && x < maxX && y > minY && y < maxY && z > minZ && z < maxZ)
-                        {
-                            continue;
-                        }
-
-                        world.setBlockState(new BlockPos(x, y, z), state, Block.NOTIFY_ALL);
-                        placed++;
-                    }
-                }
-            }
-
-            JsonObject out = new JsonObject();
-            out.addProperty("action", action);
-            out.addProperty("placed", placed);
-
-            return out;
+            return fillOrHollowBox(world, action, state, minX, minY, minZ, maxX, maxY, maxZ);
         }
 
         if ("replace".equals(action))
         {
             BlockState filter = parseBlockState(world, MinecraftServerTools.requireString(args, "filterBlock"));
-            int replaced = 0;
 
-            for (int x = minX; x <= maxX; x++)
-            {
-                for (int y = minY; y <= maxY; y++)
-                {
-                    for (int z = minZ; z <= maxZ; z++)
-                    {
-                        BlockPos pos = new BlockPos(x, y, z);
-
-                        if (world.getBlockState(pos).isOf(filter.getBlock()))
-                        {
-                            world.setBlockState(pos, state, Block.NOTIFY_ALL);
-                            replaced++;
-                        }
-                    }
-                }
-            }
-
-            JsonObject out = new JsonObject();
-            out.addProperty("action", action);
-            out.addProperty("replaced", replaced);
-
-            return out;
+            return replaceBlocks(world, state, filter, minX, minY, minZ, maxX, maxY, maxZ);
         }
 
         throw new IllegalArgumentException("Unsupported world_build action: " + action);
+    }
+
+
+    private static JsonObject buildSphere(ServerWorld world, JsonObject args)
+    {
+        int cx = MinecraftServerTools.requireInt(args, "x");
+        int cy = MinecraftServerTools.requireInt(args, "y");
+        int cz = MinecraftServerTools.requireInt(args, "z");
+        int r = MinecraftServerTools.requireInt(args, "radius");
+        boolean hollow = BbsAnimationMcpTools.optionalBool(args, "hollow", false);
+        validateBoxVolume(cx - r, cy - r, cz - r, cx + r, cy + r, cz + r, MAX_BUILD_BLOCKS);
+        BlockState state = parseBlockState(world, MinecraftServerTools.requireString(args, "block"));
+        int placed = 0;
+        int r2 = r * r;
+        int inner2 = hollow ? Math.max(0, (r - 1) * (r - 1)) : -1;
+
+        for (int x = cx - r; x <= cx + r; x++)
+        {
+            for (int y = cy - r; y <= cy + r; y++)
+            {
+                for (int z = cz - r; z <= cz + r; z++)
+                {
+                    int d2 = (x - cx) * (x - cx) + (y - cy) * (y - cy) + (z - cz) * (z - cz);
+
+                    if (d2 <= r2 && (!hollow || d2 >= inner2))
+                    {
+                        world.setBlockState(new BlockPos(x, y, z), state, Block.NOTIFY_ALL);
+                        placed++;
+                    }
+                }
+            }
+        }
+
+        return countResult("sphere", "placed", placed);
+    }
+
+
+    private static JsonObject cloneRegion(ServerWorld world, JsonObject args, int minX, int minY, int minZ, int maxX, int maxY, int maxZ)
+    {
+        int destX = MinecraftServerTools.requireInt(args, "destX");
+        int destY = MinecraftServerTools.requireInt(args, "destY");
+        int destZ = MinecraftServerTools.requireInt(args, "destZ");
+        boolean skipAir = BbsAnimationMcpTools.optionalBool(args, "skipAir", false);
+        int dx = maxX - minX + 1;
+        int dy = maxY - minY + 1;
+        int dz = maxZ - minZ + 1;
+        BlockState[] snapshot = new BlockState[dx * dy * dz];
+        int idx = 0;
+
+        for (int x = minX; x <= maxX; x++)
+        {
+            for (int y = minY; y <= maxY; y++)
+            {
+                for (int z = minZ; z <= maxZ; z++)
+                {
+                    snapshot[idx++] = world.getBlockState(new BlockPos(x, y, z));
+                }
+            }
+        }
+
+        idx = 0;
+        int copied = 0;
+
+        for (int ox = 0; ox < dx; ox++)
+        {
+            for (int oy = 0; oy < dy; oy++)
+            {
+                for (int oz = 0; oz < dz; oz++)
+                {
+                    BlockState st = snapshot[idx++];
+
+                    if (skipAir && st.isAir())
+                    {
+                        continue;
+                    }
+
+                    world.setBlockState(new BlockPos(destX + ox, destY + oy, destZ + oz), st, Block.NOTIFY_ALL);
+                    copied++;
+                }
+            }
+        }
+
+        return countResult("clone", "copied", copied);
+    }
+
+
+    private static JsonObject fillOrHollowBox(ServerWorld world, String action, BlockState state, int minX, int minY, int minZ, int maxX, int maxY, int maxZ)
+    {
+        boolean hollow = "hollow_box".equals(action);
+        int placed = 0;
+
+        for (int x = minX; x <= maxX; x++)
+        {
+            for (int y = minY; y <= maxY; y++)
+            {
+                for (int z = minZ; z <= maxZ; z++)
+                {
+                    if (hollow && x > minX && x < maxX && y > minY && y < maxY && z > minZ && z < maxZ)
+                    {
+                        continue;
+                    }
+
+                    world.setBlockState(new BlockPos(x, y, z), state, Block.NOTIFY_ALL);
+                    placed++;
+                }
+            }
+        }
+
+        return countResult(action, "placed", placed);
+    }
+
+
+    private static JsonObject replaceBlocks(ServerWorld world, BlockState state, BlockState filter, int minX, int minY, int minZ, int maxX, int maxY, int maxZ)
+    {
+        int replaced = 0;
+
+        for (int x = minX; x <= maxX; x++)
+        {
+            for (int y = minY; y <= maxY; y++)
+            {
+                for (int z = minZ; z <= maxZ; z++)
+                {
+                    BlockPos pos = new BlockPos(x, y, z);
+
+                    if (world.getBlockState(pos).isOf(filter.getBlock()))
+                    {
+                        world.setBlockState(pos, state, Block.NOTIFY_ALL);
+                        replaced++;
+                    }
+                }
+            }
+        }
+
+        return countResult("replace", "replaced", replaced);
+    }
+
+
+    private static JsonObject countResult(String action, String field, int count)
+    {
+        JsonObject out = new JsonObject();
+        out.addProperty("action", action);
+        out.addProperty(field, count);
+
+        return out;
     }
 
 
@@ -303,7 +319,7 @@ public class MinecraftWorldMcpTools
             int cx = MinecraftServerTools.requireInt(args, "x");
             int cy = MinecraftServerTools.requireInt(args, "y");
             int cz = MinecraftServerTools.requireInt(args, "z");
-            int r = args.has("radius") && !args.get("radius").isJsonNull() ? Math.min(16, Math.max(1, args.get("radius").getAsInt())) : 8;
+            int r = Math.min(15, Math.max(1, BbsAnimationMcpTools.optInt(args, "radius", 8)));
             int maxResults = args.has("maxResults") && !args.get("maxResults").isJsonNull() ? Math.min(500, args.get("maxResults").getAsInt()) : 100;
             String query = MinecraftServerTools.requireString(args, "query").toLowerCase();
             validateBoxVolume(cx - r, cy - r, cz - r, cx + r, cy + r, cz + r, MAX_SCAN_BLOCKS);

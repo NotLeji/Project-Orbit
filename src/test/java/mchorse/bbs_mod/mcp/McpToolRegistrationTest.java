@@ -2,7 +2,6 @@ package mchorse.bbs_mod.mcp;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import mchorse.bbs_mod.camera.clips.overwrite.IdleClip;
 import mchorse.bbs_mod.camera.clips.overwrite.PathClip;
@@ -12,6 +11,8 @@ import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.film.replays.tracks.TrackId;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.forms.StructureForm;
+import mchorse.bbs_mod.forms.forms.lights.AreaLightForm;
+import mchorse.bbs_mod.forms.forms.lights.PointLightForm;
 import mchorse.bbs_mod.forms.forms.lights.SpotLightForm;
 import mchorse.bbs_mod.mcp.tools.BbsAnimationMcpTools;
 import mchorse.bbs_mod.mcp.tools.BbsCameraVfxMcpTools;
@@ -22,14 +23,19 @@ import mchorse.bbs_mod.mcp.tools.BbsSceneMcpTools;
 import mchorse.bbs_mod.mcp.tools.MinecraftClientTools;
 import mchorse.bbs_mod.mcp.tools.MinecraftServerTools;
 import mchorse.bbs_mod.mcp.tools.MinecraftWorldMcpTools;
+import mchorse.bbs_mod.physics.chain.FormChain;
 import mchorse.bbs_mod.physics.forms.FormBody;
 import mchorse.bbs_mod.physics.forms.PhysicsForms;
+import mchorse.bbs_mod.physics.ragdoll.FormRagdoll;
 import mchorse.bbs_mod.physics.structure.StructureDestruction;
 import mchorse.bbs_mod.settings.values.core.ValueStableList;
 import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.utils.clips.Clips;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
+import mchorse.bbs_mod.utils.pose.Pose;
 import mchorse.bbs_mod.utils.pose.PoseTransform;
+
+import java.util.Set;
 
 public class McpToolRegistrationTest
 {
@@ -41,6 +47,60 @@ public class McpToolRegistrationTest
         BbsCommonTools.register(registry);
         BbsClientTools.register(registry);
 
+        assertAllRegisteredTools(registry);
+
+        if (!BbsCommonTools.isProtectedMcpPath("mcp") || !BbsCommonTools.isProtectedMcpPath("mcp.token/"))
+        {
+            throw new AssertionError("Expected mcp and mcp.token/ to be protected");
+        }
+
+        ReplayKeyframes keyframes = new ReplayKeyframes("test");
+        KeyframeChannel slotChannel = (KeyframeChannel) keyframes.get("selected_slot");
+        int idx = BbsCommonTools.insertKeyframeValue(slotChannel, 10F, new JsonPrimitive(3));
+
+        if (idx < 0 || !Integer.valueOf(3).equals(slotChannel.get(idx).getValue()))
+        {
+            throw new AssertionError("Expected Integer keyframe value 3 on selected_slot");
+        }
+
+        ValueStableList<ValueString> stableList = new ValueStableList<>("replays")
+        {
+            @Override
+            protected ValueString create(String id)
+            {
+                return new ValueString(id, "");
+            }
+        };
+        ValueString added = new ValueString("", "actor");
+        stableList.add(added);
+
+        if (added.getId() == null || added.getId().length() != 8)
+        {
+            throw new AssertionError("Expected 8-hex stable replayId, got: " + added.getId());
+        }
+
+        Clips camera = new Clips("camera", null);
+        IdleClip clip = new IdleClip();
+        clip.tick.set(0);
+        clip.duration.set(240);
+        camera.addClip(clip);
+
+        if (camera.calculateDuration() != 240)
+        {
+            throw new AssertionError("Expected camera duration 240, got: " + camera.calculateDuration());
+        }
+
+        BbsCommonTools.setFilmBridge(null);
+        BbsSceneMcpTools.setClientAssetSupplier(null);
+
+        assertNewToolBehaviors();
+
+        System.out.println("McpToolRegistrationTest PASSED (85 tools)");
+    }
+
+
+    private static void assertAllRegisteredTools(McpToolRegistry registry)
+    {
         assertTool(registry, "mc_get_status", false);
         assertTool(registry, "mc_run_command", true);
         assertTool(registry, "mc_get_block", false);
@@ -142,54 +202,6 @@ public class McpToolRegistrationTest
         {
             throw new AssertionError("Expected 85 registered MCP tools, got: " + registry.listTools().size());
         }
-
-        if (!BbsCommonTools.isProtectedMcpPath("mcp") || !BbsCommonTools.isProtectedMcpPath("mcp.token/"))
-        {
-            throw new AssertionError("Expected mcp and mcp.token/ to be protected");
-        }
-
-        ReplayKeyframes keyframes = new ReplayKeyframes("test");
-        KeyframeChannel slotChannel = (KeyframeChannel) keyframes.get("selected_slot");
-        int idx = BbsCommonTools.insertKeyframeValue(slotChannel, 10F, new JsonPrimitive(3));
-
-        if (idx < 0 || !Integer.valueOf(3).equals(slotChannel.get(idx).getValue()))
-        {
-            throw new AssertionError("Expected Integer keyframe value 3 on selected_slot");
-        }
-
-        ValueStableList<ValueString> stableList = new ValueStableList<>("replays")
-        {
-            @Override
-            protected ValueString create(String id)
-            {
-                return new ValueString(id, "");
-            }
-        };
-        ValueString added = new ValueString("", "actor");
-        stableList.add(added);
-
-        if (added.getId() == null || added.getId().length() != 8)
-        {
-            throw new AssertionError("Expected 8-hex stable replayId, got: " + added.getId());
-        }
-
-        Clips camera = new Clips("camera", null);
-        IdleClip clip = new IdleClip();
-        clip.tick.set(0);
-        clip.duration.set(240);
-        camera.addClip(clip);
-
-        if (camera.calculateDuration() != 240)
-        {
-            throw new AssertionError("Expected camera duration 240, got: " + camera.calculateDuration());
-        }
-
-        BbsCommonTools.setFilmBridge(null);
-        BbsSceneMcpTools.setClientAssetSupplier(null);
-
-        assertNewToolBehaviors();
-
-        System.out.println("McpToolRegistrationTest PASSED (85 tools)");
     }
 
 
@@ -216,9 +228,34 @@ public class McpToolRegistrationTest
             throw new AssertionError("Expected 1 bone track keyframe with 90deg -> pi/2 rad");
         }
 
+        KeyframeChannel poseTrack = props.getOrCreate(mf, TrackId.property("", "pose"));
+        Pose fullPose = new Pose();
+        fullPose.getOrCreate("head").rotate.set(0.2F, 0F, 0F);
+        poseTrack.insert(5F, fullPose);
+
+        if (poseTrack.getKeyframes().size() != 1)
+        {
+            throw new AssertionError("Expected 1 full pose track keyframe");
+        }
+
+        /* Keyframe curve Bezier handles + shift */
+        JsonObject curveArgs = new JsonObject();
+        curveArgs.addProperty("interp", "bezier");
+        curveArgs.addProperty("lx", 3F);
+        curveArgs.addProperty("rx", 7F);
+        BbsCameraVfxMcpTools.applyCurveInterpArgs(boneTrack.get(0), curveArgs);
+        boneTrack.moveX(5F);
+
+        if (!"bezier".equals(boneTrack.get(0).getInterpolation().getKey()) || boneTrack.get(0).lx != 3F || boneTrack.get(0).getTick() != 15F)
+        {
+            throw new AssertionError("Expected Bezier curve handles and shifted tick 15");
+        }
+
         /* PathClip + Envelope */
         PathClip pathClip = new PathClip();
         pathClip.points.add(new Position(1F, 2F, 3F, 10F, 20F));
+        pathClip.points.add(new Position(4F, 5F, 6F, 30F, 40F));
+        pathClip.points.remove(1);
         JsonObject envArgs = new JsonObject();
         envArgs.addProperty("enabled", true);
         envArgs.addProperty("fadeIn", 15F);
@@ -229,32 +266,46 @@ public class McpToolRegistrationTest
             throw new AssertionError("Expected PathClip point and envelope updates");
         }
 
-        /* SpotLightForm + LightAir + LightToon */
+        /* SpotLightForm + PointLightForm + AreaLightForm + LightAir + LightToon */
         SpotLightForm light = new SpotLightForm();
         JsonObject lightArgs = new JsonObject();
         lightArgs.addProperty("intensity", 4.5F);
         lightArgs.addProperty("angle", 60F);
         JsonObject airObj = new JsonObject();
-        airObj.addProperty("beam", 2.0F);
+        airObj.addProperty("beam", 2F);
         lightArgs.add("air", airObj);
         JsonObject toonObj = new JsonObject();
         toonObj.addProperty("enabled", true);
         lightArgs.add("toon", toonObj);
         BbsSceneMcpTools.applyLightFormArgs(light, lightArgs);
 
-        if (light.intensity.get() != 4.5F || light.angle.get() != 60F || light.air.get().beam != 2.0F || !light.toon.get().enabled)
+        PointLightForm pointLight = new PointLightForm();
+        JsonObject plArgs = new JsonObject();
+        plArgs.addProperty("sourceRadius", 1.5F);
+        BbsSceneMcpTools.applyLightFormArgs(pointLight, plArgs);
+
+        AreaLightForm areaLight = new AreaLightForm();
+        JsonObject alArgs = new JsonObject();
+        alArgs.addProperty("width", 4F);
+        alArgs.addProperty("height", 2F);
+        BbsSceneMcpTools.applyLightFormArgs(areaLight, alArgs);
+
+        if (light.intensity.get() != 4.5F || light.angle.get() != 60F || light.air.get().beam != 2F || !light.toon.get().enabled
+            || pointLight.sourceRadius.get() != 1.5F || areaLight.width.get() != 4F)
         {
-            throw new AssertionError("Expected SpotLightForm / air / toon updates");
+            throw new AssertionError("Expected LightForm / air / toon updates");
         }
 
-        /* Physics form modifiers */
+        /* Physics form modifiers: FormBody, FormRagdoll, FormChain, StructureDestruction */
         PhysicsForms.setBody(mf, FormBody.added());
+        FormRagdoll ragdoll = FormRagdoll.EMPTY.withEnabled(true);
+        FormChain chain = new FormChain(true, Set.of("cape"), 0.5F, 0.2F, 1F, 1F, false, 0F, 45F);
         StructureForm sf = new StructureForm();
         StructureDestruction.setStrength(sf, 3.5F);
 
-        if (!PhysicsForms.isSimulated(mf) || StructureDestruction.strength(sf) != 3.5F)
+        if (!PhysicsForms.isSimulated(mf) || !ragdoll.enabled() || !chain.enabled() || StructureDestruction.strength(sf) != 3.5F)
         {
-            throw new AssertionError("Expected physics FormBody and StructureDestruction updates");
+            throw new AssertionError("Expected physics FormBody, FormRagdoll, FormChain, and StructureDestruction updates");
         }
 
         /* Safety cap checks */

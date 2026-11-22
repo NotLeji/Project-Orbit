@@ -244,6 +244,30 @@ public class BbsDirectorClientTools
 
         out.add("materials", matsArr);
 
+        JsonArray defaultPoseBones = new JsonArray();
+
+        if (inst.getDefaultPose() != null)
+        {
+            for (String bone : inst.getDefaultPose().transforms.keySet())
+            {
+                defaultPoseBones.add(bone);
+            }
+        }
+
+        out.add("defaultPoseBones", defaultPoseBones);
+
+        JsonArray sneakingPoseBones = new JsonArray();
+
+        if (inst.getSneakingPose() != null)
+        {
+            for (String bone : inst.getSneakingPose().transforms.keySet())
+            {
+                sneakingPoseBones.add(bone);
+            }
+        }
+
+        out.add("sneakingPoseBones", sneakingPoseBones);
+
         return out;
     }
 
@@ -386,6 +410,7 @@ public class BbsDirectorClientTools
     {
         CameraController cc = BBSModClient.getCameraController();
         Vector3d pos = cc.getPosition();
+        Vector3d orbitCenter = controller.orbit.getOrbitCenter(0F);
         JsonObject out = new JsonObject();
         out.addProperty("povMode", controller.getPovMode());
         out.addProperty("flying", panel.isFlying());
@@ -393,10 +418,19 @@ public class BbsDirectorClientTools
         out.addProperty("x", pos.x);
         out.addProperty("y", pos.y);
         out.addProperty("z", pos.z);
-        out.addProperty("yaw", Math.toDegrees(cc.getYaw()));
-        out.addProperty("pitch", Math.toDegrees(cc.getPitch()));
-        out.addProperty("roll", Math.toDegrees(cc.getRoll()));
-        out.addProperty("fov", Math.toDegrees(cc.getFOV()));
+        out.addProperty("yaw", cc.getYaw());
+        out.addProperty("pitch", cc.getPitch());
+        out.addProperty("roll", cc.getRoll());
+        out.addProperty("fov", cc.getFOV());
+
+        if (orbitCenter != null)
+        {
+            JsonArray oc = new JsonArray();
+            oc.add(orbitCenter.x);
+            oc.add(orbitCenter.y);
+            oc.add(orbitCenter.z);
+            out.add("orbitCenter", oc);
+        }
 
         return out;
     }
@@ -419,6 +453,7 @@ public class BbsDirectorClientTools
 
         List<NativeImage> frames = new ArrayList<>();
         JsonArray savedFiles = new JsonArray();
+        int[] prevState = null;
 
         try
         {
@@ -431,6 +466,13 @@ public class BbsDirectorClientTools
                     return null;
                 });
             }
+
+            prevState = McpDispatcher.runOnClient(() ->
+            {
+                UIFilmPanel panel = BbsClientTools.requireOpenPanel();
+
+                return new int[] {panel.getController().getPovMode(), panel.getCursor()};
+            });
 
             for (int i = 0; i < ticks.size(); i++)
             {
@@ -516,6 +558,20 @@ public class BbsDirectorClientTools
         }
         finally
         {
+            if (prevState != null)
+            {
+                int prevPov = prevState[0];
+                int prevCursor = prevState[1];
+                McpDispatcher.runOnClient(() ->
+                {
+                    UIFilmPanel panel = BbsClientTools.requireOpenPanel();
+                    panel.getController().setPov(prevPov);
+                    panel.setCursor(prevCursor);
+
+                    return null;
+                });
+            }
+
             for (NativeImage img : frames)
             {
                 img.close();
@@ -709,6 +765,7 @@ public class BbsDirectorClientTools
             out.addProperty("ready", status.ready());
             out.addProperty("waiting", status.waiting());
             out.addProperty("full", status.full());
+            out.addProperty("lostAt", status.lostAt());
             out.addProperty("bodies", status.bodies());
             out.addProperty("ghosts", status.ghosts());
             out.addProperty("outside", status.outside());

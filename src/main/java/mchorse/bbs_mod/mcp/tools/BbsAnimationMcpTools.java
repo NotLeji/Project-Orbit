@@ -27,7 +27,6 @@ import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.settings.values.core.ValuePose;
 import mchorse.bbs_mod.utils.clips.Clip;
-import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.interps.Interpolations;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
@@ -36,8 +35,6 @@ import mchorse.bbs_mod.utils.pose.Pose;
 import mchorse.bbs_mod.utils.pose.PoseTransform;
 import mchorse.bbs_mod.utils.pose.Transform;
 
-import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -710,7 +707,7 @@ public class BbsAnimationMcpTools
         else
         {
             String bone = MinecraftServerTools.requireString(args, "bone");
-            float tick = args.get("tick").getAsFloat();
+            float tick = requireFloat(args, "tick");
             KeyframeChannel ch = replay.properties.getOrCreate(root, TrackId.bone(cleanPath, bone));
 
             if (ch == null)
@@ -740,7 +737,7 @@ public class BbsAnimationMcpTools
     {
         boolean degrees = !optionalBool(args, "radians", false);
         boolean overlay = optionalBool(args, "overlay", false);
-        float tick = args.get("tick").getAsFloat();
+        float tick = requireFloat(args, "tick");
         String cleanPath = formPath == null ? "" : formPath;
         String propName = overlay ? "pose_overlay" : "pose";
         KeyframeChannel ch = replay.properties.getOrCreate(root, TrackId.property(cleanPath, propName));
@@ -844,6 +841,7 @@ public class BbsAnimationMcpTools
         {
             JsonObject t = new JsonObject();
             t.addProperty("track", entry.getKey().toKey());
+            t.addProperty("factory", entry.getValue().getFactory().getClass().getSimpleName());
             t.addProperty("count", entry.getValue().getKeyframes().size());
             tracks.add(t);
         }
@@ -904,6 +902,24 @@ public class BbsAnimationMcpTools
             return out;
         }
 
+        if ("delete".equals(action))
+        {
+            KeyframeChannel existing = replay.properties.get(trackId);
+            int removed = existing != null ? deleteFromChannel(existing, args) : 0;
+
+            if (removed > 0)
+            {
+                BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+            }
+
+            JsonObject out = new JsonObject();
+            out.addProperty("track", trackId.toKey());
+            out.addProperty("removed", removed);
+            out.addProperty("saved", removed > 0);
+
+            return out;
+        }
+
         KeyframeChannel ch = replay.properties.getOrCreate(root, trackId);
 
         if (ch == null)
@@ -913,7 +929,7 @@ public class BbsAnimationMcpTools
 
         if ("set".equals(action))
         {
-            float tick = args.get("tick").getAsFloat();
+            float tick = requireFloat(args, "tick");
             Object val = parseFactoryValue(ch.getFactory(), args.get("value"));
             int idx = ch.insert(tick, val);
             applyOptionalInterp(ch, idx, args);
@@ -930,13 +946,13 @@ public class BbsAnimationMcpTools
 
         if ("bulk".equals(action))
         {
-            JsonArray entries = args.getAsJsonArray("entries");
+            JsonArray entries = requireArray(args, "entries");
             int inserted = 0;
 
             for (JsonElement el : entries)
             {
                 JsonObject e = el.getAsJsonObject();
-                float tick = e.get("tick").getAsFloat();
+                float tick = requireFloat(e, "tick");
                 Object val = parseFactoryValue(ch.getFactory(), e.get("value"));
                 int idx = ch.insert(tick, val);
                 applyOptionalInterp(ch, idx, e);
@@ -948,19 +964,6 @@ public class BbsAnimationMcpTools
             JsonObject out = new JsonObject();
             out.addProperty("track", trackId.toKey());
             out.addProperty("inserted", inserted);
-            out.addProperty("saved", true);
-
-            return out;
-        }
-
-        if ("delete".equals(action))
-        {
-            int removed = deleteFromChannel(ch, args);
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
-
-            JsonObject out = new JsonObject();
-            out.addProperty("track", trackId.toKey());
-            out.addProperty("removed", removed);
             out.addProperty("saved", true);
 
             return out;
@@ -1223,15 +1226,55 @@ public class BbsAnimationMcpTools
     }
 
 
+    public static boolean hasArg(JsonObject args, String key)
+    {
+        return args != null && args.has(key) && !args.get(key).isJsonNull();
+    }
+
+
+    public static float requireFloat(JsonObject args, String key)
+    {
+        if (!hasArg(args, key))
+        {
+            throw new IllegalArgumentException("Missing required number parameter: " + key);
+        }
+
+        return args.get(key).getAsFloat();
+    }
+
+
+    public static JsonArray requireArray(JsonObject args, String key)
+    {
+        if (!hasArg(args, key) || !args.get(key).isJsonArray())
+        {
+            throw new IllegalArgumentException("Missing required array parameter: " + key);
+        }
+
+        return args.getAsJsonArray(key);
+    }
+
+
+    public static float optFloat(JsonObject args, String key, float fallback)
+    {
+        return hasArg(args, key) ? args.get(key).getAsFloat() : fallback;
+    }
+
+
+    public static int optInt(JsonObject args, String key, int fallback)
+    {
+        return hasArg(args, key) ? args.get(key).getAsInt() : fallback;
+    }
+
+
     public static String optionalString(JsonObject args, String key)
     {
-        return args != null && args.has(key) && !args.get(key).isJsonNull() ? args.get(key).getAsString() : null;
+        return hasArg(args, key) ? args.get(key).getAsString() : null;
     }
 
 
     public static boolean optionalBool(JsonObject args, String key, boolean fallback)
     {
-        return args != null && args.has(key) && !args.get(key).isJsonNull() ? args.get(key).getAsBoolean() : fallback;
+        return hasArg(args, key) ? args.get(key).getAsBoolean() : fallback;
     }
 
 

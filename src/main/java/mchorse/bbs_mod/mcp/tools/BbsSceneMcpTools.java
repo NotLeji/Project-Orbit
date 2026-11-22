@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.blocks.ModelBlock;
+import mchorse.bbs_mod.blocks.ModelBlockSound;
 import mchorse.bbs_mod.blocks.entities.ModelBlockEntity;
 import mchorse.bbs_mod.blocks.entities.ModelProperties;
 import mchorse.bbs_mod.data.DataToString;
@@ -222,6 +223,9 @@ public class BbsSceneMcpTools
             o.addProperty("x", l.x);
             o.addProperty("y", l.y);
             o.addProperty("z", l.z);
+            o.addProperty("dirX", l.dirX);
+            o.addProperty("dirY", l.dirY);
+            o.addProperty("dirZ", l.dirZ);
             o.addProperty("r", l.r);
             o.addProperty("g", l.g);
             o.addProperty("b", l.b);
@@ -233,6 +237,18 @@ public class BbsSceneMcpTools
             if (l.formId != null)
             {
                 o.addProperty("formId", l.formId);
+            }
+
+            if (l.groups != null && !l.groups.isEmpty())
+            {
+                JsonArray grp = new JsonArray();
+
+                for (String g : l.groups)
+                {
+                    grp.add(g);
+                }
+
+                o.add("groups", grp);
             }
 
             arr.add(o);
@@ -362,59 +378,78 @@ public class BbsSceneMcpTools
 
     public static void applyLightFormArgs(LightForm lf, JsonObject args)
     {
-        if (args.has("color") && !args.get("color").isJsonNull())
+        if (BbsAnimationMcpTools.hasArg(args, "color"))
         {
+            lf.color.preNotify();
             lf.color.get().set(BbsAnimationMcpTools.parseColorInt(args.get("color")));
+            lf.color.postNotify();
         }
 
-        if (args.has("intensity") && !args.get("intensity").isJsonNull())
+        if (BbsAnimationMcpTools.hasArg(args, "intensity"))
         {
             lf.intensity.set(args.get("intensity").getAsFloat());
         }
 
-        if (args.has("range") && !args.get("range").isJsonNull())
+        if (BbsAnimationMcpTools.hasArg(args, "range"))
         {
             lf.range.set(args.get("range").getAsFloat());
         }
 
-        if (args.has("useTemperature") && !args.get("useTemperature").isJsonNull())
+        if (BbsAnimationMcpTools.hasArg(args, "useTemperature"))
         {
             lf.useTemperature.set(args.get("useTemperature").getAsBoolean());
         }
 
-        if (args.has("temperature") && !args.get("temperature").isJsonNull())
+        if (BbsAnimationMcpTools.hasArg(args, "temperature"))
         {
             lf.temperature.set(args.get("temperature").getAsFloat());
         }
 
-        if (args.has("shadows") && !args.get("shadows").isJsonNull())
+        if (BbsAnimationMcpTools.hasArg(args, "shadows"))
         {
             lf.shadows.set(args.get("shadows").getAsBoolean());
         }
 
-        if (args.has("shadowSoftness") && !args.get("shadowSoftness").isJsonNull())
+        if (BbsAnimationMcpTools.hasArg(args, "shadowSoftness"))
         {
             lf.shadowSoftness.set(args.get("shadowSoftness").getAsFloat());
         }
 
-        if (lf instanceof PointLightForm pl && args.has("sourceRadius") && !args.get("sourceRadius").isJsonNull())
+        if (args.has("groups") && args.get("groups").isJsonArray())
+        {
+            lf.groups.set(toStringSet(args.getAsJsonArray("groups")));
+        }
+
+        applySubtypeLightArgs(lf, args);
+        applyLightStructs(lf, args);
+
+        if (args.has("properties") && args.get("properties").isJsonObject())
+        {
+            BbsAnimationMcpTools.applyPropertyMap(lf, args.getAsJsonObject("properties"));
+        }
+    }
+
+
+    private static void applySubtypeLightArgs(LightForm lf, JsonObject args)
+    {
+        if (lf instanceof PointLightForm pl && BbsAnimationMcpTools.hasArg(args, "sourceRadius"))
         {
             pl.sourceRadius.set(args.get("sourceRadius").getAsFloat());
         }
 
         if (lf instanceof SpotLightForm sl)
         {
-            if (args.has("angle") && !args.get("angle").isJsonNull())
+            if (BbsAnimationMcpTools.hasArg(args, "angle"))
             {
                 sl.angle.set(args.get("angle").getAsFloat());
             }
 
-            if (args.has("innerAngle") && !args.get("innerAngle").isJsonNull())
+            if (BbsAnimationMcpTools.hasArg(args, "innerAngle"))
             {
                 sl.innerAngle.set(args.get("innerAngle").getAsFloat());
             }
 
-            if (args.has("sourceRadius") && !args.get("sourceRadius").isJsonNull())
+            if (BbsAnimationMcpTools.hasArg(args, "sourceRadius"))
             {
                 sl.sourceRadius.set(args.get("sourceRadius").getAsFloat());
             }
@@ -422,22 +457,22 @@ public class BbsSceneMcpTools
 
         if (lf instanceof AreaLightForm al)
         {
-            if (args.has("shape") && !args.get("shape").isJsonNull())
+            if (BbsAnimationMcpTools.hasArg(args, "shape"))
             {
                 al.shape.set(args.get("shape").getAsInt());
             }
 
-            if (args.has("width") && !args.get("width").isJsonNull())
+            if (BbsAnimationMcpTools.hasArg(args, "width"))
             {
                 al.width.set(args.get("width").getAsFloat());
             }
 
-            if (args.has("height") && !args.get("height").isJsonNull())
+            if (BbsAnimationMcpTools.hasArg(args, "height"))
             {
                 al.height.set(args.get("height").getAsFloat());
             }
 
-            if (args.has("twoSided") && !args.get("twoSided").isJsonNull())
+            if (BbsAnimationMcpTools.hasArg(args, "twoSided"))
             {
                 al.twoSided.set(args.get("twoSided").getAsBoolean());
             }
@@ -446,94 +481,56 @@ public class BbsSceneMcpTools
             {
                 JsonObject b = args.getAsJsonObject("barn");
                 LightBarn barn = al.barn.get().copy();
-
-                if (b.has("top"))
-                {
-                    barn.top = b.get("top").getAsFloat();
-                }
-
-                if (b.has("bottom"))
-                {
-                    barn.bottom = b.get("bottom").getAsFloat();
-                }
-
-                if (b.has("left"))
-                {
-                    barn.left = b.get("left").getAsFloat();
-                }
-
-                if (b.has("right"))
-                {
-                    barn.right = b.get("right").getAsFloat();
-                }
-
-                if (b.has("softness"))
-                {
-                    barn.softness = b.get("softness").getAsFloat();
-                }
-
+                barn.top = BbsAnimationMcpTools.optFloat(b, "top", barn.top);
+                barn.bottom = BbsAnimationMcpTools.optFloat(b, "bottom", barn.bottom);
+                barn.left = BbsAnimationMcpTools.optFloat(b, "left", barn.left);
+                barn.right = BbsAnimationMcpTools.optFloat(b, "right", barn.right);
+                barn.softness = BbsAnimationMcpTools.optFloat(b, "softness", barn.softness);
                 al.barn.set(barn);
             }
         }
 
         if (lf instanceof AmbientLightForm am)
         {
-            if (args.has("mode") && !args.get("mode").isJsonNull())
+            if (BbsAnimationMcpTools.hasArg(args, "mode"))
             {
                 am.mode.set(args.get("mode").getAsInt());
             }
 
-            if (args.has("volume") && !args.get("volume").isJsonNull())
+            if (BbsAnimationMcpTools.hasArg(args, "volume"))
             {
                 am.volume.set(args.get("volume").getAsInt());
             }
 
-            if (args.has("sizeX") && !args.get("sizeX").isJsonNull())
+            if (BbsAnimationMcpTools.hasArg(args, "sizeX"))
             {
                 am.sizeX.set(args.get("sizeX").getAsFloat());
             }
 
-            if (args.has("sizeY") && !args.get("sizeY").isJsonNull())
+            if (BbsAnimationMcpTools.hasArg(args, "sizeY"))
             {
                 am.sizeY.set(args.get("sizeY").getAsFloat());
             }
 
-            if (args.has("sizeZ") && !args.get("sizeZ").isJsonNull())
+            if (BbsAnimationMcpTools.hasArg(args, "sizeZ"))
             {
                 am.sizeZ.set(args.get("sizeZ").getAsFloat());
             }
         }
+    }
 
+
+    private static void applyLightStructs(LightForm lf, JsonObject args)
+    {
         if (args.has("air") && args.get("air").isJsonObject())
         {
             JsonObject a = args.getAsJsonObject("air");
             LightAir air = lf.air.get().copy();
-
-            if (a.has("beam"))
-            {
-                air.beam = a.get("beam").getAsFloat();
-            }
-
-            if (a.has("haze"))
-            {
-                air.haze = a.get("haze").getAsFloat();
-            }
-
-            if (a.has("dust"))
-            {
-                air.dust = a.get("dust").getAsFloat();
-            }
-
-            if (a.has("prism"))
-            {
-                air.prism = a.get("prism").getAsFloat();
-            }
-
-            if (a.has("bounce"))
-            {
-                air.bounce = a.get("bounce").getAsFloat();
-            }
-
+            air.beam = BbsAnimationMcpTools.optFloat(a, "beam", air.beam);
+            air.haze = BbsAnimationMcpTools.optFloat(a, "haze", air.haze);
+            air.dust = BbsAnimationMcpTools.optFloat(a, "dust", air.dust);
+            air.prism = BbsAnimationMcpTools.optFloat(a, "prism", air.prism);
+            air.bounce = BbsAnimationMcpTools.optFloat(a, "bounce", air.bounce);
             lf.air.set(air);
         }
 
@@ -541,22 +538,9 @@ public class BbsSceneMcpTools
         {
             JsonObject s = args.getAsJsonObject("style");
             LightStyle style = lf.style.get().copy();
-
-            if (s.has("rim"))
-            {
-                style.rim = s.get("rim").getAsFloat();
-            }
-
-            if (s.has("sheen"))
-            {
-                style.sheen = s.get("sheen").getAsFloat();
-            }
-
-            if (s.has("outline"))
-            {
-                style.outline = s.get("outline").getAsFloat();
-            }
-
+            style.rim = BbsAnimationMcpTools.optFloat(s, "rim", style.rim);
+            style.sheen = BbsAnimationMcpTools.optFloat(s, "sheen", style.sheen);
+            style.outline = BbsAnimationMcpTools.optFloat(s, "outline", style.outline);
             lf.style.set(style);
         }
 
@@ -564,33 +548,11 @@ public class BbsSceneMcpTools
         {
             JsonObject t = args.getAsJsonObject("toon");
             LightToon toon = lf.toon.get().copy();
-
-            if (t.has("enabled"))
-            {
-                toon.enabled = t.get("enabled").getAsBoolean();
-            }
-
-            if (t.has("softness"))
-            {
-                toon.softness = t.get("softness").getAsFloat();
-            }
-
-            if (t.has("shadowTint"))
-            {
-                toon.shadowTint = t.get("shadowTint").getAsFloat();
-            }
-
-            if (t.has("shadowLevel"))
-            {
-                toon.shadowLevel = t.get("shadowLevel").getAsFloat();
-            }
-
+            toon.enabled = BbsAnimationMcpTools.optionalBool(t, "enabled", toon.enabled);
+            toon.softness = BbsAnimationMcpTools.optFloat(t, "softness", toon.softness);
+            toon.shadowTint = BbsAnimationMcpTools.optFloat(t, "shadowTint", toon.shadowTint);
+            toon.shadowLevel = BbsAnimationMcpTools.optFloat(t, "shadowLevel", toon.shadowLevel);
             lf.toon.set(toon);
-        }
-
-        if (args.has("properties") && args.get("properties").isJsonObject())
-        {
-            BbsAnimationMcpTools.applyPropertyMap(lf, args.getAsJsonObject("properties"));
         }
     }
 
@@ -649,7 +611,7 @@ public class BbsSceneMcpTools
 
         if ("set_authority".equals(action))
         {
-            float auth = args.get("authority").getAsFloat();
+            float auth = BbsAnimationMcpTools.requireFloat(args, "authority");
             PhysicsForms.setAuthority(form, auth);
             BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
 
@@ -733,7 +695,7 @@ public class BbsSceneMcpTools
                 throw new IllegalArgumentException("set_destruction requires a StructureForm");
             }
 
-            float strength = args.get("strength").getAsFloat();
+            float strength = BbsAnimationMcpTools.requireFloat(args, "strength");
             StructureDestruction.setStrength(form, strength);
             BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
 
@@ -869,6 +831,12 @@ public class BbsSceneMcpTools
             "width", "number", "Area light width",
             "height", "number", "Area light height",
             "twoSided", "boolean", "Area light two-sided flag",
+            "mode", "integer", "Ambient mode: 0=ZONE, 1=HEMISPHERE",
+            "volume", "integer", "Ambient volume: 0=SPHERE, 1=BOX",
+            "sizeX", "number", "Ambient volume size X",
+            "sizeY", "number", "Ambient volume size Y",
+            "sizeZ", "number", "Ambient volume size Z",
+            "groups", "array", "Optional light group names array",
             "air", "object", "Volumetric struct {beam, haze, dust, prism, bounce}",
             "barn", "object", "Area barn doors {top, bottom, left, right, softness}",
             "style", "object", "Style struct {rim, sheen, outline}",
@@ -914,46 +882,7 @@ public class BbsSceneMcpTools
 
         if ("list".equals(action))
         {
-            Vec3d center = MinecraftServerTools.resolveCenter(server, args);
-            int radius = args.has("radius") && !args.get("radius").isJsonNull() ? Math.min(128, Math.max(1, args.get("radius").getAsInt())) : 64;
-            int minCx = ((int) Math.floor(center.x) - radius) >> 4;
-            int maxCx = ((int) Math.floor(center.x) + radius) >> 4;
-            int minCz = ((int) Math.floor(center.z) - radius) >> 4;
-            int maxCz = ((int) Math.floor(center.z) + radius) >> 4;
-            double r2 = (double) radius * radius;
-            JsonArray arr = new JsonArray();
-
-            for (int cx = minCx; cx <= maxCx; cx++)
-            {
-                for (int cz = minCz; cz <= maxCz; cz++)
-                {
-                    if (!world.isChunkLoaded(cx, cz))
-                    {
-                        continue;
-                    }
-
-                    WorldChunk chunk = world.getChunk(cx, cz);
-
-                    for (BlockEntity be : chunk.getBlockEntities().values())
-                    {
-                        if (be instanceof ModelBlockEntity mb)
-                        {
-                            BlockPos p = mb.getPos();
-
-                            if (p.getSquaredDistance(center.x, center.y, center.z) <= r2)
-                            {
-                                arr.add(serializeModelBlock(mb));
-                            }
-                        }
-                    }
-                }
-            }
-
-            JsonObject out = new JsonObject();
-            out.addProperty("count", arr.size());
-            out.add("modelBlocks", arr);
-
-            return out;
+            return listModelBlocks(server, world, args);
         }
 
         BlockPos pos = new BlockPos(
@@ -993,70 +922,126 @@ public class BbsSceneMcpTools
 
         if ("place".equals(action) || "set".equals(action))
         {
-            ModelProperties props = mb.getProperties();
-
-            if (args.has("formType") && !args.get("formType").isJsonNull())
-            {
-                String raw = args.get("formType").getAsString();
-                Link link = raw.contains(":") ? Link.create(raw) : Link.bbs(raw);
-                Form form = BBSMod.getForms().create(link);
-
-                if (form == null)
-                {
-                    throw new IllegalArgumentException("Unknown formType: " + raw);
-                }
-
-                props.setForm(form);
-            }
-            else if (args.has("formData") && !args.get("formData").isJsonNull())
-            {
-                MapType map = DataToString.mapFromString(args.get("formData").getAsString());
-
-                if (map != null)
-                {
-                    props.setForm(FormUtils.fromData(map));
-                }
-            }
-
-            if (args.has("properties") && args.get("properties").isJsonObject() && props.getForm() != null)
-            {
-                BbsAnimationMcpTools.applyPropertyMap(props.getForm(), args.getAsJsonObject("properties"));
-            }
-
-            if (args.has("transform") && args.get("transform").isJsonObject())
-            {
-                BbsAnimationMcpTools.applyTransform(props.getTransform(), args.getAsJsonObject("transform"), !BbsAnimationMcpTools.optionalBool(args, "radians", false));
-            }
-
-            if (args.has("enabled") && !args.get("enabled").isJsonNull())
-            {
-                props.setEnabled(args.get("enabled").getAsBoolean());
-            }
-
-            if (args.has("global") && !args.get("global").isJsonNull())
-            {
-                props.setGlobal(args.get("global").getAsBoolean());
-            }
-
-            if (args.has("shadow") && !args.get("shadow").isJsonNull())
-            {
-                props.setShadow(args.get("shadow").getAsBoolean());
-            }
-
-            if (args.has("lookAt") && !args.get("lookAt").isJsonNull())
-            {
-                props.setLookAt(args.get("lookAt").getAsBoolean());
-            }
-
-            ModelBlock.mirrorBlockState(world, pos);
-            BlockState st = world.getBlockState(pos);
-            world.updateListeners(pos, st, st, Block.NOTIFY_LISTENERS);
-            world.markDirty(pos);
-
-            return serializeModelBlock(mb);
+            return updateModelBlock(world, pos, mb, args);
         }
 
         throw new IllegalArgumentException("Unsupported model_block action: " + action);
+    }
+
+
+    private static JsonObject listModelBlocks(MinecraftServer server, ServerWorld world, JsonObject args)
+    {
+        Vec3d center = MinecraftServerTools.resolveCenter(server, args);
+        int radius = Math.min(128, Math.max(1, BbsAnimationMcpTools.optInt(args, "radius", 64)));
+        int minCx = ((int) Math.floor(center.x) - radius) >> 4;
+        int maxCx = ((int) Math.floor(center.x) + radius) >> 4;
+        int minCz = ((int) Math.floor(center.z) - radius) >> 4;
+        int maxCz = ((int) Math.floor(center.z) + radius) >> 4;
+        double r2 = (double) radius * radius;
+        JsonArray arr = new JsonArray();
+
+        for (int cx = minCx; cx <= maxCx; cx++)
+        {
+            for (int cz = minCz; cz <= maxCz; cz++)
+            {
+                if (!world.isChunkLoaded(cx, cz))
+                {
+                    continue;
+                }
+
+                WorldChunk chunk = world.getChunk(cx, cz);
+
+                for (BlockEntity be : chunk.getBlockEntities().values())
+                {
+                    if (be instanceof ModelBlockEntity mb && mb.getPos().getSquaredDistance(center.x, center.y, center.z) <= r2)
+                    {
+                        arr.add(serializeModelBlock(mb));
+                    }
+                }
+            }
+        }
+
+        JsonObject out = new JsonObject();
+        out.addProperty("count", arr.size());
+        out.add("modelBlocks", arr);
+
+        return out;
+    }
+
+
+    private static JsonObject updateModelBlock(ServerWorld world, BlockPos pos, ModelBlockEntity mb, JsonObject args)
+    {
+        ModelProperties props = mb.getProperties();
+
+        if (BbsAnimationMcpTools.hasArg(args, "formType"))
+        {
+            String raw = args.get("formType").getAsString();
+            Link link = raw.contains(":") ? Link.create(raw) : Link.bbs(raw);
+            Form form = BBSMod.getForms().create(link);
+
+            if (form == null)
+            {
+                throw new IllegalArgumentException("Unknown formType: " + raw);
+            }
+
+            props.setForm(form);
+        }
+        else if (BbsAnimationMcpTools.hasArg(args, "formData"))
+        {
+            MapType map = DataToString.mapFromString(args.get("formData").getAsString());
+
+            if (map != null)
+            {
+                props.setForm(FormUtils.fromData(map));
+            }
+        }
+
+        if (args.has("properties") && args.get("properties").isJsonObject() && props.getForm() != null)
+        {
+            BbsAnimationMcpTools.applyPropertyMap(props.getForm(), args.getAsJsonObject("properties"));
+        }
+
+        if (args.has("transform") && args.get("transform").isJsonObject())
+        {
+            BbsAnimationMcpTools.applyTransform(props.getTransform(), args.getAsJsonObject("transform"), !BbsAnimationMcpTools.optionalBool(args, "radians", false));
+        }
+
+        if (BbsAnimationMcpTools.hasArg(args, "enabled"))
+        {
+            props.setEnabled(args.get("enabled").getAsBoolean());
+        }
+
+        if (BbsAnimationMcpTools.hasArg(args, "global"))
+        {
+            props.setGlobal(args.get("global").getAsBoolean());
+        }
+
+        if (BbsAnimationMcpTools.hasArg(args, "shadow"))
+        {
+            props.setShadow(args.get("shadow").getAsBoolean());
+        }
+
+        if (BbsAnimationMcpTools.hasArg(args, "lookAt"))
+        {
+            props.setLookAt(args.get("lookAt").getAsBoolean());
+        }
+
+        if (BbsAnimationMcpTools.hasArg(args, "lightLevel"))
+        {
+            props.getBody().setLightLevel(args.get("lightLevel").getAsInt());
+        }
+
+        if (BbsAnimationMcpTools.hasArg(args, "sound"))
+        {
+            props.getBody().setSound(ModelBlockSound.byId(args.get("sound").getAsString()));
+        }
+
+        ModelBlock.mirrorBlockState(world, pos);
+        BlockState st = world.getBlockState(pos);
+        world.updateListeners(pos, st, st, Block.NOTIFY_LISTENERS);
+        world.markDirty(pos);
+
+        return serializeModelBlock(mb);
     }
 
 
@@ -1072,6 +1057,8 @@ public class BbsSceneMcpTools
         o.addProperty("global", props.isGlobal());
         o.addProperty("shadow", props.isShadow());
         o.addProperty("lookAt", props.isLookAt());
+        o.addProperty("lightLevel", props.getBody().getLightLevel());
+        o.addProperty("sound", props.getBody().getSound().asString());
 
         if (props.getForm() != null)
         {
@@ -1170,7 +1157,9 @@ public class BbsSceneMcpTools
             "enabled", "boolean", "ModelBlock enabled flag",
             "global", "boolean", "Render globally regardless of frustum",
             "shadow", "boolean", "Cast shadow flag",
-            "lookAt", "boolean", "Look-at camera flag"
+            "lookAt", "boolean", "Look-at camera flag",
+            "lightLevel", "integer", "Emitted block light level (0..15)",
+            "sound", "string", "Block sound group ID (e.g. stone, wood, metal)"
         );
     }
 
