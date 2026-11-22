@@ -191,7 +191,7 @@ public class ChatHistoryRenderer
             return;
         }
 
-        String text = ChatMorphHelper.replacePlayerName(live.deathMessage, localPlayerName, replayNameTag);
+        String text = live.deathMessage.trim();
 
         if (text.isEmpty())
         {

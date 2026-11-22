@@ -63,6 +63,28 @@ public class ActionRecorder
     }
 
 
+    /**
+     * Returns whether {@code incoming} is a duplicate {@link UseItemActionClip} on the same hand
+     * at the same {@code currentTick} as {@code activeUse}.
+     */
+    public static boolean isSameTickSameHandUse(UseItemActionClip activeUse, int currentTick, ActionClip incoming)
+    {
+        return activeUse != null
+            && incoming instanceof UseItemActionClip incomingUse
+            && isSameTickSameHandUse(activeUse.tick.get(), activeUse.hand.get(), currentTick, incomingUse.hand.get());
+    }
+
+
+    /**
+     * Returns whether an incoming item-use action at {@code currentTick} on {@code incomingHand}
+     * duplicates an active item-use action started at {@code activeTick} on {@code activeHand}.
+     */
+    public static boolean isSameTickSameHandUse(int activeTick, boolean activeHand, int currentTick, boolean incomingHand)
+    {
+        return activeTick == currentTick && activeHand == incomingHand;
+    }
+
+
     public ActionRecorder(Film film, ServerPlayerEntity entity, int tick, int countdown)
     {
         this(film, entity, tick, countdown, -1);
@@ -144,6 +166,13 @@ public class ActionRecorder
 
         if (shouldSuppressClip(clip))
         {
+            return;
+        }
+
+        if (isSameTickSameHandUse(this.useClip, this.tick, clip) && clip instanceof UseItemActionClip useClip)
+        {
+            this.useClip.itemStack.set(useClip.itemStack.get().copy());
+
             return;
         }
 

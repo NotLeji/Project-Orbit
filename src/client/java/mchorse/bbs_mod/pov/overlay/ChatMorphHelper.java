@@ -47,7 +47,7 @@ public class ChatMorphHelper
 
     /**
      * Resolves a clean actor/morph name for {@code replay}, prioritizing {@code nameTag},
-     * then {@code label}, then morph form display name.
+     * then {@code label} (ignoring raw model/resource paths such as {@code "player/steve"}).
      */
     public static String resolveActorName(Replay replay)
     {
@@ -70,19 +70,7 @@ public class ChatMorphHelper
             return label;
         }
 
-        Form form = replay.form.get();
-
-        if (form instanceof ModelForm modelForm)
-        {
-            return modelForm.model.get();
-        }
-
-        if (form instanceof MobForm mobForm)
-        {
-            return mobForm.mobID.get();
-        }
-
-        return form != null ? form.getDisplayName() : "";
+        return "";
     }
 
 

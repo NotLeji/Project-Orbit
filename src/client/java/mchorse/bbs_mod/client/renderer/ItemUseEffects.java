@@ -59,6 +59,39 @@ public class ItemUseEffects
         LAST.clear();
     }
 
+
+    /**
+     * Returns whether vanilla consumption effects (chew/drink sound + crumbs) are due at
+     * {@code elapsed} ticks given the item's vanilla {@code maxUseTime} (after 21.875% of
+     * {@code maxUseTime}, every 4th remaining tick).
+     */
+    public static boolean shouldEmitConsumptionStep(int elapsed, int maxUseTime)
+    {
+        int max = Math.max(1, maxUseTime);
+        int clampedElapsed = Math.max(0, elapsed);
+        int left = max - clampedElapsed;
+        boolean due = clampedElapsed > (int) (max * 0.21875F);
+
+        return due && Math.floorMod(left, 4) == 0;
+    }
+
+
+    /**
+     * Returns whether an eating use that was active on the previous tick ({@code beforeElapsed})
+     * reached its full vanilla {@code maxUseTime} and just finished on the current tick.
+     */
+    public static boolean shouldEmitEatFinish(UseAction beforeAction, float beforeElapsed, int maxUseTime, boolean currentUseContinuing)
+    {
+        if (beforeAction != UseAction.EAT || currentUseContinuing)
+        {
+            return false;
+        }
+
+        int max = Math.max(1, maxUseTime);
+
+        return Math.round(beforeElapsed) + 1 >= max;
+    }
+
     private static void emit(Replay replay, IEntity entity, int tick, boolean mainHand)
     {
         int[] last = LAST.computeIfAbsent(entity, (e) -> new int[] {Integer.MIN_VALUE, Integer.MIN_VALUE});
@@ -75,35 +108,33 @@ public class ItemUseEffects
         }
 
         LivingEntity user = ItemUsePose.livingOf(entity);
+        ItemUsePose.Use before = ReplayItemUse.compute(replay, tick - 1, mainHand, user);
         ItemUsePose.Use use = ReplayItemUse.compute(replay, tick, mainHand, user);
+        boolean continuing = use != null && Math.round(use.elapsed()) > 0;
 
-        if (use == null)
+        if (before != null)
         {
-            /* The bite that just ended: vanilla's finishing burst and burp. */
-            ItemUsePose.Use before = ReplayItemUse.compute(replay, tick - 1, mainHand, user);
+            int beforeMax = Math.round(ReplayItemUse.naturalWindow(before.action(), before.stack(), user));
 
-            if (before != null && before.action() == UseAction.EAT)
+            if (shouldEmitEatFinish(before.action(), before.elapsed(), beforeMax, continuing))
             {
                 spawn(entity, before.stack(), UseAction.EAT, 16);
                 burp(entity, before.stack());
             }
-
-            return;
         }
 
-        if (use.action() != UseAction.EAT && use.action() != UseAction.DRINK)
+        if (use == null || (use.action() != UseAction.EAT && use.action() != UseAction.DRINK))
         {
             return;
         }
 
         /* shouldSpawnConsumptionEffects: 1.21.1 dropped the snack exception the
-         * older versions had - the crumbs start once 21.875% of the use is
-         * behind, and then fly every 4th tick left. */
-        int max = Math.round(use.window());
-        int left = Math.round(use.window() - use.elapsed());
-        boolean due = max - left > (int) (max * 0.21875F);
+         * older versions had - the crumbs start once 21.875% of the item's
+         * vanilla maxUseTime is behind, and then fly every 4th tick left. */
+        int max = Math.round(ReplayItemUse.naturalWindow(use.action(), use.stack(), user));
+        int elapsed = Math.round(use.elapsed());
 
-        if (due && left % 4 == 0)
+        if (shouldEmitConsumptionStep(elapsed, max))
         {
             spawn(entity, use.stack(), use.action(), 5);
         }

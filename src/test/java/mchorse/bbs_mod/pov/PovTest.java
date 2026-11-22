@@ -10,6 +10,7 @@ import mchorse.bbs_mod.client.renderer.ItemUseEffects;
 import mchorse.bbs_mod.actions.types.SwipeActionClip;
 import mchorse.bbs_mod.actions.types.chat.ChatActionClip;
 import mchorse.bbs_mod.actions.types.chat.CommandActionClip;
+import mchorse.bbs_mod.actions.types.item.UseItemActionClip;
 import mchorse.bbs_mod.camera.Camera;
 import mchorse.bbs_mod.camera.clips.misc.CurveClip;
 import mchorse.bbs_mod.camera.clips.modifiers.RemapperClip;
@@ -22,6 +23,7 @@ import mchorse.bbs_mod.cubic.animation.ItemUsePose;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.IntType;
 import mchorse.bbs_mod.data.types.MapType;
+import mchorse.bbs_mod.entity.ActorEntity;
 import mchorse.bbs_mod.film.LiveActorState;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayItemUse;
@@ -2728,6 +2730,58 @@ public class PovTest
         check(Math.abs(restoredCursorClip.getEffectiveCursorY(0F) - (-5F)) < 0.001F
             && Math.abs(restoredCursorClip.getEffectiveCursorY(10F) - 25F) < 0.001F,
             "PovClip cursorYKeyframes round-trip and evaluate per-tick");
+
+        /* Eat/drink right-click spam: 1-tick taps stay 1 tick, no chew sound before tick 8, no burp before tick 32 */
+        check(ReplayItemUse.resolveClipWindow(1, 0, 32F) == 1F,
+            "1-tick recorded UseItemActionClip tap stays 1 tick instead of expanding to 32-tick full eat");
+        check(ReplayItemUse.resolveClipWindow(5, 0, 32F) == 5F,
+            "5-tick cancelled UseItemActionClip keeps its 5-tick duration");
+        check(ReplayItemUse.resolveClipWindow(32, 0, 32F) == 32F,
+            "Full 32-tick UseItemActionClip keeps its 32-tick duration");
+        check(ReplayItemUse.resolveClipWindow(100, 40, 32F) == 32F,
+            "Frequency-repeating UseItemActionClip bounds each fire window by naturalWindow");
+
+        for (int t = 0; t <= 7; t++)
+        {
+            check(!ItemUseEffects.shouldEmitConsumptionStep(t, 32),
+                "No chew/drink sound emitted during initial 0..7 tick threshold at elapsed=" + t);
+        }
+
+        check(ItemUseEffects.shouldEmitConsumptionStep(8, 32)
+            && ItemUseEffects.shouldEmitConsumptionStep(12, 32)
+            && ItemUseEffects.shouldEmitConsumptionStep(28, 32)
+            && !ItemUseEffects.shouldEmitConsumptionStep(9, 32),
+            "Chew/drink sound emits every 4 ticks starting at elapsed=8 for 32-tick food/drink");
+
+        check(!ItemUseEffects.shouldEmitEatFinish(UseAction.EAT, 0F, 32, false),
+            "1-tick right-click tap does not emit eat finish burst or burp");
+        check(!ItemUseEffects.shouldEmitEatFinish(UseAction.EAT, 4F, 32, false),
+            "5-tick cancelled eat does not emit eat finish burst or burp");
+        check(!ItemUseEffects.shouldEmitEatFinish(UseAction.EAT, 14F, 32, false),
+            "15-tick cancelled eat does not emit eat finish burst or burp");
+        check(!ItemUseEffects.shouldEmitEatFinish(UseAction.EAT, 31F, 32, true),
+            "Continuing use does not emit premature eat finish burst or burp");
+        check(ItemUseEffects.shouldEmitEatFinish(UseAction.EAT, 31F, 32, false),
+            "Completed 32-tick eat (beforeElapsed=31) emits finish burst and burp");
+        check(!ItemUseEffects.shouldEmitEatFinish(UseAction.DRINK, 31F, 32, false),
+            "Drink completion does not emit food burp");
+
+        check(ActionRecorder.isSameTickSameHandUse(10, true, 10, true),
+            "ActionRecorder detects duplicate same-tick same-hand UseItemActionClip");
+        check(!ActionRecorder.isSameTickSameHandUse(10, true, 11, true),
+            "ActionRecorder allows UseItemActionClip on a subsequent tick");
+        check(!ActionRecorder.isSameTickSameHandUse(10, true, 10, false),
+            "ActionRecorder allows distinct off-hand UseItemActionClip on the same tick");
+
+        /* ActorEntity death message formatting avoids self-kill when victim and attacker share default entity name */
+        check("Buna Temdy was shot by Shooter".equals(
+            ActionPlayer.formatActorDeathMessage("Actor was shot by Actor", "Actor", "Buna Temdy", "Actor", "Shooter")),
+            "ActionPlayer.formatActorDeathMessage replaces victim first and attacker last without self-kill collision");
+        check("Buna Temdy was shot by Shooter".equals(
+            ActionPlayer.formatActorDeathMessage("Buna Temdy was shot by Player678", "Actor", "Buna Temdy", "Player678", "Shooter")),
+            "ActionPlayer.formatActorDeathMessage replaces recording player attacker name with recording replay name");
+        check("".equals(ActionPlayer.resolveActorName("", "player/steve")),
+            "ActionPlayer.resolveActorName ignores raw model path fallback when nameTag and label are empty");
     }
 
 

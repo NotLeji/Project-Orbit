@@ -1,5 +1,7 @@
 package mchorse.bbs_mod.entity;
 
+import mchorse.bbs_mod.BBSMod;
+import mchorse.bbs_mod.actions.ActionPlayer;
 import mchorse.bbs_mod.actions.SuperFakePlayer;
 import mchorse.bbs_mod.forms.entities.MCEntity;
 import mchorse.bbs_mod.forms.forms.Form;
@@ -94,6 +96,18 @@ public class ActorEntity extends LivingEntity implements IEntityFormProvider
     public String getReplayName()
     {
         return this.replayName;
+    }
+
+
+    @Override
+    public Text getName()
+    {
+        if (!this.hasCustomName() && this.replayName != null && !this.replayName.isEmpty())
+        {
+            return Text.literal(this.replayName);
+        }
+
+        return super.getName();
     }
 
     public String getDeathMessageText()
@@ -254,6 +268,15 @@ public class ActorEntity extends LivingEntity implements IEntityFormProvider
             {
                 this.lastAttackerName = fakePlayer.getActorName();
             }
+            else if (attacker instanceof ServerPlayerEntity serverPlayer)
+            {
+                String recorded = BBSMod.getActions().resolveRecordingReplayName(serverPlayer);
+
+                if (!recorded.isEmpty())
+                {
+                    this.lastAttackerName = recorded;
+                }
+            }
         }
 
         return super.damage(source, amount);
@@ -266,33 +289,37 @@ public class ActorEntity extends LivingEntity implements IEntityFormProvider
         {
             Text message = this.getDamageTracker().getDeathMessage();
             String text = message == null ? "" : message.getString();
-            String ownName = this.getDisplayName().getString();
+            String ownName = super.getName().getString();
+            String attackerRawName = "";
+            String attackerReplayName = this.lastAttackerName;
 
-            if (!this.replayName.isEmpty() && !ownName.isEmpty())
+            if (damageSource != null && damageSource.getAttacker() != null)
             {
-                text = text.replace(ownName, this.replayName);
-            }
+                Entity attacker = damageSource.getAttacker();
 
-            if (damageSource != null && damageSource.getAttacker() instanceof ActorEntity attacker && !attacker.getReplayName().isEmpty())
-            {
-                String attackerName = attacker.getDisplayName().getString();
+                attackerRawName = attacker.getDisplayName().getString();
 
-                if (!attackerName.isEmpty())
+                if (attacker instanceof ActorEntity actorAttacker && !actorAttacker.getReplayName().isEmpty())
                 {
-                    text = text.replace(attackerName, attacker.getReplayName());
+                    attackerReplayName = actorAttacker.getReplayName();
+                }
+                else if (attacker instanceof SuperFakePlayer fakePlayer && !fakePlayer.getActorName().isEmpty())
+                {
+                    attackerRawName = SuperFakePlayer.FAKE_PLAYER_NAME;
+                    attackerReplayName = fakePlayer.getActorName();
+                }
+                else if (attacker instanceof ServerPlayerEntity serverPlayer)
+                {
+                    String recorded = BBSMod.getActions().resolveRecordingReplayName(serverPlayer);
+
+                    if (!recorded.isEmpty())
+                    {
+                        attackerReplayName = recorded;
+                    }
                 }
             }
-            else if (damageSource != null && damageSource.getAttacker() instanceof SuperFakePlayer fakePlayer && !fakePlayer.getActorName().isEmpty())
-            {
-                text = text.replace(SuperFakePlayer.FAKE_PLAYER_NAME, fakePlayer.getActorName());
-            }
 
-            if (!this.lastAttackerName.isEmpty() && text.contains(SuperFakePlayer.FAKE_PLAYER_NAME))
-            {
-                text = text.replace(SuperFakePlayer.FAKE_PLAYER_NAME, this.lastAttackerName);
-            }
-
-            this.dataTracker.set(DEATH_MESSAGE, text);
+            this.dataTracker.set(DEATH_MESSAGE, ActionPlayer.formatActorDeathMessage(text, ownName, this.replayName, attackerRawName, attackerReplayName));
         }
 
         super.onDeath(damageSource);

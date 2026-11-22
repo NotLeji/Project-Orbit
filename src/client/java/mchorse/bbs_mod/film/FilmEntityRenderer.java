@@ -203,7 +203,7 @@ public class FilmEntityRenderer
 
         stack.pop();
 
-        if (context.map == null && context.replay != null && context.consumers != null)
+        if (!BBSRendering.isIrisShadowPass() && context.map == null && context.replay != null && context.consumers != null)
         {
             float replayTick = context.replay.getTick(entity.getAge() + transition);
 
@@ -213,6 +213,11 @@ public class FilmEntityRenderer
                 stack.translate(position.x - camera.getPos().x, position.y - camera.getPos().y, position.z - camera.getPos().z);
                 PovEntityFireRenderer.renderActorFire(stack, context.consumers, camera, 0.6F, 1.8F);
                 stack.pop();
+
+                if (BBSRendering.isIrisShadersEnabled() && context.consumers instanceof VertexConsumerProvider.Immediate immediate)
+                {
+                    immediate.draw();
+                }
             }
         }
 
@@ -228,7 +233,7 @@ public class FilmEntityRenderer
             }
         }
 
-        if (!relative && context.map == null && opacity > 0F && context.shadowRadius > 0F && form.visible.get())
+        if (!relative && !BBSRendering.isIrisShadowPass() && context.map == null && opacity > 0F && context.shadowRadius > 0F && form.visible.get())
         {
             /* No shadow while the form is hidden (form.visible, keyframable) — the form renders
              * nothing then, so its shadow must vanish too.
@@ -243,7 +248,7 @@ public class FilmEntityRenderer
 
             FormRenderer renderer = FormUtilsClient.getRenderer(FormUtils.getRoot(form));
 
-            if (renderer != null && !BBSRendering.isIrisShadowPass() && context.replay != null && context.replay.shadowFollow.get())
+            if (renderer != null && context.replay != null && context.replay.shadowFollow.get())
             {
                 Vector3f displacement = renderer.getShadowDisplacement(entity, transition);
 
@@ -271,9 +276,14 @@ public class FilmEntityRenderer
             ModelBlockEntityRenderer.renderShadow(context.consumers, stack, transition, shadowX, shadowY, shadowZ, 0F, 0F, 0F, context.shadowRadius, opacity);
 
             stack.pop();
+
+            if (BBSRendering.isIrisShadersEnabled() && context.consumers instanceof VertexConsumerProvider.Immediate immediate)
+            {
+                immediate.draw();
+            }
         }
 
-        if (!relative && !context.nameTag.isEmpty() && context.map == null && form.visible.get())
+        if (!relative && !BBSRendering.isIrisShadowPass() && !context.nameTag.isEmpty() && context.map == null && form.visible.get())
         {
             /* Hide the name tag along with the form (form.visible, animatable via keyframes): when the
              * form renders nothing, its name tag must vanish too - same reasoning as the shadow above. */
@@ -473,6 +483,15 @@ public class FilmEntityRenderer
         }
 
         matrices.pop();
+
+        /* Under Iris shaders, film rendering runs during renderLayer(SOLID) where the camera view
+         * rotation is baked into matrices while RenderSystem.getModelViewMatrix() is identity.
+         * Flushing immediately draws the tag before the entity pass pushes the view rotation onto
+         * RenderSystem.getModelViewStack() (which would otherwise apply the view rotation twice). */
+        if (vertexConsumers instanceof VertexConsumerProvider.Immediate immediate)
+        {
+            immediate.draw();
+        }
     }
 
     /* Film controller */

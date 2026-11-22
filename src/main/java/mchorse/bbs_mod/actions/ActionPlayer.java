@@ -147,7 +147,54 @@ public class ActionPlayer
             return nameTag;
         }
 
-        return fallbackName == null ? "" : fallbackName;
+        if (fallbackName == null || fallbackName.isEmpty() || fallbackName.equals("-") || fallbackName.indexOf('/') >= 0 || fallbackName.indexOf(':') >= 0)
+        {
+            return "";
+        }
+
+        return fallbackName;
+    }
+
+
+    /**
+     * Replaces the victim and attacker placeholders in a raw death message without colliding when
+     * both entities share the same default entity-type name (e.g. two {@link ActorEntity} instances).
+     */
+    public static String formatActorDeathMessage(String rawMessage, String ownDefaultName, String victimReplayName, String attackerRawName, String attackerReplayName)
+    {
+        if (rawMessage == null || rawMessage.isEmpty())
+        {
+            return "";
+        }
+
+        String text = rawMessage;
+
+        if (victimReplayName != null && !victimReplayName.isEmpty() && ownDefaultName != null && !ownDefaultName.isEmpty() && !ownDefaultName.equals(victimReplayName))
+        {
+            int idx = text.indexOf(ownDefaultName);
+
+            if (idx >= 0)
+            {
+                text = text.substring(0, idx) + victimReplayName + text.substring(idx + ownDefaultName.length());
+            }
+        }
+
+        if (attackerReplayName != null && !attackerReplayName.isEmpty() && attackerRawName != null && !attackerRawName.isEmpty() && !attackerRawName.equals(attackerReplayName))
+        {
+            int idx = text.lastIndexOf(attackerRawName);
+
+            if (idx >= 0)
+            {
+                text = text.substring(0, idx) + attackerReplayName + text.substring(idx + attackerRawName.length());
+            }
+        }
+
+        if (attackerReplayName != null && !attackerReplayName.isEmpty() && text.contains(SuperFakePlayer.FAKE_PLAYER_NAME))
+        {
+            text = text.replace(SuperFakePlayer.FAKE_PLAYER_NAME, attackerReplayName);
+        }
+
+        return text;
     }
 
     private static int maxIntChannel(KeyframeChannel<Integer> channel)

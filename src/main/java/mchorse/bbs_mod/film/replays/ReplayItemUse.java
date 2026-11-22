@@ -65,7 +65,8 @@ public class ReplayItemUse
             }
 
             ItemStack timing = displayedAction != UseAction.NONE ? displayed : clipStack;
-            float window = useClip.duration.get() > 1 ? useClip.duration.get() : naturalWindow(action, timing, user);
+            float natural = naturalWindow(action, timing, user);
+            float window = resolveClipWindow(useClip.duration.get(), useClip.frequency.get(), natural);
 
             fires.clear();
             collectFires(useClip, tick, fires);
@@ -83,6 +84,22 @@ public class ReplayItemUse
         return state;
     }
 
+
+    /**
+     * Resolves the active window length in ticks for a {@link UseItemActionClip}: repeating
+     * clips ({@code frequency > 0}) bound each fire by {@code min(frequency, naturalWindow)},
+     * while single-fire clips honor their exact timeline {@code duration} (including 1-tick taps).
+     */
+    public static float resolveClipWindow(int duration, int frequency, float naturalWindow)
+    {
+        if (frequency > 0)
+        {
+            return Math.max(1F, Math.min(frequency, naturalWindow));
+        }
+
+        return Math.max(1, duration);
+    }
+
     /** The stack a slot channel holds at given tick - a slot never fades, it switches. */
     public static ItemStack itemAt(KeyframeChannel<ItemStack> channel, float tick)
     {
@@ -96,7 +113,7 @@ public class ReplayItemUse
      * saturation point - a bite takes its eating time, a bow reaches full pull
      * in 20 ticks, a crossbow in its pull time, a trident charges in 10.
      */
-    private static float naturalWindow(UseAction action, ItemStack stack, LivingEntity user)
+    public static float naturalWindow(UseAction action, ItemStack stack, LivingEntity user)
     {
         switch (action)
         {
