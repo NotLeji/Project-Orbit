@@ -92,7 +92,7 @@ Strict adherence to `CONTRIBUTING.md` is mandatory:
 
 ## Testing & QA
 - **Standalone Check Mains**: `src/test` does not use JUnit (`test.failOnNoDiscoveredTests = false`); `./gradlew check` runs the 14 `JavaExec` tasks above plus `addonApiCheck`.
-- **Unwired Standalone Suites**: Six additional `main` test classes in `src/test/java/mchorse/bbs_mod/` are not yet wired into `build.gradle` `check` (`lezylight.LezyLightTest`, `camera.clips.ProceduralShakeClipTest`, `camera.clips.ScreenClipsTest`, `cubic.jem.CemTest`, `forms.MaterialVisibilityTest`, `utils.pose.PoseVisibilityTest`) and must be compiled (`./gradlew testClasses clientClasses`) and run with `java -cp <client+test runtime classpath> <MainClass>` when touching those subsystems.
+- **Unwired Standalone Suites**: Additional `main` test classes in `src/test/java/mchorse/bbs_mod/` are not yet wired into `build.gradle` `check` (`pov.PovTest`, `mcp.McpToolRegistrationTest`, `lezylight.LezyLightTest`, `camera.clips.ProceduralShakeClipTest`, `camera.clips.ScreenClipsTest`, `cubic.jem.CemTest`, `forms.MaterialVisibilityTest`, `utils.pose.PoseVisibilityTest`) and must be compiled (`./gradlew testClasses clientClasses`) and run explicitly (e.g. via `JavaExec` init script or `java -cp <client+test runtime classpath> <MainClass>`) when touching those subsystems.
 - **Full Runtime Verification**: Avoid interactive `./gradlew runClient` in automated loops; use `mc-runtime-test` (`https://github.com/headlesshq/mc-runtime-test`) for headless full client/server integration testing.
 
 ## Contribution & Privacy Rules
