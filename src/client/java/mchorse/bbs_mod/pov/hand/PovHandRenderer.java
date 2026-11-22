@@ -508,6 +508,24 @@ public class PovHandRenderer
 
 
     /**
+     * Overload for Iris 1.8.14+ where {@code HandRenderer#isHandTranslucent} accepts an {@link ItemStack}.
+     */
+    public static boolean isPovHandTranslucent(ItemStack stack)
+    {
+        /* ponytail: temporary compatibility for Iris 1.8.14-beta.1 paired with stable Sodium 0.8.13; revisit when stable Iris releases */
+        if (stack == null || stack.isEmpty())
+        {
+            return isPovHandTranslucent(Hand.MAIN_HAND) || isPovHandTranslucent(Hand.OFF_HAND);
+        }
+
+        MinecraftClient mc = MinecraftClient.getInstance();
+        Hand hand = mc.player != null && stack == mc.player.getOffHandStack() ? Hand.OFF_HAND : Hand.MAIN_HAND;
+
+        return isPovHandTranslucent(hand);
+    }
+
+
+    /**
      * Resolves vanilla hurt flash {@link OverlayTexture} UV from entity timer, {@link DamageActionClip},
      * or live server actor state.
      */
