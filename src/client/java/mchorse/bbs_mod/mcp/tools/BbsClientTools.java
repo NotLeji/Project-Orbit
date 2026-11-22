@@ -150,6 +150,7 @@ public class BbsClientTools
         });
 
         BbsClientExtraTools.register(registry);
+        BbsDirectorClientTools.register(registry);
     }
 
 

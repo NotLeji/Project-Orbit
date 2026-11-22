@@ -89,6 +89,14 @@ public class McpToolRegistrationTest
         assertTool(registry, "bbs_batch", true);
         assertTool(registry, "bbs_script", true);
 
+        /* Phase 1: animation, pose, body parts, model inspect */
+        assertTool(registry, "bbs_film_summary", false);
+        assertTool(registry, "bbs_form_types", false);
+        assertTool(registry, "bbs_pose", true);
+        assertTool(registry, "bbs_form_property_keyframe", true);
+        assertTool(registry, "bbs_body_parts", true);
+        assertTool(registry, "bbs_model_inspect", false);
+
         if (!BbsCommonTools.isProtectedMcpPath("mcp") || !BbsCommonTools.isProtectedMcpPath("mcp.token/"))
         {
             throw new AssertionError("Expected mcp and mcp.token/ to be protected");
