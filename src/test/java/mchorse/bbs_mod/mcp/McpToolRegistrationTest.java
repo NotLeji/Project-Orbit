@@ -1,18 +1,35 @@
 package mchorse.bbs_mod.mcp;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import mchorse.bbs_mod.camera.clips.overwrite.IdleClip;
+import mchorse.bbs_mod.camera.clips.overwrite.PathClip;
+import mchorse.bbs_mod.camera.data.Position;
+import mchorse.bbs_mod.film.replays.FormProperties;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.tracks.TrackId;
+import mchorse.bbs_mod.forms.forms.ModelForm;
+import mchorse.bbs_mod.forms.forms.StructureForm;
+import mchorse.bbs_mod.forms.forms.lights.SpotLightForm;
+import mchorse.bbs_mod.mcp.tools.BbsAnimationMcpTools;
+import mchorse.bbs_mod.mcp.tools.BbsCameraVfxMcpTools;
 import mchorse.bbs_mod.mcp.tools.BbsClientTools;
 import mchorse.bbs_mod.mcp.tools.BbsCommonTools;
+import mchorse.bbs_mod.mcp.tools.BbsDirectorClientTools;
+import mchorse.bbs_mod.mcp.tools.BbsSceneMcpTools;
 import mchorse.bbs_mod.mcp.tools.MinecraftClientTools;
 import mchorse.bbs_mod.mcp.tools.MinecraftServerTools;
+import mchorse.bbs_mod.mcp.tools.MinecraftWorldMcpTools;
+import mchorse.bbs_mod.physics.forms.FormBody;
+import mchorse.bbs_mod.physics.forms.PhysicsForms;
+import mchorse.bbs_mod.physics.structure.StructureDestruction;
 import mchorse.bbs_mod.settings.values.core.ValueStableList;
 import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.utils.clips.Clips;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
+import mchorse.bbs_mod.utils.pose.PoseTransform;
 
 public class McpToolRegistrationTest
 {
@@ -117,6 +134,15 @@ public class McpToolRegistrationTest
         assertTool(registry, "bbs_model_block", true);
         assertTool(registry, "bbs_structure", true);
 
+        /* Phase 5: asset discovery, video export settings */
+        assertTool(registry, "bbs_assets_list", false);
+        assertTool(registry, "bbs_video_settings", true);
+
+        if (registry.listTools().size() != 85)
+        {
+            throw new AssertionError("Expected 85 registered MCP tools, got: " + registry.listTools().size());
+        }
+
         if (!BbsCommonTools.isProtectedMcpPath("mcp") || !BbsCommonTools.isProtectedMcpPath("mcp.token/"))
         {
             throw new AssertionError("Expected mcp and mcp.token/ to be protected");
@@ -159,8 +185,114 @@ public class McpToolRegistrationTest
         }
 
         BbsCommonTools.setFilmBridge(null);
+        BbsSceneMcpTools.setClientAssetSupplier(null);
 
-        System.out.println("McpToolRegistrationTest PASSED");
+        assertNewToolBehaviors();
+
+        System.out.println("McpToolRegistrationTest PASSED (85 tools)");
+    }
+
+
+    private static void assertNewToolBehaviors()
+    {
+        /* ModelForm + PoseTransform + bone track (headless, no Bootstrap required) */
+        ModelForm mf = new ModelForm();
+        mf.model.set("steve");
+
+        FormProperties props = new FormProperties("properties");
+        KeyframeChannel boneTrack = props.getOrCreate(mf, TrackId.bone("", "right_arm"));
+        PoseTransform pt = new PoseTransform();
+        JsonObject poseJson = new JsonObject();
+        JsonArray rot = new JsonArray();
+        rot.add(90);
+        rot.add(0);
+        rot.add(0);
+        poseJson.add("rotate", rot);
+        BbsAnimationMcpTools.applyPoseTransform(pt, poseJson, true);
+        boneTrack.insert(10F, pt);
+
+        if (boneTrack.getKeyframes().size() != 1 || Math.abs(pt.rotate.x - (float) (Math.PI / 2D)) > 0.001F)
+        {
+            throw new AssertionError("Expected 1 bone track keyframe with 90deg -> pi/2 rad");
+        }
+
+        /* PathClip + Envelope */
+        PathClip pathClip = new PathClip();
+        pathClip.points.add(new Position(1F, 2F, 3F, 10F, 20F));
+        JsonObject envArgs = new JsonObject();
+        envArgs.addProperty("enabled", true);
+        envArgs.addProperty("fadeIn", 15F);
+        BbsCameraVfxMcpTools.applyEnvelopeArgs(pathClip.envelope, envArgs);
+
+        if (!pathClip.envelope.enabled.get() || pathClip.envelope.fadeIn.get() != 15F || pathClip.points.size() != 1)
+        {
+            throw new AssertionError("Expected PathClip point and envelope updates");
+        }
+
+        /* SpotLightForm + LightAir + LightToon */
+        SpotLightForm light = new SpotLightForm();
+        JsonObject lightArgs = new JsonObject();
+        lightArgs.addProperty("intensity", 4.5F);
+        lightArgs.addProperty("angle", 60F);
+        JsonObject airObj = new JsonObject();
+        airObj.addProperty("beam", 2.0F);
+        lightArgs.add("air", airObj);
+        JsonObject toonObj = new JsonObject();
+        toonObj.addProperty("enabled", true);
+        lightArgs.add("toon", toonObj);
+        BbsSceneMcpTools.applyLightFormArgs(light, lightArgs);
+
+        if (light.intensity.get() != 4.5F || light.angle.get() != 60F || light.air.get().beam != 2.0F || !light.toon.get().enabled)
+        {
+            throw new AssertionError("Expected SpotLightForm / air / toon updates");
+        }
+
+        /* Physics form modifiers */
+        PhysicsForms.setBody(mf, FormBody.added());
+        StructureForm sf = new StructureForm();
+        StructureDestruction.setStrength(sf, 3.5F);
+
+        if (!PhysicsForms.isSimulated(mf) || StructureDestruction.strength(sf) != 3.5F)
+        {
+            throw new AssertionError("Expected physics FormBody and StructureDestruction updates");
+        }
+
+        /* Safety cap checks */
+        boolean caughtBuildCap = false;
+
+        try
+        {
+            MinecraftWorldMcpTools.validateBoxVolume(0, 0, 0, 100, 100, 100, MinecraftWorldMcpTools.MAX_BUILD_BLOCKS);
+        }
+        catch (IllegalArgumentException expected)
+        {
+            caughtBuildCap = true;
+        }
+
+        if (!caughtBuildCap)
+        {
+            throw new AssertionError("Expected volume cap rejection");
+        }
+
+        boolean caughtStoryboardCap = false;
+
+        try
+        {
+            JsonObject sbArgs = new JsonObject();
+            sbArgs.addProperty("start", 0);
+            sbArgs.addProperty("end", 100);
+            sbArgs.addProperty("step", 1);
+            BbsDirectorClientTools.resolveStoryboardTicks(sbArgs);
+        }
+        catch (IllegalArgumentException expected)
+        {
+            caughtStoryboardCap = true;
+        }
+
+        if (!caughtStoryboardCap)
+        {
+            throw new AssertionError("Expected storyboard 16-frame cap rejection");
+        }
     }
 
 

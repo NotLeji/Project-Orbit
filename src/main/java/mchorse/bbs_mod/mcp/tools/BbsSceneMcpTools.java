@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import mchorse.bbs_mod.BBSMod;
+import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.blocks.ModelBlock;
 import mchorse.bbs_mod.blocks.entities.ModelBlockEntity;
 import mchorse.bbs_mod.blocks.entities.ModelProperties;
@@ -12,6 +13,7 @@ import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.FormUtils;
+import mchorse.bbs_mod.settings.Settings;
 import mchorse.bbs_mod.forms.forms.BodyPart;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
@@ -56,6 +58,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.chunk.WorldChunk;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -68,6 +71,15 @@ import java.util.Set;
  */
 public class BbsSceneMcpTools
 {
+    private static volatile ClientAssetSupplier clientAssetSupplier;
+
+
+    public static void setClientAssetSupplier(ClientAssetSupplier supplier)
+    {
+        clientAssetSupplier = supplier;
+    }
+
+
     public static void register(McpToolRegistry registry)
     {
         registry.register(new McpTool(
@@ -100,6 +112,22 @@ public class BbsSceneMcpTools
             true,
             structureSchema(),
             (args) -> McpProtocol.textResult(handleStructureDispatch(args).toString())
+        ));
+
+        registry.register(new McpTool(
+            "bbs_assets_list",
+            "Search and list BBS assets by category (textures, skins, particles, audio, structures, models, fonts) with query, limit, and offset.",
+            false,
+            assetsListSchema(),
+            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handleAssetsList(args)).toString())
+        ));
+
+        registry.register(new McpTool(
+            "bbs_video_settings",
+            "Get or update BBS video export settings (width, height, fps, codec, cqp, motionBlur, audio, exportPath, filenameFormat, hardwareAcceleration).",
+            true,
+            videoSettingsSchema(),
+            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handleVideoSettings(args)).toString())
         ));
     }
 
@@ -1160,5 +1188,331 @@ public class BbsSceneMcpTools
             "y2", "integer", "Corner 2 Y",
             "z2", "integer", "Corner 2 Z"
         );
+    }
+
+
+    private static JsonObject handleAssetsList(JsonObject args)
+    {
+        String type = MinecraftServerTools.requireString(args, "type").toLowerCase(Locale.ROOT);
+        String query = BbsAnimationMcpTools.optionalString(args, "query");
+        String q = query == null ? "" : query.toLowerCase(Locale.ROOT);
+        int limit = args.has("limit") && !args.get("limit").isJsonNull() ? Math.max(1, Math.min(500, args.get("limit").getAsInt())) : 100;
+        int offset = args.has("offset") && !args.get("offset").isJsonNull() ? Math.max(0, args.get("offset").getAsInt()) : 0;
+
+        List<String> all = new ArrayList<>();
+        ClientAssetSupplier supplier = clientAssetSupplier;
+        List<String> supplied = supplier != null ? supplier.listAssets(type) : null;
+
+        if (supplied != null)
+        {
+            all.addAll(supplied);
+        }
+        else if ("textures".equals(type))
+        {
+            for (Link link : BBSMod.getProvider().getLinksFromPath(Link.assets("textures"), true))
+            {
+                String lp = link.path.toLowerCase(Locale.ROOT);
+
+                if (lp.endsWith(".png") || lp.endsWith(".jpg") || lp.endsWith(".jpeg") || lp.endsWith(".gif") || lp.endsWith(".webp"))
+                {
+                    all.add(link.toString());
+                }
+            }
+        }
+        else if ("skins".equals(type))
+        {
+            for (Link link : BBSMod.getProvider().getLinksFromPath(Link.assets("models"), true))
+            {
+                if (link.path.toLowerCase(Locale.ROOT).endsWith(".png"))
+                {
+                    all.add(link.toString());
+                }
+            }
+        }
+        else if ("particles".equals(type))
+        {
+            for (Link link : BBSMod.getProvider().getLinksFromPath(Link.assets("particles"), true))
+            {
+                if (link.path.toLowerCase(Locale.ROOT).endsWith(".json"))
+                {
+                    all.add(link.toString());
+                }
+            }
+        }
+        else if ("audio".equals(type))
+        {
+            Set<String> seen = new LinkedHashSet<>();
+
+            for (String folder : new String[] {"audio", "sounds"})
+            {
+                for (Link link : BBSMod.getProvider().getLinksFromPath(Link.assets(folder), true))
+                {
+                    String lp = link.path.toLowerCase(Locale.ROOT);
+
+                    if (lp.endsWith(".wav") || lp.endsWith(".ogg") || lp.endsWith(".oga"))
+                    {
+                        seen.add(link.toString());
+                    }
+                }
+            }
+
+            all.addAll(seen);
+        }
+        else if ("structures".equals(type))
+        {
+            for (Link link : BBSMod.getProvider().getLinksFromPath(Link.assets(StructureSaver.ASSETS_FOLDER), true))
+            {
+                if (link.path.toLowerCase(Locale.ROOT).endsWith(".nbt"))
+                {
+                    all.add(link.toString());
+                }
+            }
+        }
+        else if ("fonts".equals(type))
+        {
+            for (Link link : BBSMod.getProvider().getLinksFromPath(Link.assets("fonts"), true))
+            {
+                all.add(link.toString());
+            }
+        }
+        else if ("models".equals(type))
+        {
+            for (Link link : BBSMod.getProvider().getLinksFromPath(Link.assets("models"), false))
+            {
+                all.add(link.toString());
+            }
+        }
+        else
+        {
+            throw new IllegalArgumentException("Unsupported asset type: " + type);
+        }
+
+        List<String> filtered = new ArrayList<>();
+
+        for (String item : all)
+        {
+            if (q.isEmpty() || item.toLowerCase(Locale.ROOT).contains(q))
+            {
+                filtered.add(item);
+            }
+        }
+
+        JsonArray page = new JsonArray();
+        int end = Math.min(filtered.size(), offset + limit);
+
+        for (int i = offset; i < end; i++)
+        {
+            page.add(filtered.get(i));
+        }
+
+        JsonObject out = new JsonObject();
+        out.addProperty("type", type);
+        out.addProperty("total", filtered.size());
+        out.addProperty("offset", offset);
+        out.addProperty("count", page.size());
+        out.add("assets", page);
+
+        return out;
+    }
+
+
+    private static JsonObject handleVideoSettings(JsonObject args)
+    {
+        String action = MinecraftServerTools.requireString(args, "action");
+
+        if ("set".equals(action))
+        {
+            if (args.has("width") && !args.get("width").isJsonNull())
+            {
+                BBSSettings.videoWidth.set(args.get("width").getAsInt());
+            }
+
+            if (args.has("height") && !args.get("height").isJsonNull())
+            {
+                BBSSettings.videoHeight.set(args.get("height").getAsInt());
+            }
+
+            if (args.has("fps") && !args.get("fps").isJsonNull())
+            {
+                BBSSettings.videoFrameRate.set(args.get("fps").getAsInt());
+            }
+
+            if (args.has("codec") && !args.get("codec").isJsonNull())
+            {
+                BBSSettings.videoCodec.set(parseVideoCodec(args.get("codec")));
+            }
+
+            if (args.has("cqp") && !args.get("cqp").isJsonNull())
+            {
+                BBSSettings.videoCqp.set(args.get("cqp").getAsInt());
+            }
+
+            if (args.has("motionBlur") && !args.get("motionBlur").isJsonNull())
+            {
+                BBSSettings.videoMotionBlur.set(args.get("motionBlur").getAsInt());
+            }
+
+            if (args.has("heldFrames") && !args.get("heldFrames").isJsonNull())
+            {
+                BBSSettings.videoHeldFrames.set(args.get("heldFrames").getAsInt());
+            }
+
+            if (args.has("delay") && !args.get("delay").isJsonNull())
+            {
+                BBSSettings.videoDelay.set(args.get("delay").getAsFloat());
+            }
+
+            if (args.has("exportAudio") && !args.get("exportAudio").isJsonNull())
+            {
+                BBSSettings.videoExportAudio.set(args.get("exportAudio").getAsBoolean());
+            }
+
+            if (args.has("exportMinecraftSounds") && !args.get("exportMinecraftSounds").isJsonNull())
+            {
+                BBSSettings.videoExportMinecraftSounds.set(args.get("exportMinecraftSounds").getAsBoolean());
+            }
+
+            if (args.has("muteAudioWhileRender") && !args.get("muteAudioWhileRender").isJsonNull())
+            {
+                BBSSettings.videoMuteAudioWhileRender.set(args.get("muteAudioWhileRender").getAsBoolean());
+            }
+
+            if (args.has("exportPath") && !args.get("exportPath").isJsonNull())
+            {
+                BBSSettings.videoExportPath.set(args.get("exportPath").getAsString());
+            }
+
+            if (args.has("filenameFormat") && !args.get("filenameFormat").isJsonNull())
+            {
+                BBSSettings.videoExportFilenameFormat.set(args.get("filenameFormat").getAsString());
+            }
+
+            if (args.has("hardwareAcceleration") && !args.get("hardwareAcceleration").isJsonNull())
+            {
+                BBSSettings.hardwareAcceleration.set(args.get("hardwareAcceleration").getAsBoolean());
+            }
+
+            if (args.has("gpuVendor") && !args.get("gpuVendor").isJsonNull())
+            {
+                BBSSettings.gpuVendor.set(args.get("gpuVendor").getAsInt());
+            }
+
+            Settings bbs = BBSMod.getSettings() != null ? BBSMod.getSettings().modules.get("bbs") : null;
+
+            if (bbs != null)
+            {
+                bbs.saveLater();
+            }
+        }
+        else if (!"get".equals(action))
+        {
+            throw new IllegalArgumentException("Unsupported video_settings action: " + action);
+        }
+
+        JsonObject out = new JsonObject();
+        out.addProperty("width", BBSSettings.videoWidth.get());
+        out.addProperty("height", BBSSettings.videoHeight.get());
+        out.addProperty("fps", BBSSettings.videoFrameRate.get());
+        out.addProperty("codec", codecName(BBSSettings.videoCodec.get()));
+        out.addProperty("codecIndex", BBSSettings.videoCodec.get());
+        out.addProperty("cqp", BBSSettings.videoCqp.get());
+        out.addProperty("motionBlur", BBSSettings.videoMotionBlur.get());
+        out.addProperty("heldFrames", BBSSettings.videoHeldFrames.get());
+        out.addProperty("delay", BBSSettings.videoDelay.get());
+        out.addProperty("exportAudio", BBSSettings.videoExportAudio.get());
+        out.addProperty("exportMinecraftSounds", BBSSettings.videoExportMinecraftSounds.get());
+        out.addProperty("muteAudioWhileRender", BBSSettings.videoMuteAudioWhileRender.get());
+        out.addProperty("exportPath", BBSSettings.videoExportPath.get());
+        out.addProperty("filenameFormat", BBSSettings.videoExportFilenameFormat.get());
+        out.addProperty("hardwareAcceleration", BBSSettings.hardwareAcceleration.get());
+        out.addProperty("gpuVendor", BBSSettings.gpuVendor.get());
+
+        return out;
+    }
+
+
+    private static int parseVideoCodec(JsonElement el)
+    {
+        if (el.isJsonPrimitive() && el.getAsJsonPrimitive().isNumber())
+        {
+            return el.getAsInt();
+        }
+
+        String raw = el.getAsString().toLowerCase(Locale.ROOT);
+
+        if ("h264".equals(raw) || "avc".equals(raw))
+        {
+            return 0;
+        }
+
+        if ("hevc".equals(raw) || "h265".equals(raw))
+        {
+            return 1;
+        }
+
+        if ("av1".equals(raw))
+        {
+            return 2;
+        }
+
+        if ("vp9".equals(raw))
+        {
+            return 3;
+        }
+
+        throw new IllegalArgumentException("Unknown video codec (h264, hevc, av1, vp9 or 0..3): " + raw);
+    }
+
+
+    private static String codecName(int idx)
+    {
+        return switch (idx)
+        {
+            case 1 -> "hevc";
+            case 2 -> "av1";
+            case 3 -> "vp9";
+            default -> "h264";
+        };
+    }
+
+
+    private static JsonObject assetsListSchema()
+    {
+        return MinecraftServerTools.schema(new String[] {"type"},
+            "type", "string", "textures | skins | particles | audio | structures | models | fonts",
+            "query", "string", "Optional case-insensitive substring filter",
+            "limit", "integer", "Max results per page (default 100, max 500)",
+            "offset", "integer", "Pagination offset (default 0)"
+        );
+    }
+
+
+    private static JsonObject videoSettingsSchema()
+    {
+        return MinecraftServerTools.schema(new String[] {"action"},
+            "action", "string", "get | set",
+            "width", "integer", "Export width (2..8096)",
+            "height", "integer", "Export height (2..8096)",
+            "fps", "integer", "Frame rate (10..1000)",
+            "codec", "string", "h264 | hevc | av1 | vp9 (or 0..3)",
+            "cqp", "integer", "Quality level (0..51, lower is higher quality)",
+            "motionBlur", "integer", "Motion blur passes (0..6)",
+            "heldFrames", "integer", "Held frames multiplier (1..1000)",
+            "delay", "number", "Warmup delay in seconds (0..30)",
+            "exportAudio", "boolean", "Export film audio track",
+            "exportMinecraftSounds", "boolean", "Export Minecraft world sounds",
+            "muteAudioWhileRender", "boolean", "Mute audio while rendering",
+            "exportPath", "string", "Custom video export folder path",
+            "filenameFormat", "string", "Filename format template (e.g. {datetime})",
+            "hardwareAcceleration", "boolean", "Enable GPU hardware encoding",
+            "gpuVendor", "integer", "0=Auto, 1=NVIDIA, 2=AMD, 3=Intel"
+        );
+    }
+
+
+    @FunctionalInterface
+    public interface ClientAssetSupplier
+    {
+        List<String> listAssets(String type);
     }
 }

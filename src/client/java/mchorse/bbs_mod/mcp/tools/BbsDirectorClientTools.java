@@ -14,6 +14,7 @@ import mchorse.bbs_mod.cubic.RigBone;
 import mchorse.bbs_mod.cubic.data.animation.Animation;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.forms.structure.StructureManager;
 import mchorse.bbs_mod.mcp.McpDispatcher;
 import mchorse.bbs_mod.mcp.McpProtocol;
 import mchorse.bbs_mod.mcp.McpTool;
@@ -22,6 +23,7 @@ import mchorse.bbs_mod.physics.client.scene.FilmScene;
 import mchorse.bbs_mod.physics.client.scene.FilmScenes;
 import mchorse.bbs_mod.physics.client.scene.PhysicsBake;
 import mchorse.bbs_mod.physics.client.scene.SceneStatus;
+import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
@@ -82,6 +84,49 @@ public class BbsDirectorClientTools
             physicsSceneSchema(),
             (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> handlePhysicsScene(args)).toString())
         ));
+
+        BbsSceneMcpTools.setClientAssetSupplier(BbsDirectorClientTools::supplyClientAssets);
+    }
+
+
+    private static List<String> supplyClientAssets(String type)
+    {
+        if ("models".equals(type))
+        {
+            return new ArrayList<>(BBSModClient.getModels().getAvailableKeys());
+        }
+
+        if ("particles".equals(type))
+        {
+            return new ArrayList<>(BBSModClient.getParticles().getKeys());
+        }
+
+        if ("structures".equals(type))
+        {
+            return new ArrayList<>(StructureManager.getStructureIds());
+        }
+
+        if ("skins".equals(type))
+        {
+            List<String> skins = new ArrayList<>();
+
+            for (Link link : BBSMod.getProvider().getLinksFromPath(new Link("player", ""), true))
+            {
+                skins.add(link.toString());
+            }
+
+            for (Link link : BBSMod.getProvider().getLinksFromPath(Link.assets("models"), true))
+            {
+                if (link.path.toLowerCase().endsWith(".png"))
+                {
+                    skins.add(link.toString());
+                }
+            }
+
+            return skins;
+        }
+
+        return null;
     }
 
 
