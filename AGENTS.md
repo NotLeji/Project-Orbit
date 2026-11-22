@@ -90,6 +90,7 @@ Strict adherence to `CONTRIBUTING.md` is mandatory:
 - **Gradle**: 9.2.0 (`./gradlew`).
 - **Fabric Loom**: `1.15-SNAPSHOT`.
 - **Minecraft**: `1.21.1` (Yarn `1.21.1+build.3`, Fabric Loader `0.16.14`, Fabric API `0.116.12+1.21.1`, Sodium `0.6.13`, Iris `1.8.8`).
+- **Dependency Version Policy**: Companion mods such as Sodium and Iris MUST use stable release versions only; do NOT use beta/pre-release versions or add mixin compatibility workarounds for beta releases.
 
 ## Testing & QA
 - **Standalone Check Mains**: `src/test` does not use JUnit (`test.failOnNoDiscoveredTests = false`); `./gradlew check` runs the 14 `JavaExec` tasks above plus `addonApiCheck`.
