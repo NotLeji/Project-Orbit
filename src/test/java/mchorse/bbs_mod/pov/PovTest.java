@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.pov;
 
 import mchorse.bbs_mod.BBSSettings;
+import mchorse.bbs_mod.actions.ActionManager;
 import mchorse.bbs_mod.actions.ActionPlayer;
 import mchorse.bbs_mod.actions.ActionRecorder;
 import mchorse.bbs_mod.actions.types.AttackActionClip;
@@ -156,7 +157,9 @@ import net.minecraft.item.ThrowablePotionItem;
 import net.minecraft.util.Arm;
 import net.minecraft.util.Hand;
 import net.minecraft.util.UseAction;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.RotationAxis;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameMode;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
@@ -2636,33 +2639,48 @@ public class PovTest
         check("Grox fell out of the world".equals(ChatMorphHelper.replacePlayerName("Player678 fell out of the world", "Player678", "Grox")),
             "ChatMorphHelper.replacePlayerName replaces local player name with replay actor name");
 
-        /* Multi-replay DamageActionClip capture preserves non-damage clips and overwrites old damage clips >= startTick */
+        /* Single-replay action ownership & player DamageActionClip gating on re-record */
+        check(ActionManager.shouldRecordPlayerDamage(false, false),
+            "Non-actor replay records DamageActionClip for non-replay damage (/kill, fall, mob)");
+        check(ActionManager.shouldRecordPlayerDamage(true, false),
+            "Actor replay records DamageActionClip for non-replay damage (/kill, fall, mob)");
+        check(ActionManager.shouldRecordPlayerDamage(false, true),
+            "Non-actor replay records DamageActionClip when hit by another replay (no server ActorEntity on playback)");
+        check(!ActionManager.shouldRecordPlayerDamage(true, true),
+            "Actor replay skips duplicate DamageActionClip when hit by another replay so attacker AttackActionClip owns the hit");
+
         Clips existing = new Clips("existing", new ClipFactory());
-        Clips recorded = new Clips("recorded", new ClipFactory());
-        AttackActionClip keepAttack = new AttackActionClip();
-        DamageActionClip oldDamage = new DamageActionClip();
-        DamageActionClip newDamage = new DamageActionClip();
+        Clips reRecorded = new Clips("reRecorded", new ClipFactory());
+        AttackActionClip earlyAttack = new AttackActionClip();
+        AttackActionClip staleAttack = new AttackActionClip();
+        DamageActionClip staleDamage = new DamageActionClip();
 
-        keepAttack.tick.set(30);
-        keepAttack.damage.set(4F);
-        oldDamage.tick.set(40);
-        oldDamage.damage.set(2F);
-        existing.addClip(keepAttack);
-        existing.addClip(oldDamage);
+        earlyAttack.tick.set(10);
+        earlyAttack.damage.set(4F);
+        staleAttack.tick.set(35);
+        staleAttack.damage.set(6F);
+        staleDamage.tick.set(40);
+        staleDamage.damage.set(2F);
+        existing.addClip(earlyAttack);
+        existing.addClip(staleAttack);
+        existing.addClip(staleDamage);
 
-        newDamage.tick.set(15);
-        newDamage.damage.set(6F);
-        newDamage.critical.set(true);
-        recorded.addClip(newDamage);
+        existing.copyOver(reRecorded, 20);
 
-        Clips merged = ActionRecorder.mergeOtherReplayClips(existing, recorded, 20);
+        check(existing.get().size() == 1 && existing.get().get(0) instanceof AttackActionClip && existing.get().get(0).tick.get() == 10,
+            "Re-recording from startTick=20 with empty take removes all clips >= 20 while keeping clips < 20");
 
-        check(merged.get().size() == 2,
-            "mergeOtherReplayClips preserves non-damage clips and replaces stale DamageActionClip >= startTick");
-        check(merged.get().stream().anyMatch((c) -> c instanceof AttackActionClip && c.tick.get() == 10),
-            "mergeOtherReplayClips shifts preserved non-damage clips relative to startTick");
-        check(merged.get().stream().anyMatch((c) -> c instanceof DamageActionClip d && d.tick.get() == 15 && d.damage.get() == 6F && d.critical.get()),
-            "mergeOtherReplayClips includes new DamageActionClip and drops stale DamageActionClip >= startTick");
+        Box actorBox = new Box(-0.3D, 0D, 2.7D, 0.3D, 1.8D, 3.3D);
+        Vec3d rayOrigin = new Vec3d(0D, 1.27D, 0D);
+        Vec3d slightFlickEnd = new Vec3d(0.9D, 1.27D, 6D);
+        Vec3d dodgedEnd = new Vec3d(3D, 1.27D, 6D);
+
+        check(actorBox.raycast(rayOrigin, slightFlickEnd).isEmpty(),
+            "Strict 0-margin box misses slight sub-tick mouse flick ray");
+        check(AttackActionClip.raycastExpandedBox(actorBox, rayOrigin, slightFlickEnd, 36D, AttackActionClip.ACTOR_HIT_MARGIN) > 0D,
+            "Forgiving actor raycast hits within ACTOR_HIT_MARGIN on slight sub-tick flick");
+        check(AttackActionClip.raycastExpandedBox(actorBox, rayOrigin, dodgedEnd, 36D, AttackActionClip.ACTOR_HIT_MARGIN) < 0D,
+            "Forgiving actor raycast still misses when target replay dodges or moves away");
 
         /* Legacy ChatActionClip is unified into POV ChatHistoryRenderer */
         Clips legacyActions = new Clips("legacy", new ClipFactory());

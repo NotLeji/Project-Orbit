@@ -9,6 +9,7 @@ import mchorse.bbs_mod.utils.CollectionUtils;
 import mchorse.bbs_mod.utils.DataPath;
 import net.minecraft.block.BlockState;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -27,6 +28,35 @@ public class ActionManager
     private List<ActionPlayer> players = new ArrayList<>();
     private Map<UUID, ActionRecorder> recorders = new HashMap<>();
     private Map<ServerWorld, DamageControl> dc = new HashMap<>();
+
+
+    /**
+     * Returns whether {@code source} originated from a film replay attack ({@link ActorEntity} or {@link SuperFakePlayer}).
+     */
+    public static boolean isReplayAttackSource(DamageSource source)
+    {
+        if (source == null)
+        {
+            return false;
+        }
+
+        Entity attacker = source.getAttacker();
+
+        return attacker instanceof ActorEntity || attacker instanceof SuperFakePlayer;
+    }
+
+
+    /**
+     * Returns whether a {@code DamageActionClip} should be recorded onto the active recording replay.
+     * Replays with {@code actor == true} take hits live from the attacker's {@code AttackActionClip},
+     * whereas non-replay damage ({@code /kill}, fall, environment, mobs) or {@code actor == false}
+     * replays record a {@code DamageActionClip} on the recording replay itself.
+     */
+    public static boolean shouldRecordPlayerDamage(boolean recordingReplayIsActor, boolean fromReplayAttack)
+    {
+        return !fromReplayAttack || !recordingReplayIsActor;
+    }
+
 
     /**
      * Stopping, not just forgetting: playback borrows the first person player's equipment and
@@ -219,26 +249,21 @@ public class ActionManager
         }
     }
 
-    public void addActorAction(ActorEntity actor, Supplier<ActionClip> supplier)
+    public boolean shouldRecordPlayerDamage(ServerPlayerEntity player, DamageSource source)
     {
-        if (actor == null || supplier == null || actor.getFilmId().isEmpty() || actor.getReplayId().isEmpty())
+        ActionRecorder recorder = player == null ? null : this.recorders.get(player.getUuid());
+
+        if (recorder == null || recorder.getFilm() == null)
         {
-            return;
+            return false;
         }
 
-        for (ActionRecorder recorder : this.recorders.values())
-        {
-            if (recorder.getFilm() != null && actor.getFilmId().equals(recorder.getFilm().getId()))
-            {
-                ActionClip actionClip = supplier.get();
+        Replay replay = CollectionUtils.getSafe(recorder.getFilm().replays.getList(), recorder.getRecordingReplayId());
+        boolean isActor = replay != null && replay.actor.get();
 
-                if (actionClip != null)
-                {
-                    recorder.addForReplay(actor.getReplayId(), actionClip);
-                }
-            }
-        }
+        return shouldRecordPlayerDamage(isActor, isReplayAttackSource(source));
     }
+
 
     public String resolveRecordingReplayName(ServerPlayerEntity player)
     {

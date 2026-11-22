@@ -63,9 +63,12 @@ public class PlayerEntityMixin
 
         if ((Object) this instanceof ServerPlayerEntity victim && victim.getClass() == ServerPlayerEntity.class && amount > 0F)
         {
-            DamageActionClip recorded = DamageActionClip.createRecorded(victim, source, amount);
+            if (BBSMod.getActions().shouldRecordPlayerDamage(victim, source))
+            {
+                DamageActionClip recorded = DamageActionClip.createRecorded(victim, source, amount);
 
-            BBSMod.getActions().addAction(victim, () -> recorded);
+                BBSMod.getActions().addAction(victim, () -> recorded);
+            }
         }
     }
 

@@ -4,24 +4,16 @@ import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.actions.types.ActionClip;
 import mchorse.bbs_mod.actions.types.AttackActionClip;
-import mchorse.bbs_mod.actions.types.DamageActionClip;
 import mchorse.bbs_mod.actions.types.SwipeActionClip;
 import mchorse.bbs_mod.actions.types.blocks.InteractBlockActionClip;
 import mchorse.bbs_mod.actions.types.chat.ChatActionClip;
 import mchorse.bbs_mod.actions.types.chat.CommandActionClip;
 import mchorse.bbs_mod.actions.types.item.UseItemActionClip;
 import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.utils.CollectionUtils;
-import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.Clips;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Hand;
 import net.minecraft.server.world.ServerWorld;
-
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 
 public class ActionRecorder
 {
@@ -31,7 +23,6 @@ public class ActionRecorder
     private ServerPlayerEntity entity;
     private ServerWorld world;
     private Clips clips = new Clips("...", BBSMod.getFactoryActionClips());
-    private final Map<Integer, Clips> otherReplayClips = new LinkedHashMap<>();
     private int tick;
     private int countdown;
     private int initialTick;
@@ -72,42 +63,6 @@ public class ActionRecorder
     }
 
 
-    /**
-     * Merges preserved non-damage clips from {@code existing} at or after {@code startTick}
-     * (shifted relative to {@code startTick}) with newly recorded clips in {@code recorded}.
-     */
-    public static Clips mergeOtherReplayClips(Clips existing, Clips recorded, int startTick)
-    {
-        Clips merged = new Clips("...", existing != null ? existing.getFactory() : (recorded != null ? recorded.getFactory() : BBSMod.getFactoryActionClips()));
-
-        if (existing != null)
-        {
-            for (Clip clip : existing.get())
-            {
-                if (clip.tick.get() >= startTick && !(clip instanceof DamageActionClip))
-                {
-                    Clip copy = clip.copy();
-
-                    copy.tick.set(clip.tick.get() - startTick);
-                    merged.addClip(copy);
-                }
-            }
-        }
-
-        if (recorded != null)
-        {
-            for (Clip clip : recorded.get())
-            {
-                merged.addClip(clip.copy());
-            }
-        }
-
-        merged.sortLayers();
-
-        return merged;
-    }
-
-
     public ActionRecorder(Film film, ServerPlayerEntity entity, int tick, int countdown)
     {
         this(film, entity, tick, countdown, -1);
@@ -144,80 +99,6 @@ public class ActionRecorder
         return this.entity;
     }
 
-
-    public void addForReplay(String replayId, ActionClip clip)
-    {
-        if (this.countdown > 0 || clip == null || replayId == null || replayId.isEmpty() || this.film == null)
-        {
-            return;
-        }
-
-        int index = this.findReplayIndex(replayId);
-
-        if (index < 0 || index == this.recordingReplayId)
-        {
-            return;
-        }
-
-        clip.tick.set(this.tick);
-        clip.duration.set(1);
-
-        this.otherReplayClips
-            .computeIfAbsent(index, (k) -> new Clips("...", BBSMod.getFactoryActionClips()))
-            .addClip(clip);
-    }
-
-
-    /**
-     * Composes merged action clips for other replays that received recorded actions (such as
-     * {@link DamageActionClip}) during this take, preserving their non-damage clips at or after
-     * {@code startTick} while overwriting damage clips in that range.
-     */
-    public Map<Integer, Clips> composeOtherReplayClips(int startTick)
-    {
-        Map<Integer, Clips> result = new LinkedHashMap<>();
-
-        if (this.film == null || this.otherReplayClips.isEmpty())
-        {
-            return result;
-        }
-
-        List<Replay> replays = this.film.replays.getList();
-
-        for (Map.Entry<Integer, Clips> entry : this.otherReplayClips.entrySet())
-        {
-            int index = entry.getKey();
-            Clips recorded = entry.getValue();
-
-            if (recorded == null || recorded.get().isEmpty())
-            {
-                continue;
-            }
-
-            Replay replay = CollectionUtils.getSafe(replays, index);
-            Clips existing = replay == null ? null : replay.actions;
-
-            result.put(index, mergeOtherReplayClips(existing, recorded, startTick));
-        }
-
-        return result;
-    }
-
-
-    private int findReplayIndex(String replayId)
-    {
-        List<Replay> replays = this.film.replays.getList();
-
-        for (int i = 0; i < replays.size(); i++)
-        {
-            if (replayId.equals(replays.get(i).getId()))
-            {
-                return i;
-            }
-        }
-
-        return -1;
-    }
 
     public Film getFilm()
     {

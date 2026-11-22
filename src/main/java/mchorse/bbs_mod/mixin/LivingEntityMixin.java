@@ -2,9 +2,7 @@ package mchorse.bbs_mod.mixin;
 
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.actions.types.AttackActionClip;
-import mchorse.bbs_mod.actions.types.DamageActionClip;
 import mchorse.bbs_mod.actions.types.item.ReleaseUseItemActionClip;
-import mchorse.bbs_mod.entity.ActorEntity;
 import net.minecraft.enchantment.EnchantmentHelper;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
@@ -32,18 +30,6 @@ public class LivingEntityMixin
             AttackActionClip recorded = AttackActionClip.createRecorded(amount);
 
             BBSMod.getActions().addAction((ServerPlayerEntity) attacker, () -> recorded);
-        }
-    }
-
-
-    @Inject(method = "applyDamage", at = @At("TAIL"))
-    public void onApplyDamageTail(DamageSource source, float amount, CallbackInfo info)
-    {
-        if ((Object) this instanceof ActorEntity victim && amount > 0F)
-        {
-            DamageActionClip recorded = DamageActionClip.createRecorded(victim, source, amount);
-
-            BBSMod.getActions().addActorAction(victim, () -> recorded);
         }
     }
 

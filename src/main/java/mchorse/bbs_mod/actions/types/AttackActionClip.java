@@ -2,6 +2,7 @@ package mchorse.bbs_mod.actions.types;
 
 import mchorse.bbs_mod.actions.ActionPlayer;
 import mchorse.bbs_mod.actions.SuperFakePlayer;
+import mchorse.bbs_mod.entity.ActorEntity;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
@@ -19,8 +20,13 @@ import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 
+import java.util.List;
+import java.util.Optional;
+
 public class AttackActionClip extends ActionClip
 {
+    public static final double ACTOR_HIT_MARGIN = 0.35D;
+
     private static final ThreadLocal<Boolean> RECORDING_CRIT = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
     public final ValueFloat damage = new ValueFloat("damage", 0F);
@@ -65,6 +71,67 @@ public class AttackActionClip extends ActionClip
             && !sprinting;
     }
 
+
+    /**
+     * Returns the squared distance from {@code origin} to the ray hit on {@code targetBox} expanded by {@code margin},
+     * or {@code -1D} if the ray misses or lands beyond {@code maxDistanceSq}.
+     */
+    public static double raycastExpandedBox(Box targetBox, Vec3d origin, Vec3d end, double maxDistanceSq, double margin)
+    {
+        if (targetBox == null || origin == null || end == null)
+        {
+            return -1D;
+        }
+
+        Box expanded = targetBox.expand(margin);
+
+        if (expanded.contains(origin))
+        {
+            return 0D;
+        }
+
+        Optional<Vec3d> hit = expanded.raycast(origin, end);
+
+        if (hit.isEmpty())
+        {
+            return -1D;
+        }
+
+        double distSq = origin.squaredDistanceTo(hit.get());
+
+        return distSq <= maxDistanceSq ? distSq : -1D;
+    }
+
+
+    private static Entity findForgivingActorHit(Entity shooter, Vec3d origin, Vec3d end, Box searchBox, double maxDistanceSq, double margin)
+    {
+        if (shooter == null || shooter.getWorld() == null)
+        {
+            return null;
+        }
+
+        List<Entity> candidates = shooter.getWorld().getOtherEntities(
+            shooter,
+            searchBox,
+            (entity) -> entity instanceof ActorEntity && !entity.isSpectator() && entity.canHit()
+        );
+        Entity best = null;
+        double bestDistSq = maxDistanceSq;
+
+        for (Entity candidate : candidates)
+        {
+            double distSq = raycastExpandedBox(candidate.getBoundingBox(), origin, end, bestDistSq, margin);
+
+            if (distSq >= 0D)
+            {
+                best = candidate;
+                bestDistSq = distSq;
+            }
+        }
+
+        return best;
+    }
+
     public AttackActionClip()
     {
         super();
@@ -93,45 +160,42 @@ public class AttackActionClip extends ActionClip
 
         double newDistance = blockHit != null ? blockHit.getPos().squaredDistanceTo(origin) : distance * distance;
         Box box = player.getBoundingBox().stretch(rotation.multiply(distance)).expand(1, 1, 1);
-        EntityHitResult enittyHit = ProjectileUtil.raycast(actor == null ? player : actor, origin, direction, box, entity -> !entity.isSpectator() && entity.canHit(), newDistance);
+        Entity shooter = actor == null ? player : actor;
+        EntityHitResult enittyHit = ProjectileUtil.raycast(shooter, origin, direction, box, entity -> !entity.isSpectator() && entity.canHit(), newDistance);
+        Entity target = enittyHit != null ? enittyHit.getEntity() : findForgivingActorHit(shooter, origin, direction, box, newDistance, ACTOR_HIT_MARGIN);
 
-        if (enittyHit != null)
+        if (target != null)
         {
-            Entity entity = enittyHit.getEntity();
+            LivingEntity attacker = actor != null ? actor : player;
+            boolean crit = this.critical.get();
+            boolean hit;
 
-            if (entity != null)
+            setRecordingCrit(crit);
+            player.setActorName(ActionPlayer.resolveActorName(replay));
+
+            try
             {
-                LivingEntity attacker = actor != null ? actor : player;
-                boolean crit = this.critical.get();
-                boolean hit;
+                hit = target.damage(player.getWorld().getDamageSources().mobAttack(attacker), damage);
+            }
+            finally
+            {
+                player.setActorName("");
+                clearRecordingCrit();
+            }
 
-                setRecordingCrit(crit);
-                player.setActorName(ActionPlayer.resolveActorName(replay));
+            if (hit && crit)
+            {
+                player.getWorld().playSound(
+                    null,
+                    target.getX(), target.getY(), target.getZ(),
+                    SoundEvents.ENTITY_PLAYER_ATTACK_CRIT,
+                    SoundCategory.PLAYERS,
+                    1F, 1F
+                );
 
-                try
+                if (player.getWorld() instanceof ServerWorld serverWorld)
                 {
-                    hit = entity.damage(player.getWorld().getDamageSources().mobAttack(attacker), damage);
-                }
-                finally
-                {
-                    player.setActorName("");
-                    clearRecordingCrit();
-                }
-
-                if (hit && crit)
-                {
-                    player.getWorld().playSound(
-                        null,
-                        entity.getX(), entity.getY(), entity.getZ(),
-                        SoundEvents.ENTITY_PLAYER_ATTACK_CRIT,
-                        SoundCategory.PLAYERS,
-                        1F, 1F
-                    );
-
-                    if (player.getWorld() instanceof ServerWorld serverWorld)
-                    {
-                        serverWorld.getChunkManager().sendToNearbyPlayers(entity, new EntityAnimationS2CPacket(entity, EntityAnimationS2CPacket.CRIT));
-                    }
+                    serverWorld.getChunkManager().sendToNearbyPlayers(target, new EntityAnimationS2CPacket(target, EntityAnimationS2CPacket.CRIT));
                 }
             }
         }

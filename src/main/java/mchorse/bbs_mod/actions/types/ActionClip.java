@@ -4,6 +4,7 @@ import mchorse.bbs_mod.actions.SuperFakePlayer;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.forms.entities.EntityState;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.utils.clips.Clip;
@@ -92,12 +93,18 @@ public abstract class ActionClip extends Clip
     protected void applyPositionRotation(SuperFakePlayer player, Replay replay, int tick)
     {
         ReplayKeyframes keyframes = replay.keyframes;
+        boolean sneaking = EntityState.isOn(keyframes.state(EntityState.SNEAKING).interpolate(tick));
+        boolean swimming = EntityState.isOn(keyframes.state(EntityState.SWIMMING).interpolate(tick));
+        boolean gliding = EntityState.isOn(keyframes.state(EntityState.GLIDING).interpolate(tick));
 
         player.setPosition(keyframes.x.interpolate(tick), keyframes.y.interpolate(tick), keyframes.z.interpolate(tick));
         player.setYaw(keyframes.yaw.interpolate(tick).floatValue());
         player.setHeadYaw(keyframes.headYaw.interpolate(tick).floatValue());
         player.setBodyYaw(keyframes.bodyYaw.interpolate(tick).floatValue());
         player.setPitch(keyframes.pitch.interpolate(tick).floatValue());
+        player.setSneaking(sneaking);
+        player.setSwimming(swimming);
+        player.setPose(EntityState.pose(gliding, swimming, sneaking));
         player.setStackInHand(Hand.MAIN_HAND, keyframes.getMainHandStack(tick).copy());
         player.setStackInHand(Hand.OFF_HAND, keyframes.offHand.interpolate(tick, ItemStack.EMPTY).copy());
     }
