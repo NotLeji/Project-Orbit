@@ -41,6 +41,17 @@ public class AttackActionClip extends ActionClip
         RECORDING_CRIT.remove();
     }
 
+
+    public static AttackActionClip createRecorded(float amount)
+    {
+        AttackActionClip clip = new AttackActionClip();
+
+        clip.damage.set(amount);
+        clip.critical.set(isRecordingCrit());
+
+        return clip;
+    }
+
     public static boolean evaluateVanillaCrit(float cooldownProgress, float fallDistance, boolean onGround, boolean climbing, boolean touchingWater, boolean blind, boolean hasVehicle, boolean targetLiving, boolean sprinting)
     {
         return cooldownProgress > 0.9F

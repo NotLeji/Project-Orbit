@@ -72,6 +72,42 @@ public class ActionRecorder
     }
 
 
+    /**
+     * Merges preserved non-damage clips from {@code existing} at or after {@code startTick}
+     * (shifted relative to {@code startTick}) with newly recorded clips in {@code recorded}.
+     */
+    public static Clips mergeOtherReplayClips(Clips existing, Clips recorded, int startTick)
+    {
+        Clips merged = new Clips("...", existing != null ? existing.getFactory() : (recorded != null ? recorded.getFactory() : BBSMod.getFactoryActionClips()));
+
+        if (existing != null)
+        {
+            for (Clip clip : existing.get())
+            {
+                if (clip.tick.get() >= startTick && !(clip instanceof DamageActionClip))
+                {
+                    Clip copy = clip.copy();
+
+                    copy.tick.set(clip.tick.get() - startTick);
+                    merged.addClip(copy);
+                }
+            }
+        }
+
+        if (recorded != null)
+        {
+            for (Clip clip : recorded.get())
+            {
+                merged.addClip(clip.copy());
+            }
+        }
+
+        merged.sortLayers();
+
+        return merged;
+    }
+
+
     public ActionRecorder(Film film, ServerPlayerEntity entity, int tick, int countdown)
     {
         this(film, entity, tick, countdown, -1);
@@ -165,42 +201,6 @@ public class ActionRecorder
         }
 
         return result;
-    }
-
-
-    /**
-     * Merges preserved non-damage clips from {@code existing} at or after {@code startTick}
-     * (shifted relative to {@code startTick}) with newly recorded clips in {@code recorded}.
-     */
-    public static Clips mergeOtherReplayClips(Clips existing, Clips recorded, int startTick)
-    {
-        Clips merged = new Clips("...", existing != null ? existing.getFactory() : (recorded != null ? recorded.getFactory() : BBSMod.getFactoryActionClips()));
-
-        if (existing != null)
-        {
-            for (Clip clip : existing.get())
-            {
-                if (clip.tick.get() >= startTick && !(clip instanceof DamageActionClip))
-                {
-                    Clip copy = clip.copy();
-
-                    copy.tick.set(clip.tick.get() - startTick);
-                    merged.addClip(copy);
-                }
-            }
-        }
-
-        if (recorded != null)
-        {
-            for (Clip clip : recorded.get())
-            {
-                merged.addClip(clip.copy());
-            }
-        }
-
-        merged.sortLayers();
-
-        return merged;
     }
 
 

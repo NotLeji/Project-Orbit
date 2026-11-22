@@ -206,7 +206,7 @@ public class PovClip extends CameraClip
      */
     public void setPerspective(int perspective)
     {
-        int clamped = Math.max(0, Math.min(2, perspective));
+        int clamped = MathUtils.clamp(perspective, 0, 2);
         boolean firstPerson = clamped == 0;
 
         this.perspective.set(clamped);
@@ -220,12 +220,12 @@ public class PovClip extends CameraClip
      */
     public float getEffectiveFov(ClipContext context)
     {
-        if (!this.fovKeyframes.isEmpty() && context != null)
+        if (context == null)
         {
-            return Math.max(1F, Math.min(180F, this.fovKeyframes.interpolate(context.relativeTick + context.transition)));
+            return this.fov.get();
         }
 
-        return this.fov.get();
+        return evalFloat(this.fovKeyframes, this.fov, context.relativeTick + context.transition, 1F, 180F);
     }
 
 

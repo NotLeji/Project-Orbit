@@ -56,37 +56,16 @@ public class PlayerEntityMixin
 
         if (source.isDirect() && attacker != null && attacker.getClass() == ServerPlayerEntity.class && amount > 0F)
         {
-            boolean critical = AttackActionClip.isRecordingCrit();
+            AttackActionClip recorded = AttackActionClip.createRecorded(amount);
 
-            BBSMod.getActions().addAction((ServerPlayerEntity) attacker, () ->
-            {
-                AttackActionClip clip = new AttackActionClip();
-
-                clip.damage.set(amount);
-                clip.critical.set(critical);
-
-                return clip;
-            });
+            BBSMod.getActions().addAction((ServerPlayerEntity) attacker, () -> recorded);
         }
 
         if ((Object) this instanceof ServerPlayerEntity victim && victim.getClass() == ServerPlayerEntity.class && amount > 0F)
         {
-            boolean fatal = victim.isDead() || victim.getHealth() <= 0F;
-            boolean critical = AttackActionClip.isRecordingCrit();
-            float recordedDamage = Math.min(amount, 10000F);
-            String attackerName = DamageActionClip.resolveAttackerName(source);
+            DamageActionClip recorded = DamageActionClip.createRecorded(victim, source, amount);
 
-            BBSMod.getActions().addAction(victim, () ->
-            {
-                DamageActionClip clip = new DamageActionClip();
-
-                clip.damage.set(recordedDamage);
-                clip.fatal.set(fatal);
-                clip.critical.set(critical);
-                clip.attackerName.set(attackerName);
-
-                return clip;
-            });
+            BBSMod.getActions().addAction(victim, () -> recorded);
         }
     }
 

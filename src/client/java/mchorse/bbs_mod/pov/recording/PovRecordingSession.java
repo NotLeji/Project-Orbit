@@ -7,7 +7,6 @@ import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.Recorder;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
-import mchorse.bbs_mod.mixin.client.ChatHudPovRecordMixin;
 import mchorse.bbs_mod.pov.actions.BossBarPovActionClip;
 import mchorse.bbs_mod.pov.actions.ChatPovActionClip;
 import mchorse.bbs_mod.pov.actions.PovActionClip;

@@ -55,18 +55,6 @@ public class PovOverlayGizmo
 
     private final UIFilmPanel panel;
 
-
-    public static boolean isDirectCursorDragEnabled()
-    {
-        return directCursorDrag;
-    }
-
-
-    public static void setDirectCursorDragEnabled(boolean enabled)
-    {
-        directCursorDrag = enabled;
-    }
-
     private boolean dragging;
     private boolean moveMode;
     private boolean dragLeft;
@@ -81,6 +69,18 @@ public class PovOverlayGizmo
     private Rect startRect;
     private Transform startTransform;
     private Target dragTarget;
+
+
+    public static boolean isDirectCursorDragEnabled()
+    {
+        return directCursorDrag;
+    }
+
+
+    public static void setDirectCursorDragEnabled(boolean enabled)
+    {
+        directCursorDrag = enabled;
+    }
 
 
     /**
@@ -279,7 +279,7 @@ public class PovOverlayGizmo
         boolean bottom = target.kind != KIND_CURSOR && !top && this.isNearY(context, y2, x1, mx, x2, hit);
         boolean inside = context.mouseX >= x1 && context.mouseX <= x2 && context.mouseY >= y1 && context.mouseY <= y2;
 
-        boolean snapMove = target.kind == KIND_CURSOR && !left && !right && !top && !bottom && !inside && viewport.isInside(context);
+        boolean snapMove = target.kind == KIND_CURSOR && !inside;
 
         if (!left && !right && !top && !bottom && !inside && !snapMove)
         {

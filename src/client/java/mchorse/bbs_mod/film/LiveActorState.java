@@ -85,21 +85,16 @@ public class LiveActorState
             this.dead = true;
             this.health = 0F;
             this.deathTime = Math.max(this.deathTime, Math.max(1, deathTime));
-
-            if (deathMessage != null && !deathMessage.isEmpty())
-            {
-                this.deathMessage = deathMessage;
-            }
         }
         else
         {
             this.health = health;
             this.deathTime = Math.max(0, deathTime);
+        }
 
-            if (deathMessage != null && !deathMessage.isEmpty())
-            {
-                this.deathMessage = deathMessage;
-            }
+        if (deathMessage != null && !deathMessage.isEmpty())
+        {
+            this.deathMessage = deathMessage;
         }
     }
 

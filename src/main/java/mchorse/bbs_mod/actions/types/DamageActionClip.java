@@ -37,6 +37,19 @@ public class DamageActionClip extends ActionClip
     }
 
 
+    public static DamageActionClip createRecorded(LivingEntity victim, DamageSource source, float amount)
+    {
+        DamageActionClip clip = new DamageActionClip();
+
+        clip.damage.set(Math.min(amount, 10000F));
+        clip.fatal.set(victim.isDead() || victim.getHealth() <= 0F);
+        clip.critical.set(AttackActionClip.isRecordingCrit());
+        clip.attackerName.set(resolveAttackerName(source));
+
+        return clip;
+    }
+
+
     public static String resolveAttackerName(DamageSource source)
     {
         if (source == null)
@@ -201,22 +214,11 @@ public class DamageActionClip extends ActionClip
 
         try
         {
-            if (this.fatal.get())
-            {
-                DamageSource source = hasAttacker
-                    ? player.getWorld().getDamageSources().mobAttack(player)
-                    : player.getWorld().getDamageSources().genericKill();
+            DamageSource source = hasAttacker
+                ? player.getWorld().getDamageSources().mobAttack(player)
+                : (this.fatal.get() ? player.getWorld().getDamageSources().genericKill() : player.getWorld().getDamageSources().generic());
 
-                hit = actor.damage(source, Float.MAX_VALUE);
-            }
-            else
-            {
-                DamageSource source = hasAttacker
-                    ? player.getWorld().getDamageSources().mobAttack(player)
-                    : player.getWorld().getDamageSources().generic();
-
-                hit = actor.damage(source, damage);
-            }
+            hit = actor.damage(source, this.fatal.get() ? Float.MAX_VALUE : damage);
         }
         finally
         {

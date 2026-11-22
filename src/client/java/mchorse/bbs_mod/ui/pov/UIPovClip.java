@@ -6,10 +6,9 @@ import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.resources.Link;
-import mchorse.bbs_mod.settings.values.core.ValueString;
+import mchorse.bbs_mod.settings.values.base.BaseValueBasic;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
-import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
@@ -106,6 +105,16 @@ public class UIPovClip extends UIClip<PovClip>
     {
         super.registerUI();
 
+        this.registerCameraUI();
+        this.registerHudUI();
+        this.registerGuiUI();
+        this.registerCursorUI();
+        this.registerLayersUI();
+    }
+
+
+    private void registerCameraUI()
+    {
         this.selector = new UIButton(IKey.constant("Target: Select source"), (b) -> this.openSelectorMenu());
         this.selector.tooltip(IKey.constant("Choose which replay actor supplies POV camera, hands, HUD, and GUI"));
 
@@ -151,7 +160,11 @@ public class UIPovClip extends UIClip<PovClip>
         this.firstPersonModel.tooltip(IKey.constant("Render full 3D body in 1st person with head hidden (tr7zw style)"));
         this.blockOutline = this.quickToggle(IKey.constant("Block outline"), this.clip.blockOutline, true, this.clip.blockOutlineKeyframes, "Block Outline");
         this.blockOutline.tooltip(IKey.constant("Show vanilla targeted block outline wireframe in 1st person"));
+    }
 
+
+    private void registerHudUI()
+    {
         this.hud = this.quickToggle(IKey.constant("Show HUD"), this.clip.hud, true, this.clip.hudKeyframes, "HUD");
         this.hud.tooltip(IKey.constant("Show/hide hotbar, vitals, XP, crosshair, chat, boss bars, toasts, and status HUD icons"));
         this.hudGameMode = new UICirculate((b) ->
@@ -171,7 +184,7 @@ public class UIPovClip extends UIClip<PovClip>
         this.hudGameMode.addLabel(IKey.constant("Hardcore"));
         this.hudGameMode.addLabel(IKey.constant("Spectator"));
         this.hudGameMode.tooltip(IKey.constant("Auto follows recorded Survival/Creative/Hardcore/Spectator mode, or force a HUD style (right-click to reset)"));
-        this.withResetMenu(this.hudGameMode, "HUD Mode", () -> this.resetInt(this.clip.hudGameMode, PovClip.HUD_MODE_AUTO, this.clip.hudGameModeKeyframes));
+        this.withResetMenu(this.hudGameMode, "HUD Mode", () -> this.resetTrack(this.clip.hudGameMode, PovClip.HUD_MODE_AUTO, this.clip.hudGameModeKeyframes));
         this.bind(this.hudGameMode, () ->
         {
             int val = this.clip.hudGameModeKeyframes.isEmpty()
@@ -198,7 +211,11 @@ public class UIPovClip extends UIClip<PovClip>
         this.hudX.tooltip(IKey.constant("Horizontal HUD offset in pixels (right-click to reset)"));
         this.hudY = this.quickFloatTrackpad(this.clip.hudY, 0F, this.clip.hudYKeyframes, "HUD Y", -1000F, 1000F, 1D, 0.25D, 5D);
         this.hudY.tooltip(IKey.constant("Vertical HUD offset in pixels (right-click to reset)"));
+    }
 
+
+    private void registerGuiUI()
+    {
         this.gui = this.quickToggle(IKey.constant("Show GUI & Menus"), this.clip.gui, true, this.clip.guiKeyframes, "GUI");
         this.gui.tooltip(IKey.constant("Show/hide inventories, containers, Pause Menu, and Death Screen"));
         this.guiScale = this.quickFloatTrackpad(this.clip.guiScale, 1F, this.clip.guiScaleKeyframes, "GUI Scale", 0.05F, 10F, 0.05D, 0.01D, 0.25D);
@@ -223,7 +240,7 @@ public class UIPovClip extends UIClip<PovClip>
         });
         this.deathMessage.placeholder(IKey.constant("Auto (vanilla death message)"));
         this.deathMessage.tooltip(IKey.constant("Custom Death Screen message; leave empty to use automatic death message (right-click to reset)"));
-        this.withResetMenu(this.deathMessage, "Death Message", () -> this.resetString(this.clip.deathMessage, "", this.clip.deathMessageKeyframes));
+        this.withResetMenu(this.deathMessage, "Death Message", () -> this.resetTrack(this.clip.deathMessage, "", this.clip.deathMessageKeyframes));
         this.bind(this.deathMessage, () ->
         {
             if (!this.deathMessage.isFocused())
@@ -235,7 +252,11 @@ public class UIPovClip extends UIClip<PovClip>
                 this.deathMessage.setText(val == null ? "" : val);
             }
         });
+    }
 
+
+    private void registerCursorUI()
+    {
         this.cursor = this.quickToggle(IKey.constant("Show Cursor"), this.clip.cursor, true, this.clip.cursorKeyframes, "Cursor");
         this.cursor.tooltip(IKey.constant("Show/hide recorded mouse cursor over GUIs and menus"));
         this.cursorScale = this.quickFloatTrackpad(this.clip.cursorScale, 1F, this.clip.cursorScaleKeyframes, "Cursor Scale", 0.05F, 10F, 0.05D, 0.01D, 0.25D);
@@ -274,7 +295,11 @@ public class UIPovClip extends UIClip<PovClip>
         });
         this.cursorCrop.tooltip(IKey.constant("Crop custom cursor texture region (right-click to reset)"));
         this.withResetMenu(this.cursorCrop, "Cursor Crop", this::resetCursorCrop);
+    }
 
+
+    private void registerLayersUI()
+    {
         this.hands = this.quickToggle(IKey.constant("1P Hands"), this.clip.hands, true, this.clip.handsKeyframes, "Hands");
         this.hands.tooltip(IKey.constant("Render animated first-person hands and held items"));
         this.actions = this.quickToggle(IKey.constant("World Actions & Chat"), this.clip.actions, true, this.clip.actionsKeyframes, "Actions");
@@ -384,7 +409,7 @@ public class UIPovClip extends UIClip<PovClip>
         });
 
         trackpad.limit(min, max).values(normal, fine, strong);
-        this.withResetMenu(trackpad, label, () -> this.resetFloat(base, def, channel));
+        this.withResetMenu(trackpad, label, () -> this.resetTrack(base, def, channel));
 
         return this.bind(trackpad, () ->
         {
@@ -411,7 +436,7 @@ public class UIPovClip extends UIClip<PovClip>
             }
         });
 
-        this.withResetMenu(toggle, resetName, () -> this.resetBool(base, def, channel));
+        this.withResetMenu(toggle, resetName, () -> this.resetTrack(base, def, channel));
 
         return this.bind(toggle, () -> toggle.setValue(this.evalBool(channel, base)));
     }
@@ -456,45 +481,45 @@ public class UIPovClip extends UIClip<PovClip>
     private void resetCameraSection()
     {
         this.resetPerspective();
-        this.resetFloat(this.clip.fov, 70F, this.clip.fovKeyframes);
-        this.resetBool(this.clip.headLook, true, this.clip.headLookKeyframes);
-        this.resetBool(this.clip.firstPersonModel, false, this.clip.firstPersonModelKeyframes);
-        this.resetBool(this.clip.blockOutline, true, this.clip.blockOutlineKeyframes);
+        this.resetTrack(this.clip.fov, 70F, this.clip.fovKeyframes);
+        this.resetTrack(this.clip.headLook, true, this.clip.headLookKeyframes);
+        this.resetTrack(this.clip.firstPersonModel, false, this.clip.firstPersonModelKeyframes);
+        this.resetTrack(this.clip.blockOutline, true, this.clip.blockOutlineKeyframes);
     }
 
 
     private void resetHudSection()
     {
-        this.resetBool(this.clip.hud, true, this.clip.hudKeyframes);
-        this.resetInt(this.clip.hudGameMode, PovClip.HUD_MODE_AUTO, this.clip.hudGameModeKeyframes);
-        this.resetBool(this.clip.hudHearts, true, this.clip.hudHeartsKeyframes);
-        this.resetBool(this.clip.hudFood, true, this.clip.hudFoodKeyframes);
-        this.resetBool(this.clip.hudArmor, true, this.clip.hudArmorKeyframes);
-        this.resetBool(this.clip.hudAir, true, this.clip.hudAirKeyframes);
-        this.resetBool(this.clip.hudExperience, true, this.clip.hudExperienceKeyframes);
-        this.resetBool(this.clip.crosshair, true, this.clip.crosshairKeyframes);
-        this.resetFloat(this.clip.hudScale, 1F, this.clip.hudScaleKeyframes);
-        this.resetFloat(this.clip.hudX, 0F, this.clip.hudXKeyframes);
-        this.resetFloat(this.clip.hudY, 0F, this.clip.hudYKeyframes);
+        this.resetTrack(this.clip.hud, true, this.clip.hudKeyframes);
+        this.resetTrack(this.clip.hudGameMode, PovClip.HUD_MODE_AUTO, this.clip.hudGameModeKeyframes);
+        this.resetTrack(this.clip.hudHearts, true, this.clip.hudHeartsKeyframes);
+        this.resetTrack(this.clip.hudFood, true, this.clip.hudFoodKeyframes);
+        this.resetTrack(this.clip.hudArmor, true, this.clip.hudArmorKeyframes);
+        this.resetTrack(this.clip.hudAir, true, this.clip.hudAirKeyframes);
+        this.resetTrack(this.clip.hudExperience, true, this.clip.hudExperienceKeyframes);
+        this.resetTrack(this.clip.crosshair, true, this.clip.crosshairKeyframes);
+        this.resetTrack(this.clip.hudScale, 1F, this.clip.hudScaleKeyframes);
+        this.resetTrack(this.clip.hudX, 0F, this.clip.hudXKeyframes);
+        this.resetTrack(this.clip.hudY, 0F, this.clip.hudYKeyframes);
     }
 
 
     private void resetGuiSection()
     {
-        this.resetBool(this.clip.gui, true, this.clip.guiKeyframes);
-        this.resetFloat(this.clip.guiScale, 1F, this.clip.guiScaleKeyframes);
-        this.resetFloat(this.clip.guiX, 0F, this.clip.guiXKeyframes);
-        this.resetFloat(this.clip.guiY, 0F, this.clip.guiYKeyframes);
-        this.resetString(this.clip.deathMessage, "", this.clip.deathMessageKeyframes);
+        this.resetTrack(this.clip.gui, true, this.clip.guiKeyframes);
+        this.resetTrack(this.clip.guiScale, 1F, this.clip.guiScaleKeyframes);
+        this.resetTrack(this.clip.guiX, 0F, this.clip.guiXKeyframes);
+        this.resetTrack(this.clip.guiY, 0F, this.clip.guiYKeyframes);
+        this.resetTrack(this.clip.deathMessage, "", this.clip.deathMessageKeyframes);
     }
 
 
     private void resetCursorSection()
     {
-        this.resetBool(this.clip.cursor, true, this.clip.cursorKeyframes);
-        this.resetFloat(this.clip.cursorScale, 1F, this.clip.cursorScaleKeyframes);
-        this.resetFloat(this.clip.cursorX, 0F, this.clip.cursorXKeyframes);
-        this.resetFloat(this.clip.cursorY, 0F, this.clip.cursorYKeyframes);
+        this.resetTrack(this.clip.cursor, true, this.clip.cursorKeyframes);
+        this.resetTrack(this.clip.cursorScale, 1F, this.clip.cursorScaleKeyframes);
+        this.resetTrack(this.clip.cursorX, 0F, this.clip.cursorXKeyframes);
+        this.resetTrack(this.clip.cursorY, 0F, this.clip.cursorYKeyframes);
         this.resetCursorTexture();
         this.resetCursorCrop();
     }
@@ -502,9 +527,9 @@ public class UIPovClip extends UIClip<PovClip>
 
     private void resetLayersSection()
     {
-        this.resetBool(this.clip.hands, true, this.clip.handsKeyframes);
-        this.resetBool(this.clip.actions, true, this.clip.actionsKeyframes);
-        this.resetBool(this.clip.screenEffects, true, this.clip.screenEffectsKeyframes);
+        this.resetTrack(this.clip.hands, true, this.clip.handsKeyframes);
+        this.resetTrack(this.clip.actions, true, this.clip.actionsKeyframes);
+        this.resetTrack(this.clip.screenEffects, true, this.clip.screenEffectsKeyframes);
     }
 
 
@@ -528,44 +553,11 @@ public class UIPovClip extends UIClip<PovClip>
 
     private void resetPerspective()
     {
-        this.resetInt(this.clip.perspective, 0, this.clip.perspectiveKeyframes);
+        this.resetTrack(this.clip.perspective, 0, this.clip.perspectiveKeyframes);
     }
 
 
-    private void resetInt(ValueInt base, int def, KeyframeChannel<Integer> channel)
-    {
-        this.editor.editMultiple(base, (v) -> v.set(def));
-
-        if (!channel.isEmpty())
-        {
-            this.editor.editMultiple(channel, KeyframeChannel::removeAll);
-        }
-    }
-
-
-    private void resetFloat(ValueFloat base, float def, KeyframeChannel<Float> channel)
-    {
-        this.editor.editMultiple(base, (v) -> v.set(def));
-
-        if (!channel.isEmpty())
-        {
-            this.editor.editMultiple(channel, KeyframeChannel::removeAll);
-        }
-    }
-
-
-    private void resetBool(ValueBoolean base, boolean def, KeyframeChannel<Boolean> channel)
-    {
-        this.editor.editMultiple(base, (v) -> v.set(def));
-
-        if (!channel.isEmpty())
-        {
-            this.editor.editMultiple(channel, KeyframeChannel::removeAll);
-        }
-    }
-
-
-    private void resetString(ValueString base, String def, KeyframeChannel<String> channel)
+    private <V> void resetTrack(BaseValueBasic<V> base, V def, KeyframeChannel<V> channel)
     {
         this.editor.editMultiple(base, (v) -> v.set(def));
 
