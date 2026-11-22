@@ -55,6 +55,8 @@ public class PovClip extends CameraClip
     public final ValueFloat guiY = new ValueFloat("gui_y", 0F, -1000F, 1000F);
     public final ValueString deathMessage = new ValueString("death_message", "");
     public final ValueFloat cursorScale = new ValueFloat("cursor_scale", 1F, 0.05F, 10F);
+    public final ValueFloat cursorX = new ValueFloat("cursor_x", 0F, -1000F, 1000F);
+    public final ValueFloat cursorY = new ValueFloat("cursor_y", 0F, -1000F, 1000F);
 
     public final KeyframeChannel<Float> fovKeyframes = new KeyframeChannel<>("fov_keyframes", KeyframeFactories.FLOAT);
     public final KeyframeChannel<Integer> perspectiveKeyframes = new KeyframeChannel<>("perspective_keyframes", KeyframeFactories.INTEGER);
@@ -82,6 +84,8 @@ public class PovClip extends CameraClip
     public final KeyframeChannel<Boolean> screenEffectsKeyframes = new KeyframeChannel<>("screen_effects_keyframes", KeyframeFactories.BOOLEAN);
     public final KeyframeChannel<Boolean> cursorKeyframes = new KeyframeChannel<>("cursor_keyframes", KeyframeFactories.BOOLEAN);
     public final KeyframeChannel<Float> cursorScaleKeyframes = new KeyframeChannel<>("cursor_scale_keyframes", KeyframeFactories.FLOAT);
+    public final KeyframeChannel<Float> cursorXKeyframes = new KeyframeChannel<>("cursor_x_keyframes", KeyframeFactories.FLOAT);
+    public final KeyframeChannel<Float> cursorYKeyframes = new KeyframeChannel<>("cursor_y_keyframes", KeyframeFactories.FLOAT);
 
 
     public static void setHeadLookEvaluator(IHeadLookEvaluator evaluator)
@@ -164,6 +168,8 @@ public class PovClip extends CameraClip
         this.add(this.guiY);
         this.add(this.deathMessage);
         this.add(this.cursorScale);
+        this.add(this.cursorX);
+        this.add(this.cursorY);
         this.add(this.fovKeyframes);
         this.add(this.perspectiveKeyframes);
         this.add(this.headLookKeyframes);
@@ -190,6 +196,8 @@ public class PovClip extends CameraClip
         this.add(this.screenEffectsKeyframes);
         this.add(this.cursorKeyframes);
         this.add(this.cursorScaleKeyframes);
+        this.add(this.cursorXKeyframes);
+        this.add(this.cursorYKeyframes);
     }
 
 
@@ -398,6 +406,18 @@ public class PovClip extends CameraClip
     public float getEffectiveCursorScale(float relativeTick)
     {
         return evalFloat(this.cursorScaleKeyframes, this.cursorScale, relativeTick, 0.05F, 10F);
+    }
+
+
+    public float getEffectiveCursorX(float relativeTick)
+    {
+        return evalFloat(this.cursorXKeyframes, this.cursorX, relativeTick, -1000F, 1000F);
+    }
+
+
+    public float getEffectiveCursorY(float relativeTick)
+    {
+        return evalFloat(this.cursorYKeyframes, this.cursorY, relativeTick, -1000F, 1000F);
     }
 
 

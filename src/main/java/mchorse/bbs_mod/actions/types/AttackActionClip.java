@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.actions.types;
 
+import mchorse.bbs_mod.actions.ActionPlayer;
 import mchorse.bbs_mod.actions.SuperFakePlayer;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
@@ -94,6 +95,7 @@ public class AttackActionClip extends ActionClip
                 boolean hit;
 
                 setRecordingCrit(crit);
+                player.setActorName(ActionPlayer.resolveActorName(replay));
 
                 try
                 {
@@ -101,6 +103,7 @@ public class AttackActionClip extends ActionClip
                 }
                 finally
                 {
+                    player.setActorName("");
                     clearRecordingCrit();
                 }
 

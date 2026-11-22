@@ -26,7 +26,9 @@ import java.util.UUID;
 
 public class SuperFakePlayer extends ServerPlayerEntity
 {
-    private static final GameProfile PROFILE = new GameProfile(UUID.fromString("12345678-9ABC-DEF1-2345-6789ABCDEF69"), "[BBS Player]");
+    public static final String FAKE_PLAYER_NAME = "[BBS Player]";
+
+    private static final GameProfile PROFILE = new GameProfile(UUID.fromString("12345678-9ABC-DEF1-2345-6789ABCDEF69"), FAKE_PLAYER_NAME);
     private static final Map<SuperFakePlayer.FakePlayerKey, SuperFakePlayer> FAKE_PLAYER_MAP = new MapMaker().weakValues().makeMap();
 
     public static SuperFakePlayer get(ServerWorld world)
@@ -53,6 +55,19 @@ public class SuperFakePlayer extends ServerPlayerEntity
      */
     private final Set<BlockPos> openLids = new HashSet<>();
     private final Set<BlockPos> wantedLids = new HashSet<>();
+    private String actorName = "";
+
+
+    public String getActorName()
+    {
+        return this.actorName;
+    }
+
+
+    public void setActorName(String actorName)
+    {
+        this.actorName = actorName == null ? "" : actorName;
+    }
 
     public void wantLidOpen(BlockPos pos)
     {

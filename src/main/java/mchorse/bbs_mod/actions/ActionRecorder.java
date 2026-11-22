@@ -239,6 +239,12 @@ public class ActionRecorder
         return this.initialTick;
     }
 
+
+    public int getRecordingReplayId()
+    {
+        return this.recordingReplayId;
+    }
+
     public Clips composeClips()
     {
         Clips clips = this.clips;

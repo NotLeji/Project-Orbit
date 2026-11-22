@@ -1,16 +1,22 @@
 package mchorse.bbs_mod.actions.types;
 
+import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.actions.SuperFakePlayer;
+import mchorse.bbs_mod.entity.ActorEntity;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.entities.MCEntity;
+import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.Clips;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.network.packet.s2c.play.EntityAnimationS2CPacket;
+import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvent;
@@ -23,10 +29,41 @@ public class DamageActionClip extends ActionClip
     public final ValueFloat damage = new ValueFloat("damage", 1F);
     public final ValueBoolean fatal = new ValueBoolean("fatal", false);
     public final ValueBoolean critical = new ValueBoolean("critical", false);
+    public final ValueString attackerName = new ValueString("attacker_name", "");
 
     public static boolean isFatalDamage(float amount, float health, float absorption, boolean bypassesInvulnerability)
     {
         return bypassesInvulnerability || amount >= health + absorption;
+    }
+
+
+    public static String resolveAttackerName(DamageSource source)
+    {
+        if (source == null)
+        {
+            return "";
+        }
+
+        Entity attacker = source.getAttacker();
+
+        if (attacker instanceof ActorEntity actor)
+        {
+            return actor.getReplayName();
+        }
+
+        if (attacker instanceof SuperFakePlayer fakePlayer)
+        {
+            return fakePlayer.getActorName();
+        }
+
+        if (attacker instanceof ServerPlayerEntity player)
+        {
+            String recorded = BBSMod.getActions().resolveRecordingReplayName(player);
+
+            return !recorded.isEmpty() ? recorded : player.getName().getString();
+        }
+
+        return attacker != null ? attacker.getDisplayName().getString() : "";
     }
 
     /**
@@ -83,6 +120,7 @@ public class DamageActionClip extends ActionClip
         this.add(this.damage);
         this.add(this.fatal);
         this.add(this.critical);
+        this.add(this.attackerName);
     }
 
     @Override
@@ -152,9 +190,41 @@ public class DamageActionClip extends ActionClip
 
         this.applyPositionRotation(player, replay, tick);
 
-        boolean hit = this.fatal.get()
-            ? actor.damage(player.getWorld().getDamageSources().genericKill(), Float.MAX_VALUE)
-            : actor.damage(player.getWorld().getDamageSources().mobAttack(player), damage);
+        String attacker = this.attackerName.get();
+        boolean hasAttacker = attacker != null && !attacker.isEmpty();
+        boolean hit;
+
+        if (hasAttacker)
+        {
+            player.setActorName(attacker);
+        }
+
+        try
+        {
+            if (this.fatal.get())
+            {
+                DamageSource source = hasAttacker
+                    ? player.getWorld().getDamageSources().mobAttack(player)
+                    : player.getWorld().getDamageSources().genericKill();
+
+                hit = actor.damage(source, Float.MAX_VALUE);
+            }
+            else
+            {
+                DamageSource source = hasAttacker
+                    ? player.getWorld().getDamageSources().mobAttack(player)
+                    : player.getWorld().getDamageSources().generic();
+
+                hit = actor.damage(source, damage);
+            }
+        }
+        finally
+        {
+            if (hasAttacker)
+            {
+                player.setActorName("");
+            }
+        }
 
         if (hit && this.critical.get())
         {

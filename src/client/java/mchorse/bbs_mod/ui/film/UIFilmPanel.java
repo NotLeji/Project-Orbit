@@ -2011,6 +2011,14 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         {
             ColorGradeRenderer.clearTrail();
         }
+
+        if (moved && ticks == 0)
+        {
+            this.restartActions();
+
+            return;
+        }
+
         this.notifyServer(ActionState.SEEK);
 
         if (moved && BBSSettings.editorRestartOnSeek.get())
@@ -2051,6 +2059,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
     {
         this.restartPending = false;
 
+        this.controller.editorController.clearLiveActorStates();
         this.notifyServer(ActionState.RESTART);
         this.controller.createEntities();
     }

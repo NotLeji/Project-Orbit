@@ -64,6 +64,8 @@ public class UIPovClip extends UIClip<PovClip>
 
     public UIToggle cursor;
     public UITrackpad cursorScale;
+    public UITrackpad cursorX;
+    public UITrackpad cursorY;
     public UIButton cursorTexture;
     public UIButton cursorCrop;
 
@@ -238,6 +240,10 @@ public class UIPovClip extends UIClip<PovClip>
         this.cursor.tooltip(IKey.constant("Show/hide recorded mouse cursor over GUIs and menus"));
         this.cursorScale = this.quickFloatTrackpad(this.clip.cursorScale, 1F, this.clip.cursorScaleKeyframes, "Cursor Scale", 0.05F, 10F, 0.05D, 0.01D, 0.25D);
         this.cursorScale.tooltip(IKey.constant("Resize GUI cursor pointer (right-click to reset)"));
+        this.cursorX = this.quickFloatTrackpad(this.clip.cursorX, 0F, this.clip.cursorXKeyframes, "Cursor X", -1000F, 1000F, 1D, 0.25D, 5D);
+        this.cursorX.tooltip(IKey.constant("Horizontal cursor offset in pixels (right-click to reset)"));
+        this.cursorY = this.quickFloatTrackpad(this.clip.cursorY, 0F, this.clip.cursorYKeyframes, "Cursor Y", -1000F, 1000F, 1D, 0.25D, 5D);
+        this.cursorY.tooltip(IKey.constant("Vertical cursor offset in pixels (right-click to reset)"));
         this.cursorTexture = new UIButton(IKey.constant("Texture"), (b) ->
         {
             Link current = BBSSettings.povCursorTexture != null ? BBSSettings.povCursorTexture.get() : null;
@@ -323,6 +329,7 @@ public class UIPovClip extends UIClip<PovClip>
             IKey.constant("Cursor"),
             this.cursor,
             UI.labelRow(IKey.constant("Size"), this.cursorScale),
+            UI.labelRow(IKey.constant("Offset X / Y"), UI.row(this.cursorX, this.cursorY)),
             UI.row(this.cursorTexture, this.cursorCrop)
         );
 
@@ -486,6 +493,8 @@ public class UIPovClip extends UIClip<PovClip>
     {
         this.resetBool(this.clip.cursor, true, this.clip.cursorKeyframes);
         this.resetFloat(this.clip.cursorScale, 1F, this.clip.cursorScaleKeyframes);
+        this.resetFloat(this.clip.cursorX, 0F, this.clip.cursorXKeyframes);
+        this.resetFloat(this.clip.cursorY, 0F, this.clip.cursorYKeyframes);
         this.resetCursorTexture();
         this.resetCursorCrop();
     }

@@ -52,6 +52,7 @@ public class LivingEntityMixin
             boolean fatal = victim.isDead() || victim.getHealth() <= 0F;
             boolean critical = AttackActionClip.isRecordingCrit();
             float recordedDamage = Math.min(amount, 10000F);
+            String attackerName = DamageActionClip.resolveAttackerName(source);
 
             BBSMod.getActions().addActorAction(victim, () ->
             {
@@ -60,6 +61,7 @@ public class LivingEntityMixin
                 clip.damage.set(recordedDamage);
                 clip.fatal.set(fatal);
                 clip.critical.set(critical);
+                clip.attackerName.set(attackerName);
 
                 return clip;
             });

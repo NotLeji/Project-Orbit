@@ -2678,6 +2678,38 @@ public class PovTest
 
         check(entries.stream().anyMatch((e) -> "Legacy hello".equals(e.text()) && e.emitTick() == 15F),
             "ChatHistoryRenderer collects legacy ChatActionClip messages from replay.actions");
+
+        /* DamageActionClip preserves attackerName across copy/serialization */
+        DamageActionClip namedDamage = new DamageActionClip();
+
+        namedDamage.damage.set(5F);
+        namedDamage.attackerName.set("ReplayTwo");
+
+        DamageActionClip copiedDamage = (DamageActionClip) namedDamage.copy();
+
+        check("ReplayTwo".equals(copiedDamage.attackerName.get()),
+            "DamageActionClip preserves attackerName across copy");
+
+        /* PovClip cursorX / cursorY keyframes serialize and evaluate per-tick */
+        PovClip cursorClip = new PovClip();
+
+        cursorClip.cursorX.set(12F);
+        cursorClip.cursorY.set(-8F);
+        cursorClip.cursorXKeyframes.insert(0F, 10F);
+        cursorClip.cursorXKeyframes.insert(10F, 50F);
+        cursorClip.cursorYKeyframes.insert(0F, -5F);
+        cursorClip.cursorYKeyframes.insert(10F, 25F);
+
+        PovClip restoredCursorClip = new PovClip();
+
+        restoredCursorClip.fromData(cursorClip.toData());
+
+        check(Math.abs(restoredCursorClip.getEffectiveCursorX(0F) - 10F) < 0.001F
+            && Math.abs(restoredCursorClip.getEffectiveCursorX(10F) - 50F) < 0.001F,
+            "PovClip cursorXKeyframes round-trip and evaluate per-tick");
+        check(Math.abs(restoredCursorClip.getEffectiveCursorY(0F) - (-5F)) < 0.001F
+            && Math.abs(restoredCursorClip.getEffectiveCursorY(10F) - 25F) < 0.001F,
+            "PovClip cursorYKeyframes round-trip and evaluate per-tick");
     }
 
 

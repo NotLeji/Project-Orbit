@@ -106,6 +106,12 @@ public class PovCursorRenderer
             : (activeGui != null ? activeGui.resolveCursorLayout(relGuiTick) : Transform.DEFAULT);
         float cx = originX + width * 0.5F + layout.translate.x * HotbarLayoutTransform.PIXELS_PER_UNIT;
         float cy = originY + height * 0.5F - layout.translate.y * HotbarLayoutTransform.PIXELS_PER_UNIT;
+
+        if (povClip != null)
+        {
+            cx += povClip.getEffectiveCursorX(clipRelTick);
+            cy += povClip.getEffectiveCursorY(clipRelTick);
+        }
         float guiSx = 1F;
         float guiSy = 1F;
 

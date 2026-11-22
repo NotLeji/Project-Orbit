@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.entity;
 
+import mchorse.bbs_mod.actions.SuperFakePlayer;
 import mchorse.bbs_mod.forms.entities.MCEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.network.ServerNetwork;
@@ -60,6 +61,7 @@ public class ActorEntity extends LivingEntity implements IEntityFormProvider
     private String filmId = "";
     private String replayId = "";
     private String replayName = "";
+    private String lastAttackerName = "";
 
     private boolean pickUpItems = true;
     private final List<ItemStack> pickedUp = new ArrayList<>();
@@ -238,6 +240,26 @@ public class ActorEntity extends LivingEntity implements IEntityFormProvider
     }
 
     @Override
+    public boolean damage(DamageSource source, float amount)
+    {
+        if (!this.getWorld().isClient() && source != null)
+        {
+            Entity attacker = source.getAttacker();
+
+            if (attacker instanceof ActorEntity actor && !actor.getReplayName().isEmpty())
+            {
+                this.lastAttackerName = actor.getReplayName();
+            }
+            else if (attacker instanceof SuperFakePlayer fakePlayer && !fakePlayer.getActorName().isEmpty())
+            {
+                this.lastAttackerName = fakePlayer.getActorName();
+            }
+        }
+
+        return super.damage(source, amount);
+    }
+
+    @Override
     public void onDeath(DamageSource damageSource)
     {
         if (!this.getWorld().isClient())
@@ -259,6 +281,15 @@ public class ActorEntity extends LivingEntity implements IEntityFormProvider
                 {
                     text = text.replace(attackerName, attacker.getReplayName());
                 }
+            }
+            else if (damageSource != null && damageSource.getAttacker() instanceof SuperFakePlayer fakePlayer && !fakePlayer.getActorName().isEmpty())
+            {
+                text = text.replace(SuperFakePlayer.FAKE_PLAYER_NAME, fakePlayer.getActorName());
+            }
+
+            if (!this.lastAttackerName.isEmpty() && text.contains(SuperFakePlayer.FAKE_PLAYER_NAME))
+            {
+                text = text.replace(SuperFakePlayer.FAKE_PLAYER_NAME, this.lastAttackerName);
             }
 
             this.dataTracker.set(DEATH_MESSAGE, text);

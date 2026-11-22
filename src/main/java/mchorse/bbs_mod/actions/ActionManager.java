@@ -4,6 +4,8 @@ import mchorse.bbs_mod.actions.types.ActionClip;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.entity.ActorEntity;
 import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.utils.CollectionUtils;
 import mchorse.bbs_mod.utils.DataPath;
 import net.minecraft.block.BlockState;
 import net.minecraft.entity.Entity;
@@ -237,6 +239,21 @@ public class ActionManager
             }
         }
     }
+
+    public String resolveRecordingReplayName(ServerPlayerEntity player)
+    {
+        ActionRecorder recorder = player == null ? null : this.recorders.get(player.getUuid());
+
+        if (recorder == null || recorder.getFilm() == null)
+        {
+            return "";
+        }
+
+        Replay replay = CollectionUtils.getSafe(recorder.getFilm().replays.getList(), recorder.getRecordingReplayId());
+
+        return ActionPlayer.resolveActorName(replay);
+    }
+
 
     public ActionRecorder stopRecording(ServerPlayerEntity entity)
     {

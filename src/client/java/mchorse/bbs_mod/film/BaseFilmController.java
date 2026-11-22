@@ -106,6 +106,12 @@ public abstract class BaseFilmController
         return replay == null ? null : this.liveActorStates.get(replay.getId());
     }
 
+
+    public void clearLiveActorStates()
+    {
+        this.liveActorStates.clear();
+    }
+
     protected void syncLiveActorStates(int ticks)
     {
         MinecraftClient mc = MinecraftClient.getInstance();
