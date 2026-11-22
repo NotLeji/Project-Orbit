@@ -97,6 +97,15 @@ public class McpToolRegistrationTest
         assertTool(registry, "bbs_body_parts", true);
         assertTool(registry, "bbs_model_inspect", false);
 
+        /* Phase 2: camera paths, curves, screen VFX, viewport, storyboard */
+        assertTool(registry, "bbs_camera_clip_types", false);
+        assertTool(registry, "bbs_camera_path", true);
+        assertTool(registry, "bbs_clip_envelope", true);
+        assertTool(registry, "bbs_keyframe_curve", true);
+        assertTool(registry, "bbs_screen_fx", true);
+        assertTool(registry, "bbs_viewport_camera", true);
+        assertTool(registry, "bbs_storyboard_preview", false);
+
         if (!BbsCommonTools.isProtectedMcpPath("mcp") || !BbsCommonTools.isProtectedMcpPath("mcp.token/"))
         {
             throw new AssertionError("Expected mcp and mcp.token/ to be protected");

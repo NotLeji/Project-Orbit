@@ -197,6 +197,7 @@ public class BbsCommonTools
 
         BbsFilmExtraTools.register(registry);
         BbsAnimationMcpTools.register(registry);
+        BbsCameraVfxMcpTools.register(registry);
     }
 
 

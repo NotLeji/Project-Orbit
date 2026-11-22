@@ -1,8 +1,13 @@
 package mchorse.bbs_mod.mcp.tools;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
+import mchorse.bbs_mod.camera.Camera;
+import mchorse.bbs_mod.camera.controller.CameraController;
+import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.cubic.IModel;
 import mchorse.bbs_mod.cubic.ModelInstance;
 import mchorse.bbs_mod.cubic.RigBone;
@@ -11,9 +16,21 @@ import mchorse.bbs_mod.mcp.McpDispatcher;
 import mchorse.bbs_mod.mcp.McpProtocol;
 import mchorse.bbs_mod.mcp.McpTool;
 import mchorse.bbs_mod.mcp.McpToolRegistry;
+import mchorse.bbs_mod.ui.dashboard.UIDashboard;
+import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.controller.UIFilmController;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.texture.NativeImage;
+import net.minecraft.client.util.ScreenshotRecorder;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -22,6 +39,9 @@ import java.util.Map;
  */
 public class BbsDirectorClientTools
 {
+    public static final int MAX_STORYBOARD_FRAMES = 16;
+
+
     public static void register(McpToolRegistry registry)
     {
         registry.register(new McpTool(
@@ -31,6 +51,22 @@ public class BbsDirectorClientTools
             MinecraftServerTools.schema(new String[] {"model"},
                 "model", "string", "Model key from bbs_form_list_models / bbs_model_search"),
             (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> inspectModel(args)).toString())
+        ));
+
+        registry.register(new McpTool(
+            "bbs_viewport_camera",
+            "Inspect or control the editor viewport/director camera without editing film camera clips (get, set_free, frame_replay, orbit_snap).",
+            true,
+            viewportCameraSchema(),
+            (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> handleViewportCamera(args)).toString())
+        ));
+
+        registry.register(new McpTool(
+            "bbs_storyboard_preview",
+            "Seek across up to 16 ticks, save frame PNGs, and return a stitched contact-sheet PNG to visually inspect an animation arc.",
+            false,
+            storyboardSchema(),
+            BbsDirectorClientTools::captureStoryboard
         ));
     }
 
@@ -150,5 +186,376 @@ public class BbsDirectorClientTools
         out.add("materials", matsArr);
 
         return out;
+    }
+
+
+    private static JsonObject handleViewportCamera(JsonObject args)
+    {
+        String action = MinecraftServerTools.requireString(args, "action");
+        UIDashboard dashboard = BBSModClient.getDashboard();
+        UIFilmPanel panel = BbsClientTools.requireOpenPanel();
+        UIFilmController controller = panel.getController();
+
+        if ("get".equals(action))
+        {
+            return serializeViewportState(panel, controller);
+        }
+
+        if ("set_free".equals(action))
+        {
+            Camera cam = panel.getWorldCamera();
+            Position pos = new Position();
+            pos.point.set(cam.position.x, cam.position.y, cam.position.z);
+            pos.angle.set(
+                (float) Math.toDegrees(cam.rotation.y),
+                (float) Math.toDegrees(cam.rotation.x),
+                (float) Math.toDegrees(cam.rotation.z),
+                (float) Math.toDegrees(cam.fov)
+            );
+
+            if (args.has("x") && !args.get("x").isJsonNull())
+            {
+                pos.point.x = args.get("x").getAsDouble();
+            }
+
+            if (args.has("y") && !args.get("y").isJsonNull())
+            {
+                pos.point.y = args.get("y").getAsDouble();
+            }
+
+            if (args.has("z") && !args.get("z").isJsonNull())
+            {
+                pos.point.z = args.get("z").getAsDouble();
+            }
+
+            if (args.has("yaw") && !args.get("yaw").isJsonNull())
+            {
+                pos.angle.yaw = args.get("yaw").getAsFloat();
+            }
+
+            if (args.has("pitch") && !args.get("pitch").isJsonNull())
+            {
+                pos.angle.pitch = args.get("pitch").getAsFloat();
+            }
+
+            if (args.has("roll") && !args.get("roll").isJsonNull())
+            {
+                pos.angle.roll = args.get("roll").getAsFloat();
+            }
+
+            if (args.has("fov") && !args.get("fov").isJsonNull())
+            {
+                pos.angle.fov = args.get("fov").getAsFloat();
+            }
+
+            controller.setPov(UIFilmController.CAMERA_MODE_FREE);
+            panel.getRunner().setManual(pos);
+            dashboard.orbit.from(pos);
+            pos.apply(cam);
+
+            return serializeViewportState(panel, controller);
+        }
+
+        if ("frame_replay".equals(action))
+        {
+            if (args.has("replayIndex") && !args.get("replayIndex").isJsonNull())
+            {
+                int idx = args.get("replayIndex").getAsInt();
+                BbsClientTools.requireOpenReplay(idx);
+                panel.replayEditor.setReplay(panel.getData().replays.getList().get(idx));
+            }
+
+            controller.setPov(UIFilmController.CAMERA_MODE_ORBIT);
+            controller.teleportOrbitPivotToReplay();
+
+            return serializeViewportState(panel, controller);
+        }
+
+        if ("orbit_snap".equals(action))
+        {
+            controller.setPov(UIFilmController.CAMERA_MODE_ORBIT);
+            String axis = BbsAnimationMcpTools.optionalString(args, "axis");
+
+            if ("front".equals(axis))
+            {
+                controller.orbit.snapToAxis(0, 0, 1);
+            }
+            else if ("back".equals(axis))
+            {
+                controller.orbit.snapToAxis(0, 0, -1);
+            }
+            else if ("left".equals(axis))
+            {
+                controller.orbit.snapToAxis(-1, 0, 0);
+            }
+            else if ("right".equals(axis))
+            {
+                controller.orbit.snapToAxis(1, 0, 0);
+            }
+            else if ("top".equals(axis))
+            {
+                controller.orbit.snapToAxis(0, 1, 0);
+            }
+            else if ("bottom".equals(axis))
+            {
+                controller.orbit.snapToAxis(0, -1, 0);
+            }
+
+            if (args.has("zoom") && !args.get("zoom").isJsonNull())
+            {
+                controller.orbit.zoom(args.get("zoom").getAsDouble());
+            }
+
+            if (BbsAnimationMcpTools.optionalBool(args, "toggleOrtho", false))
+            {
+                controller.orbit.toggleOrtho();
+            }
+
+            if (BbsAnimationMcpTools.optionalBool(args, "reset", false))
+            {
+                controller.orbit.reset();
+            }
+
+            return serializeViewportState(panel, controller);
+        }
+
+        throw new IllegalArgumentException("Unsupported viewport_camera action: " + action);
+    }
+
+
+    private static JsonObject serializeViewportState(UIFilmPanel panel, UIFilmController controller)
+    {
+        CameraController cc = BBSModClient.getCameraController();
+        Vector3d pos = cc.getPosition();
+        JsonObject out = new JsonObject();
+        out.addProperty("povMode", controller.getPovMode());
+        out.addProperty("flying", panel.isFlying());
+        out.addProperty("ortho", controller.orbit.isOrtho());
+        out.addProperty("x", pos.x);
+        out.addProperty("y", pos.y);
+        out.addProperty("z", pos.z);
+        out.addProperty("yaw", Math.toDegrees(cc.getYaw()));
+        out.addProperty("pitch", Math.toDegrees(cc.getPitch()));
+        out.addProperty("roll", Math.toDegrees(cc.getRoll()));
+        out.addProperty("fov", Math.toDegrees(cc.getFOV()));
+
+        return out;
+    }
+
+
+    private static JsonObject captureStoryboard(JsonObject args)
+    {
+        List<Integer> ticks = resolveStoryboardTicks(args);
+        boolean forceCamera = BbsAnimationMcpTools.optionalBool(args, "cameraPov", true);
+        int cellWidth = args.has("cellWidth") && !args.get("cellWidth").isJsonNull()
+            ? Math.max(120, Math.min(640, args.get("cellWidth").getAsInt()))
+            : 320;
+        int waitMs = args.has("settleMs") && !args.get("settleMs").isJsonNull()
+            ? Math.max(20, Math.min(500, args.get("settleMs").getAsInt()))
+            : 60;
+        String filmId = BbsAnimationMcpTools.optionalString(args, "id");
+
+        File outDir = new File(BBSMod.getSettingsFolder(), "screenshots/mcp_storyboard_" + System.currentTimeMillis());
+        outDir.mkdirs();
+
+        List<NativeImage> frames = new ArrayList<>();
+        JsonArray savedFiles = new JsonArray();
+
+        try
+        {
+            if (filmId != null && !filmId.isEmpty())
+            {
+                McpDispatcher.runOnClient(() ->
+                {
+                    BbsClientTools.openFilmInPanel(filmId);
+
+                    return null;
+                });
+            }
+
+            for (int i = 0; i < ticks.size(); i++)
+            {
+                int tick = ticks.get(i);
+
+                McpDispatcher.runOnClient(() ->
+                {
+                    UIFilmPanel panel = BbsClientTools.requireOpenPanel();
+
+                    if (forceCamera)
+                    {
+                        panel.getController().setPov(UIFilmController.CAMERA_MODE_CAMERA);
+                    }
+
+                    panel.setCursor(tick);
+
+                    return null;
+                });
+
+                try
+                {
+                    Thread.sleep(waitMs);
+                }
+                catch (InterruptedException e)
+                {
+                    Thread.currentThread().interrupt();
+
+                    break;
+                }
+
+                NativeImage img = McpDispatcher.runOnClient(() ->
+                    ScreenshotRecorder.takeScreenshot(MinecraftClient.getInstance().getFramebuffer())
+                );
+                File frameFile = new File(outDir, String.format("frame_%02d_t%d.png", i, tick));
+                img.writeTo(frameFile);
+                savedFiles.add(frameFile.getAbsolutePath());
+                frames.add(img);
+            }
+
+            if (frames.isEmpty())
+            {
+                throw new IllegalStateException("No storyboard frames captured");
+            }
+
+            int count = frames.size();
+            int cols = (int) Math.ceil(Math.sqrt(count));
+            int rows = (int) Math.ceil((double) count / cols);
+            NativeImage first = frames.get(0);
+            int cellHeight = Math.max(68, Math.round(cellWidth * (float) first.getHeight() / Math.max(1, first.getWidth())));
+
+            try (NativeImage sheet = new NativeImage(cols * cellWidth, rows * cellHeight, false))
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    NativeImage src = frames.get(i);
+                    int col = i % cols;
+                    int row = i / cols;
+                    blitScaled(src, sheet, col * cellWidth, row * cellHeight, cellWidth, cellHeight);
+                }
+
+                File sheetFile = new File(outDir, "storyboard.png");
+                sheet.writeTo(sheetFile);
+                String b64 = Base64.getEncoder().encodeToString(sheet.getBytes());
+
+                JsonObject result = McpProtocol.imageResult(b64, "image/png");
+                JsonObject meta = new JsonObject();
+                meta.addProperty("sheetPath", sheetFile.getAbsolutePath());
+                meta.addProperty("frameCount", count);
+                meta.addProperty("grid", cols + "x" + rows);
+                meta.add("frames", savedFiles);
+
+                JsonObject textBlock = new JsonObject();
+                textBlock.addProperty("type", "text");
+                textBlock.addProperty("text", meta.toString());
+                result.getAsJsonArray("content").add(textBlock);
+
+                return result;
+            }
+        }
+        catch (IOException e)
+        {
+            throw new RuntimeException("Failed to write storyboard PNG: " + e.getMessage(), e);
+        }
+        finally
+        {
+            for (NativeImage img : frames)
+            {
+                img.close();
+            }
+        }
+    }
+
+
+    private static void blitScaled(NativeImage src, NativeImage dst, int dx, int dy, int dw, int dh)
+    {
+        int sw = src.getWidth();
+        int sh = src.getHeight();
+
+        for (int y = 0; y < dh; y++)
+        {
+            int sy = Math.min(sh - 1, (y * sh) / dh);
+
+            for (int x = 0; x < dw; x++)
+            {
+                int sx = Math.min(sw - 1, (x * sw) / dw);
+                dst.setColor(dx + x, dy + y, src.getColor(sx, sy));
+            }
+        }
+    }
+
+
+    public static List<Integer> resolveStoryboardTicks(JsonObject args)
+    {
+        List<Integer> ticks = new ArrayList<>();
+
+        if (args.has("ticks") && args.get("ticks").isJsonArray())
+        {
+            for (JsonElement el : args.getAsJsonArray("ticks"))
+            {
+                ticks.add(el.getAsInt());
+            }
+        }
+        else
+        {
+            int start = args.has("start") && !args.get("start").isJsonNull() ? args.get("start").getAsInt() : 0;
+            int end = args.has("end") && !args.get("end").isJsonNull() ? args.get("end").getAsInt() : 60;
+            int step = args.has("step") && !args.get("step").isJsonNull() ? Math.max(1, args.get("step").getAsInt()) : 15;
+
+            for (int t = start; t <= end; t += step)
+            {
+                ticks.add(t);
+
+                if (ticks.size() > MAX_STORYBOARD_FRAMES)
+                {
+                    break;
+                }
+            }
+        }
+
+        if (ticks.isEmpty())
+        {
+            throw new IllegalArgumentException("Storyboard requires at least 1 tick");
+        }
+
+        if (ticks.size() > MAX_STORYBOARD_FRAMES)
+        {
+            throw new IllegalArgumentException("Storyboard frame limit exceeded (max " + MAX_STORYBOARD_FRAMES + ")");
+        }
+
+        return ticks;
+    }
+
+
+    private static JsonObject viewportCameraSchema()
+    {
+        return MinecraftServerTools.schema(new String[] {"action"},
+            "action", "string", "get | set_free | frame_replay | orbit_snap",
+            "x", "number", "Free camera X",
+            "y", "number", "Free camera Y",
+            "z", "number", "Free camera Z",
+            "yaw", "number", "Free camera yaw degrees",
+            "pitch", "number", "Free camera pitch degrees",
+            "roll", "number", "Free camera roll degrees",
+            "fov", "number", "Free camera FOV degrees",
+            "replayIndex", "integer", "Replay index for frame_replay",
+            "axis", "string", "For orbit_snap: front | back | left | right | top | bottom",
+            "zoom", "number", "For orbit_snap: zoom delta",
+            "toggleOrtho", "boolean", "For orbit_snap: toggle orthographic mode",
+            "reset", "boolean", "For orbit_snap: reset orbit camera"
+        );
+    }
+
+
+    private static JsonObject storyboardSchema()
+    {
+        return MinecraftServerTools.schema(new String[] {},
+            "id", "string", "Optional film ID to open first",
+            "ticks", "array", "Explicit array of tick integers (max 16)",
+            "start", "integer", "Start tick when ticks omitted (default 0)",
+            "end", "integer", "End tick when ticks omitted (default 60)",
+            "step", "integer", "Tick step when ticks omitted (default 15)",
+            "cameraPov", "boolean", "Switch to CAMERA POV mode before capturing (default true)",
+            "cellWidth", "integer", "Contact sheet cell width in px (120..640, default 320)",
+            "settleMs", "integer", "Render settle delay per frame in ms (20..500, default 60)"
+        );
     }
 }
