@@ -94,6 +94,15 @@ public final class GizmoPass
 
 
     /**
+     * Clears deferred UI gizmos so switching focused panes does not flash the prior pane's gizmos.
+     */
+    public static void clearPending()
+    {
+        PENDING.clear();
+    }
+
+
+    /**
      * Flushes queued world gizmos over the dashboard preview viewport in the UI pass.
      */
     public static void renderInUI(UIContext context, Area area)

@@ -230,7 +230,16 @@ public class PovHandMatrices
      */
     public static Matrix4f getFallbackBodyPartMatrix()
     {
-        return new Matrix4f(CAMERA_ROOT).translate(0F, -0.75F, -1.2F).rotateY(MathUtils.PI);
+        return getFallbackBodyPartMatrix(CAMERA_ROOT);
+    }
+
+
+    /**
+     * Returns the fallback matrix relative to {@code cameraRoot} when a bodypart has no resolved attachment bone.
+     */
+    public static Matrix4f getFallbackBodyPartMatrix(Matrix4f cameraRoot)
+    {
+        return new Matrix4f(cameraRoot).translate(0F, -0.75F, -1.2F).rotateY(MathUtils.PI);
     }
 
 

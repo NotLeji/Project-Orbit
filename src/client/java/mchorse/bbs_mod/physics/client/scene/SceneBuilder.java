@@ -257,36 +257,7 @@ final class SceneBuilder
                 }
             }
 
-            for (ClaimedRagdoll claim : ragdolls)
-            {
-                /* The bones of this form the animation kept — what a part with no falling parent can be
-                 * attached to. Gathered from what is left after every claim, so a bone claimed by
-                 * another ragdoll of the same actor is never offered. */
-                List<CollisionCollector.Piece> kinematic = new ArrayList<>(0);
-
-                for (CollisionCollector.Piece piece : pieces)
-                {
-                    if (RagdollWelds.isBonePiece(piece, claim.formPath()))
-                    {
-                        kinematic.add(piece);
-                    }
-                }
-
-                RagdollRig ragdoll = RagdollRig.build(this.world, claim.form(), claim.formPath(), claim.claimed(),
-                    claim.welds(), kinematic, bones, matrices, actorWorld, this.scene, actorGroup);
-
-                if (ragdoll == null)
-                {
-                    /* Every claimed piece failed to become a body — a pose broken enough that no frame
-                     * or shape came out of it. The bones are simply absent until the cast is next
-                     * rebuilt; said out loud because absent collision is otherwise invisible. */
-                    BBSPhysics.LOGGER.warn("No ragdoll part of '{}' could be built; its bones have no bodies until the scene is rebuilt.", claim.form().getDisplayName());
-                }
-                else
-                {
-                    rigs.add(ragdoll);
-                }
-            }
+            this.buildRagdollRigs(ragdolls, pieces, bones, matrices, actorWorld, actorGroup, rigs);
 
             if (matrices != null)
             {
@@ -341,6 +312,42 @@ final class SceneBuilder
             }
 
             throw e;
+        }
+    }
+
+
+    private void buildRagdollRigs(List<ClaimedRagdoll> ragdolls, List<CollisionCollector.Piece> pieces,
+        BoneRig bones, MatrixCache matrices, Matrix4f actorWorld, ActorCollisionGroup actorGroup, List<SceneRig> rigs)
+    {
+        for (ClaimedRagdoll claim : ragdolls)
+        {
+            /* The bones of this form the animation kept — what a part with no falling parent can be
+             * attached to. Gathered from what is left after every claim, so a bone claimed by
+             * another ragdoll of the same actor is never offered. */
+            List<CollisionCollector.Piece> kinematic = new ArrayList<>(0);
+
+            for (CollisionCollector.Piece piece : pieces)
+            {
+                if (RagdollWelds.isBonePiece(piece, claim.formPath()))
+                {
+                    kinematic.add(piece);
+                }
+            }
+
+            RagdollRig ragdoll = RagdollRig.build(this.world, claim.form(), claim.formPath(), claim.claimed(),
+                claim.welds(), kinematic, bones, matrices, actorWorld, this.scene, actorGroup);
+
+            if (ragdoll == null)
+            {
+                /* Every claimed piece failed to become a body — a pose broken enough that no frame
+                 * or shape came out of it. The bones are simply absent until the cast is next
+                 * rebuilt; said out loud because absent collision is otherwise invisible. */
+                BBSPhysics.LOGGER.warn("No ragdoll part of '{}' could be built; its bones have no bodies until the scene is rebuilt.", claim.form().getDisplayName());
+            }
+            else
+            {
+                rigs.add(ragdoll);
+            }
         }
     }
 

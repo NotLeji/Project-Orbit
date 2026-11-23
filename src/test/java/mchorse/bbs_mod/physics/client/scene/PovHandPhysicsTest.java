@@ -172,7 +172,7 @@ public final class PovHandPhysicsTest
         Matrix4f m = PovHandPhysicsPose.computeCameraWorld(0D, 0D, 0D, yaw, pitch);
         Vector3f dir = m.transformDirection(new Vector3f(0F, 0F, -1F));
 
-        if (Math.abs(dir.x - ex) > 1.0e-4F || Math.abs(dir.y - ey) > 1.0e-4F || Math.abs(dir.z - ez) > 1.0e-4F)
+        if (Math.abs(dir.x - ex) > 1e-4F || Math.abs(dir.y - ey) > 1e-4F || Math.abs(dir.z - ez) > 1e-4F)
         {
             throw new AssertionError(label + ": expected (" + ex + "," + ey + "," + ez + ") got (" + dir.x + "," + dir.y + "," + dir.z + ")");
         }
@@ -181,7 +181,7 @@ public final class PovHandPhysicsTest
 
     private static void assertNear(float actual, float expected, String label)
     {
-        if (Math.abs(actual - expected) > 1.0e-4F)
+        if (Math.abs(actual - expected) > 1e-4F)
         {
             throw new AssertionError(label + ": expected " + expected + " got " + actual);
         }

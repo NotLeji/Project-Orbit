@@ -1124,7 +1124,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
     }
 
 
-    private static boolean isGroupInBranch(ModelGroup group, String rootGroupId)
+    public static boolean isGroupInBranch(ModelGroup group, String rootGroupId)
     {
         ModelGroup current = group;
 

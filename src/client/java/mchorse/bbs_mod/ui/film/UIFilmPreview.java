@@ -268,18 +268,7 @@ public class UIFilmPreview extends UIElement
 
     public void toggleDualPreview()
     {
-        boolean next = !BBSRendering.isDualPreviewEnabled();
-
-        if (next)
-        {
-            this.panel.getController().ensureSecondaryPaneInitialized();
-        }
-        else
-        {
-            this.panel.getController().setFocusedPane(0);
-        }
-
-        BBSRendering.setDualPreviewEnabled(next);
+        this.applyDualPreviewEnabled(!BBSRendering.isDualPreviewEnabled());
         this.saveToFilm();
         this.panel.refreshPreviewSize();
     }
@@ -298,9 +287,13 @@ public class UIFilmPreview extends UIElement
         this.splitRatio = DualPreviewLayout.clampSplit(film.dualPreviewSplit.get());
         this.draggingSplitter = false;
         this.panel.getController().restoreSecondaryMode(film.dualPreviewSecondaryMode.get());
+        this.applyDualPreviewEnabled(film.dualPreview.get());
+        this.panel.refreshPreviewSize();
+    }
 
-        boolean enabled = film.dualPreview.get();
 
+    private void applyDualPreviewEnabled(boolean enabled)
+    {
         if (enabled)
         {
             this.panel.getController().ensureSecondaryPaneInitialized();
@@ -311,7 +304,6 @@ public class UIFilmPreview extends UIElement
         }
 
         BBSRendering.setDualPreviewEnabled(enabled);
-        this.panel.refreshPreviewSize();
     }
 
 
@@ -616,13 +608,28 @@ public class UIFilmPreview extends UIElement
 
     public Area getSinglePaneBounds()
     {
-        return DualPreviewLayout.getPaneBounds(this.area, BBSRendering.isDualPreviewEnabled(), this.verticalSplit, this.splitRatio, 0, DualPreviewLayout.PANE_GAP);
+        return DualPreviewLayout.getPaneBounds(this.area, BBSRendering.isDualPreviewActive(), this.verticalSplit, this.splitRatio, 0, DualPreviewLayout.PANE_GAP);
     }
 
 
     public Area getPaneBounds(int slot)
     {
         return DualPreviewLayout.getPaneBounds(this.area, BBSRendering.isDualPreviewActive(), this.verticalSplit, this.splitRatio, slot, DualPreviewLayout.PANE_GAP);
+    }
+
+
+    public void syncSecondaryAspect()
+    {
+        if (BBSRendering.isDualPreviewEnabled() && this.area.w > 0 && this.area.h > 0)
+        {
+            Area bounds = DualPreviewLayout.getPaneBounds(this.area, true, this.verticalSplit, this.splitRatio, 1, DualPreviewLayout.PANE_GAP);
+
+            BBSRendering.setSecondaryAspect(bounds.w / (float) Math.max(1, bounds.h));
+        }
+        else
+        {
+            BBSRendering.setSecondaryAspect(0F);
+        }
     }
 
 
@@ -634,8 +641,6 @@ public class UIFilmPreview extends UIElement
          * entire resized pane without wasting vertical/horizontal letterbox margins. */
         if (slot == 1 && BBSRendering.isDualPreviewActive())
         {
-            BBSRendering.setSecondaryAspect(bounds.w / (float) Math.max(1, bounds.h));
-
             return bounds;
         }
 
@@ -853,41 +858,7 @@ public class UIFilmPreview extends UIElement
             this.renderCursor(context);
         }
 
-        boolean needGuides = BBSSettings.editorRuleOfThirds.get()
-            || BBSSettings.editorCenterLines.get()
-            || BBSSettings.editorCrosshair.get();
-        if (needGuides)
-        {
-            if (BBSSettings.editorRuleOfThirds.get())
-            {
-                int guidesColor = BBSSettings.editorGuidesColor.get();
-
-                context.batcher.box(area.x + area.w / 3 - 1, area.y, area.x + area.w / 3, area.y + area.h, guidesColor);
-                context.batcher.box(area.x + area.w - area.w / 3, area.y, area.x + area.w - area.w / 3 + 1, area.y + area.h, guidesColor);
-
-                context.batcher.box(area.x, area.y + area.h / 3 - 1, area.x + area.w, area.y + area.h / 3, guidesColor);
-                context.batcher.box(area.x, area.y + area.h - area.h / 3, area.x + area.w, area.y + area.h - area.h / 3 + 1, guidesColor);
-            }
-
-            if (BBSSettings.editorCenterLines.get())
-            {
-                int guidesColor = BBSSettings.editorGuidesColor.get();
-                int x = area.mx();
-                int y = area.my();
-
-                context.batcher.box(area.x, y, area.ex(), y + 1, guidesColor);
-                context.batcher.box(x, area.y, x + 1, area.ey(), guidesColor);
-            }
-
-            if (BBSSettings.editorCrosshair.get())
-            {
-                int x = area.mx() + 1;
-                int y = area.my() + 1;
-
-                context.batcher.box(x - 4, y - 1, x + 3, y, Colors.setA(Colors.WHITE, 0.5F));
-                context.batcher.box(x - 1, y - 4, x, y + 3, Colors.setA(Colors.WHITE, 0.5F));
-            }
-        }
+        this.renderGuides(context, area);
 
         UIFrameOverlays.renderOverlays(context.batcher, area);
 
@@ -902,31 +873,7 @@ public class UIFilmPreview extends UIElement
 
         if (this.panel.replayEditor.isVisible() && BBSSettings.audioWaveformVisibleInPreview.get())
         {
-            RunnerCameraController runner = this.panel.getRunner();
-            int w = (int) (area.w * BBSSettings.audioWaveformWidth.get());
-            int x = area.x(0.5F, w);
-            float tick = this.panel.getCursor() + (runner.isRunning() ? context.getTransition() : 0);
-
-            this.clips.clear();
-
-            for (Clip clip : this.panel.getData().camera.get())
-            {
-                if (clip instanceof AudioClip)
-                {
-                    this.clips.add((AudioClip) clip);
-                }
-            }
-
-            int h = BBSSettings.audioWaveformHeight.get();
-
-            if (BBSSettings.audioWaveformPreviewCombined.get())
-            {
-                AudioRenderer.renderPreviewCombined(context.batcher, this.clips, tick, x, area.y + 10, w, h, context.menu.width, context.menu.height);
-            }
-            else
-            {
-                AudioRenderer.renderAll(context.batcher, this.clips, tick, x, area.y + 10, w, h, context.menu.width, context.menu.height);
-            }
+            this.renderAudioWaveform(context, area);
         }
 
         this.updateIconsVisibility(context);
@@ -966,11 +913,76 @@ public class UIFilmPreview extends UIElement
     }
 
 
+    private void renderGuides(UIContext context, Area area)
+    {
+        if (BBSSettings.editorRuleOfThirds.get())
+        {
+            int guidesColor = BBSSettings.editorGuidesColor.get();
+
+            context.batcher.box(area.x + area.w / 3 - 1, area.y, area.x + area.w / 3, area.y + area.h, guidesColor);
+            context.batcher.box(area.x + area.w - area.w / 3, area.y, area.x + area.w - area.w / 3 + 1, area.y + area.h, guidesColor);
+
+            context.batcher.box(area.x, area.y + area.h / 3 - 1, area.x + area.w, area.y + area.h / 3, guidesColor);
+            context.batcher.box(area.x, area.y + area.h - area.h / 3, area.x + area.w, area.y + area.h - area.h / 3 + 1, guidesColor);
+        }
+
+        if (BBSSettings.editorCenterLines.get())
+        {
+            int guidesColor = BBSSettings.editorGuidesColor.get();
+            int x = area.mx();
+            int y = area.my();
+
+            context.batcher.box(area.x, y, area.ex(), y + 1, guidesColor);
+            context.batcher.box(x, area.y, x + 1, area.ey(), guidesColor);
+        }
+
+        if (BBSSettings.editorCrosshair.get())
+        {
+            int x = area.mx() + 1;
+            int y = area.my() + 1;
+
+            context.batcher.box(x - 4, y - 1, x + 3, y, Colors.setA(Colors.WHITE, 0.5F));
+            context.batcher.box(x - 1, y - 4, x, y + 3, Colors.setA(Colors.WHITE, 0.5F));
+        }
+    }
+
+
+    private void renderAudioWaveform(UIContext context, Area area)
+    {
+        RunnerCameraController runner = this.panel.getRunner();
+        int w = (int) (area.w * BBSSettings.audioWaveformWidth.get());
+        int x = area.x(0.5F, w);
+        float tick = this.panel.getCursor() + (runner.isRunning() ? context.getTransition() : 0);
+
+        this.clips.clear();
+
+        for (Clip clip : this.panel.getData().camera.get())
+        {
+            if (clip instanceof AudioClip)
+            {
+                this.clips.add((AudioClip) clip);
+            }
+        }
+
+        int h = BBSSettings.audioWaveformHeight.get();
+
+        if (BBSSettings.audioWaveformPreviewCombined.get())
+        {
+            AudioRenderer.renderPreviewCombined(context.batcher, this.clips, tick, x, area.y + 10, w, h, context.menu.width, context.menu.height);
+        }
+        else
+        {
+            AudioRenderer.renderAll(context.batcher, this.clips, tick, x, area.y + 10, w, h, context.menu.width, context.menu.height);
+        }
+    }
+
+
     private void renderDualPreview(UIContext context)
     {
         if (this.draggingSplitter)
         {
             this.splitRatio = DualPreviewLayout.computeSplitRatio(this.area, this.verticalSplit, context.mouseX, context.mouseY);
+            this.syncSecondaryAspect();
         }
 
         UIFilmController controller = this.panel.getController();

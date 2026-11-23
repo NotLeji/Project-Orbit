@@ -277,6 +277,7 @@ public class BBSRendering
         return dualPreviewEnabled;
     }
 
+
     public static boolean isDualPreviewActive()
     {
         if (!dualPreviewEnabled || !customSize || BBSModClient.getVideoRecorder().isRecording() || exportSizeActive)
@@ -294,10 +295,12 @@ public class BBSRendering
         return false;
     }
 
+
     public static void setSecondaryAspect(float aspect)
     {
         secondaryAspect = aspect > 0F ? aspect : 0F;
     }
+
 
     public static boolean isUnfocusedDualPreviewFrame(UIBaseMenu menu)
     {
@@ -307,10 +310,12 @@ public class BBSRendering
             && panel.getController().shouldPreserveGizmoPlacement();
     }
 
+
     public static int getActivePreviewSlot()
     {
         return isDualPreviewActive() ? activePreviewSlot : 0;
     }
+
 
     public static Texture getTexture()
     {
@@ -322,6 +327,7 @@ public class BBSRendering
         return texture;
     }
 
+
     public static Texture getTexture(int slot)
     {
         if (slot == 1 && secondaryReady && secondaryTexture != null)
@@ -331,6 +337,7 @@ public class BBSRendering
 
         return getTexture();
     }
+
 
     private static Texture getSecondaryTexture()
     {
@@ -342,6 +349,7 @@ public class BBSRendering
         return secondaryTexture;
     }
 
+
     private static Texture createOutputTexture()
     {
         Texture created = new Texture();
@@ -350,6 +358,30 @@ public class BBSRendering
         created.setFilter(GL11.GL_NEAREST);
 
         return created;
+    }
+
+
+    private static mchorse.bbs_mod.graphics.Framebuffer ensureBlitFramebuffer(boolean secondary, Texture targetTexture)
+    {
+        mchorse.bbs_mod.graphics.Framebuffer fbo = secondary ? secondaryExportFramebuffer : exportFramebuffer;
+
+        if (fbo == null)
+        {
+            fbo = new mchorse.bbs_mod.graphics.Framebuffer();
+            fbo.attach(targetTexture, GL30.GL_COLOR_ATTACHMENT0);
+            fbo.unbind();
+
+            if (secondary)
+            {
+                secondaryExportFramebuffer = fbo;
+            }
+            else
+            {
+                exportFramebuffer = fbo;
+            }
+        }
+
+        return fbo;
     }
 
     public static void startTick()
@@ -605,30 +637,7 @@ public class BBSRendering
             targetTexture.unbind();
         }
 
-        mchorse.bbs_mod.graphics.Framebuffer targetFbo;
-
-        if (secondary)
-        {
-            if (secondaryExportFramebuffer == null)
-            {
-                secondaryExportFramebuffer = new mchorse.bbs_mod.graphics.Framebuffer();
-                secondaryExportFramebuffer.attach(targetTexture, GL30.GL_COLOR_ATTACHMENT0);
-                secondaryExportFramebuffer.unbind();
-            }
-
-            targetFbo = secondaryExportFramebuffer;
-        }
-        else
-        {
-            if (exportFramebuffer == null)
-            {
-                exportFramebuffer = new mchorse.bbs_mod.graphics.Framebuffer();
-                exportFramebuffer.attach(targetTexture, GL30.GL_COLOR_ATTACHMENT0);
-                exportFramebuffer.unbind();
-            }
-
-            targetFbo = exportFramebuffer;
-        }
+        mchorse.bbs_mod.graphics.Framebuffer targetFbo = ensureBlitFramebuffer(secondary, targetTexture);
 
         /* The export framebuffer is rendered at the display's native resolution, which on
          * HiDPI screens (such as Retina) is larger than the requested video size. Downscale

@@ -62,6 +62,12 @@ public class PovFirstPersonModel
     }
 
 
+    private static int getCurrentPovMode(UIFilmController controller)
+    {
+        return BBSRendering.isRenderingWorld() ? controller.getRenderPovMode() : controller.getPovMode();
+    }
+
+
     /**
      * Resolves the applicable {@link PovClip} for {@code replay} in editor {@code CAMERA_MODE_CAMERA} or {@code CAMERA_MODE_POV}.
      */
@@ -72,9 +78,7 @@ public class PovFirstPersonModel
             return null;
         }
 
-        int mode = BBSRendering.isRenderingWorld()
-            ? filmPanel.getController().getRenderPovMode()
-            : filmPanel.getController().getPovMode();
+        int mode = getCurrentPovMode(filmPanel.getController());
         int intCursor = (int) Math.floor(cursor);
 
         if (mode == UIFilmController.CAMERA_MODE_CAMERA)
@@ -129,9 +133,7 @@ public class PovFirstPersonModel
         if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIFilmPanel filmPanel && filmPanel.isVisible())
         {
             Film film = filmPanel.getData();
-            int mode = BBSRendering.isRenderingWorld()
-            ? filmPanel.getController().getRenderPovMode()
-            : filmPanel.getController().getPovMode();
+            int mode = getCurrentPovMode(filmPanel.getController());
 
             if (film == null || (mode != UIFilmController.CAMERA_MODE_POV && mode != UIFilmController.CAMERA_MODE_CAMERA))
             {

@@ -36,6 +36,7 @@ import mchorse.bbs_mod.graphics.Draw;
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.lezylight.LightGuideDrag;
+import mchorse.bbs_mod.lezylight.render.GizmoPass;
 import mchorse.bbs_mod.morphing.Morph;
 import mchorse.bbs_mod.network.ClientNetwork;
 import mchorse.bbs_mod.pov.camera.PovCameraMode;
@@ -338,13 +339,15 @@ public class UIFilmController extends UIElement implements GizmoViewport
 
     public int getPovMode()
     {
-        return this.pov;
+        return this.getPaneMode(this.getFocusedPane());
     }
+
 
     public int getFocusedPane()
     {
         return BBSRendering.isDualPreviewActive() ? this.focusedPane : 0;
     }
+
 
     public void setFocusedPane(int slot)
     {
@@ -361,8 +364,10 @@ public class UIFilmController extends UIElement implements GizmoViewport
         this.pov = this.panes[target].pov;
         this.panes[target].setMode(this.pov);
         Gizmo.INSTANCE.forgetPlacement();
+        GizmoPass.clearPending();
         this.picker.clearCache();
     }
+
 
     public void restoreSecondaryMode(int mode)
     {
@@ -379,6 +384,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
         }
     }
 
+
     public void ensureSecondaryPaneInitialized()
     {
         int secondaryMode = DualPreviewLayout.resolveSecondaryMode(this.panes[0].pov, this.panes[1].pov, this.secondaryModeConfigured);
@@ -387,12 +393,14 @@ public class UIFilmController extends UIElement implements GizmoViewport
         this.secondaryModeConfigured = true;
     }
 
+
     public int getPaneMode(int slot)
     {
         int clamped = DualPreviewLayout.clampSlot(slot);
 
         return clamped == this.focusedPane ? this.pov : this.panes[clamped].pov;
     }
+
 
     public void setPaneMode(int slot, int mode)
     {
@@ -427,20 +435,24 @@ public class UIFilmController extends UIElement implements GizmoViewport
         }
     }
 
+
     public int getRenderSlot()
     {
         return BBSRendering.getActivePreviewSlot();
     }
+
 
     public int getRenderPovMode()
     {
         return this.getPaneMode(this.getRenderSlot());
     }
 
+
     public boolean isRenderingFocusedPane()
     {
         return !BBSRendering.isDualPreviewActive() || this.getRenderSlot() == this.focusedPane;
     }
+
 
     public boolean shouldPreserveGizmoPlacement()
     {
@@ -451,6 +463,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
             this.isCovered()
         );
     }
+
 
     public boolean zoomOrbitPane(int slot, double mouseWheel)
     {

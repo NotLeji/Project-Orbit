@@ -22,6 +22,7 @@ import mchorse.bbs_mod.pov.hand.HandPlaybackSession;
 import mchorse.bbs_mod.pov.hand.HandSampler;
 import mchorse.bbs_mod.pov.hand.HandState;
 import mchorse.bbs_mod.pov.hand.HandStateApplier;
+import mchorse.bbs_mod.pov.hand.PovHandMatrices;
 import mchorse.bbs_mod.pov.hand.PovHandRenderer;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.MatrixStackUtils;
@@ -320,7 +321,7 @@ public final class PovHandPhysicsPose
             return;
         }
 
-        Matrix4f fallback = computeFallbackBodyPartMatrix(cameraRoot);
+        Matrix4f fallback = PovHandMatrices.getFallbackBodyPartMatrix(cameraRoot);
 
         for (BodyPart part : parts)
         {
@@ -387,18 +388,6 @@ public final class PovHandPhysicsPose
         }
 
         return fallback;
-    }
-
-
-    private static Matrix4f computeFallbackBodyPartMatrix(Matrix4f cameraRoot)
-    {
-        MatrixStack stack = new MatrixStack();
-
-        MatrixStackUtils.multiply(stack, cameraRoot);
-        stack.translate(0F, -0.75F, -1.2F);
-        stack.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(180F));
-
-        return new Matrix4f(stack.peek().getPositionMatrix());
     }
 
 

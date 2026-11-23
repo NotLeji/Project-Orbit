@@ -188,7 +188,12 @@ public class FilmScenes
 
         Film film = SceneEdits.filmOf(value);
 
-        if (film == null || (value != film && !SceneEdits.matters(value.getPath().strings)))
+        if (film == null)
+        {
+            return;
+        }
+
+        if (value != film && !SceneEdits.matters(value.getPath().strings) && !requiresRebuild(value, film, hasAnyPovRig(film)))
         {
             return;
         }
@@ -196,19 +201,27 @@ public class FilmScenes
         onFilmEdited(film, List.of(value));
     }
 
+
     public static void onFilmEdited(Film film, List<BaseValue> values)
     {
+        boolean hasExistingPovRig = hasAnyPovRig(film);
         boolean significant = false;
         boolean rebuild = false;
         boolean impulseEdit = true;
+
         for (BaseValue value : values)
         {
-            boolean structural = requiresRebuild(value, film);
+            boolean structural = requiresRebuild(value, film, hasExistingPovRig);
 
-            if (value != film && !structural && !SceneEdits.matters(value.getPath().strings)) continue;
+            if (value != film && !structural && !SceneEdits.matters(value.getPath().strings))
+            {
+                continue;
+            }
+
             significant = true;
             rebuild |= structural;
             boolean impulse = false;
+
             for (BaseValue parent = value; parent != null && parent != film; parent = parent.getParent())
             {
                 if (parent instanceof ImpulseActionClip)
@@ -218,9 +231,14 @@ public class FilmScenes
                     break;
                 }
             }
+
             impulseEdit &= impulse;
         }
-        if (!significant) return;
+
+        if (!significant)
+        {
+            return;
+        }
 
         FAILED.removeIf(controller -> sameFilm(controller.film, film));
         EMPTY.removeIf(controller -> sameFilm(controller.film, film));
@@ -403,7 +421,26 @@ public class FilmScenes
         EMPTY.removeIf((other) -> isStale(controller, filmId, other));
     }
 
-    private static boolean requiresRebuild(BaseValue value, Film film)
+    private static boolean hasAnyPovRig(Film film)
+    {
+        if (film == null)
+        {
+            return false;
+        }
+
+        for (Map.Entry<BaseFilmController, FilmScene> entry : SCENES.entrySet())
+        {
+            if (sameFilm(entry.getKey().film, film) && entry.getValue().hasPovHandRig())
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+
+    private static boolean requiresRebuild(BaseValue value, Film film, boolean hasExistingPovRig)
     {
         if (value == null)
         {
@@ -415,7 +452,7 @@ public class FilmScenes
             return true;
         }
 
-        if (film != null && value == film.camera && hasPovClip(film))
+        if (film != null && value == film.camera && (hasPovClip(film) || hasExistingPovRig))
         {
             return true;
         }
@@ -429,10 +466,16 @@ public class FilmScenes
             {
                 return true;
             }
+
+            if (hasExistingPovRig && segment.equals("parts"))
+            {
+                return true;
+            }
         }
 
         return false;
     }
+
 
     private static boolean hasPovClip(Film film)
     {
@@ -451,6 +494,7 @@ public class FilmScenes
 
         return false;
     }
+
 
     private static boolean isPovClipValue(BaseValue value, Film film)
     {

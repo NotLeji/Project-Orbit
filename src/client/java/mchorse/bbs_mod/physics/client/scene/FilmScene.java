@@ -307,6 +307,23 @@ public class FilmScene implements AutoCloseable
         return this.cache;
     }
 
+
+    public boolean hasPovHandRig()
+    {
+        for (SceneActor actor : this.actors)
+        {
+            for (SceneRig rig : actor.getRigs())
+            {
+                if (rig instanceof PovHandRig)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     public List<SceneBody> getBodies()
     {
         return this.bodies;

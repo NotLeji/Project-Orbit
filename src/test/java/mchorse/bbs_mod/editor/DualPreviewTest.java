@@ -26,8 +26,8 @@ public final class DualPreviewTest
     private static void testSingleModeReturnsFullBounds()
     {
         Area total = new Area(10, 20, 800, 450);
-        Area pane0 = DualPreviewLayout.getPaneBounds(total, false, false, 0, DualPreviewLayout.PANE_GAP);
-        Area pane1 = DualPreviewLayout.getPaneBounds(total, false, true, 1, DualPreviewLayout.PANE_GAP);
+        Area pane0 = DualPreviewLayout.getPaneBounds(total, false, false, DualPreviewLayout.DEFAULT_SPLIT, 0, DualPreviewLayout.PANE_GAP);
+        Area pane1 = DualPreviewLayout.getPaneBounds(total, false, true, DualPreviewLayout.DEFAULT_SPLIT, 1, DualPreviewLayout.PANE_GAP);
 
         assertArea(pane0, 10, 20, 800, 450, "single pane 0");
         assertArea(pane1, 10, 20, 800, 450, "single pane 1");
@@ -48,8 +48,8 @@ public final class DualPreviewTest
         float clampedLow = DualPreviewLayout.computeSplitRatio(total, false, 0, 0);
         float clampedHigh = DualPreviewLayout.computeSplitRatio(total, false, 2000, 0);
 
-        assertTrue(Math.abs(clampedLow - DualPreviewLayout.MIN_SPLIT) < 1.0e-4F, "split min clamp");
-        assertTrue(Math.abs(clampedHigh - DualPreviewLayout.MAX_SPLIT) < 1.0e-4F, "split max clamp");
+        assertTrue(Math.abs(clampedLow - DualPreviewLayout.MIN_SPLIT) < 1e-4F, "split min clamp");
+        assertTrue(Math.abs(clampedHigh - DualPreviewLayout.MAX_SPLIT) < 1e-4F, "split max clamp");
     }
 
 

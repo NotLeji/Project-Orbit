@@ -980,6 +980,8 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         {
             BBSRendering.setCustomSize(true, w, h);
         }
+
+        this.preview.syncSecondaryAspect();
     }
 
     public void refreshPreviewSize()

@@ -68,12 +68,6 @@ public final class PovHandRig implements SceneRig
     private final Quat targetRotation = new Quat();
 
 
-    public static List<CollisionCollector.Piece> collectPieces(Form workingForm, IEntity entity)
-    {
-        return collectPieces(workingForm, entity, false);
-    }
-
-
     public static List<CollisionCollector.Piece> collectPieces(Form workingForm, IEntity entity, boolean autoMeasure)
     {
         if (workingForm == null || entity == null)
@@ -169,7 +163,7 @@ public final class PovHandRig implements SceneRig
         {
             for (ModelGroup group : cubic.getAllGroups())
             {
-                if (!isInBranch(group, rootGroup) || existing.contains(group.id))
+                if (!ModelFormRenderer.isGroupInBranch(group, rootGroup) || existing.contains(group.id))
                 {
                     continue;
                 }
@@ -267,24 +261,6 @@ public final class PovHandRig implements SceneRig
     }
 
 
-    private static boolean isInBranch(ModelGroup group, String rootGroupId)
-    {
-        ModelGroup current = group;
-
-        while (current != null)
-        {
-            if (current.id.equals(rootGroupId))
-            {
-                return true;
-            }
-
-            current = current.parent;
-        }
-
-        return false;
-    }
-
-
     private static Vector3f slotScale(ArmorSlot slot)
     {
         return slot == null ? new Vector3f(1F) : safeScale(slot.transform.scale);
@@ -293,7 +269,7 @@ public final class PovHandRig implements SceneRig
 
     private static Vector3f safeScale(Vector3f raw)
     {
-        if (raw == null || raw.x < 1.0e-4F || raw.y < 1.0e-4F || raw.z < 1.0e-4F)
+        if (raw == null || raw.x < 1e-4F || raw.y < 1e-4F || raw.z < 1e-4F)
         {
             return new Vector3f(1F);
         }
@@ -345,7 +321,7 @@ public final class PovHandRig implements SceneRig
             int id = body.getId();
 
             bodies.addBody(id, EActivation.Activate);
-            rig.parts.add(new Part(piece.path(), id, body, sub));
+            rig.parts.add(new Part(piece.path(), id));
 
             SceneBody debug = new SceneBody(id, 0.2F, 0.9F, 0.8F);
 
@@ -414,6 +390,6 @@ public final class PovHandRig implements SceneRig
     }
 
 
-    public record Part(String path, int id, Body body, int sub)
+    private record Part(String path, int id)
     {}
 }

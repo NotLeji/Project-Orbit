@@ -2,6 +2,7 @@ package mchorse.bbs_mod.ui.film;
 
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
 import mchorse.bbs_mod.ui.utils.Area;
+import mchorse.bbs_mod.utils.MathUtils;
 
 /**
  * Pure layout and scheduling helpers for dual camera preview panes.
@@ -22,7 +23,7 @@ public final class DualPreviewLayout
 
     public static float clampSplit(float ratio)
     {
-        return Math.max(MIN_SPLIT, Math.min(MAX_SPLIT, ratio));
+        return MathUtils.clamp(ratio, MIN_SPLIT, MAX_SPLIT);
     }
 
 
@@ -31,12 +32,6 @@ public final class DualPreviewLayout
      * 1 = Camera 2 on Right/Bottom) inside {@code total}.
      * When {@code dual} is false, returns a copy of {@code total}.
      */
-    public static Area getPaneBounds(Area total, boolean dual, boolean vertical, int slot, int gap)
-    {
-        return getPaneBounds(total, dual, vertical, DEFAULT_SPLIT, slot, gap);
-    }
-
-
     public static Area getPaneBounds(Area total, boolean dual, boolean vertical, float splitRatio, int slot, int gap)
     {
         Area result = new Area();

@@ -231,7 +231,13 @@ public class FilmEditorController extends BaseFilmController
             }
             else if (otherMode == UIFilmController.CAMERA_MODE_POV && current)
             {
-                activeClip = PovCameraClips.getActivePovClip(this.film.camera, this.getTick());
+                PovClip candidate = PovCameraClips.getActivePovClip(this.film.camera, this.getTick());
+
+                if (candidate != null && PovCameraClips.resolveReplay(this.film, candidate) == replay)
+                {
+                    activeClip = candidate;
+                }
+
                 hideDualPov = true;
             }
         }
