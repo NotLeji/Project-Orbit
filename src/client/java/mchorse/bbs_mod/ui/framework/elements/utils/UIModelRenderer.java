@@ -303,6 +303,8 @@ public abstract class UIModelRenderer extends UIElement
      */
     private void renderModel(UIContext context)
     {
+        RenderSystem.enableDepthTest();
+        RenderSystem.depthMask(true);
         RenderSystem.depthFunc(GL11.GL_LEQUAL);
 
         this.setupPosition();

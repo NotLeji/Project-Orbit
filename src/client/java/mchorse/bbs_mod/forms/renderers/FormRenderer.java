@@ -127,6 +127,8 @@ public abstract class FormRenderer <T extends Form>
         Vector3f lightB = new Vector3f(-0.85F, 0.85F, 1F).normalize();
 
         RenderSystem.setupLevelDiffuseLighting(lightA, lightB);
+        RenderSystem.enableDepthTest();
+        RenderSystem.depthMask(true);
 
         this.renderInUI(context, x1, y1, x2, y2);
     }
