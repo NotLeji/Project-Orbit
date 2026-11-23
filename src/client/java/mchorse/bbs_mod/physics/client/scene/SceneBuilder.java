@@ -8,6 +8,7 @@ import com.github.stephengold.joltjni.Quat;
 import com.github.stephengold.joltjni.RVec3;
 import com.github.stephengold.joltjni.enumerate.EActivation;
 import com.github.stephengold.joltjni.enumerate.EMotionType;
+import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
@@ -34,6 +35,7 @@ import net.minecraft.client.MinecraftClient;
 import org.joml.Matrix4f;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -141,7 +143,7 @@ final class SceneBuilder
         {
             for (SceneCast.Member member : cast)
             {
-                SceneActor actor = this.buildActor(member.entity);
+                SceneActor actor = this.buildActor(member);
 
                 if (actor != null)
                 {
@@ -164,13 +166,16 @@ final class SceneBuilder
         }
     }
 
-    private SceneActor buildActor(IEntity entity)
+    private SceneActor buildActor(SceneCast.Member member)
     {
+        IEntity entity = member.entity;
         Form root = entity.getForm();
+        Form povSource = PovHandPhysicsPose.resolvePhysicsForm(this.scene.getFilm(), member.replay);
+        boolean hasRootPhysics = root != null && FormTreeWalk.any(root, (form) -> PhysicsForms.isSimulated(form) || FormCollisions.has(form));
 
         /* Ordinary actors remain in SceneCast for animation and anchors, but do not need
          * collision matrices, model-load watches or a Jolt collision group of their own. */
-        if (!FormTreeWalk.any(root, (form) -> PhysicsForms.isSimulated(form) || FormCollisions.has(form)))
+        if (!hasRootPhysics && povSource == null)
         {
             return null;
         }
@@ -180,32 +185,43 @@ final class SceneBuilder
          * evaluation below fails outright. Noted first, the scene knows to build itself again when
          * the model lands; noted after, an actor that failed to evaluate would stay unsimulated for
          * as long as the film is open, with nothing on screen saying why. */
-        this.awaitModels(root);
+        if (hasRootPhysics)
+        {
+            this.awaitModels(root);
+        }
+
+        if (povSource != null)
+        {
+            this.awaitModels(povSource);
+        }
 
         /* The pose the colliders are measured against. Evaluated before anything is built, because a
          * shape's size has to come out of the frame it will live in — a model at 2× collides at 2× —
          * and because a body welded out of several bones needs to know where those bones are
          * relative to it. */
-        MatrixCache matrices = this.evaluate(entity, root);
+        MatrixCache matrices = hasRootPhysics ? this.evaluate(entity, root) : null;
 
-        if (matrices == null)
+        if (hasRootPhysics && matrices == null && povSource == null)
         {
             return null;
         }
+
+        Form povWorking = povSource == null ? null : FormUtils.copy(povSource);
+        List<CollisionCollector.Piece> povPieces = povWorking == null ? Collections.emptyList() : PovHandRig.collectPieces(povWorking, entity);
 
         Matrix4f actorWorld = this.scene.actorWorld(entity);
         List<SceneRig> rigs = new ArrayList<>();
 
         /* One collection of the actor's markup, divided between owners below. */
-        List<CollisionCollector.Piece> pieces = CollisionCollector.collectActor(root, matrices);
-        List<ChainModel> chainModels = chainModels(root);
+        List<CollisionCollector.Piece> pieces = matrices == null ? new ArrayList<>(0) : CollisionCollector.collectActor(root, matrices);
+        List<ChainModel> chainModels = matrices == null ? new ArrayList<>(0) : chainModels(root);
 
         /* Sized before the markup is divided, because that division does not change how many bodies
          * there will be — only which half builds them. The chain modifier's bodies are counted on
          * top: they are not markup at all, and Jolt indexes this table unchecked, so a subgroup past
          * its size is memory nobody owns. Two per claimed bone — the segment, and at worst a pin of
          * its own for the bone above it. */
-        ActorCollisionGroup actorGroup = new ActorCollisionGroup(this.group, pieces.size() + chainBudget(chainModels) * 2);
+        ActorCollisionGroup actorGroup = new ActorCollisionGroup(this.group, pieces.size() + povPieces.size() + chainBudget(chainModels) * 2);
 
         this.group += 1;
 
@@ -214,19 +230,29 @@ final class SceneBuilder
          * modifier is, to the ragdoll, just another marked bone that is not excluded — claimed by
          * the ragdoll first, it became a falling part AND a strand, two bodies on one bone with
          * two owners writing its pose. Whoever the author named the strand's owner wins. */
-        List<ClaimedChain> chains = claimChains(chainModels, pieces);
-        List<ClaimedRagdoll> ragdolls = this.claimRagdolls(root, pieces);
+        List<ClaimedChain> chains = matrices == null ? Collections.emptyList() : claimChains(chainModels, pieces);
+        List<ClaimedRagdoll> ragdolls = matrices == null ? Collections.emptyList() : this.claimRagdolls(root, pieces);
 
         /* Whatever is left of the markup: the bones the animation keeps. */
         SceneActor actor = null;
 
         try
         {
-            BoneRig bones = BoneRig.build(this.world, root, matrices, this.scene, pieces, actorGroup);
+            BoneRig bones = matrices == null ? null : BoneRig.build(this.world, root, matrices, this.scene, pieces, actorGroup);
 
             if (bones != null)
             {
                 rigs.add(bones);
+            }
+
+            if (!povPieces.isEmpty())
+            {
+                PovHandRig povHandRig = PovHandRig.build(this.world, member.replay, entity, povWorking, povPieces, this.scene, actorGroup);
+
+                if (povHandRig != null)
+                {
+                    rigs.add(povHandRig);
+                }
             }
 
             for (ClaimedRagdoll claim : ragdolls)
@@ -260,7 +286,10 @@ final class SceneBuilder
                 }
             }
 
-            this.buildFormRigs(root, matrices, actorWorld, rigs);
+            if (matrices != null)
+            {
+                this.buildFormRigs(root, matrices, actorWorld, rigs);
+            }
 
             /* After the kinematic bones, like the ragdolls: a strand hangs off the bone above it, and
              * that bone is usually one the animation kept. */

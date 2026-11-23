@@ -32,7 +32,7 @@ public final class SceneEdits
     private static final Set<String> REPLAY_COSMETIC = Set.of(
         "category", "label", "name_tag",
         "shadow", "shadow_size", "shadow_follow", "shadow_offset",
-        "axes_preview", "axes_preview_bone", "fp");
+        "axes_preview", "axes_preview_bone");
 
     /** Ids of a form's values that physics never reads — looked up on a form and on its tracks. */
     private static final Set<String> FORM_COSMETIC = Set.of(

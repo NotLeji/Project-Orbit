@@ -106,7 +106,7 @@ public final class SceneActor
     {
         Form root = this.entity.getForm();
 
-        if (root == null)
+        if (root == null && this.rigs.isEmpty())
         {
             return;
         }
@@ -115,7 +115,20 @@ public final class SceneActor
         {
             for (SceneRig rig : this.rigs)
             {
-                this.sample(scene, rig, reset);
+                if (rig instanceof PovHandRig)
+                {
+                    this.update.on(null, null, reset);
+                }
+                else
+                {
+                    if (root == null)
+                    {
+                        continue;
+                    }
+
+                    this.sample(scene, rig, reset);
+                }
+
                 rig.update(this.update);
             }
 

@@ -143,6 +143,9 @@ public class FilmScene implements AutoCloseable
     /** The tick the film last asked for, against which the simulation's own tick is reported. */
     private int filmTick;
 
+    /** The whole tick currently being posed for simulation (0 during initial build/reset). */
+    private int currentPoseTick;
+
     /** The tick the bodies were last handed, so a jump can be told from a step forward. */
     private int drawnTick = -1;
 
@@ -324,6 +327,11 @@ public class FilmScene implements AutoCloseable
     public int getFilmTick()
     {
         return this.filmTick;
+    }
+
+    public int getPoseTick()
+    {
+        return this.currentPoseTick;
     }
 
     /** How many blocks the world collision around this scene was built from. */
@@ -585,6 +593,7 @@ public class FilmScene implements AutoCloseable
      */
     private void poseTick(int tick)
     {
+        this.currentPoseTick = tick;
         this.cast.apply(tick);
 
         /* The viewport may be anywhere. Every drive must instead see the last completed physics
