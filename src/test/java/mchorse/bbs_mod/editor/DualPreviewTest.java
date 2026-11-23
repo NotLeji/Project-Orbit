@@ -16,6 +16,7 @@ public final class DualPreviewTest
         testVerticalSplit();
         testAlternatingSlotSchedule();
         testDefaultSecondaryMode();
+        testSecondaryModeSessionMemory();
 
         System.out.println("DualPreviewTest passed");
     }
@@ -90,6 +91,21 @@ public final class DualPreviewTest
         assertTrue(
             DualPreviewLayout.defaultSecondaryMode(UIFilmController.CAMERA_MODE_FREE) == UIFilmController.CAMERA_MODE_CAMERA,
             "FREE defaults secondary to CAMERA"
+        );
+    }
+
+
+    private static void testSecondaryModeSessionMemory()
+    {
+        assertTrue(
+            DualPreviewLayout.resolveSecondaryMode(UIFilmController.CAMERA_MODE_CAMERA, UIFilmController.CAMERA_MODE_FREE, false)
+                == UIFilmController.CAMERA_MODE_ORBIT,
+            "unconfigured secondary picks default complementary mode"
+        );
+        assertTrue(
+            DualPreviewLayout.resolveSecondaryMode(UIFilmController.CAMERA_MODE_CAMERA, UIFilmController.CAMERA_MODE_FREE, true)
+                == UIFilmController.CAMERA_MODE_FREE,
+            "configured secondary preserves remembered mode across toggles"
         );
     }
 

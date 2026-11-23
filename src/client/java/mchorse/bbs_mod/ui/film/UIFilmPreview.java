@@ -915,7 +915,8 @@ public class UIFilmPreview extends UIElement
         UIFilmController controller = this.panel.getController();
         int mode = controller.getPaneMode(slot);
         Icon icon = controller.getOrbitModeIcon(mode);
-        String label = (slot + 1) + ": " + UIFilmController.getOrbitModeLabel(mode).get();
+        String paneLabel = (slot == 0 ? UIKeys.FILM_PREVIEW_DUAL_PANE_1 : UIKeys.FILM_PREVIEW_DUAL_PANE_2).get();
+        String label = paneLabel + ": " + UIFilmController.getOrbitModeLabel(mode).get();
         int labelW = context.batcher.getFont().getWidth(label);
         int badgeW = 20 + labelW + 6;
         int badgeH = 16;

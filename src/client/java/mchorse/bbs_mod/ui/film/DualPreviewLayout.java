@@ -11,6 +11,12 @@ public final class DualPreviewLayout
     public static final int PANE_GAP = 2;
 
 
+    public static int clampSlot(int slot)
+    {
+        return slot == 1 ? 1 : 0;
+    }
+
+
     /**
      * Computes the outer bounds of pane {@code slot} (0 or 1) inside {@code total}.
      * When {@code dual} is false, returns a copy of {@code total}.
@@ -26,7 +32,7 @@ public final class DualPreviewLayout
             return result;
         }
 
-        int clampedSlot = slot == 1 ? 1 : 0;
+        int clampedSlot = clampSlot(slot);
         int safeGap = Math.max(0, gap);
 
         if (vertical)
@@ -90,6 +96,16 @@ public final class DualPreviewLayout
         }
 
         return UIFilmController.CAMERA_MODE_CAMERA;
+    }
+
+
+    /**
+     * Resolves Pane 2's mode on dual-preview toggle: uses the complementary default on first
+     * enable, and preserves the remembered mode for subsequent toggles in the same session.
+     */
+    public static int resolveSecondaryMode(int primaryMode, int rememberedSecondary, boolean configured)
+    {
+        return configured ? rememberedSecondary : defaultSecondaryMode(primaryMode);
     }
 
 

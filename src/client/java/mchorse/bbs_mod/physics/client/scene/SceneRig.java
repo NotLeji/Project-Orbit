@@ -32,6 +32,12 @@ public interface SceneRig
         return PoseEvaluation.Kind.FORM;
     }
 
+    /** Whether {@link SceneActor} should evaluate the actor's root form pose before {@link #update}. */
+    default boolean usesActorPose()
+    {
+        return true;
+    }
+
     /** Refreshes only the coordinate frame, without moving bodies or applying forces. */
     default void captureFrame(RigUpdate update)
     {}

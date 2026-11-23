@@ -16,7 +16,13 @@ public class PreviewPaneState
     public PreviewPaneState(UIFilmController controller, int initialPov)
     {
         this.orbit = new OrbitFilmCameraController(controller);
-        this.pov = initialPov;
-        this.orbit.enabled = initialPov > 1;
+        this.setMode(initialPov);
+    }
+
+
+    public void setMode(int mode)
+    {
+        this.pov = mode;
+        this.orbit.enabled = mode > 1;
     }
 }

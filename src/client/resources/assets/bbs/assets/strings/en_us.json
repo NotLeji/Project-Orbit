@@ -794,6 +794,8 @@
 	"bbs.ui.film.preview.dual_toggle": "Toggle dual camera preview",
 	"bbs.ui.film.preview.dual_horizontal": "Horizontal split (side-by-side)",
 	"bbs.ui.film.preview.dual_vertical": "Vertical split (top/bottom)",
+	"bbs.ui.film.preview.dual_pane_1": "1",
+	"bbs.ui.film.preview.dual_pane_2": "2",
 	"bbs.ui.film.controller.keys.cycle_editors": "Cycle editors",
 	"bbs.ui.film.controller.keys.toggle_actions": "Toggle actions editor",
 	"bbs.ui.film.controller.keys.attach_orbit": "Attach orbit to replay",

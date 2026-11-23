@@ -127,6 +127,13 @@ public final class PovHandRig implements SceneRig
 
 
     @Override
+    public boolean usesActorPose()
+    {
+        return false;
+    }
+
+
+    @Override
     public void update(RigUpdate update)
     {
         this.move.setDeltaTime(update.physics.getDeltaTime());

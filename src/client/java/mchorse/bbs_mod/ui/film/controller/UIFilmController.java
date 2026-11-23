@@ -348,47 +348,42 @@ public class UIFilmController extends UIElement implements GizmoViewport
 
     public void setFocusedPane(int slot)
     {
-        int target = slot == 1 ? 1 : 0;
+        int target = DualPreviewLayout.clampSlot(slot);
 
         if (this.focusedPane == target)
         {
             return;
         }
 
-        this.panes[this.focusedPane].pov = this.pov;
+        this.panes[this.focusedPane].setMode(this.pov);
         this.focusedPane = target;
         this.orbit = this.panes[target].orbit;
         this.pov = this.panes[target].pov;
-        this.orbit.enabled = this.pov > 1;
+        this.panes[target].setMode(this.pov);
     }
 
     public void ensureSecondaryPaneInitialized()
     {
-        if (!this.secondaryModeConfigured)
-        {
-            int secondaryMode = DualPreviewLayout.defaultSecondaryMode(this.panes[0].pov);
+        int secondaryMode = DualPreviewLayout.resolveSecondaryMode(this.panes[0].pov, this.panes[1].pov, this.secondaryModeConfigured);
 
-            this.panes[1].pov = secondaryMode;
-            this.panes[1].orbit.enabled = secondaryMode > 1;
-            this.secondaryModeConfigured = true;
-        }
+        this.panes[1].setMode(secondaryMode);
+        this.secondaryModeConfigured = true;
     }
 
     public int getPaneMode(int slot)
     {
-        int clamped = slot == 1 ? 1 : 0;
+        int clamped = DualPreviewLayout.clampSlot(slot);
 
         return clamped == this.focusedPane ? this.pov : this.panes[clamped].pov;
     }
 
     public void setPaneMode(int slot, int mode)
     {
-        int clamped = slot == 1 ? 1 : 0;
+        int clamped = DualPreviewLayout.clampSlot(slot);
         int wrapped = Math.floorMod(mode, MODE_COUNT);
         PreviewPaneState pane = this.panes[clamped];
 
-        pane.pov = wrapped;
-        pane.orbit.enabled = wrapped > 1;
+        pane.setMode(wrapped);
 
         if (wrapped == CAMERA_MODE_FREE)
         {
@@ -427,9 +422,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
 
     public boolean zoomOrbitPane(int slot, double mouseWheel)
     {
-        PreviewPaneState pane = this.panes[slot == 1 ? 1 : 0];
-
-        return pane.orbit.zoom(mouseWheel);
+        return this.panes[DualPreviewLayout.clampSlot(slot)].orbit.zoom(mouseWheel);
     }
 
     public void setPov(int pov)
@@ -943,7 +936,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
 
     public void openPaneModeMenu(int slot)
     {
-        int clamped = slot == 1 ? 1 : 0;
+        int clamped = DualPreviewLayout.clampSlot(slot);
         int mode = this.getPaneMode(clamped);
         int menuMode = mode == CAMERA_MODE_FIRST_PERSON || mode == CAMERA_MODE_THIRD_PERSON_BACK || mode == CAMERA_MODE_THIRD_PERSON_FRONT
             ? CAMERA_MODE_POV

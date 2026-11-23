@@ -115,7 +115,7 @@ public final class SceneActor
         {
             for (SceneRig rig : this.rigs)
             {
-                if (rig instanceof PovHandRig)
+                if (!rig.usesActorPose())
                 {
                     this.update.on(null, null, reset);
                 }

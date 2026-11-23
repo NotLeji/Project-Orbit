@@ -293,6 +293,8 @@ public class UIKeys
     public static final IKey FILM_PREVIEW_DUAL_TOGGLE = L10n.lang("bbs.ui.film.preview.dual_toggle");
     public static final IKey FILM_PREVIEW_DUAL_HORIZONTAL = L10n.lang("bbs.ui.film.preview.dual_horizontal");
     public static final IKey FILM_PREVIEW_DUAL_VERTICAL = L10n.lang("bbs.ui.film.preview.dual_vertical");
+    public static final IKey FILM_PREVIEW_DUAL_PANE_1 = L10n.lang("bbs.ui.film.preview.dual_pane_1");
+    public static final IKey FILM_PREVIEW_DUAL_PANE_2 = L10n.lang("bbs.ui.film.preview.dual_pane_2");
     public static final IKey FILM_CONTROLLER_KEYS_CYCLE_EDITORS = L10n.lang("bbs.ui.film.controller.keys.cycle_editors");
     public static final IKey FILM_CONTROLLER_KEYS_INSERT_FRAME = L10n.lang("bbs.ui.film.controller.keys.insert_frame");
     public static final IKey FILM_CONTROLLER_KEYS_MOVE_REPLAY_TO_CURSOR = L10n.lang("bbs.ui.film.controller.keys.move_replay_to_cursor");

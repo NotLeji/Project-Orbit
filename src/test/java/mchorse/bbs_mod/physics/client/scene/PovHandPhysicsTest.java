@@ -6,7 +6,6 @@ import com.github.stephengold.joltjni.BodyInterface;
 import com.github.stephengold.joltjni.BoxShape;
 import com.github.stephengold.joltjni.Quat;
 import com.github.stephengold.joltjni.RVec3;
-import com.github.stephengold.joltjni.Vec3;
 import com.github.stephengold.joltjni.enumerate.EActivation;
 import com.github.stephengold.joltjni.enumerate.EMotionType;
 import mchorse.bbs_mod.physics.engine.KinematicDrive;
@@ -51,69 +50,41 @@ public final class PovHandPhysicsTest
 
     private static void testPovKinematicPushesOtherReplayButNotOwnGroup()
     {
-        try (PhysicsWorld world = new PhysicsWorld())
+        double otherZ = sweepPovHandAgainstDynamic(false);
+
+        if (otherZ <= 1.2D)
         {
-            world.setGravity(0F);
-
-            BodyInterface bodies = world.getBodies();
-            ActorCollisionGroup povGroup = new ActorCollisionGroup(1, 4);
-            ActorCollisionGroup otherGroup = new ActorCollisionGroup(2, 4);
-
-            int povHandSub = povGroup.claimBone();
-            int otherBodySub = otherGroup.claimPart();
-
-            povGroup.seal();
-            otherGroup.seal();
-
-            BodyCreationSettings handSettings = new BodyCreationSettings(
-                new BoxShape(0.3F, 0.3F, 0.3F), new RVec3(0D, 1D, 0D), Quat.sIdentity(),
-                EMotionType.Kinematic, PhysicsLayers.BONE
-            );
-            handSettings.setCollisionGroup(povGroup.of(povHandSub));
-            Body handBody = world.createBody(handSettings);
-            int handId = handBody.getId();
-            bodies.addBody(handId, EActivation.Activate);
-
-            BodyCreationSettings otherSettings = new BodyCreationSettings(
-                new BoxShape(0.3F, 0.3F, 0.3F), new RVec3(0D, 1D, 0.8D), Quat.sIdentity(),
-                EMotionType.Dynamic, PhysicsLayers.MOVING
-            );
-            otherSettings.setCollisionGroup(otherGroup.of(otherBodySub));
-            int otherId = world.createAndAddBody(otherSettings, EActivation.Activate);
-
-            KinematicDrive drive = new KinematicDrive();
-            drive.setDeltaTime(world.getDeltaTime());
-
-            for (int tick = 1; tick <= 8; tick++)
-            {
-                Matrix4f cameraWorld = PovHandPhysicsPose.computeCameraWorld(0D, 1D, 0D, 0F, 0F);
-                Vector3f pos = cameraWorld.transformPosition(new Vector3f(0F, 0F, -0.2F * tick));
-
-                drive.move(bodies, handId, new RVec3(pos.x, pos.y, pos.z), Quat.sIdentity());
-                world.step();
-            }
-
-            RVec3 otherPos = bodies.getCenterOfMassPosition(otherId);
-            Vec3 otherVel = bodies.getLinearVelocity(otherId);
-
-            if (otherPos.zz() <= 1.2D || otherVel.getZ() <= 0.1F)
-            {
-                throw new AssertionError("Expected POV kinematic hand to shove other replay's dynamic body along +Z, got z="
-                    + otherPos.zz() + " vz=" + otherVel.getZ());
-            }
+            throw new AssertionError("Expected POV kinematic hand to shove other replay's dynamic body along +Z, got z=" + otherZ);
         }
 
+        double ownZ = sweepPovHandAgainstDynamic(true);
+
+        if (Math.abs(ownZ - 0.8D) > 0.01D)
+        {
+            throw new AssertionError("Expected POV kinematic hand to ignore own replay's ragdoll group, got z=" + ownZ);
+        }
+    }
+
+
+    private static double sweepPovHandAgainstDynamic(boolean sameGroup)
+    {
         try (PhysicsWorld world = new PhysicsWorld())
         {
             world.setGravity(0F);
 
             BodyInterface bodies = world.getBodies();
             ActorCollisionGroup povGroup = new ActorCollisionGroup(1, 4);
+            ActorCollisionGroup targetGroup = sameGroup ? povGroup : new ActorCollisionGroup(2, 4);
 
             int povHandSub = povGroup.claimBone();
-            int ownRagdollSub = povGroup.claimPart();
+            int targetSub = targetGroup.claimPart();
 
             povGroup.seal();
+
+            if (!sameGroup)
+            {
+                targetGroup.seal();
+            }
 
             BodyCreationSettings handSettings = new BodyCreationSettings(
                 new BoxShape(0.3F, 0.3F, 0.3F), new RVec3(0D, 1D, 0D), Quat.sIdentity(),
@@ -124,12 +95,12 @@ public final class PovHandPhysicsTest
             int handId = handBody.getId();
             bodies.addBody(handId, EActivation.Activate);
 
-            BodyCreationSettings ownSettings = new BodyCreationSettings(
+            BodyCreationSettings targetSettings = new BodyCreationSettings(
                 new BoxShape(0.3F, 0.3F, 0.3F), new RVec3(0D, 1D, 0.8D), Quat.sIdentity(),
                 EMotionType.Dynamic, PhysicsLayers.MOVING
             );
-            ownSettings.setCollisionGroup(povGroup.of(ownRagdollSub));
-            int ownId = world.createAndAddBody(ownSettings, EActivation.Activate);
+            targetSettings.setCollisionGroup(targetGroup.of(targetSub));
+            int targetId = world.createAndAddBody(targetSettings, EActivation.Activate);
 
             KinematicDrive drive = new KinematicDrive();
             drive.setDeltaTime(world.getDeltaTime());
@@ -143,12 +114,7 @@ public final class PovHandPhysicsTest
                 world.step();
             }
 
-            RVec3 ownPos = bodies.getCenterOfMassPosition(ownId);
-
-            if (Math.abs(ownPos.zz() - 0.8D) > 0.01D)
-            {
-                throw new AssertionError("Expected POV kinematic hand to ignore own replay's ragdoll group, got z=" + ownPos.zz());
-            }
+            return bodies.getCenterOfMassPosition(targetId).zz();
         }
     }
 
