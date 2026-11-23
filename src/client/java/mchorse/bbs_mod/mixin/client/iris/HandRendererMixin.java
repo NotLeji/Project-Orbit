@@ -10,7 +10,7 @@ import net.irisshaders.iris.pathways.HandRenderer;
 import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.GameRenderer;
 import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.Hand;
+import net.minecraft.item.ItemStack;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.spongepowered.asm.mixin.Mixin;
@@ -54,7 +54,7 @@ public class HandRendererMixin
 
 
     @Inject(method = "isHandTranslucent", at = @At("HEAD"), cancellable = true)
-    private void onIsHandTranslucent(Hand hand, CallbackInfoReturnable<Boolean> info)
+    private void onIsHandTranslucent(ItemStack stack, CallbackInfoReturnable<Boolean> info)
     {
         if (IrisUtils.isRenderingOffscreen() || PovHandRenderer.isRenderingStencil())
         {
@@ -65,7 +65,7 @@ public class HandRendererMixin
 
         if (PovHandRenderer.shouldRenderInGame())
         {
-            info.setReturnValue(PovHandRenderer.isPovHandTranslucent(hand));
+            info.setReturnValue(PovHandRenderer.isPovHandTranslucent(stack));
         }
     }
 
@@ -137,7 +137,7 @@ public class HandRendererMixin
     @Inject(method = "renderTranslucent", at = @At("HEAD"))
     private void onRenderTranslucentHead(CallbackInfo info)
     {
-        if (PovHandRenderer.shouldRenderInGame() && Iris.isPackInUseQuick() && ((HandRenderer) (Object) this).isAnyHandTranslucent())
+        if (PovHandRenderer.shouldRenderInGame() && Iris.isPackInUseQuick() && PovHandRenderer.isPovHandTranslucent((ItemStack) null))
         {
             PovHandRenderer.RenderTarget target = PovHandRenderer.resolveRenderTarget(0F);
 
