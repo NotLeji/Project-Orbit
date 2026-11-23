@@ -1378,6 +1378,11 @@ public class UIFilmController extends UIElement implements GizmoViewport
             return true;
         }
 
+        if (this.editorController != null && this.editorController.isReplayHiddenInFocusedPane(this.getReplay(), this.getCurrentEntity()))
+        {
+            return false;
+        }
+
         return !this.picker.isPickingTarget() && UIBaseMenu.shouldRenderAxes() && !this.getEditTarget().isNone();
     }
 

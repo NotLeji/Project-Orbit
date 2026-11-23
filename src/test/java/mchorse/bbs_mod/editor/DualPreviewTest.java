@@ -18,6 +18,7 @@ public final class DualPreviewTest
         testDefaultSecondaryMode();
         testSecondaryModeSessionMemory();
         testGizmoPlacementPreservation();
+        testDualPovReplayHiding();
 
         System.out.println("DualPreviewTest passed");
     }
@@ -142,6 +143,35 @@ public final class DualPreviewTest
         assertTrue(
             !DualPreviewLayout.shouldPreserveGizmoPlacement(false, 1, 0, false),
             "single preview clears gizmo placement every frame"
+        );
+    }
+
+
+    private static void testDualPovReplayHiding()
+    {
+        assertTrue(
+            DualPreviewLayout.shouldHideDualPovReplay(true, UIFilmController.CAMERA_MODE_CAMERA, true, false),
+            "other pane in camera mode with active POV clip hides that replay in camera 2"
+        );
+        assertTrue(
+            !DualPreviewLayout.shouldHideDualPovReplay(true, UIFilmController.CAMERA_MODE_CAMERA, false, true),
+            "other pane in camera mode without active POV clip keeps replay visible"
+        );
+        assertTrue(
+            DualPreviewLayout.shouldHideDualPovReplay(true, UIFilmController.CAMERA_MODE_POV, false, true),
+            "other pane in POV mode hides selected replay in camera 2"
+        );
+        assertTrue(
+            !DualPreviewLayout.shouldHideDualPovReplay(true, UIFilmController.CAMERA_MODE_POV, false, false),
+            "other pane in POV mode keeps non-selected replay visible"
+        );
+        assertTrue(
+            !DualPreviewLayout.shouldHideDualPovReplay(true, UIFilmController.CAMERA_MODE_ORBIT, true, true),
+            "other pane in orbit mode does not hide replay even if POV clip exists on timeline"
+        );
+        assertTrue(
+            !DualPreviewLayout.shouldHideDualPovReplay(false, UIFilmController.CAMERA_MODE_CAMERA, true, true),
+            "single preview never triggers dual POV hiding"
         );
     }
 

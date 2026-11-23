@@ -4,6 +4,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import org.joml.Matrix4f;
 
 import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.ui.film.DualPreviewLayout;
 import mchorse.bbs_mod.ui.framework.elements.input.drag.TransformSpace;
 import mchorse.bbs_mod.film.BaseFilmController;
 import mchorse.bbs_mod.film.FilmEntityRenderer;
@@ -213,65 +214,24 @@ public class FilmEditorController extends BaseFilmController
         }
 
         boolean current = this.isCurrent(entity);
-        int mode = this.controller.getRenderPovMode();
-        boolean hideSelectedPov = (mode == UIFilmController.CAMERA_MODE_FIRST_PERSON || mode == UIFilmController.CAMERA_MODE_POV) && current;
-        boolean hideClipPov = mode == UIFilmController.CAMERA_MODE_CAMERA && PovCameraClips.shouldHideReplay(this.film, replay, this.getTick());
-        boolean hideDualPov = false;
-        PovClip activeClip = null;
+        PovVisibility visibility = this.resolvePovVisibility(replay, entity, this.controller.getRenderSlot());
 
-        if (!hideSelectedPov && !hideClipPov && BBSRendering.isDualPreviewActive())
-        {
-            int otherSlot = this.controller.getRenderSlot() == 0 ? 1 : 0;
-            int otherMode = this.controller.getPaneMode(otherSlot);
-
-            if (otherMode == UIFilmController.CAMERA_MODE_CAMERA && PovCameraClips.shouldHideReplay(this.film, replay, this.getTick()))
-            {
-                activeClip = PovCameraClips.getActivePovClip(this.film.camera, this.getTick());
-                hideDualPov = activeClip != null;
-            }
-            else if (otherMode == UIFilmController.CAMERA_MODE_POV && current)
-            {
-                PovClip candidate = PovCameraClips.getActivePovClip(this.film.camera, this.getTick());
-
-                if (candidate != null && PovCameraClips.resolveReplay(this.film, candidate) == replay)
-                {
-                    activeClip = candidate;
-                }
-
-                hideDualPov = true;
-            }
-        }
-
-        boolean firstPersonModel = false;
-
-        if (hideClipPov || (mode == UIFilmController.CAMERA_MODE_POV && current))
-        {
-            activeClip = PovFirstPersonModel.resolveActiveEditorClip(this.controller.panel, this.film, replay, this.getTick());
-        }
-
-        if ((hideClipPov || hideDualPov || (mode == UIFilmController.CAMERA_MODE_POV && current)) && activeClip != null)
-        {
-            if (PovFirstPersonModel.isFirstPersonModelActive(activeClip, this.getTick() - activeClip.tick.get(), replay, replay.getTick(this.getTick())))
-            {
-                firstPersonModel = true;
-            }
-        }
-
-        if (firstPersonModel)
+        if (visibility.firstPersonModel())
         {
             try (PovFirstPersonModel.Scope ignored = PovFirstPersonModel.suppressHead(entity.getForm()))
             {
                 super.renderEntity(context, replay, entity);
             }
         }
-        else if (!hideSelectedPov && !hideClipPov && !hideDualPov)
+        else if (!visibility.hidden())
         {
             super.renderEntity(context, replay, entity);
         }
-        else if (hideDualPov)
+        else if (visibility.hideDualPov())
         {
             float transition = this.getTransition(entity, context.tickCounter().getTickDelta(false));
             float exactTick = replay.getTick(this.getTick() + transition);
+            PovClip activeClip = visibility.activeClip();
             boolean handsActive = activeClip == null || activeClip.isHandsActive(this.getTick() + transition - activeClip.tick.get());
             boolean cameraShake = activeClip == null || activeClip.cameraShake.get();
 
@@ -394,8 +354,74 @@ public class FilmEditorController extends BaseFilmController
             .bone2(aBone2, TransformSpace.LOCAL);
     }
 
+    boolean isReplayHiddenInFocusedPane(Replay replay, IEntity entity)
+    {
+        if (replay == null || entity == null)
+        {
+            return false;
+        }
+
+        return this.resolvePovVisibility(replay, entity, this.controller.getFocusedPane()).hidden();
+    }
+
+
+    private PovVisibility resolvePovVisibility(Replay replay, IEntity entity, int slot)
+    {
+        boolean current = this.isCurrent(entity);
+        int mode = this.controller.getPaneMode(slot);
+        int tick = this.getTick();
+        boolean clipHidesReplay = PovCameraClips.shouldHideReplay(this.film, replay, tick);
+        boolean hideSelectedPov = (mode == UIFilmController.CAMERA_MODE_FIRST_PERSON || mode == UIFilmController.CAMERA_MODE_POV) && current;
+        boolean hideClipPov = mode == UIFilmController.CAMERA_MODE_CAMERA && clipHidesReplay;
+        boolean hideDualPov = false;
+        PovClip activeClip = null;
+
+        if (!hideSelectedPov && !hideClipPov && BBSRendering.isDualPreviewActive())
+        {
+            int otherSlot = slot == 0 ? 1 : 0;
+            int otherMode = this.controller.getPaneMode(otherSlot);
+
+            hideDualPov = DualPreviewLayout.shouldHideDualPovReplay(true, otherMode, clipHidesReplay, current);
+
+            if (hideDualPov && this.film != null)
+            {
+                PovClip candidate = PovCameraClips.getActivePovClip(this.film.camera, tick);
+
+                if (otherMode == UIFilmController.CAMERA_MODE_CAMERA
+                    || (candidate != null && PovCameraClips.resolveReplay(this.film, candidate) == replay))
+                {
+                    activeClip = candidate;
+                }
+            }
+        }
+
+        boolean firstPersonModel = false;
+
+        if (hideClipPov || (mode == UIFilmController.CAMERA_MODE_POV && current))
+        {
+            activeClip = PovFirstPersonModel.resolveActiveEditorClip(this.controller.panel, this.film, replay, tick);
+        }
+
+        if ((hideClipPov || hideDualPov || (mode == UIFilmController.CAMERA_MODE_POV && current)) && activeClip != null)
+        {
+            if (PovFirstPersonModel.isFirstPersonModelActive(activeClip, tick - activeClip.tick.get(), replay, replay.getTick(tick)))
+            {
+                firstPersonModel = true;
+            }
+        }
+
+        boolean hidden = !firstPersonModel && (hideSelectedPov || hideClipPov || hideDualPov);
+
+        return new PovVisibility(firstPersonModel, hidden, hideDualPov, activeClip);
+    }
+
+
     private boolean isCurrent(IEntity entity)
     {
         return entity == this.controller.getCurrentEntity();
     }
+
+
+    private record PovVisibility(boolean firstPersonModel, boolean hidden, boolean hideDualPov, PovClip activeClip)
+    {}
 }

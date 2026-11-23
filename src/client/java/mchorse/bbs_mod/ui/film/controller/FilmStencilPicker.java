@@ -14,7 +14,6 @@ import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.graphics.window.Window;
-import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.pov.hand.PovHandPicking;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.framework.UIContext;
@@ -288,15 +287,13 @@ public class FilmStencilPicker
         }
 
         IEntity entity = this.controller.getCurrentEntity();
-        int povMode = this.controller.getPovMode();
         Replay currentReplay = this.controller.panel.replayEditor.getReplay();
         boolean povHandPick = PovHandPicking.isPovGizmoActive(this.controller.panel);
-        boolean hideCurrent = povMode == UIFilmController.CAMERA_MODE_FIRST_PERSON
-            || povMode == UIFilmController.CAMERA_MODE_POV
-            || (povMode == UIFilmController.CAMERA_MODE_CAMERA && PovCameraClips.shouldHideReplay(this.controller.panel.getData(), currentReplay, this.controller.panel.getCursor()));
+        boolean hideCurrent = this.isReplayHidden(currentReplay, entity);
 
         if ((entity == null || (hideCurrent && !povHandPick)) && !altPressed && !this.isPickingTarget())
         {
+            this.stencil.clearPicking();
             this.lastPickMouseX = Integer.MIN_VALUE;
 
             return;
@@ -355,7 +352,7 @@ public class FilmStencilPicker
                 Replay replay = replays.get(i);
                 IEntity replayEntity = this.controller.getEntities().get(replay.getId());
 
-                if (replayEntity == null)
+                if (replayEntity == null || this.isReplayHidden(replay, replayEntity))
                 {
                     continue;
                 }
@@ -460,6 +457,13 @@ public class FilmStencilPicker
 
         return true;
     }
+
+    private boolean isReplayHidden(Replay replay, IEntity entity)
+    {
+        return this.controller.editorController != null
+            && this.controller.editorController.isReplayHiddenInFocusedPane(replay, entity);
+    }
+
 
     private void ensureFramebuffer()
     {

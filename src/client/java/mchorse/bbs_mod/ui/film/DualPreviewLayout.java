@@ -178,6 +178,26 @@ public final class DualPreviewLayout
     }
 
 
+    /**
+     * Returns whether a replay's full-body form is hidden in the active pane because the other
+     * dual-preview pane is currently displaying that replay in POV mode.
+     */
+    public static boolean shouldHideDualPovReplay(boolean dualActive, int otherMode, boolean clipHidesReplay, boolean current)
+    {
+        if (!dualActive)
+        {
+            return false;
+        }
+
+        if (otherMode == UIFilmController.CAMERA_MODE_CAMERA && clipHidesReplay)
+        {
+            return true;
+        }
+
+        return otherMode == UIFilmController.CAMERA_MODE_POV && current;
+    }
+
+
     private DualPreviewLayout()
     {}
 }
