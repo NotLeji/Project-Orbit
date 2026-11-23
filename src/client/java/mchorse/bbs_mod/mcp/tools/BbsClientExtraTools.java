@@ -216,7 +216,36 @@ public class BbsClientExtraTools
             case UIFilmController.CAMERA_MODE_FIRST_PERSON -> "first_person";
             case UIFilmController.CAMERA_MODE_THIRD_PERSON_BACK -> "third_person_back";
             case UIFilmController.CAMERA_MODE_THIRD_PERSON_FRONT -> "third_person_front";
+            case UIFilmController.CAMERA_MODE_POV -> "pov";
             default -> "unknown";
+        };
+    }
+
+
+    public static int parseCameraMode(JsonElement element)
+    {
+        if (element == null || element.isJsonNull() || !element.isJsonPrimitive())
+        {
+            throw new IllegalArgumentException("Missing required parameter: mode");
+        }
+
+        if (element.getAsJsonPrimitive().isNumber())
+        {
+            return element.getAsInt();
+        }
+
+        String mode = element.getAsString().toLowerCase();
+
+        return switch (mode)
+        {
+            case "camera" -> UIFilmController.CAMERA_MODE_CAMERA;
+            case "free" -> UIFilmController.CAMERA_MODE_FREE;
+            case "orbit" -> UIFilmController.CAMERA_MODE_ORBIT;
+            case "first_person" -> UIFilmController.CAMERA_MODE_FIRST_PERSON;
+            case "third_person_back" -> UIFilmController.CAMERA_MODE_THIRD_PERSON_BACK;
+            case "third_person_front" -> UIFilmController.CAMERA_MODE_THIRD_PERSON_FRONT;
+            case "pov" -> UIFilmController.CAMERA_MODE_POV;
+            default -> throw new IllegalArgumentException("Unknown camera mode: " + mode);
         };
     }
 
@@ -241,36 +270,25 @@ public class BbsClientExtraTools
     private static JsonObject setCameraMode(JsonObject args)
     {
         UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
-        int pov;
+        int pov = parseCameraMode(args.get("mode"));
+        UIFilmController controller = panel.getController();
+        int slot;
 
-        if (!args.has("mode") || args.get("mode").isJsonNull() || !args.get("mode").isJsonPrimitive())
+        if (args.has("slot") && !args.get("slot").isJsonNull())
         {
-            throw new IllegalArgumentException("Missing required parameter: mode");
-        }
-
-        if (args.get("mode").getAsJsonPrimitive().isNumber())
-        {
-            pov = args.get("mode").getAsInt();
+            slot = args.get("slot").getAsInt() == 1 ? 1 : 0;
+            controller.setPaneMode(slot, pov);
         }
         else
         {
-            String mode = args.get("mode").getAsString().toLowerCase();
-            pov = switch (mode)
-            {
-                case "camera" -> UIFilmController.CAMERA_MODE_CAMERA;
-                case "free" -> UIFilmController.CAMERA_MODE_FREE;
-                case "orbit" -> UIFilmController.CAMERA_MODE_ORBIT;
-                case "first_person" -> UIFilmController.CAMERA_MODE_FIRST_PERSON;
-                case "third_person_back" -> UIFilmController.CAMERA_MODE_THIRD_PERSON_BACK;
-                case "third_person_front" -> UIFilmController.CAMERA_MODE_THIRD_PERSON_FRONT;
-                default -> throw new IllegalArgumentException("Unknown camera mode: " + mode);
-            };
+            slot = controller.getFocusedPane();
+            controller.setPov(pov);
         }
 
-        panel.getController().setPov(pov);
-        int actual = panel.getController().getPovMode();
+        int actual = controller.getPaneMode(slot);
 
         JsonObject out = new JsonObject();
+        out.addProperty("slot", slot);
         out.addProperty("povMode", actual);
         out.addProperty("povModeName", povName(actual));
 
@@ -318,8 +336,13 @@ public class BbsClientExtraTools
         out.addProperty("exporting", panel.recorder.isExporting());
 
         int pov = panel.getController().getPovMode();
+        int pane2 = panel.getController().getPaneMode(1);
         out.addProperty("povMode", pov);
         out.addProperty("povModeName", povName(pov));
+        out.addProperty("dualPreviewEnabled", BBSRendering.isDualPreviewEnabled());
+        out.addProperty("focusedPane", panel.getController().getFocusedPane());
+        out.addProperty("pane2Mode", pane2);
+        out.addProperty("pane2ModeName", povName(pane2));
         out.addProperty("hasCameraController", BBSModClient.getCameraController().getCurrent() != null);
 
         if (mc.player != null)
@@ -568,7 +591,9 @@ public class BbsClientExtraTools
     private static JsonObject cameraSetModeSchema()
     {
         JsonObject schema = MinecraftServerTools.objectSchema();
-        MinecraftServerTools.addProp(schema.getAsJsonObject("properties"), "mode", "string", "camera | free | orbit | first_person | third_person_back | third_person_front");
+        JsonObject props = schema.getAsJsonObject("properties");
+        MinecraftServerTools.addProp(props, "mode", "string", "camera | free | orbit | first_person | third_person_back | third_person_front | pov");
+        MinecraftServerTools.addProp(props, "slot", "integer", "Optional dual-preview pane slot (0 = Pane 1, 1 = Pane 2); defaults to focused pane");
         MinecraftServerTools.setRequired(schema, "mode");
 
         return schema;

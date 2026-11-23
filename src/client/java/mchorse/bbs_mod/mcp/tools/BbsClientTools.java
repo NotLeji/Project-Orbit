@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.camera.controller.CameraController;
+import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.StringType;
@@ -16,6 +17,7 @@ import mchorse.bbs_mod.mcp.McpDispatcher;
 import mchorse.bbs_mod.mcp.McpProtocol;
 import mchorse.bbs_mod.mcp.McpTool;
 import mchorse.bbs_mod.mcp.McpToolRegistry;
+import mchorse.bbs_mod.physics.client.scene.FilmScenes;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
@@ -145,6 +147,16 @@ public class BbsClientTools
                         panel.cameraEditor.setClips(film.camera);
                         panel.replayEditor.setFilm(film);
                     }
+
+                    if (panel.getController() != null && panel.getController().editorController != null)
+                    {
+                        FilmScenes.onShutdown(panel.getController().editorController);
+                    }
+
+                    if (panel.isVisible())
+                    {
+                        panel.preview.syncFromFilm(film);
+                    }
                 }
             }
         });
@@ -227,8 +239,13 @@ public class BbsClientTools
         if (panel != null && panel.getController() != null)
         {
             int pov = panel.getController().getPovMode();
+            int pane2 = panel.getController().getPaneMode(1);
             out.addProperty("povMode", pov);
             out.addProperty("povModeName", BbsClientExtraTools.povName(pov));
+            out.addProperty("dualPreviewEnabled", BBSRendering.isDualPreviewEnabled());
+            out.addProperty("focusedPane", panel.getController().getFocusedPane());
+            out.addProperty("pane2Mode", pane2);
+            out.addProperty("pane2ModeName", BbsClientExtraTools.povName(pane2));
         }
 
         Film film = null;
@@ -498,11 +515,21 @@ public class BbsClientTools
         {
             out.addProperty("dashboardPanel", dashboard.getPanels().panel.getClass().getSimpleName());
 
-            if (dashboard.getPanels().panel instanceof UIFilmPanel filmPanel && filmPanel.povEditor != null)
+            if (dashboard.getPanels().panel instanceof UIFilmPanel filmPanel)
             {
-                out.addProperty("povEditorOpen", filmPanel.povEditor.isVisible());
-                out.addProperty("povSection", filmPanel.povEditor.getActiveSection().name());
-                out.addProperty("directCursorDrag", PovOverlayGizmo.isDirectCursorDragEnabled());
+                out.addProperty("dualPreviewEnabled", BBSRendering.isDualPreviewEnabled());
+
+                if (filmPanel.getController() != null)
+                {
+                    out.addProperty("focusedPane", filmPanel.getController().getFocusedPane());
+                }
+
+                if (filmPanel.povEditor != null)
+                {
+                    out.addProperty("povEditorOpen", filmPanel.povEditor.isVisible());
+                    out.addProperty("povSection", filmPanel.povEditor.getActiveSection().name());
+                    out.addProperty("directCursorDrag", PovOverlayGizmo.isDirectCursorDragEnabled());
+                }
             }
         }
 

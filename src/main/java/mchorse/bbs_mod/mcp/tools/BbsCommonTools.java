@@ -375,6 +375,7 @@ public class BbsCommonTools
             ro.addProperty("enabled", replay.enabled.get());
             ro.addProperty("actor", replay.actor.get());
             ro.addProperty("fp", replay.fp.get());
+            ro.addProperty("povHandPhysics", replay.povHandPhysics.get());
             ro.addProperty("povEnabled", replay.povEnabled.get());
             ro.addProperty("formId", replay.form.get() != null ? replay.form.get().getFormId() : "");
             arr.add(ro);

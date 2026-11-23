@@ -347,6 +347,13 @@ public class BbsAnimationMcpTools
         out.addProperty("id", film.getId());
         out.addProperty("duration", film.camera.calculateDuration());
 
+        JsonObject dualPreview = new JsonObject();
+        dualPreview.addProperty("enabled", film.dualPreview.get());
+        dualPreview.addProperty("vertical", film.dualPreviewVertical.get());
+        dualPreview.addProperty("split", film.dualPreviewSplit.get());
+        dualPreview.addProperty("secondaryMode", film.dualPreviewSecondaryMode.get());
+        out.add("dualPreview", dualPreview);
+
         JsonArray clipsArr = new JsonArray();
         int clipIdx = 0;
 
@@ -380,6 +387,7 @@ public class BbsAnimationMcpTools
             r.addProperty("id", replay.getId());
             r.addProperty("label", replay.label.get());
             r.addProperty("enabled", replay.enabled.get());
+            r.addProperty("povHandPhysics", replay.povHandPhysics.get());
             r.addProperty("actionsCount", replay.actions.get().size());
             r.addProperty("povActionsCount", replay.povActions.get().size());
 

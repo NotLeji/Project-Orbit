@@ -8,6 +8,7 @@ import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.camera.Camera;
 import mchorse.bbs_mod.camera.controller.CameraController;
 import mchorse.bbs_mod.camera.data.Position;
+import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.cubic.IModel;
 import mchorse.bbs_mod.cubic.ModelInstance;
 import mchorse.bbs_mod.cubic.RigBone;
@@ -25,6 +26,7 @@ import mchorse.bbs_mod.physics.client.scene.PhysicsBake;
 import mchorse.bbs_mod.physics.client.scene.SceneStatus;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
+import mchorse.bbs_mod.ui.film.DualPreviewLayout;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
 import net.minecraft.client.MinecraftClient;
@@ -63,7 +65,7 @@ public class BbsDirectorClientTools
 
         registry.register(new McpTool(
             "bbs_viewport_camera",
-            "Inspect or control the editor viewport/director camera without editing film camera clips (get, set_free, frame_replay, orbit_snap).",
+            "Inspect or control the editor viewport/director camera and dual preview without editing film camera clips (get, set_free, frame_replay, orbit_snap, dual_preview).",
             true,
             viewportCameraSchema(),
             (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> handleViewportCamera(args)).toString())
@@ -79,7 +81,7 @@ public class BbsDirectorClientTools
 
         registry.register(new McpTool(
             "bbs_physics_scene",
-            "Inspect, invalidate, step, or bake the live client Jolt physics scene for the open film (status, invalidate, step_to, bake).",
+            "Inspect, invalidate, rebuild, step, or bake the live client Jolt physics scene for the open film (status, invalidate, rebuild, step_to, bake).",
             true,
             physicsSceneSchema(),
             (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> handlePhysicsScene(args)).toString())
@@ -402,7 +404,67 @@ public class BbsDirectorClientTools
             return serializeViewportState(panel, controller);
         }
 
+        if ("dual_preview".equals(action))
+        {
+            return handleDualPreviewAction(args, panel, controller);
+        }
+
         throw new IllegalArgumentException("Unsupported viewport_camera action: " + action);
+    }
+
+
+    private static JsonObject handleDualPreviewAction(JsonObject args, UIFilmPanel panel, UIFilmController controller)
+    {
+        Film film = panel.getData();
+
+        if (args.has("enabled") && !args.get("enabled").isJsonNull())
+        {
+            film.dualPreview.set(args.get("enabled").getAsBoolean());
+        }
+
+        if (args.has("vertical") && !args.get("vertical").isJsonNull())
+        {
+            film.dualPreviewVertical.set(args.get("vertical").getAsBoolean());
+        }
+
+        if (args.has("split") && !args.get("split").isJsonNull())
+        {
+            film.dualPreviewSplit.set(DualPreviewLayout.clampSplit(args.get("split").getAsFloat()));
+        }
+
+        if (args.has("pane2Mode") && !args.get("pane2Mode").isJsonNull())
+        {
+            JsonElement el = args.get("pane2Mode");
+
+            if (el.isJsonPrimitive() && el.getAsJsonPrimitive().isString() && "auto".equalsIgnoreCase(el.getAsString()))
+            {
+                film.dualPreviewSecondaryMode.set(-1);
+            }
+            else if (el.isJsonPrimitive() && el.getAsJsonPrimitive().isNumber() && el.getAsInt() < 0)
+            {
+                film.dualPreviewSecondaryMode.set(-1);
+            }
+            else
+            {
+                film.dualPreviewSecondaryMode.set(Math.floorMod(BbsClientExtraTools.parseCameraMode(el), UIFilmController.MODE_COUNT));
+            }
+        }
+
+        panel.preview.syncFromFilm(film);
+
+        if (args.has("pane1Mode") && !args.get("pane1Mode").isJsonNull())
+        {
+            controller.setPaneMode(0, BbsClientExtraTools.parseCameraMode(args.get("pane1Mode")));
+        }
+
+        if (args.has("focusedPane") && !args.get("focusedPane").isJsonNull())
+        {
+            controller.setFocusedPane(args.get("focusedPane").getAsInt());
+        }
+
+        BbsCommonTools.saveFilmToDiskAndBridge(film.getId(), film);
+
+        return serializeViewportState(panel, controller);
     }
 
 
@@ -413,6 +475,7 @@ public class BbsDirectorClientTools
         Vector3d orbitCenter = controller.orbit.getOrbitCenter(0F);
         JsonObject out = new JsonObject();
         out.addProperty("povMode", controller.getPovMode());
+        out.addProperty("povModeName", BbsClientExtraTools.povName(controller.getPovMode()));
         out.addProperty("flying", panel.isFlying());
         out.addProperty("ortho", controller.orbit.isOrtho());
         out.addProperty("x", pos.x);
@@ -431,6 +494,27 @@ public class BbsDirectorClientTools
             oc.add(orbitCenter.z);
             out.add("orbitCenter", oc);
         }
+
+        Film film = panel.getData();
+        int pane1Mode = controller.getPaneMode(0);
+        int pane2Mode = controller.getPaneMode(1);
+        JsonObject dual = new JsonObject();
+        dual.addProperty("enabled", BBSRendering.isDualPreviewEnabled());
+        dual.addProperty("active", BBSRendering.isDualPreviewActive());
+        dual.addProperty("focusedPane", controller.getFocusedPane());
+        dual.addProperty("pane1Mode", pane1Mode);
+        dual.addProperty("pane1ModeName", BbsClientExtraTools.povName(pane1Mode));
+        dual.addProperty("pane2Mode", pane2Mode);
+        dual.addProperty("pane2ModeName", BbsClientExtraTools.povName(pane2Mode));
+
+        if (film != null)
+        {
+            dual.addProperty("vertical", film.dualPreviewVertical.get());
+            dual.addProperty("split", film.dualPreviewSplit.get());
+            dual.addProperty("secondaryModePersisted", film.dualPreviewSecondaryMode.get());
+        }
+
+        out.add("dualPreview", dual);
 
         return out;
     }
@@ -643,7 +727,7 @@ public class BbsDirectorClientTools
     private static JsonObject viewportCameraSchema()
     {
         return MinecraftServerTools.schema(new String[] {"action"},
-            "action", "string", "get | set_free | frame_replay | orbit_snap",
+            "action", "string", "get | set_free | frame_replay | orbit_snap | dual_preview",
             "x", "number", "Free camera X",
             "y", "number", "Free camera Y",
             "z", "number", "Free camera Z",
@@ -655,7 +739,13 @@ public class BbsDirectorClientTools
             "axis", "string", "For orbit_snap: front | back | left | right | top | bottom",
             "zoom", "number", "For orbit_snap: zoom delta",
             "toggleOrtho", "boolean", "For orbit_snap: toggle orthographic mode",
-            "reset", "boolean", "For orbit_snap: reset orbit camera"
+            "reset", "boolean", "For orbit_snap: reset orbit camera",
+            "enabled", "boolean", "For dual_preview: enable or disable dual camera preview",
+            "vertical", "boolean", "For dual_preview: stack panes vertically when true, horizontally when false",
+            "split", "number", "For dual_preview: split ratio (0.15..0.85)",
+            "pane1Mode", "string", "For dual_preview: Pane 1 camera mode (camera | free | orbit | first_person | third_person_back | third_person_front | pov)",
+            "pane2Mode", "string", "For dual_preview: Pane 2 camera mode or auto",
+            "focusedPane", "integer", "For dual_preview: focus pane slot (0 = Pane 1, 1 = Pane 2)"
         );
     }
 
@@ -697,6 +787,17 @@ public class BbsDirectorClientTools
 
             JsonObject out = serializeSceneStatus(FilmScenes.getStatus(panel.getController().editorController));
             out.addProperty("invalidated", scene != null);
+
+            return out;
+        }
+
+        if ("rebuild".equals(action))
+        {
+            FilmScenes.onShutdown(panel.getController().editorController);
+            FilmScenes.onSetup(panel.getController().editorController);
+
+            JsonObject out = serializeSceneStatus(FilmScenes.getStatus(panel.getController().editorController));
+            out.addProperty("rebuilt", true);
 
             return out;
         }
@@ -779,7 +880,7 @@ public class BbsDirectorClientTools
     private static JsonObject physicsSceneSchema()
     {
         return MinecraftServerTools.schema(new String[] {"action"},
-            "action", "string", "status | invalidate | step_to | bake",
+            "action", "string", "status | invalidate | rebuild | step_to | bake",
             "tick", "integer", "Target tick for step_to",
             "replayIndex", "integer", "Replay index for bake",
             "formPath", "string", "Optional nested form path for bake"

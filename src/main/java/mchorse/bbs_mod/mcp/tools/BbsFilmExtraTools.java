@@ -149,7 +149,7 @@ public class BbsFilmExtraTools
 
         registry.register(new McpTool(
             "bbs_replay_set",
-            "Update replay label, nameTag, enabled, actor, fp, povEnabled, povCameraShake, formId, or model.",
+            "Update replay label, nameTag, enabled, actor, fp, povHandPhysics, povEnabled, povCameraShake, formId, or model.",
             true,
             replaySetSchema(),
             (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> setReplay(args)).toString())
@@ -366,6 +366,11 @@ public class BbsFilmExtraTools
         if (args.has("fp") && !args.get("fp").isJsonNull())
         {
             replay.fp.set(args.get("fp").getAsBoolean());
+        }
+
+        if (args.has("povHandPhysics") && !args.get("povHandPhysics").isJsonNull())
+        {
+            replay.povHandPhysics.set(args.get("povHandPhysics").getAsBoolean());
         }
 
         if (args.has("povEnabled") && !args.get("povEnabled").isJsonNull())
@@ -991,6 +996,7 @@ public class BbsFilmExtraTools
         MinecraftServerTools.addProp(props, "enabled", "boolean", "Enabled flag");
         MinecraftServerTools.addProp(props, "actor", "boolean", "Spawn server ActorEntity");
         MinecraftServerTools.addProp(props, "fp", "boolean", "First-person actor flag");
+        MinecraftServerTools.addProp(props, "povHandPhysics", "boolean", "Auto-generate kinematic physics colliders for POV hands and attached POV bodyparts");
         MinecraftServerTools.addProp(props, "povEnabled", "boolean", "Enable POV recording/playback");
         MinecraftServerTools.addProp(props, "povCameraShake", "boolean", "Enable POV camera shake");
         MinecraftServerTools.addProp(props, "formId", "string", "Replace form by ID");

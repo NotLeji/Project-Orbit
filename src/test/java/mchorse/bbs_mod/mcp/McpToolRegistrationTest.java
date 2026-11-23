@@ -16,6 +16,7 @@ import mchorse.bbs_mod.forms.forms.lights.PointLightForm;
 import mchorse.bbs_mod.forms.forms.lights.SpotLightForm;
 import mchorse.bbs_mod.mcp.tools.BbsAnimationMcpTools;
 import mchorse.bbs_mod.mcp.tools.BbsCameraVfxMcpTools;
+import mchorse.bbs_mod.mcp.tools.BbsClientExtraTools;
 import mchorse.bbs_mod.mcp.tools.BbsClientTools;
 import mchorse.bbs_mod.mcp.tools.BbsCommonTools;
 import mchorse.bbs_mod.mcp.tools.BbsDirectorClientTools;
@@ -30,6 +31,7 @@ import mchorse.bbs_mod.physics.ragdoll.FormRagdoll;
 import mchorse.bbs_mod.physics.structure.StructureDestruction;
 import mchorse.bbs_mod.settings.values.core.ValueStableList;
 import mchorse.bbs_mod.settings.values.core.ValueString;
+import mchorse.bbs_mod.ui.film.controller.UIFilmController;
 import mchorse.bbs_mod.utils.clips.Clips;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.pose.Pose;
@@ -343,6 +345,14 @@ public class McpToolRegistrationTest
         if (!caughtStoryboardCap)
         {
             throw new AssertionError("Expected storyboard 16-frame cap rejection");
+        }
+
+        /* Dual preview / POV camera mode parsing */
+        if (!"pov".equals(BbsClientExtraTools.povName(UIFilmController.CAMERA_MODE_POV))
+            || BbsClientExtraTools.parseCameraMode(new JsonPrimitive("pov")) != UIFilmController.CAMERA_MODE_POV
+            || BbsClientExtraTools.parseCameraMode(new JsonPrimitive(2)) != UIFilmController.CAMERA_MODE_ORBIT)
+        {
+            throw new AssertionError("Expected CAMERA_MODE_POV and numeric mode parsing support in BbsClientExtraTools");
         }
     }
 
