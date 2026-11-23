@@ -110,6 +110,7 @@ public class BBSRendering
     private static mchorse.bbs_mod.graphics.Framebuffer secondaryExportFramebuffer;
     private static boolean dualPreviewEnabled;
     private static int activePreviewSlot;
+    private static int focusedPreviewSlot;
     private static boolean secondaryReady;
     private static float secondaryAspect;
 
@@ -254,6 +255,7 @@ public class BBSRendering
 
         dualPreviewEnabled = enabled;
         activePreviewSlot = 0;
+        focusedPreviewSlot = 0;
         secondaryReady = false;
 
         if (!enabled)
@@ -297,6 +299,11 @@ public class BBSRendering
     public static void setSecondaryAspect(float aspect)
     {
         secondaryAspect = aspect > 0F ? aspect : 0F;
+    }
+
+    public static void setFocusedPreviewSlot(int slot)
+    {
+        focusedPreviewSlot = DualPreviewLayout.clampSlot(slot);
     }
 
     public static int getActivePreviewSlot()
@@ -484,6 +491,7 @@ public class BBSRendering
 
     public static void onWorldRenderBegin()
     {
+        activePreviewSlot = DualPreviewLayout.nextSlot(activePreviewSlot, isDualPreviewActive());
         PovOverlayRenderer.beginFrame();
 
         if (orthoDistance > 0F)
@@ -507,7 +515,13 @@ public class BBSRendering
         BBSProfiler.enabled = BBSSettings.profilerOverlay != null && BBSSettings.profilerOverlay.get();
         BBSProfiler.frame();
         RenderFrame.nextFrame();
-        Gizmo.INSTANCE.forgetPlacement();
+
+        /* Keep the focused pane's captured gizmo placement intact on the unfocused pane's
+         * alternating frame so the 3D gizmo never flickers at half framerate. */
+        if (!isDualPreviewActive() || activePreviewSlot == focusedPreviewSlot)
+        {
+            Gizmo.INSTANCE.forgetPlacement();
+        }
 
         /* The budgeted tail of model loading: VAO bakes for whatever the background loader
          * finished, a few milliseconds' worth per frame instead of all of them at once. */
@@ -523,7 +537,6 @@ public class BBSRendering
             menu.startRenderFrame(mc.getRenderTickCounter().getTickDelta(false));
         }
 
-        activePreviewSlot = DualPreviewLayout.nextSlot(activePreviewSlot, isDualPreviewActive());
         renderingWorld = true;
 
         if (!customSize)

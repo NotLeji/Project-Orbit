@@ -185,10 +185,55 @@ public class PovHandMatrices
 
 
     /**
+     * Captures a snapshot of the current static hand matrices so an auxiliary world-space
+     * pass can reuse {@link PovHandRenderer} without clobbering focused-pane 1P picking.
+     */
+    public static Snapshot save()
+    {
+        Map<String, Matrix4f> fullCopy = new LinkedHashMap<>();
+        Map<String, Matrix4f> originCopy = new LinkedHashMap<>();
+
+        for (Map.Entry<String, Matrix4f> entry : FULL_MATRICES.entrySet())
+        {
+            fullCopy.put(entry.getKey(), new Matrix4f(entry.getValue()));
+        }
+
+        for (Map.Entry<String, Matrix4f> entry : ORIGIN_MATRICES.entrySet())
+        {
+            originCopy.put(entry.getKey(), new Matrix4f(entry.getValue()));
+        }
+
+        return new Snapshot(fullCopy, originCopy, new Matrix4f(CAMERA_ROOT));
+    }
+
+
+    public static void restore(Snapshot snapshot)
+    {
+        FULL_MATRICES.clear();
+        ORIGIN_MATRICES.clear();
+
+        if (snapshot == null)
+        {
+            CAMERA_ROOT.identity();
+
+            return;
+        }
+
+        FULL_MATRICES.putAll(snapshot.full());
+        ORIGIN_MATRICES.putAll(snapshot.origin());
+        CAMERA_ROOT.set(snapshot.cameraRoot());
+    }
+
+
+    /**
      * Returns the camera-space fallback matrix when a bodypart has no resolved attachment bone.
      */
     public static Matrix4f getFallbackBodyPartMatrix()
     {
-        return new Matrix4f().translate(0F, -0.75F, -1.2F).rotateY(MathUtils.PI);
+        return new Matrix4f(CAMERA_ROOT).translate(0F, -0.75F, -1.2F).rotateY(MathUtils.PI);
     }
+
+
+    public record Snapshot(Map<String, Matrix4f> full, Map<String, Matrix4f> origin, Matrix4f cameraRoot)
+    {}
 }

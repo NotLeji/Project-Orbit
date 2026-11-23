@@ -360,6 +360,8 @@ public class UIFilmController extends UIElement implements GizmoViewport
         this.orbit = this.panes[target].orbit;
         this.pov = this.panes[target].pov;
         this.panes[target].setMode(this.pov);
+        BBSRendering.setFocusedPreviewSlot(target);
+        Gizmo.INSTANCE.forgetPlacement();
         this.picker.clearCache();
     }
 

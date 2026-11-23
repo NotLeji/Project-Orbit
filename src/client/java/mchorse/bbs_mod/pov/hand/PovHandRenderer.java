@@ -17,6 +17,7 @@ import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
 import mchorse.bbs_mod.pov.camera.CameraShakeApplier;
 import mchorse.bbs_mod.pov.camera.PovFirstPersonModel;
 import mchorse.bbs_mod.pov.camera.PovPlaybackContext;
+import mchorse.bbs_mod.pov.camera.PovSmoothSneak;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.pov.data.HandBoneUtils;
@@ -29,6 +30,8 @@ import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.ui.framework.elements.utils.StencilMap;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.MatrixStackUtils;
+import mchorse.bbs_mod.utils.interps.Lerps;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.colors.OverlayBlend;
 import mchorse.bbs_mod.utils.pose.PoseTransform;
@@ -50,6 +53,7 @@ import net.minecraft.util.Hand;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RotationAxis;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.LightType;
 import net.minecraft.world.World;
 import org.joml.Matrix4f;
@@ -478,6 +482,75 @@ public class PovHandRenderer
         RenderTarget target = new RenderTarget(replay, entity, replay.getTick(exactTick), transition, true, false);
 
         renderHandsInternal(target, state, stack, vertexConsumers, light, viewYaw, viewPitch, stencilMap);
+    }
+
+
+    /**
+     * Renders a POV replay's first-person hands and attached POV bodyparts directly in 3D world
+     * space at the replay's eye pose, so secondary viewports (e.g. Dual Preview Orbit/Free) show
+     * the POV hands/bodyparts in the actual world matching {@code PovHandRig} physics.
+     */
+    public static void renderWorldSpace(WorldRenderContext context, Replay replay, IEntity entity, float exactTick, float transition, boolean paused, boolean cameraShake)
+    {
+        if (context == null || replay == null || entity == null)
+        {
+            return;
+        }
+
+        HandState state = HandSampler.sample(replay, exactTick);
+
+        if (!state.visible)
+        {
+            return;
+        }
+
+        double eyeHeight = PovSmoothSneak.computeEyeHeight(replay, entity.getForm(), exactTick);
+        double eyeX = Lerps.lerp(entity.getPrevX(), entity.getX(), transition);
+        double eyeY = Lerps.lerp(entity.getPrevY(), entity.getY(), transition) + eyeHeight;
+        double eyeZ = Lerps.lerp(entity.getPrevZ(), entity.getZ(), transition);
+        float headYaw = (float) Lerps.lerpYaw(entity.getPrevHeadYaw(), entity.getHeadYaw(), transition);
+        float pitch = Lerps.lerp(entity.getPrevPitch(), entity.getPitch(), transition);
+        Vec3d camPos = context.camera().getPos();
+        int light = computeWorldLight(eyeX, eyeY, eyeZ);
+
+        MinecraftClient mc = MinecraftClient.getInstance();
+        MatrixStack stack = context.matrixStack();
+        PovHandMatrices.Snapshot snapshot = PovHandMatrices.save();
+
+        stack.push();
+        stack.translate(eyeX - camPos.x, eyeY - camPos.y, eyeZ - camPos.z);
+        stack.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(180F - headYaw));
+        stack.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-pitch));
+
+        try
+        {
+            RenderTarget target = new RenderTarget(replay, entity, exactTick, transition, paused, cameraShake);
+            VertexConsumerProvider.Immediate consumers = mc.getBufferBuilders().getEntityVertexConsumers();
+
+            renderHandsInternal(target, state, stack, consumers, light, headYaw, pitch, null);
+            consumers.draw();
+        }
+        finally
+        {
+            stack.pop();
+            PovHandMatrices.restore(snapshot);
+        }
+    }
+
+
+    private static int computeWorldLight(double x, double y, double z)
+    {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        World world = mc.world;
+
+        if (world == null)
+        {
+            return LightmapTextureManager.MAX_LIGHT_COORDINATE;
+        }
+
+        BlockPos pos = BlockPos.ofFloored(x, y, z);
+
+        return LightmapTextureManager.pack(world.getLightLevel(LightType.BLOCK, pos), world.getLightLevel(LightType.SKY, pos));
     }
 
 
