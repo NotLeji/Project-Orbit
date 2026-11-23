@@ -36,6 +36,7 @@ import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.l10n.L10n;
 import mchorse.bbs_mod.l10n.keys.IKey;
+import mchorse.bbs_mod.pov.hand.PovHandPicking;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.UIClipsPanel;
@@ -1251,6 +1252,11 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
 
             if (pair != null && (context.mouseButton < 2 || (context.mouseButton == 2 && Window.isCtrlPressed())))
             {
+                if (PovHandPicking.pickViewportForm(this.filmPanel, context, pair.a, pair.b))
+                {
+                    return true;
+                }
+
                 if (!this.isVisible())
                 {
                     this.filmPanel.showPanel(this);
@@ -1311,6 +1317,11 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
         this.pendingPick = null;
 
         if (pending == null || dragged || context.mouseButton != 0)
+        {
+            return;
+        }
+
+        if (PovHandPicking.pickViewportForm(this.filmPanel, context, pending.a, pending.b))
         {
             return;
         }

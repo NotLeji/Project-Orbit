@@ -21,6 +21,7 @@ import mchorse.bbs_mod.forms.renderers.utils.RenderFrame;
 import mchorse.bbs_mod.pov.camera.PovFirstPersonModel;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.pov.clip.PovClip;
+import mchorse.bbs_mod.pov.hand.PovHandPicking;
 import mchorse.bbs_mod.pov.hand.PovHandRenderer;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.settings.values.ui.ValueOnionSkin;
@@ -237,7 +238,24 @@ public class FilmEditorController extends BaseFilmController
 
             if (handsActive)
             {
-                PovHandRenderer.renderWorldSpace(context, replay, entity, exactTick, transition, !this.controller.isPlaying(), cameraShake);
+                boolean captureGizmo = current
+                    && !this.controller.panel.recorder.isRecording()
+                    && this.controller.isRenderingFocusedPane();
+                Matrix4f gizmoView = captureGizmo
+                    ? new Matrix4f(RenderSystem.getModelViewMatrix()).mul(context.matrixStack().peek().getPositionMatrix())
+                    : null;
+
+                PovHandRenderer.renderWorldSpace(
+                    context,
+                    replay,
+                    entity,
+                    exactTick,
+                    transition,
+                    !this.controller.isPlaying(),
+                    cameraShake,
+                    null,
+                    captureGizmo ? (baseMatrix) -> PovHandPicking.captureWorldVisualGizmo(this.controller.panel, gizmoView, baseMatrix) : null
+                );
             }
         }
 
@@ -362,6 +380,26 @@ public class FilmEditorController extends BaseFilmController
         }
 
         return this.resolvePovVisibility(replay, entity, this.controller.getFocusedPane()).hidden();
+    }
+
+
+    public boolean isWorldSpacePovHandsActiveInFocusedPane(Replay replay, IEntity entity)
+    {
+        if (replay == null || entity == null)
+        {
+            return false;
+        }
+
+        PovVisibility visibility = this.resolvePovVisibility(replay, entity, this.controller.getFocusedPane());
+
+        if (!visibility.hidden() || !visibility.hideDualPov())
+        {
+            return false;
+        }
+
+        PovClip activeClip = visibility.activeClip();
+
+        return activeClip == null || activeClip.isHandsActive(this.getTick() - activeClip.tick.get());
     }
 
 

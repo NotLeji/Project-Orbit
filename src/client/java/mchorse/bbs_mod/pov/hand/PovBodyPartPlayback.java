@@ -110,6 +110,7 @@ public class PovBodyPartPlayback
                 Matrix4f partMatrix = new Matrix4f(stack.peek().getPositionMatrix());
 
                 PovHandMatrices.putFull(part.getId(), partMatrix);
+                PovHandMatrices.putOrigin(part.getId(), attachMatrix);
 
                 FormRenderingContext renderContext = new FormRenderingContext()
                     .set(FormRenderType.ENTITY, partEntity, stack, light, overlay, transition)
@@ -171,8 +172,15 @@ public class PovBodyPartPlayback
             }
 
             Matrix4f combined = new Matrix4f(base).mul(entry.getValue().matrix());
+            Matrix4f originSource = entry.getValue().origin();
+            String combinedKey = StringUtils.combinePaths(prefix, subKey);
 
-            PovHandMatrices.putFull(StringUtils.combinePaths(prefix, subKey), combined);
+            PovHandMatrices.putFull(combinedKey, combined);
+
+            if (originSource != null)
+            {
+                PovHandMatrices.putOrigin(combinedKey, new Matrix4f(base).mul(originSource));
+            }
         }
     }
 }

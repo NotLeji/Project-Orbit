@@ -1,8 +1,12 @@
 package mchorse.bbs_mod.editor;
 
+import mchorse.bbs_mod.pov.hand.PovBodyPartGizmoDrag;
+import mchorse.bbs_mod.pov.hand.PovHandRenderer;
 import mchorse.bbs_mod.ui.film.DualPreviewLayout;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
 import mchorse.bbs_mod.ui.utils.Area;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 /**
  * Headless checks for dual camera preview layout, slot alternation, and default mode pairing.
@@ -19,6 +23,7 @@ public final class DualPreviewTest
         testSecondaryModeSessionMemory();
         testGizmoPlacementPreservation();
         testDualPovReplayHiding();
+        testWorldSpacePovGizmoTransform();
 
         System.out.println("DualPreviewTest passed");
     }
@@ -172,6 +177,35 @@ public final class DualPreviewTest
         assertTrue(
             !DualPreviewLayout.shouldHideDualPovReplay(false, UIFilmController.CAMERA_MODE_CAMERA, true, true),
             "single preview never triggers dual POV hiding"
+        );
+    }
+
+
+    private static void testWorldSpacePovGizmoTransform()
+    {
+        Matrix4f local = new Matrix4f().translate(0F, 0F, -1F);
+
+        assertTrue(
+            PovBodyPartGizmoDrag.transformToDragSpace(null, local) == local,
+            "null eye rotation preserves screen-space POV matrix unchanged"
+        );
+
+        /* Yaw 0 looks along +Z in Minecraft; eye-local -Z maps to world +Z. */
+        Matrix4f yaw0 = PovHandRenderer.createEyeRotation(0F, 0F);
+        Vector3f forward0 = PovBodyPartGizmoDrag.transformToDragSpace(yaw0, local).getTranslation(new Vector3f());
+
+        assertTrue(
+            Math.abs(forward0.x) < 1e-4F && Math.abs(forward0.y) < 1e-4F && Math.abs(forward0.z - 1F) < 1e-4F,
+            "yaw 0 maps eye-local forward (-Z) to world +Z"
+        );
+
+        /* Yaw 90 looks along -X in Minecraft; eye-local -Z maps to world -X. */
+        Matrix4f yaw90 = PovHandRenderer.createEyeRotation(90F, 0F);
+        Vector3f forward90 = PovBodyPartGizmoDrag.transformToDragSpace(yaw90, local).getTranslation(new Vector3f());
+
+        assertTrue(
+            Math.abs(forward90.x + 1F) < 1e-4F && Math.abs(forward90.y) < 1e-4F && Math.abs(forward90.z) < 1e-4F,
+            "yaw 90 maps eye-local forward (-Z) to world -X"
         );
     }
 

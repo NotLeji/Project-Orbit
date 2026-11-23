@@ -59,6 +59,8 @@ import net.minecraft.world.World;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
 
+import java.util.function.Consumer;
+
 /**
  * Renders the Form-backed first-person POV hands, held items, and attached bodyparts
  * in both standard OpenGL and Iris shader pipelines.
@@ -486,11 +488,71 @@ public class PovHandRenderer
 
 
     /**
+     * Returns the eye-local to world rotation matrix matching {@link #renderWorldSpace}.
+     */
+    public static Matrix4f createEyeRotation(float headYaw, float pitch)
+    {
+        return new Matrix4f()
+            .rotateY((float) Math.toRadians(180F - headYaw))
+            .rotateX((float) Math.toRadians(-pitch));
+    }
+
+
+    /**
+     * Returns the interpolated eye-local to world rotation matrix for {@code entity}.
+     */
+    public static Matrix4f createEyeRotation(IEntity entity, float transition)
+    {
+        if (entity == null)
+        {
+            return new Matrix4f();
+        }
+
+        float headYaw = (float) Lerps.lerpYaw(entity.getPrevHeadYaw(), entity.getHeadYaw(), transition);
+        float pitch = Lerps.lerp(entity.getPrevPitch(), entity.getPitch(), transition);
+
+        return createEyeRotation(headYaw, pitch);
+    }
+
+
+    /**
+     * Returns the eye-local to camera-relative transform matching {@link #renderWorldSpace}.
+     */
+    public static Matrix4f createEyeToCameraMatrix(Replay replay, IEntity entity, float exactTick, float transition, Vec3d camPos)
+    {
+        if (replay == null || entity == null || camPos == null)
+        {
+            return new Matrix4f();
+        }
+
+        double eyeHeight = PovSmoothSneak.computeEyeHeight(replay, entity.getForm(), exactTick);
+        double eyeX = Lerps.lerp(entity.getPrevX(), entity.getX(), transition);
+        double eyeY = Lerps.lerp(entity.getPrevY(), entity.getY(), transition) + eyeHeight;
+        double eyeZ = Lerps.lerp(entity.getPrevZ(), entity.getZ(), transition);
+
+        return new Matrix4f()
+            .translate((float) (eyeX - camPos.x), (float) (eyeY - camPos.y), (float) (eyeZ - camPos.z))
+            .mul(createEyeRotation(entity, transition));
+    }
+
+
+    /**
      * Renders a POV replay's first-person hands and attached POV bodyparts directly in 3D world
      * space at the replay's eye pose, so secondary viewports (e.g. Dual Preview Orbit/Free) show
      * the POV hands/bodyparts in the actual world matching {@code PovHandRig} physics.
      */
     public static void renderWorldSpace(WorldRenderContext context, Replay replay, IEntity entity, float exactTick, float transition, boolean paused, boolean cameraShake)
+    {
+        renderWorldSpace(context, replay, entity, exactTick, transition, paused, cameraShake, null, null);
+    }
+
+
+    /**
+     * Renders a POV replay's first-person hands and attached POV bodyparts in 3D world space,
+     * optionally into {@code stencilMap} and invoking {@code afterRender} with the base matrix
+     * while {@link PovHandMatrices} holds the live world-space transforms.
+     */
+    public static void renderWorldSpace(WorldRenderContext context, Replay replay, IEntity entity, float exactTick, float transition, boolean paused, boolean cameraShake, StencilMap stencilMap, Consumer<Matrix4f> afterRender)
     {
         if (context == null || replay == null || entity == null)
         {
@@ -511,7 +573,7 @@ public class PovHandRenderer
         float headYaw = (float) Lerps.lerpYaw(entity.getPrevHeadYaw(), entity.getHeadYaw(), transition);
         float pitch = Lerps.lerp(entity.getPrevPitch(), entity.getPitch(), transition);
         Vec3d camPos = context.camera().getPos();
-        int light = computeWorldLight(eyeX, eyeY, eyeZ);
+        int light = stencilMap != null ? LightmapTextureManager.MAX_LIGHT_COORDINATE : computeWorldLight(eyeX, eyeY, eyeZ);
 
         MinecraftClient mc = MinecraftClient.getInstance();
         MatrixStack stack = context.matrixStack();
@@ -522,16 +584,33 @@ public class PovHandRenderer
         stack.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(180F - headYaw));
         stack.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-pitch));
 
+        Matrix4f baseMatrix = new Matrix4f(stack.peek().getPositionMatrix());
+
+        if (stencilMap != null)
+        {
+            setRenderingStencil(true);
+        }
+
         try
         {
             RenderTarget target = new RenderTarget(replay, entity, exactTick, transition, paused, cameraShake);
             VertexConsumerProvider.Immediate consumers = mc.getBufferBuilders().getEntityVertexConsumers();
 
-            renderHandsInternal(target, state, stack, consumers, light, headYaw, pitch, null);
+            renderHandsInternal(target, state, stack, consumers, light, headYaw, pitch, stencilMap);
             consumers.draw();
+
+            if (afterRender != null)
+            {
+                afterRender.accept(baseMatrix);
+            }
         }
         finally
         {
+            if (stencilMap != null)
+            {
+                setRenderingStencil(false);
+            }
+
             stack.pop();
             PovHandMatrices.restore(snapshot);
         }
