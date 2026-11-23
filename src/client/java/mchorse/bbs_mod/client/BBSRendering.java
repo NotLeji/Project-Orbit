@@ -254,6 +254,21 @@ public class BBSRendering
         dualPreviewEnabled = enabled;
         activePreviewSlot = 0;
         secondaryReady = false;
+
+        if (!enabled)
+        {
+            if (secondaryExportFramebuffer != null)
+            {
+                secondaryExportFramebuffer.delete();
+                secondaryExportFramebuffer = null;
+            }
+
+            if (secondaryTexture != null)
+            {
+                secondaryTexture.delete();
+                secondaryTexture = null;
+            }
+        }
     }
 
     public static boolean isDualPreviewEnabled()
@@ -287,9 +302,7 @@ public class BBSRendering
     {
         if (texture == null)
         {
-            texture = new Texture();
-            texture.setFormat(TextureFormat.RGB_U8);
-            texture.setFilter(GL11.GL_NEAREST);
+            texture = createOutputTexture();
         }
 
         return texture;
@@ -309,12 +322,20 @@ public class BBSRendering
     {
         if (secondaryTexture == null)
         {
-            secondaryTexture = new Texture();
-            secondaryTexture.setFormat(TextureFormat.RGB_U8);
-            secondaryTexture.setFilter(GL11.GL_NEAREST);
+            secondaryTexture = createOutputTexture();
         }
 
         return secondaryTexture;
+    }
+
+    private static Texture createOutputTexture()
+    {
+        Texture created = new Texture();
+
+        created.setFormat(TextureFormat.RGB_U8);
+        created.setFilter(GL11.GL_NEAREST);
+
+        return created;
     }
 
     public static void startTick()
@@ -923,6 +944,11 @@ public class BBSRendering
         }
 
         return IrisUtils.isShadowPass();
+    }
+
+    public static boolean isRenderingOffscreen()
+    {
+        return iris && IrisUtils.isRenderingOffscreen();
     }
 
     /**

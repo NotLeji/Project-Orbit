@@ -11,10 +11,6 @@ public final class DualPreviewLayout
     public static final int PANE_GAP = 2;
 
 
-    private DualPreviewLayout()
-    {}
-
-
     /**
      * Computes the outer bounds of pane {@code slot} (0 or 1) inside {@code total}.
      * When {@code dual} is false, returns a copy of {@code total}.
@@ -95,4 +91,8 @@ public final class DualPreviewLayout
 
         return UIFilmController.CAMERA_MODE_CAMERA;
     }
+
+
+    private DualPreviewLayout()
+    {}
 }

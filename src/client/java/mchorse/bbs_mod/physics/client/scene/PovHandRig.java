@@ -51,14 +51,6 @@ public final class PovHandRig implements SceneRig
     private final Quat targetRotation = new Quat();
 
 
-    private PovHandRig(Replay replay, IEntity entity, Form workingForm)
-    {
-        this.replay = replay;
-        this.entity = entity;
-        this.workingForm = workingForm;
-    }
-
-
     public static List<CollisionCollector.Piece> collectPieces(Form workingForm, IEntity entity)
     {
         if (workingForm == null || entity == null)
@@ -123,6 +115,14 @@ public final class PovHandRig implements SceneRig
         }
 
         return rig.parts.isEmpty() ? null : rig;
+    }
+
+
+    private PovHandRig(Replay replay, IEntity entity, Form workingForm)
+    {
+        this.replay = replay;
+        this.entity = entity;
+        this.workingForm = workingForm;
     }
 
 

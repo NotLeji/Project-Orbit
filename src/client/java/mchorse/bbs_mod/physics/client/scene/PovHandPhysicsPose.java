@@ -1,5 +1,7 @@
 package mchorse.bbs_mod.physics.client.scene;
 
+import mchorse.bbs_mod.cubic.ModelInstance;
+import mchorse.bbs_mod.cubic.model.ArmorSlot;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.FormUtilsClient;
@@ -43,10 +45,6 @@ import java.util.Map;
  */
 public final class PovHandPhysicsPose
 {
-    private PovHandPhysicsPose()
-    {}
-
-
     /**
      * Resolves the POV hand form that should emit physics colliders for {@code replay}, or null
      * when the replay has no collision-marked POV form.
@@ -212,10 +210,25 @@ public final class PovHandPhysicsPose
         if (!hasItem && hasArmBranch)
         {
             PovHandRenderer.applyBareArmTransform(stack, arm, equipProgress, swingProgress);
+            stack.multiply(RotationAxis.POSITIVE_Y.rotation(MathUtils.PI));
+
+            ModelFormRenderer modelRenderer = (ModelFormRenderer) renderer;
+            ModelInstance model = modelRenderer.getModel();
+
+            if (model != null)
+            {
+                ArmorSlot slot = isMain ? model.getFpMain() : model.getFpOffhand();
+
+                if (slot != null)
+                {
+                    MatrixStackUtils.applyTransform(stack, slot.transform);
+                }
+            }
         }
         else
         {
             PovHandRenderer.applyHandObjectTransform(stack, arm, equipProgress, swingProgress);
+            stack.multiply(RotationAxis.POSITIVE_Y.rotation(MathUtils.PI));
         }
 
         Matrix4f handBase = new Matrix4f(stack.peek().getPositionMatrix());
@@ -365,4 +378,8 @@ public final class PovHandPhysicsPose
 
         return new Matrix4f(stack.peek().getPositionMatrix());
     }
+
+
+    private PovHandPhysicsPose()
+    {}
 }

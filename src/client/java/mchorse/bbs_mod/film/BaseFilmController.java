@@ -40,7 +40,6 @@ import mchorse.bbs_mod.pov.hand.PovHandRenderer;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.utils.Pair;
 import mchorse.bbs_mod.utils.interps.Lerps;
-import mchorse.bbs_mod.utils.iris.IrisUtils;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.profiler.BBSProfiler;
 import mchorse.bbs_mod.api.client.events.FilmEvents;
@@ -703,7 +702,7 @@ public abstract class BaseFilmController
     public void render(WorldRenderContext context)
     {
         boolean captureDepth = !BBSRendering.isIrisShadowPass()
-            && !IrisUtils.isRenderingOffscreen()
+            && !BBSRendering.isRenderingOffscreen()
             && PovHandRenderer.shouldCaptureDepth(context.tickCounter().getTickDelta(false));
 
         if (captureDepth)

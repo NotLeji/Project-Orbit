@@ -437,7 +437,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
         /* Shift-cycling down from 0 (or a setting saved by an older build) may hand a value
          * outside 0..6; floorMod wraps it instead of letting -1 leak into the settings and
          * unlight every checkmark in the mode menu. */
-        this.setPaneMode(this.focusedPane, pov);
+        this.setPaneMode(this.getFocusedPane(), pov);
     }
 
     /**
@@ -938,16 +938,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
             return;
         }
 
-        int mode = this.getPovMode();
-        int menuMode = mode == CAMERA_MODE_FIRST_PERSON || mode == CAMERA_MODE_THIRD_PERSON_BACK || mode == CAMERA_MODE_THIRD_PERSON_FRONT
-            ? CAMERA_MODE_POV
-            : mode;
-
-        UIChoiceMenu.of(CAMERA_MODES)
-            .current(menuMode)
-            .icon(this::getOrbitModeIcon)
-            .label(UIFilmController::getOrbitModeLabel)
-            .open(this.getContext(), this::setPov);
+        this.openPaneModeMenu(this.getFocusedPane());
     }
 
     public void openPaneModeMenu(int slot)
@@ -1004,23 +995,18 @@ public class UIFilmController extends UIElement implements GizmoViewport
         int slot = this.getRenderSlot();
         PreviewPaneState pane = this.panes[slot];
         int mode = pane.pov;
-        boolean focused = slot == this.focusedPane;
+        boolean focused = this.isRenderingFocusedPane();
 
         if (mode == CAMERA_MODE_FREE)
         {
-            if (focused && this.panel.isFlying())
+            if ((focused && this.panel.isFlying()) || !pane.hasFreeCamera)
             {
                 pane.freeCamera.copy(camera);
                 pane.hasFreeCamera = true;
-            }
-            else if (pane.hasFreeCamera)
-            {
-                camera.copy(pane.freeCamera);
             }
             else
             {
-                pane.freeCamera.copy(camera);
-                pane.hasFreeCamera = true;
+                camera.copy(pane.freeCamera);
             }
 
             return;
