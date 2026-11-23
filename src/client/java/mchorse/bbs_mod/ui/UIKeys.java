@@ -459,6 +459,8 @@ public class UIKeys
     public static final IKey FILM_REPLAY_FILTER_SHEETS_DISABLE_ALL = L10n.lang("bbs.ui.film.replay.filter_sheets-disable_all");
     public static final IKey FILM_REPLAY_FILTER_SHEETS_ENABLE_ALL = L10n.lang("bbs.ui.film.replay.filter_sheets-enable_all");
     public static final IKey FILM_REPLAY_FP = L10n.lang("bbs.ui.film.replay.fp");
+    public static final IKey FILM_REPLAY_POV_HAND_PHYSICS = L10n.lang("bbs.ui.film.replay.pov_hand_physics");
+    public static final IKey FILM_REPLAY_POV_HAND_PHYSICS_TOOLTIP = L10n.lang("bbs.ui.film.replay.pov_hand_physics-tooltip");
     public static final IKey FILM_REPLAY_LABEL = L10n.lang("bbs.ui.film.replay.label");
     public static final IKey FILM_REPLAY_LOOPING = L10n.lang("bbs.ui.film.replay.looping");
     public static final IKey FILM_REPLAY_LOOPING_TOOLTIP = L10n.lang("bbs.ui.film.replay.looping-tooltip");

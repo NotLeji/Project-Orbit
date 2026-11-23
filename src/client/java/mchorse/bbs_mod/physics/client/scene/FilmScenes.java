@@ -424,7 +424,8 @@ public class FilmScenes
 
         for (String segment : segments)
         {
-            if (segment.equals("pov_base_form") || segment.equals("fp") || segment.equals(FormCollisions.KEY))
+            if (segment.equals("pov_base_form") || segment.equals("fp")
+                || segment.equals("pov_hand_physics") || segment.equals(FormCollisions.KEY))
             {
                 return true;
             }

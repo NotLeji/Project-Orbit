@@ -65,6 +65,7 @@ public class Replay extends ValueGroup
     /** Whether the actor's body sweeps up items it walks over. What it takes is given back when the film stops. */
     public final ValueBoolean actorPickup = new ValueBoolean("actor_pickup", true);
     public final ValueBoolean fp = new ValueBoolean("fp", false);
+    public final ValueBoolean povHandPhysics = new ValueBoolean("pov_hand_physics", false);
     public final ValueBoolean relative = new ValueBoolean("relative", false);
     public final ValuePoint relativeOffset = new ValuePoint("relativeOffset", new Point(0, 0, 0));
 
@@ -97,6 +98,7 @@ public class Replay extends ValueGroup
         this.add(this.actor);
         this.add(this.actorPickup);
         this.add(this.fp);
+        this.add(this.povHandPhysics);
         this.add(this.relative);
         this.add(this.relativeOffset);
 

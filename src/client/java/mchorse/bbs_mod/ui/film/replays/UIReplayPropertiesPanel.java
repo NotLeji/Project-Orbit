@@ -65,6 +65,7 @@ public class UIReplayPropertiesPanel extends UIElement
     public UIToggle actor;
     public UIToggle actorPickup;
     public UIToggle fp;
+    public UIToggle povHandPhysics;
     public UIToggle relative;
     public UITrackpad relativeOffsetX;
     public UITrackpad relativeOffsetY;
@@ -170,6 +171,11 @@ public class UIReplayPropertiesPanel extends UIElement
             }
         });
         this.bound(this.fp, (r) -> this.fp.setValue(r.fp.get()));
+        this.povHandPhysics = this.bound(
+            new UIToggle(UIKeys.FILM_REPLAY_POV_HAND_PHYSICS, (b) -> this.edit((replay) -> replay.povHandPhysics.set(b.getValue()))),
+            (r) -> this.povHandPhysics.setValue(r.povHandPhysics.get())
+        );
+        this.povHandPhysics.tooltip(UIKeys.FILM_REPLAY_POV_HAND_PHYSICS_TOOLTIP);
         this.relative = this.bound(new UIToggle(UIKeys.CAMERA_PANELS_RELATIVE, (b) -> this.edit((replay) -> replay.relative.set(b.getValue()))), (r) -> this.relative.setValue(r.relative.get()));
         this.relative.tooltip(UIKeys.FILM_REPLAY_RELATIVE_TOOLTIP);
         this.relativeOffsetX = this.bound(new UITrackpad((v) -> this.edit((replay) -> BaseValue.edit(replay.relativeOffset, (value) -> value.get().x = v))), (r) -> this.relativeOffsetX.setValue(r.relativeOffset.get().x));
@@ -199,7 +205,7 @@ public class UIReplayPropertiesPanel extends UIElement
         UISection other = new UISection(UIKeys.FILM_REPLAY_SECTION_OTHER);
 
         other.fields.add(
-            this.looping, this.actor, this.actorPickup, this.fp,
+            this.looping, this.actor, this.actorPickup, this.fp, this.povHandPhysics,
             this.relative, UI.row(this.relativeOffsetX, this.relativeOffsetY, this.relativeOffsetZ),
             this.axesPreview, this.pickAxesPreviewBone
         );

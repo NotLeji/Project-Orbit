@@ -949,6 +949,8 @@
 	"bbs.ui.film.replay.filter_sheets-disable_all": "Disable all",
 	"bbs.ui.film.replay.filter_sheets-enable_all": "Enable all",
 	"bbs.ui.film.replay.fp": "First person playback",
+	"bbs.ui.film.replay.pov_hand_physics": "POV hand physics",
+	"bbs.ui.film.replay.pov_hand_physics-tooltip": "Auto-generate kinematic physics colliders for this replay's POV hands and attached POV bodyparts so they can push other replays' physics models",
 	"bbs.ui.film.replay.label": "Replay display name",
 	"bbs.ui.film.replay.looping": "Looping",
 	"bbs.ui.film.replay.looping-tooltip": "Setting to 0, disables replay's looping. Setting to any positive value, will make the replay loop. Keep in mind that looping doesn't change the duration of the film.",

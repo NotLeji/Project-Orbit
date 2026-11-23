@@ -207,7 +207,9 @@ final class SceneBuilder
         }
 
         Form povWorking = povSource == null ? null : FormUtils.copy(povSource);
-        List<CollisionCollector.Piece> povPieces = povWorking == null ? Collections.emptyList() : PovHandRig.collectPieces(povWorking, entity);
+        List<CollisionCollector.Piece> povPieces = povWorking == null
+            ? Collections.emptyList()
+            : PovHandRig.collectPieces(povWorking, entity, member.replay.povHandPhysics.get());
 
         Matrix4f actorWorld = this.scene.actorWorld(entity);
         List<SceneRig> rigs = new ArrayList<>();

@@ -8,11 +8,17 @@ import com.github.stephengold.joltjni.Quat;
 import com.github.stephengold.joltjni.RVec3;
 import com.github.stephengold.joltjni.enumerate.EActivation;
 import com.github.stephengold.joltjni.enumerate.EMotionType;
+import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.forms.forms.ModelForm;
+import mchorse.bbs_mod.physics.client.collision.CollisionCollector;
 import mchorse.bbs_mod.physics.engine.KinematicDrive;
 import mchorse.bbs_mod.physics.engine.PhysicsLayers;
 import mchorse.bbs_mod.physics.engine.PhysicsWorld;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Headless checks for POV camera-to-world projection and Jolt kinematic-vs-dynamic collision
@@ -25,6 +31,7 @@ public final class PovHandPhysicsTest
         StructureDestructionCheck.loadJolt();
         testCameraWorldCardinalDirections();
         testPovKinematicPushesOtherReplayButNotOwnGroup();
+        testReplayToggleResolvesWithoutCollisionMarkup();
 
         System.out.println("PovHandPhysicsTest passed");
     }
@@ -62,6 +69,47 @@ public final class PovHandPhysicsTest
         if (Math.abs(ownZ - 0.8D) > 0.01D)
         {
             throw new AssertionError("Expected POV kinematic hand to ignore own replay's ragdoll group, got z=" + ownZ);
+        }
+    }
+
+
+    private static void testReplayToggleResolvesWithoutCollisionMarkup()
+    {
+        ModelForm form = new ModelForm();
+
+        form.model.set("player/steve");
+
+        if (PovHandPhysicsPose.resolvePhysicsForm(false, true, null, form) != null)
+        {
+            throw new AssertionError("Unmarked replay with povHandPhysics=false must not resolve a POV physics form");
+        }
+
+        if (PovHandPhysicsPose.resolvePhysicsForm(false, false, form, form) != null)
+        {
+            throw new AssertionError("Unmarked customBase with povHandPhysics=false must not resolve a POV physics form");
+        }
+
+        Form resolved = PovHandPhysicsPose.resolvePhysicsForm(true, true, null, form);
+
+        if (resolved != form)
+        {
+            throw new AssertionError("Replay with povHandPhysics=true must resolve its POV hand form without manual Collision markup");
+        }
+
+        List<CollisionCollector.Piece> auto = new ArrayList<>();
+
+        PovHandRig.appendAutoMeasuredPieces(form, auto);
+
+        if (auto.size() != 1 || !"right_arm".equals(auto.get(0).path()))
+        {
+            throw new AssertionError("Expected single fallback right_arm piece when model cache is absent, got " + auto.size());
+        }
+
+        PovHandRig.appendAutoMeasuredPieces(form, auto);
+
+        if (auto.size() != 1)
+        {
+            throw new AssertionError("Expected auto-measure not to duplicate existing right_arm piece, got " + auto.size());
         }
     }
 

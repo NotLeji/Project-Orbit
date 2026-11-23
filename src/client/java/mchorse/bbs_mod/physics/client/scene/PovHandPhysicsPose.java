@@ -48,7 +48,7 @@ public final class PovHandPhysicsPose
 {
     /**
      * Resolves the POV hand form that should emit physics colliders for {@code replay}, or null
-     * when the replay has no collision-marked POV form.
+     * when neither {@link Replay#povHandPhysics} nor collision markup is enabled on the POV form.
      */
     public static Form resolvePhysicsForm(Film film, Replay replay)
     {
@@ -57,21 +57,33 @@ public final class PovHandPhysicsPose
             return null;
         }
 
+        boolean toggle = replay.povHandPhysics.get();
         Form customBase = replay.keyframes.hand.baseForm.get();
+        boolean isPov = toggle || (customBase == null && isPovReplay(film, replay));
+        Form resolvedBase = isPov ? HandSampler.resolveBaseForm(replay) : null;
+
+        return resolvePhysicsForm(toggle, isPov, customBase, resolvedBase);
+    }
+
+
+    static Form resolvePhysicsForm(boolean povHandPhysics, boolean isPovReplay, Form customBase, Form resolvedBase)
+    {
+        if (povHandPhysics)
+        {
+            return resolvedBase;
+        }
 
         if (customBase != null)
         {
             return FormTreeWalk.any(customBase, FormCollisions::has) ? customBase : null;
         }
 
-        if (!isPovReplay(film, replay))
+        if (!isPovReplay)
         {
             return null;
         }
 
-        Form resolved = HandSampler.resolveBaseForm(replay);
-
-        return resolved != null && FormTreeWalk.any(resolved, FormCollisions::has) ? resolved : null;
+        return resolvedBase != null && FormTreeWalk.any(resolvedBase, FormCollisions::has) ? resolvedBase : null;
     }
 
 
