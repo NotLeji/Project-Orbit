@@ -1402,6 +1402,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         CameraController cameraController = this.getCameraController();
 
         this.fillData();
+        this.preview.syncFromFilm(this.data);
         this.setFlight(false);
         cameraController.add(this.runner);
 
@@ -1905,7 +1906,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
             Position current = new Position(this.getCamera());
             boolean check = this.flightEditTime.check();
 
-            if (this.cameraEditor.getClip() != null && this.cameraEditor.isVisible() && this.controller.getPovMode() != UIFilmController.CAMERA_MODE_FREE)
+            if (this.cameraEditor.getClip() != null && this.cameraEditor.isVisible() && this.controller.getFocusedPane() == 0 && this.controller.getPovMode() != UIFilmController.CAMERA_MODE_FREE)
             {
                 if (!this.lastPosition.equals(current) && check)
                 {

@@ -14,6 +14,7 @@ import mchorse.bbs_mod.camera.utils.TimeUtils;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.framework.UIScreen;
+import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.Films;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.graphics.window.Window;
@@ -107,6 +108,8 @@ public class UIFilmPreview extends UIElement
     public UIIcon recordVideo;
 
     private boolean verticalSplit;
+    private float splitRatio = DualPreviewLayout.DEFAULT_SPLIT;
+    private boolean draggingSplitter;
     private final Area[] paneModeButtons = new Area[] { new Area(), new Area() };
 
     /** Whether the icon bar is currently shown - see {@link #updateIconsVisibility(UIContext)} */
@@ -276,7 +279,53 @@ public class UIFilmPreview extends UIElement
         }
 
         BBSRendering.setDualPreviewEnabled(next);
+        this.saveToFilm();
         this.panel.refreshPreviewSize();
+    }
+
+
+    public void syncFromFilm(Film film)
+    {
+        if (film == null)
+        {
+            BBSRendering.setDualPreviewEnabled(false);
+
+            return;
+        }
+
+        this.verticalSplit = film.dualPreviewVertical.get();
+        this.splitRatio = DualPreviewLayout.clampSplit(film.dualPreviewSplit.get());
+        this.draggingSplitter = false;
+        this.panel.getController().restoreSecondaryMode(film.dualPreviewSecondaryMode.get());
+
+        boolean enabled = film.dualPreview.get();
+
+        if (enabled)
+        {
+            this.panel.getController().ensureSecondaryPaneInitialized();
+        }
+        else
+        {
+            this.panel.getController().setFocusedPane(0);
+        }
+
+        BBSRendering.setDualPreviewEnabled(enabled);
+        this.panel.refreshPreviewSize();
+    }
+
+
+    private void saveToFilm()
+    {
+        Film film = this.panel.getData();
+
+        if (film == null)
+        {
+            return;
+        }
+
+        film.dualPreview.set(BBSRendering.isDualPreviewEnabled());
+        film.dualPreviewVertical.set(this.verticalSplit);
+        film.dualPreviewSplit.set(this.splitRatio);
     }
 
 
@@ -288,6 +337,7 @@ public class UIFilmPreview extends UIElement
         }
 
         this.verticalSplit = vertical;
+        this.saveToFilm();
 
         if (BBSRendering.isDualPreviewEnabled())
         {
@@ -565,13 +615,13 @@ public class UIFilmPreview extends UIElement
 
     public Area getSinglePaneBounds()
     {
-        return DualPreviewLayout.getPaneBounds(this.area, BBSRendering.isDualPreviewEnabled(), this.verticalSplit, 0, DualPreviewLayout.PANE_GAP);
+        return DualPreviewLayout.getPaneBounds(this.area, BBSRendering.isDualPreviewEnabled(), this.verticalSplit, this.splitRatio, 0, DualPreviewLayout.PANE_GAP);
     }
 
 
     public Area getPaneBounds(int slot)
     {
-        return DualPreviewLayout.getPaneBounds(this.area, BBSRendering.isDualPreviewActive(), this.verticalSplit, slot, DualPreviewLayout.PANE_GAP);
+        return DualPreviewLayout.getPaneBounds(this.area, BBSRendering.isDualPreviewActive(), this.verticalSplit, this.splitRatio, slot, DualPreviewLayout.PANE_GAP);
     }
 
 
@@ -600,6 +650,15 @@ public class UIFilmPreview extends UIElement
     {
         if (BBSRendering.isDualPreviewActive())
         {
+            Area splitter = DualPreviewLayout.getSplitterBounds(this.area, this.verticalSplit, this.splitRatio, DualPreviewLayout.PANE_GAP);
+
+            if (context.mouseButton == 0 && splitter.isInside(context))
+            {
+                this.draggingSplitter = true;
+
+                return true;
+            }
+
             UIFilmController controller = this.panel.getController();
 
             for (int slot = 0; slot < 2; slot++)
@@ -666,6 +725,15 @@ public class UIFilmPreview extends UIElement
     @Override
     protected boolean subMouseReleased(UIContext context)
     {
+        if (this.draggingSplitter)
+        {
+            this.draggingSplitter = false;
+            this.saveToFilm();
+            this.panel.refreshPreviewSize();
+
+            return true;
+        }
+
         if (this.povOverlayGizmo.mouseReleased(context))
         {
             return true;
@@ -889,6 +957,11 @@ public class UIFilmPreview extends UIElement
 
     private void renderDualPreview(UIContext context)
     {
+        if (this.draggingSplitter)
+        {
+            this.splitRatio = DualPreviewLayout.computeSplitRatio(this.area, this.verticalSplit, context.mouseX, context.mouseY);
+        }
+
         UIFilmController controller = this.panel.getController();
         int focused = controller.getFocusedPane();
 
@@ -906,6 +979,23 @@ public class UIFilmPreview extends UIElement
 
             context.batcher.outline(paneArea.x, paneArea.y, paneArea.ex(), paneArea.ey(), borderColor);
             this.renderPaneBadge(context, slot, paneArea, slot == focused);
+        }
+
+        Area splitter = DualPreviewLayout.getSplitterBounds(this.area, this.verticalSplit, this.splitRatio, DualPreviewLayout.PANE_GAP);
+        boolean hover = this.draggingSplitter || splitter.isInside(context);
+        int handleColor = hover ? (BBSSettings.primaryColor(0) | Colors.A100) : Colors.A50;
+
+        if (this.verticalSplit)
+        {
+            int cy = splitter.my();
+
+            context.batcher.box(splitter.x, cy - 1, splitter.ex(), cy + 1, handleColor);
+        }
+        else
+        {
+            int cx = splitter.mx();
+
+            context.batcher.box(cx - 1, splitter.y, cx + 1, splitter.ey(), handleColor);
         }
     }
 

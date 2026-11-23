@@ -9,6 +9,7 @@ import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.Replays;
 import mchorse.bbs_mod.settings.values.core.ValueGroup;
 import mchorse.bbs_mod.settings.values.core.ValueString;
+import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.settings.values.numeric.ValueLong;
@@ -54,6 +55,12 @@ public class Film extends ValueGroup
     /** Time spent editing with recent input (excludes AFK idle in the film editor). */
     public final ValueLong timeSpentActive = new ValueLong("time_spent_active", 0L);
 
+    /** Per-project dual camera preview state (client editor only, not synced to server). */
+    public final ValueBoolean dualPreview = new ValueBoolean("dual_preview", false);
+    public final ValueBoolean dualPreviewVertical = new ValueBoolean("dual_preview_vertical", false);
+    public final ValueFloat dualPreviewSplit = new ValueFloat("dual_preview_split", 0.4F, 0.15F, 0.85F);
+    public final ValueInt dualPreviewSecondaryMode = new ValueInt("dual_preview_secondary_mode", -1);
+
     public Film()
     {
         super("");
@@ -79,6 +86,11 @@ public class Film extends ValueGroup
         this.add(this.description);
         this.add(this.createdAt);
         this.add(this.timeSpentActive);
+
+        this.add(this.dualPreview);
+        this.add(this.dualPreviewVertical);
+        this.add(this.dualPreviewSplit);
+        this.add(this.dualPreviewSecondaryMode);
     }
 
     @Override

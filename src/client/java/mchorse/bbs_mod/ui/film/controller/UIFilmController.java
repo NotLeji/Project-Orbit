@@ -360,6 +360,22 @@ public class UIFilmController extends UIElement implements GizmoViewport
         this.orbit = this.panes[target].orbit;
         this.pov = this.panes[target].pov;
         this.panes[target].setMode(this.pov);
+        this.picker.clearCache();
+    }
+
+    public void restoreSecondaryMode(int mode)
+    {
+        if (mode >= 0)
+        {
+            int wrapped = Math.floorMod(mode, MODE_COUNT);
+
+            this.panes[1].setMode(wrapped);
+            this.secondaryModeConfigured = true;
+        }
+        else
+        {
+            this.secondaryModeConfigured = false;
+        }
     }
 
     public void ensureSecondaryPaneInitialized()
@@ -402,6 +418,11 @@ public class UIFilmController extends UIElement implements GizmoViewport
         else
         {
             this.secondaryModeConfigured = true;
+
+            if (this.panel.getData() != null)
+            {
+                this.panel.getData().dualPreviewSecondaryMode.set(wrapped);
+            }
         }
     }
 
