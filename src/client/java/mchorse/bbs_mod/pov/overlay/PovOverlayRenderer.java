@@ -628,7 +628,7 @@ public class PovOverlayRenderer
 
     private static OverlayTarget resolveEditorTarget(UIFilmPanel filmPanel, Film film, float cursor)
     {
-        int mode = filmPanel.getController().getPovMode();
+        int mode = filmPanel.getController().getRenderPovMode();
 
         if (mode == UIFilmController.CAMERA_MODE_POV)
         {

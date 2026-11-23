@@ -22,6 +22,8 @@ import mchorse.bbs_mod.ui.framework.elements.input.drag.TransformSpace;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.camera.Camera;
 import mchorse.bbs_mod.camera.controller.RunnerCameraController;
+import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.ui.film.DualPreviewLayout;
 import mchorse.bbs_mod.film.BaseFilmController;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.FilmTarget;
@@ -132,8 +134,11 @@ public class UIFilmController extends UIElement implements GizmoViewport
     /** The pick buffer the viewport is hit-tested against, and what it currently reports. */
     public final FilmStencilPicker picker = new FilmStencilPicker(this);
 
-    public final OrbitFilmCameraController orbit = new OrbitFilmCameraController(this);
+    public OrbitFilmCameraController orbit;
     public final OrbitViewGizmo orbitGizmo = new OrbitViewGizmo(this);
+    private final PreviewPaneState[] panes = new PreviewPaneState[2];
+    private int focusedPane;
+    private boolean secondaryModeConfigured;
     private int pov;
     private boolean paused;
 
@@ -142,7 +147,13 @@ public class UIFilmController extends UIElement implements GizmoViewport
     public UIFilmController(UIFilmPanel panel)
     {
         this.panel = panel;
-        this.setPov(BBSSettings.editorCameraMode.get());
+
+        int initialMode = Math.floorMod(BBSSettings.editorCameraMode.get(), MODE_COUNT);
+
+        this.panes[0] = new PreviewPaneState(this, initialMode);
+        this.panes[1] = new PreviewPaneState(this, DualPreviewLayout.defaultSecondaryMode(initialMode));
+        this.orbit = this.panes[0].orbit;
+        this.setPov(initialMode);
 
         IKey category = UIKeys.FILM_CONTROLLER_KEYS_CATEGORY;
 
@@ -330,15 +341,103 @@ public class UIFilmController extends UIElement implements GizmoViewport
         return this.pov;
     }
 
+    public int getFocusedPane()
+    {
+        return BBSRendering.isDualPreviewActive() ? this.focusedPane : 0;
+    }
+
+    public void setFocusedPane(int slot)
+    {
+        int target = slot == 1 ? 1 : 0;
+
+        if (this.focusedPane == target)
+        {
+            return;
+        }
+
+        this.panes[this.focusedPane].pov = this.pov;
+        this.focusedPane = target;
+        this.orbit = this.panes[target].orbit;
+        this.pov = this.panes[target].pov;
+        this.orbit.enabled = this.pov > 1;
+    }
+
+    public void ensureSecondaryPaneInitialized()
+    {
+        if (!this.secondaryModeConfigured)
+        {
+            int secondaryMode = DualPreviewLayout.defaultSecondaryMode(this.panes[0].pov);
+
+            this.panes[1].pov = secondaryMode;
+            this.panes[1].orbit.enabled = secondaryMode > 1;
+            this.secondaryModeConfigured = true;
+        }
+    }
+
+    public int getPaneMode(int slot)
+    {
+        int clamped = slot == 1 ? 1 : 0;
+
+        return clamped == this.focusedPane ? this.pov : this.panes[clamped].pov;
+    }
+
+    public void setPaneMode(int slot, int mode)
+    {
+        int clamped = slot == 1 ? 1 : 0;
+        int wrapped = Math.floorMod(mode, MODE_COUNT);
+        PreviewPaneState pane = this.panes[clamped];
+
+        pane.pov = wrapped;
+        pane.orbit.enabled = wrapped > 1;
+
+        if (wrapped == CAMERA_MODE_FREE)
+        {
+            pane.hasFreeCamera = false;
+        }
+
+        if (clamped == this.focusedPane)
+        {
+            this.pov = wrapped;
+        }
+
+        if (clamped == 0)
+        {
+            BBSSettings.editorCameraMode.set(wrapped);
+        }
+        else
+        {
+            this.secondaryModeConfigured = true;
+        }
+    }
+
+    public int getRenderSlot()
+    {
+        return BBSRendering.getActivePreviewSlot();
+    }
+
+    public int getRenderPovMode()
+    {
+        return this.getPaneMode(this.getRenderSlot());
+    }
+
+    public boolean isRenderingFocusedPane()
+    {
+        return !BBSRendering.isDualPreviewActive() || this.getRenderSlot() == this.focusedPane;
+    }
+
+    public boolean zoomOrbitPane(int slot, double mouseWheel)
+    {
+        PreviewPaneState pane = this.panes[slot == 1 ? 1 : 0];
+
+        return pane.orbit.zoom(mouseWheel);
+    }
+
     public void setPov(int pov)
     {
         /* Shift-cycling down from 0 (or a setting saved by an older build) may hand a value
          * outside 0..6; floorMod wraps it instead of letting -1 leak into the settings and
          * unlight every checkmark in the mode menu. */
-        this.pov = Math.floorMod(pov, MODE_COUNT);
-        this.orbit.enabled = this.pov > 1;
-
-        BBSSettings.editorCameraMode.set(this.pov);
+        this.setPaneMode(this.focusedPane, pov);
     }
 
     /**
@@ -851,6 +950,21 @@ public class UIFilmController extends UIElement implements GizmoViewport
             .open(this.getContext(), this::setPov);
     }
 
+    public void openPaneModeMenu(int slot)
+    {
+        int clamped = slot == 1 ? 1 : 0;
+        int mode = this.getPaneMode(clamped);
+        int menuMode = mode == CAMERA_MODE_FIRST_PERSON || mode == CAMERA_MODE_THIRD_PERSON_BACK || mode == CAMERA_MODE_THIRD_PERSON_FRONT
+            ? CAMERA_MODE_POV
+            : mode;
+
+        UIChoiceMenu.of(CAMERA_MODES)
+            .current(menuMode)
+            .icon(this::getOrbitModeIcon)
+            .label(UIFilmController::getOrbitModeLabel)
+            .open(this.getContext(), (selected) -> this.setPaneMode(clamped, selected));
+    }
+
     public void toggleReplayMenu()
     {
         if (this.controlled != null)
@@ -887,26 +1001,49 @@ public class UIFilmController extends UIElement implements GizmoViewport
 
     public void handleCamera(Camera camera, float transition)
     {
-        if (this.orbit.enabled)
+        int slot = this.getRenderSlot();
+        PreviewPaneState pane = this.panes[slot];
+        int mode = pane.pov;
+        boolean focused = slot == this.focusedPane;
+
+        if (mode == CAMERA_MODE_FREE)
+        {
+            if (focused && this.panel.isFlying())
+            {
+                pane.freeCamera.copy(camera);
+                pane.hasFreeCamera = true;
+            }
+            else if (pane.hasFreeCamera)
+            {
+                camera.copy(pane.freeCamera);
+            }
+            else
+            {
+                pane.freeCamera.copy(camera);
+                pane.hasFreeCamera = true;
+            }
+
+            return;
+        }
+
+        if (pane.orbit.enabled)
         {
             /* Flight flies the camera, whatever the mode would have done with it: a camera
              * mode that places the camera steps aside, and the orbit only keeps track of
              * where the flight left it, so taking over again neither jumps nor loses its
              * anchor. The FOV is driven live by the flight camera too. */
-            if (this.panel.isFlying())
+            if (focused && this.panel.isFlying())
             {
-                this.orbit.follow(camera, transition);
+                pane.orbit.follow(camera, transition);
 
                 return;
             }
 
-            int mode = this.getPovMode();
-
             if (mode == CAMERA_MODE_ORBIT)
             {
-                this.orbit.setup(camera, transition);
+                pane.orbit.setup(camera, transition);
             }
-            else if (mode != CAMERA_MODE_FREE)
+            else
             {
                 this.handleFirstThirdPerson(camera, transition, mode);
             }
@@ -997,41 +1134,56 @@ public class UIFilmController extends UIElement implements GizmoViewport
     {
         this.worldRenderContext = context;
 
+        boolean focused = this.isRenderingFocusedPane();
+        int renderPovMode = this.getRenderPovMode();
+
         RenderSystem.enableDepthTest();
 
         if (this.editorController != null)
         {
             this.editorController.render(context);
-            PovHandPicking.captureVisualGizmo(this.panel);
-            PovHandPicking.configureHotkeyDrag(this.panel, this.getContext());
 
-            int povMode = this.panel.getController().getPovMode();
+            if (focused)
+            {
+                PovHandPicking.captureVisualGizmo(this.panel);
+                PovHandPicking.configureHotkeyDrag(this.panel, this.getContext());
+            }
 
-            if (povMode != UIFilmController.CAMERA_MODE_CAMERA && povMode != UIFilmController.CAMERA_MODE_POV && BBSSettings.recordingCameraPreview.get())
+            if (renderPovMode != UIFilmController.CAMERA_MODE_CAMERA && renderPovMode != UIFilmController.CAMERA_MODE_POV && BBSSettings.recordingCameraPreview.get())
             {
                 Recorder.renderCameraPreview(this.panel.getRunner().getPosition(), context.camera(), context.matrixStack());
             }
         }
 
-        this.renderOrbitCenterMarker(context);
-
-        ValueMotionPath motionPath = this.getMotionPath();
-
-        if (motionPath.enabled.get() && !this.isRecording())
+        if (focused)
         {
-            boolean pinned = this.motionPathPin.isPinned();
-            Replay replay = pinned ? this.motionPathPin.getReplay() : this.getReplay();
-            FilmTarget target = pinned ? this.motionPathPin.getTarget() : this.getEditTarget();
+            this.renderOrbitCenterMarker(context);
 
-            BBSProfiler.begin(BBSProfiler.Timer.MOTION_PATH);
-            MotionPath.render(context, motionPath, this, replay, target, replay == null ? 0F : replay.getTick(this.getTick()));
-            BBSProfiler.end(BBSProfiler.Timer.MOTION_PATH);
+            ValueMotionPath motionPath = this.getMotionPath();
+
+            if (motionPath.enabled.get() && !this.isRecording())
+            {
+                boolean pinned = this.motionPathPin.isPinned();
+                Replay replay = pinned ? this.motionPathPin.getReplay() : this.getReplay();
+                FilmTarget target = pinned ? this.motionPathPin.getTarget() : this.getEditTarget();
+
+                BBSProfiler.begin(BBSProfiler.Timer.MOTION_PATH);
+                MotionPath.render(context, motionPath, this, replay, target, replay == null ? 0F : replay.getTick(this.getTick()));
+                BBSProfiler.end(BBSProfiler.Timer.MOTION_PATH);
+            }
+
+            this.mouse.trackCursor(this.canControl(), ClientNetwork.isIsBBSModOnServer());
         }
 
-        this.mouse.trackCursor(this.canControl(), ClientNetwork.isIsBBSModOnServer());
-
         RenderSystem.disableDepthTest();
-        for (var tool : this.addonTools) tool.renderTool(context);
+
+        if (focused)
+        {
+            for (FilmEditorTool tool : this.addonTools)
+            {
+                tool.renderTool(context);
+            }
+        }
     }
 
     private void renderOrbitCenterMarker(WorldRenderContext context)

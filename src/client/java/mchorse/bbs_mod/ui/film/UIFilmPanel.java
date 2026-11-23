@@ -107,6 +107,8 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
     private int lastRestartCursor = -1;
     private final Position position = new Position(0, 0, 0, 0, 0);
     private final Position lastPosition = new Position(0, 0, 0, 0, 0);
+    private final Camera focusedWorldCamera = new Camera();
+    private boolean hasFocusedWorldCamera;
 
 
     public UIElement main;
@@ -323,6 +325,11 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
             {
                 UIUtils.playClick();
             }
+        }).active(active).category(editor);
+        this.keys().register(Keys.FILM_TOGGLE_DUAL_PREVIEW, () ->
+        {
+            this.preview.toggleDualPreview();
+            UIUtils.playClick();
         }).active(active).category(editor);
 
         /* Dockable layout, shared with the particle editor. */
@@ -942,11 +949,12 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         else
         {
             float scale = BBSSettings.editorPreviewResolutionScale.get();
+            Area paneBounds = this.preview.getSinglePaneBounds();
 
             if (this.cameraEditor.isVisible())
             {
-                int previewW = Math.max(2, this.preview.area.w);
-                int previewH = Math.max(2, this.preview.area.h);
+                int previewW = Math.max(2, paneBounds.w);
+                int previewH = Math.max(2, paneBounds.h);
                 int exportW = Math.max(2, BBSSettings.videoWidth.get());
                 int exportH = Math.max(2, BBSSettings.videoHeight.get());
                 Vector2i resized = Vectors.resize(exportW / (float) exportH, previewW, previewH);
@@ -956,8 +964,8 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
             }
             else
             {
-                int previewW = this.preview.area.w;
-                int previewH = this.preview.area.h;
+                int previewW = paneBounds.w;
+                int previewH = paneBounds.h;
                 w = Math.max(2, (int) (previewW * scale));
                 h = Math.max(2, (int) (previewH * scale));
             }
@@ -972,6 +980,11 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         {
             BBSRendering.setCustomSize(true, w, h);
         }
+    }
+
+    public void refreshPreviewSize()
+    {
+        this.applyPreviewSizeToBBS();
     }
 
     public void pickClip(Clip clip, UIClipsPanel panel)
@@ -1451,7 +1464,9 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
 
     private void leaveEditing()
     {
+        BBSRendering.setDualPreviewEnabled(false);
         BBSRendering.setCustomSize(false);
+        this.hasFocusedWorldCamera = false;
         MorphRenderer.hidePlayer = false;
 
         this.setFlight(false);
@@ -1934,13 +1949,15 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
     {
         super.renderInWorld(context);
 
-        if (!BBSRendering.isIrisShadowPass())
+        if (!BBSRendering.isIrisShadowPass() && this.controller.isRenderingFocusedPane())
         {
             this.lastProjection.set(RenderSystem.getProjectionMatrix());
             /* 1.21.1 carries the camera view rotation in positionMatrix(); the context's
              * MatrixStack base is just an identity stack for entity-relative rendering, so
              * reading the view from it would drop the camera angle and misaim every raycast. */
             this.lastView.set(context.positionMatrix());
+            this.focusedWorldCamera.copy(BBSModClient.getCameraController().camera);
+            this.hasFocusedWorldCamera = true;
         }
 
         this.controller.renderFrame(context);
@@ -1968,6 +1985,11 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
 
     public Camera getWorldCamera()
     {
+        if (BBSRendering.isDualPreviewActive() && this.hasFocusedWorldCamera)
+        {
+            return this.focusedWorldCamera;
+        }
+
         return BBSModClient.getCameraController().camera;
     }
 

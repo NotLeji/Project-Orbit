@@ -41,6 +41,7 @@ import mchorse.bbs_mod.video.VideoSettingsHelper;
 import mchorse.bbs_mod.ui.utils.Area;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.UIUtils;
+import mchorse.bbs_mod.ui.utils.icons.Icon;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.ui.utils.keys.KeyCodes;
 import mchorse.bbs_mod.utils.Direction;
@@ -101,8 +102,12 @@ public class UIFilmPreview extends UIElement
     public UIIcon flight;
     public UIIcon control;
     public UIIcon perspective;
+    public UIIcon dualPreview;
     public UIIcon recordReplay;
     public UIIcon recordVideo;
+
+    private boolean verticalSplit;
+    private final Area[] paneModeButtons = new Area[] { new Area(), new Area() };
 
     /** Whether the icon bar is currently shown - see {@link #updateIconsVisibility(UIContext)} */
     private boolean iconsVisible = true;
@@ -131,7 +136,7 @@ public class UIFilmPreview extends UIElement
         this.initNavigationIcons();
         this.initRecordIcons();
 
-        this.icons.add(this.onionSkin, this.motionPath, this.teleport, this.flight, this.plause, this.control, this.perspective, this.recordReplay, this.recordVideo);
+        this.icons.add(this.onionSkin, this.motionPath, this.teleport, this.flight, this.plause, this.control, this.perspective, this.dualPreview, this.recordReplay, this.recordVideo);
         this.icons.add(this.lod);
         this.icons.add(this.framingGuides);
         this.icons.add(this.previewControls);
@@ -246,6 +251,48 @@ public class UIFilmPreview extends UIElement
                 menu.action(Icons.FRUSTUM, UIKeys.FILM_CONTROLLER_KEYS_TOGGLE_ORTHO, controller.orbit.isOrtho(), controller.orbit::toggleOrtho);
             }
         });
+        this.dualPreview = new UIIcon(Icons.LAYOUT, (b) -> this.toggleDualPreview());
+        this.dualPreview.highlight(BBSRendering::isDualPreviewEnabled, Direction.BOTTOM);
+        this.dualPreview.tooltip(UIKeys.FILM_PREVIEW_DUAL_TOGGLE, Direction.BOTTOM);
+        this.dualPreview.context((menu) ->
+        {
+            menu.action(Icons.LAYOUT, UIKeys.FILM_PREVIEW_DUAL_HORIZONTAL, !this.verticalSplit, () -> this.setVerticalSplit(false));
+            menu.action(Icons.LAYOUT, UIKeys.FILM_PREVIEW_DUAL_VERTICAL, this.verticalSplit, () -> this.setVerticalSplit(true));
+        });
+    }
+
+
+    public void toggleDualPreview()
+    {
+        boolean next = !BBSRendering.isDualPreviewEnabled();
+
+        if (next)
+        {
+            this.panel.getController().ensureSecondaryPaneInitialized();
+        }
+        else
+        {
+            this.panel.getController().setFocusedPane(0);
+        }
+
+        BBSRendering.setDualPreviewEnabled(next);
+        this.panel.refreshPreviewSize();
+    }
+
+
+    private void setVerticalSplit(boolean vertical)
+    {
+        if (this.verticalSplit == vertical)
+        {
+            return;
+        }
+
+        this.verticalSplit = vertical;
+
+        if (BBSRendering.isDualPreviewEnabled())
+        {
+            this.panel.refreshPreviewSize();
+        }
     }
 
 
@@ -516,30 +563,70 @@ public class UIFilmPreview extends UIElement
         }
     }
 
-    public Area getViewport()
+    public Area getSinglePaneBounds()
+    {
+        return DualPreviewLayout.getPaneBounds(this.area, BBSRendering.isDualPreviewEnabled(), this.verticalSplit, 0, DualPreviewLayout.PANE_GAP);
+    }
+
+
+    public Area getPaneBounds(int slot)
+    {
+        return DualPreviewLayout.getPaneBounds(this.area, BBSRendering.isDualPreviewActive(), this.verticalSplit, slot, DualPreviewLayout.PANE_GAP);
+    }
+
+
+    public Area getViewport(int slot)
     {
         int width = BBSRendering.getVideoWidth();
         int height = BBSRendering.getVideoHeight();
-        int w = this.area.w;
-        int h = this.area.h;
-
-        Camera camera = new Camera();
-
-        camera.copy(this.panel.getWorldCamera());
-        camera.updatePerspectiveProjection(width, height);
-
-        Vector2i size = Vectors.resize(width / (float) height, w, h);
+        Area bounds = this.getPaneBounds(slot);
+        Vector2i size = Vectors.resize(width / (float) height, bounds.w, bounds.h);
         Area area = new Area();
 
         area.setSize(size.x, size.y);
-        area.setPos(this.area.mx() - area.w / 2, this.area.my() - area.h / 2);
+        area.setPos(bounds.mx() - area.w / 2, bounds.my() - area.h / 2);
 
         return area;
+    }
+
+
+    public Area getViewport()
+    {
+        return this.getViewport(this.panel.getController().getFocusedPane());
     }
 
     @Override
     protected boolean subMouseClicked(UIContext context)
     {
+        if (BBSRendering.isDualPreviewActive())
+        {
+            UIFilmController controller = this.panel.getController();
+
+            for (int slot = 0; slot < 2; slot++)
+            {
+                if (this.paneModeButtons[slot].isInside(context))
+                {
+                    controller.setFocusedPane(slot);
+                    controller.openPaneModeMenu(slot);
+
+                    return true;
+                }
+            }
+
+            int focused = controller.getFocusedPane();
+            int other = focused == 0 ? 1 : 0;
+
+            if (this.getPaneBounds(other).isInside(context))
+            {
+                controller.setFocusedPane(other);
+
+                if (context.mouseButton == 0)
+                {
+                    return true;
+                }
+            }
+        }
+
         Area area = this.getViewport();
 
         if (area.isInside(context))
@@ -600,11 +687,24 @@ public class UIFilmPreview extends UIElement
     @Override
     protected boolean subMouseScrolled(UIContext context)
     {
-        Area area = this.getViewport();
-
-        if (area.isInside(context) && !this.panel.isFlying() && this.panel.getController().getPovMode() == UIFilmController.CAMERA_MODE_ORBIT)
+        if (!this.panel.isFlying())
         {
-            return this.panel.getController().zoomOrbit(context.mouseWheel);
+            UIFilmController controller = this.panel.getController();
+
+            if (BBSRendering.isDualPreviewActive())
+            {
+                for (int slot = 0; slot < 2; slot++)
+                {
+                    if (this.getViewport(slot).isInside(context) && controller.getPaneMode(slot) == UIFilmController.CAMERA_MODE_ORBIT)
+                    {
+                        return controller.zoomOrbitPane(slot, context.mouseWheel);
+                    }
+                }
+            }
+            else if (this.getViewport().isInside(context) && controller.getPovMode() == UIFilmController.CAMERA_MODE_ORBIT)
+            {
+                return controller.zoomOrbit(context.mouseWheel);
+            }
         }
 
         return super.subMouseScrolled(context);
@@ -632,7 +732,7 @@ public class UIFilmPreview extends UIElement
     @Override
     public void render(UIContext context)
     {
-        Texture texture = BBSRendering.getTexture();
+        boolean dual = BBSRendering.isDualPreviewActive();
         Area area = this.getViewport();
         Camera camera = this.panel.getCamera();
 
@@ -641,9 +741,18 @@ public class UIFilmPreview extends UIElement
         camera.projection.set(this.panel.lastProjection);
         context.batcher.flush();
 
-        if (texture != null)
+        if (dual)
         {
-            context.batcher.texturedBox(texture.id, Colors.WHITE, area.x, area.y, area.w, area.h, 0, texture.height, texture.width, 0, texture.width, texture.height);
+            this.renderDualPreview(context);
+        }
+        else
+        {
+            Texture texture = BBSRendering.getTexture();
+
+            if (texture != null)
+            {
+                context.batcher.texturedBox(texture.id, Colors.WHITE, area.x, area.y, area.w, area.h, 0, texture.height, texture.width, 0, texture.width, texture.height);
+            }
         }
 
         this.hud.begin(area);
@@ -775,6 +884,58 @@ public class UIFilmPreview extends UIElement
         context.batcher.clip(this.area, context);
         super.render(context);
         context.batcher.unclip(context);
+    }
+
+
+    private void renderDualPreview(UIContext context)
+    {
+        UIFilmController controller = this.panel.getController();
+        int focused = controller.getFocusedPane();
+
+        for (int slot = 0; slot < 2; slot++)
+        {
+            Area paneArea = this.getViewport(slot);
+            Texture paneTexture = BBSRendering.getTexture(slot);
+
+            if (paneTexture != null)
+            {
+                context.batcher.texturedBox(paneTexture.id, Colors.WHITE, paneArea.x, paneArea.y, paneArea.w, paneArea.h, 0, paneTexture.height, paneTexture.width, 0, paneTexture.width, paneTexture.height);
+            }
+
+            int borderColor = slot == focused ? (BBSSettings.primaryColor(0) | Colors.A100) : Colors.A50;
+
+            context.batcher.outline(paneArea.x, paneArea.y, paneArea.ex(), paneArea.ey(), borderColor);
+            this.renderPaneBadge(context, slot, paneArea, slot == focused);
+        }
+    }
+
+
+    private void renderPaneBadge(UIContext context, int slot, Area paneArea, boolean focused)
+    {
+        UIFilmController controller = this.panel.getController();
+        int mode = controller.getPaneMode(slot);
+        Icon icon = controller.getOrbitModeIcon(mode);
+        String label = (slot + 1) + ": " + UIFilmController.getOrbitModeLabel(mode).get();
+        int labelW = context.batcher.getFont().getWidth(label);
+        int badgeW = 20 + labelW + 6;
+        int badgeH = 16;
+        int bx = paneArea.x + 4;
+        int by = paneArea.y + 4;
+
+        this.paneModeButtons[slot].set(bx, by, badgeW, badgeH);
+
+        boolean hover = this.paneModeButtons[slot].isInside(context);
+        int bg = hover ? Colors.A75 : Colors.A50;
+
+        context.batcher.box(bx, by, bx + badgeW, by + badgeH, bg);
+
+        if (focused)
+        {
+            context.batcher.box(bx, by, bx + 2, by + badgeH, BBSSettings.primaryColor(0) | Colors.A100);
+        }
+
+        context.batcher.icon(icon, Colors.WHITE, bx + 11, by + badgeH / 2, 0.5F, 0.5F);
+        context.batcher.textShadow(label, bx + 20, by + (badgeH - context.batcher.getFont().getHeight()) / 2);
     }
 
     private void renderCursor(UIContext context)

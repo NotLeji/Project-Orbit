@@ -212,7 +212,7 @@ public class FilmEditorController extends BaseFilmController
         }
 
         boolean current = this.isCurrent(entity);
-        int mode = this.controller.getPovMode();
+        int mode = this.controller.getRenderPovMode();
         boolean hideSelectedPov = (mode == UIFilmController.CAMERA_MODE_FIRST_PERSON || mode == UIFilmController.CAMERA_MODE_POV) && current;
         boolean hideClipPov = mode == UIFilmController.CAMERA_MODE_CAMERA && PovCameraClips.shouldHideReplay(this.film, replay, this.getTick());
         boolean firstPersonModel = false;

@@ -290,6 +290,9 @@ public class UIKeys
     public static final IKey FILM_CONTROLLER_INSERT_FRAME_TITLE = L10n.lang("bbs.ui.film.controller.insert_frame-title");
     public static final IKey FILM_CONTROLLER_KEYS_CATEGORY = L10n.lang("bbs.ui.film.controller.keys.category");
     public static final IKey FILM_CONTROLLER_KEYS_CHANGE_CAMERA_MODE = L10n.lang("bbs.ui.film.controller.keys.change_camera_mode");
+    public static final IKey FILM_PREVIEW_DUAL_TOGGLE = L10n.lang("bbs.ui.film.preview.dual_toggle");
+    public static final IKey FILM_PREVIEW_DUAL_HORIZONTAL = L10n.lang("bbs.ui.film.preview.dual_horizontal");
+    public static final IKey FILM_PREVIEW_DUAL_VERTICAL = L10n.lang("bbs.ui.film.preview.dual_vertical");
     public static final IKey FILM_CONTROLLER_KEYS_CYCLE_EDITORS = L10n.lang("bbs.ui.film.controller.keys.cycle_editors");
     public static final IKey FILM_CONTROLLER_KEYS_INSERT_FRAME = L10n.lang("bbs.ui.film.controller.keys.insert_frame");
     public static final IKey FILM_CONTROLLER_KEYS_MOVE_REPLAY_TO_CURSOR = L10n.lang("bbs.ui.film.controller.keys.move_replay_to_cursor");

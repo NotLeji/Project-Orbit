@@ -25,8 +25,10 @@ import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.graphics.texture.TextureFormat;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
+import mchorse.bbs_mod.ui.film.DualPreviewLayout;
 import mchorse.bbs_mod.ui.film.FrameOverlays;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.controller.UIFilmController;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.ui.framework.elements.utils.Batcher2D;
@@ -104,6 +106,11 @@ public class BBSRendering
     private static Framebuffer clientFramebuffer;
     private static Texture texture;
     private static mchorse.bbs_mod.graphics.Framebuffer /* NECESSARY */ exportFramebuffer;
+    private static Texture secondaryTexture;
+    private static mchorse.bbs_mod.graphics.Framebuffer secondaryExportFramebuffer;
+    private static boolean dualPreviewEnabled;
+    private static int activePreviewSlot;
+    private static boolean secondaryReady;
 
     private static Runnable pendingExportResolutionAction;
 
@@ -228,12 +235,52 @@ public class BBSRendering
 
         width = newWidth;
         height = newHeight;
+        secondaryReady = false;
 
         if (!customSize)
         {
             exportSizeActive = false;
             resizeExtraFramebuffers();
         }
+    }
+
+    public static void setDualPreviewEnabled(boolean enabled)
+    {
+        if (dualPreviewEnabled == enabled)
+        {
+            return;
+        }
+
+        dualPreviewEnabled = enabled;
+        activePreviewSlot = 0;
+        secondaryReady = false;
+    }
+
+    public static boolean isDualPreviewEnabled()
+    {
+        return dualPreviewEnabled;
+    }
+
+    public static boolean isDualPreviewActive()
+    {
+        if (!dualPreviewEnabled || !customSize || BBSModClient.getVideoRecorder().isRecording() || exportSizeActive)
+        {
+            return false;
+        }
+
+        UIBaseMenu menu = UIScreen.getCurrentMenu();
+
+        if (menu instanceof UIDashboard dashboard)
+        {
+            return dashboard.main.isVisible() && dashboard.getPanels().panel instanceof UIFilmPanel;
+        }
+
+        return false;
+    }
+
+    public static int getActivePreviewSlot()
+    {
+        return isDualPreviewActive() ? activePreviewSlot : 0;
     }
 
     public static Texture getTexture()
@@ -246,6 +293,28 @@ public class BBSRendering
         }
 
         return texture;
+    }
+
+    public static Texture getTexture(int slot)
+    {
+        if (slot == 1 && secondaryReady && secondaryTexture != null)
+        {
+            return secondaryTexture;
+        }
+
+        return getTexture();
+    }
+
+    private static Texture getSecondaryTexture()
+    {
+        if (secondaryTexture == null)
+        {
+            secondaryTexture = new Texture();
+            secondaryTexture.setFormat(TextureFormat.RGB_U8);
+            secondaryTexture.setFilter(GL11.GL_NEAREST);
+        }
+
+        return secondaryTexture;
     }
 
     public static void startTick()
@@ -427,6 +496,7 @@ public class BBSRendering
             menu.startRenderFrame(mc.getRenderTickCounter().getTickDelta(false));
         }
 
+        activePreviewSlot = DualPreviewLayout.nextSlot(activePreviewSlot, isDualPreviewActive());
         renderingWorld = true;
 
         if (!customSize)
@@ -466,7 +536,12 @@ public class BBSRendering
         {
             if (dashboard.getPanels().panel instanceof UIFilmPanel panel)
             {
-                FrameOverlays.render(currentMenu.context.batcher.getContext().getMatrices(), currentMenu.context.batcher, panel.getRunner().getContext());
+                int renderMode = panel.getController().getRenderPovMode();
+
+                if (!isDualPreviewActive() || renderMode == UIFilmController.CAMERA_MODE_CAMERA || renderMode == UIFilmController.CAMERA_MODE_POV)
+                {
+                    FrameOverlays.render(currentMenu.context.batcher.getContext().getMatrices(), currentMenu.context.batcher, panel.getRunner().getContext());
+                }
             }
         }
 
@@ -476,22 +551,42 @@ public class BBSRendering
 
     public static void onRenderBeforeScreen()
     {
-        Texture texture = getTexture();
+        int slot = getActivePreviewSlot();
+        boolean secondary = slot == 1;
+        Texture targetTexture = secondary ? getSecondaryTexture() : getTexture();
         int targetWidth = getVideoWidth();
         int targetHeight = getVideoHeight();
 
-        if (texture.width != targetWidth || texture.height != targetHeight)
+        if (targetTexture.width != targetWidth || targetTexture.height != targetHeight)
         {
-            texture.bind();
-            texture.setSize(targetWidth, targetHeight);
-            texture.unbind();
+            targetTexture.bind();
+            targetTexture.setSize(targetWidth, targetHeight);
+            targetTexture.unbind();
         }
 
-        if (exportFramebuffer == null)
+        mchorse.bbs_mod.graphics.Framebuffer targetFbo;
+
+        if (secondary)
         {
-            exportFramebuffer = new mchorse.bbs_mod.graphics.Framebuffer();
-            exportFramebuffer.attach(texture, GL30.GL_COLOR_ATTACHMENT0);
-            exportFramebuffer.unbind();
+            if (secondaryExportFramebuffer == null)
+            {
+                secondaryExportFramebuffer = new mchorse.bbs_mod.graphics.Framebuffer();
+                secondaryExportFramebuffer.attach(targetTexture, GL30.GL_COLOR_ATTACHMENT0);
+                secondaryExportFramebuffer.unbind();
+            }
+
+            targetFbo = secondaryExportFramebuffer;
+        }
+        else
+        {
+            if (exportFramebuffer == null)
+            {
+                exportFramebuffer = new mchorse.bbs_mod.graphics.Framebuffer();
+                exportFramebuffer.attach(targetTexture, GL30.GL_COLOR_ATTACHMENT0);
+                exportFramebuffer.unbind();
+            }
+
+            targetFbo = exportFramebuffer;
         }
 
         /* The export framebuffer is rendered at the display's native resolution, which on
@@ -504,7 +599,7 @@ public class BBSRendering
         int prevDraw = GL30.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
 
         GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, framebuffer.fbo);
-        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, exportFramebuffer.id);
+        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, targetFbo.id);
         GL30.glBlitFramebuffer(
             0, 0, framebuffer.textureWidth, framebuffer.textureHeight,
             0, 0, targetWidth, targetHeight,
@@ -513,6 +608,11 @@ public class BBSRendering
 
         GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevRead);
         GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDraw);
+
+        if (secondary)
+        {
+            secondaryReady = true;
+        }
 
         renderRecordingOverlay();
 

@@ -133,14 +133,14 @@ public class RunnerCameraController extends CameraWorkCameraController
     {
         this.lastTransition = transition;
 
-        if (this.manual != null)
+        if (this.manual != null && this.panel.getController().isRenderingFocusedPane())
         {
             this.manual.apply(camera);
         }
         else if (this.context.clips != null)
         {
             /* kms */
-            boolean free = this.panel.getController().getPovMode() == UIFilmController.CAMERA_MODE_FREE;
+            boolean free = this.panel.getController().getRenderPovMode() == UIFilmController.CAMERA_MODE_FREE;
             float cursor = PovPlaybackContext.getRunnerCursor(this, transition);
             int evalTick = (int) Math.floor(cursor);
             float evalFrac = cursor - evalTick;
