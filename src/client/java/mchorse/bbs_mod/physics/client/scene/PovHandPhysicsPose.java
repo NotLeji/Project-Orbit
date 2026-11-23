@@ -244,19 +244,28 @@ public final class PovHandPhysicsPose
             return;
         }
 
-        MatrixCache localMatrices = renderer.collectMatrices(entity, 0F);
+        MatrixCache localMatrices = renderer instanceof ModelFormRenderer modelRenderer
+            ? modelRenderer.capturePovArmMatrices(hand)
+            : renderer.collectMatrices(entity, 0F);
 
         if (localMatrices == null)
         {
             return;
         }
 
+        boolean filterByName = !(renderer instanceof ModelFormRenderer);
+
         for (Map.Entry<String, MatrixCacheEntry> entry : localMatrices.entrySet())
         {
             String key = entry.getKey();
             MatrixCacheEntry value = entry.getValue();
 
-            if (key == null || value == null || value.matrix() == null || !matchesHandBone(key, armBone, isRight))
+            if (key == null || value == null || value.matrix() == null)
+            {
+                continue;
+            }
+
+            if (filterByName && !matchesHandBone(key, armBone, isRight))
             {
                 continue;
             }

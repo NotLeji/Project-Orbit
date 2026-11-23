@@ -11,6 +11,7 @@ import mchorse.bbs_mod.physics.BBSPhysicsSettings;
 import mchorse.bbs_mod.physics.engine.JoltEngine;
 import mchorse.bbs_mod.physics.forms.PhysicsForms;
 import mchorse.bbs_mod.physics.actions.ImpulseActionClip;
+import mchorse.bbs_mod.pov.clip.PovClip;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 
 import java.util.Collections;
@@ -199,7 +200,9 @@ public class FilmScenes
         boolean impulseEdit = true;
         for (BaseValue value : values)
         {
-            if (value != film && !SceneEdits.matters(value.getPath().strings)) continue;
+            boolean povClipEdit = isPovClipValue(value, film);
+
+            if (value != film && !povClipEdit && !SceneEdits.matters(value.getPath().strings)) continue;
             significant = true;
             boolean impulse = false;
             for (BaseValue parent = value; parent != null && parent != film; parent = parent.getParent())
@@ -387,6 +390,19 @@ public class FilmScenes
          * runs. The mark is the leftover's only trace, so it is swept on the same terms. */
         FAILED.removeIf((other) -> isStale(controller, filmId, other));
         EMPTY.removeIf((other) -> isStale(controller, filmId, other));
+    }
+
+    private static boolean isPovClipValue(BaseValue value, Film film)
+    {
+        for (BaseValue current = value; current != null && current != film; current = current.getParent())
+        {
+            if (current instanceof PovClip)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Reads authored flags only: no model loading, matrix evaluation or native initialization. */

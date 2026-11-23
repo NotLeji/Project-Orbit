@@ -948,6 +948,56 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
     }
 
 
+    /**
+     * Evaluates local bone matrices for the first-person POV arm branch using the exact same
+     * pose setup as {@link #renderPovArmBranch}, without rendering or applying animator actions.
+     */
+    public MatrixCache capturePovArmMatrices(Hand hand)
+    {
+        ModelInstance model = this.getModel();
+
+        if (model == null || model.getModel() == null)
+        {
+            return null;
+        }
+
+        ArmorSlot slot = hand == Hand.MAIN_HAND ? model.getFpMain() : model.getFpOffhand();
+        String fallbackBone = hand == Hand.MAIN_HAND ? HandBoneUtils.resolveMainBone(this.form) : HandBoneUtils.resolveOffhandBone(this.form);
+        String groupId = this.resolveArmGroupId(model, slot, fallbackBone);
+
+        model.model.resetPose();
+        model.clearChannels();
+        model.model.applyPose(model.getDefaultPose());
+        model.model.applyPose(this.getPose());
+
+        MatrixCache all = new MatrixCache();
+
+        model.captureMatrices(all);
+
+        if (groupId == null)
+        {
+            return all;
+        }
+
+        MatrixCache branch = new MatrixCache();
+
+        for (ModelGroup group : model.getModel().getAllGroups())
+        {
+            if (isGroupInBranch(group, groupId))
+            {
+                MatrixCacheEntry entry = all.get(group.id);
+
+                if (entry != null)
+                {
+                    branch.put(group.id, entry.matrix(), entry.origin(), entry.evaluatedRotation());
+                }
+            }
+        }
+
+        return branch;
+    }
+
+
     public boolean renderPovArmBranch(MatrixStack matrices, int light, Hand hand, Color tint, StencilMap stencilMap)
     {
         return this.renderPovArmBranch(matrices, light, OverlayTexture.DEFAULT_UV, hand, tint, 0F, stencilMap);

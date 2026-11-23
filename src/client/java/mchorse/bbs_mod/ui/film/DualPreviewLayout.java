@@ -9,7 +9,7 @@ import mchorse.bbs_mod.ui.utils.Area;
 public final class DualPreviewLayout
 {
     public static final int PANE_GAP = 4;
-    public static final float DEFAULT_SPLIT = 0.4F;
+    public static final float DEFAULT_SPLIT = 0.6F;
     public static final float MIN_SPLIT = 0.15F;
     public static final float MAX_SPLIT = 0.85F;
 
@@ -27,8 +27,8 @@ public final class DualPreviewLayout
 
 
     /**
-     * Computes the outer bounds of pane {@code slot} (0 = Camera 1 on Right/Bottom,
-     * 1 = Camera 2 on Left/Top) inside {@code total}.
+     * Computes the outer bounds of pane {@code slot} (0 = Camera 1 on Left/Top,
+     * 1 = Camera 2 on Right/Bottom) inside {@code total}.
      * When {@code dual} is false, returns a copy of {@code total}.
      */
     public static Area getPaneBounds(Area total, boolean dual, boolean vertical, int slot, int gap)
@@ -58,7 +58,7 @@ public final class DualPreviewLayout
             int topH = Math.max(1, Math.min(availableH - 1, Math.round(availableH * ratio)));
             int bottomH = availableH - topH;
 
-            if (clampedSlot == 1)
+            if (clampedSlot == 0)
             {
                 result.set(total.x, total.y, total.w, topH);
             }
@@ -73,7 +73,7 @@ public final class DualPreviewLayout
             int leftW = Math.max(1, Math.min(availableW - 1, Math.round(availableW * ratio)));
             int rightW = availableW - leftW;
 
-            if (clampedSlot == 1)
+            if (clampedSlot == 0)
             {
                 result.set(total.x, total.y, leftW, total.h);
             }
@@ -88,23 +88,23 @@ public final class DualPreviewLayout
 
 
     /**
-     * Computes the draggable splitter hit box between Pane 2 (Left/Top) and Pane 1 (Right/Bottom).
+     * Computes the draggable splitter hit box between Pane 1 (Left/Top) and Pane 2 (Right/Bottom).
      */
     public static Area getSplitterBounds(Area total, boolean vertical, float splitRatio, int gap)
     {
-        Area pane2 = getPaneBounds(total, true, vertical, splitRatio, 1, gap);
+        Area pane1 = getPaneBounds(total, true, vertical, splitRatio, 0, gap);
         int hit = Math.max(6, gap);
         Area splitter = new Area();
 
         if (vertical)
         {
-            int center = pane2.ey() + gap / 2;
+            int center = pane1.ey() + gap / 2;
 
             splitter.set(total.x, center - hit / 2, total.w, hit);
         }
         else
         {
-            int center = pane2.ex() + gap / 2;
+            int center = pane1.ex() + gap / 2;
 
             splitter.set(center - hit / 2, total.y, hit, total.h);
         }

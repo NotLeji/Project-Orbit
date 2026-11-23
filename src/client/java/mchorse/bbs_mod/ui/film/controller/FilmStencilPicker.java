@@ -272,11 +272,6 @@ public class FilmStencilPicker
 
     private void renderStencil(WorldRenderContext renderContext, UIContext context, boolean altPressed)
     {
-        if (!this.controller.isRenderingFocusedPane())
-        {
-            return;
-        }
-
         Area viewport = this.controller.panel.preview.getViewport();
 
         if (!viewport.isInside(context) || this.controller.getControlled() != null)
@@ -284,6 +279,11 @@ public class FilmStencilPicker
             this.stencil.clearPicking();
             this.lastPickMouseX = Integer.MIN_VALUE;
 
+            return;
+        }
+
+        if (!this.controller.isRenderingFocusedPane())
+        {
             return;
         }
 

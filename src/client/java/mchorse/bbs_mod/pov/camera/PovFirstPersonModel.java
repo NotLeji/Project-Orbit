@@ -71,7 +71,7 @@ public class PovFirstPersonModel
             return null;
         }
 
-        int mode = filmPanel.getController().getPovMode();
+        int mode = filmPanel.getController().getRenderPovMode();
         int intCursor = (int) Math.floor(cursor);
 
         if (mode == UIFilmController.CAMERA_MODE_CAMERA)
@@ -126,7 +126,7 @@ public class PovFirstPersonModel
         if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIFilmPanel filmPanel && filmPanel.isVisible())
         {
             Film film = filmPanel.getData();
-            int mode = filmPanel.getController().getPovMode();
+            int mode = filmPanel.getController().getRenderPovMode();
 
             if (film == null || (mode != UIFilmController.CAMERA_MODE_POV && mode != UIFilmController.CAMERA_MODE_CAMERA))
             {

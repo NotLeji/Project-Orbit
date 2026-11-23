@@ -116,7 +116,7 @@ public class PovBlockOutlineRenderer
                 return false;
             }
 
-            int mode = filmPanel.getController().getPovMode();
+            int mode = filmPanel.getController().getRenderPovMode();
             float cursor = PovPlaybackContext.getRunnerCursor(filmPanel.getRunner(), 0F);
 
             if (mode == UIFilmController.CAMERA_MODE_POV)

@@ -627,9 +627,19 @@ public class UIFilmPreview extends UIElement
 
     public Area getViewport(int slot)
     {
+        Area bounds = this.getPaneBounds(slot);
+
+        /* Pane 2 (slot 1) is free-aspect like the Replay Editor preview so it fills its
+         * entire resized pane without wasting vertical/horizontal letterbox margins. */
+        if (slot == 1 && BBSRendering.isDualPreviewActive())
+        {
+            BBSRendering.setSecondaryAspect(bounds.w / (float) Math.max(1, bounds.h));
+
+            return bounds;
+        }
+
         int width = BBSRendering.getVideoWidth();
         int height = BBSRendering.getVideoHeight();
-        Area bounds = this.getPaneBounds(slot);
         Vector2i size = Vectors.resize(width / (float) height, bounds.w, bounds.h);
         Area area = new Area();
 

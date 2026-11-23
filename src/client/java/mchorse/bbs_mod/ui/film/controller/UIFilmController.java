@@ -1132,10 +1132,13 @@ public class UIFilmController extends UIElement implements GizmoViewport
 
     public void renderFrame(WorldRenderContext context)
     {
-        this.worldRenderContext = context;
-
         boolean focused = this.isRenderingFocusedPane();
         int renderPovMode = this.getRenderPovMode();
+
+        if (focused)
+        {
+            this.worldRenderContext = context;
+        }
 
         RenderSystem.enableDepthTest();
 

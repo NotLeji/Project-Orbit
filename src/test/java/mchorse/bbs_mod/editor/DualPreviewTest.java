@@ -36,13 +36,13 @@ public final class DualPreviewTest
     private static void testHorizontalSplit()
     {
         Area total = new Area(10, 20, 804, 450);
-        Area pane2Left = DualPreviewLayout.getPaneBounds(total, true, false, 0.4F, 1, 4);
-        Area pane1Right = DualPreviewLayout.getPaneBounds(total, true, false, 0.4F, 0, 4);
+        Area pane1Left = DualPreviewLayout.getPaneBounds(total, true, false, 0.6F, 0, 4);
+        Area pane2Right = DualPreviewLayout.getPaneBounds(total, true, false, 0.6F, 1, 4);
 
-        assertArea(pane2Left, 10, 20, 320, 450, "horizontal pane 2 (left)");
-        assertArea(pane1Right, 334, 20, 480, 450, "horizontal pane 1 (right)");
-        assertTrue(pane2Left.ex() + 4 == pane1Right.x, "horizontal gap must equal 4");
-        assertTrue(pane1Right.ex() == total.ex(), "horizontal right edge must match total");
+        assertArea(pane1Left, 10, 20, 480, 450, "horizontal pane 1 (left)");
+        assertArea(pane2Right, 494, 20, 320, 450, "horizontal pane 2 (right)");
+        assertTrue(pane1Left.ex() + 4 == pane2Right.x, "horizontal gap must equal 4");
+        assertTrue(pane2Right.ex() == total.ex(), "horizontal right edge must match total");
 
         float clampedLow = DualPreviewLayout.computeSplitRatio(total, false, 0, 0);
         float clampedHigh = DualPreviewLayout.computeSplitRatio(total, false, 2000, 0);
@@ -55,13 +55,13 @@ public final class DualPreviewTest
     private static void testVerticalSplit()
     {
         Area total = new Area(0, 0, 640, 364);
-        Area pane2Top = DualPreviewLayout.getPaneBounds(total, true, true, 0.5F, 1, 4);
-        Area pane1Bottom = DualPreviewLayout.getPaneBounds(total, true, true, 0.5F, 0, 4);
+        Area pane1Top = DualPreviewLayout.getPaneBounds(total, true, true, 0.5F, 0, 4);
+        Area pane2Bottom = DualPreviewLayout.getPaneBounds(total, true, true, 0.5F, 1, 4);
 
-        assertArea(pane2Top, 0, 0, 640, 180, "vertical pane 2 (top)");
-        assertArea(pane1Bottom, 0, 184, 640, 180, "vertical pane 1 (bottom)");
-        assertTrue(pane2Top.ey() + 4 == pane1Bottom.y, "vertical gap must equal 4");
-        assertTrue(pane1Bottom.ey() == total.ey(), "vertical bottom edge must match total");
+        assertArea(pane1Top, 0, 0, 640, 180, "vertical pane 1 (top)");
+        assertArea(pane2Bottom, 0, 184, 640, 180, "vertical pane 2 (bottom)");
+        assertTrue(pane1Top.ey() + 4 == pane2Bottom.y, "vertical gap must equal 4");
+        assertTrue(pane2Bottom.ey() == total.ey(), "vertical bottom edge must match total");
     }
 
 

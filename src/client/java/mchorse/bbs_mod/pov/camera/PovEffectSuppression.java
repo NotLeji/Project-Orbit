@@ -92,7 +92,7 @@ public class PovEffectSuppression
                 return false;
             }
 
-            int mode = filmPanel.getController().getPovMode();
+            int mode = filmPanel.getController().getRenderPovMode();
 
             if (mode == UIFilmController.CAMERA_MODE_POV)
             {

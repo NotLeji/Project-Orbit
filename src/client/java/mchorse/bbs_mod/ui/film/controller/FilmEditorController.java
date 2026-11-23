@@ -334,8 +334,9 @@ public class FilmEditorController extends BaseFilmController
         boolean recording = this.controller.panel.recorder.isRecording();
 
         /* One question, asked once. The gizmo only ever belongs to the replay being edited,
-         * so every other actor in the film gets NONE. */
-        FilmTarget target = this.isCurrent(entity) && !recording
+         * and only on the focused dual-preview pane so the unfocused pane never overwrites
+         * Gizmo.INSTANCE or draws a stray gizmo. */
+        FilmTarget target = this.isCurrent(entity) && !recording && this.controller.isRenderingFocusedPane()
             ? this.controller.getEditTarget()
             : FilmTarget.NONE;
 

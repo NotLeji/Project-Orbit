@@ -111,6 +111,7 @@ public class BBSRendering
     private static boolean dualPreviewEnabled;
     private static int activePreviewSlot;
     private static boolean secondaryReady;
+    private static float secondaryAspect;
 
     private static Runnable pendingExportResolutionAction;
 
@@ -291,6 +292,11 @@ public class BBSRendering
         }
 
         return false;
+    }
+
+    public static void setSecondaryAspect(float aspect)
+    {
+        secondaryAspect = aspect > 0F ? aspect : 0F;
     }
 
     public static int getActivePreviewSlot()
@@ -849,13 +855,21 @@ public class BBSRendering
      */
     public static Matrix4f getOrthoProjection(GameRenderer renderer, Matrix4f perspective, float minHalfHeight)
     {
-        if (orthoDistance <= 0F)
+        Matrix4f base = perspective;
+
+        if (isDualPreviewActive() && getActivePreviewSlot() == 1 && secondaryAspect > 0F)
         {
-            return perspective;
+            base = new Matrix4f(perspective);
+            base.m00(perspective.m11() / secondaryAspect);
         }
 
-        float tanHalfFov = 1F / perspective.m11();
-        float aspect = perspective.m11() / perspective.m00();
+        if (orthoDistance <= 0F)
+        {
+            return base;
+        }
+
+        float tanHalfFov = 1F / base.m11();
+        float aspect = base.m11() / base.m00();
         float halfHeight = Math.max(minHalfHeight, orthoDistance * tanHalfFov);
         float halfWidth = halfHeight * aspect;
 

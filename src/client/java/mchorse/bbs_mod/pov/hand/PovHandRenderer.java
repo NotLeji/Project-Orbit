@@ -323,7 +323,7 @@ public class PovHandRenderer
                 return null;
             }
 
-            int mode = filmPanel.getController().getPovMode();
+            int mode = filmPanel.getController().getRenderPovMode();
             float cursor = PovPlaybackContext.getRunnerCursor(filmPanel.getRunner(), tickDelta);
             Replay replay = null;
             PovClip activeClip = null;

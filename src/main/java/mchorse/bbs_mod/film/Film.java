@@ -58,7 +58,7 @@ public class Film extends ValueGroup
     /** Per-project dual camera preview state (client editor only, not synced to server). */
     public final ValueBoolean dualPreview = new ValueBoolean("dual_preview", false);
     public final ValueBoolean dualPreviewVertical = new ValueBoolean("dual_preview_vertical", false);
-    public final ValueFloat dualPreviewSplit = new ValueFloat("dual_preview_split", 0.4F, 0.15F, 0.85F);
+    public final ValueFloat dualPreviewSplit = new ValueFloat("dual_preview_split", 0.6F, 0.15F, 0.85F);
     public final ValueInt dualPreviewSecondaryMode = new ValueInt("dual_preview_secondary_mode", -1);
 
     public Film()
