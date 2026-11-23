@@ -939,6 +939,7 @@ public class FilmScene implements AutoCloseable
 
         try
         {
+            this.currentPoseTick = 0;
             this.cast.apply(0);
 
             for (SceneActor actor : this.actors)

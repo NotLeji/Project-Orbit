@@ -18,6 +18,7 @@ import mchorse.bbs_mod.pov.camera.PovSmoothSneak;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.pov.data.HandBoneUtils;
+import mchorse.bbs_mod.pov.hand.HandPlaybackSession;
 import mchorse.bbs_mod.pov.hand.HandSampler;
 import mchorse.bbs_mod.pov.hand.HandState;
 import mchorse.bbs_mod.pov.hand.HandStateApplier;
@@ -198,7 +199,7 @@ public final class PovHandPhysicsPose
 
         Arm arm = isRight ? Arm.RIGHT : Arm.LEFT;
         float equipProgress = 1F - (isMain ? state.mainEquip : state.offEquip);
-        float swingProgress = isRight ? state.rightSwingProgress : state.leftSwingProgress;
+        float swingProgress = HandPlaybackSession.getEffectiveSwingProgress(state, hand);
         FormRenderer<?> renderer = FormUtilsClient.getRenderer(workingForm);
         boolean hasArmBranch = renderer instanceof ModelFormRenderer modelRenderer && modelRenderer.hasPovArmBranch(hand);
 

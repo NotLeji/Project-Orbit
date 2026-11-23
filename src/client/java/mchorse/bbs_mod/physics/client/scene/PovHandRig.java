@@ -65,6 +65,8 @@ public final class PovHandRig implements SceneRig
             return Collections.emptyList();
         }
 
+        FilmScene.ensureAnimators(workingForm);
+
         MatrixCache matrices = renderer.collectMatrices(entity, 0F);
 
         if (matrices == null)

@@ -8,10 +8,12 @@ import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.physics.BBSPhysics;
 import mchorse.bbs_mod.physics.BBSPhysicsSettings;
+import mchorse.bbs_mod.physics.collision.FormCollisions;
 import mchorse.bbs_mod.physics.engine.JoltEngine;
 import mchorse.bbs_mod.physics.forms.PhysicsForms;
 import mchorse.bbs_mod.physics.actions.ImpulseActionClip;
 import mchorse.bbs_mod.pov.clip.PovClip;
+import mchorse.bbs_mod.utils.clips.Clip;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 
 import java.util.Collections;
@@ -197,13 +199,15 @@ public class FilmScenes
     public static void onFilmEdited(Film film, List<BaseValue> values)
     {
         boolean significant = false;
+        boolean rebuild = false;
         boolean impulseEdit = true;
         for (BaseValue value : values)
         {
-            boolean povClipEdit = isPovClipValue(value, film);
+            boolean structural = requiresRebuild(value, film);
 
-            if (value != film && !povClipEdit && !SceneEdits.matters(value.getPath().strings)) continue;
+            if (value != film && !structural && !SceneEdits.matters(value.getPath().strings)) continue;
             significant = true;
+            rebuild |= structural;
             boolean impulse = false;
             for (BaseValue parent = value; parent != null && parent != film; parent = parent.getParent())
             {
@@ -232,16 +236,23 @@ public class FilmScenes
              * same film object, but a controller rebuilt around a reloaded film would not. */
             if (sameFilm(other, film))
             {
-                if (hasSimulation(other))
-                {
-                    entry.getValue().invalidate(impulseEdit);
-                }
-                else
+                if (!hasSimulation(other))
                 {
                     BaseFilmController controller = entry.getKey();
                     entry.getValue().close();
                     scenes.remove();
                     EMPTY.add(controller);
+                }
+                else if (rebuild)
+                {
+                    /* POV base-form/clip/collision edits change the Jolt body set itself; drop
+                     * the scene so the next tick rebuilds PovHandRig cleanly. */
+                    entry.getValue().close();
+                    scenes.remove();
+                }
+                else
+                {
+                    entry.getValue().invalidate(impulseEdit);
                 }
             }
         }
@@ -390,6 +401,54 @@ public class FilmScenes
          * runs. The mark is the leftover's only trace, so it is swept on the same terms. */
         FAILED.removeIf((other) -> isStale(controller, filmId, other));
         EMPTY.removeIf((other) -> isStale(controller, filmId, other));
+    }
+
+    private static boolean requiresRebuild(BaseValue value, Film film)
+    {
+        if (value == null)
+        {
+            return false;
+        }
+
+        if (isPovClipValue(value, film))
+        {
+            return true;
+        }
+
+        if (film != null && value == film.camera && hasPovClip(film))
+        {
+            return true;
+        }
+
+        List<String> segments = value.getPath().strings;
+
+        for (String segment : segments)
+        {
+            if (segment.equals("pov_base_form") || segment.equals("fp") || segment.equals(FormCollisions.KEY))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static boolean hasPovClip(Film film)
+    {
+        if (film == null || film.camera == null)
+        {
+            return false;
+        }
+
+        for (Clip clip : film.camera.get())
+        {
+            if (clip instanceof PovClip)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static boolean isPovClipValue(BaseValue value, Film film)
