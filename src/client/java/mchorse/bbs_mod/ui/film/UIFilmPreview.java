@@ -47,6 +47,7 @@ import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.ui.utils.keys.KeyCodes;
 import mchorse.bbs_mod.utils.Direction;
 import mchorse.bbs_mod.utils.FFMpegUtils;
+import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.ScreenshotRecorder;
 import mchorse.bbs_mod.utils.StringUtils;
 import mchorse.bbs_mod.utils.clips.Clip;
@@ -1041,15 +1042,17 @@ public class UIFilmPreview extends UIElement
 
     private void renderCursor(UIContext context)
     {
-        net.minecraft.client.render.Camera mcCamera = MinecraftClient.getInstance().gameRenderer.getCamera();
+        Camera camera = this.panel.getCamera();
+        float pitch = MathUtils.toDeg(camera.rotation.x);
+        float yaw = MathUtils.toDeg(camera.rotation.y - MathUtils.PI);
         Matrix4fStack stack = RenderSystem.getModelViewStack();
 
         stack.pushMatrix();
 
         stack.mul(context.batcher.getContext().getMatrices().peek().getPositionMatrix());
         stack.translate(this.navBlock.mx(), this.navBlock.my(), 0F);
-        stack.rotate(RotationAxis.NEGATIVE_X.rotationDegrees(mcCamera.getPitch()));
-        stack.rotate(RotationAxis.POSITIVE_Y.rotationDegrees(mcCamera.getYaw()));
+        stack.rotate(RotationAxis.NEGATIVE_X.rotationDegrees(pitch));
+        stack.rotate(RotationAxis.POSITIVE_Y.rotationDegrees(yaw));
         stack.scale(-1F, -1F, -1F);
         RenderSystem.applyModelViewMatrix();
         RenderSystem.renderCrosshair(10);

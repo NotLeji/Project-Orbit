@@ -3,6 +3,7 @@ package mchorse.bbs_mod.lezylight.render;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.systems.VertexSorter;
 import mchorse.bbs_mod.BBSModClient;
+import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.forms.forms.lights.LightForm;
 import mchorse.bbs_mod.forms.renderers.lights.LightFormRenderer;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
@@ -52,6 +53,15 @@ public final class GizmoPass
      */
     public static void renderAndClear(WorldRenderContext context)
     {
+        boolean uiFlush = uiFlushExpected();
+
+        if (uiFlush && BBSRendering.isUnfocusedDualPreviewFrame(UIScreen.getCurrentMenu()))
+        {
+            QUEUE.clear();
+
+            return;
+        }
+
         if (QUEUE.isEmpty())
         {
             PENDING.clear();
@@ -59,7 +69,7 @@ public final class GizmoPass
             return;
         }
 
-        if (uiFlushExpected())
+        if (uiFlush)
         {
             PENDING.clear();
             PENDING.addAll(QUEUE);
@@ -108,7 +118,11 @@ public final class GizmoPass
                 entry.r, entry.g, entry.b, entry.a);
         }
 
-        PENDING.clear();
+        if (!BBSRendering.isDualPreviewActive())
+        {
+            PENDING.clear();
+        }
+
         drawBuffer(buffer);
 
         MinecraftClient mc = MinecraftClient.getInstance();

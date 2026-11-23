@@ -1617,6 +1617,11 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         }
 
         this.updateTabVisibility();
+
+        if (this.isVisible())
+        {
+            this.preview.syncFromFilm(data);
+        }
     }
 
     public void undo()

@@ -110,7 +110,6 @@ public class BBSRendering
     private static mchorse.bbs_mod.graphics.Framebuffer secondaryExportFramebuffer;
     private static boolean dualPreviewEnabled;
     private static int activePreviewSlot;
-    private static int focusedPreviewSlot;
     private static boolean secondaryReady;
     private static float secondaryAspect;
 
@@ -255,7 +254,6 @@ public class BBSRendering
 
         dualPreviewEnabled = enabled;
         activePreviewSlot = 0;
-        focusedPreviewSlot = 0;
         secondaryReady = false;
 
         if (!enabled)
@@ -301,9 +299,12 @@ public class BBSRendering
         secondaryAspect = aspect > 0F ? aspect : 0F;
     }
 
-    public static void setFocusedPreviewSlot(int slot)
+    public static boolean isUnfocusedDualPreviewFrame(UIBaseMenu menu)
     {
-        focusedPreviewSlot = DualPreviewLayout.clampSlot(slot);
+        return isDualPreviewActive()
+            && menu instanceof UIDashboard dashboard
+            && dashboard.getPanels().panel instanceof UIFilmPanel panel
+            && panel.getController().shouldPreserveGizmoPlacement();
     }
 
     public static int getActivePreviewSlot()
@@ -516,9 +517,11 @@ public class BBSRendering
         BBSProfiler.frame();
         RenderFrame.nextFrame();
 
+        UIBaseMenu menu = UIScreen.getCurrentMenu();
+
         /* Keep the focused pane's captured gizmo placement intact on the unfocused pane's
          * alternating frame so the 3D gizmo never flickers at half framerate. */
-        if (!isDualPreviewActive() || activePreviewSlot == focusedPreviewSlot)
+        if (!isUnfocusedDualPreviewFrame(menu))
         {
             Gizmo.INSTANCE.forgetPlacement();
         }
@@ -529,8 +532,6 @@ public class BBSRendering
 
         BBSModClient.getVideos().startFrame();
         BBSModClient.getFilms().startRenderFrame(mc.getRenderTickCounter().getTickDelta(false));
-
-        UIBaseMenu menu = UIScreen.getCurrentMenu();
 
         if (menu != null)
         {

@@ -360,7 +360,6 @@ public class UIFilmController extends UIElement implements GizmoViewport
         this.orbit = this.panes[target].orbit;
         this.pov = this.panes[target].pov;
         this.panes[target].setMode(this.pov);
-        BBSRendering.setFocusedPreviewSlot(target);
         Gizmo.INSTANCE.forgetPlacement();
         this.picker.clearCache();
     }
@@ -441,6 +440,16 @@ public class UIFilmController extends UIElement implements GizmoViewport
     public boolean isRenderingFocusedPane()
     {
         return !BBSRendering.isDualPreviewActive() || this.getRenderSlot() == this.focusedPane;
+    }
+
+    public boolean shouldPreserveGizmoPlacement()
+    {
+        return DualPreviewLayout.shouldPreserveGizmoPlacement(
+            BBSRendering.isDualPreviewActive(),
+            this.getRenderSlot(),
+            this.focusedPane,
+            this.isCovered()
+        );
     }
 
     public boolean zoomOrbitPane(int slot, double mouseWheel)

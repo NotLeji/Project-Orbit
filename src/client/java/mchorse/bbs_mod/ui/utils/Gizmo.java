@@ -1015,7 +1015,12 @@ public class Gizmo
 
         stack.push();
         this.removePlacementScale(stack);
-        this.captureRenderMatrix(stack);
+
+        if (!this.hasLastRenderMatrix)
+        {
+            this.captureRenderMatrix(stack);
+        }
+
         this.drawStencilAxes(stack);
         stack.pop();
     }

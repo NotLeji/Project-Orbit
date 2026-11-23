@@ -17,6 +17,7 @@ public final class DualPreviewTest
         testAlternatingSlotSchedule();
         testDefaultSecondaryMode();
         testSecondaryModeSessionMemory();
+        testGizmoPlacementPreservation();
 
         System.out.println("DualPreviewTest passed");
     }
@@ -112,6 +113,35 @@ public final class DualPreviewTest
             DualPreviewLayout.resolveSecondaryMode(UIFilmController.CAMERA_MODE_CAMERA, UIFilmController.CAMERA_MODE_FREE, true)
                 == UIFilmController.CAMERA_MODE_FREE,
             "configured secondary preserves remembered mode across toggles"
+        );
+    }
+
+
+    private static void testGizmoPlacementPreservation()
+    {
+        assertTrue(
+            DualPreviewLayout.shouldPreserveGizmoPlacement(true, 1, 0, false),
+            "unfocused slot 1 preserves slot 0 gizmo placement"
+        );
+        assertTrue(
+            DualPreviewLayout.shouldPreserveGizmoPlacement(true, 0, 1, false),
+            "unfocused slot 0 preserves slot 1 gizmo placement"
+        );
+        assertTrue(
+            !DualPreviewLayout.shouldPreserveGizmoPlacement(true, 0, 0, false),
+            "focused slot 0 clears gizmo placement before recapture"
+        );
+        assertTrue(
+            !DualPreviewLayout.shouldPreserveGizmoPlacement(true, 1, 1, false),
+            "focused slot 1 clears gizmo placement before recapture"
+        );
+        assertTrue(
+            !DualPreviewLayout.shouldPreserveGizmoPlacement(true, 1, 0, true),
+            "covered film panel (form palette open) clears gizmo placement every frame"
+        );
+        assertTrue(
+            !DualPreviewLayout.shouldPreserveGizmoPlacement(false, 1, 0, false),
+            "single preview clears gizmo placement every frame"
         );
     }
 

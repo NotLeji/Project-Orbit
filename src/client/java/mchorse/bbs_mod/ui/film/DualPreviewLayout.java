@@ -173,6 +173,16 @@ public final class DualPreviewLayout
     }
 
 
+    /**
+     * Returns true on the unfocused alternating dual-preview frame when the focused pane's
+     * captured gizmo placement must be preserved instead of cleared at world render begin.
+     */
+    public static boolean shouldPreserveGizmoPlacement(boolean dualActive, int activeSlot, int focusedSlot, boolean covered)
+    {
+        return dualActive && !covered && clampSlot(activeSlot) != clampSlot(focusedSlot);
+    }
+
+
     private DualPreviewLayout()
     {}
 }

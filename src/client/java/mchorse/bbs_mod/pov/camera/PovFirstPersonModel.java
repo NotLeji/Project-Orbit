@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.pov.camera;
 
+import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.entities.IEntity;
@@ -71,7 +72,9 @@ public class PovFirstPersonModel
             return null;
         }
 
-        int mode = filmPanel.getController().getRenderPovMode();
+        int mode = BBSRendering.isRenderingWorld()
+            ? filmPanel.getController().getRenderPovMode()
+            : filmPanel.getController().getPovMode();
         int intCursor = (int) Math.floor(cursor);
 
         if (mode == UIFilmController.CAMERA_MODE_CAMERA)
@@ -126,7 +129,9 @@ public class PovFirstPersonModel
         if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIFilmPanel filmPanel && filmPanel.isVisible())
         {
             Film film = filmPanel.getData();
-            int mode = filmPanel.getController().getRenderPovMode();
+            int mode = BBSRendering.isRenderingWorld()
+            ? filmPanel.getController().getRenderPovMode()
+            : filmPanel.getController().getPovMode();
 
             if (film == null || (mode != UIFilmController.CAMERA_MODE_POV && mode != UIFilmController.CAMERA_MODE_CAMERA))
             {
