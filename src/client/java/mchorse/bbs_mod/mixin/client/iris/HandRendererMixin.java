@@ -73,16 +73,12 @@ public class HandRendererMixin
     @Inject(method = "canRender", at = @At("HEAD"), cancellable = true)
     private void onCanRender(Camera camera, GameRenderer gameRenderer, CallbackInfoReturnable<Boolean> info)
     {
-        if (IrisUtils.isRenderingOffscreen() || PovHandRenderer.isInHandEditor() || PovHandRenderer.isRenderingStencil())
+        if (IrisUtils.isRenderingOffscreen()
+            || PovHandRenderer.isInHandEditor()
+            || PovHandRenderer.isRenderingStencil()
+            || PovHandRenderer.shouldRenderInGame())
         {
             info.setReturnValue(false);
-
-            return;
-        }
-
-        if (PovHandRenderer.shouldRenderInGame())
-        {
-            info.setReturnValue(true);
         }
     }
 

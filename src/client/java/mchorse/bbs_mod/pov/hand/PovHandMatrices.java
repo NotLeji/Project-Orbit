@@ -226,6 +226,35 @@ public class PovHandMatrices
 
 
     /**
+     * Converts live world-space matrices captured under {@code baseMatrix} back into eye-local
+     * space ({@code baseMatrix^-1 * M}) so subsequent gizmo drag samplers resolve attachments accurately.
+     */
+    public static void convertToEyeLocal(Matrix4f baseMatrix)
+    {
+        if (baseMatrix == null || (FULL_MATRICES.isEmpty() && ORIGIN_MATRICES.isEmpty()))
+        {
+            clear();
+
+            return;
+        }
+
+        Matrix4f invBase = new Matrix4f(baseMatrix).invert();
+
+        CAMERA_ROOT.set(new Matrix4f(invBase).mul(CAMERA_ROOT));
+
+        for (Map.Entry<String, Matrix4f> entry : FULL_MATRICES.entrySet())
+        {
+            entry.getValue().set(new Matrix4f(invBase).mul(entry.getValue()));
+        }
+
+        for (Map.Entry<String, Matrix4f> entry : ORIGIN_MATRICES.entrySet())
+        {
+            entry.getValue().set(new Matrix4f(invBase).mul(entry.getValue()));
+        }
+    }
+
+
+    /**
      * Returns the camera-space fallback matrix when a bodypart has no resolved attachment bone.
      */
     public static Matrix4f getFallbackBodyPartMatrix()

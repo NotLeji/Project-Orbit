@@ -139,13 +139,8 @@ public class GameRendererMixin
     @Inject(method = "renderHand", at = @At("HEAD"), cancellable = true)
     public void onRenderHand(Camera camera, float tickDelta, Matrix4f positionMatrix, CallbackInfo info)
     {
-        if (!BBSRendering.isIrisShadersEnabled() && PovHandRenderer.shouldRenderInGame())
+        if (PovHandRenderer.shouldRenderInGame())
         {
-            MinecraftClient mc = MinecraftClient.getInstance();
-
-            mc.gameRenderer.getLightmapTextureManager().enable();
-            PovHandRenderer.renderStandardInGame(tickDelta, mc.getBufferBuilders().getEntityVertexConsumers(), 0x00F000F0);
-            mc.gameRenderer.getLightmapTextureManager().disable();
             info.cancel();
 
             return;

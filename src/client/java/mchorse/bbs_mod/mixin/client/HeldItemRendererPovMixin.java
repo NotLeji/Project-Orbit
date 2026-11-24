@@ -61,7 +61,6 @@ public abstract class HeldItemRendererPovMixin implements PovHandRenderer.HeldIt
 
         if (PovHandRenderer.shouldRenderInGame())
         {
-            PovHandRenderer.renderStandardInGame(tickDelta, vertexConsumers, light);
             ci.cancel();
         }
     }

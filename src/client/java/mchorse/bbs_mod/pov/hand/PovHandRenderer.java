@@ -265,24 +265,11 @@ public class PovHandRenderer
 
     /**
      * Returns whether auxiliary world/replay depth buffer copies are needed for POV hand depth masking.
+     * Disabled because POV hands render directly in 3D world space against the real scene depth buffer.
      */
     public static boolean shouldCaptureDepth(float tickDelta)
     {
-        if (inHandEditor || renderingStencil)
-        {
-            return false;
-        }
-
-        RenderTarget target = resolveRenderTarget(tickDelta);
-
-        if (target == null)
-        {
-            return false;
-        }
-
-        HandState state = HandSampler.sample(target.replay, target.exactTick);
-
-        return state.visible && (BBSRendering.isIrisShadersEnabled() || state.worldInteraction != state.replayInteraction);
+        return false;
     }
 
 
@@ -577,7 +564,7 @@ public class PovHandRenderer
 
         MinecraftClient mc = MinecraftClient.getInstance();
         MatrixStack stack = context.matrixStack();
-        PovHandMatrices.Snapshot snapshot = PovHandMatrices.save();
+        PovHandMatrices.Snapshot snapshot = stencilMap != null ? PovHandMatrices.save() : null;
 
         stack.push();
         stack.translate(eyeX - camPos.x, eyeY - camPos.y, eyeZ - camPos.z);
@@ -606,13 +593,17 @@ public class PovHandRenderer
         }
         finally
         {
+            stack.pop();
+
             if (stencilMap != null)
             {
                 setRenderingStencil(false);
+                PovHandMatrices.restore(snapshot);
             }
-
-            stack.pop();
-            PovHandMatrices.restore(snapshot);
+            else
+            {
+                PovHandMatrices.convertToEyeLocal(baseMatrix);
+            }
         }
     }
 

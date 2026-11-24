@@ -23,6 +23,7 @@ import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.pov.hand.PovHandPicking;
 import mchorse.bbs_mod.pov.hand.PovHandRenderer;
+import mchorse.bbs_mod.pov.hud.PovHudRenderer;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.settings.values.ui.ValueOnionSkin;
 import mchorse.bbs_mod.utils.CollectionUtils;
@@ -228,12 +229,15 @@ public class FilmEditorController extends BaseFilmController
         {
             super.renderEntity(context, replay, entity);
         }
-        else if (visibility.hideDualPov())
+        else if (visibility.renderWorldHands())
         {
             float transition = this.getTransition(entity, context.tickCounter().getTickDelta(false));
-            float exactTick = replay.getTick(this.getTick() + transition);
+            float cursor = this.getTick() + transition;
+            float exactTick = replay.getTick(cursor);
             PovClip activeClip = visibility.activeClip();
-            boolean handsActive = activeClip == null || activeClip.isHandsActive(this.getTick() + transition - activeClip.tick.get());
+            float clipRelTick = activeClip == null ? 0F : cursor - activeClip.tick.get();
+            boolean handsActive = (activeClip == null || activeClip.isHandsActive(clipRelTick))
+                && !PovHudRenderer.isSpectatorMode(activeClip, clipRelTick, replay, exactTick);
             boolean cameraShake = activeClip == null || activeClip.cameraShake.get();
 
             if (handsActive)
@@ -392,14 +396,21 @@ public class FilmEditorController extends BaseFilmController
 
         PovVisibility visibility = this.resolvePovVisibility(replay, entity, this.controller.getFocusedPane());
 
-        if (!visibility.hidden() || !visibility.hideDualPov())
+        if (!visibility.renderWorldHands())
         {
             return false;
         }
 
+        float cursor = this.getTick();
         PovClip activeClip = visibility.activeClip();
+        float clipRelTick = activeClip == null ? 0F : cursor - activeClip.tick.get();
 
-        return activeClip == null || activeClip.isHandsActive(this.getTick() - activeClip.tick.get());
+        if (activeClip != null && !activeClip.isHandsActive(clipRelTick))
+        {
+            return false;
+        }
+
+        return !PovHudRenderer.isSpectatorMode(activeClip, clipRelTick, replay, replay.getTick(cursor));
     }
 
 
@@ -409,7 +420,9 @@ public class FilmEditorController extends BaseFilmController
         int mode = this.controller.getPaneMode(slot);
         int tick = this.getTick();
         boolean clipHidesReplay = PovCameraClips.shouldHideReplay(this.film, replay, tick);
-        boolean hideSelectedPov = (mode == UIFilmController.CAMERA_MODE_FIRST_PERSON || mode == UIFilmController.CAMERA_MODE_POV) && current;
+        boolean hideFirstPerson = mode == UIFilmController.CAMERA_MODE_FIRST_PERSON && current;
+        boolean hidePovMode = mode == UIFilmController.CAMERA_MODE_POV && current;
+        boolean hideSelectedPov = hideFirstPerson || hidePovMode;
         boolean hideClipPov = mode == UIFilmController.CAMERA_MODE_CAMERA && clipHidesReplay;
         boolean hideDualPov = false;
         PovClip activeClip = null;
@@ -435,12 +448,12 @@ public class FilmEditorController extends BaseFilmController
 
         boolean firstPersonModel = false;
 
-        if (hideClipPov || (mode == UIFilmController.CAMERA_MODE_POV && current))
+        if (hideClipPov || hidePovMode)
         {
             activeClip = PovFirstPersonModel.resolveActiveEditorClip(this.controller.panel, this.film, replay, tick);
         }
 
-        if ((hideClipPov || hideDualPov || (mode == UIFilmController.CAMERA_MODE_POV && current)) && activeClip != null)
+        if ((hideClipPov || hideDualPov || hidePovMode) && activeClip != null)
         {
             if (PovFirstPersonModel.isFirstPersonModelActive(activeClip, tick - activeClip.tick.get(), replay, replay.getTick(tick)))
             {
@@ -449,8 +462,9 @@ public class FilmEditorController extends BaseFilmController
         }
 
         boolean hidden = !firstPersonModel && (hideSelectedPov || hideClipPov || hideDualPov);
+        boolean renderWorldHands = hidden && (hidePovMode || hideClipPov || hideDualPov);
 
-        return new PovVisibility(firstPersonModel, hidden, hideDualPov, activeClip);
+        return new PovVisibility(firstPersonModel, hidden, renderWorldHands, activeClip);
     }
 
 
@@ -460,6 +474,6 @@ public class FilmEditorController extends BaseFilmController
     }
 
 
-    private record PovVisibility(boolean firstPersonModel, boolean hidden, boolean hideDualPov, PovClip activeClip)
+    private record PovVisibility(boolean firstPersonModel, boolean hidden, boolean renderWorldHands, PovClip activeClip)
     {}
 }

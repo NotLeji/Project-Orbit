@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.editor;
 
 import mchorse.bbs_mod.pov.hand.PovBodyPartGizmoDrag;
+import mchorse.bbs_mod.pov.hand.PovHandMatrices;
 import mchorse.bbs_mod.pov.hand.PovHandRenderer;
 import mchorse.bbs_mod.ui.film.DualPreviewLayout;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
@@ -207,6 +208,26 @@ public final class DualPreviewTest
             Math.abs(forward90.x + 1F) < 1e-4F && Math.abs(forward90.y) < 1e-4F && Math.abs(forward90.z) < 1e-4F,
             "yaw 90 maps eye-local forward (-Z) to world -X"
         );
+
+        /* World-space PovHandMatrices convert back to exact eye-local space for drag samplers. */
+        Matrix4f base = new Matrix4f().translate(3F, 1.62F, -5F).mul(yaw90);
+        Matrix4f eyeLocal = new Matrix4f().translate(0.4F, -0.5F, -0.7F);
+        Matrix4f worldCombined = new Matrix4f(base).mul(eyeLocal);
+
+        PovHandMatrices.clear();
+        PovHandMatrices.setCameraRoot(base);
+        PovHandMatrices.putFull("right_arm", worldCombined);
+        PovHandMatrices.convertToEyeLocal(base);
+
+        Vector3f recovered = PovHandMatrices.getFull("right_arm").getTranslation(new Vector3f());
+
+        assertTrue(
+            Math.abs(recovered.x - 0.4F) < 1e-4F
+                && Math.abs(recovered.y + 0.5F) < 1e-4F
+                && Math.abs(recovered.z + 0.7F) < 1e-4F,
+            "convertToEyeLocal recovers exact eye-local bone translation"
+        );
+        PovHandMatrices.clear();
     }
 
 

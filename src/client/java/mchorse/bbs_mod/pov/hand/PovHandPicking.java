@@ -2,12 +2,10 @@ package mchorse.bbs_mod.pov.hand;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.systems.VertexSorter;
-import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.graphics.window.Window;
-import mchorse.bbs_mod.pov.camera.PovFirstPersonModel;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
@@ -50,42 +48,21 @@ public class PovHandPicking
 
     /**
      * Returns whether POV hand gizmos are active in the {@code 70°} screen-space hand pass.
+     * Always {@code false} now that both main and secondary viewports render POV hands in 3D world space.
      */
     public static boolean isScreenSpacePovGizmoActive(UIFilmPanel panel)
     {
-        if (!hasEditablePovState(panel) || PovFirstPersonModel.shouldSuppressFloatingHands(0F))
-        {
-            return false;
-        }
-
-        int mode = panel.getController().getPovMode();
-
-        if (mode == UIFilmController.CAMERA_MODE_POV)
-        {
-            return true;
-        }
-
-        if (mode == UIFilmController.CAMERA_MODE_CAMERA)
-        {
-            float cursor = panel.getCursor();
-            PovClip activeClip = PovCameraClips.getActivePovClip(panel.getData().camera, (int) Math.floor(cursor));
-
-            return activeClip != null
-                && activeClip.isHandsActive(cursor - activeClip.tick.get())
-                && PovCameraClips.resolveReplay(panel.getData(), activeClip) == panel.getReplay();
-        }
-
         return false;
     }
 
 
     /**
-     * Returns whether POV hand gizmos are active in 3D world space (Camera 2 / secondary pane
-     * displaying world-space POV hands while the other dual-preview pane shows POV).
+     * Returns whether POV hand gizmos are active in 3D world space for the focused viewport
+     * (main POV / Camera+PovClip viewport or secondary dual-preview pane).
      */
     public static boolean isWorldSpacePovGizmoActive(UIFilmPanel panel)
     {
-        if (!hasEditablePovState(panel) || isScreenSpacePovGizmoActive(panel) || !BBSRendering.isDualPreviewActive())
+        if (!hasEditablePovState(panel))
         {
             return false;
         }
