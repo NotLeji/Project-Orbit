@@ -12,6 +12,7 @@ import mchorse.bbs_mod.actions.types.chat.ChatActionClip;
 import mchorse.bbs_mod.actions.types.chat.CommandActionClip;
 import mchorse.bbs_mod.actions.types.item.UseItemActionClip;
 import mchorse.bbs_mod.camera.Camera;
+import mchorse.bbs_mod.camera.data.Angle;
 import mchorse.bbs_mod.camera.clips.misc.CurveClip;
 import mchorse.bbs_mod.camera.clips.modifiers.RemapperClip;
 import mchorse.bbs_mod.camera.clips.overwrite.IdleClip;
@@ -25,12 +26,15 @@ import mchorse.bbs_mod.data.types.IntType;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.entity.ActorEntity;
 import mchorse.bbs_mod.film.LiveActorState;
+import mchorse.bbs_mod.film.replays.LookAtTarget;
+import mchorse.bbs_mod.film.replays.LookTrack;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayItemUse;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.film.replays.tracks.TrackDescriptor;
 import mchorse.bbs_mod.film.replays.tracks.TrackId;
 import mchorse.bbs_mod.film.replays.tracks.TrackStyle;
+import mchorse.bbs_mod.forms.entities.StubEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.pov.actions.BossBarPovActionClip;
@@ -197,6 +201,7 @@ public class PovTest
         testPovClipLayerPrecedence();
         testPovSmoothSneakEma();
         testHeadBoneResolution();
+        testWorldSpaceHandKeyframeEyeAndAngleSync();
         testPovCameraModeAndF4ClockAndProtection();
         testHandSamplingMathAndInheritance();
         testHandStateApplierAndPlaybackSession();
@@ -549,6 +554,72 @@ public class PovTest
         check("torso/Head".equals(PovHeadLookEvaluator.findHeadBone(suffix)), "Slash-suffixed head bone resolves");
         check("rig.head".equals(PovHeadLookEvaluator.findHeadBone(dotSuffix)), "Dot-suffixed head bone resolves");
         check("player_head".equals(PovHeadLookEvaluator.findHeadBone(trailing)), "Trailing head bone resolves");
+    }
+
+
+    private static void testWorldSpaceHandKeyframeEyeAndAngleSync()
+    {
+        ReplayKeyframes keyframes = new ReplayKeyframes("pov_sync");
+        keyframes.x.insert(0F, 10D);
+        keyframes.x.insert(10F, 30D);
+        keyframes.y.insert(0F, 64D);
+        keyframes.y.insert(10F, 66D);
+        keyframes.z.insert(0F, -4D);
+        keyframes.z.insert(10F, 6D);
+        keyframes.headYaw.insert(0F, 10D);
+        keyframes.headYaw.insert(10F, 50D);
+        keyframes.pitch.insert(0F, -5D);
+        keyframes.pitch.insert(10F, 15D);
+        LookTrack.getOrCreateLookYaw(keyframes).insert(0F, 4D);
+        LookTrack.getOrCreateLookPitch(keyframes).insert(0F, -2D);
+
+        /* Deliberately phase-shift entity prev/curr away from keyframe curve at tick 5.5 */
+        StubEntity entity = new StubEntity(null);
+        entity.setPrevX(0D);
+        entity.setPrevY(60D);
+        entity.setPrevZ(0D);
+        entity.setPosition(2D, 60D, 0D);
+        entity.setPrevHeadYaw(-90F);
+        entity.setHeadYaw(-80F);
+        entity.setPrevPitch(40F);
+        entity.setPitch(45F);
+
+        float exactTick = 5.5F;
+        float transition = 0.5F;
+        double eyeHeight = PovSmoothSneak.DEFAULT_STANDING_EYE_HEIGHT;
+        Vector3d camEye = PovHeadLookEvaluator.interpolateKeyframeEye(keyframes, exactTick, entity, eyeHeight, transition);
+        Angle camAngles = PovHeadLookEvaluator.interpolateKeyframeAngle(keyframes, exactTick, entity, 70F, transition);
+
+        check(Math.abs(camEye.x - 21D) < 0.0001D, "Keyframe eye X matches replay keyframe interpolation");
+        check(Math.abs(camEye.y - (65.1D + eyeHeight)) < 0.0001D, "Keyframe eye Y matches replay keyframe + eyeHeight");
+        check(Math.abs(camEye.z - 1.5D) < 0.0001D, "Keyframe eye Z matches replay keyframe interpolation");
+        check(Math.abs((camAngles.yaw - 180F) - 36F) < 0.0001F, "Keyframe headYaw includes TRACK_LOOK_YAW offset");
+        check(Math.abs(camAngles.pitch - 4F) < 0.0001F, "Keyframe pitch includes TRACK_LOOK_PITCH offset");
+
+        Vec3d camPos = new Vec3d(camEye.x, camEye.y, camEye.z);
+        Matrix4f eyeToCam = PovHandRenderer.createEyeToCameraMatrix(keyframes, entity, exactTick, eyeHeight, transition, camPos);
+        Vector3f delta = eyeToCam.getTranslation(new Vector3f());
+
+        check(delta.length() < 0.0001F, "World-space hand eye-to-camera offset is zero when camera uses keyframe eye");
+
+        Matrix4f expectedRot = PovHandRenderer.createEyeRotation(36F, 4F);
+        Matrix4f actualRot = PovHandRenderer.createEyeRotation(keyframes, entity, exactTick, transition);
+
+        check(actualRot.equals(expectedRot, 0.0001F), "World-space hand eye rotation matches keyframe headYaw/pitch");
+
+        /* LookTrack.TRACK_LOOK_AT must fall back to entity lerp */
+        LookTrack.getOrCreateLookAt(keyframes).insert(0F, new LookAtTarget());
+        Angle lookAtAngles = PovHeadLookEvaluator.interpolateKeyframeAngle(keyframes, exactTick, entity, 70F, transition);
+
+        check(Math.abs((lookAtAngles.yaw - 180F) - (-85F)) < 0.0001F, "TRACK_LOOK_AT falls back to entity headYaw lerp");
+        check(Math.abs(lookAtAngles.pitch - 42.5F) < 0.0001F, "TRACK_LOOK_AT falls back to entity pitch lerp");
+
+        /* Empty position channels must fall back to entity lerp */
+        ReplayKeyframes emptyKeyframes = new ReplayKeyframes("empty_sync");
+        Vector3d fallbackEye = PovHeadLookEvaluator.interpolateKeyframeEye(emptyKeyframes, exactTick, entity, eyeHeight, transition);
+
+        check(Math.abs(fallbackEye.x - 1D) < 0.0001D, "Empty X channel falls back to entity lerp");
+        check(Math.abs(fallbackEye.y - (60D + eyeHeight)) < 0.0001D, "Empty Y channel falls back to entity lerp");
     }
 
 

@@ -3,10 +3,12 @@ package mchorse.bbs_mod.pov.hand;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.actions.types.DamageActionClip;
+import mchorse.bbs_mod.camera.data.Angle;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.LiveActorState;
 import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
@@ -15,6 +17,7 @@ import mchorse.bbs_mod.forms.renderers.FormRenderer;
 import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
 import mchorse.bbs_mod.pov.camera.CameraShakeApplier;
 import mchorse.bbs_mod.pov.camera.PovFirstPersonModel;
+import mchorse.bbs_mod.pov.camera.PovHeadLookEvaluator;
 import mchorse.bbs_mod.pov.camera.PovPlaybackContext;
 import mchorse.bbs_mod.pov.camera.PovSmoothSneak;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
@@ -51,6 +54,7 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.LightType;
 import net.minecraft.world.World;
 import org.joml.Matrix4f;
+import org.joml.Vector3d;
 
 import java.util.function.Consumer;
 
@@ -408,6 +412,32 @@ public class PovHandRenderer
 
 
     /**
+     * Returns the keyframe-interpolated eye-local to world rotation matrix matching
+     * {@link #renderWorldSpace} and {@link PovHeadLookEvaluator}.
+     */
+    public static Matrix4f createEyeRotation(Replay replay, IEntity entity, float exactTick, float transition)
+    {
+        return createEyeRotation(replay != null ? replay.keyframes : null, entity, exactTick, transition);
+    }
+
+
+    /**
+     * Returns the keyframe-interpolated eye-local to world rotation matrix for {@code keyframes}.
+     */
+    public static Matrix4f createEyeRotation(ReplayKeyframes keyframes, IEntity entity, float exactTick, float transition)
+    {
+        if (entity == null)
+        {
+            return new Matrix4f();
+        }
+
+        Angle angles = PovHeadLookEvaluator.interpolateKeyframeAngle(keyframes, exactTick, entity, HAND_FOV, transition);
+
+        return createEyeRotation(angles.yaw - 180F, angles.pitch);
+    }
+
+
+    /**
      * Returns the eye-local to camera-relative transform matching {@link #renderWorldSpace}.
      */
     public static Matrix4f createEyeToCameraMatrix(Replay replay, IEntity entity, float exactTick, float transition, Vec3d camPos)
@@ -418,13 +448,26 @@ public class PovHandRenderer
         }
 
         double eyeHeight = PovSmoothSneak.computeEyeHeight(replay, entity.getForm(), exactTick);
-        double eyeX = Lerps.lerp(entity.getPrevX(), entity.getX(), transition);
-        double eyeY = Lerps.lerp(entity.getPrevY(), entity.getY(), transition) + eyeHeight;
-        double eyeZ = Lerps.lerp(entity.getPrevZ(), entity.getZ(), transition);
+
+        return createEyeToCameraMatrix(replay.keyframes, entity, exactTick, eyeHeight, transition, camPos);
+    }
+
+
+    /**
+     * Returns the eye-local to camera-relative transform for {@code keyframes} and {@code eyeHeight}.
+     */
+    public static Matrix4f createEyeToCameraMatrix(ReplayKeyframes keyframes, IEntity entity, float exactTick, double eyeHeight, float transition, Vec3d camPos)
+    {
+        if (entity == null || camPos == null)
+        {
+            return new Matrix4f();
+        }
+
+        Vector3d eye = PovHeadLookEvaluator.interpolateKeyframeEye(keyframes, exactTick, entity, eyeHeight, transition);
 
         return new Matrix4f()
-            .translate((float) (eyeX - camPos.x), (float) (eyeY - camPos.y), (float) (eyeZ - camPos.z))
-            .mul(createEyeRotation(entity, transition));
+            .translate((float) (eye.x - camPos.x), (float) (eye.y - camPos.y), (float) (eye.z - camPos.z))
+            .mul(createEyeRotation(keyframes, entity, exactTick, transition));
     }
 
 
@@ -459,20 +502,19 @@ public class PovHandRenderer
         }
 
         double eyeHeight = PovSmoothSneak.computeEyeHeight(replay, entity.getForm(), exactTick);
-        double eyeX = Lerps.lerp(entity.getPrevX(), entity.getX(), transition);
-        double eyeY = Lerps.lerp(entity.getPrevY(), entity.getY(), transition) + eyeHeight;
-        double eyeZ = Lerps.lerp(entity.getPrevZ(), entity.getZ(), transition);
-        float headYaw = (float) Lerps.lerpYaw(entity.getPrevHeadYaw(), entity.getHeadYaw(), transition);
-        float pitch = Lerps.lerp(entity.getPrevPitch(), entity.getPitch(), transition);
+        Vector3d eye = PovHeadLookEvaluator.interpolateKeyframeEye(replay, exactTick, entity, eyeHeight, transition);
+        Angle angles = PovHeadLookEvaluator.interpolateKeyframeAngle(replay, exactTick, entity, HAND_FOV, transition);
+        float headYaw = angles.yaw - 180F;
+        float pitch = angles.pitch;
         Vec3d camPos = context.camera().getPos();
-        int light = stencilMap != null ? LightmapTextureManager.MAX_LIGHT_COORDINATE : computeWorldLight(eyeX, eyeY, eyeZ);
+        int light = stencilMap != null ? LightmapTextureManager.MAX_LIGHT_COORDINATE : computeWorldLight(eye.x, eye.y, eye.z);
 
         MinecraftClient mc = MinecraftClient.getInstance();
         MatrixStack stack = context.matrixStack();
         PovHandMatrices.Snapshot snapshot = stencilMap != null ? PovHandMatrices.save() : null;
 
         stack.push();
-        stack.translate(eyeX - camPos.x, eyeY - camPos.y, eyeZ - camPos.z);
+        stack.translate(eye.x - camPos.x, eye.y - camPos.y, eye.z - camPos.z);
         stack.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(180F - headYaw));
         stack.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-pitch));
 

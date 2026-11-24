@@ -8,6 +8,7 @@ import mchorse.bbs_mod.film.replays.LookTrack;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.forms.entities.IEntity;
+import mchorse.bbs_mod.forms.entities.MCEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.pov.clip.PovClip;
@@ -144,14 +145,19 @@ public class PovHeadLookEvaluator
     }
 
 
-    private static Vector3d interpolateKeyframeEye(Replay replay, float replayTick, IEntity entity, double eyeHeight, float transition)
+    public static Vector3d interpolateKeyframeEye(Replay replay, float replayTick, IEntity entity, double eyeHeight, float transition)
     {
-        if (replay == null || replay.keyframes == null)
+        return interpolateKeyframeEye(replay != null ? replay.keyframes : null, replayTick, entity, eyeHeight, transition);
+    }
+
+
+    public static Vector3d interpolateKeyframeEye(ReplayKeyframes keyframes, float replayTick, IEntity entity, double eyeHeight, float transition)
+    {
+        if (keyframes == null || entity instanceof MCEntity)
         {
             return interpolateEntityEye(entity, eyeHeight, transition);
         }
 
-        ReplayKeyframes keyframes = replay.keyframes;
         double x = keyframes.x.isEmpty() ? Lerps.lerp(entity.getPrevX(), entity.getX(), transition) : keyframes.x.interpolate(replayTick);
         double y = keyframes.y.isEmpty() ? Lerps.lerp(entity.getPrevY(), entity.getY(), transition) : keyframes.y.interpolate(replayTick);
         double z = keyframes.z.isEmpty() ? Lerps.lerp(entity.getPrevZ(), entity.getZ(), transition) : keyframes.z.interpolate(replayTick);
@@ -160,14 +166,19 @@ public class PovHeadLookEvaluator
     }
 
 
-    private static Angle interpolateKeyframeAngle(Replay replay, float replayTick, IEntity entity, float fov, float transition)
+    public static Angle interpolateKeyframeAngle(Replay replay, float replayTick, IEntity entity, float fov, float transition)
     {
-        if (replay == null || replay.keyframes == null)
+        return interpolateKeyframeAngle(replay != null ? replay.keyframes : null, replayTick, entity, fov, transition);
+    }
+
+
+    public static Angle interpolateKeyframeAngle(ReplayKeyframes keyframes, float replayTick, IEntity entity, float fov, float transition)
+    {
+        if (keyframes == null || entity instanceof MCEntity)
         {
             return interpolateEntityAngle(entity, fov, transition);
         }
 
-        ReplayKeyframes keyframes = replay.keyframes;
         BaseValue lookAtVal = keyframes.get(LookTrack.TRACK_LOOK_AT);
 
         if (lookAtVal instanceof KeyframeChannel<?> lookAtCh && !lookAtCh.isEmpty())

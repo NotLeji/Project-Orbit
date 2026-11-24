@@ -98,7 +98,7 @@ public class PovBodyPartGizmoDrag
         Pair<String, TransformSpace> target = panel.povEditor != null ? panel.povEditor.getSelectedTargetBone() : null;
         String boneKey = target != null && target.a != null ? target.a : "";
         TransformSpace space = target != null && target.b != null ? target.b : transform.getSpace();
-        Matrix4f eyeRotation = PovHandRenderer.createEyeRotation(entity, transition);
+        Matrix4f eyeRotation = PovHandRenderer.createEyeRotation(replay, entity, exactTick, transition);
         Matrix4f localBase = resolveTargetMatrix(panel, space, null);
         Matrix4f eyeToCam = PovHandRenderer.createEyeToCameraMatrix(
             replay,

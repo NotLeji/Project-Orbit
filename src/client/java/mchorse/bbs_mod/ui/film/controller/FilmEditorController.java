@@ -19,6 +19,7 @@ import mchorse.bbs_mod.forms.entities.StubEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.utils.RenderFrame;
 import mchorse.bbs_mod.pov.camera.PovFirstPersonModel;
+import mchorse.bbs_mod.pov.camera.PovPlaybackContext;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.pov.hand.PovHandPicking;
@@ -230,8 +231,11 @@ public class FilmEditorController extends BaseFilmController
         }
         else if (visibility.renderWorldHands())
         {
-            float transition = this.getTransition(entity, context.tickCounter().getTickDelta(false));
-            float cursor = this.getTick() + transition;
+            float tickDelta = context.tickCounter().getTickDelta(false);
+            float cursor = PovPlaybackContext.getRunnerCursor(this.controller.panel.getRunner(), tickDelta);
+            float transition = entity == this.controller.getControlled()
+                ? this.getTransition(entity, tickDelta)
+                : cursor - (int) Math.floor(cursor);
             PovClip activeClip = visibility.activeClip();
             boolean handsActive = PovHandRenderer.areHandsActive(activeClip, replay, cursor);
             boolean cameraShake = activeClip == null || activeClip.cameraShake.get();
