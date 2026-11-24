@@ -51,14 +51,6 @@ public abstract class HeldItemRendererPovMixin implements PovHandRenderer.HeldIt
     )
     private void bbsPov$onRenderItem(float tickDelta, MatrixStack matrices, VertexConsumerProvider.Immediate vertexConsumers, ClientPlayerEntity player, int light, CallbackInfo ci)
     {
-        if (PovHandRenderer.isRenderingIrisHand())
-        {
-            PovHandRenderer.renderIrisInGame(matrices, vertexConsumers, tickDelta, light);
-            ci.cancel();
-
-            return;
-        }
-
         if (PovHandRenderer.shouldRenderInGame())
         {
             ci.cancel();

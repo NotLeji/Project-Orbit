@@ -1,7 +1,6 @@
 package mchorse.bbs_mod.pov.hand;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.systems.VertexSorter;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
@@ -21,48 +20,29 @@ import mchorse.bbs_mod.ui.utils.GizmoDrag;
 import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.Pair;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.render.Camera;
-import net.minecraft.client.render.LightmapTextureManager;
-import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.util.math.MatrixStack;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
-import org.joml.Matrix4fStack;
 
 /**
- * Coordinates stencil picking, visual gizmo capture, and viewport click handling for first-person
- * POV hands and attached bodyparts when {@link UIFilmController#CAMERA_MODE_POV} is active.
+ * Coordinates 3D world-space stencil picking, visual gizmo capture, and viewport click handling
+ * for POV hands and attached bodyparts across both main and secondary film preview panes.
  */
 public class PovHandPicking
 {
     /**
-     * Returns whether first-person POV hand/bodypart picking and gizmos are active in {@code panel}
-     * (either in 1P 70-degree hand space or in 3D world space for dual-preview secondary panes).
+     * Returns whether world-space POV hand/bodypart picking and gizmos are active for the focused
+     * viewport of {@code panel}.
      */
     public static boolean isPovGizmoActive(UIFilmPanel panel)
     {
-        return isScreenSpacePovGizmoActive(panel) || isWorldSpacePovGizmoActive(panel);
-    }
-
-
-    /**
-     * Returns whether POV hand gizmos are active in the {@code 70°} screen-space hand pass.
-     * Always {@code false} now that both main and secondary viewports render POV hands in 3D world space.
-     */
-    public static boolean isScreenSpacePovGizmoActive(UIFilmPanel panel)
-    {
-        return false;
-    }
-
-
-    /**
-     * Returns whether POV hand gizmos are active in 3D world space for the focused viewport
-     * (main POV / Camera+PovClip viewport or secondary dual-preview pane).
-     */
-    public static boolean isWorldSpacePovGizmoActive(UIFilmPanel panel)
-    {
-        if (!hasEditablePovState(panel))
+        if (panel == null
+            || panel.getData() == null
+            || panel.getController() == null
+            || panel.povEditor == null
+            || !panel.isPovEditorSelected()
+            || panel.getReplay() == null
+            || panel.isFlying())
         {
             return false;
         }
@@ -76,32 +56,9 @@ public class PovHandPicking
     }
 
 
-    private static boolean hasEditablePovState(UIFilmPanel panel)
-    {
-        return panel != null
-            && panel.getData() != null
-            && panel.getController() != null
-            && panel.povEditor != null
-            && panel.isPovEditorSelected()
-            && panel.getReplay() != null
-            && !panel.isFlying();
-    }
-
-
     /**
-     * Returns the projection matrix matching the {@code 70°} screen-space POV hand pass, or {@code null}
-     * (so world-space POV gizmos in Camera 2 use the scene camera projection).
-     */
-    public static Matrix4f getActiveProjection(UIFilmPanel panel)
-    {
-        return isScreenSpacePovGizmoActive(panel) && panel.povEditor.getEditableTransform() != null
-            ? PovHandRenderer.createHandProjection(PovHandRenderer.getGameAspect())
-            : null;
-    }
-
-
-    /**
-     * Renders the active replay's POV hands, bodyparts, and gizmo handles into {@code stencilMap}.
+     * Renders the active replay's POV hands, bodyparts, and gizmo handles into {@code stencilMap}
+     * in 3D world space.
      */
     public static void renderStencil(UIFilmController controller, WorldRenderContext renderContext, StencilMap stencilMap)
     {
@@ -113,7 +70,7 @@ public class PovHandPicking
         Replay replay = controller.panel.getReplay();
         IEntity entity = controller.getCurrentEntity();
 
-        if (replay == null)
+        if (replay == null || entity == null)
         {
             return;
         }
@@ -121,115 +78,28 @@ public class PovHandPicking
         UIContext uiContext = controller.getContext();
         float transition = controller.isPlaying() ? renderContext.tickCounter().getTickDelta(false) : (uiContext == null ? 0F : uiContext.getTransition());
         float cursor = controller.panel.getKeyframeCursor(transition);
+        PovClip activeClip = PovCameraClips.getActivePovClip(controller.panel.getData().camera, (int) Math.floor(cursor));
+        boolean cameraShake = activeClip == null || activeClip.cameraShake.get();
+        Matrix4f gizmoView = new Matrix4f(RenderSystem.getModelViewMatrix())
+            .mul(renderContext.matrixStack().peek().getPositionMatrix());
 
-        if (isWorldSpacePovGizmoActive(controller.panel))
-        {
-            if (entity == null)
+        PovHandRenderer.renderWorldSpace(
+            renderContext,
+            replay,
+            entity,
+            replay.getTick(cursor),
+            transition,
+            !controller.isPlaying(),
+            cameraShake,
+            stencilMap,
+            (baseMatrix) ->
             {
-                return;
-            }
-
-            PovClip activeClip = PovCameraClips.getActivePovClip(controller.panel.getData().camera, (int) Math.floor(cursor));
-            boolean cameraShake = activeClip == null || activeClip.cameraShake.get();
-            Matrix4f gizmoView = new Matrix4f(RenderSystem.getModelViewMatrix())
-                .mul(renderContext.matrixStack().peek().getPositionMatrix());
-
-            PovHandRenderer.renderWorldSpace(
-                renderContext,
-                replay,
-                entity,
-                replay.getTick(cursor),
-                transition,
-                !controller.isPlaying(),
-                cameraShake,
-                stencilMap,
-                (baseMatrix) ->
+                if (UIBaseMenu.shouldRenderAxes() && controller.panel.isPovEditorSelected())
                 {
-                    if (UIBaseMenu.shouldRenderAxes() && controller.panel.isPovEditorSelected())
-                    {
-                        renderGizmoIntoStack(controller.panel, new MatrixStack(), true, gizmoView, controller.panel.lastProjection, baseMatrix);
-                    }
+                    renderGizmoIntoStack(controller.panel, true, gizmoView, controller.panel.lastProjection, baseMatrix);
                 }
-            );
-
-            return;
-        }
-
-        Camera cam = renderContext.camera();
-        VertexConsumerProvider.Immediate consumers = MinecraftClient.getInstance().getBufferBuilders().getEntityVertexConsumers();
-
-        Matrix4f oldProj = new Matrix4f(RenderSystem.getProjectionMatrix());
-        Matrix4fStack mvStack = RenderSystem.getModelViewStack();
-
-        RenderSystem.setProjectionMatrix(PovHandRenderer.createHandProjection(PovHandRenderer.getGameAspect()), VertexSorter.BY_Z);
-        mvStack.pushMatrix();
-        mvStack.identity();
-        RenderSystem.applyModelViewMatrix();
-
-        MatrixStack handStack = new MatrixStack();
-
-        PovHandRenderer.setRenderingStencil(true);
-
-        try
-        {
-            PovHandRenderer.renderInContext(
-                replay,
-                entity,
-                replay.getTick(cursor),
-                transition,
-                handStack,
-                consumers,
-                LightmapTextureManager.MAX_LIGHT_COORDINATE,
-                cam.getYaw(),
-                cam.getPitch(),
-                stencilMap
-            );
-            consumers.draw();
-
-            if (UIBaseMenu.shouldRenderAxes() && controller.panel.isPovEditorSelected())
-            {
-                renderGizmoIntoStack(controller.panel, handStack, true, null, null, null);
             }
-        }
-        finally
-        {
-            PovHandRenderer.setRenderingStencil(false);
-            mvStack.popMatrix();
-            RenderSystem.applyModelViewMatrix();
-            RenderSystem.setProjectionMatrix(oldProj, VertexSorter.BY_Z);
-        }
-    }
-
-
-    /**
-     * Captures the visual gizmo placement in {@code 70°} hand space when {@code UIPovEditor}
-     * is editing in {@link UIFilmController#CAMERA_MODE_POV} or an active POV clip.
-     */
-    public static boolean captureVisualGizmo(UIFilmPanel panel)
-    {
-        if (!isScreenSpacePovGizmoActive(panel) || !panel.isPovEditorSelected() || !UIBaseMenu.shouldRenderAxes())
-        {
-            return false;
-        }
-
-        Matrix4f oldProj = new Matrix4f(RenderSystem.getProjectionMatrix());
-        Matrix4fStack mvStack = RenderSystem.getModelViewStack();
-
-        RenderSystem.setProjectionMatrix(PovHandRenderer.createHandProjection(PovHandRenderer.getGameAspect()), VertexSorter.BY_Z);
-        mvStack.pushMatrix();
-        mvStack.identity();
-        RenderSystem.applyModelViewMatrix();
-
-        try
-        {
-            return renderGizmoIntoStack(panel, new MatrixStack(), false, null, null, null);
-        }
-        finally
-        {
-            mvStack.popMatrix();
-            RenderSystem.applyModelViewMatrix();
-            RenderSystem.setProjectionMatrix(oldProj, VertexSorter.BY_Z);
-        }
+        );
     }
 
 
@@ -239,16 +109,16 @@ public class PovHandPicking
      */
     public static boolean captureWorldVisualGizmo(UIFilmPanel panel, Matrix4f gizmoView, Matrix4f baseMatrix)
     {
-        if (!isWorldSpacePovGizmoActive(panel) || !panel.isPovEditorSelected() || !UIBaseMenu.shouldRenderAxes())
+        if (!isPovGizmoActive(panel) || !UIBaseMenu.shouldRenderAxes())
         {
             return false;
         }
 
-        return renderGizmoIntoStack(panel, new MatrixStack(), false, gizmoView, panel.lastProjection, baseMatrix);
+        return renderGizmoIntoStack(panel, false, gizmoView, panel.lastProjection, baseMatrix);
     }
 
 
-    private static boolean renderGizmoIntoStack(UIFilmPanel panel, MatrixStack stack, boolean stencil, Matrix4f gizmoView, Matrix4f projection, Matrix4f worldBaseMatrix)
+    private static boolean renderGizmoIntoStack(UIFilmPanel panel, boolean stencil, Matrix4f gizmoView, Matrix4f projection, Matrix4f worldBaseMatrix)
     {
         if (panel.povEditor == null)
         {
@@ -264,18 +134,18 @@ public class PovHandPicking
 
         Pair<String, TransformSpace> target = panel.povEditor.getSelectedTargetBone();
         TransformSpace space = target != null ? target.b : editable.getSpace();
-        Matrix4f matrix = worldBaseMatrix != null
-            ? PovBodyPartGizmoDrag.resolveWorldDisplayMatrix(panel, space, projection, worldBaseMatrix)
-            : PovBodyPartGizmoDrag.resolveDisplayMatrix(panel, space);
+        Matrix4f matrix = PovBodyPartGizmoDrag.resolveWorldDisplayMatrix(panel, space, projection, worldBaseMatrix);
 
         if (matrix == null)
         {
             return false;
         }
 
+        MatrixStack stack = new MatrixStack();
+
         stack.push();
         MatrixStackUtils.multiply(stack, MatrixStackUtils.stripScale(matrix));
-        Gizmo.INSTANCE.reorientForSpace(stack, space, worldBaseMatrix != null ? gizmoView : new Matrix4f(), new Matrix3f());
+        Gizmo.INSTANCE.reorientForSpace(stack, space, gizmoView, new Matrix3f());
 
         if (stencil)
         {

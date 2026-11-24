@@ -37,7 +37,6 @@ import mchorse.bbs_mod.ui.framework.elements.overlay.UIMessageFolderOverlayPanel
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIMessageOverlayPanel;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
 import mchorse.bbs_mod.ui.pov.PovOverlayGizmo;
-import mchorse.bbs_mod.ui.video.UIGpuCodecWarningOverlayPanel;
 import mchorse.bbs_mod.video.VideoSettingsHelper;
 import mchorse.bbs_mod.ui.utils.Area;
 import mchorse.bbs_mod.ui.utils.UI;
@@ -54,8 +53,6 @@ import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.Clips;
 import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.joml.Vectors;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.util.math.RotationAxis;
 import org.joml.Matrix4fStack;
 import org.joml.Vector2i;
@@ -66,7 +63,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
-import java.util.function.Consumer;
 
 public class UIFilmPreview extends UIElement
 {

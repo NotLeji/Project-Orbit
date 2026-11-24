@@ -23,7 +23,6 @@ import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.pov.hand.PovHandPicking;
 import mchorse.bbs_mod.pov.hand.PovHandRenderer;
-import mchorse.bbs_mod.pov.hud.PovHudRenderer;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.settings.values.ui.ValueOnionSkin;
 import mchorse.bbs_mod.utils.CollectionUtils;
@@ -233,11 +232,8 @@ public class FilmEditorController extends BaseFilmController
         {
             float transition = this.getTransition(entity, context.tickCounter().getTickDelta(false));
             float cursor = this.getTick() + transition;
-            float exactTick = replay.getTick(cursor);
             PovClip activeClip = visibility.activeClip();
-            float clipRelTick = activeClip == null ? 0F : cursor - activeClip.tick.get();
-            boolean handsActive = (activeClip == null || activeClip.isHandsActive(clipRelTick))
-                && !PovHudRenderer.isSpectatorMode(activeClip, clipRelTick, replay, exactTick);
+            boolean handsActive = PovHandRenderer.areHandsActive(activeClip, replay, cursor);
             boolean cameraShake = activeClip == null || activeClip.cameraShake.get();
 
             if (handsActive)
@@ -253,7 +249,7 @@ public class FilmEditorController extends BaseFilmController
                     context,
                     replay,
                     entity,
-                    exactTick,
+                    replay.getTick(cursor),
                     transition,
                     !this.controller.isPlaying(),
                     cameraShake,
@@ -396,21 +392,7 @@ public class FilmEditorController extends BaseFilmController
 
         PovVisibility visibility = this.resolvePovVisibility(replay, entity, this.controller.getFocusedPane());
 
-        if (!visibility.renderWorldHands())
-        {
-            return false;
-        }
-
-        float cursor = this.getTick();
-        PovClip activeClip = visibility.activeClip();
-        float clipRelTick = activeClip == null ? 0F : cursor - activeClip.tick.get();
-
-        if (activeClip != null && !activeClip.isHandsActive(clipRelTick))
-        {
-            return false;
-        }
-
-        return !PovHudRenderer.isSpectatorMode(activeClip, clipRelTick, replay, replay.getTick(cursor));
+        return visibility.renderWorldHands() && PovHandRenderer.areHandsActive(visibility.activeClip(), replay, this.getTick());
     }
 
 

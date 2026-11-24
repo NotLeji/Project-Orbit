@@ -1,27 +1,19 @@
 package mchorse.bbs_mod.mixin.client.iris;
 
-import mchorse.bbs_mod.pov.hand.HandSampler;
-import mchorse.bbs_mod.pov.hand.HandState;
-import mchorse.bbs_mod.pov.hand.PovHandDepthManager;
 import mchorse.bbs_mod.pov.hand.PovHandRenderer;
 import mchorse.bbs_mod.utils.iris.IrisUtils;
-import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.pathways.HandRenderer;
 import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.GameRenderer;
-import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.item.ItemStack;
-import org.joml.Matrix4f;
-import org.joml.Matrix4fc;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Integrates Iris's {@link HandRenderer} with offscreen/stencil suppression and
- * Form-backed POV hand projection and compressed {@code [0.4375, 0.5625]} depth handling.
+ * Integrates Iris's {@link HandRenderer} with offscreen/stencil suppression and disables
+ * Iris's separate hand pass while BBS renders POV hands in 3D world space.
  */
 @Mixin(value = HandRenderer.class, remap = false)
 public class HandRendererMixin
@@ -32,13 +24,6 @@ public class HandRendererMixin
         if (IrisUtils.isRenderingOffscreen() || PovHandRenderer.isRenderingStencil())
         {
             info.setReturnValue(false);
-
-            return;
-        }
-
-        if (PovHandRenderer.isRenderingIrisHand())
-        {
-            info.setReturnValue(true);
         }
     }
 
@@ -59,13 +44,6 @@ public class HandRendererMixin
         if (IrisUtils.isRenderingOffscreen() || PovHandRenderer.isRenderingStencil())
         {
             info.setReturnValue(false);
-
-            return;
-        }
-
-        if (PovHandRenderer.shouldRenderInGame())
-        {
-            info.setReturnValue(PovHandRenderer.isPovHandTranslucent(stack));
         }
     }
 
@@ -79,85 +57,6 @@ public class HandRendererMixin
             || PovHandRenderer.shouldRenderInGame())
         {
             info.setReturnValue(false);
-        }
-    }
-
-
-    @Inject(method = "setupGlState", at = @At("HEAD"), cancellable = true)
-    private void onSetupGlState(GameRenderer gameRenderer, Camera camera, Matrix4fc modelMatrix, float tickDelta, CallbackInfoReturnable<MatrixStack> info)
-    {
-        if (PovHandRenderer.shouldRenderInGame())
-        {
-            Matrix4f projection = new Matrix4f()
-                .scale(1F, 1F, HandRenderer.DEPTH)
-                .mul(PovHandRenderer.createHandProjection(PovHandRenderer.getGameAspect()));
-
-            gameRenderer.loadProjectionMatrix(projection);
-            info.setReturnValue(new MatrixStack());
-        }
-    }
-
-
-    @Inject(method = "renderSolid", at = @At("HEAD"))
-    private void onRenderSolidHead(CallbackInfo info)
-    {
-        if (PovHandRenderer.shouldRenderInGame() && Iris.isPackInUseQuick())
-        {
-            PovHandRenderer.RenderTarget target = PovHandRenderer.resolveRenderTarget(0F);
-
-            if (target != null)
-            {
-                HandState state = HandSampler.sample(target.replay, target.exactTick);
-
-                if (state.visible)
-                {
-                    PovHandRenderer.setRenderingIrisHand(true);
-                    PovHandDepthManager.beginIrisSolidDepth(state.worldInteraction, state.replayInteraction);
-                }
-            }
-        }
-    }
-
-
-    @Inject(method = "renderSolid", at = @At("RETURN"))
-    private void onRenderSolidReturn(CallbackInfo info)
-    {
-        if (PovHandRenderer.isRenderingIrisHand())
-        {
-            PovHandDepthManager.endIrisSolidDepth();
-            PovHandRenderer.setRenderingIrisHand(false);
-        }
-    }
-
-
-    @Inject(method = "renderTranslucent", at = @At("HEAD"))
-    private void onRenderTranslucentHead(CallbackInfo info)
-    {
-        if (PovHandRenderer.shouldRenderInGame() && Iris.isPackInUseQuick() && PovHandRenderer.isPovHandTranslucent((ItemStack) null))
-        {
-            PovHandRenderer.RenderTarget target = PovHandRenderer.resolveRenderTarget(0F);
-
-            if (target != null)
-            {
-                HandState state = HandSampler.sample(target.replay, target.exactTick);
-
-                if (state.visible)
-                {
-                    PovHandRenderer.setRenderingIrisHand(true);
-                    PovHandDepthManager.beginIrisTranslucentDepth(state.worldInteraction, state.replayInteraction);
-                }
-            }
-        }
-    }
-
-
-    @Inject(method = "renderTranslucent", at = @At("RETURN"))
-    private void onRenderTranslucentReturn(CallbackInfo info)
-    {
-        if (PovHandRenderer.isRenderingIrisHand())
-        {
-            PovHandDepthManager.endIrisTranslucentDepth();
-            PovHandRenderer.setRenderingIrisHand(false);
         }
     }
 }

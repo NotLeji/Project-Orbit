@@ -67,7 +67,7 @@ public class BbsClientExtraTools
 
         registry.register(new McpTool(
             "bbs_camera_set_mode",
-            "Set editor camera POV mode (camera, free, orbit, first_person, third_person_back, third_person_front or 0..5).",
+            "Set editor camera POV mode (camera, free, orbit, first_person, third_person_back, third_person_front, pov or 0..6).",
             true,
             cameraSetModeSchema(),
             (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> setCameraMode(args)).toString())

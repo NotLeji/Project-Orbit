@@ -752,9 +752,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
     @Override
     public Matrix4f getGizmoProjection()
     {
-        Matrix4f povProjection = PovHandPicking.getActiveProjection(this.panel);
-
-        return povProjection != null ? povProjection : this.panel.lastProjection;
+        return this.panel.lastProjection;
     }
 
     @Override
@@ -1172,7 +1170,6 @@ public class UIFilmController extends UIElement implements GizmoViewport
 
             if (focused)
             {
-                PovHandPicking.captureVisualGizmo(this.panel);
                 PovHandPicking.configureHotkeyDrag(this.panel, this.getContext());
             }
 

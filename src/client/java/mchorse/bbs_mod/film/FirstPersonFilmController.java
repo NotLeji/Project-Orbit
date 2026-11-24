@@ -6,7 +6,6 @@ import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.pov.camera.PovFirstPersonModel;
 import mchorse.bbs_mod.pov.camera.PovPlaybackContext;
 import mchorse.bbs_mod.pov.hand.PovHandRenderer;
-import mchorse.bbs_mod.pov.hud.PovHudRenderer;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 
 public class FirstPersonFilmController extends WorldFilmController
@@ -41,8 +40,7 @@ public class FirstPersonFilmController extends WorldFilmController
                     super.renderEntity(context, replay, entity);
                 }
             }
-            else if ((playback.povClip == null || playback.povClip.isHandsActive(clipRelTick))
-                && !PovHudRenderer.isSpectatorMode(playback.povClip, clipRelTick, replay, exactTick))
+            else if (PovHandRenderer.areHandsActive(playback.povClip, replay, cursor))
             {
                 boolean cameraShake = playback.povClip == null || playback.povClip.cameraShake.get();
 

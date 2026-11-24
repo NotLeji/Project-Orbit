@@ -41,7 +41,7 @@ import java.util.function.Supplier;
 
 /**
  * Builds {@link GizmoDrag} snapshots (finite-difference Jacobian, frame axes, and arcball basis)
- * for POV hand bones and attached bodyparts in the {@code 70°} hand projection.
+ * for POV hand bones and attached bodyparts in 3D world space.
  */
 public class PovBodyPartGizmoDrag
 {
@@ -62,8 +62,7 @@ public class PovBodyPartGizmoDrag
 
 
     /**
-     * Builds a {@link GizmoDrag} anchored at the currently rendered POV gizmo for {@code panel}
-     * (in {@code 70°} hand space for POV panes, or in 3D world space for Camera 2).
+     * Builds a {@link GizmoDrag} anchored at the currently rendered world-space POV gizmo for {@code panel}.
      */
     public static GizmoDrag build(UIFilmPanel panel, Area viewport, UIPropTransform transform, float transition)
     {
@@ -72,8 +71,7 @@ public class PovBodyPartGizmoDrag
             return null;
         }
 
-        boolean worldSpace = PovHandPicking.isWorldSpacePovGizmoActive(panel);
-        Camera dragCamera = worldSpace ? panel.getCamera() : createPovCamera();
+        Camera dragCamera = panel.getCamera();
         GizmoDrag drag = GizmoDrag.fromRenderedGizmo(dragCamera, viewport);
 
         if (drag == null)
@@ -91,7 +89,7 @@ public class PovBodyPartGizmoDrag
         Replay replay = panel.getReplay();
         IEntity entity = panel.getController().getCurrentEntity();
 
-        if (replay == null)
+        if (replay == null || entity == null)
         {
             return drag;
         }
@@ -100,27 +98,17 @@ public class PovBodyPartGizmoDrag
         Pair<String, TransformSpace> target = panel.povEditor != null ? panel.povEditor.getSelectedTargetBone() : null;
         String boneKey = target != null && target.a != null ? target.a : "";
         TransformSpace space = target != null && target.b != null ? target.b : transform.getSpace();
-        Matrix4f eyeRotation = worldSpace && entity != null ? PovHandRenderer.createEyeRotation(entity, transition) : null;
-        Vector3f displayOffset;
-
-        if (worldSpace && entity != null)
-        {
-            Matrix4f localBase = resolveCurrentMatrix(panel, space);
-            Matrix4f eyeToCam = PovHandRenderer.createEyeToCameraMatrix(
-                replay,
-                entity,
-                exactTick,
-                transition,
-                new Vec3d(dragCamera.position.x, dragCamera.position.y, dragCamera.position.z)
-            );
-            Matrix4f mv = localBase == null ? null : new Matrix4f(dragCamera.view).mul(eyeToCam).mul(localBase);
-
-            displayOffset = resolveDisplayOffset(mv, dragCamera.projection, isBareArmRootBone(panel));
-        }
-        else
-        {
-            displayOffset = resolveDisplayOffset(panel, resolveCurrentMatrix(panel, space));
-        }
+        Matrix4f eyeRotation = PovHandRenderer.createEyeRotation(entity, transition);
+        Matrix4f localBase = resolveTargetMatrix(panel, space, null);
+        Matrix4f eyeToCam = PovHandRenderer.createEyeToCameraMatrix(
+            replay,
+            entity,
+            exactTick,
+            transition,
+            new Vec3d(dragCamera.position.x, dragCamera.position.y, dragCamera.position.z)
+        );
+        Matrix4f mv = localBase == null ? null : new Matrix4f(dragCamera.view).mul(eyeToCam).mul(localBase);
+        Vector3f displayOffset = resolveDisplayOffset(mv, dragCamera.projection, isBareArmRootBone(panel));
 
         Supplier<Matrix4f> fullSampler = () -> transformToDragSpace(eyeRotation, applyDisplayOffset(sampleTargetMatrix(replay, entity, exactTick, transition, boneKey, true), displayOffset));
         Supplier<Matrix4f> originSampler = () -> transformToDragSpace(eyeRotation, applyDisplayOffset(sampleTargetMatrix(replay, entity, exactTick, transition, boneKey, false), displayOffset));
@@ -156,33 +144,7 @@ public class PovBodyPartGizmoDrag
      */
     public static Matrix4f resolveWorldDisplayMatrix(UIFilmPanel panel, TransformSpace space, Matrix4f projection, Matrix4f worldBaseMatrix)
     {
-        if (panel == null)
-        {
-            return null;
-        }
-
-        Pair<String, TransformSpace> target = panel.povEditor != null ? panel.povEditor.getSelectedTargetBone() : null;
-        String key = target != null && target.a != null ? target.a : "";
-        boolean ownFrame = space == null || space.placesOnOwnFrame();
-        Matrix4f base = !key.isEmpty() ? (ownFrame ? PovHandMatrices.getFull(key) : PovHandMatrices.getOrigin(key)) : null;
-
-        if (base == null)
-        {
-            Replay replay = panel.getReplay();
-            IEntity entity = panel.getController().getCurrentEntity();
-
-            if (replay != null)
-            {
-                float exactTick = replay.getTick(panel.getKeyframeCursor(0F));
-                Matrix4f sampled = sampleTargetMatrix(replay, entity, exactTick, 0F, key, ownFrame);
-
-                base = worldBaseMatrix != null && sampled != null ? new Matrix4f(worldBaseMatrix).mul(sampled) : sampled;
-            }
-            else
-            {
-                base = PovHandMatrices.getFallbackBodyPartMatrix();
-            }
-        }
+        Matrix4f base = resolveTargetMatrix(panel, space, worldBaseMatrix);
 
         if (base == null)
         {
@@ -196,11 +158,7 @@ public class PovBodyPartGizmoDrag
     }
 
 
-    /**
-     * Resolves the camera-space matrix for the currently edited POV target ({@code space}
-     * selects full bone matrix vs. parent/origin frame).
-     */
-    public static Matrix4f resolveCurrentMatrix(UIFilmPanel panel, TransformSpace space)
+    private static Matrix4f resolveTargetMatrix(UIFilmPanel panel, TransformSpace space, Matrix4f worldBaseMatrix)
     {
         if (panel == null)
         {
@@ -223,28 +181,12 @@ public class PovBodyPartGizmoDrag
         if (replay != null)
         {
             float exactTick = replay.getTick(panel.getKeyframeCursor(0F));
+            Matrix4f sampled = sampleTargetMatrix(replay, entity, exactTick, 0F, key, ownFrame);
 
-            return sampleTargetMatrix(replay, entity, exactTick, 0F, key, ownFrame);
+            return worldBaseMatrix != null && sampled != null ? new Matrix4f(worldBaseMatrix).mul(sampled) : sampled;
         }
 
         return PovHandMatrices.getFallbackBodyPartMatrix();
-    }
-
-
-    /**
-     * Resolves the camera-space matrix shifted by the display offset so off-screen shoulder pivots
-     * anchor their 3D gizmo on the visible forearm/hand segment.
-     */
-    public static Matrix4f resolveDisplayMatrix(UIFilmPanel panel, TransformSpace space)
-    {
-        Matrix4f base = resolveCurrentMatrix(panel, space);
-
-        if (base == null)
-        {
-            return null;
-        }
-
-        return applyDisplayOffset(base, resolveDisplayOffset(panel, base));
     }
 
 
@@ -349,17 +291,6 @@ public class PovBodyPartGizmoDrag
         }
 
         return new Vector3f();
-    }
-
-
-    /**
-     * Resolves the local display offset for the currently selected POV gizmo bone in {@code panel}.
-     */
-    public static Vector3f resolveDisplayOffset(UIFilmPanel panel, Matrix4f boneMatrix)
-    {
-        Matrix4f projection = PovHandRenderer.createHandProjection(PovHandRenderer.getGameAspect());
-
-        return resolveDisplayOffset(boneMatrix, projection, isBareArmRootBone(panel));
     }
 
 

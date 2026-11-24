@@ -1,7 +1,6 @@
 package mchorse.bbs_mod.pov.hand;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.systems.VertexSorter;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.actions.types.DamageActionClip;
 import mchorse.bbs_mod.client.BBSRendering;
@@ -35,18 +34,13 @@ import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.colors.OverlayBlend;
 import mchorse.bbs_mod.utils.pose.PoseTransform;
-import net.minecraft.block.Block;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
-import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.LightmapTextureManager;
 import net.minecraft.client.render.OverlayTexture;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.RenderLayers;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.item.HeldItemRenderer;
 import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.item.BlockItem;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.Arm;
 import net.minecraft.util.Hand;
@@ -57,7 +51,6 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.LightType;
 import net.minecraft.world.World;
 import org.joml.Matrix4f;
-import org.joml.Matrix4fStack;
 
 import java.util.function.Consumer;
 
@@ -72,7 +65,6 @@ public class PovHandRenderer
     public static final float HAND_FAR = 100.0F;
 
     private static boolean inHandEditor;
-    private static boolean renderingIrisHand;
     private static boolean renderingStencil;
     private static Form activeHandForm;
     private static HandState activeHandState;
@@ -93,18 +85,6 @@ public class PovHandRenderer
     public static boolean isInHandEditor()
     {
         return inHandEditor;
-    }
-
-
-    public static boolean isRenderingIrisHand()
-    {
-        return renderingIrisHand;
-    }
-
-
-    public static void setRenderingIrisHand(boolean value)
-    {
-        renderingIrisHand = value;
     }
 
 
@@ -378,99 +358,24 @@ public class PovHandRenderer
 
 
     /**
-     * Renders the POV hands in the standard (non-Iris) world pass with {@code 70°} projection and depth setup.
+     * Returns whether POV hands should render for {@code activeClip} and {@code replay} at {@code cursor}
+     * (hands enabled on the clip and not hidden by spectator mode).
      */
-    public static void renderStandardInGame(float tickDelta, VertexConsumerProvider.Immediate vertexConsumers, int light)
-    {
-        RenderTarget target = resolveRenderTarget(tickDelta);
-
-        if (target == null)
-        {
-            return;
-        }
-
-        HandState state = HandSampler.sample(target.replay, target.exactTick);
-
-        if (!state.visible)
-        {
-            return;
-        }
-
-        Matrix4f oldProj = new Matrix4f(RenderSystem.getProjectionMatrix());
-        Matrix4fStack mvStack = RenderSystem.getModelViewStack();
-
-        PovHandDepthManager.beginStandardHandDepth(state.worldInteraction, state.replayInteraction);
-        RenderSystem.setProjectionMatrix(createHandProjection(getGameAspect()), VertexSorter.BY_Z);
-        mvStack.pushMatrix();
-        mvStack.identity();
-        RenderSystem.applyModelViewMatrix();
-
-        try
-        {
-            MinecraftClient mc = MinecraftClient.getInstance();
-            Camera cam = mc.gameRenderer.getCamera();
-            int camLight = computeCameraLight(cam, light);
-
-            renderHandsInternal(target, state, new MatrixStack(), vertexConsumers, camLight, cam.getYaw(), cam.getPitch(), null);
-            vertexConsumers.draw();
-        }
-        finally
-        {
-            mvStack.popMatrix();
-            RenderSystem.applyModelViewMatrix();
-            RenderSystem.setProjectionMatrix(oldProj, VertexSorter.BY_Z);
-            PovHandDepthManager.endStandardHandDepth(state.worldInteraction, state.replayInteraction);
-        }
-    }
-
-
-    /**
-     * Renders the POV hands inside Iris's {@code HandRenderer} solid or translucent pass.
-     */
-    public static void renderIrisInGame(MatrixStack stack, VertexConsumerProvider vertexConsumers, float tickDelta, int light)
-    {
-        RenderTarget target = resolveRenderTarget(tickDelta);
-
-        if (target == null)
-        {
-            return;
-        }
-
-        HandState state = HandSampler.sample(target.replay, target.exactTick);
-
-        if (!state.visible)
-        {
-            return;
-        }
-
-        MinecraftClient mc = MinecraftClient.getInstance();
-        Camera cam = mc.gameRenderer.getCamera();
-        int camLight = computeCameraLight(cam, light);
-
-        renderHandsInternal(target, state, stack, vertexConsumers, camLight, cam.getYaw(), cam.getPitch(), null);
-    }
-
-
-    /**
-     * Renders the POV hands inside an explicit UI/editor or stencil-picking pass without changing projection.
-     */
-    public static void renderInContext(Replay replay, IEntity entity, float exactTick, float transition, MatrixStack stack, VertexConsumerProvider vertexConsumers, int light, float viewYaw, float viewPitch, StencilMap stencilMap)
+    public static boolean areHandsActive(PovClip activeClip, Replay replay, float cursor)
     {
         if (replay == null)
         {
-            return;
+            return false;
         }
 
-        HandState state = HandSampler.sample(replay, exactTick);
+        float clipRelTick = activeClip == null ? 0F : cursor - activeClip.tick.get();
 
-        if (!state.visible)
+        if (activeClip != null && !activeClip.isHandsActive(clipRelTick))
         {
-            return;
+            return false;
         }
 
-        RenderTarget target = new RenderTarget(replay, entity, replay.getTick(exactTick), transition, true, false);
-
-        renderHandsInternal(target, state, stack, vertexConsumers, light, viewYaw, viewPitch, stencilMap);
+        return !PovHudRenderer.isSpectatorMode(activeClip, clipRelTick, replay, replay.getTick(cursor));
     }
 
 
@@ -583,7 +488,7 @@ public class PovHandRenderer
             RenderTarget target = new RenderTarget(replay, entity, exactTick, transition, paused, cameraShake);
             VertexConsumerProvider.Immediate consumers = mc.getBufferBuilders().getEntityVertexConsumers();
 
-            renderHandsInternal(target, state, stack, consumers, light, headYaw, pitch, stencilMap);
+            renderHandsInternal(target, state, stack, consumers, light, stencilMap);
             consumers.draw();
 
             if (afterRender != null)
@@ -621,46 +526,6 @@ public class PovHandRenderer
         BlockPos pos = BlockPos.ofFloored(x, y, z);
 
         return LightmapTextureManager.pack(world.getLightLevel(LightType.BLOCK, pos), world.getLightLevel(LightType.SKY, pos));
-    }
-
-
-    /**
-     * Returns whether the POV item held in {@code hand} uses a translucent block render layer (for Iris).
-     */
-    public static boolean isPovHandTranslucent(Hand hand)
-    {
-        RenderTarget target = resolveRenderTarget(0F);
-
-        if (target == null)
-        {
-            return false;
-        }
-
-        HandState state = HandSampler.sample(target.replay, target.exactTick);
-        ItemStack stack = hand == Hand.OFF_HAND ? state.offHandItem : state.mainHandItem;
-
-        if (stack != null && stack.getItem() instanceof BlockItem blockItem)
-        {
-            Block block = blockItem.getBlock();
-
-            return RenderLayers.getBlockLayer(block.getDefaultState()) == RenderLayer.getTranslucent();
-        }
-
-        return false;
-    }
-
-
-    public static boolean isPovHandTranslucent(ItemStack stack)
-    {
-        if (stack == null || stack.isEmpty())
-        {
-            return isPovHandTranslucent(Hand.MAIN_HAND) || isPovHandTranslucent(Hand.OFF_HAND);
-        }
-
-        MinecraftClient mc = MinecraftClient.getInstance();
-        Hand hand = mc.player != null && stack == mc.player.getOffHandStack() ? Hand.OFF_HAND : Hand.MAIN_HAND;
-
-        return isPovHandTranslucent(hand);
     }
 
 
@@ -710,7 +575,7 @@ public class PovHandRenderer
     }
 
 
-    private static void renderHandsInternal(RenderTarget target, HandState state, MatrixStack stack, VertexConsumerProvider vertexConsumers, int light, float viewYaw, float viewPitch, StencilMap stencilMap)
+    private static void renderHandsInternal(RenderTarget target, HandState state, MatrixStack stack, VertexConsumerProvider vertexConsumers, int light, StencilMap stencilMap)
     {
         LiveActorState liveActor = PovOverlayRenderer.resolveLiveActorState(target.replay);
 
@@ -809,7 +674,7 @@ public class PovHandRenderer
                 PovHandMatrices.putOrigin(armBone, stack.peek().getPositionMatrix());
                 stack.pop();
 
-                renderHeldItem(state, hand, item, equipProgress, swingProgress, viewPitchForItem(state, target), stack, vertexConsumers, light);
+                renderHeldItem(state, hand, item, equipProgress, swingProgress, viewPitchForItem(state), stack, vertexConsumers, light);
             }
             else if (armVisible)
             {
@@ -908,7 +773,7 @@ public class PovHandRenderer
     }
 
 
-    private static float viewPitchForItem(HandState state, RenderTarget target)
+    private static float viewPitchForItem(HandState state)
     {
         MinecraftClient mc = MinecraftClient.getInstance();
 
@@ -963,24 +828,6 @@ public class PovHandRenderer
         {
             workingForm.overlayColor.setRuntimeValue(null);
         }
-    }
-
-
-    private static int computeCameraLight(Camera camera, int fallbackLight)
-    {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        World world = mc == null ? null : mc.world;
-
-        if (world == null || camera == null)
-        {
-            return fallbackLight;
-        }
-
-        BlockPos pos = camera.getBlockPos();
-        int block = world.getLightLevel(LightType.BLOCK, pos);
-        int sky = world.getLightLevel(LightType.SKY, pos);
-
-        return LightmapTextureManager.pack(block, sky);
     }
 
 
