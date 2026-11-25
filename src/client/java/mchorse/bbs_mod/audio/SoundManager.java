@@ -21,6 +21,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 public class SoundManager implements IWatchDogListener
@@ -53,6 +54,14 @@ public class SoundManager implements IWatchDogListener
         try
         {
             Wave wave = AudioReader.read(this.provider, link);
+
+            if (wave == null)
+            {
+                this.buffers.put(link, null);
+
+                return null;
+            }
+
             Waveform waveform = null;
 
             if (includeWaveform)
@@ -347,9 +356,8 @@ public class SoundManager implements IWatchDogListener
         }
 
         Link link = BBSMod.getProvider().getLink(path.toFile());
-        String pathLower = link.path.toLowerCase();
 
-        if (!(pathLower.endsWith(".ogg") || pathLower.endsWith(".wav")))
+        if (link == null || !AudioReader.isSupported(link.path.toLowerCase(Locale.ROOT)))
         {
             return;
         }

@@ -145,7 +145,7 @@ public class UILikeableStringList extends UIStringList
             return super.subMouseClicked(context);
         }
 
-        String element = this.showOnlyLiked ? this.getVisibleElement(scrollIndex) : this.list.get(scrollIndex);
+        String element = this.showOnlyLiked ? this.getVisibleElement(scrollIndex) : this.getElementAt(scrollIndex);
 
         if (element == null)
         {

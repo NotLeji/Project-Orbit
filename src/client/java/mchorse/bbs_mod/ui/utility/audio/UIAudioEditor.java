@@ -158,6 +158,11 @@ public class UIAudioEditor extends UIElement
         {
             Wave wave = AudioReader.read(BBSMod.getProvider(), audio);
 
+            if (wave == null)
+            {
+                return;
+            }
+
             if (wave.getBytesPerSample() > 2)
             {
                 wave = wave.convertTo16();

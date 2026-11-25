@@ -29,6 +29,7 @@ import java.io.FileInputStream;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -207,10 +208,7 @@ public class UISoundOverlayPanel extends UIStringOverlayPanel
 
         for (Link link : BBSMod.getProvider().getLinksFromPath(Link.assets("audio")))
         {
-            String pathLower = link.path.toLowerCase();
-            boolean supported = pathLower.endsWith(".wav") || pathLower.endsWith(".ogg");
-
-            if (supported)
+            if (AudioReader.isSupported(link.path.toLowerCase(Locale.ROOT)))
             {
                 locations.add(link.toString());
             }
@@ -414,7 +412,7 @@ public class UISoundOverlayPanel extends UIStringOverlayPanel
             {
                 link = Link.create(audio);
 
-                if (BBSMod.getProvider().getFile(link) == null)
+                if (!BBSMod.getProvider().hasAsset(link))
                 {
                     return;
                 }
@@ -584,20 +582,51 @@ public class UISoundOverlayPanel extends UIStringOverlayPanel
             return;
         }
 
-        String oldFileName = oldName.replace("assets:audio/", "").replace(".ogg", "");
-        String newFileName = newName.replace("assets:audio/", "").replace(".ogg", "");
+        Link oldLink = Link.create(oldName);
+        String oldPath = oldLink.path;
 
-        File oldFile = new File(BBSMod.getAssetsFolder(), "audio/" + oldFileName + ".ogg");
-        File newFile = new File(BBSMod.getAssetsFolder(), "audio/" + newFileName + ".ogg");
-
-        if (newFile.exists())
+        if (!oldPath.startsWith("audio/"))
         {
             return;
         }
 
-        if (!oldFile.exists())
+        int dot = oldPath.lastIndexOf('.');
+        String extension = dot > oldPath.lastIndexOf('/') ? oldPath.substring(dot) : "";
+        String newRelative = newName.trim();
+
+        if (newRelative.startsWith("assets:"))
+        {
+            newRelative = newRelative.substring("assets:".length());
+        }
+
+        if (newRelative.startsWith("audio/"))
+        {
+            newRelative = newRelative.substring("audio/".length());
+        }
+
+        if (newRelative.isEmpty())
         {
             return;
+        }
+
+        if (!extension.isEmpty() && !AudioReader.isSupported(newRelative.toLowerCase(Locale.ROOT)))
+        {
+            newRelative += extension;
+        }
+
+        String newPath = "audio/" + newRelative;
+        String newAssetId = "assets:" + newPath;
+        File oldFile = new File(BBSMod.getAssetsFolder(), oldPath);
+        File newFile = new File(BBSMod.getAssetsFolder(), newPath);
+
+        if (newFile.exists() || !oldFile.exists())
+        {
+            return;
+        }
+
+        if (newFile.getParentFile() != null)
+        {
+            newFile.getParentFile().mkdirs();
         }
 
         if (oldFile.renameTo(newFile))
@@ -605,7 +634,11 @@ public class UISoundOverlayPanel extends UIStringOverlayPanel
             if (this.likeManager.isSoundLiked(oldName))
             {
                 this.likeManager.removeSound(oldName);
-                this.likeManager.setSoundLiked("assets:audio/" + newFileName + ".ogg", newFileName, true);
+
+                int slash = newPath.lastIndexOf('/');
+                String displayName = slash >= 0 ? newPath.substring(slash + 1) : newPath;
+
+                this.likeManager.setSoundLiked(newAssetId, displayName, true);
             }
 
             this.refreshSoundList();
@@ -621,8 +654,14 @@ public class UISoundOverlayPanel extends UIStringOverlayPanel
             return;
         }
 
-        String fileName = soundName.replace("assets:audio/", "").replace(".ogg", "");
-        File audioFile = new File(BBSMod.getAssetsFolder(), "audio/" + fileName + ".ogg");
+        Link link = Link.create(soundName);
+
+        if (!link.path.startsWith("audio/"))
+        {
+            return;
+        }
+
+        File audioFile = new File(BBSMod.getAssetsFolder(), link.path);
 
         if (audioFile.exists() && audioFile.delete())
         {
@@ -630,7 +669,7 @@ public class UISoundOverlayPanel extends UIStringOverlayPanel
 
             if (BBSModClient.getSounds() != null)
             {
-                BBSModClient.getSounds().stop(Link.assets("audio/" + fileName + ".ogg"));
+                BBSModClient.getSounds().stop(link);
             }
 
             this.refreshSoundList();

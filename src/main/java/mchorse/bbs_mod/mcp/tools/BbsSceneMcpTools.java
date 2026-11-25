@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSSettings;
+import mchorse.bbs_mod.audio.AudioReader;
 import mchorse.bbs_mod.blocks.ModelBlock;
 import mchorse.bbs_mod.blocks.ModelBlockSound;
 import mchorse.bbs_mod.blocks.entities.ModelBlockEntity;
@@ -1238,7 +1239,7 @@ public class BbsSceneMcpTools
                 {
                     String lp = link.path.toLowerCase(Locale.ROOT);
 
-                    if (lp.endsWith(".wav") || lp.endsWith(".ogg") || lp.endsWith(".oga"))
+                    if (AudioReader.isSupported(lp))
                     {
                         seen.add(link.toString());
                     }

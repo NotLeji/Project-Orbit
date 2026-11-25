@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import mchorse.bbs_mod.BBSMod;
+import mchorse.bbs_mod.audio.AudioReader;
 import mchorse.bbs_mod.camera.clips.misc.AudioClip;
 import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.data.types.MapType;
@@ -29,6 +30,7 @@ import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -651,7 +653,7 @@ public class BbsFilmExtraTools
 
         for (Link l : sounds)
         {
-            if (l.path.endsWith(".ogg") || l.path.endsWith(".wav"))
+            if (AudioReader.isSupported(l.path.toLowerCase(Locale.ROOT)))
             {
                 assetArr.add(l.toString());
             }

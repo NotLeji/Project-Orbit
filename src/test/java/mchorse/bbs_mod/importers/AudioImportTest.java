@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.importers;
 
+import mchorse.bbs_mod.audio.AudioReader;
 import mchorse.bbs_mod.importers.types.CopyAudioImporter;
 import mchorse.bbs_mod.importers.types.IImporter;
 import mchorse.bbs_mod.importers.types.ToWAVImporter;
@@ -8,6 +9,7 @@ import mchorse.bbs_mod.l10n.keys.IKey;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Which importer claims a dropped audio file, without starting Minecraft. Pins the extension
@@ -30,27 +32,34 @@ public class AudioImportTest
         {
             check(copy.canImport(context(extension)), extension + " is copied");
             check(!copy.needsFFMpeg(), extension + " imports without ffmpeg");
+            check(AudioReader.isSupported(("audio/test" + extension).toLowerCase(Locale.ROOT)), extension + " is listed and readable");
         }
 
         for (String extension : Importers.MPEG_AUDIO)
         {
             check(mpeg.canImport(context(extension)), extension + " is transcoded");
+            check(AudioReader.isSupported(("audio/test" + extension).toLowerCase(Locale.ROOT)), extension + " is listed and readable");
         }
 
         for (String extension : Importers.FLAC_AUDIO)
         {
             check(flac.canImport(context(extension)), extension + " is transcoded");
+            check(AudioReader.isSupported(("audio/test" + extension).toLowerCase(Locale.ROOT)), extension + " is listed and readable");
         }
 
         for (String extension : Importers.AIFF_AUDIO)
         {
             check(aiff.canImport(context(extension)), extension + " is transcoded");
+            check(AudioReader.isSupported(("audio/test" + extension).toLowerCase(Locale.ROOT)), extension + " is listed and readable");
         }
 
         check(mpeg.needsFFMpeg() && flac.needsFFMpeg() && aiff.needsFFMpeg(), "transcoders ask for ffmpeg");
         check(!copy.canImport(context(".mp3")), "a compressed format is never copied blindly");
         check(!mpeg.canImport(context(".txt")), "an unrelated file is not claimed");
         check(!copy.canImport(context(".wav", ".mp3")), "a mixed drop is not copied blindly");
+        check(!AudioReader.isSupported("audio/readme.txt"), "text files are not listed as audio");
+        check(!AudioReader.isSupported("audio/cover.png"), "image files are not listed as audio");
+        check(AudioReader.isSupported("audio/TRACK.MP3".toLowerCase(Locale.ROOT)), "uppercase audio extension is supported");
 
         if (failures > 0)
         {
