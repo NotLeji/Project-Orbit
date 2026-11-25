@@ -21,6 +21,7 @@ import mchorse.bbs_mod.mcp.tools.BbsClientTools;
 import mchorse.bbs_mod.mcp.tools.BbsCommonTools;
 import mchorse.bbs_mod.mcp.tools.BbsDirectorClientTools;
 import mchorse.bbs_mod.mcp.tools.BbsSceneMcpTools;
+import mchorse.bbs_mod.mcp.tools.McpAiPlayerTools;
 import mchorse.bbs_mod.mcp.tools.MinecraftClientTools;
 import mchorse.bbs_mod.mcp.tools.MinecraftServerTools;
 import mchorse.bbs_mod.mcp.tools.MinecraftWorldMcpTools;
@@ -45,6 +46,7 @@ public class McpToolRegistrationTest
     {
         McpToolRegistry registry = new McpToolRegistry();
         MinecraftServerTools.register(registry);
+        McpAiPlayerTools.register(registry);
         MinecraftClientTools.register(registry);
         BbsCommonTools.register(registry);
         BbsClientTools.register(registry);
@@ -97,7 +99,7 @@ public class McpToolRegistrationTest
 
         assertNewToolBehaviors();
 
-        System.out.println("McpToolRegistrationTest PASSED (85 tools)");
+        System.out.println("McpToolRegistrationTest PASSED (88 tools)");
     }
 
 
@@ -200,9 +202,14 @@ public class McpToolRegistrationTest
         assertTool(registry, "bbs_assets_list", false);
         assertTool(registry, "bbs_video_settings", true);
 
-        if (registry.listTools().size() != 85)
+        /* Phase 1 AI player tools */
+        assertTool(registry, "mc_ai_player", true);
+        assertTool(registry, "mc_ai_interact", true);
+        assertTool(registry, "mc_ai_inventory", true);
+
+        if (registry.listTools().size() != 88)
         {
-            throw new AssertionError("Expected 85 registered MCP tools, got: " + registry.listTools().size());
+            throw new AssertionError("Expected 88 registered MCP tools, got: " + registry.listTools().size());
         }
     }
 

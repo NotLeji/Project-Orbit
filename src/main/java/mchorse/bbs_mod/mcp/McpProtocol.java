@@ -6,6 +6,7 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonSyntaxException;
+import mchorse.bbs_mod.mcp.agent.McpAgentManager;
 
 /**
  * JSON-RPC 2.0 protocol dispatcher for MCP requests.
@@ -237,6 +238,11 @@ public class McpProtocol
             args = params.getAsJsonObject("arguments");
         }
 
+        if (McpAgentManager.getInstance().isPaused() && tool.isMutating() && !isPausedReadOnlyAction(name, args))
+        {
+            return errorResponse(id, ERR_READ_ONLY, "MCP AI is paused by user (/bbs mcp resume)");
+        }
+
         try
         {
             JsonObject toolResult = tool.getHandler().handle(args);
@@ -253,5 +259,38 @@ public class McpProtocol
 
             return errorResponse(id, ERR_SERVER, msg);
         }
+    }
+
+
+    private static boolean isPausedReadOnlyAction(String toolName, JsonObject args)
+    {
+        if (!args.has("action") || !args.get("action").isJsonPrimitive() || !args.get("action").getAsJsonPrimitive().isString())
+        {
+            return false;
+        }
+
+        String action = args.get("action").getAsString().toLowerCase();
+
+        if ("mc_ai_player".equals(toolName))
+        {
+            return "status".equals(action);
+        }
+
+        if ("mc_ai_inventory".equals(toolName))
+        {
+            return "list".equals(action);
+        }
+
+        if ("mc_ai_interact".equals(toolName))
+        {
+            return "container_get".equals(action) || "sign_get".equals(action);
+        }
+
+        if ("bbs_ai_workspace".equals(toolName))
+        {
+            return "status".equals(action) || "camera_get".equals(action) || "world_film_list".equals(action) || "record_status".equals(action);
+        }
+
+        return false;
     }
 }

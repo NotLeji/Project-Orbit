@@ -288,6 +288,10 @@ public class BBSSettings {
 	public static ValueInt mcpPort;
 	public static ValueBoolean mcpReadOnly;
 	public static ValueString mcpToken;
+	public static ValueBoolean mcpAllowUserControl;
+	public static ValueBoolean mcpAiAvatarVisible;
+	public static ValueBoolean mcpAiHudBadge;
+	public static ValueString mcpAiName;
 	public static ValueBoolean mcpDedicatedServerEnabled;
 
 	public static BakeToggleAllValue povToggleAll;
@@ -1087,6 +1091,10 @@ public class BBSSettings {
 		mcpReadOnly.postCallback((v, f) -> McpManager.getInstance().syncWithSettings());
 		mcpToken = builder.getString("token", "");
 		mcpToken.postCallback((v, f) -> McpManager.getInstance().syncWithSettings());
+		mcpAllowUserControl = builder.getBoolean("allow_user_control", false);
+		mcpAiAvatarVisible = builder.getBoolean("ai_avatar_visible", true);
+		mcpAiHudBadge = builder.getBoolean("ai_hud_badge", true);
+		mcpAiName = builder.getString("ai_name", "[BBS AI]");
 		mcpDedicatedServerEnabled = builder.getBoolean("dedicated_server_enabled", false);
 		mcpDedicatedServerEnabled.postCallback((v, f) -> McpManager.getInstance().syncWithSettings());
 

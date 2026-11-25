@@ -95,7 +95,9 @@ import mchorse.bbs_mod.forms.forms.lights.values.LightFactories;
 import mchorse.bbs_mod.items.GunItem;
 import mchorse.bbs_mod.mcp.McpDispatcher;
 import mchorse.bbs_mod.mcp.McpManager;
+import mchorse.bbs_mod.mcp.agent.McpAgentManager;
 import mchorse.bbs_mod.mcp.tools.BbsCommonTools;
+import mchorse.bbs_mod.mcp.tools.McpAiPlayerTools;
 import mchorse.bbs_mod.mcp.tools.MinecraftServerTools;
 import net.fabricmc.api.EnvType;
 import mchorse.bbs_mod.morphing.Morph;
@@ -129,6 +131,7 @@ import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents;
 import net.fabricmc.fabric.api.gamerule.v1.GameRuleFactory;
 import net.fabricmc.fabric.api.gamerule.v1.GameRuleRegistry;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
@@ -609,6 +612,7 @@ public class BBSMod implements ModInitializer
 
         McpManager.getInstance().setDedicatedServerMode(FabricLoader.getInstance().getEnvironmentType() == EnvType.SERVER);
         MinecraftServerTools.register(McpManager.getInstance().getRegistry());
+        McpAiPlayerTools.register(McpManager.getInstance().getRegistry());
         BbsCommonTools.register(McpManager.getInstance().getRegistry());
 
         events.post(new BBSReadyEvent());
@@ -656,7 +660,11 @@ public class BBSMod implements ModInitializer
                 McpManager.getInstance().syncWithSettings();
             }
         });
-        ServerPlayConnectionEvents.JOIN.register((a, b, c) -> ServerNetwork.sendHandshake(c, b));
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, srv) ->
+        {
+            ServerNetwork.sendHandshake(srv, sender);
+            McpAgentManager.getInstance().onPlayerJoin(handler.getPlayer());
+        });
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> actions.stopFor(handler.getPlayer()));
 
         ActionHandler.registerHandlers(actions);
@@ -674,6 +682,17 @@ public class BBSMod implements ModInitializer
             }
 
             runnables.clear();
+            McpAgentManager.getInstance().tick(server);
+        });
+
+        ServerLifecycleEvents.SERVER_STOPPING.register((stopping) ->
+        {
+            McpAgentManager.getInstance().onServerStopping(stopping);
+        });
+
+        ServerWorldEvents.UNLOAD.register((srv, world) ->
+        {
+            McpAgentManager.getInstance().onWorldUnload(world);
         });
 
         ServerLifecycleEvents.SERVER_STOPPED.register((stopped) ->

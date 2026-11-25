@@ -8,6 +8,8 @@ import mchorse.bbs_mod.mcp.McpDispatcher;
 import mchorse.bbs_mod.mcp.McpProtocol;
 import mchorse.bbs_mod.mcp.McpTool;
 import mchorse.bbs_mod.mcp.McpToolRegistry;
+import mchorse.bbs_mod.mcp.agent.McpAgentManager;
+import mchorse.bbs_mod.mcp.agent.McpAgentPlayer;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.entity.BlockEntity;
@@ -200,6 +202,7 @@ public class MinecraftServerTools
         }
 
         out.add("players", players);
+        out.add("aiPlayer", McpAiPlayerTools.buildAiPlayerStatus(server));
 
         return out;
     }
@@ -477,31 +480,51 @@ public class MinecraftServerTools
     }
 
 
+    public static void assertTargetPlayerAllowed(ServerPlayerEntity player, boolean allowUserControl)
+    {
+        if (allowUserControl)
+        {
+            return;
+        }
+
+        if (player == null || !McpAgentManager.getInstance().isAgentPlayer(player))
+        {
+            throw new IllegalStateException("Targeting real players is disabled by default (enable mcpAllowUserControl in settings)");
+        }
+    }
+
+
     private static ServerPlayerEntity resolvePlayer(MinecraftServer server, JsonObject args)
     {
-        ServerPlayerEntity player = null;
+        McpAgentManager manager = McpAgentManager.getInstance();
 
         if (args.has("player") && !args.get("player").isJsonNull() && !args.get("player").getAsString().isEmpty())
         {
-            player = server.getPlayerManager().getPlayer(args.get("player").getAsString());
-        }
-        else if (!server.getPlayerManager().getPlayerList().isEmpty())
-        {
-            player = server.getPlayerManager().getPlayerList().get(0);
+            String requested = args.get("player").getAsString();
+
+            if (requested.equals(manager.getDefaultSession().getConfig().getAgentName()))
+            {
+                return manager.getOrSpawnAgent(server);
+            }
+
+            ServerPlayerEntity player = server.getPlayerManager().getPlayer(requested);
+
+            if (player == null)
+            {
+                throw new IllegalStateException("No matching online player found: " + requested);
+            }
+
+            return player;
         }
 
-        if (player == null)
-        {
-            throw new IllegalStateException("No matching online player found");
-        }
-
-        return player;
+        return manager.getOrSpawnAgent(server);
     }
 
 
     private static JsonObject teleportPlayer(MinecraftServer server, JsonObject args)
     {
         ServerPlayerEntity player = resolvePlayer(server, args);
+        assertTargetPlayerAllowed(player, McpAgentManager.isUserControlAllowed());
 
         ServerWorld world = args.has("dimension") ? resolveWorld(server, args) : player.getServerWorld();
         double x = requireDouble(args, "x");
@@ -510,7 +533,14 @@ public class MinecraftServerTools
         float yaw = args.has("yaw") ? args.get("yaw").getAsFloat() : player.getYaw();
         float pitch = args.has("pitch") ? args.get("pitch").getAsFloat() : player.getPitch();
 
-        player.teleport(world, x, y, z, yaw, pitch);
+        if (player instanceof McpAgentPlayer agent)
+        {
+            agent.teleportTo(world, x, y, z, yaw, pitch);
+        }
+        else
+        {
+            player.teleport(world, x, y, z, yaw, pitch);
+        }
 
         JsonObject out = new JsonObject();
         out.addProperty("player", player.getName().getString());
@@ -586,8 +616,17 @@ public class MinecraftServerTools
     {
         boolean hidden = !args.has("hidden") || args.get("hidden").isJsonNull() || args.get("hidden").getAsBoolean();
         ServerPlayerEntity player = resolvePlayer(server, args);
+        assertTargetPlayerAllowed(player, McpAgentManager.isUserControlAllowed());
 
-        player.setInvisible(hidden);
+        if (player instanceof McpAgentPlayer agent)
+        {
+            McpAgentManager.getInstance().getDefaultSession().getConfig().setGhostMode(hidden);
+            agent.setGhostMode(hidden);
+        }
+        else
+        {
+            player.setInvisible(hidden);
+        }
 
         JsonObject out = new JsonObject();
         out.addProperty("player", player.getName().getString());

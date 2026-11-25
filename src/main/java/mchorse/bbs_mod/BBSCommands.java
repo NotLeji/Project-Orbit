@@ -15,6 +15,9 @@ import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.states.AnimationState;
+import mchorse.bbs_mod.mcp.agent.McpAgentConfig;
+import mchorse.bbs_mod.mcp.agent.McpAgentManager;
+import mchorse.bbs_mod.mcp.agent.McpAgentPlayer;
 import mchorse.bbs_mod.mixin.LevelPropertiesAccessor;
 import mchorse.bbs_mod.morphing.Morph;
 import mchorse.bbs_mod.network.ServerNetwork;
@@ -68,8 +71,88 @@ public class BBSCommands
         registerCheatsCommand(bbs, environment);
         registerBoomCommand(bbs, environment, hasPermissions);
         registerStructureSaveCommand(bbs, environment, hasPermissions);
+        registerMcpCommand(bbs, hasPermissions);
 
         dispatcher.register(bbs);
+    }
+
+
+    private static void registerMcpCommand(LiteralArgumentBuilder<ServerCommandSource> bbs, Predicate<ServerCommandSource> hasPermissions)
+    {
+        LiteralArgumentBuilder<ServerCommandSource> mcp = CommandManager.literal("mcp").requires(hasPermissions);
+
+        mcp.then(CommandManager.literal("status").executes((ctx) -> mcpStatusCommand(ctx.getSource())));
+        mcp.then(CommandManager.literal("pause").executes((ctx) -> mcpPauseCommand(ctx.getSource(), true)));
+        mcp.then(CommandManager.literal("resume").executes((ctx) -> mcpPauseCommand(ctx.getSource(), false)));
+        mcp.then(CommandManager.literal("spawn").executes((ctx) -> mcpSpawnCommand(ctx.getSource())));
+        mcp.then(CommandManager.literal("despawn").executes((ctx) -> mcpDespawnCommand(ctx.getSource())));
+        mcp.then(CommandManager.literal("ghost")
+            .then(CommandManager.argument("enabled", BoolArgumentType.bool())
+                .executes((ctx) -> mcpGhostCommand(ctx.getSource(), BoolArgumentType.getBool(ctx, "enabled")))));
+
+        bbs.then(mcp);
+    }
+
+
+    private static int mcpStatusCommand(ServerCommandSource source)
+    {
+        McpAgentManager manager = McpAgentManager.getInstance();
+        McpAgentConfig config = manager.getDefaultSession().getConfig();
+        McpAgentPlayer agent = manager.getAgentIfPresent();
+        String posText = agent == null
+            ? "not spawned"
+            : String.format("%.1f, %.1f, %.1f (%s)", agent.getX(), agent.getY(), agent.getZ(), agent.getServerWorld().getRegistryKey().getValue());
+        String msg = "BBS MCP AI [" + config.getAgentName() + "] paused=" + config.isPaused()
+            + ", ghost=" + (agent != null ? agent.isGhostMode() : config.isGhostMode())
+            + ", pos=" + posText;
+
+        source.sendFeedback(() -> net.minecraft.text.Text.literal(msg), false);
+
+        return 1;
+    }
+
+
+    private static int mcpPauseCommand(ServerCommandSource source, boolean paused)
+    {
+        McpAgentManager.getInstance().setPaused(paused);
+        source.sendFeedback(() -> net.minecraft.text.Text.literal("BBS MCP AI " + (paused ? "paused" : "resumed")), false);
+
+        return 1;
+    }
+
+
+    private static int mcpSpawnCommand(ServerCommandSource source)
+    {
+        McpAgentPlayer agent = McpAgentManager.getInstance().getOrSpawnAgent(source.getServer());
+        source.sendFeedback(() -> net.minecraft.text.Text.literal("Spawned " + agent.getName().getString()), false);
+
+        return 1;
+    }
+
+
+    private static int mcpDespawnCommand(ServerCommandSource source)
+    {
+        boolean removed = McpAgentManager.getInstance().despawnAgent();
+        source.sendFeedback(() -> net.minecraft.text.Text.literal(removed ? "Despawned BBS MCP AI" : "BBS MCP AI was not spawned"), false);
+
+        return 1;
+    }
+
+
+    private static int mcpGhostCommand(ServerCommandSource source, boolean enabled)
+    {
+        McpAgentManager manager = McpAgentManager.getInstance();
+        manager.getDefaultSession().getConfig().setGhostMode(enabled);
+        McpAgentPlayer agent = manager.getAgentIfPresent();
+
+        if (agent != null)
+        {
+            agent.setGhostMode(enabled);
+        }
+
+        source.sendFeedback(() -> net.minecraft.text.Text.literal("BBS MCP AI ghost=" + enabled), false);
+
+        return 1;
     }
 
     private static void registerStructureSaveCommand(LiteralArgumentBuilder<ServerCommandSource> bbs, CommandManager.RegistrationEnvironment environment, Predicate<ServerCommandSource> hasPermissions)
