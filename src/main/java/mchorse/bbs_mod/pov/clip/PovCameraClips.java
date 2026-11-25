@@ -68,6 +68,22 @@ public class PovCameraClips
      */
     public static PovClip getActivePovClip(Clips camera, int ticks)
     {
+        return findTopActiveClip(camera, ticks, true) instanceof PovClip pov ? pov : null;
+    }
+
+
+    /**
+     * Returns whether {@code clip} is the highest-layer enabled {@link PovClip} at {@code ticks},
+     * ignoring non-POV overwrite clips so enveloped or partial cutaways still blend from the POV pose.
+     */
+    public static boolean isHighestPovClip(Clips camera, PovClip clip, int ticks)
+    {
+        return clip != null && clip == findTopActiveClip(camera, ticks, false);
+    }
+
+
+    private static Clip findTopActiveClip(Clips camera, int ticks, boolean includeOverwrite)
+    {
         if (camera == null)
         {
             return null;
@@ -78,7 +94,7 @@ public class PovCameraClips
 
         for (Clip clip : camera.get())
         {
-            if ((clip instanceof PovClip || isOverwriteCameraClip(clip)) && clip.enabled.get() && clip.isInside(ticks))
+            if (clip.enabled.get() && clip.isInside(ticks) && (clip instanceof PovClip || (includeOverwrite && isOverwriteCameraClip(clip))))
             {
                 int layer = clip.layer.get();
 
@@ -90,39 +106,7 @@ public class PovCameraClips
             }
         }
 
-        return best instanceof PovClip pov ? pov : null;
-    }
-
-
-    /**
-     * Returns whether {@code clip} is the highest-layer enabled {@link PovClip} at {@code ticks},
-     * ignoring non-POV overwrite clips so enveloped or partial cutaways still blend from the POV pose.
-     */
-    public static boolean isHighestPovClip(Clips camera, PovClip clip, int ticks)
-    {
-        if (camera == null || clip == null)
-        {
-            return false;
-        }
-
-        PovClip best = null;
-        int bestLayer = Integer.MIN_VALUE;
-
-        for (Clip candidate : camera.get())
-        {
-            if (candidate instanceof PovClip pov && pov.enabled.get() && pov.isInside(ticks))
-            {
-                int layer = pov.layer.get();
-
-                if (best == null || layer >= bestLayer)
-                {
-                    best = pov;
-                    bestLayer = layer;
-                }
-            }
-        }
-
-        return clip == best;
+        return best;
     }
 
 
