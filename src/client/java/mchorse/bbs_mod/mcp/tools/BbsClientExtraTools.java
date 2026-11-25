@@ -22,6 +22,7 @@ import mchorse.bbs_mod.mcp.McpTool;
 import mchorse.bbs_mod.mcp.McpToolRegistry;
 import mchorse.bbs_mod.mcp.agent.McpAgentManager;
 import mchorse.bbs_mod.mcp.vision.McpCameraPose;
+import mchorse.bbs_mod.mcp.vision.McpOffscreenVideoExporter;
 import mchorse.bbs_mod.mcp.vision.McpVisionRenderer;
 import mchorse.bbs_mod.mcp.workspace.McpWorkspace;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
@@ -137,76 +138,91 @@ public class BbsClientExtraTools
 
     private static JsonObject startExport(JsonObject args)
     {
-        UIFilmPanel panel = args.has("id") && !args.get("id").isJsonNull()
-            ? BbsClientTools.openFilmInPanel(args.get("id").getAsString())
-            : BbsClientTools.requireOpenPanel();
+        String target = args.has("target") && !args.get("target").isJsonNull() ? args.get("target").getAsString() : "ai_workspace";
 
-        if (panel.recorder.isExporting())
+        if ("user_ui".equalsIgnoreCase(target))
         {
-            throw new IllegalStateException("An export is already in progress");
+            McpWorkspace.assertUserUiAllowed("bbs_film_export", McpAgentManager.isUserControlAllowed());
+            UIFilmPanel panel = args.has("id") && !args.get("id").isJsonNull()
+                ? BbsClientTools.openFilmInPanel(args.get("id").getAsString())
+                : BbsClientTools.requireOpenPanel();
+
+            if (panel.recorder.isExporting())
+            {
+                throw new IllegalStateException("An export is already in progress");
+            }
+
+            if (args.has("width") && !args.get("width").isJsonNull())
+            {
+                BBSSettings.videoWidth.set(args.get("width").getAsInt());
+            }
+
+            if (args.has("height") && !args.get("height").isJsonNull())
+            {
+                BBSSettings.videoHeight.set(args.get("height").getAsInt());
+            }
+
+            if (args.has("fps") && !args.get("fps").isJsonNull())
+            {
+                BBSSettings.videoFrameRate.set(args.get("fps").getAsInt());
+            }
+
+            int startTick = args.has("startTick") && !args.get("startTick").isJsonNull() ? args.get("startTick").getAsInt() : 0;
+            int endTick = args.has("endTick") && !args.get("endTick").isJsonNull() ? args.get("endTick").getAsInt() : panel.getData().camera.calculateDuration();
+            int duration = endTick - startTick;
+
+            if (duration <= 0)
+            {
+                throw new IllegalStateException("Film camera has 0 duration (no camera clips)");
+            }
+
+            int prevPov = panel.getController().getPovMode();
+            panel.getController().setPov(UIFilmController.CAMERA_MODE_CAMERA);
+
+            String prevFilenameFormat = BBSSettings.videoExportFilenameFormat.get();
+
+            if (args.has("filename") && !args.get("filename").isJsonNull())
+            {
+                String cleanName = args.get("filename").getAsString().replace("/", "_").replace("..", "_");
+                BBSSettings.videoExportFilenameFormat.set(cleanName);
+            }
+
+            panel.recorder.setFinishedListener((cancelled) ->
+            {
+                panel.getController().setPov(prevPov);
+                BBSSettings.videoExportFilenameFormat.set(prevFilenameFormat);
+                panel.recorder.setFinishedListener(null);
+            });
+
+            panel.setCursor(startTick);
+            UIFilmPanel.applyExportSizeToBBS();
+            BBSRendering.scheduleAfterNextExportFrame(() ->
+            {
+                panel.recorder.startRecording(duration, BBSRendering.getTexture().id, BBSRendering.getVideoWidth(), BBSRendering.getVideoHeight());
+            });
+
+            JsonObject out = new JsonObject();
+            out.addProperty("started", true);
+            out.addProperty("target", "user_ui");
+            out.addProperty("filmId", panel.getData().getId());
+            out.addProperty("duration", duration);
+            out.addProperty("videoFolder", BBSRendering.getVideoFolder().getAbsolutePath());
+
+            return out;
         }
 
-        if (args.has("width") && !args.get("width").isJsonNull())
-        {
-            BBSSettings.videoWidth.set(args.get("width").getAsInt());
-        }
+        Film film = McpWorkspace.getDefault().resolveOrOpenFilm(args);
+        int width = args.has("width") && !args.get("width").isJsonNull() ? args.get("width").getAsInt() : BBSSettings.videoWidth.get();
+        int height = args.has("height") && !args.get("height").isJsonNull() ? args.get("height").getAsInt() : BBSSettings.videoHeight.get();
+        float fps = args.has("fps") && !args.get("fps").isJsonNull() ? args.get("fps").getAsFloat() : BBSSettings.videoFrameRate.get();
+        int startTick = args.has("startTick") && !args.get("startTick").isJsonNull() ? args.get("startTick").getAsInt() : 0;
+        int endTick = args.has("endTick") && !args.get("endTick").isJsonNull() ? args.get("endTick").getAsInt() : film.camera.calculateDuration();
+        String filename = args.has("filename") && !args.get("filename").isJsonNull() ? args.get("filename").getAsString() : "";
 
-        if (args.has("height") && !args.get("height").isJsonNull())
-        {
-            BBSSettings.videoHeight.set(args.get("height").getAsInt());
-        }
+        JsonObject res = McpOffscreenVideoExporter.getInstance().startExport(film, startTick, endTick, width, height, fps, filename);
+        res.addProperty("started", true);
 
-        if (args.has("fps") && !args.get("fps").isJsonNull())
-        {
-            BBSSettings.videoFrameRate.set(args.get("fps").getAsInt());
-        }
-
-        int startTick = args.has("startTick") && !args.get("startTick").isJsonNull()
-            ? args.get("startTick").getAsInt()
-            : 0;
-        int endTick = args.has("endTick") && !args.get("endTick").isJsonNull()
-            ? args.get("endTick").getAsInt()
-            : panel.getData().camera.calculateDuration();
-        int duration = endTick - startTick;
-
-        if (duration <= 0)
-        {
-            throw new IllegalStateException("Film camera has 0 duration (no camera clips)");
-        }
-
-        int prevPov = panel.getController().getPovMode();
-        panel.getController().setPov(UIFilmController.CAMERA_MODE_CAMERA);
-
-        String prevFilenameFormat = BBSSettings.videoExportFilenameFormat.get();
-
-        if (args.has("filename") && !args.get("filename").isJsonNull())
-        {
-            String cleanName = args.get("filename").getAsString().replace("/", "_").replace("..", "_");
-            BBSSettings.videoExportFilenameFormat.set(cleanName);
-        }
-
-        panel.recorder.setFinishedListener((cancelled) ->
-        {
-            panel.getController().setPov(prevPov);
-            BBSSettings.videoExportFilenameFormat.set(prevFilenameFormat);
-            panel.recorder.setFinishedListener(null);
-        });
-
-        panel.setCursor(startTick);
-        UIFilmPanel.applyExportSizeToBBS();
-        BBSRendering.scheduleAfterNextExportFrame(() ->
-        {
-            panel.recorder.startRecording(duration, BBSRendering.getTexture().id, BBSRendering.getVideoWidth(), BBSRendering.getVideoHeight());
-        });
-
-        JsonObject out = new JsonObject();
-        out.addProperty("started", true);
-        out.addProperty("filmId", panel.getData().getId());
-        out.addProperty("duration", duration);
-        out.addProperty("forcedCameraPov", true);
-        out.addProperty("videoFolder", BBSRendering.getVideoFolder().getAbsolutePath());
-
-        return out;
+        return res;
     }
 
 
@@ -256,16 +272,17 @@ public class BbsClientExtraTools
 
     private static JsonObject cancelExport()
     {
+        boolean offscreenCancelled = McpOffscreenVideoExporter.getInstance().cancel();
         UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
-        boolean wasExporting = panel.recorder.isExporting();
+        boolean uiCancelled = panel != null && panel.recorder.isExporting() && McpAgentManager.isUserControlAllowed();
 
-        if (wasExporting)
+        if (uiCancelled)
         {
             panel.recorder.cancel();
         }
 
         JsonObject out = new JsonObject();
-        out.addProperty("cancelled", wasExporting);
+        out.addProperty("cancelled", offscreenCancelled || uiCancelled);
 
         return out;
     }
@@ -368,6 +385,8 @@ public class BbsClientExtraTools
         out.addProperty("playing", McpWorkspace.getDefault().isPlaying());
         out.addProperty("hasCameraController", BBSModClient.getCameraController().getCurrent() != null);
 
+        out.add("export", McpOffscreenVideoExporter.getInstance().getStatusJson());
+
         if (mc.player != null)
         {
             JsonObject pos = new JsonObject();
@@ -383,12 +402,14 @@ public class BbsClientExtraTools
 
     private static JsonObject getExportStatus()
     {
+        JsonObject out = McpOffscreenVideoExporter.getInstance().getStatusJson();
         UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
-        JsonObject out = new JsonObject();
-        out.addProperty("recording", panel.recorder.isRecording());
-        out.addProperty("exporting", panel.recorder.isExporting());
-        out.addProperty("cursor", panel.getCursor());
-        out.addProperty("videoFolder", BBSRendering.getVideoFolder().getAbsolutePath());
+
+        if (panel != null)
+        {
+            out.addProperty("userRecording", panel.recorder.isRecording());
+            out.addProperty("userExporting", panel.recorder.isExporting());
+        }
 
         return out;
     }
@@ -396,14 +417,26 @@ public class BbsClientExtraTools
 
     private static JsonObject startQueueExport()
     {
-        UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
-        panel.startQueueExportFromOpenTabs();
+        if (McpAgentManager.isUserControlAllowed())
+        {
+            UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
+            panel.startQueueExportFromOpenTabs();
 
-        JsonObject out = new JsonObject();
-        out.addProperty("triggered", true);
-        out.addProperty("videoFolder", BBSRendering.getVideoFolder().getAbsolutePath());
+            JsonObject out = new JsonObject();
+            out.addProperty("triggered", true);
+            out.addProperty("target", "user_ui");
+            out.addProperty("videoFolder", BBSRendering.getVideoFolder().getAbsolutePath());
 
-        return out;
+            return out;
+        }
+
+        Film film = McpWorkspace.getDefault().resolveOrOpenFilm(null);
+
+        return McpOffscreenVideoExporter.getInstance().startExport(
+            film, 0, Math.max(1, film.camera.calculateDuration()),
+            BBSSettings.videoWidth.get(), BBSSettings.videoHeight.get(),
+            BBSSettings.videoFrameRate.get(), ""
+        );
     }
 
 

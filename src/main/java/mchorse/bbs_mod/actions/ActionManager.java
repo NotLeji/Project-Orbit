@@ -234,6 +234,24 @@ public class ActionManager
         this.recorders.put(entity.getUuid(), recorder);
     }
 
+    public void registerExternalRecorder(ServerPlayerEntity entity, ActionRecorder recorder)
+    {
+        if (entity != null && recorder != null)
+        {
+            this.recorders.put(entity.getUuid(), recorder);
+        }
+    }
+
+
+    public void unregisterExternalRecorder(ServerPlayerEntity entity)
+    {
+        if (entity != null)
+        {
+            this.recorders.remove(entity.getUuid());
+        }
+    }
+
+
     public void addAction(ServerPlayerEntity entity, Supplier<ActionClip> supplier)
     {
         ActionRecorder recorder = entity == null ? null : this.recorders.get(entity.getUuid());

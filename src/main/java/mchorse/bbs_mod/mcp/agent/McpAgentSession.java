@@ -10,6 +10,7 @@ public class McpAgentSession
     private final String sessionId;
     private final UUID agentUuid;
     private final McpAgentConfig config = new McpAgentConfig();
+    private final McpActorRecorder recorder = new McpActorRecorder();
     private volatile McpAgentPlayer player;
     private volatile String lastToolName = "";
     private volatile long lastToolTimestampMs = 0L;
@@ -37,6 +38,12 @@ public class McpAgentSession
     public McpAgentConfig getConfig()
     {
         return this.config;
+    }
+
+
+    public McpActorRecorder getRecorder()
+    {
+        return this.recorder;
     }
 
 

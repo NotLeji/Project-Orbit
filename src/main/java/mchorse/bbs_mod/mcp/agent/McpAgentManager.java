@@ -116,6 +116,11 @@ public class McpAgentManager
     {
         McpAgentPlayer current = this.defaultSession.getPlayer();
 
+        if (this.defaultSession.getRecorder().isRecording())
+        {
+            this.defaultSession.getRecorder().stop(current);
+        }
+
         if (current == null || !current.isSpawned())
         {
             this.defaultSession.setPlayer(null);
@@ -145,6 +150,7 @@ public class McpAgentManager
         if (current != null && current.isSpawned())
         {
             current.tickAgent();
+            this.defaultSession.getRecorder().tick(current);
         }
     }
 

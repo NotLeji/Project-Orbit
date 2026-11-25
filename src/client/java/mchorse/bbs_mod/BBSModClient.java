@@ -24,6 +24,7 @@ import mchorse.bbs_mod.mcp.tools.BbsClientTools;
 import mchorse.bbs_mod.mcp.tools.McpAiVisionTools;
 import mchorse.bbs_mod.mcp.tools.McpAiWorkspaceTools;
 import mchorse.bbs_mod.mcp.tools.MinecraftClientTools;
+import mchorse.bbs_mod.mcp.ui.McpHudBadge;
 import mchorse.bbs_mod.mcp.vision.McpVisionRenderer;
 import mchorse.bbs_mod.mcp.workspace.McpWorkspace;
 import mchorse.bbs_mod.video.VideoManager;
@@ -1171,6 +1172,7 @@ public class BBSModClient implements ClientModInitializer
         HudRenderCallback.EVENT.register((drawContext, tickDelta) ->
         {
             BBSRendering.renderHud(drawContext, tickDelta.getTickDelta(false));
+            McpHudBadge.render(drawContext);
 
             if (gunZoom != null)
             {

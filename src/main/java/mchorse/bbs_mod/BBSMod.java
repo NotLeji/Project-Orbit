@@ -97,6 +97,7 @@ import mchorse.bbs_mod.mcp.McpDispatcher;
 import mchorse.bbs_mod.mcp.McpManager;
 import mchorse.bbs_mod.mcp.agent.McpAgentManager;
 import mchorse.bbs_mod.mcp.tools.BbsCommonTools;
+import mchorse.bbs_mod.mcp.tools.BbsRigMorphMcpTools;
 import mchorse.bbs_mod.mcp.tools.McpAiPlayerTools;
 import mchorse.bbs_mod.mcp.tools.MinecraftServerTools;
 import net.fabricmc.api.EnvType;
@@ -614,6 +615,7 @@ public class BBSMod implements ModInitializer
         MinecraftServerTools.register(McpManager.getInstance().getRegistry());
         McpAiPlayerTools.register(McpManager.getInstance().getRegistry());
         BbsCommonTools.register(McpManager.getInstance().getRegistry());
+        BbsRigMorphMcpTools.register(McpManager.getInstance().getRegistry());
 
         events.post(new BBSReadyEvent());
     }

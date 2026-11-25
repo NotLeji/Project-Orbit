@@ -157,26 +157,28 @@ public class McpVisionRenderer
 
     public static void processPendingCaptures(RenderTickCounter tickCounter)
     {
-        if (rendering || QUEUE.isEmpty())
+        if (rendering)
         {
             return;
         }
 
         PendingCapture item = QUEUE.poll();
 
-        if (item == null)
+        if (item != null)
         {
+            try
+            {
+                item.future().complete(captureImmediate(item.pose(), tickCounter));
+            }
+            catch (Throwable t)
+            {
+                item.future().completeExceptionally(t);
+            }
+
             return;
         }
 
-        try
-        {
-            item.future().complete(captureImmediate(item.pose(), tickCounter));
-        }
-        catch (Throwable t)
-        {
-            item.future().completeExceptionally(t);
-        }
+        McpOffscreenVideoExporter.getInstance().stepFrame(tickCounter);
     }
 
 
@@ -320,6 +322,7 @@ public class McpVisionRenderer
 
     public static void destroy()
     {
+        McpOffscreenVideoExporter.getInstance().cancel();
         QUEUE.clear();
         OFFSCREEN_FBO.destroy();
     }

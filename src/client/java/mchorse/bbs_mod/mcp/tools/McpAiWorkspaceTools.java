@@ -7,8 +7,10 @@ import mchorse.bbs_mod.mcp.McpProtocol;
 import mchorse.bbs_mod.mcp.McpTool;
 import mchorse.bbs_mod.mcp.McpToolRegistry;
 import mchorse.bbs_mod.mcp.agent.McpAgentManager;
+import mchorse.bbs_mod.mcp.agent.McpAgentPlayer;
 import mchorse.bbs_mod.mcp.vision.McpCameraPose;
 import mchorse.bbs_mod.mcp.workspace.McpWorkspace;
+import net.minecraft.server.MinecraftServer;
 
 /**
  * Client+server MCP tool managing the isolated AI BBS workspace and world-film playback.
@@ -19,11 +21,63 @@ public class McpAiWorkspaceTools
     {
         registry.register(new McpTool(
             "bbs_ai_workspace",
-            "Control the isolated AI BBS workspace (status, open_film, close_film, seek, play, pause, camera_get, camera_set, frame_replay, world_film_play, world_film_stop, world_film_list).",
+            "Control the isolated AI BBS workspace and AI actor recording (status, open_film, close_film, seek, play, pause, camera_get, camera_set, frame_replay, world_film_play, world_film_stop, world_film_list, record_start, record_step, record_stop, record_status).",
             true,
             workspaceSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> handleWorkspace(args)).toString())
+            McpAiWorkspaceTools::dispatchWorkspace
         ));
+    }
+
+
+    private static JsonObject dispatchWorkspace(JsonObject args)
+    {
+        String action = MinecraftServerTools.requireString(args, "action").toLowerCase();
+
+        if ("record_start".equals(action) || "record_step".equals(action) || "record_stop".equals(action) || "record_status".equals(action))
+        {
+            return McpProtocol.textResult(McpDispatcher.runOnServer(() -> handleRecordAction(MinecraftServerTools.requireServer(), action, args)).toString());
+        }
+
+        return McpProtocol.textResult(McpDispatcher.runOnClient(() -> handleWorkspace(args)).toString());
+    }
+
+
+    private static JsonObject handleRecordAction(MinecraftServer server, String action, JsonObject args)
+    {
+        McpAgentManager manager = McpAgentManager.getInstance();
+        manager.getDefaultSession().recordToolActivity("bbs_ai_workspace:" + action);
+
+        switch (action)
+        {
+            case "record_start":
+            {
+                String filmId = MinecraftServerTools.requireString(args, "id");
+                Integer replayIndex = args.has("replayIndex") && !args.get("replayIndex").isJsonNull()
+                    ? args.get("replayIndex").getAsInt()
+                    : null;
+                int startTick = args.has("tick") && !args.get("tick").isJsonNull()
+                    ? args.get("tick").getAsInt()
+                    : 0;
+                McpAgentPlayer agent = manager.getOrSpawnAgent(server);
+
+                return manager.getDefaultSession().getRecorder().start(agent, filmId, replayIndex, startTick);
+            }
+            case "record_step":
+            {
+                int ticks = args.has("ticks") && !args.get("ticks").isJsonNull()
+                    ? args.get("ticks").getAsInt()
+                    : 1;
+                McpAgentPlayer agent = manager.getOrSpawnAgent(server);
+
+                return manager.getDefaultSession().getRecorder().step(agent, ticks);
+            }
+            case "record_stop":
+                return manager.getDefaultSession().getRecorder().stop(manager.getAgentIfPresent());
+            case "record_status":
+                return manager.getDefaultSession().getRecorder().getStatusJson();
+            default:
+                throw new IllegalArgumentException("Unknown recording action: " + action);
+        }
     }
 
 
@@ -144,9 +198,10 @@ public class McpAiWorkspaceTools
     {
         return MinecraftServerTools.schema(
             new String[] {"action"},
-            "action", "string", "status | open_film | close_film | seek | play | pause | camera_get | camera_set | frame_replay | world_film_play | world_film_stop | world_film_list",
-            "id", "string", "Film ID (open_film, seek, play, world_film_play, world_film_stop)",
-            "tick", "integer", "Cursor tick (seek)",
+            "action", "string", "status | open_film | close_film | seek | play | pause | camera_get | camera_set | frame_replay | world_film_play | world_film_stop | world_film_list | record_start | record_step | record_stop | record_status",
+            "id", "string", "Film ID (open_film, seek, play, world_film_play, world_film_stop, record_start)",
+            "tick", "integer", "Cursor or start tick (seek, record_start)",
+            "ticks", "integer", "Tick steps to advance during record_step (default 1)",
             "mode", "string", "Camera mode: ai_eye | free | film_camera | orbit (camera_set)",
             "x", "number", "Free camera X (camera_set)",
             "y", "number", "Free camera Y (camera_set)",
@@ -155,7 +210,7 @@ public class McpAiWorkspaceTools
             "pitch", "number", "Free camera pitch (camera_set)",
             "roll", "number", "Free camera roll (camera_set)",
             "fov", "number", "Free camera FOV (camera_set)",
-            "replayIndex", "integer", "Replay index (frame_replay)",
+            "replayIndex", "integer", "Replay index (frame_replay, record_start)",
             "withCamera", "boolean", "Use film camera on user client (requires mcpAllowUserControl)"
         );
     }
