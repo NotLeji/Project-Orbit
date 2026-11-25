@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.graphics.window;
 
+import com.mojang.logging.LogUtils;
 import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.ListType;
@@ -10,7 +11,18 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.util.InputUtil;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.glfw.GLFWErrorCallback;
+import org.lwjgl.glfw.GLFWNativeX11;
+import org.lwjgl.system.APIUtil;
+import org.lwjgl.system.Callback;
+import org.lwjgl.system.CallbackI;
+import org.lwjgl.system.JNI;
 import org.lwjgl.system.MemoryUtil;
+import org.lwjgl.system.Pointer;
+import org.lwjgl.system.libffi.FFICIF;
+import org.lwjgl.system.libffi.LibFFI;
+import org.lwjgl.system.linux.X11;
+import org.lwjgl.system.linux.XErrorEvent;
+import org.slf4j.Logger;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -21,10 +33,18 @@ import java.util.Set;
 
 public class Window
 {
+    private static final int X11_ERROR_LOG_LIMIT = 8;
+
+    private static final Logger LOGGER = LogUtils.getLogger();
+
     private static int verticalScroll;
     private static long lastScroll;
     private static final Map<Integer, Long> standardCursors = new HashMap<>();
     private static int currentCursorShape = -1;
+    private static Callback x11ErrorHandler;
+    private static long previousX11ErrorHandler;
+    private static int x11ErrorLogCount;
+    private static boolean x11ErrorHandlerInstalled;
 
     private static final GLFWErrorCallback clipboardErrorPrint = GLFWErrorCallback.createPrint(System.err);
     private static final GLFWErrorCallback clipboardErrorCallback = GLFWErrorCallback.create((error, description) ->
@@ -329,5 +349,99 @@ public class Window
     public static void resetCursor()
     {
         setStandardCursor(GLFW.GLFW_ARROW_CURSOR);
+    }
+
+
+    /**
+     * Installs a non-fatal X11 error handler on Linux X11/Xwayland so asynchronous
+     * BadWindow/BadDrawable/BadMatch errors (such as GLFW selection replies to a closed
+     * requestor window after a shader-compile freeze) do not terminate the JVM via _XDefaultError.
+     */
+    public static void installX11ErrorHandler()
+    {
+        if (x11ErrorHandlerInstalled || !isLinuxLike())
+        {
+            return;
+        }
+
+        try
+        {
+            if (GLFW.glfwGetPlatform() != GLFW.GLFW_PLATFORM_X11)
+            {
+                return;
+            }
+
+            long display = GLFWNativeX11.glfwGetX11Display();
+            long setErrorHandler = X11.getLibrary().getFunctionAddress("XSetErrorHandler");
+
+            if (display == 0L || setErrorHandler == 0L)
+            {
+                return;
+            }
+
+            x11ErrorHandler = new X11ErrorHandler();
+            previousX11ErrorHandler = JNI.invokePP(x11ErrorHandler.address(), setErrorHandler);
+            x11ErrorHandlerInstalled = true;
+        }
+        catch (Throwable ignored)
+        {}
+    }
+
+
+    private static int handleX11Error(long display, long errorEventAddress)
+    {
+        XErrorEvent event = XErrorEvent.create(errorEventAddress);
+        int errorCode = event.error_code() & 0xFF;
+        int requestCode = event.request_code() & 0xFF;
+        int minorCode = event.minor_code() & 0xFF;
+        long resourceId = event.resourceid();
+
+        if (errorCode != X11.BadWindow && errorCode != X11.BadDrawable && errorCode != X11.BadMatch && previousX11ErrorHandler != 0L)
+        {
+            return JNI.invokePPI(display, errorEventAddress, previousX11ErrorHandler);
+        }
+
+        if (x11ErrorLogCount < X11_ERROR_LOG_LIMIT)
+        {
+            x11ErrorLogCount++;
+            LOGGER.warn("[BBS] Ignored non-fatal X11 error (code={}, request={}, minor={}, resource=0x{})",
+                errorCode, requestCode, minorCode, Long.toHexString(resourceId));
+        }
+
+        return 0;
+    }
+
+
+    private static final class X11ErrorHandler extends Callback implements CallbackI
+    {
+        private static final FFICIF CIF = APIUtil.apiCreateCIF(
+            LibFFI.FFI_DEFAULT_ABI,
+            LibFFI.ffi_type_sint32,
+            LibFFI.ffi_type_pointer,
+            LibFFI.ffi_type_pointer
+        );
+
+
+        private X11ErrorHandler()
+        {
+            super(CIF);
+        }
+
+
+        @Override
+        public FFICIF getCallInterface()
+        {
+            return CIF;
+        }
+
+
+        @Override
+        public void callback(long ret, long args)
+        {
+            long display = MemoryUtil.memGetAddress(MemoryUtil.memGetAddress(args));
+            long errorEvent = MemoryUtil.memGetAddress(MemoryUtil.memGetAddress(args + Pointer.POINTER_SIZE));
+
+            APIUtil.apiClosureRet(ret, handleX11Error(display, errorEvent));
+        }
     }
 }

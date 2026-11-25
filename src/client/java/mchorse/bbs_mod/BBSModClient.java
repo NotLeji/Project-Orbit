@@ -1198,6 +1198,7 @@ public class BBSModClient implements ClientModInitializer
             Window window = MinecraftClient.getInstance().getWindow();
 
             originalFramebufferScale = window.getFramebufferWidth() / window.getWidth();
+            mchorse.bbs_mod.graphics.window.Window.installX11ErrorHandler();
         });
 
         URLTextureErrorCallback.EVENT.register((url, error) ->
