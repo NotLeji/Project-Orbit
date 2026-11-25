@@ -2,6 +2,8 @@ package mchorse.bbs_mod.mixin.client;
 
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.camera.controller.CameraController;
+import mchorse.bbs_mod.mcp.vision.McpCameraPose;
+import mchorse.bbs_mod.mcp.vision.McpVisionRenderer;
 import net.minecraft.client.render.Camera;
 import net.minecraft.entity.Entity;
 import net.minecraft.world.BlockView;
@@ -21,6 +23,19 @@ public abstract class CameraMixin
     @Inject(method = "update", at = @At(value = "RETURN"))
     public void onUpdate(BlockView area, Entity focusedEntity, boolean thirdPerson, boolean inverseView, float tickDelta, CallbackInfo ci)
     {
+        if (McpVisionRenderer.isRendering())
+        {
+            McpCameraPose pose = McpVisionRenderer.getActivePose();
+
+            if (pose != null)
+            {
+                this.setPos(pose.getX(), pose.getY(), pose.getZ());
+                this.setRotation(pose.getYaw(), pose.getPitch());
+            }
+
+            return;
+        }
+
         CameraController controller = BBSModClient.getCameraController();
 
         controller.setup(controller.camera, tickDelta);

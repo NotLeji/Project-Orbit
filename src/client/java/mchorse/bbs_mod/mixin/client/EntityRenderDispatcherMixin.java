@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import mchorse.bbs_mod.client.renderer.MorphRenderer;
 import mchorse.bbs_mod.client.PreviewSnap;
+import mchorse.bbs_mod.mcp.vision.McpVisionRenderer;
 import net.minecraft.client.render.Frustum;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.entity.EntityRenderDispatcher;
@@ -24,7 +25,7 @@ public class EntityRenderDispatcherMixin
     @Inject(method = "shouldRender", at = @At("HEAD"), cancellable = true)
     private void bbs$shouldRenderSnapPlayer(Entity entity, Frustum frustum, double x, double y, double z, CallbackInfoReturnable<Boolean> cir)
     {
-        if (PreviewSnap.shouldHidePlayer(entity))
+        if (PreviewSnap.shouldHidePlayer(entity) || McpVisionRenderer.shouldHideEntity(entity))
         {
             cir.setReturnValue(false);
         }
@@ -34,7 +35,7 @@ public class EntityRenderDispatcherMixin
     @Inject(method = "render", at = @At("HEAD"), cancellable = true)
     private <E extends Entity> void bbs$cancelRenderSnapPlayer(E entity, double x, double y, double z, float yaw, float tickDelta, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light, CallbackInfo ci)
     {
-        if (PreviewSnap.shouldHidePlayer(entity))
+        if (PreviewSnap.shouldHidePlayer(entity) || McpVisionRenderer.shouldHideEntity(entity))
         {
             ci.cancel();
         }

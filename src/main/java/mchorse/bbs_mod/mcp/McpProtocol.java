@@ -58,6 +58,29 @@ public class McpProtocol
     }
 
 
+    public static JsonObject imageWithTextResult(String base64Data, String mimeType, String text)
+    {
+        JsonObject img = new JsonObject();
+        img.addProperty("type", "image");
+        img.addProperty("data", base64Data);
+        img.addProperty("mimeType", mimeType);
+
+        JsonObject txt = new JsonObject();
+        txt.addProperty("type", "text");
+        txt.addProperty("text", text == null ? "" : text);
+
+        JsonArray content = new JsonArray();
+        content.add(img);
+        content.add(txt);
+
+        JsonObject result = new JsonObject();
+        result.add("content", content);
+        result.addProperty("isError", false);
+
+        return result;
+    }
+
+
     public static JsonObject errorResponse(JsonElement id, int code, String message)
     {
         JsonObject err = new JsonObject();

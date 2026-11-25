@@ -12,6 +12,8 @@ import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.NightVision;
 import mchorse.bbs_mod.client.PixelArt;
 import mchorse.bbs_mod.client.PreviewSnap;
+import mchorse.bbs_mod.mcp.vision.McpCameraPose;
+import mchorse.bbs_mod.mcp.vision.McpVisionRenderer;
 import mchorse.bbs_mod.pov.camera.CameraShakeApplier;
 import mchorse.bbs_mod.pov.camera.PovEffectSuppression;
 import mchorse.bbs_mod.pov.hand.PovHandRenderer;
@@ -56,7 +58,7 @@ public class GameRendererMixin
     @Inject(method = "bobView", at = @At("HEAD"), cancellable = true)
     public void onBob(CallbackInfo ci)
     {
-        if (BBSModClient.getCameraController().getCurrent() != null)
+        if (McpVisionRenderer.isRendering() || BBSModClient.getCameraController().getCurrent() != null)
         {
             ci.cancel();
         }
@@ -82,12 +84,42 @@ public class GameRendererMixin
         }
     }
 
+    @Inject(method = "getBasicProjectionMatrix", at = @At("HEAD"), cancellable = true)
+    private void bbs$aiVisionProjectionMatrix(double fov, CallbackInfoReturnable<Matrix4f> info)
+    {
+        if (McpVisionRenderer.isRendering() && !BBSRendering.isIrisShadowPass())
+        {
+            McpCameraPose pose = McpVisionRenderer.getActivePose();
+
+            if (pose != null)
+            {
+                float aspect = (float) pose.getWidth() / (float) pose.getHeight();
+                float farPlane = ((GameRenderer) (Object) this).getFarPlaneDistance();
+
+                info.setReturnValue(new Matrix4f().setPerspective((float) Math.toRadians(fov), aspect, 0.05F, farPlane));
+            }
+        }
+    }
+
+
     /**
      * This injection replaces the camera FOV when camera controller takes over
      */
     @Inject(method = "getFov", at = @At("RETURN"), cancellable = true)
     public void onGetFov(CallbackInfoReturnable<Double> info)
     {
+        if (McpVisionRenderer.isRendering() && !BBSRendering.isIrisShadowPass())
+        {
+            McpCameraPose pose = McpVisionRenderer.getActivePose();
+
+            if (pose != null)
+            {
+                info.setReturnValue((double) pose.getFov());
+
+                return;
+            }
+        }
+
         GunZoom gunZoom = BBSModClient.getGunZoom();
 
         if (gunZoom != null)
@@ -118,6 +150,19 @@ public class GameRendererMixin
     @Inject(method = "tiltViewWhenHurt", at = @At("HEAD"), cancellable = true)
     public void onTiltViewWhenHurt(MatrixStack matrices, float tickDelta, CallbackInfo info)
     {
+        if (McpVisionRenderer.isRendering() && !BBSRendering.isIrisShadowPass())
+        {
+            McpCameraPose pose = McpVisionRenderer.getActivePose();
+
+            if (pose != null)
+            {
+                matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(pose.getRoll()));
+                info.cancel();
+
+                return;
+            }
+        }
+
         CameraController controller = BBSModClient.getCameraController();
 
         if (controller.getCurrent() != null && !BBSRendering.isIrisShadowPass())
@@ -139,6 +184,13 @@ public class GameRendererMixin
     @Inject(method = "renderHand", at = @At("HEAD"), cancellable = true)
     public void onRenderHand(Camera camera, float tickDelta, Matrix4f positionMatrix, CallbackInfo info)
     {
+        if (McpVisionRenderer.isRendering())
+        {
+            info.cancel();
+
+            return;
+        }
+
         if (PovHandRenderer.shouldRenderInGame())
         {
             info.cancel();
@@ -261,6 +313,11 @@ public class GameRendererMixin
 
     private static boolean bbs$skipWorld()
     {
+        if (McpVisionRenderer.isRendering())
+        {
+            return false;
+        }
+
         if (!Boolean.TRUE.equals(BBSSettings.uiWorldSkip.get()) || !(UIScreen.getCurrentMenu() instanceof UIDashboard dashboard))
         {
             return false;
@@ -283,9 +340,20 @@ public class GameRendererMixin
         return UIWorldSkip.shouldSkip(true, true, panel != null && panel.needsBackground(), Colors.getA(BBSSettings.backgroundColor.get()));
     }
 
+    @Inject(method = "render", at = @At("RETURN"))
+    private void bbs$processAiVisionCaptures(RenderTickCounter tickCounter, boolean tick, CallbackInfo info)
+    {
+        McpVisionRenderer.processPendingCaptures(tickCounter);
+    }
+
     @Inject(method = "render", at = @At(value = "FIELD", target = "Lnet/minecraft/client/option/GameOptions;hudHidden:Z", opcode = Opcodes.GETFIELD, ordinal = 0), require = 0)
     private void onBeforeHudRendering(RenderTickCounter tickCounter, boolean tick, CallbackInfo info)
     {
+        if (McpVisionRenderer.isRendering())
+        {
+            return;
+        }
+
         ICameraController current = BBSModClient.getCameraController().getCurrent();
 
         if (MinecraftClient.getInstance().options.hudHidden && current == null)

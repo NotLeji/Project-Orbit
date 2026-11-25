@@ -4,6 +4,7 @@ import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import mchorse.bbs_mod.graphics.InverseView;
 import mchorse.bbs_mod.lezylight.render.VolumetricPass;
+import mchorse.bbs_mod.mcp.vision.McpVisionRenderer;
 import mchorse.bbs_mod.pov.overlay.PovOverlayRenderer;
 import mchorse.bbs_mod.pov.recording.PovRecordingSession;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -178,6 +179,11 @@ public class BBSRendering
 
     public static boolean canReplaceFramebuffer()
     {
+        if (McpVisionRenderer.isRendering())
+        {
+            return false;
+        }
+
         /* The world always renders at the export size. The interface (HUD) is drawn after the
          * world but still into our export framebuffer — toggleFramebuffer stays on until the blit —
          * so it must use the export size too. Otherwise it renders at the real window size and, when
@@ -524,6 +530,13 @@ public class BBSRendering
 
     public static void onWorldRenderBegin()
     {
+        if (McpVisionRenderer.isRendering())
+        {
+            renderingWorld = true;
+
+            return;
+        }
+
         activePreviewSlot = DualPreviewLayout.nextSlot(activePreviewSlot, isDualPreviewActive());
         PovOverlayRenderer.beginFrame();
 
@@ -582,6 +595,14 @@ public class BBSRendering
 
     public static void onWorldRenderEnd()
     {
+        if (McpVisionRenderer.isRendering())
+        {
+            VolumetricPass.renderPost();
+            renderingWorld = false;
+
+            return;
+        }
+
         MinecraftClient mc = MinecraftClient.getInstance();
 
         PovRecordingSession.sampleCursor(mc.getRenderTickCounter().getTickDelta(false));
