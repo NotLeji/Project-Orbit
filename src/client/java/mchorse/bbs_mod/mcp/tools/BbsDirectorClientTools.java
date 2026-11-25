@@ -20,6 +20,11 @@ import mchorse.bbs_mod.mcp.McpDispatcher;
 import mchorse.bbs_mod.mcp.McpProtocol;
 import mchorse.bbs_mod.mcp.McpTool;
 import mchorse.bbs_mod.mcp.McpToolRegistry;
+import mchorse.bbs_mod.mcp.agent.McpAgentManager;
+import mchorse.bbs_mod.mcp.vision.McpCameraPose;
+import mchorse.bbs_mod.mcp.vision.McpVisionRenderer;
+import mchorse.bbs_mod.mcp.workspace.McpFilmController;
+import mchorse.bbs_mod.mcp.workspace.McpWorkspace;
 import mchorse.bbs_mod.physics.client.scene.FilmScene;
 import mchorse.bbs_mod.physics.client.scene.FilmScenes;
 import mchorse.bbs_mod.physics.client.scene.PhysicsBake;
@@ -277,146 +282,81 @@ public class BbsDirectorClientTools
     private static JsonObject handleViewportCamera(JsonObject args)
     {
         String action = MinecraftServerTools.requireString(args, "action");
-        UIDashboard dashboard = BBSModClient.getDashboard();
-        UIFilmPanel panel = BbsClientTools.requireOpenPanel();
-        UIFilmController controller = panel.getController();
+        String target = args.has("target") && !args.get("target").isJsonNull() ? args.get("target").getAsString() : "ai_workspace";
+
+        if ("user_ui".equalsIgnoreCase(target))
+        {
+            McpWorkspace.assertUserUiAllowed("bbs_viewport_camera", McpAgentManager.isUserControlAllowed());
+            UIDashboard dashboard = BBSModClient.getDashboard();
+            UIFilmPanel panel = BbsClientTools.requireOpenPanel();
+            UIFilmController controller = panel.getController();
+
+            if ("get".equals(action))
+            {
+                return serializeViewportState(panel, controller);
+            }
+
+            if ("dual_preview".equals(action))
+            {
+                return handleDualPreviewAction(args, panel, controller);
+            }
+        }
+
+        McpWorkspace ws = McpWorkspace.getDefault();
 
         if ("get".equals(action))
         {
-            return serializeViewportState(panel, controller);
+            return ws.buildStatusJson();
         }
 
         if ("set_free".equals(action))
         {
-            Camera cam = panel.getWorldCamera();
-            Position pos = new Position();
-            pos.point.set(cam.position.x, cam.position.y, cam.position.z);
-            pos.angle.set(
-                (float) Math.toDegrees(cam.rotation.y),
-                (float) Math.toDegrees(cam.rotation.x),
-                (float) Math.toDegrees(cam.rotation.z),
-                (float) Math.toDegrees(cam.fov)
-            );
+            McpCameraPose cur = ws.getCurrentCameraPose(McpCameraPose.DEFAULT_WIDTH, McpCameraPose.DEFAULT_HEIGHT);
+            double x = args.has("x") && !args.get("x").isJsonNull() ? args.get("x").getAsDouble() : cur.getX();
+            double y = args.has("y") && !args.get("y").isJsonNull() ? args.get("y").getAsDouble() : cur.getY();
+            double z = args.has("z") && !args.get("z").isJsonNull() ? args.get("z").getAsDouble() : cur.getZ();
+            float yaw = args.has("yaw") && !args.get("yaw").isJsonNull() ? args.get("yaw").getAsFloat() : cur.getYaw();
+            float pitch = args.has("pitch") && !args.get("pitch").isJsonNull() ? args.get("pitch").getAsFloat() : cur.getPitch();
+            float roll = args.has("roll") && !args.get("roll").isJsonNull() ? args.get("roll").getAsFloat() : cur.getRoll();
+            float fov = args.has("fov") && !args.get("fov").isJsonNull() ? args.get("fov").getAsFloat() : cur.getFov();
 
-            if (args.has("x") && !args.get("x").isJsonNull())
-            {
-                pos.point.x = args.get("x").getAsDouble();
-            }
+            ws.setFreeCamera(x, y, z, yaw, pitch, roll, fov);
 
-            if (args.has("y") && !args.get("y").isJsonNull())
-            {
-                pos.point.y = args.get("y").getAsDouble();
-            }
-
-            if (args.has("z") && !args.get("z").isJsonNull())
-            {
-                pos.point.z = args.get("z").getAsDouble();
-            }
-
-            if (args.has("yaw") && !args.get("yaw").isJsonNull())
-            {
-                pos.angle.yaw = args.get("yaw").getAsFloat();
-            }
-
-            if (args.has("pitch") && !args.get("pitch").isJsonNull())
-            {
-                pos.angle.pitch = args.get("pitch").getAsFloat();
-            }
-
-            if (args.has("roll") && !args.get("roll").isJsonNull())
-            {
-                pos.angle.roll = args.get("roll").getAsFloat();
-            }
-
-            if (args.has("fov") && !args.get("fov").isJsonNull())
-            {
-                pos.angle.fov = args.get("fov").getAsFloat();
-            }
-
-            controller.setPov(UIFilmController.CAMERA_MODE_FREE);
-            panel.getRunner().setManual(pos);
-            dashboard.orbit.from(pos);
-            pos.apply(cam);
-
-            return serializeViewportState(panel, controller);
+            return ws.buildStatusJson();
         }
 
         if ("frame_replay".equals(action))
         {
-            if (args.has("replayIndex") && !args.get("replayIndex").isJsonNull())
-            {
-                int idx = args.get("replayIndex").getAsInt();
-                BbsClientTools.requireOpenReplay(idx);
-                panel.replayEditor.setReplay(panel.getData().replays.getList().get(idx));
-            }
+            int idx = args.has("replayIndex") && !args.get("replayIndex").isJsonNull() ? args.get("replayIndex").getAsInt() : 0;
+            ws.frameReplay(idx);
 
-            controller.setPov(UIFilmController.CAMERA_MODE_ORBIT);
-            controller.teleportOrbitPivotToReplay();
-
-            return serializeViewportState(panel, controller);
+            return ws.buildStatusJson();
         }
 
         if ("orbit_snap".equals(action))
         {
-            controller.setPov(UIFilmController.CAMERA_MODE_ORBIT);
             String axis = BbsAnimationMcpTools.optionalString(args, "axis");
+            Double zoomDelta = args.has("zoom") && !args.get("zoom").isJsonNull() ? args.get("zoom").getAsDouble() : null;
+            ws.snapOrbitAxis(axis, zoomDelta);
 
-            if ("front".equals(axis))
-            {
-                controller.orbit.snapToAxis(0, 0, 1);
-            }
-            else if ("back".equals(axis))
-            {
-                controller.orbit.snapToAxis(0, 0, -1);
-            }
-            else if ("left".equals(axis))
-            {
-                controller.orbit.snapToAxis(-1, 0, 0);
-            }
-            else if ("right".equals(axis))
-            {
-                controller.orbit.snapToAxis(1, 0, 0);
-            }
-            else if ("top".equals(axis))
-            {
-                controller.orbit.snapToAxis(0, 1, 0);
-            }
-            else if ("bottom".equals(axis))
-            {
-                controller.orbit.snapToAxis(0, -1, 0);
-            }
-
-            if (args.has("zoom") && !args.get("zoom").isJsonNull())
-            {
-                controller.orbit.zoom(args.get("zoom").getAsDouble());
-            }
-
-            if (BbsAnimationMcpTools.optionalBool(args, "toggleOrtho", false))
-            {
-                controller.orbit.toggleOrtho();
-            }
-
-            if (BbsAnimationMcpTools.optionalBool(args, "reset", false))
-            {
-                controller.orbit.reset();
-            }
-
-            return serializeViewportState(panel, controller);
+            return ws.buildStatusJson();
         }
 
         if ("dual_preview".equals(action))
         {
-            return handleDualPreviewAction(args, panel, controller);
+            Film film = ws.resolveOrOpenFilm(args);
+            applyDualPreviewFilmData(args, film);
+            BbsCommonTools.saveFilmToDiskAndBridge(film.getId(), film);
+
+            return ws.buildStatusJson();
         }
 
         throw new IllegalArgumentException("Unsupported viewport_camera action: " + action);
     }
 
 
-    private static JsonObject handleDualPreviewAction(JsonObject args, UIFilmPanel panel, UIFilmController controller)
+    private static void applyDualPreviewFilmData(JsonObject args, Film film)
     {
-        Film film = panel.getData();
-
         if (args.has("enabled") && !args.get("enabled").isJsonNull())
         {
             film.dualPreview.set(args.get("enabled").getAsBoolean());
@@ -449,7 +389,13 @@ public class BbsDirectorClientTools
                 film.dualPreviewSecondaryMode.set(Math.floorMod(BbsClientExtraTools.parseCameraMode(el), UIFilmController.MODE_COUNT));
             }
         }
+    }
 
+
+    private static JsonObject handleDualPreviewAction(JsonObject args, UIFilmPanel panel, UIFilmController controller)
+    {
+        Film film = panel.getData();
+        applyDualPreviewFilmData(args, film);
         panel.preview.syncFromFilm(film);
 
         if (args.has("pane1Mode") && !args.get("pane1Mode").isJsonNull())
@@ -527,69 +473,40 @@ public class BbsDirectorClientTools
         int cellWidth = args.has("cellWidth") && !args.get("cellWidth").isJsonNull()
             ? Math.max(120, Math.min(640, args.get("cellWidth").getAsInt()))
             : 320;
-        int waitMs = args.has("settleMs") && !args.get("settleMs").isJsonNull()
-            ? Math.max(20, Math.min(500, args.get("settleMs").getAsInt()))
-            : 60;
-        String filmId = BbsAnimationMcpTools.optionalString(args, "id");
+        int capWidth = Math.max(McpCameraPose.MIN_WIDTH, cellWidth * 2);
+        int capHeight = Math.max(McpCameraPose.MIN_HEIGHT, Math.round(capWidth * 9F / 16F));
 
         File outDir = new File(BBSMod.getSettingsFolder(), "screenshots/mcp_storyboard_" + System.currentTimeMillis());
         outDir.mkdirs();
 
         List<NativeImage> frames = new ArrayList<>();
         JsonArray savedFiles = new JsonArray();
-        int[] prevState = null;
 
         try
         {
-            if (filmId != null && !filmId.isEmpty())
-            {
-                McpDispatcher.runOnClient(() ->
-                {
-                    BbsClientTools.openFilmInPanel(filmId);
-
-                    return null;
-                });
-            }
-
-            prevState = McpDispatcher.runOnClient(() ->
-            {
-                UIFilmPanel panel = BbsClientTools.requireOpenPanel();
-
-                return new int[] {panel.getController().getPovMode(), panel.getCursor()};
-            });
+            Film targetFilm = McpDispatcher.runOnClient(() -> McpWorkspace.getDefault().resolveOrOpenFilm(args));
 
             for (int i = 0; i < ticks.size(); i++)
             {
                 int tick = ticks.get(i);
-
-                McpDispatcher.runOnClient(() ->
+                McpCameraPose pose = McpDispatcher.runOnClient(() ->
                 {
-                    UIFilmPanel panel = BbsClientTools.requireOpenPanel();
+                    McpWorkspace ws = McpWorkspace.getDefault();
+                    ws.seek(tick);
 
                     if (forceCamera)
                     {
-                        panel.getController().setPov(UIFilmController.CAMERA_MODE_CAMERA);
+                        return McpWorkspace.evaluateFilmCameraPose(
+                            targetFilm, tick, 0F, capWidth, capHeight, true, false,
+                            ws.getController() != null ? ws.getController().getEntities() : null
+                        );
                     }
 
-                    panel.setCursor(tick);
-
-                    return null;
+                    return ws.getCurrentCameraPose(capWidth, capHeight);
                 });
 
-                try
-                {
-                    Thread.sleep(waitMs);
-                }
-                catch (InterruptedException e)
-                {
-                    Thread.currentThread().interrupt();
-
-                    break;
-                }
-
-                NativeImage img = McpDispatcher.runOnClient(() ->
-                    ScreenshotRecorder.takeScreenshot(MinecraftClient.getInstance().getFramebuffer())
-                );
+                McpVisionRenderer.CaptureResult capture = McpVisionRenderer.requestCapture(pose);
+                NativeImage img = NativeImage.read(capture.pngBytes());
                 File frameFile = new File(outDir, String.format("frame_%02d_t%d.png", i, tick));
                 img.writeTo(frameFile);
                 savedFiles.add(frameFile.getAbsolutePath());
@@ -642,20 +559,6 @@ public class BbsDirectorClientTools
         }
         finally
         {
-            if (prevState != null)
-            {
-                int prevPov = prevState[0];
-                int prevCursor = prevState[1];
-                McpDispatcher.runOnClient(() ->
-                {
-                    UIFilmPanel panel = BbsClientTools.requireOpenPanel();
-                    panel.getController().setPov(prevPov);
-                    panel.setCursor(prevCursor);
-
-                    return null;
-                });
-            }
-
             for (NativeImage img : frames)
             {
                 img.close();
@@ -768,24 +671,26 @@ public class BbsDirectorClientTools
     private static JsonObject handlePhysicsScene(JsonObject args)
     {
         String action = MinecraftServerTools.requireString(args, "action");
-        UIFilmPanel panel = BbsClientTools.requireOpenPanel();
-        Film film = panel.getData();
+        McpWorkspace ws = McpWorkspace.getDefault();
+        ws.resolveOrOpenFilm(args);
+        McpFilmController controller = ws.ensureController();
+        Film film = ws.getActiveFilm();
 
         if ("status".equals(action))
         {
-            return serializeSceneStatus(FilmScenes.getStatus(panel.getController().editorController));
+            return serializeSceneStatus(FilmScenes.getStatus(controller));
         }
 
         if ("invalidate".equals(action))
         {
-            FilmScene scene = FilmScenes.get(panel.getController().editorController);
+            FilmScene scene = FilmScenes.get(controller);
 
             if (scene != null)
             {
                 scene.invalidate();
             }
 
-            JsonObject out = serializeSceneStatus(FilmScenes.getStatus(panel.getController().editorController));
+            JsonObject out = serializeSceneStatus(FilmScenes.getStatus(controller));
             out.addProperty("invalidated", scene != null);
 
             return out;
@@ -793,10 +698,11 @@ public class BbsDirectorClientTools
 
         if ("rebuild".equals(action))
         {
-            FilmScenes.onShutdown(panel.getController().editorController);
-            FilmScenes.onSetup(panel.getController().editorController);
+            FilmScenes.onShutdown(controller);
+            FilmScenes.onSetup(controller);
+            FilmScenes.onTick(controller, ws.getCursor());
 
-            JsonObject out = serializeSceneStatus(FilmScenes.getStatus(panel.getController().editorController));
+            JsonObject out = serializeSceneStatus(FilmScenes.getStatus(controller));
             out.addProperty("rebuilt", true);
 
             return out;
@@ -805,27 +711,27 @@ public class BbsDirectorClientTools
         if ("step_to".equals(action))
         {
             int tick = MinecraftServerTools.requireInt(args, "tick");
-            FilmScenes.onTick(panel.getController().editorController, tick);
+            ws.seek(tick);
 
-            return serializeSceneStatus(FilmScenes.getStatus(panel.getController().editorController));
+            return serializeSceneStatus(FilmScenes.getStatus(controller));
         }
 
         if ("bake".equals(action))
         {
             int replayIndex = MinecraftServerTools.requireInt(args, "replayIndex");
-            Replay replay = BbsClientTools.requireOpenReplay(replayIndex);
+            Replay replay = BbsClientTools.requireReplay(film, replayIndex);
             String formPath = BbsAnimationMcpTools.optionalString(args, "formPath");
-            FilmScene scene = FilmScenes.get(panel.getController().editorController);
+            FilmScene scene = FilmScenes.get(controller);
 
             if (scene == null)
             {
-                FilmScenes.onTick(panel.getController().editorController, panel.getCursor());
-                scene = FilmScenes.get(panel.getController().editorController);
+                FilmScenes.onTick(controller, ws.getCursor());
+                scene = FilmScenes.get(controller);
             }
 
             if (scene == null)
             {
-                throw new IllegalStateException("No active physics scene for open film");
+                throw new IllegalStateException("No active physics scene for AI workspace film");
             }
 
             PhysicsBake.Result res = formPath != null && !formPath.isEmpty()

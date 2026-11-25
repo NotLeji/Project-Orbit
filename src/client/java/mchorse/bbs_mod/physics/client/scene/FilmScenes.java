@@ -5,6 +5,7 @@ import java.util.List;
 import mchorse.bbs_mod.film.BaseFilmController;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.mcp.workspace.McpFilmController;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.physics.BBSPhysics;
 import mchorse.bbs_mod.physics.BBSPhysicsSettings;
@@ -533,7 +534,10 @@ public class FilmScenes
 
     private static boolean isStale(BaseFilmController controller, String filmId, BaseFilmController other)
     {
-        return other != controller && other.film != null && filmId.equals(other.film.getId());
+        return other != controller
+            && other.film != null
+            && filmId.equals(other.film.getId())
+            && (controller instanceof McpFilmController) == (other instanceof McpFilmController);
     }
 
     /**

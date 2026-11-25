@@ -22,8 +22,10 @@ import mchorse.bbs_mod.mcp.McpDispatcher;
 import mchorse.bbs_mod.mcp.McpManager;
 import mchorse.bbs_mod.mcp.tools.BbsClientTools;
 import mchorse.bbs_mod.mcp.tools.McpAiVisionTools;
+import mchorse.bbs_mod.mcp.tools.McpAiWorkspaceTools;
 import mchorse.bbs_mod.mcp.tools.MinecraftClientTools;
 import mchorse.bbs_mod.mcp.vision.McpVisionRenderer;
+import mchorse.bbs_mod.mcp.workspace.McpWorkspace;
 import mchorse.bbs_mod.video.VideoManager;
 import mchorse.bbs_mod.video.EncoderProbe;
 import mchorse.bbs_mod.camera.controller.CameraController;
@@ -1081,6 +1083,7 @@ public class BBSModClient implements ClientModInitializer
             if (!mc.isPaused())
             {
                 films.update();
+                McpWorkspace.getDefault().tick();
                 modelBlockItemRenderer.update();
                 gunItemRenderer.update();
             }
@@ -1160,6 +1163,7 @@ public class BBSModClient implements ClientModInitializer
 
             ClientNetwork.resetHandshake();
             films.reset();
+            McpWorkspace.getDefault().reset();
             cameraController.reset();
             FilmScenes.clear();
         });
@@ -1194,6 +1198,8 @@ public class BBSModClient implements ClientModInitializer
             MinecraftClientTools.register(McpManager.getInstance().getRegistry());
             BbsClientTools.register(McpManager.getInstance().getRegistry());
             McpAiVisionTools.register(McpManager.getInstance().getRegistry());
+            McpAiWorkspaceTools.register(McpManager.getInstance().getRegistry());
+            McpWorkspace.installHooks();
             McpManager.getInstance().syncWithSettings();
             BBSRendering.setupFramebuffer();
 

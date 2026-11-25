@@ -23,6 +23,7 @@ import mchorse.bbs_mod.mcp.tools.BbsDirectorClientTools;
 import mchorse.bbs_mod.mcp.tools.BbsSceneMcpTools;
 import mchorse.bbs_mod.mcp.tools.McpAiPlayerTools;
 import mchorse.bbs_mod.mcp.tools.McpAiVisionTools;
+import mchorse.bbs_mod.mcp.tools.McpAiWorkspaceTools;
 import mchorse.bbs_mod.mcp.tools.MinecraftClientTools;
 import mchorse.bbs_mod.mcp.tools.MinecraftServerTools;
 import mchorse.bbs_mod.mcp.tools.MinecraftWorldMcpTools;
@@ -52,6 +53,7 @@ public class McpToolRegistrationTest
         BbsCommonTools.register(registry);
         BbsClientTools.register(registry);
         McpAiVisionTools.register(registry);
+        McpAiWorkspaceTools.register(registry);
 
         assertAllRegisteredTools(registry);
 
@@ -101,7 +103,7 @@ public class McpToolRegistrationTest
 
         assertNewToolBehaviors();
 
-        System.out.println("McpToolRegistrationTest PASSED (90 tools)");
+        System.out.println("McpToolRegistrationTest PASSED (91 tools)");
     }
 
 
@@ -210,10 +212,11 @@ public class McpToolRegistrationTest
         assertTool(registry, "mc_ai_inventory", true);
         assertTool(registry, "mc_ai_vision", false);
         assertTool(registry, "mc_ai_sight", false);
+        assertTool(registry, "bbs_ai_workspace", true);
 
-        if (registry.listTools().size() != 90)
+        if (registry.listTools().size() != 91)
         {
-            throw new AssertionError("Expected 90 registered MCP tools, got: " + registry.listTools().size());
+            throw new AssertionError("Expected 91 registered MCP tools, got: " + registry.listTools().size());
         }
     }
 
