@@ -10,7 +10,7 @@ BBS FS mod (`bbs`) is an in-engine cinematic animation and video production mod 
   - `src/addonApiChecks`: Headless Fabric pre-launch verification suite asserting `mchorse.bbs_mod.api` contracts (`AddonApiCheck`, mod id `bbs_api_check`) without opening a game window.
   - `api/`: Canonical public API bytecode snapshot (`api/bbs-api.txt`, `javap -protected` signatures) enforced by Gradle `apiCheck`.
 - **Film & Replays (`film/`, `ui/film/`)**: `FilmManager` serializes timeline data (`Film.dualPreview*` persists dual-preview settings); `BaseFilmController` and `WorldFilmController` drive animation ticks and replay keyframes (`ReplayKeyframes`, `ReplayItemUse`); `Recorder` captures actor actions. On client, `LodEngine` (`film/lod/`) and `PerfPolicy` (`film/perf/`) schedule LOD and frame budgets, while `DualPreviewLayout` and `PreviewPaneState` drive split-pane dual camera preview in `UIFilmPreview`/`UIFilmController`.
-- **POV Subsystem (`pov/`)**: Common data and clip logic (`PovClip`, `PovCameraClips`, `RecordedPovActions`, `RecordedHandData`, `RecordedHudData`, `HandBoneUtils`, `PovActionClip` variants) paired with client camera/hand/HUD/GUI/overlay playback and recording (`PovCameraMode`, `PovFirstPersonModel`, `PovPlaybackContext`, `PovSmoothSneak`, `PovHandRenderer`, `PovHandMatrices`, `PovHudRenderer`, `PovOverlayRenderer`, `GuiActionRenderer`, `PovRecordingSession`).
+- **POV Subsystem (`pov/`)**: Common data and clip logic (`PovClip`, `PovCameraClips` including overwrite-clip cutaway precedence via `isOverwriteCameraClip`/`getActivePovClip`/`isHighestPovClip`, `RecordedPovActions`, `RecordedHandData`, `RecordedHudData`, `HandBoneUtils`, `PovActionClip` variants) paired with client camera/hand/HUD/GUI/overlay playback and recording (`PovCameraMode`, `PovFirstPersonModel`, `PovPlaybackContext`, `PovSmoothSneak`, `PovHandRenderer`, `PovHandMatrices`, `PovHudRenderer`, `PovOverlayRenderer`, `GuiActionRenderer`, `PovRecordingSession`).
 - **Camera System (`camera/`, `camera/clips/`)**: `CameraController` evaluates overwrite clips (`IdleClip`, `PathClip`, `DollyClip`, `KeyframeClip`), modifier clips (`AngleClip`, `LookClip`, `OrbitClip`, `ShakeClip`, `TrackerClip`, `DollyZoomClip`, etc.), media clips (`AudioClip`, `SubtitleClip`), and screen post-effect clips (`camera/clips/screen/`, `ColorGradeRenderer`).
 - **Forms & Models (`forms/`, `cubic/`, `bobj/`)**: Polymorphic visual components (`ModelForm`, `BlockForm`, `ItemForm`, `StructureForm`, `BillboardForm`, `ParticleForm`, `LightForm` variants, etc.) plus unified `IModel` / `RigBone` abstractions over Cubic `Model` (with `cubic/ik/`, `cubic/constraints/`, `cubic/jem/`, `cubic/weld/`) and `BOBJModel` skeletons.
 - **Physics Subsystem (`physics/`, `physics/client/`)**:
@@ -30,7 +30,7 @@ BBS FS mod (`bbs`) is an in-engine cinematic animation and video production mod 
 - `src/addonApiChecks/`: Fabric pre-launch API contract test suite (`AddonApiCheck`).
 - `src/test/java/mchorse/bbs_mod/`: Headless verification `main` suites (`camera/`, `client/`, `cubic/`, `data/`, `editor/`, `film/`, `forms/`, `importers/`, `lezylight/`, `mcp/`, `physics/`, `pov/`, `utils/`, `video/`).
 - `api/`: Canonical API dump (`bbs-api.txt`).
-- `docs/`: Developer documentation (`ADDONS.md` at root, `docs/addon-template/`, `docs/third-party/`, `docs/superpowers/`).
+- `docs/`: Developer documentation (`ADDONS.md` at root, `docs/ARCHITECTURE.md`, `docs/addon-template/`, `docs/third-party/`, `docs/superpowers/`).
 
 ## Development Commands
 ```bash
