@@ -829,12 +829,19 @@ public class BBSRendering
 
         try
         {
-            if (MinecraftClient.getInstance().currentScreen instanceof UIScreen screen)
+            if (McpVisionRenderer.isRendering())
             {
-                screen.renderInWorld(worldRenderContext);
+                McpVisionRenderer.renderAiFilm(worldRenderContext);
             }
+            else
+            {
+                if (MinecraftClient.getInstance().currentScreen instanceof UIScreen screen)
+                {
+                    screen.renderInWorld(worldRenderContext);
+                }
 
-            BBSModClient.getFilms().render(worldRenderContext);
+                BBSModClient.getFilms().render(worldRenderContext);
+            }
         }
         finally
         {
@@ -899,6 +906,11 @@ public class BBSRendering
      */
     public static Matrix4f getOrthoProjection(GameRenderer renderer, Matrix4f perspective, float minHalfHeight)
     {
+        if (McpVisionRenderer.isRendering())
+        {
+            return perspective;
+        }
+
         Matrix4f base = perspective;
 
         if (isDualPreviewActive() && getActivePreviewSlot() == 1 && secondaryAspect > 0F)

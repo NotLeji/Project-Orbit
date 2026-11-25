@@ -1,10 +1,12 @@
 package mchorse.bbs_mod.actions;
 
+import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.actions.types.ActionClip;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.entity.ActorEntity;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.mcp.agent.McpAgentPlayer;
 import mchorse.bbs_mod.utils.CollectionUtils;
 import mchorse.bbs_mod.utils.DataPath;
 import net.minecraft.block.BlockState;
@@ -27,11 +29,34 @@ public class ActionManager
 {
     private List<ActionPlayer> players = new ArrayList<>();
     private Map<UUID, ActionRecorder> recorders = new HashMap<>();
+    private Map<UUID, ActionRecorder> externalRecorders = new HashMap<>();
     private Map<ServerWorld, DamageControl> dc = new HashMap<>();
 
 
     /**
-     * Returns whether {@code source} originated from a film replay attack ({@link ActorEntity} or {@link SuperFakePlayer}).
+     * Returns whether {@code entity} should be recorded by action mixins: native {@link ServerPlayerEntity}
+     * players or {@link SuperFakePlayer} agents explicitly registered via {@link #registerExternalRecorder}.
+     */
+    public static boolean isRecordablePlayer(Entity entity)
+    {
+        if (!(entity instanceof ServerPlayerEntity player))
+        {
+            return false;
+        }
+
+        if (player.getClass() == ServerPlayerEntity.class)
+        {
+            return true;
+        }
+
+        ActionManager manager = BBSMod.getActions();
+
+        return manager != null && manager.externalRecorders.containsKey(player.getUuid());
+    }
+
+
+    /**
+     * Returns whether {@code source} originated from a film replay attack ({@link ActorEntity} or playback {@link SuperFakePlayer}).
      */
     public static boolean isReplayAttackSource(DamageSource source)
     {
@@ -42,7 +67,8 @@ public class ActionManager
 
         Entity attacker = source.getAttacker();
 
-        return attacker instanceof ActorEntity || attacker instanceof SuperFakePlayer;
+        return attacker instanceof ActorEntity
+            || (attacker instanceof SuperFakePlayer && !(attacker instanceof McpAgentPlayer));
     }
 
 
@@ -79,6 +105,7 @@ public class ActionManager
 
         this.players.clear();
         this.recorders.clear();
+        this.externalRecorders.clear();
 
         /* Whatever is left is held by hand (/bbs dc start). The server is going away, so this
          * is the last chance to put those worlds back - forgetting them here is what used to
@@ -109,6 +136,11 @@ public class ActionManager
         });
 
         ActionRecorder recorder = player == null ? null : this.recorders.remove(player.getUuid());
+
+        if (player != null)
+        {
+            this.externalRecorders.remove(player.getUuid());
+        }
 
         if (recorder != null)
         {
@@ -238,7 +270,7 @@ public class ActionManager
     {
         if (entity != null && recorder != null)
         {
-            this.recorders.put(entity.getUuid(), recorder);
+            this.externalRecorders.put(entity.getUuid(), recorder);
         }
     }
 
@@ -247,14 +279,33 @@ public class ActionManager
     {
         if (entity != null)
         {
-            this.recorders.remove(entity.getUuid());
+            this.externalRecorders.remove(entity.getUuid());
         }
+    }
+
+
+    public ActionRecorder getExternalRecorder(UUID uuid)
+    {
+        return uuid == null ? null : this.externalRecorders.get(uuid);
+    }
+
+
+    private ActionRecorder findRecorder(UUID uuid)
+    {
+        if (uuid == null)
+        {
+            return null;
+        }
+
+        ActionRecorder recorder = this.recorders.get(uuid);
+
+        return recorder != null ? recorder : this.externalRecorders.get(uuid);
     }
 
 
     public void addAction(ServerPlayerEntity entity, Supplier<ActionClip> supplier)
     {
-        ActionRecorder recorder = entity == null ? null : this.recorders.get(entity.getUuid());
+        ActionRecorder recorder = entity == null ? null : this.findRecorder(entity.getUuid());
 
         if (recorder != null && supplier != null)
         {
@@ -269,7 +320,7 @@ public class ActionManager
 
     public boolean shouldRecordPlayerDamage(ServerPlayerEntity player, DamageSource source)
     {
-        ActionRecorder recorder = player == null ? null : this.recorders.get(player.getUuid());
+        ActionRecorder recorder = player == null ? null : this.findRecorder(player.getUuid());
 
         if (recorder == null || recorder.getFilm() == null)
         {
@@ -285,7 +336,7 @@ public class ActionManager
 
     public String resolveRecordingReplayName(ServerPlayerEntity player)
     {
-        ActionRecorder recorder = player == null ? null : this.recorders.get(player.getUuid());
+        ActionRecorder recorder = player == null ? null : this.findRecorder(player.getUuid());
 
         if (recorder == null || recorder.getFilm() == null)
         {

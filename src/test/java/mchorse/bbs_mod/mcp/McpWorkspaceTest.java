@@ -2,8 +2,10 @@ package mchorse.bbs_mod.mcp;
 
 import com.google.gson.JsonObject;
 import mchorse.bbs_mod.camera.clips.overwrite.IdleClip;
+import mchorse.bbs_mod.mcp.tools.BbsClientExtraTools;
 import mchorse.bbs_mod.mcp.tools.McpAiWorkspaceTools;
 import mchorse.bbs_mod.mcp.vision.McpCameraPose;
+import mchorse.bbs_mod.mcp.workspace.McpFilmController;
 import mchorse.bbs_mod.mcp.workspace.McpWorkspace;
 import mchorse.bbs_mod.utils.clips.Clips;
 
@@ -18,6 +20,8 @@ public class McpWorkspaceTest
         testFilmCameraEvaluation();
         testUserUiGuard();
         testPhase3ToolRegistration();
+        testQueueExportTargetResolution();
+        testPausedControllerSubTickEvaluation();
 
         System.out.println("McpWorkspaceTest PASSED");
     }
@@ -123,6 +127,48 @@ public class McpWorkspaceTest
         if (!props.has("action"))
         {
             throw new AssertionError("Expected action property on bbs_ai_workspace");
+        }
+    }
+
+
+    private static void testQueueExportTargetResolution()
+    {
+        if (!"ai_workspace".equals(BbsClientExtraTools.resolveQueueExportTarget(new JsonObject(), true)))
+        {
+            throw new AssertionError("Queue export without target must default to ai_workspace even when user control is enabled");
+        }
+
+        JsonObject userTarget = new JsonObject();
+        userTarget.addProperty("target", "user_ui");
+
+        if (!"user_ui".equals(BbsClientExtraTools.resolveQueueExportTarget(userTarget, true)))
+        {
+            throw new AssertionError("Explicit user_ui target should resolve to user_ui when allowed");
+        }
+
+        boolean rejected = false;
+
+        try
+        {
+            BbsClientExtraTools.resolveQueueExportTarget(userTarget, false);
+        }
+        catch (IllegalStateException expected)
+        {
+            rejected = expected.getMessage().contains("mcpAllowUserControl");
+        }
+
+        if (!rejected)
+        {
+            throw new AssertionError("Expected user_ui queue export to reject when mcpAllowUserControl=false");
+        }
+    }
+
+
+    private static void testPausedControllerSubTickEvaluation()
+    {
+        if (Math.abs(McpFilmController.evaluateReplayTick(2, 0.5F) - 2.5F) > 1e-5F)
+        {
+            throw new AssertionError("Expected fractional replay tick evaluation 2.5");
         }
     }
 }

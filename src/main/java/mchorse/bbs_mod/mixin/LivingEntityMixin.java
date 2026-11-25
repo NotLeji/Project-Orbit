@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.mixin;
 
 import mchorse.bbs_mod.BBSMod;
+import mchorse.bbs_mod.actions.ActionManager;
 import mchorse.bbs_mod.actions.types.AttackActionClip;
 import mchorse.bbs_mod.actions.types.item.ReleaseUseItemActionClip;
 import net.minecraft.enchantment.EnchantmentHelper;
@@ -25,7 +26,7 @@ public class LivingEntityMixin
     {
         Entity attacker = source.getAttacker();
 
-        if (source.isDirect() && attacker != null && attacker.getClass() == ServerPlayerEntity.class)
+        if (source.isDirect() && ActionManager.isRecordablePlayer(attacker))
         {
             AttackActionClip recorded = AttackActionClip.createRecorded(amount);
 
@@ -42,7 +43,7 @@ public class LivingEntityMixin
     @Inject(method = "stopUsingItem", at = @At("HEAD"))
     public void onStopUsingItem(CallbackInfo info)
     {
-        if ((Object) this instanceof ServerPlayerEntity player && player.getClass() == ServerPlayerEntity.class)
+        if ((Object) this instanceof ServerPlayerEntity player && ActionManager.isRecordablePlayer(player))
         {
             ItemStack active = player.getActiveItem();
 

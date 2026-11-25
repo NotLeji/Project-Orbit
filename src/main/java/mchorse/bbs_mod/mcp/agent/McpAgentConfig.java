@@ -2,6 +2,10 @@ package mchorse.bbs_mod.mcp.agent;
 
 import mchorse.bbs_mod.BBSSettings;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Predicate;
+
 /**
  * Runtime configuration state for the embedded MCP AI agent session.
  */
@@ -34,6 +38,44 @@ public class McpAgentConfig
         float clampedPitch = Math.max(-90F, Math.min(90F, pitch));
 
         return new float[] {wrappedYaw, clampedPitch};
+    }
+
+
+    public static <T> List<T> filterOut(List<T> items, Predicate<T> excluded)
+    {
+        if (items == null || items.isEmpty())
+        {
+            return items;
+        }
+
+        boolean found = false;
+
+        for (T item : items)
+        {
+            if (excluded.test(item))
+            {
+                found = true;
+
+                break;
+            }
+        }
+
+        if (!found)
+        {
+            return items;
+        }
+
+        List<T> filtered = new ArrayList<>(items.size());
+
+        for (T item : items)
+        {
+            if (!excluded.test(item))
+            {
+                filtered.add(item);
+            }
+        }
+
+        return filtered;
     }
 
 

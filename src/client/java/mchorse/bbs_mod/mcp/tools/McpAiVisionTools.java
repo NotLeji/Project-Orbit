@@ -82,15 +82,31 @@ public class McpAiVisionTools
         }
         else if ("free".equals(source) && !args.has("x"))
         {
-            MinecraftClient mc = MinecraftClient.getInstance();
-
-            if (mc != null && mc.player != null)
+            double[] freePos = McpDispatcher.runOnClient(() ->
             {
-                x = mc.player.getX();
-                y = mc.player.getEyeY();
-                z = mc.player.getZ();
-                yaw = args.has("yaw") ? yaw : mc.player.getYaw();
-                pitch = args.has("pitch") ? pitch : mc.player.getPitch();
+                MinecraftClient mc = MinecraftClient.getInstance();
+
+                if (mc != null && mc.player != null)
+                {
+                    return new double[] {
+                        mc.player.getX(),
+                        mc.player.getEyeY(),
+                        mc.player.getZ(),
+                        mc.player.getYaw(),
+                        mc.player.getPitch()
+                    };
+                }
+
+                return null;
+            });
+
+            if (freePos != null)
+            {
+                x = freePos[0];
+                y = freePos[1];
+                z = freePos[2];
+                yaw = args.has("yaw") ? yaw : (float) freePos[3];
+                pitch = args.has("pitch") ? pitch : (float) freePos[4];
             }
         }
 
@@ -103,12 +119,10 @@ public class McpAiVisionTools
         boolean includeAiFilm = !args.has("includeAiFilm") || args.get("includeAiFilm").getAsBoolean();
         boolean hideAiAvatar = args.has("hideAiAvatar") ? args.get("hideAiAvatar").getAsBoolean() : "ai_eye".equals(source);
 
-        McpCameraPose raw = new McpCameraPose(
+        return new McpCameraPose(
             x, y, z, yaw, pitch, roll, fov, width, height,
             source, filmId, tick, includeAiFilm, hideAiAvatar, true
         );
-
-        return McpVisionRenderer.resolvePoseWithHook(raw);
     }
 
 
@@ -134,9 +148,14 @@ public class McpAiVisionTools
     private static JsonObject handleSight(JsonObject args)
     {
         McpAgentManager.getInstance().getDefaultSession().recordToolActivity("mc_ai_sight");
-        McpCameraPose pose = buildPoseFromArgs(args);
+        McpCameraPose rawPose = buildPoseFromArgs(args);
         double maxDist = args.has("maxDistance") ? args.get("maxDistance").getAsDouble() : 64D;
-        JsonObject report = McpDispatcher.runOnClient(() -> McpSightQuery.querySight(pose, maxDist));
+        JsonObject report = McpDispatcher.runOnClient(() ->
+        {
+            McpCameraPose resolved = McpVisionRenderer.resolvePoseWithHook(rawPose);
+
+            return McpSightQuery.querySight(resolved, maxDist);
+        });
 
         return McpProtocol.textResult(report.toString());
     }

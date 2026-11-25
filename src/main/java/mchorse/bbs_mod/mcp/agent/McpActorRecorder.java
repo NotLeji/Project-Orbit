@@ -6,6 +6,7 @@ import mchorse.bbs_mod.actions.ActionRecorder;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.entities.MCEntity;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.mcp.tools.BbsCommonTools;
@@ -28,6 +29,7 @@ public class McpActorRecorder
     private Film film;
     private Replay replay;
     private ActionRecorder actionRecorder;
+    private McpAgentPlayer recordedAgent;
 
 
     public static void recordSample(
@@ -100,7 +102,7 @@ public class McpActorRecorder
 
             if (morph != null && morph.getForm() != null)
             {
-                targetReplay.form.set(mchorse.bbs_mod.forms.FormUtils.copy(morph.getForm()));
+                targetReplay.form.set(FormUtils.copy(morph.getForm()));
             }
             else
             {
@@ -116,6 +118,7 @@ public class McpActorRecorder
         this.replayIndex = idx;
         this.startTick = Math.max(0, startTick);
         this.currentTick = this.startTick;
+        this.recordedAgent = agent;
         this.actionRecorder = new ActionRecorder(loaded, agent, 0, 0, idx);
         BBSMod.getActions().registerExternalRecorder(agent, this.actionRecorder);
         this.recording = true;
@@ -168,9 +171,11 @@ public class McpActorRecorder
             return this.getStatusJson();
         }
 
-        if (agent != null)
+        McpAgentPlayer targetAgent = agent != null ? agent : this.recordedAgent;
+
+        if (targetAgent != null)
         {
-            BBSMod.getActions().unregisterExternalRecorder(agent);
+            BBSMod.getActions().unregisterExternalRecorder(targetAgent);
         }
 
         if (this.actionRecorder != null && this.replay != null)
@@ -194,6 +199,7 @@ public class McpActorRecorder
 
         this.recording = false;
         this.actionRecorder = null;
+        this.recordedAgent = null;
         this.film = null;
         this.replay = null;
 

@@ -14,6 +14,7 @@ import java.io.File;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Offscreen background video exporter piping AI workspace frames into FFmpeg without touching user UI.
@@ -41,6 +42,15 @@ public class McpOffscreenVideoExporter
     public static McpOffscreenVideoExporter getInstance()
     {
         return INSTANCE;
+    }
+
+
+    public static int[] clampEvenDimensions(int width, int height)
+    {
+        int clampedW = McpCameraPose.clampWidth(width) & ~1;
+        int clampedH = McpCameraPose.clampHeight(height) & ~1;
+
+        return new int[] {clampedW, clampedH};
     }
 
 
@@ -117,8 +127,9 @@ public class McpOffscreenVideoExporter
             throw new IllegalStateException("Film export duration must be > 0 ticks");
         }
 
-        int clampedW = McpCameraPose.clampWidth(width);
-        int clampedH = McpCameraPose.clampHeight(height);
+        int[] dims = clampEvenDimensions(width, height);
+        int clampedW = dims[0];
+        int clampedH = dims[1];
         float clampedFps = Math.max(10F, Math.min(240F, fps));
         int frames = Math.max(1, (int) Math.round(durationTicks * (clampedFps / 20D)));
 
@@ -192,8 +203,8 @@ public class McpOffscreenVideoExporter
                 ws.getController() != null ? ws.getController().getEntities() : null
             );
 
-            byte[] rgb = McpVisionRenderer.captureRgbImmediate(pose, tickCounter);
-            this.stdin.write(rgb);
+            byte[] bgr = McpVisionRenderer.captureBgrImmediate(pose, tickCounter);
+            this.stdin.write(bgr);
             this.currentFrame++;
 
             if (this.currentFrame >= this.totalFrames)
@@ -261,26 +272,37 @@ public class McpOffscreenVideoExporter
         catch (Exception ignored)
         {}
 
-        if (this.process != null)
+        Process proc = this.process;
+        this.stdin = null;
+        this.process = null;
+        this.film = null;
+
+        if (proc != null)
         {
             if (destroyNow)
             {
-                this.process.destroyForcibly();
+                proc.destroyForcibly();
             }
             else
             {
-                try
+                Thread reaper = new Thread(() ->
                 {
-                    this.process.waitFor();
-                }
-                catch (InterruptedException e)
-                {
-                    Thread.currentThread().interrupt();
-                }
+                    try
+                    {
+                        if (!proc.waitFor(15L, TimeUnit.SECONDS))
+                        {
+                            proc.destroyForcibly();
+                        }
+                    }
+                    catch (InterruptedException e)
+                    {
+                        Thread.currentThread().interrupt();
+                        proc.destroyForcibly();
+                    }
+                }, "BBS-MCP-FFmpeg-Reaper");
+                reaper.setDaemon(true);
+                reaper.start();
             }
         }
-
-        this.stdin = null;
-        this.process = null;
     }
 }

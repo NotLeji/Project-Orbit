@@ -59,7 +59,30 @@ public class McpVisionFramebuffer
     }
 
 
-    public byte[] captureRgbBytes()
+    public static byte[] abgrToBgr(int[] abgrPixels, int width, int height)
+    {
+        byte[] bgr = new byte[width * height * 3];
+        int idx = 0;
+
+        for (int i = 0; i < abgrPixels.length && idx + 2 < bgr.length; i++)
+        {
+            packAbgrPixel(bgr, idx, abgrPixels[i]);
+            idx += 3;
+        }
+
+        return bgr;
+    }
+
+
+    private static void packAbgrPixel(byte[] dst, int offset, int abgr)
+    {
+        dst[offset] = (byte) ((abgr >> 16) & 0xFF);
+        dst[offset + 1] = (byte) ((abgr >> 8) & 0xFF);
+        dst[offset + 2] = (byte) (abgr & 0xFF);
+    }
+
+
+    public byte[] captureBgrBytes()
     {
         if (this.framebuffer == null)
         {
@@ -70,21 +93,19 @@ public class McpVisionFramebuffer
         {
             int w = image.getWidth();
             int h = image.getHeight();
-            byte[] rgb = new byte[w * h * 3];
+            byte[] bgr = new byte[w * h * 3];
             int idx = 0;
 
             for (int y = 0; y < h; y++)
             {
                 for (int x = 0; x < w; x++)
                 {
-                    int abgr = image.getColor(x, y);
-                    rgb[idx++] = (byte) (abgr & 0xFF);
-                    rgb[idx++] = (byte) ((abgr >> 8) & 0xFF);
-                    rgb[idx++] = (byte) ((abgr >> 16) & 0xFF);
+                    packAbgrPixel(bgr, idx, image.getColor(x, y));
+                    idx += 3;
                 }
             }
 
-            return rgb;
+            return bgr;
         }
     }
 

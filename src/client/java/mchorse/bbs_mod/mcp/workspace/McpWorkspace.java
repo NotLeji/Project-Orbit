@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.camera.clips.CameraClipContext;
 import mchorse.bbs_mod.camera.data.Position;
+import mchorse.bbs_mod.film.BaseFilmController;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.entities.IEntity;
@@ -757,7 +758,7 @@ public class McpWorkspace
     {
         JsonArray arr = new JsonArray();
 
-        for (var ctrl : BBSModClient.getFilms().getControllers())
+        for (BaseFilmController ctrl : BBSModClient.getFilms().getControllers())
         {
             if (ctrl != null && ctrl.film != null)
             {

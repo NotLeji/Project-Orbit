@@ -15,6 +15,7 @@ public class McpAiGuardTest
     public static void main(String[] args)
     {
         testPauseGate();
+        testPausedAllowsPlaybackStatus();
         testUserControlGuardDefault();
         testLookAnglesMath();
         testPhase1ToolRegistrations();
@@ -73,6 +74,42 @@ public class McpAiGuardTest
         if (!resumedResp.has("result"))
         {
             throw new AssertionError("Expected mutating tool to succeed after resume, got: " + resumedResp);
+        }
+    }
+
+
+    private static void testPausedAllowsPlaybackStatus()
+    {
+        McpToolRegistry registry = new McpToolRegistry();
+        JsonObject schema = new JsonObject();
+        schema.addProperty("type", "object");
+
+        registry.register(new McpTool("bbs_film_playback", "Playback", true, schema, (params) -> McpProtocol.textResult("playback_ok")));
+
+        McpAgentManager manager = McpAgentManager.getInstance();
+        manager.setPaused(true);
+
+        try
+        {
+            String statusReq = "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"tools/call\",\"params\":{\"name\":\"bbs_film_playback\",\"arguments\":{\"action\":\"status\"}}}";
+            JsonObject statusResp = McpProtocol.handleJson(statusReq, registry, false);
+
+            if (!statusResp.has("result"))
+            {
+                throw new AssertionError("Expected bbs_film_playback status to pass while paused, got: " + statusResp);
+            }
+
+            String playReq = "{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"tools/call\",\"params\":{\"name\":\"bbs_film_playback\",\"arguments\":{\"action\":\"play\"}}}";
+            JsonObject playResp = McpProtocol.handleJson(playReq, registry, false);
+
+            if (!playResp.has("error"))
+            {
+                throw new AssertionError("Expected bbs_film_playback play to stay blocked while paused, got: " + playResp);
+            }
+        }
+        finally
+        {
+            manager.setPaused(false);
         }
     }
 

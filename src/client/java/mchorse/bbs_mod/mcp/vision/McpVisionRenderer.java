@@ -18,6 +18,7 @@ import net.minecraft.client.world.ClientWorld;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.ChunkPos;
+import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix3f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30;
@@ -142,7 +143,8 @@ public class McpVisionRenderer
         }
 
         CompletableFuture<CaptureResult> future = new CompletableFuture<>();
-        QUEUE.add(new PendingCapture(pose, future));
+        PendingCapture pending = new PendingCapture(pose, future);
+        QUEUE.add(pending);
 
         try
         {
@@ -150,6 +152,8 @@ public class McpVisionRenderer
         }
         catch (Exception e)
         {
+            QUEUE.remove(pending);
+
             throw new RuntimeException("Offscreen vision capture timed out or failed: " + e.getMessage(), e);
         }
     }
@@ -193,35 +197,13 @@ public class McpVisionRenderer
         }
 
         McpCameraPose pose = resolvePoseWithHook(requestedPose);
-        SimpleFramebuffer fbo = OFFSCREEN_FBO.ensureSize(pose.getWidth(), pose.getHeight());
-        Framebuffer prevFramebuffer = mc.framebuffer;
-        int prevDrawFbo = GL30.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-        int prevReadFbo = GL30.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-        int[] prevViewport = new int[4];
-        GL11.glGetIntegerv(GL11.GL_VIEWPORT, prevViewport);
-
-        boolean prevHudHidden = mc.options.hudHidden;
-        boolean prevChunkCulling = mc.chunkCullingEnabled;
-        HitResult prevCrosshair = mc.crosshairTarget;
-        Entity prevTargeted = mc.targetedEntity;
-
         boolean irisActive = IrisCompat.packInUse();
         boolean irisFallback = false;
         String renderWarning = "";
 
-        rendering = true;
-        activePose = pose;
-        mc.options.hudHidden = pose.isHideHud();
-        mc.framebuffer = fbo;
-
         try
         {
-            fbo.beginWrite(true);
-            RenderSystem.clear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT, MinecraftClient.IS_SYSTEM_MAC);
-            mc.gameRenderer.renderWorld(tickCounter);
-            fbo.endWrite();
-
-            byte[] png = OFFSCREEN_FBO.capturePngBytes();
+            byte[] png = renderAndReadback(mc, pose, tickCounter, OFFSCREEN_FBO::capturePngBytes);
             JsonObject meta = buildCaptureMetadata(mc, clientWorld, pose, irisActive, irisFallback, renderWarning);
 
             return new CaptureResult(png, meta);
@@ -240,29 +222,10 @@ public class McpVisionRenderer
 
             throw new RuntimeException("Offscreen vision render failed: " + t.getMessage(), t);
         }
-        finally
-        {
-            rendering = false;
-            activePose = null;
-            mc.framebuffer = prevFramebuffer;
-            mc.options.hudHidden = prevHudHidden;
-            mc.chunkCullingEnabled = prevChunkCulling;
-            mc.crosshairTarget = prevCrosshair;
-            mc.targetedEntity = prevTargeted;
-
-            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDrawFbo);
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevReadFbo);
-            RenderSystem.viewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
-
-            if (prevFramebuffer != null)
-            {
-                prevFramebuffer.beginWrite(false);
-            }
-        }
     }
 
 
-    public static byte[] captureRgbImmediate(McpCameraPose requestedPose, RenderTickCounter tickCounter)
+    public static byte[] captureBgrImmediate(McpCameraPose requestedPose, RenderTickCounter tickCounter)
     {
         MinecraftClient mc = MinecraftClient.getInstance();
 
@@ -272,6 +235,31 @@ public class McpVisionRenderer
         }
 
         McpCameraPose pose = resolvePoseWithHook(requestedPose);
+        boolean irisActive = IrisCompat.packInUse();
+
+        try
+        {
+            return renderAndReadback(mc, pose, tickCounter, OFFSCREEN_FBO::captureBgrBytes);
+        }
+        catch (Throwable t)
+        {
+            if (irisActive)
+            {
+                return OFFSCREEN_FBO.captureBgrBytes();
+            }
+
+            throw new RuntimeException("Offscreen video capture failed: " + t.getMessage(), t);
+        }
+    }
+
+
+    private static byte[] renderAndReadback(
+        MinecraftClient mc,
+        McpCameraPose pose,
+        RenderTickCounter tickCounter,
+        FrameReadback readback
+    ) throws Exception
+    {
         SimpleFramebuffer fbo = OFFSCREEN_FBO.ensureSize(pose.getWidth(), pose.getHeight());
         Framebuffer prevFramebuffer = mc.framebuffer;
         int prevDrawFbo = GL30.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
@@ -296,7 +284,7 @@ public class McpVisionRenderer
             mc.gameRenderer.renderWorld(tickCounter);
             fbo.endWrite();
 
-            return OFFSCREEN_FBO.captureRgbBytes();
+            return readback.read();
         }
         finally
         {
@@ -352,7 +340,7 @@ public class McpVisionRenderer
     {
         ChunkPos camChunk = new ChunkPos((int) Math.floor(pose.getX()) >> 4, (int) Math.floor(pose.getZ()) >> 4);
         boolean chunksLoaded = clientWorld.isChunkLoaded(camChunk.x, camChunk.z);
-        double distToUser = mc.player.getPos().distanceTo(new net.minecraft.util.math.Vec3d(pose.getX(), pose.getY(), pose.getZ()));
+        double distToUser = mc.player.getPos().distanceTo(new Vec3d(pose.getX(), pose.getY(), pose.getZ()));
 
         boolean sameDimension = true;
         McpAgentPlayer agent = McpAgentManager.getInstance().getAgentIfPresent();
@@ -385,6 +373,13 @@ public class McpVisionRenderer
         }
 
         return meta;
+    }
+
+
+    @FunctionalInterface
+    private interface FrameReadback
+    {
+        byte[] read() throws Exception;
     }
 
 

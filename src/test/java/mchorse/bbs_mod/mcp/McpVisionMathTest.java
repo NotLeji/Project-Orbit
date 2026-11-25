@@ -2,7 +2,9 @@ package mchorse.bbs_mod.mcp;
 
 import mchorse.bbs_mod.mcp.tools.McpAiVisionTools;
 import mchorse.bbs_mod.mcp.vision.McpCameraPose;
+import mchorse.bbs_mod.mcp.vision.McpOffscreenVideoExporter;
 import mchorse.bbs_mod.mcp.vision.McpSightQuery;
+import mchorse.bbs_mod.mcp.vision.McpVisionFramebuffer;
 import org.joml.Vector3d;
 
 /**
@@ -16,6 +18,8 @@ public class McpVisionMathTest
         testLookVectors();
         testScreenProjection();
         testPhase2ToolRegistrations();
+        testAbgrToBgrPacking();
+        testEvenExportDimensions();
 
         System.out.println("McpVisionMathTest PASSED");
     }
@@ -112,6 +116,35 @@ public class McpVisionMathTest
             {
                 throw new AssertionError("Invalid registration for " + name);
             }
+        }
+    }
+
+
+    private static void testAbgrToBgrPacking()
+    {
+        byte[] bgr = McpVisionFramebuffer.abgrToBgr(new int[] {0xFF112233}, 1, 1);
+
+        if (bgr.length != 3 || bgr[0] != 0x11 || bgr[1] != 0x22 || bgr[2] != 0x33)
+        {
+            throw new AssertionError("Expected BGR order [0x11, 0x22, 0x33], got: " + bgr[0] + ", " + bgr[1] + ", " + bgr[2]);
+        }
+    }
+
+
+    private static void testEvenExportDimensions()
+    {
+        int[] odd = McpOffscreenVideoExporter.clampEvenDimensions(855, 481);
+
+        if (odd[0] != 854 || odd[1] != 480)
+        {
+            throw new AssertionError("Expected 854x480 for 855x481, got: " + odd[0] + "x" + odd[1]);
+        }
+
+        int[] tiny = McpOffscreenVideoExporter.clampEvenDimensions(101, 51);
+
+        if (tiny[0] != 160 || tiny[1] != 90)
+        {
+            throw new AssertionError("Expected clamped 160x90, got: " + tiny[0] + "x" + tiny[1]);
         }
     }
 }

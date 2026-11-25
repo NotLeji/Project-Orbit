@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.mixin;
 
 import mchorse.bbs_mod.BBSMod;
+import mchorse.bbs_mod.actions.ActionManager;
 import mchorse.bbs_mod.actions.types.item.UseBlockItemActionClip;
 import mchorse.bbs_mod.actions.types.item.UseItemActionClip;
 import net.minecraft.entity.player.PlayerEntity;
@@ -27,7 +28,7 @@ public class ItemStackMixin
     @Inject(method = "use", at = @At("HEAD"))
     public void onUseHead(World world, PlayerEntity user, Hand hand, CallbackInfoReturnable<TypedActionResult<ItemStack>> info)
     {
-        if (user instanceof ServerPlayerEntity player && player.getClass() == ServerPlayerEntity.class)
+        if (ActionManager.isRecordablePlayer(user))
         {
             BBS_PRE_USE_STACK.set(user.getStackInHand(hand).copy());
         }
@@ -37,7 +38,7 @@ public class ItemStackMixin
     @Inject(method = "use", at = @At("RETURN"))
     public void onUseReturn(World world, PlayerEntity user, Hand hand, CallbackInfoReturnable<TypedActionResult<ItemStack>> info)
     {
-        if (user instanceof ServerPlayerEntity player && player.getClass() == ServerPlayerEntity.class)
+        if (ActionManager.isRecordablePlayer(user) && user instanceof ServerPlayerEntity player)
         {
             ItemStack usedStack = BBS_PRE_USE_STACK.get();
 
@@ -64,7 +65,7 @@ public class ItemStackMixin
     @Inject(method = "useOnBlock", at = @At("HEAD"))
     public void onUseOnBlockHead(ItemUsageContext context, CallbackInfoReturnable<ActionResult> info)
     {
-        if (context.getPlayer() instanceof ServerPlayerEntity player && player.getClass() == ServerPlayerEntity.class)
+        if (ActionManager.isRecordablePlayer(context.getPlayer()))
         {
             BBS_PRE_USE_STACK.set(context.getStack().copy());
         }
@@ -74,7 +75,7 @@ public class ItemStackMixin
     @Inject(method = "useOnBlock", at = @At("RETURN"))
     public void onUseOnBlockReturn(ItemUsageContext context, CallbackInfoReturnable<ActionResult> info)
     {
-        if (context.getPlayer() instanceof ServerPlayerEntity player && player.getClass() == ServerPlayerEntity.class)
+        if (ActionManager.isRecordablePlayer(context.getPlayer()) && context.getPlayer() instanceof ServerPlayerEntity player)
         {
             ItemStack usedStack = BBS_PRE_USE_STACK.get();
 

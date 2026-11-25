@@ -43,6 +43,7 @@ import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.structure.StructureTemplate;
+import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.InvalidIdentifierException;
 import net.minecraft.util.math.BlockPos;
@@ -106,7 +107,7 @@ public class BBSCommands
             + ", ghost=" + (agent != null ? agent.isGhostMode() : config.isGhostMode())
             + ", pos=" + posText;
 
-        source.sendFeedback(() -> net.minecraft.text.Text.literal(msg), false);
+        source.sendFeedback(() -> Text.literal(msg), false);
 
         return 1;
     }
@@ -115,7 +116,7 @@ public class BBSCommands
     private static int mcpPauseCommand(ServerCommandSource source, boolean paused)
     {
         McpAgentManager.getInstance().setPaused(paused);
-        source.sendFeedback(() -> net.minecraft.text.Text.literal("BBS MCP AI " + (paused ? "paused" : "resumed")), false);
+        source.sendFeedback(() -> Text.literal("BBS MCP AI " + (paused ? "paused" : "resumed")), false);
 
         return 1;
     }
@@ -124,7 +125,7 @@ public class BBSCommands
     private static int mcpSpawnCommand(ServerCommandSource source)
     {
         McpAgentPlayer agent = McpAgentManager.getInstance().getOrSpawnAgent(source.getServer());
-        source.sendFeedback(() -> net.minecraft.text.Text.literal("Spawned " + agent.getName().getString()), false);
+        source.sendFeedback(() -> Text.literal("Spawned " + agent.getName().getString()), false);
 
         return 1;
     }
@@ -133,7 +134,7 @@ public class BBSCommands
     private static int mcpDespawnCommand(ServerCommandSource source)
     {
         boolean removed = McpAgentManager.getInstance().despawnAgent();
-        source.sendFeedback(() -> net.minecraft.text.Text.literal(removed ? "Despawned BBS MCP AI" : "BBS MCP AI was not spawned"), false);
+        source.sendFeedback(() -> Text.literal(removed ? "Despawned BBS MCP AI" : "BBS MCP AI was not spawned"), false);
 
         return 1;
     }
@@ -150,7 +151,7 @@ public class BBSCommands
             agent.setGhostMode(enabled);
         }
 
-        source.sendFeedback(() -> net.minecraft.text.Text.literal("BBS MCP AI ghost=" + enabled), false);
+        source.sendFeedback(() -> Text.literal("BBS MCP AI ghost=" + enabled), false);
 
         return 1;
     }

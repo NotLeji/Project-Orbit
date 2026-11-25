@@ -36,7 +36,6 @@ import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.util.ScreenshotRecorder;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
@@ -287,19 +286,8 @@ public class BbsDirectorClientTools
         if ("user_ui".equalsIgnoreCase(target))
         {
             McpWorkspace.assertUserUiAllowed("bbs_viewport_camera", McpAgentManager.isUserControlAllowed());
-            UIDashboard dashboard = BBSModClient.getDashboard();
-            UIFilmPanel panel = BbsClientTools.requireOpenPanel();
-            UIFilmController controller = panel.getController();
 
-            if ("get".equals(action))
-            {
-                return serializeViewportState(panel, controller);
-            }
-
-            if ("dual_preview".equals(action))
-            {
-                return handleDualPreviewAction(args, panel, controller);
-            }
+            return handleUserUiViewportCamera(action, args);
         }
 
         McpWorkspace ws = McpWorkspace.getDefault();
@@ -352,6 +340,149 @@ public class BbsDirectorClientTools
         }
 
         throw new IllegalArgumentException("Unsupported viewport_camera action: " + action);
+    }
+
+
+    private static JsonObject handleUserUiViewportCamera(String action, JsonObject args)
+    {
+        UIDashboard dashboard = BBSModClient.getDashboard();
+        UIFilmPanel panel = BbsClientTools.requireOpenPanel();
+        UIFilmController controller = panel.getController();
+
+        if (controller == null)
+        {
+            throw new IllegalStateException("UIFilmPanel has no active controller");
+        }
+
+        if ("get".equals(action))
+        {
+            return serializeViewportState(panel, controller);
+        }
+
+        if ("set_free".equals(action))
+        {
+            Camera cam = panel.getWorldCamera();
+            Position pos = new Position();
+            pos.point.set(cam.position.x, cam.position.y, cam.position.z);
+            pos.angle.set(
+                (float) Math.toDegrees(cam.rotation.y),
+                (float) Math.toDegrees(cam.rotation.x),
+                (float) Math.toDegrees(cam.rotation.z),
+                (float) Math.toDegrees(cam.fov)
+            );
+
+            if (args.has("x") && !args.get("x").isJsonNull())
+            {
+                pos.point.x = args.get("x").getAsDouble();
+            }
+
+            if (args.has("y") && !args.get("y").isJsonNull())
+            {
+                pos.point.y = args.get("y").getAsDouble();
+            }
+
+            if (args.has("z") && !args.get("z").isJsonNull())
+            {
+                pos.point.z = args.get("z").getAsDouble();
+            }
+
+            if (args.has("yaw") && !args.get("yaw").isJsonNull())
+            {
+                pos.angle.yaw = args.get("yaw").getAsFloat();
+            }
+
+            if (args.has("pitch") && !args.get("pitch").isJsonNull())
+            {
+                pos.angle.pitch = args.get("pitch").getAsFloat();
+            }
+
+            if (args.has("roll") && !args.get("roll").isJsonNull())
+            {
+                pos.angle.roll = args.get("roll").getAsFloat();
+            }
+
+            if (args.has("fov") && !args.get("fov").isJsonNull())
+            {
+                pos.angle.fov = args.get("fov").getAsFloat();
+            }
+
+            controller.setPov(UIFilmController.CAMERA_MODE_FREE);
+            panel.getRunner().setManual(pos);
+            dashboard.orbit.from(pos);
+            pos.apply(cam);
+
+            return serializeViewportState(panel, controller);
+        }
+
+        if ("frame_replay".equals(action))
+        {
+            if (args.has("replayIndex") && !args.get("replayIndex").isJsonNull())
+            {
+                int idx = args.get("replayIndex").getAsInt();
+                Replay replay = BbsClientTools.requireReplay(panel.getData(), idx);
+                panel.replayEditor.setReplay(replay);
+            }
+
+            controller.setPov(UIFilmController.CAMERA_MODE_ORBIT);
+            controller.teleportOrbitPivotToReplay();
+
+            return serializeViewportState(panel, controller);
+        }
+
+        if ("orbit_snap".equals(action))
+        {
+            controller.setPov(UIFilmController.CAMERA_MODE_ORBIT);
+            String axis = BbsAnimationMcpTools.optionalString(args, "axis");
+
+            if ("front".equals(axis))
+            {
+                controller.orbit.snapToAxis(0, 0, 1);
+            }
+            else if ("back".equals(axis))
+            {
+                controller.orbit.snapToAxis(0, 0, -1);
+            }
+            else if ("left".equals(axis))
+            {
+                controller.orbit.snapToAxis(-1, 0, 0);
+            }
+            else if ("right".equals(axis))
+            {
+                controller.orbit.snapToAxis(1, 0, 0);
+            }
+            else if ("top".equals(axis))
+            {
+                controller.orbit.snapToAxis(0, 1, 0);
+            }
+            else if ("bottom".equals(axis))
+            {
+                controller.orbit.snapToAxis(0, -1, 0);
+            }
+
+            if (args.has("zoom") && !args.get("zoom").isJsonNull())
+            {
+                controller.orbit.zoom(args.get("zoom").getAsDouble());
+            }
+
+            if (BbsAnimationMcpTools.optionalBool(args, "toggleOrtho", false))
+            {
+                controller.orbit.toggleOrtho();
+            }
+
+            if (BbsAnimationMcpTools.optionalBool(args, "reset", false))
+            {
+                controller.orbit.reset();
+            }
+
+            return serializeViewportState(panel, controller);
+        }
+
+        if ("dual_preview".equals(action))
+        {
+            return handleDualPreviewAction(args, panel, controller);
+        }
+
+        throw new IllegalArgumentException("Unsupported viewport_camera action for user_ui: " + action);
     }
 
 
@@ -631,6 +762,8 @@ public class BbsDirectorClientTools
     {
         return MinecraftServerTools.schema(new String[] {"action"},
             "action", "string", "get | set_free | frame_replay | orbit_snap | dual_preview",
+            "id", "string", "Optional film ID (for AI workspace dual_preview)",
+            "target", "string", "ai_workspace (default) | user_ui",
             "x", "number", "Free camera X",
             "y", "number", "Free camera Y",
             "z", "number", "Free camera Z",
@@ -662,8 +795,7 @@ public class BbsDirectorClientTools
             "end", "integer", "End tick when ticks omitted (default 60)",
             "step", "integer", "Tick step when ticks omitted (default 15)",
             "cameraPov", "boolean", "Switch to CAMERA POV mode before capturing (default true)",
-            "cellWidth", "integer", "Contact sheet cell width in px (120..640, default 320)",
-            "settleMs", "integer", "Render settle delay per frame in ms (20..500, default 60)"
+            "cellWidth", "integer", "Contact sheet cell width in px (120..640, default 320)"
         );
     }
 
@@ -787,6 +919,7 @@ public class BbsDirectorClientTools
     {
         return MinecraftServerTools.schema(new String[] {"action"},
             "action", "string", "status | invalidate | rebuild | step_to | bake",
+            "id", "string", "Optional film ID (defaults to active AI workspace film)",
             "tick", "integer", "Target tick for step_to",
             "replayIndex", "integer", "Replay index for bake",
             "formPath", "string", "Optional nested form path for bake"

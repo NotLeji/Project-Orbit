@@ -314,6 +314,11 @@ public class McpProtocol
             return "status".equals(action) || "camera_get".equals(action) || "world_film_list".equals(action) || "record_status".equals(action);
         }
 
+        if ("bbs_film_playback".equals(toolName))
+        {
+            return "status".equals(action);
+        }
+
         return false;
     }
 }

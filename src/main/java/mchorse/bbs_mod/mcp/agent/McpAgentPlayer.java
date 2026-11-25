@@ -1,7 +1,11 @@
 package mchorse.bbs_mod.mcp.agent;
 
 import com.mojang.authlib.GameProfile;
+import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.actions.SuperFakePlayer;
+import mchorse.bbs_mod.actions.types.blocks.InteractBlockActionClip;
+import mchorse.bbs_mod.actions.types.chat.ChatActionClip;
+import mchorse.bbs_mod.actions.types.chat.CommandActionClip;
 import mchorse.bbs_mod.morphing.Morph;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
@@ -273,7 +277,16 @@ public class McpAgentPlayer extends SuperFakePlayer
             return;
         }
 
+        this.prevX = this.getX();
+        this.prevY = this.getY();
+        this.prevZ = this.getZ();
+        this.prevYaw = this.getYaw();
+        this.prevPitch = this.getPitch();
+        this.prevHeadYaw = this.headYaw;
+        this.prevBodyYaw = this.bodyYaw;
+
         this.age++;
+        this.interactionManager.update();
         Morph morph = Morph.getMorph(this);
 
         if (morph != null)
@@ -294,6 +307,15 @@ public class McpAgentPlayer extends SuperFakePlayer
                 this.pendingRotation = false;
             }
         }
+        else if (!this.getAbilities().flying && !this.hasNoGravity())
+        {
+            Vec3d vel = this.getVelocity();
+            double vy = this.isOnGround() && vel.y <= 0D ? 0D : (vel.y - 0.08D) * 0.98D;
+
+            this.setVelocity(vel.x * 0.91D, vy, vel.z * 0.91D);
+            this.move(MovementType.SELF, this.getVelocity());
+            this.syncEntityTransform();
+        }
     }
 
 
@@ -305,6 +327,8 @@ public class McpAgentPlayer extends SuperFakePlayer
         try
         {
             BlockHitResult hit = new BlockHitResult(Vec3d.ofCenter(pos), face, pos, false);
+
+            this.emitBlockInteractAction(hit, hand);
 
             return this.interactionManager.interactBlock(this, this.getServerWorld(), this.getStackInHand(hand), hand, hit);
         }
@@ -320,7 +344,23 @@ public class McpAgentPlayer extends SuperFakePlayer
         BlockPos support = pos.offset(face.getOpposite());
         BlockHitResult hit = new BlockHitResult(Vec3d.ofCenter(support).add(face.getOffsetX() * 0.5D, face.getOffsetY() * 0.5D, face.getOffsetZ() * 0.5D), face, support, false);
 
+        this.emitBlockInteractAction(hit, hand);
+
         return this.interactionManager.interactBlock(this, this.getServerWorld(), this.getStackInHand(hand), hand, hit);
+    }
+
+
+    private void emitBlockInteractAction(BlockHitResult hit, Hand hand)
+    {
+        BBSMod.getActions().addAction(this, () ->
+        {
+            InteractBlockActionClip clip = new InteractBlockActionClip();
+
+            clip.hit.setHitResult(hit);
+            clip.hand.set(hand == Hand.MAIN_HAND);
+
+            return clip;
+        });
     }
 
 
@@ -441,6 +481,14 @@ public class McpAgentPlayer extends SuperFakePlayer
         if (server != null)
         {
             server.getPlayerManager().broadcast(Text.literal("<" + this.getName().getString() + "> " + message), false);
+            BBSMod.getActions().addAction(this, () ->
+            {
+                ChatActionClip clip = new ChatActionClip();
+
+                clip.message.set(message);
+
+                return clip;
+            });
         }
     }
 
@@ -499,6 +547,14 @@ public class McpAgentPlayer extends SuperFakePlayer
 
         String normalized = command.startsWith("/") ? command.substring(1) : command;
         server.getCommandManager().executeWithPrefix(source, normalized);
+        BBSMod.getActions().addAction(this, () ->
+        {
+            CommandActionClip clip = new CommandActionClip();
+
+            clip.command.set(normalized);
+
+            return clip;
+        });
 
         return output;
     }

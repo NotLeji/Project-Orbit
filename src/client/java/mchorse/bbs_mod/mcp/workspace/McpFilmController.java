@@ -2,6 +2,7 @@ package mchorse.bbs_mod.mcp.workspace;
 
 import mchorse.bbs_mod.film.BaseFilmController;
 import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.replays.LookTrack;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.mcp.vision.McpVisionRenderer;
@@ -16,6 +17,12 @@ public class McpFilmController extends BaseFilmController
 {
     private int cursorTick;
     private float subTickTransition;
+
+
+    public static float evaluateReplayTick(int tick, float subTick)
+    {
+        return tick + subTick;
+    }
 
 
     public McpFilmController(Film film)
@@ -63,9 +70,9 @@ public class McpFilmController extends BaseFilmController
 
 
     @Override
-    protected void updateEntityAndForm(IEntity entity, int tick)
+    protected boolean canUpdate(int i, Replay replay, IEntity entity, UpdateMode updateMode)
     {
-        super.updateEntityAndForm(entity, tick);
+        return i != this.exception;
     }
 
 
@@ -73,6 +80,13 @@ public class McpFilmController extends BaseFilmController
     protected void applyReplay(Replay replay, int ticks, IEntity entity)
     {
         super.applyReplay(replay, ticks, entity);
+
+        if (this.paused && this.subTickTransition > 0F)
+        {
+            float evalTick = evaluateReplayTick(ticks, this.subTickTransition);
+            replay.keyframes.apply(evalTick, entity);
+            LookTrack.applyLiveLookAt(replay, this.replays(), this.getTick(), entity, null);
+        }
 
         if (this.paused)
         {

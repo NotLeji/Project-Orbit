@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.mixin;
 
 import mchorse.bbs_mod.BBSMod;
+import mchorse.bbs_mod.actions.ActionManager;
 import mchorse.bbs_mod.actions.types.AttackActionClip;
 import mchorse.bbs_mod.actions.types.DamageActionClip;
 import mchorse.bbs_mod.forms.forms.Form;
@@ -54,14 +55,14 @@ public class PlayerEntityMixin
     {
         Entity attacker = source.getAttacker();
 
-        if (source.isDirect() && attacker != null && attacker.getClass() == ServerPlayerEntity.class && amount > 0F)
+        if (source.isDirect() && ActionManager.isRecordablePlayer(attacker) && amount > 0F)
         {
             AttackActionClip recorded = AttackActionClip.createRecorded(amount);
 
             BBSMod.getActions().addAction((ServerPlayerEntity) attacker, () -> recorded);
         }
 
-        if ((Object) this instanceof ServerPlayerEntity victim && victim.getClass() == ServerPlayerEntity.class && amount > 0F)
+        if ((Object) this instanceof ServerPlayerEntity victim && ActionManager.isRecordablePlayer(victim) && amount > 0F)
         {
             if (BBSMod.getActions().shouldRecordPlayerDamage(victim, source))
             {
@@ -76,7 +77,7 @@ public class PlayerEntityMixin
     @Inject(method = "attack", at = @At("HEAD"))
     public void onAttackHead(Entity target, CallbackInfo info)
     {
-        if ((Object) this instanceof ServerPlayerEntity player && player.getClass() == ServerPlayerEntity.class)
+        if ((Object) this instanceof ServerPlayerEntity player && ActionManager.isRecordablePlayer(player))
         {
             boolean critical = AttackActionClip.evaluateVanillaCrit(
                 player.getAttackCooldownProgress(0.5F),
@@ -97,7 +98,7 @@ public class PlayerEntityMixin
     @Inject(method = "attack", at = @At("RETURN"))
     public void onAttackReturn(Entity target, CallbackInfo info)
     {
-        if ((Object) this instanceof ServerPlayerEntity player && player.getClass() == ServerPlayerEntity.class)
+        if ((Object) this instanceof ServerPlayerEntity player && ActionManager.isRecordablePlayer(player))
         {
             AttackActionClip.clearRecordingCrit();
         }

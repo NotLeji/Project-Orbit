@@ -4,7 +4,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
-import mchorse.bbs_mod.camera.controller.CameraController;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.data.types.BaseType;
@@ -31,7 +30,6 @@ import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.ui.model_blocks.UIModelBlockPanel;
 import mchorse.bbs_mod.ui.morphing.UIMorphingPanel;
 import mchorse.bbs_mod.ui.pov.PovOverlayGizmo;
-import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.clips.Clip;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.texture.NativeImage;
@@ -49,7 +47,7 @@ public class BbsClientTools
     {
         registry.register(new McpTool(
             "bbs_film_playback",
-            "Control active UIFilmPanel playback (play, pause, stop, seek, open).",
+            "Control active AI workspace film (or user UI UIFilmPanel when target=user_ui and mcpAllowUserControl=true).",
             true,
             playbackSchema(),
             (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> controlPlayback(args)).toString())
@@ -57,7 +55,7 @@ public class BbsClientTools
 
         registry.register(new McpTool(
             "bbs_camera_get",
-            "Inspect active CameraController state and camera clips (from open film or optional film id).",
+            "Inspect active AI workspace Camera state and camera clips (or specified film id).",
             false,
             cameraGetSchema(),
             (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> getCameraState(args)).toString())
@@ -65,7 +63,7 @@ public class BbsClientTools
 
         registry.register(new McpTool(
             "bbs_camera_set_clip",
-            "Update an existing camera clip's properties in the open film by clip index.",
+            "Update an existing camera clip's properties in the active AI workspace film (or optional film id) by clip index.",
             true,
             cameraSetClipSchema(),
             (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> setCameraClip(args)).toString())
@@ -81,7 +79,7 @@ public class BbsClientTools
 
         registry.register(new McpTool(
             "bbs_form_inspect",
-            "Inspect a replay's form in the currently open film.",
+            "Inspect a replay's form in the active AI workspace film (or optional film id).",
             false,
             replayIndexSchema(),
             (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> inspectForm(args)).toString())
@@ -89,7 +87,7 @@ public class BbsClientTools
 
         registry.register(new McpTool(
             "bbs_form_set_property",
-            "Update a form property on a replay in the currently open film.",
+            "Update a form property on a replay in the active AI workspace film (or optional film id).",
             true,
             formSetPropSchema(),
             (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> setFormProperty(args)).toString())
@@ -124,59 +122,87 @@ public class BbsClientTools
             @Override
             public Film getOpenFilm(String id)
             {
-                UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
+                MinecraftClient mc = MinecraftClient.getInstance();
 
-                if (panel != null && panel.getData() != null && id.equals(panel.getData().getId()))
+                if (mc != null && !mc.isOnThread())
                 {
-                    return panel.getData();
+                    return McpDispatcher.runOnClient(() -> getOpenFilmOnClient(id));
                 }
 
-                return null;
+                return getOpenFilmOnClient(id);
             }
 
 
             @Override
             public void onFilmMutated(String id, Film film)
             {
-                McpWorkspace.getDefault().onFilmMutated(id, film);
+                MinecraftClient mc = MinecraftClient.getInstance();
 
-                UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
-
-                if (panel != null && panel.getData() != null && id.equals(panel.getData().getId()))
+                if (mc != null && !mc.isOnThread())
                 {
-                    if (film != panel.getData())
-                    {
-                        int savedCursor = panel.getCursor();
-                        int savedPov = panel.getController() != null ? panel.getController().getPovMode() : 0;
-                        panel.fill(film);
-                        panel.setCursor(savedCursor);
+                    mc.execute(() -> onFilmMutatedOnClient(id, film));
 
-                        if (panel.getController() != null)
-                        {
-                            panel.getController().setPov(savedPov);
-                        }
-                    }
-                    else
-                    {
-                        panel.cameraEditor.setClips(film.camera);
-                        panel.replayEditor.setFilm(film);
-                    }
-
-                    if (panel.getController() != null && panel.getController().editorController != null)
-                    {
-                        FilmScenes.onShutdown(panel.getController().editorController);
-                    }
-
-                    if (panel.isVisible())
-                    {
-                        panel.preview.syncFromFilm(film);
-                    }
+                    return;
                 }
+
+                onFilmMutatedOnClient(id, film);
             }
         });
 
         BbsClientExtraTools.register(registry);
         BbsDirectorClientTools.register(registry);
+    }
+
+
+    private static Film getOpenFilmOnClient(String id)
+    {
+        UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
+
+        if (panel != null && panel.getData() != null && id.equals(panel.getData().getId()))
+        {
+            return panel.getData();
+        }
+
+        return null;
+    }
+
+
+    private static void onFilmMutatedOnClient(String id, Film film)
+    {
+        McpWorkspace.getDefault().onFilmMutated(id, film);
+
+        UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
+
+        if (panel != null && panel.getData() != null && id.equals(panel.getData().getId()))
+        {
+            if (film != panel.getData())
+            {
+                int savedCursor = panel.getCursor();
+                int savedPov = panel.getController() != null ? panel.getController().getPovMode() : 0;
+                panel.fill(film);
+                panel.setCursor(savedCursor);
+
+                if (panel.getController() != null)
+                {
+                    panel.getController().setPov(savedPov);
+                }
+            }
+            else
+            {
+                panel.cameraEditor.setClips(film.camera);
+                panel.replayEditor.setFilm(film);
+            }
+
+            if (panel.getController() != null && panel.getController().editorController != null)
+            {
+                FilmScenes.onShutdown(panel.getController().editorController);
+            }
+
+            if (panel.isVisible())
+            {
+                panel.preview.syncFromFilm(film);
+            }
+        }
     }
 
 
@@ -192,34 +218,55 @@ public class BbsClientTools
             UIDashboard dashboard = BBSModClient.getDashboard();
             UIFilmPanel panel = dashboard.getPanel(UIFilmPanel.class);
 
+            if ("status".equals(action))
+            {
+                JsonObject out = new JsonObject();
+                out.addProperty("target", "user_ui");
+                out.addProperty("open", panel != null && panel.getData() != null);
+                out.addProperty("running", panel != null && panel.isRunning());
+                out.addProperty("cursor", panel != null ? panel.getCursor() : 0);
+
+                if (panel != null && panel.getData() != null)
+                {
+                    out.addProperty("filmId", panel.getData().getId());
+                }
+
+                return out;
+            }
+
             if ("open".equals(action))
             {
-                openFilmInPanel(MinecraftServerTools.requireString(args, "id"));
+                panel = openFilmInPanel(MinecraftServerTools.requireString(args, "id"));
             }
-            else if ("play".equals(action) && !panel.isRunning())
+            else
             {
-                panel.togglePlayback();
-            }
-            else if ("pause".equals(action) && panel.isRunning())
-            {
-                panel.togglePlayback();
-            }
-            else if ("stop".equals(action))
-            {
-                if (panel.isRunning())
+                panel = requireOpenPanel();
+
+                if ("play".equals(action) && !panel.isRunning())
                 {
                     panel.togglePlayback();
                 }
+                else if ("pause".equals(action) && panel.isRunning())
+                {
+                    panel.togglePlayback();
+                }
+                else if ("stop".equals(action))
+                {
+                    if (panel.isRunning())
+                    {
+                        panel.togglePlayback();
+                    }
 
-                panel.setCursor(0);
-            }
-            else if ("seek".equals(action))
-            {
-                panel.setCursor(MinecraftServerTools.requireInt(args, "tick"));
-            }
-            else if ("restart".equals(action))
-            {
-                panel.restartActions();
+                    panel.setCursor(0);
+                }
+                else if ("seek".equals(action))
+                {
+                    panel.setCursor(MinecraftServerTools.requireInt(args, "tick"));
+                }
+                else if ("restart".equals(action))
+                {
+                    panel.restartActions();
+                }
             }
 
             JsonObject out = new JsonObject();
@@ -520,20 +567,6 @@ public class BbsClientTools
     }
 
 
-    public static Replay requireOpenReplay(int replayIndex)
-    {
-        UIFilmPanel panel = requireOpenPanel();
-        List<Replay> replays = panel.getData().replays.getList();
-
-        if (replayIndex < 0 || replayIndex >= replays.size())
-        {
-            throw new IllegalArgumentException("Invalid replayIndex: " + replayIndex);
-        }
-
-        return replays.get(replayIndex);
-    }
-
-
     public static UIFilmPanel openFilmInPanel(String filmId)
     {
         UIDashboard dashboard = BBSModClient.getDashboard();
@@ -669,7 +702,8 @@ public class BbsClientTools
         JsonObject props = schema.getAsJsonObject("properties");
         MinecraftServerTools.addProp(props, "action", "string", "play | pause | stop | seek | restart | open | status");
         MinecraftServerTools.addProp(props, "tick", "integer", "Target tick for seek");
-        MinecraftServerTools.addProp(props, "id", "string", "Film ID for open");
+        MinecraftServerTools.addProp(props, "id", "string", "Film ID for open / play / seek");
+        MinecraftServerTools.addProp(props, "target", "string", "ai_workspace (default) | user_ui");
         MinecraftServerTools.setRequired(schema, "action");
 
         return schema;
@@ -681,7 +715,7 @@ public class BbsClientTools
         JsonObject schema = MinecraftServerTools.objectSchema();
         JsonObject props = schema.getAsJsonObject("properties");
 
-        MinecraftServerTools.addProp(props, "id", "string", "Optional film ID (defaults to open film)");
+        MinecraftServerTools.addProp(props, "id", "string", "Optional film ID (defaults to active AI workspace film)");
         MinecraftServerTools.addProp(props, "includeData", "boolean", "Include serialized clip properties/data");
 
         return schema;
@@ -692,6 +726,7 @@ public class BbsClientTools
     {
         JsonObject schema = MinecraftServerTools.objectSchema();
         JsonObject props = schema.getAsJsonObject("properties");
+        MinecraftServerTools.addProp(props, "id", "string", "Optional film ID (defaults to active AI workspace film)");
         MinecraftServerTools.addProp(props, "index", "integer", "Clip index");
         MinecraftServerTools.addProp(props, "tick", "integer", "Start tick");
         MinecraftServerTools.addProp(props, "duration", "integer", "Duration in ticks");
@@ -713,7 +748,9 @@ public class BbsClientTools
     private static JsonObject replayIndexSchema()
     {
         JsonObject schema = MinecraftServerTools.objectSchema();
-        MinecraftServerTools.addProp(schema.getAsJsonObject("properties"), "replayIndex", "integer", "Replay index (default 0)");
+        JsonObject props = schema.getAsJsonObject("properties");
+        MinecraftServerTools.addProp(props, "id", "string", "Optional film ID (defaults to active AI workspace film)");
+        MinecraftServerTools.addProp(props, "replayIndex", "integer", "Replay index (default 0)");
 
         return schema;
     }
@@ -723,6 +760,7 @@ public class BbsClientTools
     {
         JsonObject schema = MinecraftServerTools.objectSchema();
         JsonObject props = schema.getAsJsonObject("properties");
+        MinecraftServerTools.addProp(props, "id", "string", "Optional film ID (defaults to active AI workspace film)");
         MinecraftServerTools.addProp(props, "replayIndex", "integer", "Replay index");
         MinecraftServerTools.addProp(props, "property", "string", "Property key");
         MinecraftServerTools.addProp(props, "value", "string", "Serialized value");

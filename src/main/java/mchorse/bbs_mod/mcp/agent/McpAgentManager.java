@@ -33,6 +33,12 @@ public class McpAgentManager
     }
 
 
+    public static List<ServerPlayerEntity> filterNonAgentPlayers(List<ServerPlayerEntity> players)
+    {
+        return McpAgentConfig.filterOut(players, (p) -> p instanceof McpAgentPlayer);
+    }
+
+
     private McpAgentManager()
     {}
 

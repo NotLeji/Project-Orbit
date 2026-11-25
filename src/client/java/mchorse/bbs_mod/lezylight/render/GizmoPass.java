@@ -6,6 +6,7 @@ import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.forms.forms.lights.LightForm;
 import mchorse.bbs_mod.forms.renderers.lights.LightFormRenderer;
+import mchorse.bbs_mod.mcp.vision.McpVisionRenderer;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.UIScreen;
@@ -53,6 +54,13 @@ public final class GizmoPass
      */
     public static void renderAndClear(WorldRenderContext context)
     {
+        if (McpVisionRenderer.isRendering())
+        {
+            QUEUE.clear();
+
+            return;
+        }
+
         boolean uiFlush = uiFlushExpected();
 
         if (uiFlush && BBSRendering.isUnfocusedDualPreviewFrame(UIScreen.getCurrentMenu()))

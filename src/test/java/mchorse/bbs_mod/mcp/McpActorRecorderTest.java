@@ -2,16 +2,20 @@ package mchorse.bbs_mod.mcp;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import mchorse.bbs_mod.actions.ActionManager;
 import mchorse.bbs_mod.cubic.constraints.BoneConstraint;
 import mchorse.bbs_mod.cubic.ik.BoneIKIO;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.mcp.agent.McpActorRecorder;
+import mchorse.bbs_mod.mcp.agent.McpAgentConfig;
+import mchorse.bbs_mod.mcp.tools.BbsClientTools;
 import mchorse.bbs_mod.mcp.tools.BbsRigMorphMcpTools;
 import mchorse.bbs_mod.mcp.ui.McpHudBadge;
 import mchorse.bbs_mod.mcp.vision.McpOffscreenVideoExporter;
 
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -27,6 +31,8 @@ public class McpActorRecorderTest
         testOffscreenExporterArgs();
         testHudBadgeFormatting();
         testPhase4ToolRegistrations();
+        testClientToolSchemasSynced();
+        testActionManagerAndSleepFilterHelpers();
 
         System.out.println("McpActorRecorderTest PASSED");
     }
@@ -184,6 +190,67 @@ public class McpActorRecorderTest
             {
                 throw new AssertionError("Invalid registration for " + name);
             }
+        }
+    }
+
+
+    private static void testClientToolSchemasSynced()
+    {
+        McpToolRegistry registry = new McpToolRegistry();
+        BbsClientTools.register(registry);
+
+        JsonObject storyboardProps = registry.get("bbs_storyboard_preview").getInputSchema().getAsJsonObject("properties");
+
+        if (storyboardProps.has("settleMs"))
+        {
+            throw new AssertionError("bbs_storyboard_preview schema still advertises removed settleMs parameter");
+        }
+
+        for (String name : new String[] {"bbs_viewport_camera", "bbs_camera_set_mode", "bbs_film_export", "bbs_film_playback", "bbs_film_export_queue"})
+        {
+            JsonObject props = registry.get(name).getInputSchema().getAsJsonObject("properties");
+
+            if (!props.has("target"))
+            {
+                throw new AssertionError(name + " schema must expose target parameter");
+            }
+        }
+
+        for (String name : new String[] {"bbs_viewport_camera", "bbs_form_inspect", "bbs_form_set_property", "bbs_form_set", "bbs_form_duplicate", "bbs_replay_bake", "bbs_physics_scene"})
+        {
+            JsonObject props = registry.get(name).getInputSchema().getAsJsonObject("properties");
+
+            if (!props.has("id"))
+            {
+                throw new AssertionError(name + " schema must expose optional id parameter");
+            }
+        }
+    }
+
+
+    private static void testActionManagerAndSleepFilterHelpers()
+    {
+        if (ActionManager.isReplayAttackSource(null) || ActionManager.isRecordablePlayer(null))
+        {
+            throw new AssertionError("Null attack source and null entity must return false");
+        }
+
+        ActionManager manager = new ActionManager();
+        manager.tick();
+
+        List<String> players = Arrays.asList("Steve", "[BBS AI]", "Alex");
+        List<String> filtered = McpAgentConfig.filterOut(players, "[BBS AI]"::equals);
+
+        if (!Arrays.asList("Steve", "Alex").equals(filtered))
+        {
+            throw new AssertionError("Expected [Steve, Alex], got: " + filtered);
+        }
+
+        List<String> noAgent = Arrays.asList("Steve", "Alex");
+
+        if (McpAgentConfig.filterOut(noAgent, "[BBS AI]"::equals) != noAgent)
+        {
+            throw new AssertionError("Expected zero-copy identity return when no agent present");
         }
     }
 }
