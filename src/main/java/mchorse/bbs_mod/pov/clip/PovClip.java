@@ -428,7 +428,7 @@ public class PovClip extends CameraClip
         {
             headLookEvaluator.apply(this, context, position);
         }
-        else if (PovCameraClips.isTopPovClip(context.clips, this, context.ticks))
+        else if (PovCameraClips.isHighestPovClip(context.clips, this, context.ticks))
         {
             position.angle.fov = this.getEffectiveFov(context);
         }

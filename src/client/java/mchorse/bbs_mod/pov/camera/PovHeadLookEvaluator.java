@@ -107,7 +107,7 @@ public class PovHeadLookEvaluator
             return;
         }
 
-        if (!PovCameraClips.isTopPovClip(context.clips, clip, context.ticks))
+        if (!PovCameraClips.isHighestPovClip(context.clips, clip, context.ticks))
         {
             return;
         }

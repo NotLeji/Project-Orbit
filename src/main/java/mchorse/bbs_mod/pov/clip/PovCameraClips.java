@@ -1,5 +1,8 @@
 package mchorse.bbs_mod.pov.clip;
 
+import mchorse.bbs_mod.camera.clips.overwrite.IdleClip;
+import mchorse.bbs_mod.camera.clips.overwrite.KeyframeClip;
+import mchorse.bbs_mod.camera.clips.overwrite.PathClip;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.utils.clips.Clip;
@@ -12,6 +15,31 @@ import java.util.List;
  */
 public class PovCameraClips
 {
+    /**
+     * Returns whether {@code clip} overwrites the camera pose rather than modifying an underlying pose.
+     */
+    public static boolean isOverwriteCameraClip(Clip clip)
+    {
+        if (clip instanceof IdleClip)
+        {
+            return true;
+        }
+
+        if (clip instanceof PathClip path)
+        {
+            return path.size() > 0 && path.duration.get() > 0;
+        }
+
+        if (clip instanceof KeyframeClip kf)
+        {
+            return !kf.additive.get()
+                && (!kf.x.isEmpty() || !kf.y.isEmpty() || !kf.z.isEmpty() || !kf.yaw.isEmpty() || !kf.pitch.isEmpty());
+        }
+
+        return false;
+    }
+
+
     /**
      * Returns whether {@code camera} contains any {@link PovClip}.
      */
@@ -35,7 +63,8 @@ public class PovCameraClips
 
 
     /**
-     * Returns the highest-layer enabled {@link PovClip} active at {@code ticks}, or {@code null}.
+     * Returns the highest-layer enabled {@link PovClip} active at {@code ticks},
+     * or {@code null} if none is active or a higher-layer overwrite camera clip overrides it.
      */
     public static PovClip getActivePovClip(Clips camera, int ticks)
     {
@@ -44,12 +73,44 @@ public class PovCameraClips
             return null;
         }
 
-        PovClip best = null;
+        Clip best = null;
         int bestLayer = Integer.MIN_VALUE;
 
         for (Clip clip : camera.get())
         {
-            if (clip instanceof PovClip pov && pov.enabled.get() && pov.isInside(ticks))
+            if ((clip instanceof PovClip || isOverwriteCameraClip(clip)) && clip.enabled.get() && clip.isInside(ticks))
+            {
+                int layer = clip.layer.get();
+
+                if (best == null || layer >= bestLayer)
+                {
+                    best = clip;
+                    bestLayer = layer;
+                }
+            }
+        }
+
+        return best instanceof PovClip pov ? pov : null;
+    }
+
+
+    /**
+     * Returns whether {@code clip} is the highest-layer enabled {@link PovClip} at {@code ticks},
+     * ignoring non-POV overwrite clips so enveloped or partial cutaways still blend from the POV pose.
+     */
+    public static boolean isHighestPovClip(Clips camera, PovClip clip, int ticks)
+    {
+        if (camera == null || clip == null)
+        {
+            return false;
+        }
+
+        PovClip best = null;
+        int bestLayer = Integer.MIN_VALUE;
+
+        for (Clip candidate : camera.get())
+        {
+            if (candidate instanceof PovClip pov && pov.enabled.get() && pov.isInside(ticks))
             {
                 int layer = pov.layer.get();
 
@@ -61,7 +122,7 @@ public class PovCameraClips
             }
         }
 
-        return best;
+        return clip == best;
     }
 
 
@@ -111,21 +172,33 @@ public class PovCameraClips
             return false;
         }
 
-        PovClip active = getActivePovClip(film.camera, ticks);
+        List<Replay> list = film.replays.getList();
+        int hiddenIndex = getHiddenReplayIndex(film.camera, list.size(), ticks);
+
+        return hiddenIndex >= 0 && list.get(hiddenIndex) == replay;
+    }
+
+
+    /**
+     * Returns the replay index hidden by the active POV clip at {@code ticks}, or {@code -1} if none.
+     */
+    public static int getHiddenReplayIndex(Clips camera, int replayCount, int ticks)
+    {
+        PovClip active = getActivePovClip(camera, ticks);
 
         if (active == null)
         {
-            return false;
+            return -1;
         }
 
         float rel = ticks - active.tick.get();
 
         if (!active.isHeadLookActive(rel) || active.getEffectivePerspective(rel) != 0)
         {
-            return false;
+            return -1;
         }
 
-        return resolveReplay(film, active) == replay;
+        return resolveReplayIndex(active.selector.get(), replayCount);
     }
 
 

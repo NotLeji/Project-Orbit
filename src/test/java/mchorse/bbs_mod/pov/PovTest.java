@@ -13,10 +13,16 @@ import mchorse.bbs_mod.actions.types.chat.CommandActionClip;
 import mchorse.bbs_mod.actions.types.item.UseItemActionClip;
 import mchorse.bbs_mod.camera.Camera;
 import mchorse.bbs_mod.camera.data.Angle;
+import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.camera.clips.misc.CurveClip;
+import mchorse.bbs_mod.camera.clips.modifiers.AngleClip;
 import mchorse.bbs_mod.camera.clips.modifiers.RemapperClip;
+import mchorse.bbs_mod.camera.clips.modifiers.ShakeClip;
+import mchorse.bbs_mod.camera.clips.modifiers.TranslateClip;
+import mchorse.bbs_mod.camera.clips.overwrite.DollyClip;
 import mchorse.bbs_mod.camera.clips.overwrite.IdleClip;
 import mchorse.bbs_mod.camera.clips.overwrite.KeyframeClip;
+import mchorse.bbs_mod.camera.clips.overwrite.PathClip;
 import mchorse.bbs_mod.camera.clips.screen.CinematicClip;
 import mchorse.bbs_mod.camera.clips.screen.ColorClip;
 import mchorse.bbs_mod.cubic.IBoneHierarchy;
@@ -513,6 +519,133 @@ public class PovTest
         check(migrated.layer.get() == 10, "createLegacyClip places clip at topLayer + 1");
         check(migrated.duration.get() == 120, "createLegacyClip spans full duration");
         check(PovCameraClips.createLegacyClip(legacyClips, 0, 120) == null, "createLegacyClip skips when PovClip already exists");
+
+        Clips cutawayClips = new Clips("camera", factory);
+        PovClip basePov = new PovClip();
+
+        basePov.tick.set(0);
+        basePov.duration.set(100);
+        basePov.layer.set(1);
+        cutawayClips.addClip(basePov);
+
+        IdleClip lowerIdle = new IdleClip();
+
+        lowerIdle.tick.set(0);
+        lowerIdle.duration.set(100);
+        lowerIdle.layer.set(0);
+        cutawayClips.addClip(lowerIdle);
+        check(PovCameraClips.isTopPovClip(cutawayClips, basePov, 5), "Lower IdleClip does not suppress higher PovClip");
+
+        IdleClip upperIdle = new IdleClip();
+
+        upperIdle.tick.set(10);
+        upperIdle.duration.set(20);
+        upperIdle.layer.set(2);
+        cutawayClips.addClip(upperIdle);
+        check(PovCameraClips.getActivePovClip(cutawayClips, 15) == null, "Higher enabled IdleClip suppresses active PovClip");
+        check(!PovCameraClips.isTopPovClip(cutawayClips, basePov, 15), "Higher enabled IdleClip clears isTopPovClip");
+        check(PovCameraClips.isHighestPovClip(cutawayClips, basePov, 15), "isHighestPovClip stays true for enveloped transition under IdleClip");
+        check(PovCameraClips.getActivePovClip(cutawayClips, 5) == basePov, "PovClip resumes outside IdleClip range");
+
+        upperIdle.enabled.set(false);
+        check(PovCameraClips.getActivePovClip(cutawayClips, 15) == basePov, "Disabled higher IdleClip does not suppress PovClip");
+        upperIdle.enabled.set(true);
+
+        PovClip topPov = new PovClip();
+
+        topPov.tick.set(15);
+        topPov.duration.set(10);
+        topPov.layer.set(3);
+        cutawayClips.addClip(topPov);
+        check(PovCameraClips.getActivePovClip(cutawayClips, 18) == topPov, "PovClip stacked above IdleClip becomes active again");
+
+        TranslateClip translate = new TranslateClip();
+
+        translate.tick.set(0);
+        translate.duration.set(100);
+        translate.layer.set(5);
+        AngleClip angle = new AngleClip();
+
+        angle.tick.set(0);
+        angle.duration.set(100);
+        angle.layer.set(6);
+        ShakeClip shake = new ShakeClip();
+
+        shake.tick.set(0);
+        shake.duration.set(100);
+        shake.layer.set(7);
+        cutawayClips.addClip(translate);
+        cutawayClips.addClip(angle);
+        cutawayClips.addClip(shake);
+        check(PovCameraClips.getActivePovClip(cutawayClips, 5) == basePov, "Higher modifier clips keep PovClip active");
+
+        KeyframeClip additiveKf = new KeyframeClip();
+
+        additiveKf.tick.set(0);
+        additiveKf.duration.set(100);
+        additiveKf.layer.set(8);
+        additiveKf.additive.set(true);
+        additiveKf.x.insert(0F, 1D);
+        cutawayClips.addClip(additiveKf);
+        check(PovCameraClips.getActivePovClip(cutawayClips, 5) == basePov, "Higher additive KeyframeClip keeps PovClip active");
+
+        KeyframeClip emptyKf = new KeyframeClip();
+
+        emptyKf.tick.set(0);
+        emptyKf.duration.set(100);
+        emptyKf.layer.set(9);
+        cutawayClips.addClip(emptyKf);
+        check(PovCameraClips.getActivePovClip(cutawayClips, 5) == basePov, "Empty non-additive KeyframeClip does not suppress PovClip");
+
+        PathClip emptyPath = new PathClip();
+
+        emptyPath.tick.set(0);
+        emptyPath.duration.set(100);
+        emptyPath.layer.set(10);
+        cutawayClips.addClip(emptyPath);
+        check(PovCameraClips.getActivePovClip(cutawayClips, 5) == basePov, "Empty PathClip does not suppress PovClip");
+
+        DollyClip dolly = new DollyClip();
+
+        dolly.tick.set(30);
+        dolly.duration.set(10);
+        dolly.layer.set(11);
+        cutawayClips.addClip(dolly);
+        check(PovCameraClips.getActivePovClip(cutawayClips, 35) == null, "Higher DollyClip suppresses PovClip");
+
+        PathClip path = new PathClip();
+
+        path.tick.set(40);
+        path.duration.set(10);
+        path.layer.set(11);
+        path.points.add(new Position(0F, 0F, 0F, 0F, 0F));
+        cutawayClips.addClip(path);
+        check(PovCameraClips.getActivePovClip(cutawayClips, 45) == null, "Higher non-empty PathClip suppresses PovClip");
+
+        KeyframeClip overwriteKf = new KeyframeClip();
+
+        overwriteKf.tick.set(50);
+        overwriteKf.duration.set(10);
+        overwriteKf.layer.set(11);
+        overwriteKf.x.insert(0F, 5D);
+        cutawayClips.addClip(overwriteKf);
+        check(PovCameraClips.getActivePovClip(cutawayClips, 55) == null, "Higher non-additive KeyframeClip with pose channels suppresses PovClip");
+
+        Clips hideClips = new Clips("camera", factory);
+        PovClip filmPov = new PovClip();
+        IdleClip filmIdle = new IdleClip();
+
+        filmPov.tick.set(0);
+        filmPov.duration.set(40);
+        filmPov.layer.set(0);
+        filmPov.selector.set(0);
+        filmIdle.tick.set(10);
+        filmIdle.duration.set(10);
+        filmIdle.layer.set(1);
+        hideClips.addClip(filmPov);
+        hideClips.addClip(filmIdle);
+        check(PovCameraClips.getHiddenReplayIndex(hideClips, 1, 5) == 0, "PovClip hides replay when not overlapped by IdleClip");
+        check(PovCameraClips.getHiddenReplayIndex(hideClips, 1, 15) == -1, "Higher IdleClip un-hides POV replay during cutaway");
     }
 
 

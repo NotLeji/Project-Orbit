@@ -561,7 +561,7 @@ public class PovOverlayGizmo
     {
         Film film = this.panel.getData();
 
-        if (film == null || !povClip.isInside((int) Math.floor(cursor)))
+        if (film == null || !PovCameraClips.isTopPovClip(film.camera, povClip, (int) Math.floor(cursor)))
         {
             return null;
         }
