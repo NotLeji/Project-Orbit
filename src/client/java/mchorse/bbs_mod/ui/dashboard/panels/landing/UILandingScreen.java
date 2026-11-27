@@ -72,7 +72,7 @@ public class UILandingScreen extends UIElement
     /* Where the community lives; the same in every language, so not in the language files */
     public static final String DISCORD_LINK = "https://discord.gg/66mVb7Ezjj";
     public static final String TUTORIALS_LINK = "https://www.youtube.com/watch?v=yY5uE3PVd5Y&list=PLM5Z4FJ0AVdw";
-    public static final String WIKI_LINK = "https://github.com/Wemppy4/bbs-fs/wiki";
+    public static final String WIKI_LINK = "https://bbs-orbit-docs.telaviv.workers.dev/";
 
     private final ILandingHost host;
     private final LandingBackdrop backdrop = new LandingBackdrop();

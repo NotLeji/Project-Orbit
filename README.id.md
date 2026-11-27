@@ -32,7 +32,10 @@
 
 ## Daftar Dokumentasi
 
-### Bahasa Indonesia
+### Dokumentasi Online (User Manual & Developer Docs)
+- **[Dokumentasi BBS Orbit](https://bbs-orbit-docs.telaviv.workers.dev/)** — **User Manual** lengkap (Filmmaking, Camera Clips, Screen VFX, Studio Editors, Jolt Physics, LezyLight, POV System) serta **[Developer Docs](https://bbs-orbit-docs.telaviv.workers.dev/developer/)** (Embedded MCP 93 tools, Arsitektur, Addon SDK, Kontribusi).
+
+### Bahasa Indonesia (Di Repositori)
 - **[Panduan Awal Kontributor](docs/GETTING_STARTED.id.md)** — Mulai dari nol: persiapan JDK, struktur folder `main` vs `client`, perintah Gradle, cara menambah fitur baru, sampai tips menghindari error yang sering muncul.
 - **[Arsitektur Sistem](docs/ARCHITECTURE.id.md)** — Penjelasan cara kerja tiap bagian besar proyek: Film/LOD, POV, Jolt Physics, LezyLight, integrasi Sodium/Iris, MCP Server, dan Addon API.
 - **[Panduan Gaya Kode & Kontribusi](docs/CONTRIBUTING.id.md)** — Penjelasan aturan format Java proyek ini (Allman brace, wajib `this.`, batas panjang method, komentar, dll.) beserta contohnya.
