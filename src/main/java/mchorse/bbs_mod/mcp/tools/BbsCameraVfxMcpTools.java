@@ -16,6 +16,7 @@ import mchorse.bbs_mod.mcp.McpProtocol;
 import mchorse.bbs_mod.mcp.McpTool;
 import mchorse.bbs_mod.mcp.McpToolRegistry;
 import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.settings.ClipsPanelSettings;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.Envelope;
@@ -729,6 +730,7 @@ public class BbsCameraVfxMcpTools
             }
 
             Clip clip = BBSMod.getFactoryCameraClips().create(link);
+            ClipsPanelSettings.applyDefaults(clip);
             clip.tick.set(MinecraftServerTools.requireInt(args, "tick"));
             clip.duration.set(MinecraftServerTools.requireInt(args, "duration"));
 

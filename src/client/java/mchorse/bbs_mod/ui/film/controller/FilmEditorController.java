@@ -200,9 +200,13 @@ public class FilmEditorController extends BaseFilmController
     @Override
     public boolean protectsFromEvaluationBudget(Replay replay, IEntity entity)
     {
-        /* The controlled actor is driven by the player and, while recording, by the recorder's
-         * keyframe sampling - a skipped tick there loses input rather than freezing a pose. */
-        return this.controller.isRecording() || entity == this.controller.getControlled();
+        /* The controlled actor is driven by the player, and while recording by the recorder's
+         * keyframe sampling. The selected replay in the editor (which Orbit View follows) and
+         * paused timeline scrubs must also keep evaluating so they never freeze out of sight. */
+        return this.controller.isRecording()
+            || entity == this.controller.getControlled()
+            || entity == this.controller.getCurrentEntity()
+            || (!this.controller.isPlaying() && this.getTick() != this.lastTick);
     }
 
     @Override

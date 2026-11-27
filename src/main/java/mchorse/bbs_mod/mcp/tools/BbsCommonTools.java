@@ -18,6 +18,7 @@ import mchorse.bbs_mod.mcp.McpTool;
 import mchorse.bbs_mod.mcp.McpToolRegistry;
 import mchorse.bbs_mod.physics.BBSPhysicsSettings;
 import mchorse.bbs_mod.settings.Settings;
+import mchorse.bbs_mod.settings.SettingsManager;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.settings.values.base.BaseValueBasic;
 import mchorse.bbs_mod.settings.values.core.ValueGroup;
@@ -157,7 +158,7 @@ public class BbsCommonTools
 
         registry.register(new McpTool(
             "bbs_settings_get",
-            "Read a BBSSettings value by dot-separated path (or list top-level categories if path omitted). Redacts mcp.token.",
+            "Read a settings value by dot-separated path (supports modules like 'bbs', 'bbs_physics', 'keybinds', 'clips_panel'; lists categories/modules if path omitted). Redacts mcp.token.",
             false,
             settingsGetSchema(),
             (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> getSettings(args)).toString())
@@ -165,7 +166,7 @@ public class BbsCommonTools
 
         registry.register(new McpTool(
             "bbs_settings_set",
-            "Update a BBSSettings value by dot-separated path (rejects mcp.* security fields).",
+            "Update a settings value by dot-separated path across SettingsManager modules (rejects bbs mcp.* security fields).",
             true,
             settingsSetSchema(),
             (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> setSettings(args)).toString())
@@ -431,43 +432,56 @@ public class BbsCommonTools
     }
 
 
-    private static JsonObject getSettings(JsonObject args)
+    public static JsonObject getSettings(JsonObject args)
     {
-        Settings bbs = BBSMod.getSettings().modules.get("bbs");
+        return getSettings(BBSMod.getSettings(), args);
+    }
 
-        if (bbs == null)
-        {
-            throw new IllegalStateException("BBS settings not initialized");
-        }
 
+    public static JsonObject getSettings(SettingsManager manager, JsonObject args)
+    {
         String rawPath = args.has("path") && !args.get("path").isJsonNull() ? args.get("path").getAsString() : "";
-        String path = normalizePath(rawPath);
+        SettingsTarget target = resolveSettingsTarget(manager, args, rawPath);
         JsonObject out = new JsonObject();
 
-        if (path.isEmpty())
+        if (target.path.isEmpty())
         {
             JsonArray cats = new JsonArray();
 
-            for (String cat : bbs.categories.keySet())
+            for (String cat : target.settings.categories.keySet())
             {
                 cats.add(cat);
             }
 
+            out.addProperty("module", target.moduleId);
             out.add("categories", cats);
+
+            if ("bbs".equals(target.moduleId) && (!args.has("module") || args.get("module").isJsonNull()))
+            {
+                JsonArray modules = new JsonArray();
+
+                for (String mod : manager.modules.keySet())
+                {
+                    modules.add(mod);
+                }
+
+                out.add("modules", modules);
+            }
 
             return out;
         }
 
-        BaseValue val = resolveSetting(bbs, path);
+        BaseValue val = resolveSetting(target.settings, target.path);
 
         if (val == null)
         {
-            throw new IllegalArgumentException("Unknown setting path: " + path);
+            throw new IllegalArgumentException("Unknown setting path: " + target.path);
         }
 
-        out.addProperty("path", path);
+        out.addProperty("module", target.moduleId);
+        out.addProperty("path", target.path);
 
-        if (val == BBSSettings.mcpToken)
+        if ("bbs".equals(target.moduleId) && val == BBSSettings.mcpToken)
         {
             out.addProperty("value", "[REDACTED]");
 
@@ -476,7 +490,7 @@ public class BbsCommonTools
 
         BaseType data = val.toData();
 
-        if (val == bbs.categories.get("mcp") && data != null && data.isMap())
+        if ("bbs".equals(target.moduleId) && val == target.settings.categories.get("mcp") && data != null && data.isMap())
         {
             MapType map = data.asMap();
 
@@ -496,13 +510,24 @@ public class BbsCommonTools
     }
 
 
-    private static JsonObject setSettings(JsonObject args)
+    public static JsonObject setSettings(JsonObject args)
     {
-        String path = normalizePath(MinecraftServerTools.requireString(args, "path"));
+        return setSettings(BBSMod.getSettings(), args);
+    }
 
-        if (isProtectedMcpPath(path))
+
+    public static JsonObject setSettings(SettingsManager manager, JsonObject args)
+    {
+        SettingsTarget target = resolveSettingsTarget(manager, args, MinecraftServerTools.requireString(args, "path"));
+
+        if (target.path.isEmpty())
         {
-            throw new IllegalArgumentException("Cannot mutate protected MCP security setting: " + path);
+            throw new IllegalArgumentException("Missing setting path within module: " + target.moduleId);
+        }
+
+        if ("bbs".equals(target.moduleId) && isProtectedMcpPath(target.path))
+        {
+            throw new IllegalArgumentException("Cannot mutate protected MCP security setting: " + target.path);
         }
 
         if (!args.has("value") || args.get("value").isJsonNull())
@@ -510,18 +535,11 @@ public class BbsCommonTools
             throw new IllegalArgumentException("Missing required parameter: value");
         }
 
-        Settings bbs = BBSMod.getSettings().modules.get("bbs");
-
-        if (bbs == null)
-        {
-            throw new IllegalStateException("BBS settings not initialized");
-        }
-
-        BaseValue val = resolveSetting(bbs, path);
+        BaseValue val = resolveSetting(target.settings, target.path);
 
         if (val == null)
         {
-            throw new IllegalArgumentException("Unknown setting path: " + path);
+            throw new IllegalArgumentException("Unknown setting path: " + target.path);
         }
 
         JsonElement valueEl = args.get("value");
@@ -552,23 +570,58 @@ public class BbsCommonTools
 
             if (parsed == null)
             {
-                throw new IllegalArgumentException("Invalid value syntax for setting: " + path);
+                throw new IllegalArgumentException("Invalid value syntax for setting: " + target.path);
             }
 
             val.fromData(parsed);
         }
         else
         {
-            throw new IllegalArgumentException("Unsupported setting type at path: " + path);
+            throw new IllegalArgumentException("Unsupported setting type at path: " + target.path);
         }
 
-        bbs.saveLater();
+        target.settings.saveLater();
 
         JsonObject out = new JsonObject();
-        out.addProperty("path", path);
+        out.addProperty("module", target.moduleId);
+        out.addProperty("path", target.path);
         out.addProperty("updated", true);
 
         return out;
+    }
+
+
+    private static SettingsTarget resolveSettingsTarget(SettingsManager manager, JsonObject args, String rawPath)
+    {
+        String path = normalizePath(rawPath);
+        String moduleId = args.has("module") && !args.get("module").isJsonNull() ? normalizePath(args.get("module").getAsString()) : "";
+
+        if (moduleId.isEmpty())
+        {
+            moduleId = "bbs";
+
+            if (!path.isEmpty())
+            {
+                int dot = path.indexOf('.');
+                String head = dot > 0 ? path.substring(0, dot) : path;
+                Settings bbs = manager.modules.get("bbs");
+
+                if (manager.modules.containsKey(head) && (bbs == null || !bbs.categories.containsKey(head)))
+                {
+                    moduleId = head;
+                    path = dot > 0 ? path.substring(dot + 1) : "";
+                }
+            }
+        }
+
+        Settings settings = manager.modules.get(moduleId);
+
+        if (settings == null)
+        {
+            throw new IllegalArgumentException("bbs".equals(moduleId) ? "BBS settings not initialized" : "Unknown settings module: " + moduleId);
+        }
+
+        return new SettingsTarget(moduleId, settings, path);
     }
 
 
@@ -710,7 +763,9 @@ public class BbsCommonTools
     private static JsonObject settingsGetSchema()
     {
         JsonObject schema = MinecraftServerTools.objectSchema();
-        MinecraftServerTools.addProp(schema.getAsJsonObject("properties"), "path", "string", "Dot-separated setting path");
+        JsonObject props = schema.getAsJsonObject("properties");
+        MinecraftServerTools.addProp(props, "module", "string", "Optional settings module ID (default 'bbs', e.g. 'clips_panel', 'bbs_physics', 'keybinds')");
+        MinecraftServerTools.addProp(props, "path", "string", "Dot-separated setting path (or '<module>.<path>')");
 
         return schema;
     }
@@ -720,7 +775,8 @@ public class BbsCommonTools
     {
         JsonObject schema = MinecraftServerTools.objectSchema();
         JsonObject props = schema.getAsJsonObject("properties");
-        MinecraftServerTools.addProp(props, "path", "string", "Dot-separated setting path");
+        MinecraftServerTools.addProp(props, "module", "string", "Optional settings module ID (default 'bbs', e.g. 'clips_panel', 'bbs_physics', 'keybinds')");
+        MinecraftServerTools.addProp(props, "path", "string", "Dot-separated setting path (or '<module>.<path>')");
         MinecraftServerTools.addProp(props, "value", "string", "New value");
         MinecraftServerTools.setRequired(schema, "path", "value");
 
@@ -761,4 +817,8 @@ public class BbsCommonTools
 
         void onFilmMutated(String id, Film film);
     }
+
+
+    private record SettingsTarget(String moduleId, Settings settings, String path)
+    {}
 }

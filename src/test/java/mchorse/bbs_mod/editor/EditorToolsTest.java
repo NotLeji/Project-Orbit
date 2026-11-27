@@ -1,14 +1,37 @@
 package mchorse.bbs_mod.editor;
 
 import mchorse.bbs_mod.actions.types.DamageActionClip;
+import mchorse.bbs_mod.camera.clips.ClipFactoryData;
+import mchorse.bbs_mod.camera.clips.modifiers.ProceduralShakeClip;
+import mchorse.bbs_mod.camera.clips.modifiers.ShakeClip;
+import mchorse.bbs_mod.camera.clips.overwrite.IdleClip;
+import mchorse.bbs_mod.camera.clips.screen.CinematicClip;
+import mchorse.bbs_mod.camera.clips.screen.HalftoneClip;
+import mchorse.bbs_mod.camera.clips.screen.VignetteClip;
+import mchorse.bbs_mod.data.types.BaseType;
+import mchorse.bbs_mod.pov.clip.PovClip;
+import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.settings.ClipsPanelSettings;
+import mchorse.bbs_mod.settings.Settings;
+import mchorse.bbs_mod.settings.SettingsBuilder;
+import mchorse.bbs_mod.settings.SettingsManager;
+import mchorse.bbs_mod.settings.values.core.ValueString;
+import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
+import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
+import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.ui.film.replays.ReplayActions;
+import mchorse.bbs_mod.ui.utils.icons.Icons;
+import mchorse.bbs_mod.utils.clips.Clip;
+import mchorse.bbs_mod.utils.clips.ClipFactory;
 import mchorse.bbs_mod.utils.resources.PlayerSkins;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * Headless verification of the editor tools: the damage clip's client half, the duplicate-to-total
@@ -25,6 +48,7 @@ public class EditorToolsTest
         testShares();
         testSlimDetection();
         testFramingGuides();
+        testClipsPanelSettings();
         mchorse.bbs_mod.camera.clips.ProceduralShakeClipTest.main(args);
         mchorse.bbs_mod.camera.clips.ScreenClipsTest.main(args);
 
@@ -116,6 +140,80 @@ public class EditorToolsTest
         ImageIO.write(image, "png", file);
 
         return file;
+    }
+
+
+    private static void testClipsPanelSettings()
+    {
+        SettingsManager manager = new SettingsManager();
+
+        manager.modules.put("bbs", new Settings(Icons.SETTINGS, "bbs", null));
+        manager.modules.put("bbs_physics", new Settings(Icons.PHYSICS, "bbs_physics", null));
+        manager.modules.put("keybinds", new Settings(Icons.KEY_CAP, "keybinds", null));
+
+        ClipFactory factory = new ClipFactory();
+
+        factory.register(Link.bbs("idle"), IdleClip.class, new ClipFactoryData(Icons.FRUSTUM, 0x159e64));
+        factory.register(Link.bbs("shake"), ShakeClip.class, new ClipFactoryData(Icons.EXCHANGE, 0x159e64));
+        factory.register(Link.bbs("procedural_shake"), ProceduralShakeClip.class, new ClipFactoryData(Icons.EXCHANGE, 0x950347));
+        factory.register(Link.bbs("cinematic"), CinematicClip.class, new ClipFactoryData(Icons.CAMERA, 0xff8800).hidden());
+        factory.register(Link.bbs("vignette"), VignetteClip.class, new ClipFactoryData(Icons.CIRCLE, 0x333333));
+        factory.register(Link.bbs("halftone"), HalftoneClip.class, new ClipFactoryData(Icons.MORE, 0x111111));
+        factory.register(Link.bbs("pov"), PovClip.class, new ClipFactoryData(Icons.VISIBLE, 0x55AAFF));
+
+        SettingsBuilder builder = new SettingsBuilder(Icons.FILM, ClipsPanelSettings.ID, null);
+
+        ClipsPanelSettings.register(builder, factory);
+        manager.modules.put(ClipsPanelSettings.ID, builder.getConfig());
+
+        List<String> moduleKeys = new ArrayList<>(manager.modules.keySet());
+
+        check(moduleKeys.equals(Arrays.asList("bbs", "bbs_physics", "keybinds", "clips_panel")), "Clips panel sits right below keybinds in SettingsManager");
+
+        Settings config = builder.getConfig();
+
+        check(config.categories.containsKey("pov"), "POV category is registered in Clips panel");
+        check(config.categories.containsKey("shake"), "Shake category is registered in Clips panel");
+        check(config.categories.containsKey("procedural_shake"), "Procedural shake category is registered in Clips panel");
+        check(!config.categories.containsKey("idle"), "Idle clip with no scalar defaults is skipped");
+        check(!config.categories.containsKey("cinematic"), "Hidden legacy clip is skipped");
+
+        List<String> categoryOrder = new ArrayList<>(config.categories.keySet());
+
+        check("pov".equals(categoryOrder.get(0)), "POV appears first in Clips panel sidebar");
+        check(config.get("pov", "tick") == null && config.get("pov", "selector") == null, "Per-instance clip fields are excluded");
+        check(config.get("shake", "autoTrack") == null, "autoTrack is excluded on clips without keyframe tracks");
+
+        ((ValueBoolean) config.get("pov", "first_person_model")).set(true);
+        ((ValueFloat) config.get("pov", "fov")).set(92F);
+        ((ValueBoolean) config.get("shake", "noise")).set(true);
+
+        PovClip povClip = new PovClip();
+        ShakeClip shakeClip = new ShakeClip();
+
+        ClipsPanelSettings.applyDefaults(povClip, factory);
+        ClipsPanelSettings.applyDefaults(shakeClip, factory);
+
+        check(povClip.firstPersonModel.get(), "POV default firstPersonModel applies to new PovClip");
+        check(povClip.fov.get() == 92F, "POV default fov applies to new PovClip");
+        check(povClip.hands.get(), "Unmodified POV defaults keep constructor values");
+        check(shakeClip.noise.get(), "Non-POV Shake clip default applies to new ShakeClip");
+
+        BaseType serialized = config.toData();
+        ((ValueBoolean) config.get("pov", "first_person_model")).set(false);
+        config.fromData(serialized);
+
+        check(((ValueBoolean) config.get("pov", "first_person_model")).get(), "Clips panel defaults round-trip through Settings JSON data");
+        check(config.get("vignette", "color").isDefault(), "Untouched RGB color setting remains default after JSON round-trip");
+        check(config.get("halftone", "inkColor").isDefault(), "Untouched halftone inkColor remains default after JSON round-trip");
+
+        ((ValueInt) config.get("halftone", "inkColor")).set(0x112233);
+        HalftoneClip halftoneClip = new HalftoneClip();
+        ClipsPanelSettings.applyDefaults(halftoneClip, factory);
+
+        check(halftoneClip.inkColor.get() == 0xFF112233, "Customized RGB color preserves opaque alpha byte on clip creation");
+        check("HUD Game Mode".equals(ClipsPanelSettings.humanizeId("hud_game_mode")), "Humanizer formats snake_case acronyms");
+        check("Intensity".equals(ClipsPanelSettings.humanizeId("intensityBase")), "Humanizer strips trailing Base suffix");
     }
 
 

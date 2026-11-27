@@ -298,7 +298,7 @@ public class UISettingsOverlayPanel extends UIOverlayPanel
 
     private boolean matches(BaseValue value)
     {
-        IKey key = L10n.lang(UIValueFactory.getValueLabelKey(value));
+        IKey key = UIValueFactory.getValueLabel(value);
 
         if (value instanceof ValueKeyCombo combo)
         {
@@ -357,10 +357,10 @@ public class UISettingsOverlayPanel extends UIOverlayPanel
 
             this.panel = panel;
             this.category = category;
-            this.label = L10n.lang(UIValueFactory.getCategoryTitleKey(category));
+            this.label = UIValueFactory.getCategoryTitle(category);
             this.callback = (b) -> panel.selectCategory(category);
 
-            this.tooltip(L10n.lang(UIValueFactory.getCategoryTooltipKey(category)), Direction.RIGHT);
+            this.tooltip(UIValueFactory.getCategoryTooltip(category), Direction.RIGHT);
         }
 
         @Override
@@ -400,7 +400,7 @@ public class UISettingsOverlayPanel extends UIOverlayPanel
         public UISectionHeader(UISettingsOverlayPanel panel, ValueGroup category)
         {
             this.category = category;
-            this.label = L10n.lang(UIValueFactory.getCategoryTitleKey(category));
+            this.label = UIValueFactory.getCategoryTitle(category);
 
             this.h(18);
 

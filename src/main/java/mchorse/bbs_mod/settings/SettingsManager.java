@@ -5,12 +5,12 @@ import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.data.types.BaseType;
 
 import java.io.File;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 public class SettingsManager
 {
-    public final Map<String, Settings> modules = new HashMap<>();
+    public final Map<String, Settings> modules = new LinkedHashMap<>();
 
     public void reload()
     {

@@ -1,13 +1,21 @@
 package mchorse.bbs_mod.settings.ui;
 
+import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.l10n.L10n;
+import mchorse.bbs_mod.l10n.keys.IKey;
+import mchorse.bbs_mod.l10n.keys.LangKey;
+import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.settings.ClipsPanelSettings;
+import mchorse.bbs_mod.settings.Settings;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueDouble;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
+import mchorse.bbs_mod.settings.values.core.ValueGroup;
 import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.settings.values.base.BaseValueNumber;
+import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
 import mchorse.bbs_mod.ui.framework.elements.input.UIColor;
@@ -20,6 +28,7 @@ import mchorse.bbs_mod.ui.utils.UI;
 
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 public class UIValueFactory
 {
@@ -56,17 +65,75 @@ public class UIValueFactory
         return prefix + ".config." + String.join(".", segments) + "-comment";
     }
 
+    public static boolean hasKey(String key)
+    {
+        LangKey langKey = BBSModClient.getL10n().getStrings().get(key);
+
+        return langKey != null && (langKey.getOrigin() != null || !langKey.get().equals(key));
+    }
+
+
+    public static IKey getCategoryTitle(ValueGroup category)
+    {
+        String key = getCategoryTitleKey(category);
+
+        return resolveKeyOrFallback(key, category, () ->
+        {
+            Link type = ClipsPanelSettings.getClipType(category.getId());
+
+            return type != null ? UIKeys.C_CLIP.get(type) : L10n.lang(key);
+        });
+    }
+
+
+    public static IKey getCategoryTooltip(ValueGroup category)
+    {
+        return resolveKeyOrFallback(getCategoryTooltipKey(category), category, () -> IKey.EMPTY);
+    }
+
+
+    public static IKey getValueLabel(BaseValue value)
+    {
+        return resolveKeyOrFallback(getValueLabelKey(value), value, () -> IKey.constant(ClipsPanelSettings.humanizeId(value.getId())));
+    }
+
+
+    public static IKey getValueComment(BaseValue value)
+    {
+        return resolveKeyOrFallback(getValueCommentKey(value), value, () -> IKey.EMPTY);
+    }
+
+
+    private static IKey resolveKeyOrFallback(String key, BaseValue target, Supplier<IKey> clipsPanelFallback)
+    {
+        if (!hasKey(key) && isClipsPanelValue(target))
+        {
+            return clipsPanelFallback.get();
+        }
+
+        return L10n.lang(key);
+    }
+
+
+    private static boolean isClipsPanelValue(BaseValue value)
+    {
+        List<String> segments = value.getPathSegments();
+
+        return !segments.isEmpty() && ClipsPanelSettings.ID.equals(segments.get(0));
+    }
+
+
     /* UI element factories */
 
     public static UIToggle booleanUI(ValueBoolean value, Consumer<UIToggle> callback)
     {
-        UIToggle booleanToogle = new UIToggle(L10n.lang(getValueLabelKey(value)), value.get(), callback == null ? (toggle) -> value.set(toggle.getValue()) : (toggle) ->
+        UIToggle booleanToogle = new UIToggle(getValueLabel(value), value.get(), callback == null ? (toggle) -> value.set(toggle.getValue()) : (toggle) ->
         {
             value.set(toggle.getValue());
             callback.accept(toggle);
         });
 
-        booleanToogle.tooltip(L10n.lang(getValueCommentKey(value)));
+        booleanToogle.tooltip(getValueComment(value));
 
         return booleanToogle;
     }
@@ -82,7 +149,7 @@ public class UIValueFactory
         trackpad.limit(value.getMin(), value.getMax(), true);
         trackpad.delayedInput();
         trackpad.valueBinding(() -> trackpad.setValue(value.get()));
-        trackpad.tooltip(L10n.lang(getValueCommentKey(value)));
+        trackpad.tooltip(getValueComment(value));
 
         return trackpad;
     }
@@ -106,7 +173,7 @@ public class UIValueFactory
             callback.accept(integer);
         });
 
-        color.tooltip(L10n.lang(getValueCommentKey(value)));
+        color.tooltip(getValueComment(value));
 
         if (value.getSubtype() == ValueInt.Subtype.COLOR_ALPHA)
         {
@@ -129,7 +196,7 @@ public class UIValueFactory
         trackpad.limit(value.getMin(), value.getMax());
         trackpad.delayedInput();
         trackpad.valueBinding(() -> trackpad.setValue(value.get()));
-        trackpad.tooltip(L10n.lang(getValueCommentKey(value)));
+        trackpad.tooltip(getValueComment(value));
 
         return trackpad;
     }
@@ -145,7 +212,7 @@ public class UIValueFactory
         trackpad.limit(value.getMin(), value.getMax());
         trackpad.delayedInput();
         trackpad.valueBinding(() -> trackpad.setValue(value.get().floatValue()));
-        trackpad.tooltip(L10n.lang(getValueCommentKey(value)));
+        trackpad.tooltip(getValueComment(value));
 
         return trackpad;
     }
@@ -159,7 +226,7 @@ public class UIValueFactory
         });
 
         textbox.valueBinding(() -> textbox.setText(value.get()));
-        textbox.tooltip(L10n.lang(getValueLabelKey(value)));
+        textbox.tooltip(getValueLabel(value));
 
         return textbox;
     }
@@ -177,12 +244,12 @@ public class UIValueFactory
 
     public static UILabel label(BaseValue value)
     {
-        return UI.label(L10n.lang(UIValueFactory.getValueLabelKey(value)), 0).labelAnchor(0, 0.5F);
+        return UI.label(getValueLabel(value), 0).labelAnchor(0, 0.5F);
     }
 
     public static UIElement commetTooltip(UIElement element, BaseValue value)
     {
-        element.tooltip(L10n.lang(UIValueFactory.getValueCommentKey(value)));
+        element.tooltip(getValueComment(value));
 
         return element;
     }

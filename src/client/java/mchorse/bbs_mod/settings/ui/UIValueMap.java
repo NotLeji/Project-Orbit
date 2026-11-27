@@ -6,6 +6,7 @@ import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.value.ValueKeyCombo;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
+import mchorse.bbs_mod.settings.values.core.ValueColor;
 import mchorse.bbs_mod.settings.values.core.ValueLink;
 import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.settings.values.misc.ValueVector4f;
@@ -41,6 +42,7 @@ import mchorse.bbs_mod.ui.utils.Label;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.ui.utils.values.UIValues;
+import mchorse.bbs_mod.utils.colors.Color;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -254,6 +256,18 @@ public class UIValueMap
             button.w(90);
 
             return Arrays.asList(UIValueFactory.column(button, value));
+        });
+
+        register(ValueColor.class, (value, ui) ->
+        {
+            UIColor color = new UIColor((integer) -> value.set(Color.rgba(integer)));
+
+            color.withAlpha();
+            color.tooltip(UIValueFactory.getValueComment(value));
+            color.valueBinding(() -> color.setColor(value.get().getARGBColor()));
+            color.w(90);
+
+            return Arrays.asList(UIValueFactory.column(color, value));
         });
 
     }

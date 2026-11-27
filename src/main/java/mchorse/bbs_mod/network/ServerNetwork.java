@@ -549,11 +549,10 @@ public class ServerNetwork
             }
             else if (state == ActionState.PLAY)
             {
-                ActionPlayer actionPlayer = actions.getPlayer(filmId);
+                ActionPlayer actionPlayer = ensureEditorActionPlayer(actions, player, filmId, tick);
 
                 if (actionPlayer != null)
                 {
-                    actionPlayer.goTo(tick);
                     actionPlayer.playing = true;
                 }
             }
@@ -615,6 +614,38 @@ public class ServerNetwork
                 actions.stop(filmId);
             }
         });
+    }
+
+
+    private static ActionPlayer ensureEditorActionPlayer(ActionManager actions, ServerPlayerEntity player, String filmId, int tick)
+    {
+        ActionPlayer actionPlayer = actions.getPlayer(filmId);
+
+        if (actionPlayer != null)
+        {
+            actionPlayer.goTo(tick);
+
+            return actionPlayer;
+        }
+
+        Film film = BBSMod.getFilms().load(filmId);
+
+        if (film == null)
+        {
+            return null;
+        }
+
+        actionPlayer = actions.play(player, player.getServerWorld(), film, 0, PlayerType.FILM_EDITOR);
+
+        if (actionPlayer != null)
+        {
+            actionPlayer.syncing = true;
+            actionPlayer.playing = false;
+
+            actionPlayer.goTo(0, tick);
+        }
+
+        return actionPlayer;
     }
 
     private static void handleSyncData(MinecraftServer server, ServerPlayerEntity player, PacketByteBuf buf)

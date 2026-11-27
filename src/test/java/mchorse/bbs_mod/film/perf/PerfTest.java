@@ -8,9 +8,15 @@ import mchorse.bbs_mod.utils.resources.MultiLinkThread;
 import mchorse.bbs_mod.utils.resources.Pixels;
 import mchorse.bbs_mod.settings.values.core.ValueString;
 
+import mchorse.bbs_mod.actions.types.ActionClip;
+import mchorse.bbs_mod.film.BaseFilmController;
 import mchorse.bbs_mod.film.lod.LodEngine;
+import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.forms.entities.StubEntity;
+import mchorse.bbs_mod.forms.forms.BillboardForm;
 import mchorse.bbs_mod.ui.perf.UIWorldSkip;
 import mchorse.bbs_mod.utils.async.KeyCache;
+import org.joml.Vector3d;
 
 import java.util.ArrayList;
 import javax.imageio.ImageIO;
@@ -55,6 +61,9 @@ public class PerfTest
         testKeyCacheInvalidationDuringWalk();
         testConcurrentUrlRepository();
         testMultiLinkClearAndStaleToken();
+        testResolveWorldPositionSkyDescent();
+        testCullingRadiusWithFormTransform();
+        testActionClipRelativePosition();
 
         if (failures > 0)
         {
@@ -420,5 +429,73 @@ public class PerfTest
             failures++;
             System.err.println("FAIL: MultiLinkThread test threw " + e);
         }
+    }
+
+
+    private static void testResolveWorldPositionSkyDescent()
+    {
+        ReplayKeyframes keyframes = new ReplayKeyframes("keyframes");
+
+        keyframes.x.insert(0F, 10D);
+        keyframes.y.insert(0F, 64D);
+        keyframes.z.insert(0F, 10D);
+        keyframes.x.insert(40F, 10D);
+        keyframes.y.insert(40F, 320D);
+        keyframes.z.insert(40F, 10D);
+        keyframes.x.insert(80F, 10D);
+        keyframes.y.insert(80F, 64D);
+        keyframes.z.insert(80F, 10D);
+
+        /* Simulate entity frozen high in the sky when ticks were skipped past skip_distance. */
+        StubEntity frozenEntity = new StubEntity(null);
+
+        frozenEntity.setPosition(10D, 320D, 10D);
+
+        Vector3d resolved = PerfPolicy.resolveWorldPosition(keyframes, false, null, frozenEntity, 80, new Vector3d());
+
+        check(Math.abs(resolved.x - 10D) < 1e-4D && Math.abs(resolved.y - 64D) < 1e-4D && Math.abs(resolved.z - 10D) < 1e-4D,
+            "resolveWorldPosition follows descending keyframes back to ground instead of frozen sky entity");
+
+        Vector3d origin = new Vector3d(100D, 0D, -50D);
+        Vector3d relativeResolved = PerfPolicy.resolveWorldPosition(keyframes, true, origin, frozenEntity, 80, new Vector3d());
+
+        check(Math.abs(relativeResolved.x - 110D) < 1e-4D && Math.abs(relativeResolved.y - 64D) < 1e-4D && Math.abs(relativeResolved.z + 40D) < 1e-4D,
+            "resolveWorldPosition adds relative origin on descending relative replay");
+
+        BillboardForm form = new BillboardForm();
+
+        form.transform.get().translate.set(0F, 25F, 5F);
+        frozenEntity.setBodyYaw(0F);
+        PerfPolicy.addFormTransformOffset(form, frozenEntity, relativeResolved);
+
+        check(Math.abs(relativeResolved.x - 110D) < 1e-4D && Math.abs(relativeResolved.y - 89D) < 1e-4D && Math.abs(relativeResolved.z + 35D) < 1e-4D,
+            "addFormTransformOffset applies form transform translation to resolved position");
+    }
+
+
+    private static void testCullingRadiusWithFormTransform()
+    {
+        BillboardForm form = new BillboardForm();
+
+        form.transform.get().translate.set(0F, 80F, 0F);
+
+        double radius = BaseFilmController.computeCullingRadius(form);
+
+        check(radius >= 112D, "computeCullingRadius expands by form transform translation so offset forms are not frustum-culled");
+    }
+
+
+    private static void testActionClipRelativePosition()
+    {
+        ReplayKeyframes keyframes = new ReplayKeyframes("keyframes");
+
+        keyframes.x.insert(0F, 5D);
+        keyframes.y.insert(0F, 70D);
+        keyframes.z.insert(0F, -3D);
+
+        Vector3d pos = ActionClip.resolveActionPosition(keyframes, true, new Vector3d(100D, 10D, 50D), 0);
+
+        check(Math.abs(pos.x - 105D) < 1e-4D && Math.abs(pos.y - 80D) < 1e-4D && Math.abs(pos.z - 47D) < 1e-4D,
+            "resolveActionPosition adds relative origin when resolving water/item placement pose");
     }
 }

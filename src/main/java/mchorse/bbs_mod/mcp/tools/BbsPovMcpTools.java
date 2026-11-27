@@ -14,6 +14,7 @@ import mchorse.bbs_mod.mcp.McpProtocol;
 import mchorse.bbs_mod.mcp.McpTool;
 import mchorse.bbs_mod.mcp.McpToolRegistry;
 import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.settings.ClipsPanelSettings;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.Clips;
@@ -151,6 +152,11 @@ public class BbsPovMcpTools
         if (clip == null)
         {
             throw new IllegalArgumentException("Unknown clip type: " + type);
+        }
+
+        if (pov)
+        {
+            ClipsPanelSettings.applyDefaults(clip);
         }
 
         clip.tick.set(tick);

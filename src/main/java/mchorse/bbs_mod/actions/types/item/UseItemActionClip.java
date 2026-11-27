@@ -15,12 +15,13 @@ public class UseItemActionClip extends ItemActionClip
     public void applyAction(LivingEntity actor, SuperFakePlayer player, Film film, Replay replay, int tick)
     {
         Hand hand = this.hand.get() ? Hand.MAIN_HAND : Hand.OFF_HAND;
+        ItemStack copy = this.itemStack.get().copy();
 
         GunItem.actor = actor;
 
         this.applyPositionRotation(player, replay, tick);
-        player.setStackInHand(hand, this.itemStack.get().copy());
-        this.itemStack.get().use(player.getWorld(), player, hand);
+        player.setStackInHand(hand, copy);
+        copy.use(player.getWorld(), player, hand);
         player.setStackInHand(hand, ItemStack.EMPTY);
 
         GunItem.actor = null;

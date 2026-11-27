@@ -21,6 +21,7 @@ import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.physics.actions.ImpulseActionClip;
 import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.settings.ClipsPanelSettings;
 import mchorse.bbs_mod.ui.Keys;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.clips.renderer.IUIClipRenderer;
@@ -369,6 +370,8 @@ public class UIClips extends UITimelineCanvas
     private void addClip(Link type, int tick, int layer, int duration)
     {
         Clip clip = this.factory.create(type);
+
+        ClipsPanelSettings.applyDefaults(clip);
 
         if (clip instanceof CameraClip)
         {

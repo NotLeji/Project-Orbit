@@ -6,6 +6,7 @@ import mchorse.bbs_mod.api.client.events.FilmEvents;
 import mchorse.bbs_mod.api.client.events.FormRenderEvents;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.film.BaseFilmController;
+import mchorse.bbs_mod.film.perf.PerfPolicy;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
@@ -234,6 +235,7 @@ public class LodEngine
         double lookY = -Math.sin(pitchRad);
         double lookZ = Math.cos(yawRad) * cosPitch;
 
+        Vector3d pos = new Vector3d();
         int count = 0;
         Map<String, Replay> replaysById = replaysById(controller);
 
@@ -247,21 +249,26 @@ public class LodEngine
             {
                 continue;
             }
-            double ex = entity.getX();
-            double ey = entity.getY();
-            double ez = entity.getZ();
 
-            if (replay != null && replay.relative.get())
+            if (replay != null && !controller.protectsFromEvaluationBudget(replay, entity))
             {
-                Vector3d origin = replay.getRelativeOrigin();
-
-                if (origin != null)
-                {
-                    ex += origin.x;
-                    ey += origin.y;
-                    ez += origin.z;
-                }
+                PerfPolicy.resolveWorldPosition(replay, entity, replay.getTick(tick), pos);
             }
+            else
+            {
+                pos.set(entity.getX(), entity.getY(), entity.getZ());
+
+                if (replay != null)
+                {
+                    replay.applyRelativeOrigin(pos);
+                }
+
+                PerfPolicy.addFormTransformOffset(form, entity, pos);
+            }
+
+            double ex = pos.x;
+            double ey = pos.y;
+            double ez = pos.z;
 
             double fx = ex - camX;
             double fy = ey - camY;

@@ -154,6 +154,23 @@ public class Replay extends ValueGroup
     }
 
 
+    public static Vector3d applyRelativeOrigin(boolean relative, Vector3d origin, Vector3d out)
+    {
+        if (relative && origin != null)
+        {
+            out.add(origin);
+        }
+
+        return out;
+    }
+
+
+    public Vector3d applyRelativeOrigin(Vector3d out)
+    {
+        return this.relative.get() ? applyRelativeOrigin(true, this.getRelativeOrigin(), out) : out;
+    }
+
+
     /**
      * Normalizes a user-supplied folder path; see {@link CategoryPath#normalize(String)}.
      */

@@ -38,9 +38,11 @@ import mchorse.bbs_mod.morphing.Morph;
 import mchorse.bbs_mod.pov.hand.PovHandDepthManager;
 import mchorse.bbs_mod.pov.hand.PovHandRenderer;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
+import mchorse.bbs_mod.settings.values.core.ValueTransform;
 import mchorse.bbs_mod.utils.Pair;
 import mchorse.bbs_mod.utils.interps.Lerps;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
+import mchorse.bbs_mod.utils.pose.Transform;
 import mchorse.bbs_mod.utils.profiler.BBSProfiler;
 import mchorse.bbs_mod.api.client.events.FilmEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
@@ -56,6 +58,7 @@ import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import org.joml.Matrix4f;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 public abstract class BaseFilmController
@@ -769,20 +772,54 @@ public abstract class BaseFilmController
             return false;
         }
 
-        double x = entity.getX();
-        double y = entity.getY();
-        double z = entity.getZ();
+        Vector3d pos = new Vector3d(entity.getX(), entity.getY(), entity.getZ());
+
+        if (replay != null)
+        {
+            replay.applyRelativeOrigin(pos);
+        }
+
+        double radius = computeCullingRadius(form);
+
+        return !frustum.isVisible(new Box(
+            pos.x - radius, pos.y - radius, pos.z - radius,
+            pos.x + radius, pos.y + radius, pos.z + radius
+        ));
+    }
+
+
+    public static double computeCullingRadius(Form form)
+    {
         double radius = CULL_RADIUS;
+
+        if (form == null)
+        {
+            return radius;
+        }
 
         if (form.illusion.get().enabled && form.illusion.get().count > 0)
         {
             radius = Math.max(radius, form.illusion.get().spread + 8D);
         }
 
-        return !frustum.isVisible(new Box(
-            x - radius, y - radius, z - radius,
-            x + radius, y + radius, z + radius
-        ));
+        double offset = form.transform.get().translate.length() + form.transformOverlay.get().translate.length();
+
+        for (ValueTransform extra : form.additionalTransforms)
+        {
+            Transform t = extra.get();
+
+            if (t != null)
+            {
+                offset += t.translate.length();
+            }
+        }
+
+        if (offset > 0D)
+        {
+            radius = Math.max(radius, CULL_RADIUS + offset);
+        }
+
+        return radius;
     }
 
     /**

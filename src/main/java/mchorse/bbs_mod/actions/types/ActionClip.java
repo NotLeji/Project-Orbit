@@ -11,6 +11,7 @@ import mchorse.bbs_mod.utils.clips.Clip;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.Hand;
+import org.joml.Vector3d;
 
 public abstract class ActionClip extends Clip
 {
@@ -90,14 +91,25 @@ public abstract class ActionClip extends Clip
     public void applyRange(LivingEntity actor, SuperFakePlayer player, Film film, Replay replay, int tick)
     {}
 
+    public static Vector3d resolveActionPosition(ReplayKeyframes keyframes, boolean relative, Vector3d origin, int tick)
+    {
+        double x = keyframes.x.interpolate(tick);
+        double y = keyframes.y.interpolate(tick);
+        double z = keyframes.z.interpolate(tick);
+
+        return Replay.applyRelativeOrigin(relative, origin, new Vector3d(x, y, z));
+    }
+
+
     protected void applyPositionRotation(SuperFakePlayer player, Replay replay, int tick)
     {
         ReplayKeyframes keyframes = replay.keyframes;
         boolean sneaking = EntityState.isOn(keyframes.state(EntityState.SNEAKING).interpolate(tick));
         boolean swimming = EntityState.isOn(keyframes.state(EntityState.SWIMMING).interpolate(tick));
         boolean gliding = EntityState.isOn(keyframes.state(EntityState.GLIDING).interpolate(tick));
+        Vector3d pos = resolveActionPosition(keyframes, replay.relative.get(), replay.relative.get() ? replay.getRelativeOrigin() : null, tick);
 
-        player.setPosition(keyframes.x.interpolate(tick), keyframes.y.interpolate(tick), keyframes.z.interpolate(tick));
+        player.setPosition(pos.x, pos.y, pos.z);
         player.setYaw(keyframes.yaw.interpolate(tick).floatValue());
         player.setHeadYaw(keyframes.headYaw.interpolate(tick).floatValue());
         player.setBodyYaw(keyframes.bodyYaw.interpolate(tick).floatValue());

@@ -62,6 +62,24 @@ public class UIFilmUndoHandler extends UIFormUndoHandler
         }
     }
 
+    public void flushSyncData()
+    {
+        if (this.syncData.isEmpty() || ((UIFilmPanel) this.uiElement).getData() == null)
+        {
+            return;
+        }
+
+        String filmId = ((UIFilmPanel) this.uiElement).getData().getId();
+
+        for (BaseValue syncData : this.syncData)
+        {
+            ClientNetwork.sendSyncData(filmId, syncData);
+        }
+
+        this.syncData.clear();
+    }
+
+
     @Override
     protected void handleTimers()
     {
@@ -69,12 +87,7 @@ public class UIFilmUndoHandler extends UIFormUndoHandler
 
         if (this.actionsTimer.checkReset())
         {
-            for (BaseValue syncData : this.syncData)
-            {
-                ClientNetwork.sendSyncData(((UIFilmPanel) this.uiElement).getData().getId(), syncData);
-            }
-
-            this.syncData.clear();
+            this.flushSyncData();
         }
     }
 

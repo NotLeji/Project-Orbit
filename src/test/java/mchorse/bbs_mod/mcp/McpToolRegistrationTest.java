@@ -3,6 +3,8 @@ package mchorse.bbs_mod.mcp;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import mchorse.bbs_mod.utils.clips.ClipFactory;
+import mchorse.bbs_mod.camera.clips.ClipFactoryData;
 import mchorse.bbs_mod.camera.clips.overwrite.IdleClip;
 import mchorse.bbs_mod.camera.clips.overwrite.PathClip;
 import mchorse.bbs_mod.camera.data.Position;
@@ -33,9 +35,17 @@ import mchorse.bbs_mod.physics.forms.FormBody;
 import mchorse.bbs_mod.physics.forms.PhysicsForms;
 import mchorse.bbs_mod.physics.ragdoll.FormRagdoll;
 import mchorse.bbs_mod.physics.structure.StructureDestruction;
+import mchorse.bbs_mod.pov.clip.PovClip;
+import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.settings.ClipsPanelSettings;
+import mchorse.bbs_mod.settings.Settings;
+import mchorse.bbs_mod.settings.SettingsBuilder;
+import mchorse.bbs_mod.settings.SettingsManager;
 import mchorse.bbs_mod.settings.values.core.ValueStableList;
 import mchorse.bbs_mod.settings.values.core.ValueString;
+import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
+import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.clips.Clips;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.pose.Pose;
@@ -371,6 +381,31 @@ public class McpToolRegistrationTest
             || BbsClientExtraTools.parseCameraMode(new JsonPrimitive(2)) != UIFilmController.CAMERA_MODE_ORBIT)
         {
             throw new AssertionError("Expected CAMERA_MODE_POV and numeric mode parsing support in BbsClientExtraTools");
+        }
+
+        /* Multi-module MCP settings access for ClipsPanelSettings */
+        SettingsManager settingsManager = new SettingsManager();
+        settingsManager.modules.put("bbs", new Settings(Icons.SETTINGS, "bbs", null));
+
+        ClipFactory clipFactory = new ClipFactory();
+        clipFactory.register(Link.bbs("pov"), PovClip.class, new ClipFactoryData(Icons.VISIBLE, 0x55AAFF));
+        SettingsBuilder clipsBuilder = new SettingsBuilder(Icons.FILM, ClipsPanelSettings.ID, null);
+        ClipsPanelSettings.register(clipsBuilder, clipFactory);
+        settingsManager.modules.put(ClipsPanelSettings.ID, clipsBuilder.getConfig());
+
+        JsonObject setReq = new JsonObject();
+        setReq.addProperty("path", "clips_panel.pov.fov");
+        setReq.addProperty("value", "88.0");
+        BbsCommonTools.setSettings(settingsManager, setReq);
+
+        JsonObject getReq = new JsonObject();
+        getReq.addProperty("path", "clips_panel.pov.fov");
+        JsonObject getRes = BbsCommonTools.getSettings(settingsManager, getReq);
+
+        if (!"clips_panel".equals(getRes.get("module").getAsString())
+            || ((ValueFloat) clipsBuilder.getConfig().get("pov", "fov")).get() != 88.0F)
+        {
+            throw new AssertionError("Expected bbs_settings_set/get to update clips_panel.pov.fov");
         }
     }
 

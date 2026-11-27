@@ -8,9 +8,12 @@ import mchorse.bbs_mod.film.BaseFilmController;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.lod.LodEngine;
 import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.utils.Anchor;
+import mchorse.bbs_mod.settings.values.core.ValueTransform;
+import mchorse.bbs_mod.utils.pose.Transform;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.Camera;
 import net.minecraft.util.math.Vec3d;
@@ -95,21 +98,10 @@ public final class PerfPolicy
             /* The live form is the clone the renderer draws and the one LodEngine culls, so the
              * identity lookup has to read it from the entity, not from the replay's template. */
             Form form = entity == null ? null : entity.getForm();
-            double ex = entity == null ? camPos.x : entity.getX();
-            double ey = entity == null ? camPos.y : entity.getY();
-            double ez = entity == null ? camPos.z : entity.getZ();
-
-            if (replay != null && replay.relative.get())
-            {
-                Vector3d origin = replay.getRelativeOrigin();
-
-                if (origin != null)
-                {
-                    ex += origin.x;
-                    ey += origin.y;
-                    ez += origin.z;
-                }
-            }
+            Vector3d pos = resolveWorldPosition(replay, entity, replayTicks, new Vector3d());
+            double ex = entity == null && replay == null ? camPos.x : pos.x;
+            double ey = entity == null && replay == null ? camPos.y : pos.y;
+            double ez = entity == null && replay == null ? camPos.z : pos.z;
 
             double dx = ex - camPos.x;
             double dy = ey - camPos.y;
@@ -132,9 +124,10 @@ public final class PerfPolicy
             boolean anchoredByOther = replay != null && anchorTargets(controller).contains(replay.getId());
             boolean cameraLocked = form != null && form.anchor.get().hasTarget();
 
+            /* LodEngine's draw cap must only hide drawing, never freeze StubEntity evaluation. */
             PerfDecision.Inputs inputs = new PerfDecision.Inputs(
                 distSq,
-                form == null || !LodEngine.getCulledForms().contains(form),
+                true,
                 shellActor,
                 anchoredByOther,
                 cameraLocked,
@@ -227,6 +220,97 @@ public final class PerfPolicy
         entity.setPrevPitch(entity.getPitch());
         entity.setPrevBodyYaw(entity.getBodyYaw());
     }
+
+    /**
+     * Resolves a replay's target world position at {@code replayTicks} from its position keyframes
+     * and form transform offsets, falling back to entity coordinates when channels are empty.
+     */
+    public static Vector3d resolveWorldPosition(Replay replay, IEntity entity, int replayTicks, Vector3d out)
+    {
+        if (replay == null)
+        {
+            return resolveWorldPosition(null, false, null, entity, replayTicks, out);
+        }
+
+        boolean relative = replay.relative.get();
+        Vector3d origin = relative ? replay.getRelativeOrigin() : null;
+
+        resolveWorldPosition(replay.keyframes, relative, origin, entity, replayTicks, out);
+
+        Form form = entity != null ? entity.getForm() : replay.form.get();
+
+        addFormTransformOffset(form, entity, out);
+
+        return out;
+    }
+
+
+    public static Vector3d resolveWorldPosition(ReplayKeyframes keyframes, boolean relative, Vector3d origin, IEntity entity, int replayTicks, Vector3d out)
+    {
+        double x = entity == null ? 0D : entity.getX();
+        double y = entity == null ? 0D : entity.getY();
+        double z = entity == null ? 0D : entity.getZ();
+
+        if (keyframes != null)
+        {
+            if (!keyframes.x.isEmpty())
+            {
+                x = keyframes.x.interpolate(replayTicks);
+            }
+
+            if (!keyframes.y.isEmpty())
+            {
+                y = keyframes.y.interpolate(replayTicks);
+            }
+
+            if (!keyframes.z.isEmpty())
+            {
+                z = keyframes.z.interpolate(replayTicks);
+            }
+        }
+
+        return Replay.applyRelativeOrigin(relative, origin, out.set(x, y, z));
+    }
+
+
+    public static void addFormTransformOffset(Form form, IEntity entity, Vector3d out)
+    {
+        if (form == null)
+        {
+            return;
+        }
+
+        double lx = form.transform.get().translate.x + form.transformOverlay.get().translate.x;
+        double ly = form.transform.get().translate.y + form.transformOverlay.get().translate.y;
+        double lz = form.transform.get().translate.z + form.transformOverlay.get().translate.z;
+
+        for (ValueTransform extra : form.additionalTransforms)
+        {
+            Transform t = extra.get();
+
+            if (t != null)
+            {
+                lx += t.translate.x;
+                ly += t.translate.y;
+                lz += t.translate.z;
+            }
+        }
+
+        if (lx == 0D && ly == 0D && lz == 0D)
+        {
+            return;
+        }
+
+        float bodyYaw = entity == null ? 0F : entity.getBodyYaw();
+        double rad = Math.toRadians(-bodyYaw);
+        double cos = Math.cos(rad);
+        double sin = Math.sin(rad);
+
+        out.x += lx * cos + lz * sin;
+        out.y += ly;
+        out.z += -lx * sin + lz * cos;
+    }
+
 
     private PerfPolicy()
     {}

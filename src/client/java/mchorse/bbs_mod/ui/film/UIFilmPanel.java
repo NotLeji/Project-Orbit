@@ -1980,6 +1980,11 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
             return;
         }
 
+        if (this.undoHandler instanceof UIFilmUndoHandler filmUndo)
+        {
+            filmUndo.flushSyncData();
+        }
+
         String id = this.data.getId();
         int tick = this.getCursor();
 

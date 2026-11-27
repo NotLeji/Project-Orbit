@@ -5,6 +5,7 @@ import mchorse.bbs_mod.camera.clips.overwrite.KeyframeClip;
 import mchorse.bbs_mod.camera.clips.overwrite.PathClip;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.settings.ClipsPanelSettings;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.Clips;
 
@@ -246,6 +247,7 @@ public class PovCameraClips
 
         PovClip povClip = new PovClip();
 
+        ClipsPanelSettings.applyDefaults(povClip);
         povClip.tick.set(0);
         povClip.duration.set(Math.max(1, duration));
         povClip.layer.set(camera.getTopLayer() + 1);
