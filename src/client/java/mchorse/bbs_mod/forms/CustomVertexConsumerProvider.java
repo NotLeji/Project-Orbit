@@ -2,7 +2,6 @@ package mchorse.bbs_mod.forms;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.forms.renderers.utils.RecolorVertexConsumer;
 import mchorse.bbs_mod.utils.colors.Color;
 import net.minecraft.client.gl.VertexBuffer;
 import net.minecraft.client.render.BufferBuilder;
@@ -54,11 +53,6 @@ public class CustomVertexConsumerProvider extends VertexConsumerProvider.Immedia
     public void setSubstitute(Function<VertexConsumer, VertexConsumer> substitute)
     {
         this.substitute = substitute;
-
-        if (this.substitute == null)
-        {
-            RecolorVertexConsumer.newColor = null;
-        }
     }
 
     /**

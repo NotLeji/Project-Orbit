@@ -3,6 +3,7 @@ package mchorse.bbs_mod.forms.structure;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.forms.CustomVertexConsumerProvider;
 import mchorse.bbs_mod.utils.MathUtils;
+import mchorse.bbs_mod.utils.sodium.SodiumUtils;
 import net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderHandler;
 import net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderHandlerRegistry;
 import net.minecraft.block.BlockRenderType;
@@ -286,7 +287,7 @@ public class BakedStructure
     public void render(MatrixStack.Entry entry, CustomVertexConsumerProvider consumers, int contextLight, int tint)
     {
         /* Sodium only animates sprites it saw this frame — baked geometry bypasses it */
-        SodiumSpriteHook.markActive(this.sprites);
+        SodiumUtils.markSpritesActive(this.sprites);
 
         Matrix4f pose = entry.getPositionMatrix();
         Matrix3f normalMatrix = entry.getNormalMatrix();
@@ -352,7 +353,7 @@ public class BakedStructure
             return;
         }
 
-        SodiumSpriteHook.markActive(this.sprites);
+        SodiumUtils.markSpritesActive(this.sprites);
 
         VertexConsumer out = consumers.getBuffer(OVERLAY_LAYER);
         Matrix4f pose = entry.getPositionMatrix();
