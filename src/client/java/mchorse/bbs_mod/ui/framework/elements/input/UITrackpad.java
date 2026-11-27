@@ -476,7 +476,7 @@ public class UITrackpad extends UINumericInput<UITrackpad>
                 final int borderPadding = border + 1;
                 boolean stop = false;
 
-                if (!this.holdingCursor)
+                if (!this.holdingCursor && !Window.isWayland())
                 {
                     if (mouseX <= border)
                     {

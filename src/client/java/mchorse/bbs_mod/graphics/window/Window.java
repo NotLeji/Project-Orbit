@@ -186,6 +186,11 @@ public class Window
 
     public static void moveCursor(int x, int y)
     {
+        if (isWayland())
+        {
+            return;
+        }
+
         long handle = getWindow();
 
         GLFW.glfwSetCursorPos(handle, x, y);
@@ -264,6 +269,24 @@ public class Window
         String os = System.getProperty("os.name", "").toLowerCase();
 
         return os.contains("nux") || os.contains("nix") || os.contains("aix");
+    }
+
+
+    public static boolean isWayland()
+    {
+        if (!isLinuxLike())
+        {
+            return false;
+        }
+
+        try
+        {
+            return GLFW.glfwGetPlatform() == GLFW.GLFW_PLATFORM_WAYLAND;
+        }
+        catch (Throwable ignored)
+        {
+            return false;
+        }
     }
 
 
