@@ -1,8 +1,16 @@
-# BBS FS Mod (`1.21.1`)
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bbs-orbit-lockup-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/bbs-orbit-lockup-light.png">
+    <img alt="BBS Orbit" src="docs/assets/bbs-orbit-lockup-dark.png" width="420">
+  </picture>
+</p>
+
+# BBS Orbit — Project Orbit (`1.21.1`)
 
 > **Bahasa / Languages:** [Bahasa Indonesia](README.id.md) | [English](README.md)
 
-**BBS FS** adalah mod produksi video, animasi sinematik, penataan adegan (*staging*), simulasi fisika, dan pencahayaan dinamis langsung di dalam **Minecraft 1.21.1 (Fabric)**. Proyek ini mengembangkan basis BBS dengan simulasi fisika Jolt (rigid body, ragdoll, kain, balon, rantai, kehancuran struktur), sistem pencahayaan dinamis & volumetrik `LezyLight` (termasuk patching shaderpack Iris), perekaman/pemutaran POV (*first-person* berbasis ruang 3D), *dual camera preview*, sistem LOD & *performance budget*, Addon API, serta server MCP bawaan.
+**BBS Orbit** (repositori **Project-Orbit**) adalah mod produksi video, animasi sinematik, penataan adegan (*staging*), simulasi fisika, dan pencahayaan dinamis langsung di dalam **Minecraft 1.21.1 (Fabric)**. Proyek ini mengembangkan basis BBS dengan simulasi fisika Jolt (rigid body, ragdoll, kain, balon, rantai, kehancuran struktur), sistem pencahayaan dinamis & volumetrik `LezyLight` (termasuk patching shaderpack Iris), perekaman/pemutaran POV (*first-person* berbasis ruang 3D), *dual camera preview*, sistem LOD & *performance budget*, Addon API, serta server MCP bawaan.
 
 ---
 

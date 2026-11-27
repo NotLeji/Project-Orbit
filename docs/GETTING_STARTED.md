@@ -2,7 +2,7 @@
 
 > **Language:** [English](GETTING_STARTED.md) | [Bahasa Indonesia](GETTING_STARTED.id.md)
 
-This guide helps new contributors set up their local environment, understand how the BBS FS codebase is organized, make safe changes, and verify them before committing.
+This guide helps new contributors set up their local environment, understand how the BBS Orbit codebase is organized, make safe changes, and verify them before committing.
 
 ---
 
@@ -44,7 +44,7 @@ You can run any of them after `./gradlew testClasses clientClasses` using `java 
 
 ## 3. Repository Layout & Split Environment
 
-BBS FS uses Fabric Loom's `splitEnvironmentSourceSets()`. **Never mix server/common and client dependencies:**
+BBS Orbit uses Fabric Loom's `splitEnvironmentSourceSets()`. **Never mix server/common and client dependencies:**
 
 | Directory | Environment | Rules & Contents |
 |-----------|-------------|------------------|

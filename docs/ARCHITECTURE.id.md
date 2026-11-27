@@ -1,8 +1,8 @@
-# Arsitektur Sistem BBS FS Mod
+# Arsitektur Sistem BBS Orbit
 
 > **Bahasa:** [Bahasa Indonesia](ARCHITECTURE.id.md) | [English](ARCHITECTURE.md)
 
-Dokumen ini menjelaskan gambaran besar arsitektur **BBS FS** (`bbs`) versi `2.7-1.21.1` untuk **Minecraft 1.21.1 (Fabric)**—mulai dari pemisahan `main`/`client`, alur data film & kamera, sistem POV, simulasi fisika Jolt, pipeline pencahayaan `LezyLight` dengan Sodium/Iris, hingga server MCP dan Addon API.
+Dokumen ini menjelaskan gambaran besar arsitektur **BBS Orbit** (`bbs`, repositori `Project-Orbit`) versi `2.7-1.21.1` untuk **Minecraft 1.21.1 (Fabric)**—mulai dari pemisahan `main`/`client`, alur data film & kamera, sistem POV, simulasi fisika Jolt, pipeline pencahayaan `LezyLight` dengan Sodium/Iris, hingga server MCP dan Addon API.
 
 ---
 

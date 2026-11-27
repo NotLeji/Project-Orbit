@@ -163,12 +163,12 @@ public class UILandingScreen extends UIElement
         return this.card;
     }
 
-    /** "BBS FS 2.6.0" — the mod's own version, without the Minecraft version the build appends. */
+    /** "BBS Orbit 2.7" — the mod's own version, without the Minecraft version the build appends. */
     public static String getVersion()
     {
         String version = getReleaseVersion();
 
-        return "BBS FS" + (version.isEmpty() ? "" : " " + version);
+        return "BBS Orbit" + (version.isEmpty() ? "" : " " + version);
     }
 
     private static String getReleaseVersion()
@@ -311,7 +311,7 @@ public class UILandingScreen extends UIElement
     private void renderBannerCaption(UIContext context, Area area)
     {
         FontRenderer font = context.batcher.getFont();
-        String brand = "\u00a7lBBS FS";
+        String brand = "\u00a7lBBS Orbit";
         String credit = "render by ";
         String artist = "Kizrum";
         int brandWidth = font.getWidth(brand);

@@ -2,7 +2,7 @@
 
 > **Bahasa:** [Bahasa Indonesia](GETTING_STARTED.id.md) | [English](GETTING_STARTED.md)
 
-Panduan ini disusun agar kontributor baru bisa langsung paham alur kerja, struktur proyek, aturan penting, dan cara mengetes perubahan di **BBS FS** tanpa harus menebak-nebak dari awal.
+Panduan ini disusun agar kontributor baru bisa langsung paham alur kerja, struktur proyek, aturan penting, dan cara mengetes perubahan di **BBS Orbit** tanpa harus menebak-nebak dari awal.
 
 ---
 
@@ -44,7 +44,7 @@ Cara menjalankannya: compile dulu dengan `./gradlew testClasses clientClasses`, 
 
 ## 3. Aturan Split Environment (`main` vs `client`)
 
-BBS FS memakai konfigurasi `splitEnvironmentSourceSets()` dari Fabric Loom. Aturan paling krusial yang wajib dijaga: **kode di `src/main` tidak boleh pernah mengimpor kelas dari `src/client`, `net.minecraft.client.*`, atau OpenGL/LWJGL.** Jika dilanggar, dedicated server akan langsung crash saat startup.
+BBS Orbit memakai konfigurasi `splitEnvironmentSourceSets()` dari Fabric Loom. Aturan paling krusial yang wajib dijaga: **kode di `src/main` tidak boleh pernah mengimpor kelas dari `src/client`, `net.minecraft.client.*`, atau OpenGL/LWJGL.** Jika dilanggar, dedicated server akan langsung crash saat startup.
 
 | Direktori | Lingkungan | Isi & Batasan |
 |-----------|------------|---------------|

@@ -1,6 +1,6 @@
-# BBS FS Mod - System Architecture Design Document
+# BBS Orbit - System Architecture Design Document
 
-**Project:** BBS FS mod (`bbs`)
+**Project:** BBS Orbit (`bbs`, repository `Project-Orbit`)
 **Version:** `2.7-1.21.1` (Minecraft `1.21.1`, Fabric Loader `>=0.16.14` / dev `0.18.4`, Java `21`)
 **License:** MIT
 **Status:** Current As-Built Architecture (`dev-1.21.1`)
@@ -9,7 +9,7 @@
 
 ## 1. Executive Summary
 
-BBS FS (`bbs`) is an in-engine cinematic animation, scene staging, physics simulation, dynamic lighting, and video production mod for Minecraft `1.21.1` built on Fabric Loader and Yarn mappings (`1.21.1+build.3`).
+BBS Orbit (`bbs`) is an in-engine cinematic animation, scene staging, physics simulation, dynamic lighting, and video production mod for Minecraft `1.21.1` built on Fabric Loader and Yarn mappings (`1.21.1+build.3`).
 
 **Key Architectural Decisions:**
 1. **Split-Environment Isolation:** Gradle Loom `splitEnvironmentSourceSets()` separates common/server simulation, serialization, and protocol logic (`src/main`) from OpenGL rendering, UI panels, Jolt client scenes, and shader integration (`src/client`).
@@ -31,7 +31,7 @@ flowchart TB
     AddonDev["Addon Developer\nFabric Entrypoints"]
     AIAgent["AI Agent / IDE Client\nMCP JSON-RPC 2.0"]
 
-    subgraph BBS["BBS FS Mod (Fabric 1.21.1)"]
+    subgraph BBS["BBS Orbit (Fabric 1.21.1)"]
         Core["Common & Client Runtime\nmchorse.bbs_mod"]
     end
 

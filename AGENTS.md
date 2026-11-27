@@ -1,7 +1,7 @@
 # Repository Guidelines
 
 ## Project Overview
-BBS FS mod (`bbs`) is an in-engine cinematic animation and video production mod for Minecraft 1.21.1 using Fabric Loader and Yarn mappings. It provides keyframe timelines, camera tracks and screen post-processing clips, actor replays, model editing (Cubic/BOBJ/OBJ/VOX/JEM with IK/constraints), Jolt-powered physics simulation, dynamic deferred/volumetric lighting (`LezyLight`) with Iris shaderpack patching, custom particles, and an extensible addon API (`mchorse.bbs_mod.api`).
+BBS Orbit (`bbs`) is an in-engine cinematic animation and video production mod for Minecraft 1.21.1 using Fabric Loader and Yarn mappings. It provides keyframe timelines, camera tracks and screen post-processing clips, actor replays, model editing (Cubic/BOBJ/OBJ/VOX/JEM with IK/constraints), Jolt-powered physics simulation, dynamic deferred/volumetric lighting (`LezyLight`) with Iris shaderpack patching, custom particles, and an extensible addon API (`mchorse.bbs_mod.api`).
 
 ## Architecture & Data Flow
 - **Split Environment (`src/main` vs `src/client`)**:
