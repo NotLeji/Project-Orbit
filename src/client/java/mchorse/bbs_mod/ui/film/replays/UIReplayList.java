@@ -45,6 +45,7 @@ import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
 import mchorse.bbs_mod.ui.framework.elements.utils.RowStyle;
 import mchorse.bbs_mod.ui.model_blocks.UIModelBlockEntityList;
 import mchorse.bbs_mod.ui.textures.TextureFiles;
+import mchorse.bbs_mod.ui.utils.context.ContextMenuManager;
 import mchorse.bbs_mod.ui.utils.context.MenuVerb;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.ui.utils.presets.UICopyPasteController;
@@ -121,127 +122,141 @@ public class UIReplayList extends UIList<ReplayListEntry>
 
         this.multi().sorting();
         this.emptyState(UIKeys.SCENE_REPLAYS_EMPTY, BBSSettings::deepSurface);
-        this.context((menu) ->
+        this.context(this::fillContextMenu);
+        this.registerHotkeys();
+    }
+
+
+    private void fillContextMenu(ContextMenuManager menu)
+    {
+        Film film = this.panel.getData();
+        UIContext context = this.getContext();
+
+        this.presetController.install(menu, context, context.mouseX, context.mouseY);
+
+        menu.icon(MenuVerb.ADD, this::addReplay).label(UIKeys.SCENE_REPLAYS_CONTEXT_ADD);
+        menu.icon(MenuVerb.REMOVE, this::removeReplay).label(UIKeys.SCENE_REPLAYS_CONTEXT_REMOVE).enabled(this.hasReplaySelection());
+
+        /* Asked for on a folder row, a new category is made inside that folder: nesting
+         * without anyone having to know that a path is spelled with a slash. */
+        String folder = this.contextFolderPath == null ? "" : this.contextFolderPath;
+
+        if (film != null)
         {
-            Film film = this.panel.getData();
-            UIContext context = this.getContext();
+            menu.action(Icons.FOLDER, UIKeys.SCENE_REPLAYS_CONTEXT_ADD_CATEGORY, () -> this.openAddCategoryOverlay(folder));
+        }
 
-            this.presetController.install(menu, context, context.mouseX, context.mouseY);
+        if (film != null && this.contextFolderPath != null)
+        {
+            boolean enabled = this.isCategoryEnabled(folder);
 
-            menu.icon(MenuVerb.ADD, this::addReplay).label(UIKeys.SCENE_REPLAYS_CONTEXT_ADD);
-            menu.icon(MenuVerb.REMOVE, this::removeReplay).label(UIKeys.SCENE_REPLAYS_CONTEXT_REMOVE).enabled(this.hasReplaySelection());
+            menu.action(Icons.EDIT, UIKeys.SCENE_REPLAYS_CONTEXT_EDIT_CATEGORY, () -> this.openCategoryEditMenu(folder));
+            menu.action(enabled ? Icons.INVISIBLE : Icons.VISIBLE, enabled ? UIKeys.SCENE_REPLAYS_CONTEXT_DISABLE_CATEGORY : UIKeys.SCENE_REPLAYS_CONTEXT_ENABLE_CATEGORY, () -> this.setCategoryEnabled(folder, !enabled));
+            menu.action(Icons.TRASH, UIKeys.SCENE_REPLAYS_CONTEXT_REMOVE_CATEGORY, () -> this.removeReplayCategory(folder));
+        }
 
-            /* Asked for on a folder row, a new category is made inside that folder: nesting
-             * without anyone having to know that a path is spelled with a slash. */
-            String folder = this.contextFolderPath == null ? "" : this.contextFolderPath;
+        if (film != null && StructureSelection.isReady())
+        {
+            menu.action(Icons.BLOCK, UIKeys.STRUCTURE_CUT_TITLE, this::cutSelectionIntoReplay);
+        }
 
-            if (film != null)
+        if (film != null)
+        {
+            int duration = film.camera.calculateDuration();
+
+            if (duration > 0)
             {
-                menu.action(Icons.FOLDER, UIKeys.SCENE_REPLAYS_CONTEXT_ADD_CATEGORY, () -> this.openAddCategoryOverlay(folder));
+                menu.action(Icons.PLAY, UIKeys.SCENE_REPLAYS_CONTEXT_FROM_CAMERA, () -> this.fromCamera(duration));
             }
+        }
 
-            if (film != null && this.contextFolderPath != null)
+        menu.action(Icons.BLOCK, UIKeys.SCENE_REPLAYS_CONTEXT_FROM_MODEL_BLOCK, this::fromModelBlock);
+
+        if (film != null)
+        {
+            menu.action(Icons.ALL_DIRECTIONS, UIKeys.SCENE_REPLAYS_CONTEXT_SELECT_ALL, this::selectAllReplays);
+        }
+
+        if (this.hasReplaySelection())
+        {
+            this.fillSelectionContextMenu(menu, film);
+        }
+    }
+
+
+    private void fillSelectionContextMenu(ContextMenuManager menu, Film film)
+    {
+        boolean shift = Window.isShiftPressed();
+        MapType data = Window.getClipboardMap("_CopyKeyframes");
+
+        menu.action(Icons.MATERIAL, UIKeys.SCENE_REPLAYS_CONTEXT_SELECT_SAME_MODEL, this::selectSameModel);
+
+        if (film != null)
+        {
+            menu.action(Icons.SHIFT_TO, UIKeys.SCENE_REPLAYS_CONTEXT_MOVE_TO_CATEGORY, this::openMoveToCategoryContextMenu);
+        }
+
+        menu.action(Icons.ALL_DIRECTIONS, UIKeys.SCENE_REPLAYS_CONTEXT_PROCESS, this::processReplays);
+        menu.action(Icons.TIME, UIKeys.SCENE_REPLAYS_CONTEXT_OFFSET_TIME, this::offsetTimeReplays);
+
+        if (this.getSelectedReplays().size() > 1)
+        {
+            menu.action(Icons.MATERIAL, UIKeys.SCENE_REPLAYS_CONTEXT_RANDOM_TEXTURES, this::openRandomTexturesOverlay);
+        }
+
+        if (data != null)
+        {
+            menu.action(Icons.PASTE, UIKeys.SCENE_REPLAYS_CONTEXT_PASTE_KEYFRAMES, () -> this.pasteToReplays(data));
+        }
+
+        menu.action(Icons.DUPE, UIKeys.SCENE_REPLAYS_CONTEXT_DUPE, () ->
+        {
+            if (Window.isShiftPressed() || shift)
             {
-                boolean enabled = this.isCategoryEnabled(folder);
-
-                menu.action(Icons.EDIT, UIKeys.SCENE_REPLAYS_CONTEXT_EDIT_CATEGORY, () -> this.openCategoryEditMenu(folder));
-                menu.action(enabled ? Icons.INVISIBLE : Icons.VISIBLE, enabled ? UIKeys.SCENE_REPLAYS_CONTEXT_DISABLE_CATEGORY : UIKeys.SCENE_REPLAYS_CONTEXT_ENABLE_CATEGORY, () -> this.setCategoryEnabled(folder, !enabled));
-                menu.action(Icons.TRASH, UIKeys.SCENE_REPLAYS_CONTEXT_REMOVE_CATEGORY, () -> this.removeReplayCategory(folder));
+                this.dupeReplay();
             }
-
-            if (film != null && StructureSelection.isReady())
+            else
             {
-                menu.action(Icons.BLOCK, UIKeys.STRUCTURE_CUT_TITLE, this::cutSelectionIntoReplay);
-            }
-
-            if (film != null)
-            {
-                int duration = film.camera.calculateDuration();
-
-                if (duration > 0)
+                UINumberOverlayPanel numberPanel = new UINumberOverlayPanel(UIKeys.SCENE_REPLAYS_CONTEXT_DUPE, UIKeys.SCENE_REPLAYS_CONTEXT_DUPE_DESCRIPTION, (n) ->
                 {
-                    menu.action(Icons.PLAY, UIKeys.SCENE_REPLAYS_CONTEXT_FROM_CAMERA, () -> this.fromCamera(duration));
-                }
-            }
-
-            menu.action(Icons.BLOCK, UIKeys.SCENE_REPLAYS_CONTEXT_FROM_MODEL_BLOCK, this::fromModelBlock);
-
-            if (film != null)
-            {
-                menu.action(Icons.ALL_DIRECTIONS, UIKeys.SCENE_REPLAYS_CONTEXT_SELECT_ALL, this::selectAllReplays);
-            }
-
-            if (this.hasReplaySelection())
-            {
-                boolean shift = Window.isShiftPressed();
-                MapType data = Window.getClipboardMap("_CopyKeyframes");
-
-                menu.action(Icons.MATERIAL, UIKeys.SCENE_REPLAYS_CONTEXT_SELECT_SAME_MODEL, this::selectSameModel);
-
-                if (film != null)
-                {
-                    menu.action(Icons.SHIFT_TO, UIKeys.SCENE_REPLAYS_CONTEXT_MOVE_TO_CATEGORY, this::openMoveToCategoryContextMenu);
-                }
-
-                menu.action(Icons.ALL_DIRECTIONS, UIKeys.SCENE_REPLAYS_CONTEXT_PROCESS, this::processReplays);
-                menu.action(Icons.TIME, UIKeys.SCENE_REPLAYS_CONTEXT_OFFSET_TIME, this::offsetTimeReplays);
-
-                if (this.getSelectedReplays().size() > 1)
-                {
-                    menu.action(Icons.MATERIAL, UIKeys.SCENE_REPLAYS_CONTEXT_RANDOM_TEXTURES, this::openRandomTexturesOverlay);
-                }
-
-                if (data != null)
-                {
-                    menu.action(Icons.PASTE, UIKeys.SCENE_REPLAYS_CONTEXT_PASTE_KEYFRAMES, () -> this.pasteToReplays(data));
-                }
-
-                menu.action(Icons.DUPE, UIKeys.SCENE_REPLAYS_CONTEXT_DUPE, () ->
-                {
-                    if (Window.isShiftPressed() || shift)
+                    for (int i = 0; i < n; i++)
                     {
                         this.dupeReplay();
                     }
-                    else
-                    {
-                        UINumberOverlayPanel numberPanel = new UINumberOverlayPanel(UIKeys.SCENE_REPLAYS_CONTEXT_DUPE, UIKeys.SCENE_REPLAYS_CONTEXT_DUPE_DESCRIPTION, (n) ->
-                        {
-                            for (int i = 0; i < n; i++)
-                            {
-                                this.dupeReplay();
-                            }
-                        });
-
-                        numberPanel.value.limit(1).integer();
-                        numberPanel.value.setValue(1D);
-
-                        UIOverlay.addOverlay(this.getContext(), numberPanel);
-                    }
                 });
 
-                menu.action(Icons.VISIBLE, UIKeys.SCENE_REPLAYS_CONTEXT_ENABLE_SELECTED, () -> this.setSelectedEnabled(true));
-                menu.action(Icons.INVISIBLE, UIKeys.SCENE_REPLAYS_CONTEXT_DISABLE_SELECTED, () -> this.setSelectedEnabled(false));
+                numberPanel.value.limit(1).integer();
+                numberPanel.value.setValue(1D);
 
-                menu.action(Icons.DUPE, UIKeys.SCENE_REPLAYS_CONTEXT_DUPLICATE_TOTAL, () ->
-                {
-                    UINumberOverlayPanel numberPanel = new UINumberOverlayPanel(
-                        UIKeys.SCENE_REPLAYS_CONTEXT_DUPLICATE_TOTAL,
-                        UIKeys.SCENE_REPLAYS_CONTEXT_DUPLICATE_TOTAL_DESCRIPTION,
-                        (n) -> this.duplicateToTotal((int) (double) n)
-                    );
-
-                    /* The target counts the whole selection, so it has to ask for more than the
-                     * replays already picked or confirming would change nothing. */
-                    int picked = this.getSelectedReplays().size();
-
-                    numberPanel.value.limit(picked + 1).integer();
-                    numberPanel.value.setValue(picked + 1D);
-
-                    UIOverlay.addOverlay(this.getContext(), numberPanel);
-                });
+                UIOverlay.addOverlay(this.getContext(), numberPanel);
             }
         });
 
+        menu.action(Icons.VISIBLE, UIKeys.SCENE_REPLAYS_CONTEXT_ENABLE_SELECTED, () -> this.setSelectedEnabled(true));
+        menu.action(Icons.INVISIBLE, UIKeys.SCENE_REPLAYS_CONTEXT_DISABLE_SELECTED, () -> this.setSelectedEnabled(false));
+
+        menu.action(Icons.DUPE, UIKeys.SCENE_REPLAYS_CONTEXT_DUPLICATE_TOTAL, () ->
+        {
+            UINumberOverlayPanel numberPanel = new UINumberOverlayPanel(
+                UIKeys.SCENE_REPLAYS_CONTEXT_DUPLICATE_TOTAL,
+                UIKeys.SCENE_REPLAYS_CONTEXT_DUPLICATE_TOTAL_DESCRIPTION,
+                (n) -> this.duplicateToTotal((int) (double) n)
+            );
+
+            /* The target counts the whole selection, so it has to ask for more than the
+             * replays already picked or confirming would change nothing. */
+            int picked = this.getSelectedReplays().size();
+
+            numberPanel.value.limit(picked + 1).integer();
+            numberPanel.value.setValue(picked + 1D);
+
+            UIOverlay.addOverlay(this.getContext(), numberPanel);
+        });
+    }
+
+
+    private void registerHotkeys()
+    {
         this.keys().register(Keys.DELETE, this::removeReplay)
             .inside()
             .label(UIKeys.SCENE_REPLAYS_CONTEXT_REMOVE)

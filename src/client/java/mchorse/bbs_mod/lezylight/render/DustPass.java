@@ -1,6 +1,5 @@
 package mchorse.bbs_mod.lezylight.render;
 
-import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.BBSShaders;
@@ -19,9 +18,7 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL14;
-import org.lwjgl.opengl.GL33;
 
 import java.util.List;
 
@@ -123,18 +120,7 @@ public final class DustPass
             {
                 shader.addSampler("DepthSampler", depthTexture);
                 shader.bind();
-
-                int location = GlUniform.getUniformLocation(shader.getGlRef(), "DepthSampler");
-
-                if (location >= 0)
-                {
-                    GlUniform.uniform1(location, 0);
-                }
-
-                GL33.glBindSampler(0, 0);
-                GL11.glBindTexture(GL11.GL_TEXTURE_2D, depthTexture);
-                GlStateManager._activeTexture(GL13.GL_TEXTURE0);
-                GlStateManager._bindTexture(depthTexture);
+                RenderPassHelper.bindTextureUnit(shader, "DepthSampler", 0, depthTexture);
                 RenderSystem.setShader(() -> shader);
                 bound = true;
             }

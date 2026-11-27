@@ -473,6 +473,40 @@ public class BBSMod implements ModInitializer
         settings = new SettingsManager();
         registerPhysicsAliases();
 
+        this.registerBuiltInForms();
+        this.registerClipFactories();
+
+        PovActionTimelineFactory.setup();
+
+        setupConfig(Icons.SETTINGS, "bbs", new File(settingsFolder, "bbs.json"), BBSSettings::register);
+        setupConfig(Icons.PHYSICS, BBSPhysics.MOD_ID, new File(settingsFolder, "bbs_physics.json"), BBSPhysicsSettings::register);
+
+        events.post(new RegisterSettingsEvent());
+
+        /* Networking */
+        ServerNetwork.setup();
+
+        /* Commands */
+        CommandRegistrationCallback.EVENT.register(BBSCommands::register);
+
+        /* Event listener */
+        this.registerEvents();
+
+        /* Entities & blocks */
+        this.registerRegistryEntries();
+
+        McpManager.getInstance().setDedicatedServerMode(FabricLoader.getInstance().getEnvironmentType() == EnvType.SERVER);
+        MinecraftServerTools.register(McpManager.getInstance().getRegistry());
+        McpAiPlayerTools.register(McpManager.getInstance().getRegistry());
+        BbsCommonTools.register(McpManager.getInstance().getRegistry());
+        BbsRigMorphMcpTools.register(McpManager.getInstance().getRegistry());
+
+        events.post(new BBSReadyEvent());
+    }
+
+
+    private void registerBuiltInForms()
+    {
         forms = new FormArchitect();
         forms
             .register(Link.bbs("billboard"), BillboardForm.class, null)
@@ -501,8 +535,11 @@ public class BBSMod implements ModInitializer
         events.post(new RegisterFormModifiersEvent());
 
         films = new FilmManager(() -> new File(worldFolder, "bbs/films"));
+    }
 
-        /* Register camera clips */
+
+    private void registerClipFactories()
+    {
         factoryCameraClips = new ClipFactory()
             .register(Link.bbs("idle"), IdleClip.class, new ClipFactoryData(Icons.FRUSTUM, 0x159e64)
                 .withConverter(Link.bbs("dolly"), new IdleToDollyConverter())
@@ -566,27 +603,13 @@ public class BBSMod implements ModInitializer
             .register(new Link(BBSPhysics.MOD_ID, "tear"), TearActionClip.class, new ClipFactoryData(Icons.CUT, 0xff4444));
 
         events.post(new RegisterActionClipsEvent(factoryActionClips));
+    }
 
-        PovActionTimelineFactory.setup();
 
-        setupConfig(Icons.SETTINGS, "bbs", new File(settingsFolder, "bbs.json"), BBSSettings::register);
-        setupConfig(Icons.PHYSICS, BBSPhysics.MOD_ID, new File(settingsFolder, "bbs_physics.json"), BBSPhysicsSettings::register);
-
-        events.post(new RegisterSettingsEvent());
-
-        /* Networking */
-        ServerNetwork.setup();
-
-        /* Commands */
-        CommandRegistrationCallback.EVENT.register(BBSCommands::register);
-
-        /* Event listener */
-        registerEvents();
-
-        /* Entities */
+    private void registerRegistryEntries()
+    {
         FabricDefaultAttributeRegistry.register(ACTOR_ENTITY, ActorEntity.createActorAttributes());
 
-        /* Blocks */
         Registry.register(Registries.BLOCK, Identifier.of(MOD_ID, "model"), MODEL_BLOCK);
         Registry.register(Registries.BLOCK, Identifier.of(MOD_ID, "chroma_red"), CHROMA_RED_BLOCK);
         Registry.register(Registries.BLOCK, Identifier.of(MOD_ID, "chroma_green"), CHROMA_GREEN_BLOCK);
@@ -610,14 +633,6 @@ public class BBSMod implements ModInitializer
         Registry.register(Registries.ITEM, Identifier.of(MOD_ID, "chroma_white"), CHROMA_WHITE_BLOCK_ITEM);
 
         Registry.register(Registries.ITEM_GROUP, Identifier.of(MOD_ID, "main"), ITEM_GROUP);
-
-        McpManager.getInstance().setDedicatedServerMode(FabricLoader.getInstance().getEnvironmentType() == EnvType.SERVER);
-        MinecraftServerTools.register(McpManager.getInstance().getRegistry());
-        McpAiPlayerTools.register(McpManager.getInstance().getRegistry());
-        BbsCommonTools.register(McpManager.getInstance().getRegistry());
-        BbsRigMorphMcpTools.register(McpManager.getInstance().getRegistry());
-
-        events.post(new BBSReadyEvent());
     }
 
     private void registerEvents()

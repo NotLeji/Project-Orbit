@@ -362,49 +362,16 @@ public class BbsDirectorClientTools
         if ("set_free".equals(action))
         {
             Camera cam = panel.getWorldCamera();
-            Position pos = new Position();
-            pos.point.set(cam.position.x, cam.position.y, cam.position.z);
-            pos.angle.set(
+            Position base = new Position();
+            base.point.set(cam.position.x, cam.position.y, cam.position.z);
+            base.angle.set(
                 (float) Math.toDegrees(cam.rotation.y),
                 (float) Math.toDegrees(cam.rotation.x),
                 (float) Math.toDegrees(cam.rotation.z),
                 (float) Math.toDegrees(cam.fov)
             );
 
-            if (args.has("x") && !args.get("x").isJsonNull())
-            {
-                pos.point.x = args.get("x").getAsDouble();
-            }
-
-            if (args.has("y") && !args.get("y").isJsonNull())
-            {
-                pos.point.y = args.get("y").getAsDouble();
-            }
-
-            if (args.has("z") && !args.get("z").isJsonNull())
-            {
-                pos.point.z = args.get("z").getAsDouble();
-            }
-
-            if (args.has("yaw") && !args.get("yaw").isJsonNull())
-            {
-                pos.angle.yaw = args.get("yaw").getAsFloat();
-            }
-
-            if (args.has("pitch") && !args.get("pitch").isJsonNull())
-            {
-                pos.angle.pitch = args.get("pitch").getAsFloat();
-            }
-
-            if (args.has("roll") && !args.get("roll").isJsonNull())
-            {
-                pos.angle.roll = args.get("roll").getAsFloat();
-            }
-
-            if (args.has("fov") && !args.get("fov").isJsonNull())
-            {
-                pos.angle.fov = args.get("fov").getAsFloat();
-            }
+            Position pos = BbsCameraVfxMcpTools.parsePosition(args, base);
 
             controller.setPov(UIFilmController.CAMERA_MODE_FREE);
             panel.getRunner().setManual(pos);

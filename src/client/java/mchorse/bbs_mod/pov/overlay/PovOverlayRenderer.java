@@ -32,6 +32,8 @@ import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
 import org.lwjgl.opengl.GL11;
 
+import java.util.function.Consumer;
+
 /**
  * Master pre-blit POV overlay coordinator rendering screen effects, fake HUD/vitals/crosshair,
  * chat history + input + suggestor, boss bars, toasts, status effects, menus, and custom cursor,
@@ -389,6 +391,16 @@ public class PovOverlayRenderer
         int intWidth = Math.max(1, Math.round(scaledWidth));
         int intHeight = Math.max(1, Math.round(scaledHeight));
 
+        renderInOrthoGui(mc, scaledWidth, scaledHeight, (drawContext) -> render(drawContext, mc, target, 0, 0, intWidth, intHeight));
+    }
+
+
+    /**
+     * Runs {@code drawer} inside a clean 2D GUI orthographic projection matching Minecraft's
+     * screen pass and restores the prior projection and modelview matrices afterwards.
+     */
+    public static void renderInOrthoGui(MinecraftClient mc, float scaledWidth, float scaledHeight, Consumer<DrawContext> drawer)
+    {
         Matrix4f oldProj = new Matrix4f(RenderSystem.getProjectionMatrix());
         Matrix4f ortho = new Matrix4f().setOrtho(0F, scaledWidth, scaledHeight, 0F, 1000F, 21000F);
         Matrix4fStack mvStack = RenderSystem.getModelViewStack();
@@ -404,7 +416,7 @@ public class PovOverlayRenderer
 
         try
         {
-            render(drawContext, mc, target, 0, 0, intWidth, intHeight);
+            drawer.accept(drawContext);
             drawContext.draw();
         }
         finally

@@ -8,7 +8,12 @@ import mchorse.bbs_mod.ui.utils.context.ContextMenuManager;
 import mchorse.bbs_mod.camera.Camera;
 import mchorse.bbs_mod.film.BaseFilmController;
 import mchorse.bbs_mod.film.FilmMatrices;
+import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.replays.overlays.UIAnimationToPoseOverlayPanel;
+import mchorse.bbs_mod.ui.film.replays.overlays.UIKeyframeSheetFilterOverlayPanel;
+import mchorse.bbs_mod.ui.framework.elements.input.keyframes.graphs.UIKeyframeDopeSheet;
+import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
 import mchorse.bbs_mod.ui.utils.Area;
 import mchorse.bbs_mod.ui.utils.Gizmo;
 import mchorse.bbs_mod.ui.utils.GizmoDrag;
@@ -96,6 +101,124 @@ public class UIReplaysEditorUtils
             count.set(count.get() + 1);
             owner.syncOverlayTracks();
             refresh.accept(TrackId.property(track.formPath(), pose ? "pose" : "transform"));
+        });
+    }
+
+
+    /**
+     * Removes keyframe sheets suppressed by global {@link BBSSettings#disabledSheets} or per-form
+     * {@link Form#disabledTracks}.
+     */
+    public static void filterDisabledSheets(List<UIKeyframeSheet> sheets)
+    {
+        Set<String> disabled = BBSSettings.disabledSheets.get();
+
+        sheets.removeIf((v) ->
+        {
+            String filterKey = UIReplaysEditor.getSheetFilterKey(v);
+
+            for (String s : disabled)
+            {
+                if (filterKey.equals(s) || v.id.equals(s) || v.id.endsWith("/" + s))
+                {
+                    return true;
+                }
+            }
+
+            Form owner = UIReplaysEditor.getSheetForm(v);
+
+            if (owner != null)
+            {
+                Set<String> ownerDisabled = owner.disabledTracks.get();
+
+                return ownerDisabled.contains(Form.DISABLED_ALL) || ownerDisabled.contains(filterKey);
+            }
+
+            return false;
+        });
+    }
+
+
+    /**
+     * Adds the animation-to-pose and poses-to-limbs actions shared by replay and animation-state
+     * keyframe context menus.
+     */
+    public static void addPoseContextActions(ContextMenuManager menu, UIKeyframeEditor editor, UIContext context,
+        UIKeyframeSheet sheet, FormProperties properties, Supplier<IEntity> entitySupplier,
+        FoldState<String> expandedTracks, Runnable refresh)
+    {
+        ModelForm poseModelForm = sheet == null ? null : sheet.getPoseForm();
+        IPosedForm posedForm = sheet == null ? null : sheet.getPosedForm();
+
+        if (poseModelForm != null)
+        {
+            menu.action(Icons.POSE, UIKeys.FILM_REPLAY_CONTEXT_ANIMATION_TO_KEYFRAMES, () ->
+            {
+                ModelInstance model = ModelFormRenderer.getModel(poseModelForm);
+
+                if (model != null)
+                {
+                    UIOverlay.addOverlay(
+                        context,
+                        new UIAnimationToPoseOverlayPanel(
+                            (animationKey, onlyKeyframes, length, step) ->
+                            {
+                                float current = editor.view.getTick();
+                                IEntity entity = entitySupplier.get();
+
+                                animationToPoseKeyframes(editor, sheet, poseModelForm, entity, current, animationKey, onlyKeyframes, length, step);
+                            },
+                            poseModelForm, sheet), 200, 197
+                    );
+                }
+            });
+        }
+
+        /* Not gated on a MODEL form: baking a pose into per-bone tracks is a pose
+         * operation, and a mob form has a skeleton to bake onto just the same. */
+        if (posedForm != null && sheet.selection.hasAny() && posedForm.hasBoneTracks())
+        {
+            menu.action(Icons.LIMB, UIKeys.FILM_REPLAY_CONTEXT_POSES_TO_LIMBS, () ->
+            {
+                if (posesToLimbTracks(properties, sheet))
+                {
+                    expandedTracks.set(sheet.id, true);
+                    refresh.run();
+                }
+            });
+        }
+    }
+
+
+    /**
+     * Adds the sheet-filter overlay menu item when the active graph is a dope sheet.
+     */
+    public static void addSheetFilterAction(ContextMenuManager menu, UIKeyframeEditor editor, UIContext context,
+        Set<String> keys, Runnable onClose)
+    {
+        if (!(editor.view.getGraph() instanceof UIKeyframeDopeSheet))
+        {
+            return;
+        }
+
+        menu.action(Icons.FILTER, UIKeys.FILM_REPLAY_FILTER_SHEETS, () ->
+        {
+            Set<String> disabledSet = BBSSettings.disabledSheets.get();
+            Map<String, Integer> keyToColor = new HashMap<>();
+
+            for (UIKeyframeSheet listed : editor.view.getGraph().getSheets())
+            {
+                keyToColor.put(UIReplaysEditor.getSheetFilterKey(listed), listed.color);
+            }
+
+            UIKeyframeSheetFilterOverlayPanel panel = new UIKeyframeSheetFilterOverlayPanel(disabledSet, keys, keyToColor);
+
+            UIOverlay.addOverlay(context, panel, 240, 0.9F);
+            panel.onClose((e) ->
+            {
+                BBSSettings.disabledSheets.set(disabledSet);
+                onClose.run();
+            });
         });
     }
 

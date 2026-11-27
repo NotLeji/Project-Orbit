@@ -88,38 +88,28 @@ public class UICircleGizmo
             }
         }
 
-        float relTick = this.relativeTick(target.clip(), context.getTransition());
-        double cx = this.readAxis(target, true, relTick);
-        double cy = this.readAxis(target, false, relTick);
-        double rad = this.readRadius(target, relTick);
-        double feather = this.readFeather(target, relTick);
-        int px = (int) (area.x + cx * area.w);
-        int py = (int) (area.y + cy * area.h);
-        int rPx = (int) Math.round(rad * area.h);
-        int fPx = (int) Math.round((rad + feather * target.featherScale()) * area.h);
-        int rHandleX = px + Math.max(16, rPx);
-        int fHandleY = py - Math.max(24, fPx);
+        CircleMetrics m = this.computeMetrics(target, area, context.getTransition());
         int color = BBSSettings.editorCircleGizmoColor == null ? Colors.WHITE : BBSSettings.editorCircleGizmoColor.get();
         int featherColor = Colors.mulA(color, 0.85F);
 
         context.batcher.clip(area, context);
-        this.renderCircle(context, px, py, rPx, color, false);
-        this.renderCircle(context, px, py, fPx, featherColor, true);
+        this.renderCircle(context, m.px(), m.py(), m.rPx(), color, false);
+        this.renderCircle(context, m.px(), m.py(), m.fPx(), featherColor, true);
 
-        context.batcher.box(rHandleX - 2, py - 2, rHandleX + 3, py + 3, color);
-        context.batcher.box(px - 3, fHandleY - 3, px + 4, fHandleY + 4, featherColor);
+        context.batcher.box(m.rHandleX() - 2, m.py() - 2, m.rHandleX() + 3, m.py() + 3, color);
+        context.batcher.box(m.px() - 3, m.fHandleY() - 3, m.px() + 4, m.fHandleY() + 4, featherColor);
 
-        context.batcher.outline(px - 5, py - 5, px + 6, py + 6, color);
-        context.batcher.box(px - 9, py, px - 5, py + 1, color);
-        context.batcher.box(px + 6, py, px + 10, py + 1, color);
-        context.batcher.box(px, py - 9, px + 1, py - 5, color);
-        context.batcher.box(px, py + 6, px + 1, py + 10, color);
-        context.batcher.box(px - 1, py - 1, px + 2, py + 2, color);
+        context.batcher.outline(m.px() - 5, m.py() - 5, m.px() + 6, m.py() + 6, color);
+        context.batcher.box(m.px() - 9, m.py(), m.px() - 5, m.py() + 1, color);
+        context.batcher.box(m.px() + 6, m.py(), m.px() + 10, m.py() + 1, color);
+        context.batcher.box(m.px(), m.py() - 9, m.px() + 1, m.py() - 5, color);
+        context.batcher.box(m.px(), m.py() + 6, m.px() + 1, m.py() + 10, color);
+        context.batcher.box(m.px() - 1, m.py() - 1, m.px() + 2, m.py() + 2, color);
         context.batcher.unclip(context);
 
-        String label = String.format("%s (%.2f, %.2f | R:%.2f F:%.2f)", target.label(), cx, cy, rad, feather);
+        String label = String.format("%s (%.2f, %.2f | R:%.2f F:%.2f)", target.label(), m.cx(), m.cy(), m.rad(), m.feather());
 
-        context.batcher.text(label, px + 9, py - 8, color);
+        context.batcher.text(label, m.px() + 9, m.py() - 8, color);
     }
 
 
@@ -317,9 +307,9 @@ public class UICircleGizmo
     }
 
 
-    private boolean tryClick(CircleGizmoTarget target, UIContext context, Area area)
+    private CircleMetrics computeMetrics(CircleGizmoTarget target, Area area, float transition)
     {
-        float relTick = this.relativeTick(target.clip(), context.getTransition());
+        float relTick = this.relativeTick(target.clip(), transition);
         double cx = this.readAxis(target, true, relTick);
         double cy = this.readAxis(target, false, relTick);
         double rad = this.readRadius(target, relTick);
@@ -328,14 +318,22 @@ public class UICircleGizmo
         int py = (int) (area.y + cy * area.h);
         int rPx = (int) Math.round(rad * area.h);
         int fPx = (int) Math.round((rad + feather * target.featherScale()) * area.h);
-        int dx = context.mouseX - px;
-        int dy = context.mouseY - py;
-        double dist = Math.hypot(dx, dy);
-        boolean hitCenter = dx * dx + dy * dy <= 144;
         int rHandleX = px + Math.max(16, rPx);
         int fHandleY = py - Math.max(24, fPx);
-        boolean hitRadius = (Math.pow(context.mouseX - rHandleX, 2) + dy * dy <= 64) || (rPx > 8 && Math.abs(dist - rPx) <= 6D);
-        boolean hitFeather = (dx * dx + Math.pow(context.mouseY - fHandleY, 2) <= 64) || (fPx > 12 && Math.abs(dist - fPx) <= 6D);
+
+        return new CircleMetrics(cx, cy, rad, feather, px, py, rPx, fPx, rHandleX, fHandleY);
+    }
+
+
+    private boolean tryClick(CircleGizmoTarget target, UIContext context, Area area)
+    {
+        CircleMetrics m = this.computeMetrics(target, area, context.getTransition());
+        int dx = context.mouseX - m.px();
+        int dy = context.mouseY - m.py();
+        double dist = Math.hypot(dx, dy);
+        boolean hitCenter = dx * dx + dy * dy <= 144;
+        boolean hitRadius = (Math.pow(context.mouseX - m.rHandleX(), 2) + dy * dy <= 64) || (m.rPx() > 8 && Math.abs(dist - m.rPx()) <= 6D);
+        boolean hitFeather = (dx * dx + Math.pow(context.mouseY - m.fHandleY(), 2) <= 64) || (m.fPx() > 12 && Math.abs(dist - m.fPx()) <= 6D);
         boolean altClick = Screen.hasAltDown();
 
         if (hitCenter || altClick)
@@ -471,6 +469,21 @@ public class UICircleGizmo
         KeyframeChannel<Double> radiusChannel,
         KeyframeChannel<Double> featherChannel,
         boolean override
+    )
+    {}
+
+
+    private static record CircleMetrics(
+        double cx,
+        double cy,
+        double rad,
+        double feather,
+        int px,
+        int py,
+        int rPx,
+        int fPx,
+        int rHandleX,
+        int fHandleY
     )
     {}
 }

@@ -290,7 +290,7 @@ public class BbsCameraVfxMcpTools
     }
 
 
-    private static Position parsePosition(JsonObject args, Position base)
+    public static Position parsePosition(JsonObject args, Position base)
     {
         Position pos = base != null ? base.copy() : new Position();
 

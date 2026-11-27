@@ -188,8 +188,23 @@ public class FilmEntityRenderer
          * gizmo and the preview resolve the very same form and entity, which in the editor is every frame,
          * in both the visible and the stencil-picking pass. It must stay separate from `anchorFrame` above,
          * which was taken before the states moved the pose. */
-        FormFrameCache gizmoFrame = UIBaseMenu.shouldRenderAxes() ? new FormFrameCache() : null;
+        renderAxesAndExtras(context, form, entity, entities, target, defaultMatrix, position, cx, cy, cz, transition);
 
+        if (!relative && !BBSRendering.isIrisShadowPass() && context.map == null)
+        {
+            renderShadowAndNameTag(context, form, entity, target, position, cx, cy, cz, transition, opacity, light);
+        }
+
+        RenderSystem.enableDepthTest();
+    }
+
+
+    private static void renderAxesAndExtras(FilmControllerContext context, Form form, IEntity entity,
+        Map<String, IEntity> entities, Matrix4f target, Matrix4f defaultMatrix, Vector3d position,
+        double cx, double cy, double cz, float transition)
+    {
+        MatrixStack stack = context.stack;
+        FormFrameCache gizmoFrame = UIBaseMenu.shouldRenderAxes() ? new FormFrameCache() : null;
         FilmTarget gizmoTarget = context.gizmoTarget;
 
         if (UIBaseMenu.shouldRenderAxes())
@@ -197,8 +212,15 @@ public class FilmEntityRenderer
             /* The bone case is the only one drawn INSIDE the form's frame; the other two are
              * placed on matrices of their own and so live past the pop below. Both halves read
              * the one target, so they cannot disagree about which of the three it is. */
-            if (gizmoTarget.boneOrNull() != null) renderAxes(gizmoTarget.bone(), gizmoTarget.space(), context.gizmoView, context.map, form, entity, transition, stack, gizmoFrame);
-            if (context.bone2 != null && context.map == null) renderPreviewAxes(context.bone2, context.space2, form, entity, transition, stack, gizmoFrame, context.gizmoViewportHeight);
+            if (gizmoTarget.boneOrNull() != null)
+            {
+                renderAxes(gizmoTarget.bone(), gizmoTarget.space(), context.gizmoView, context.map, form, entity, transition, stack, gizmoFrame);
+            }
+
+            if (context.bone2 != null && context.map == null)
+            {
+                renderPreviewAxes(context.bone2, context.space2, form, entity, transition, stack, gizmoFrame, context.gizmoViewportHeight);
+            }
         }
 
         stack.pop();
@@ -210,8 +232,8 @@ public class FilmEntityRenderer
             if (PovEntityFireRenderer.isReplayOnFire(context.replay, replayTick))
             {
                 stack.push();
-                stack.translate(position.x - camera.getPos().x, position.y - camera.getPos().y, position.z - camera.getPos().z);
-                PovEntityFireRenderer.renderActorFire(stack, context.consumers, camera, 0.6F, 1.8F);
+                stack.translate(position.x - context.camera.getPos().x, position.y - context.camera.getPos().y, position.z - context.camera.getPos().z);
+                PovEntityFireRenderer.renderActorFire(stack, context.consumers, context.camera, 0.6F, 1.8F);
                 stack.pop();
 
                 if (BBSRendering.isIrisShadersEnabled() && context.consumers instanceof VertexConsumerProvider.Immediate immediate)
@@ -232,8 +254,13 @@ public class FilmEntityRenderer
                 renderReplayGizmo(entity, cx, cy, cz, transition, gizmoTarget.space(), context.gizmoView, context.map, stack);
             }
         }
+    }
 
-        if (!relative && !BBSRendering.isIrisShadowPass() && context.map == null && opacity > 0F && context.shadowRadius > 0F && form.visible.get())
+
+    private static void renderShadowAndNameTag(FilmControllerContext context, Form form, IEntity entity, Matrix4f target,
+        Vector3d position, double cx, double cy, double cz, float transition, float opacity, int light)
+    {
+        if (opacity > 0F && context.shadowRadius > 0F && form.visible.get())
         {
             /* No shadow while the form is hidden (form.visible, keyframable) — the form renders
              * nothing then, so its shadow must vanish too.
@@ -270,12 +297,12 @@ public class FilmEntityRenderer
                 shadowZ += offset.z;
             }
 
-            stack.push();
-            stack.translate(shadowX - cx, shadowY - cy, shadowZ - cz);
+            context.stack.push();
+            context.stack.translate(shadowX - cx, shadowY - cy, shadowZ - cz);
 
-            ModelBlockEntityRenderer.renderShadow(context.consumers, stack, transition, shadowX, shadowY, shadowZ, 0F, 0F, 0F, context.shadowRadius, opacity);
+            ModelBlockEntityRenderer.renderShadow(context.consumers, context.stack, transition, shadowX, shadowY, shadowZ, 0F, 0F, 0F, context.shadowRadius, opacity);
 
-            stack.pop();
+            context.stack.pop();
 
             if (BBSRendering.isIrisShadersEnabled() && context.consumers instanceof VertexConsumerProvider.Immediate immediate)
             {
@@ -283,19 +310,17 @@ public class FilmEntityRenderer
             }
         }
 
-        if (!relative && !BBSRendering.isIrisShadowPass() && !context.nameTag.isEmpty() && context.map == null && form.visible.get())
+        if (!context.nameTag.isEmpty() && form.visible.get())
         {
             /* Hide the name tag along with the form (form.visible, animatable via keyframes): when the
              * form renders nothing, its name tag must vanish too - same reasoning as the shadow above. */
-            stack.push();
-            stack.translate(position.x - cx, position.y - cy, position.z - cz);
+            context.stack.push();
+            context.stack.translate(position.x - cx, position.y - cy, position.z - cz);
 
-            renderNameTag(entity, Text.literal(StringUtils.processColoredText(context.nameTag)), stack, context.consumers, light);
+            renderNameTag(entity, Text.literal(StringUtils.processColoredText(context.nameTag)), context.stack, context.consumers, light);
 
-            stack.pop();
+            context.stack.pop();
         }
-
-        RenderSystem.enableDepthTest();
     }
 
     private static void renderAxes(String bone, TransformSpace space, Matrix4f gizmoView, StencilMap stencilMap, Form form, IEntity entity, float transition, MatrixStack stack, FormFrameCache frame)

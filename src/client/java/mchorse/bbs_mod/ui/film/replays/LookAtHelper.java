@@ -255,32 +255,7 @@ public class LookAtHelper
         }
         finally
         {
-            UIFormUndoHandler.setBatchLock(false);
-
-            if (filmPanel != null && filmPanel.getUndoHandler() != null)
-            {
-                filmPanel.getUndoHandler().submitUndo(true);
-                updateEntitiesAfterBaking(filmPanel, selected);
-
-                if (filmPanel.replayEditor != null)
-                {
-                    filmPanel.replayEditor.updateChannelsList();
-                }
-
-                if (filmPanel.getUndoHandler().getUndoManager() != null)
-                {
-                    filmPanel.getUndoHandler().getUndoManager().markLastUndoNoMerging();
-                }
-            }
-            else if (filmPanel != null)
-            {
-                updateEntitiesAfterBaking(filmPanel, selected);
-
-                if (filmPanel.replayEditor != null)
-                {
-                    filmPanel.replayEditor.updateChannelsList();
-                }
-            }
+            finishBatchEdit(filmPanel, selected);
         }
 
         return null;
@@ -357,32 +332,38 @@ public class LookAtHelper
         }
         finally
         {
-            UIFormUndoHandler.setBatchLock(false);
-
-            if (filmPanel != null && filmPanel.getUndoHandler() != null)
-            {
-                filmPanel.getUndoHandler().submitUndo(true);
-                updateEntitiesAfterBaking(filmPanel, selected);
-                if (filmPanel.replayEditor != null)
-                {
-                    filmPanel.replayEditor.updateChannelsList();
-                }
-                if (filmPanel.getUndoHandler().getUndoManager() != null)
-                {
-                    filmPanel.getUndoHandler().getUndoManager().markLastUndoNoMerging();
-                }
-            }
-            else if (filmPanel != null)
-            {
-                updateEntitiesAfterBaking(filmPanel, selected);
-                if (filmPanel.replayEditor != null)
-                {
-                    filmPanel.replayEditor.updateChannelsList();
-                }
-            }
+            finishBatchEdit(filmPanel, selected);
         }
 
         return null;
+    }
+
+
+    private static void finishBatchEdit(UIFilmPanel filmPanel, List<ReplayBatchProcessor.VisibleReplay> selected)
+    {
+        UIFormUndoHandler.setBatchLock(false);
+
+        if (filmPanel == null)
+        {
+            return;
+        }
+
+        if (filmPanel.getUndoHandler() != null)
+        {
+            filmPanel.getUndoHandler().submitUndo(true);
+        }
+
+        updateEntitiesAfterBaking(filmPanel, selected);
+
+        if (filmPanel.replayEditor != null)
+        {
+            filmPanel.replayEditor.updateChannelsList();
+        }
+
+        if (filmPanel.getUndoHandler() != null && filmPanel.getUndoHandler().getUndoManager() != null)
+        {
+            filmPanel.getUndoHandler().getUndoManager().markLastUndoNoMerging();
+        }
     }
 
 

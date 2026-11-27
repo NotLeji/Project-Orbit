@@ -259,11 +259,75 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         this.add(this.controller);
         this.overlay.namesList.setFileIcon(Icons.FILM);
 
-        /* Register keybinds */
+        this.registerEditorKeybinds();
+        this.setupDockLayout();
+
+        this.fill(null);
+
+        this.flightEditTime.mark();
+
+        this.panels.add(this.cameraEditor);
+        this.panels.add(this.replayEditor);
+        this.panels.add(this.povEditor);
+
+        this.secretPlay = new UIElement();
+        this.secretPlay.keys().register(Keys.PLAUSE, () -> this.preview.plause.clickItself()).active(() -> !this.isFlying() && !this.canBeSeen() && this.data != null).category(UIKeys.CAMERA_EDITOR_KEYS_EDITOR_TITLE);
+
+        this.setUndoId("film_panel");
+        this.cameraEditor.setUndoId("camera_editor");
+        this.replayEditor.setUndoId("replay_editor");
+        this.povEditor.setUndoId("pov_editor");
+        this.actionEditor.setUndoId("action_editor");
+
+        UIElement element = new UIElement()
+        {
+            @Override
+            protected boolean subMouseScrolled(UIContext context)
+            {
+                if (Window.isCtrlPressed() && !UIFilmPanel.this.isFlying() && UIFilmPanel.this.isCursorOverTimeline(context))
+                {
+                    int magnitude = Window.isShiftPressed() ? BBSSettings.editorJump.get() : 1;
+                    int newCursor = UIFilmPanel.this.getCursor() + (int) Math.copySign(magnitude, context.mouseWheel);
+
+                    UIFilmPanel.this.setCursor(newCursor);
+
+                    return true;
+                }
+
+                return super.subMouseScrolled(context);
+            }
+        };
+
+        this.add(element);
+        this.add(new UIUndoKeys(this::undo, this::redo).full(this));
+
+        IValueListener refreshPreviewOnVideoResolution = (v, f) ->
+        {
+            if (this.isVisible()) this.applyPreviewSizeToBBS();
+        };
+        BBSSettings.videoWidth.postCallback(refreshPreviewOnVideoResolution);
+        BBSSettings.videoHeight.postCallback(refreshPreviewOnVideoResolution);
+        BBSSettings.editorPreviewSizeMode.postCallback(refreshPreviewOnVideoResolution);
+        BBSSettings.editorPreviewCustomWidth.postCallback(refreshPreviewOnVideoResolution);
+        BBSSettings.editorPreviewCustomHeight.postCallback(refreshPreviewOnVideoResolution);
+        BBSSettings.editorPreviewResolutionScale.postCallback(refreshPreviewOnVideoResolution);
+
+        this.mountLanding();
+
+        this.onOpen(this::pickUpRecording);
+        this.onAppear(this::enterEditing);
+        this.onDisappear(this::leaveEditing);
+        this.onClose(this::leaveScreen);
+    }
+
+
+    private void registerEditorKeybinds()
+    {
         IKey modes = UIKeys.CAMERA_EDITOR_KEYS_MODES_TITLE;
         IKey editor = UIKeys.CAMERA_EDITOR_KEYS_EDITOR_TITLE;
         IKey looping = UIKeys.CAMERA_EDITOR_KEYS_LOOPING_TITLE;
         Supplier<Boolean> active = () -> !this.isFlying();
+        Supplier<Boolean> hasFilm = () -> active.get() && this.data != null;
 
         this.keys().register(Keys.PLAUSE, () -> this.preview.plause.clickItself()).active(active).category(editor);
         this.keys().register(Keys.NEXT_CLIP, () -> this.setCursor(this.data.camera.findNextTick(this.getCursor()))).active(active).category(editor);
@@ -280,8 +344,6 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         }).active(active).category(looping);
         this.keys().register(Keys.LOOPING_SET_MIN, () -> this.cameraEditor.clips.setLoopMin()).active(active).category(looping);
         this.keys().register(Keys.LOOPING_SET_MAX, () -> this.cameraEditor.clips.setLoopMax()).active(active).category(looping);
-        Supplier<Boolean> hasFilm = () -> active.get() && this.data != null;
-
         this.keys().register(Keys.MARKER_ADD, this::addMarkerAtCursor).active(hasFilm).category(editor);
         this.keys().register(Keys.MARKER_NEXT, () -> this.setCursor(this.data.markers.findNextTick(this.getCursor()))).active(hasFilm).category(editor);
         this.keys().register(Keys.MARKER_PREV, () -> this.setCursor(this.data.markers.findPreviousTick(this.getCursor()))).active(hasFilm).category(editor);
@@ -331,8 +393,11 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
             this.preview.toggleDualPreview();
             UIUtils.playClick();
         }).active(active).category(editor);
+    }
 
-        /* Dockable layout, shared with the particle editor. */
+
+    private void setupDockLayout()
+    {
         this.dock = new UIDockLayout();
         this.dock.relative(this.editor).w(1F).h(1F);
         this.dock.source(this.createLayoutSource())
@@ -349,63 +414,6 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         this.dock.addPanel(PANEL_REPLAY_PROPS_ID, this.replayEditor.replayProperties, Icons.PROPERTIES, UIKeys.FILM_PANELS_REPLAY_PROPS);
         this.dock.mount();
         this.editor.add(this.dock);
-
-        this.fill(null);
-
-        this.flightEditTime.mark();
-
-        this.panels.add(this.cameraEditor);
-        this.panels.add(this.replayEditor);
-        this.panels.add(this.povEditor);
-
-        this.secretPlay = new UIElement();
-        this.secretPlay.keys().register(Keys.PLAUSE, () -> this.preview.plause.clickItself()).active(() -> !this.isFlying() && !this.canBeSeen() && this.data != null).category(editor);
-
-        this.setUndoId("film_panel");
-        this.cameraEditor.setUndoId("camera_editor");
-        this.replayEditor.setUndoId("replay_editor");
-        this.povEditor.setUndoId("pov_editor");
-        this.actionEditor.setUndoId("action_editor");
-
-        UIElement element = new UIElement()
-        {
-            @Override
-            protected boolean subMouseScrolled(UIContext context)
-            {
-                if (Window.isCtrlPressed() && !UIFilmPanel.this.isFlying() && UIFilmPanel.this.isCursorOverTimeline(context))
-                {
-                    int magnitude = Window.isShiftPressed() ? BBSSettings.editorJump.get() : 1;
-                    int newCursor = UIFilmPanel.this.getCursor() + (int) Math.copySign(magnitude, context.mouseWheel);
-
-                    UIFilmPanel.this.setCursor(newCursor);
-
-                    return true;
-                }
-
-                return super.subMouseScrolled(context);
-            }
-        };
-
-        this.add(element);
-        this.add(new UIUndoKeys(this::undo, this::redo).full(this));
-
-        IValueListener refreshPreviewOnVideoResolution = (v, f) ->
-        {
-            if (this.isVisible()) this.applyPreviewSizeToBBS();
-        };
-        BBSSettings.videoWidth.postCallback(refreshPreviewOnVideoResolution);
-        BBSSettings.videoHeight.postCallback(refreshPreviewOnVideoResolution);
-        BBSSettings.editorPreviewSizeMode.postCallback(refreshPreviewOnVideoResolution);
-        BBSSettings.editorPreviewCustomWidth.postCallback(refreshPreviewOnVideoResolution);
-        BBSSettings.editorPreviewCustomHeight.postCallback(refreshPreviewOnVideoResolution);
-        BBSSettings.editorPreviewResolutionScale.postCallback(refreshPreviewOnVideoResolution);
-
-        this.mountLanding();
-
-        this.onOpen(this::pickUpRecording);
-        this.onAppear(this::enterEditing);
-        this.onDisappear(this::leaveEditing);
-        this.onClose(this::leaveScreen);
     }
 
     private boolean isCursorOverTimeline(UIContext context)

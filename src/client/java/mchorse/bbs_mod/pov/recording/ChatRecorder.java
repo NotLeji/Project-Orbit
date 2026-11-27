@@ -18,6 +18,7 @@ import net.minecraft.text.Style;
 import net.minecraft.text.Text;
 import net.minecraft.text.TextColor;
 import net.minecraft.util.Formatting;
+import org.joml.Vector2f;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -292,14 +293,9 @@ public class ChatRecorder
             return;
         }
 
-        int scaledW = Math.max(1, mc.getWindow().getScaledWidth());
-        int scaledH = Math.max(1, mc.getWindow().getScaledHeight());
-        double mouseX = mc.mouse.getX() * scaledW / Math.max(1, mc.getWindow().getWidth());
-        double mouseY = mc.mouse.getY() * scaledH / Math.max(1, mc.getWindow().getHeight());
-        float tx = (float) ((mouseX - scaledW * 0.5D) / HotbarLayoutTransform.PIXELS_PER_UNIT);
-        float ty = (float) ((scaledH * 0.5D - mouseY) / HotbarLayoutTransform.PIXELS_PER_UNIT);
+        Vector2f cursor = HotbarLayoutTransform.sampleHudCursor(mc);
 
-        this.tryRecordCursor(hud, exactTick, tx, ty);
+        this.tryRecordCursor(hud, exactTick, cursor.x, cursor.y);
     }
 
 

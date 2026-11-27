@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.pov.hud;
 
 import mchorse.bbs_mod.utils.pose.Transform;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.util.math.MatrixStack;
 import org.joml.Vector2f;
 
@@ -101,5 +102,21 @@ public class HotbarLayoutTransform
         matrices.multiply(safe.createRotation());
         matrices.scale(sx, sy, 1F);
         matrices.translate(-pivotX, -pivotY, 0F);
+    }
+
+
+    /**
+     * Converts the live mouse cursor into centered HUD layout units ({@link #PIXELS_PER_UNIT}).
+     */
+    public static Vector2f sampleHudCursor(MinecraftClient mc)
+    {
+        int scaledW = Math.max(1, mc.getWindow().getScaledWidth());
+        int scaledH = Math.max(1, mc.getWindow().getScaledHeight());
+        double mouseX = mc.mouse.getX() * scaledW / Math.max(1, mc.getWindow().getWidth());
+        double mouseY = mc.mouse.getY() * scaledH / Math.max(1, mc.getWindow().getHeight());
+        float tx = (float) ((mouseX - scaledW * 0.5D) / PIXELS_PER_UNIT);
+        float ty = (float) ((scaledH * 0.5D - mouseY) / PIXELS_PER_UNIT);
+
+        return new Vector2f(tx, ty);
     }
 }

@@ -267,10 +267,12 @@ public class UIAnimationStateEditor extends UIElement
         }
 
         this.visibleCategories.clear();
-        for (var entry : this.categoryButtons.entrySet())
+
+        for (Map.Entry<TrackCategory, UIIcon> entry : this.categoryButtons.entrySet())
         {
             entry.getValue().removeFromParent();
             TrackCategory candidate = entry.getKey();
+
             if (candidate == TrackCategory.FORM || candidate == TrackCategory.POSE || catalog.stream()
                 .anyMatch(track -> TrackCategories.categoryOf(track.id(), track.owner() != null) == candidate))
             {
@@ -278,7 +280,11 @@ public class UIAnimationStateEditor extends UIElement
                 this.categoryBar.add(entry.getValue());
             }
         }
-        if (!this.visibleCategories.contains(this.category)) this.category = TrackCategory.FORM;
+
+        if (!this.visibleCategories.contains(this.category))
+        {
+            this.category = TrackCategory.FORM;
+        }
 
         UIReplaysEditorUtils.buildSheets(catalog, sheets);
 
@@ -290,36 +296,12 @@ public class UIAnimationStateEditor extends UIElement
         }
 
         sheets.removeIf((v) -> v.id.equals("anchor"));
-
         sheets.removeIf(sheet -> !this.allMode && UIReplaysEditor.categoryOf(sheet) != this.category);
 
         /* The state isn't empty by itself - so if the filter empties it, the timeline has to stay (see below). */
         boolean hadTracks = !sheets.isEmpty();
 
-        sheets.removeIf((v) ->
-        {
-            String filterKey = UIReplaysEditor.getSheetFilterKey(v);
-
-            for (String s : BBSSettings.disabledSheets.get())
-            {
-                if (filterKey.equals(s) || v.id.equals(s) || v.id.endsWith("/" + s))
-                {
-                    return true;
-                }
-            }
-
-            Form owner = UIReplaysEditor.getSheetForm(v);
-
-            if (owner != null)
-            {
-                Set<String> ownerDisabled = owner.disabledTracks.get();
-
-                return ownerDisabled.contains(Form.DISABLED_ALL) || ownerDisabled.contains(filterKey);
-            }
-
-            return false;
-        });
-
+        UIReplaysEditorUtils.filterDisabledSheets(sheets);
         UIReplaysEditorUtils.pruneTree(sheets);
 
         /*
@@ -329,101 +311,7 @@ public class UIAnimationStateEditor extends UIElement
          */
         if (!sheets.isEmpty() || hadTracks || !this.allMode)
         {
-            this.keyframeEditor = new UIKeyframeEditor((consumer) -> new UIAnimationStateKeyframes(this.editor, consumer)).target(this.editArea);
-            this.keyframeEditor.relative(this.timelineArea).x(CATEGORY_BAR_WIDTH).w(1F, -CATEGORY_BAR_WIDTH).h(1F);
-            this.keyframeEditor.setUndoId("form_animation_state_keyframe_editor");
-            this.keyframeEditor.view.getDopeSheet().setEmptyState(UIKeys.KEYFRAMES_EMPTY_FILTERED, UIKeys.KEYFRAMES_EMPTY_FILTERED_HINT);
-
-            /* Reset */
-            if (lastEditor != null)
-            {
-                this.keyframeEditor.view.copyViewport(lastEditor);
-            }
-
-            this.keyframeEditor.view.duration(() -> this.state.duration.get());
-            this.keyframeEditor.view.context((menu) ->
-            {
-                int mouseY = this.getContext().mouseY;
-                UIKeyframeSheet sheet = this.keyframeEditor.view.getGraph().getSheet(mouseY);
-
-                UIReplaysEditorUtils.addOverlayTrackAction(menu, sheet, parent ->
-                {
-                    this.expandedTabs.set(parent.toKey(), true);
-                    this.setState(this.state);
-                });
-
-                menu.action(Icons.KEY, UIKeys.FILM_AUTO_KEYFRAME, BBSSettings.autoKeyframe.get(),
-                    () -> BBSSettings.autoKeyframe.set(!BBSSettings.autoKeyframe.get()));
-
-                IPosedForm posedForm = sheet == null ? null : sheet.getPosedForm();
-                if (posedForm != null && sheet.selection.hasAny() && posedForm.hasBoneTracks())
-                {
-                    menu.action(Icons.LIMB, UIKeys.FILM_REPLAY_CONTEXT_POSES_TO_LIMBS, () ->
-                    {
-                        if (UIReplaysEditorUtils.posesToLimbTracks(this.state.properties, sheet))
-                        {
-                            this.expandedTabs.set(sheet.id, true);
-                            this.setState(this.state);
-                        }
-                    });
-                }
-
-                ModelForm poseModelForm = sheet == null ? null : sheet.getPoseForm();
-
-                if (poseModelForm != null)
-                {
-                    menu.action(Icons.POSE, UIKeys.FILM_REPLAY_CONTEXT_ANIMATION_TO_KEYFRAMES, () ->
-                    {
-                        ModelInstance model = ModelFormRenderer.getModel(poseModelForm);
-
-                        if (model != null)
-                        {
-                            UIOverlay.addOverlay(this.getContext(), new UIAnimationToPoseOverlayPanel((animationKey, onlyKeyframes, length, step) ->
-                            {
-                                float current = this.keyframeEditor.view.getTick();
-                                IEntity entity = this.editor.renderer.getTargetEntity();
-
-                                UIReplaysEditorUtils.animationToPoseKeyframes(this.keyframeEditor, sheet, poseModelForm, entity, current, animationKey, onlyKeyframes, length, step);
-                            }, poseModelForm, sheet), 200, 197);
-                        }
-                    });
-                }
-
-                if (this.keyframeEditor.view.getGraph() instanceof UIKeyframeDopeSheet)
-                {
-                    menu.action(Icons.FILTER, UIKeys.FILM_REPLAY_FILTER_SHEETS, () ->
-                    {
-                        Map<String, Integer> keyToColor = new HashMap<>();
-                        for (UIKeyframeSheet listed : this.keyframeEditor.view.getGraph().getSheets())
-                        {
-                            keyToColor.put(UIReplaysEditor.getSheetFilterKey(listed), listed.color);
-                        }
-                        UIKeyframeSheetFilterOverlayPanel panel = new UIKeyframeSheetFilterOverlayPanel(BBSSettings.disabledSheets.get(), this.keys, keyToColor);
-
-                        UIOverlay.addOverlay(this.getContext(), panel, 240, 0.9F);
-
-                        panel.onClose((e) ->
-                        {
-                            this.setState(this.state);
-                            BBSSettings.disabledSheets.set(BBSSettings.disabledSheets.get());
-                        });
-                    });
-                }
-            });
-
-            for (UIKeyframeSheet sheet : sheets)
-            {
-                this.keyframeEditor.view.addSheet(sheet);
-            }
-
-            /* The tracks that fold under another one fold here too: a model form contributes dozens of
-             * bone and material rows, and unfolded they bury the form's own properties. */
-            this.keyframeEditor.view.getDopeSheet().setExpanded(this.expandedTabs);
-
-            this.timelineArea.add(this.keyframeEditor);
-            this.categoryBar.removeFromParent();
-            this.partHeader.removeFromParent();
-            this.timelineArea.add(this.categoryBar, this.partHeader);
+            this.mountStateKeyframeEditor(sheets, lastEditor);
         }
 
         this.resize();
@@ -432,6 +320,63 @@ public class UIAnimationStateEditor extends UIElement
         {
             this.keyframeEditor.view.resetView();
         }
+    }
+
+
+    private void mountStateKeyframeEditor(List<UIKeyframeSheet> sheets, UIKeyframes lastEditor)
+    {
+        this.keyframeEditor = new UIKeyframeEditor((consumer) -> new UIAnimationStateKeyframes(this.editor, consumer)).target(this.editArea);
+        this.keyframeEditor.relative(this.timelineArea).x(CATEGORY_BAR_WIDTH).w(1F, -CATEGORY_BAR_WIDTH).h(1F);
+        this.keyframeEditor.setUndoId("form_animation_state_keyframe_editor");
+        this.keyframeEditor.view.getDopeSheet().setEmptyState(UIKeys.KEYFRAMES_EMPTY_FILTERED, UIKeys.KEYFRAMES_EMPTY_FILTERED_HINT);
+
+        if (lastEditor != null)
+        {
+            this.keyframeEditor.view.copyViewport(lastEditor);
+        }
+
+        this.keyframeEditor.view.duration(() -> this.state.duration.get());
+        this.keyframeEditor.view.context((menu) ->
+        {
+            int mouseY = this.getContext().mouseY;
+            UIKeyframeSheet sheet = this.keyframeEditor.view.getGraph().getSheet(mouseY);
+
+            UIReplaysEditorUtils.addOverlayTrackAction(menu, sheet, parent ->
+            {
+                this.expandedTabs.set(parent.toKey(), true);
+                this.setState(this.state);
+            });
+
+            menu.action(Icons.KEY, UIKeys.FILM_AUTO_KEYFRAME, BBSSettings.autoKeyframe.get(),
+                () -> BBSSettings.autoKeyframe.set(!BBSSettings.autoKeyframe.get()));
+
+            UIReplaysEditorUtils.addPoseContextActions(
+                menu,
+                this.keyframeEditor,
+                this.getContext(),
+                sheet,
+                this.state.properties,
+                () -> this.editor.renderer.getTargetEntity(),
+                this.expandedTabs,
+                () -> this.setState(this.state)
+            );
+
+            UIReplaysEditorUtils.addSheetFilterAction(menu, this.keyframeEditor, this.getContext(), this.keys, () -> this.setState(this.state));
+        });
+
+        for (UIKeyframeSheet sheet : sheets)
+        {
+            this.keyframeEditor.view.addSheet(sheet);
+        }
+
+        /* The tracks that fold under another one fold here too: a model form contributes dozens of
+         * bone and material rows, and unfolded they bury the form's own properties. */
+        this.keyframeEditor.view.getDopeSheet().setExpanded(this.expandedTabs);
+
+        this.timelineArea.add(this.keyframeEditor);
+        this.categoryBar.removeFromParent();
+        this.partHeader.removeFromParent();
+        this.timelineArea.add(this.categoryBar, this.partHeader);
     }
 
     private void selectPart(String path)

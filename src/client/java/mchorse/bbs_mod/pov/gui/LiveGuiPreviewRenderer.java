@@ -1,12 +1,11 @@
 package mchorse.bbs_mod.pov.gui;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.systems.VertexSorter;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.pov.actions.GuiPovActionClip;
 import mchorse.bbs_mod.pov.actions.PovActionClip;
 import mchorse.bbs_mod.pov.actions.gui.GuiSlotChannels;
 import mchorse.bbs_mod.pov.actions.gui.GuiSlotSchema;
+import mchorse.bbs_mod.pov.overlay.PovOverlayRenderer;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -15,14 +14,10 @@ import net.minecraft.client.gui.screen.GameMenuScreen;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.SleepingChatScreen;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.client.render.DiffuseLighting;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.screen.ScreenHandler;
 import net.minecraft.screen.slot.Slot;
-import org.joml.Matrix4f;
-import org.joml.Matrix4fStack;
-import org.lwjgl.opengl.GL11;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -115,32 +110,15 @@ public final class LiveGuiPreviewRenderer
         int mouseY = (int) (mc.mouse.getY() * intHeight / Math.max(1, mc.getWindow().getHeight()));
         float tickDelta = mc.getRenderTickCounter().getTickDelta(false);
 
-        Matrix4f oldProj = new Matrix4f(RenderSystem.getProjectionMatrix());
-        Matrix4f ortho = new Matrix4f().setOrtho(0F, scaledWidth, scaledHeight, 0F, 1000F, 21000F);
-        Matrix4fStack mvStack = RenderSystem.getModelViewStack();
-
-        RenderSystem.setProjectionMatrix(ortho, VertexSorter.BY_Z);
-        mvStack.pushMatrix();
-        mvStack.translation(0F, 0F, -11000F);
-        RenderSystem.applyModelViewMatrix();
-        DiffuseLighting.enableGuiDepthLighting();
-        RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, MinecraftClient.IS_SYSTEM_MAC);
-
-        DrawContext drawContext = new DrawContext(mc, mc.getBufferBuilders().getEntityVertexConsumers());
-
         bypassSuppression = true;
 
         try
         {
-            screen.renderWithTooltip(drawContext, mouseX, mouseY, tickDelta);
-            drawContext.draw();
+            PovOverlayRenderer.renderInOrthoGui(mc, scaledWidth, scaledHeight, (drawContext) -> screen.renderWithTooltip(drawContext, mouseX, mouseY, tickDelta));
         }
         finally
         {
             bypassSuppression = false;
-            mvStack.popMatrix();
-            RenderSystem.applyModelViewMatrix();
-            RenderSystem.setProjectionMatrix(oldProj, VertexSorter.BY_Z);
         }
     }
 

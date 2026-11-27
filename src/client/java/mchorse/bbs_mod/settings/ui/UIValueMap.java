@@ -63,6 +63,13 @@ public class UIValueMap
      */
     public static void setup()
     {
+        registerNumericEditors();
+        registerSettingsEditors();
+    }
+
+
+    private static void registerNumericEditors()
+    {
         register(ValueBoolean.class, (value, ui) ->
         {
             UIToggle toggle = UIValueFactory.booleanUI(value, null);
@@ -141,7 +148,11 @@ public class UIValueMap
 
             return Arrays.asList(UIValueFactory.column(trackpad, value));
         });
+    }
 
+
+    private static void registerSettingsEditors()
+    {
         register(ValueLanguage.class, (value, ui) ->
         {
             UIButton button = new UIButton(UIKeys.LANGUAGE_PICK, (b) ->
@@ -269,7 +280,6 @@ public class UIValueMap
 
             return Arrays.asList(UIValueFactory.column(color, value));
         });
-
     }
 
     public static <T extends BaseValue> void register(Class<T> clazz, IUIValueFactory<T> factory)

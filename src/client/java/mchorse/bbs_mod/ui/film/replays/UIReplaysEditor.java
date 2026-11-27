@@ -62,6 +62,7 @@ import mchorse.bbs_mod.ui.utils.IBoneSelectionHost;
 import mchorse.bbs_mod.ui.utils.Area;
 import mchorse.bbs_mod.ui.utils.Scale;
 import mchorse.bbs_mod.ui.utils.StencilFormFramebuffer;
+import mchorse.bbs_mod.ui.utils.context.ContextMenuManager;
 import mchorse.bbs_mod.ui.utils.context.MenuVerb;
 import mchorse.bbs_mod.ui.utils.icons.Icon;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
@@ -691,37 +692,13 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
             this.keys.add(getSheetFilterKey(sheet));
         }
 
-        Set<String> disabled = BBSSettings.disabledSheets.get();
-
         /* The body-part tree already chose the owner; tabs narrow down its properties. */
         sheets.removeIf((v) -> !this.allMode && categoryOf(v) != this.category);
 
         /* The tab isn't empty by itself - so if the filter empties it, the timeline has to stay (see below). */
         boolean hadTracks = !sheets.isEmpty();
 
-        sheets.removeIf((v) ->
-        {
-            String filterKey = getSheetFilterKey(v);
-
-            for (String s : disabled)
-            {
-                if (filterKey.equals(s) || v.id.equals(s) || v.id.endsWith("/" + s))
-                {
-                    return true;
-                }
-            }
-
-            Form owner = getSheetForm(v);
-
-            if (owner != null)
-            {
-                Set<String> ownerDisabled = owner.disabledTracks.get();
-
-                return ownerDisabled.contains(Form.DISABLED_ALL) || ownerDisabled.contains(filterKey);
-            }
-
-            return false;
-        });
+        UIReplaysEditorUtils.filterDisabledSheets(sheets);
 
         /*
          * Filtering every track off used to drop the timeline itself, and the track filter lives in its
@@ -734,166 +711,7 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
 
         if (!sheets.isEmpty() || filteredOutEverything)
         {
-            UIKeyframeEditor editor = new UIKeyframeEditor((consumer) -> new UIFilmKeyframes(this.filmPanel.cameraEditor, consumer).absolute())
-                .target(this.filmPanel.editArea);
-
-            this.ownKeyframeEditor = editor;
-
-            if (this.externalKeyframeEditor == null)
-            {
-                this.keyframeEditor = editor;
-            }
-
-            editor.relative(this).x(CATEGORY_BAR_WIDTH).y(0).w(1F, -CATEGORY_BAR_WIDTH).h(1F);
-            editor.setUndoId("replay_keyframe_editor");
-            editor.view.getDopeSheet().setEmptyState(UIKeys.KEYFRAMES_EMPTY_FILTERED, UIKeys.KEYFRAMES_EMPTY_FILTERED_HINT);
-
-            this.layoutActionsToggle();
-
-            /* Reset */
-            if (lastEditor != null)
-            {
-                editor.view.copyViewport(lastEditor);
-            }
-
-            editor.view.rulerRenderer((context) -> renderRuler(context, editor.view, this.filmPanel.cameraEditor, this.film.camera, 0));
-            editor.view.duration(() -> this.film.camera.calculateDuration());
-            editor.view.context(menu ->
-            {
-                int mouseY = this.getContext().mouseY;
-                UIKeyframeSheet sheet = editor.view.getGraph().getSheet(mouseY);
-
-                UIReplaysEditorUtils.addOverlayTrackAction(menu, sheet, parent ->
-                {
-                    this.getExpandedTracks().set(parent.toKey(), true);
-                    this.updateChannelsList();
-                });
-
-                ModelForm poseModelForm = sheet == null ? null : sheet.getPoseForm();
-                IPosedForm posedForm = sheet == null ? null : sheet.getPosedForm();
-
-                if (poseModelForm != null)
-                {
-                    menu.action(Icons.POSE, UIKeys.FILM_REPLAY_CONTEXT_ANIMATION_TO_KEYFRAMES, () ->
-                    {
-                        ModelInstance model = ModelFormRenderer.getModel(poseModelForm);
-
-                        if (model != null)
-                        {
-                            UIOverlay.addOverlay(
-                                this.getContext(),
-                                new UIAnimationToPoseOverlayPanel(
-                                    (animationKey, onlyKeyframes, length, step) ->
-                                    {
-                                        float current = editor.view.getTick();
-                                        IEntity entity = this.filmPanel.getController().getCurrentEntity();
-
-                                        UIReplaysEditorUtils.animationToPoseKeyframes(editor, sheet, poseModelForm, entity, current, animationKey, onlyKeyframes, length, step);
-                                    },
-                                poseModelForm, sheet), 200, 197
-                            );
-                        }
-                    });
-
-                }
-
-                /* Not gated on a MODEL form: baking a pose into per-bone tracks is a pose
-                 * operation, and a mob form has a skeleton to bake onto just the same. */
-                if (posedForm != null && sheet.selection.hasAny() && posedForm.hasBoneTracks())
-                {
-                    menu.action(Icons.LIMB, UIKeys.FILM_REPLAY_CONTEXT_POSES_TO_LIMBS, () ->
-                    {
-                        if (UIReplaysEditorUtils.posesToLimbTracks(this.replay.properties, sheet))
-                        {
-                            this.getExpandedTracks().set(sheet.id, true);
-                            this.updateChannelsList();
-                        }
-                    });
-                }
-
-                if (this.replay.form.get() instanceof ModelForm modelForm)
-                {
-                    ModelInstance instance = ModelFormRenderer.getModel(modelForm);
-                    List<String> controllers = ModelIKRuntime.getControllers(instance);
-                    if (!controllers.isEmpty())
-                    {
-                        menu.action(Icons.CLOSE, UIKeys.FILM_REPLAY_CONTEXT_CLEAR_IK, () ->
-                        {
-                            UIReplaysEditorUtils.clearIKTracks(this.replay, modelForm);
-                            this.updateChannelsList();
-                        });
-                    }
-
-                    Map<String, List<String>> chains = instance == null
-                        ? Collections.emptyMap()
-                        : ModelIKRuntime.getChains(instance.model, modelForm);
-
-                    if (!chains.isEmpty())
-                    {
-                        menu.action(Icons.KEY, UIKeys.FILM_REPLAY_CONTEXT_BAKE_IK, () ->
-                        {
-                            /* The range on offer ends where the replay's own motion ends — past its
-                             * last keyframe the solve only repeats itself, and a film is usually
-                             * longer than any one replay in it. A replay without keyframes gets the film. */
-                            int lastTick = (int) Math.ceil(this.replay.getLastKeyframeTick());
-
-                            if (lastTick < 0)
-                            {
-                                lastTick = Math.max(0, this.film.calculateDuration() - 1);
-                            }
-
-                            UIOverlay.addOverlay(this.getContext(), new UIBakeIKOverlayPanel(chains.keySet(), lastTick, (tips, start, end, step, disable) ->
-                            {
-                                if (IKBake.bake(this.film, this.replay, tips, start, end, step, disable))
-                                {
-                                    this.updateChannelsList();
-                                }
-                            }), 240, 240);
-                        });
-                    }
-                }
-
-                if (editor.view.getGraph() instanceof UIKeyframeDopeSheet)
-                {
-                    menu.action(Icons.FILTER, UIKeys.FILM_REPLAY_FILTER_SHEETS, () ->
-                    {
-                        Set<String> disabledSet = BBSSettings.disabledSheets.get();
-                        Map<String, Integer> keyToColor = new HashMap<>();
-                        for (UIKeyframeSheet listed : editor.view.getGraph().getSheets())
-                        {
-                            keyToColor.put(getSheetFilterKey(listed), listed.color);
-                        }
-                        UIKeyframeSheetFilterOverlayPanel panel = new UIKeyframeSheetFilterOverlayPanel(
-                                disabledSet,
-                                this.keys,
-                                keyToColor
-                        );
-
-                        UIOverlay.addOverlay(this.getContext(), panel, 240, 0.9F);
-
-                        panel.onClose(e ->
-                        {
-                            BBSSettings.disabledSheets.set(disabledSet);
-                            this.updateChannelsList();
-                        });
-                    });
-                }
-
-                menu.action(Icons.REFRESH, UIKeys.FILM_RESET_REPLAY, () -> LookAtHelper.resetReplay(this.filmPanel));
-                menu.action(Icons.CLOSE, UIKeys.FILM_RESET_LOOK_AT, () -> LookAtHelper.resetLook(this.filmPanel, this.replay));
-            });
-
-            for (UIKeyframeSheet sheet : sheets)
-            {
-                editor.view.addSheet(sheet);
-            }
-
-            editor.view.getDopeSheet().setExpanded(this.getExpandedTracks());
-
-            this.add(editor);
-            /* Category bar + actions toggle on top so they overlay the track names column. */
-            this.bringBarToFront();
-            this.updateTimelineModeVisibility();
+            this.mountKeyframeEditor(sheets, lastEditor);
         }
 
         this.resize();
@@ -902,6 +720,119 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
         {
             this.ownKeyframeEditor.view.resetView();
         }
+    }
+
+
+    private void mountKeyframeEditor(List<UIKeyframeSheet> sheets, UIKeyframes lastEditor)
+    {
+        UIKeyframeEditor editor = new UIKeyframeEditor((consumer) -> new UIFilmKeyframes(this.filmPanel.cameraEditor, consumer).absolute())
+            .target(this.filmPanel.editArea);
+
+        this.ownKeyframeEditor = editor;
+
+        if (this.externalKeyframeEditor == null)
+        {
+            this.keyframeEditor = editor;
+        }
+
+        editor.relative(this).x(CATEGORY_BAR_WIDTH).y(0).w(1F, -CATEGORY_BAR_WIDTH).h(1F);
+        editor.setUndoId("replay_keyframe_editor");
+        editor.view.getDopeSheet().setEmptyState(UIKeys.KEYFRAMES_EMPTY_FILTERED, UIKeys.KEYFRAMES_EMPTY_FILTERED_HINT);
+
+        this.layoutActionsToggle();
+
+        if (lastEditor != null)
+        {
+            editor.view.copyViewport(lastEditor);
+        }
+
+        editor.view.rulerRenderer((context) -> renderRuler(context, editor.view, this.filmPanel.cameraEditor, this.film.camera, 0));
+        editor.view.duration(() -> this.film.camera.calculateDuration());
+        editor.view.context((menu) -> this.fillKeyframeContextMenu(menu, editor));
+
+        for (UIKeyframeSheet sheet : sheets)
+        {
+            editor.view.addSheet(sheet);
+        }
+
+        editor.view.getDopeSheet().setExpanded(this.getExpandedTracks());
+
+        this.add(editor);
+        /* Category bar + actions toggle on top so they overlay the track names column. */
+        this.bringBarToFront();
+        this.updateTimelineModeVisibility();
+    }
+
+
+    private void fillKeyframeContextMenu(ContextMenuManager menu, UIKeyframeEditor editor)
+    {
+        int mouseY = this.getContext().mouseY;
+        UIKeyframeSheet sheet = editor.view.getGraph().getSheet(mouseY);
+
+        UIReplaysEditorUtils.addOverlayTrackAction(menu, sheet, parent ->
+        {
+            this.getExpandedTracks().set(parent.toKey(), true);
+            this.updateChannelsList();
+        });
+
+        UIReplaysEditorUtils.addPoseContextActions(
+            menu,
+            editor,
+            this.getContext(),
+            sheet,
+            this.replay.properties,
+            () -> this.filmPanel.getController().getCurrentEntity(),
+            this.getExpandedTracks(),
+            this::updateChannelsList
+        );
+
+        if (this.replay.form.get() instanceof ModelForm modelForm)
+        {
+            ModelInstance instance = ModelFormRenderer.getModel(modelForm);
+            List<String> controllers = ModelIKRuntime.getControllers(instance);
+
+            if (!controllers.isEmpty())
+            {
+                menu.action(Icons.CLOSE, UIKeys.FILM_REPLAY_CONTEXT_CLEAR_IK, () ->
+                {
+                    UIReplaysEditorUtils.clearIKTracks(this.replay, modelForm);
+                    this.updateChannelsList();
+                });
+            }
+
+            Map<String, List<String>> chains = instance == null
+                ? Collections.emptyMap()
+                : ModelIKRuntime.getChains(instance.model, modelForm);
+
+            if (!chains.isEmpty())
+            {
+                menu.action(Icons.KEY, UIKeys.FILM_REPLAY_CONTEXT_BAKE_IK, () ->
+                {
+                    /* The range on offer ends where the replay's own motion ends — past its
+                     * last keyframe the solve only repeats itself, and a film is usually
+                     * longer than any one replay in it. A replay without keyframes gets the film. */
+                    int lastTick = (int) Math.ceil(this.replay.getLastKeyframeTick());
+
+                    if (lastTick < 0)
+                    {
+                        lastTick = Math.max(0, this.film.calculateDuration() - 1);
+                    }
+
+                    UIOverlay.addOverlay(this.getContext(), new UIBakeIKOverlayPanel(chains.keySet(), lastTick, (tips, start, end, step, disable) ->
+                    {
+                        if (IKBake.bake(this.film, this.replay, tips, start, end, step, disable))
+                        {
+                            this.updateChannelsList();
+                        }
+                    }), 240, 240);
+                });
+            }
+        }
+
+        UIReplaysEditorUtils.addSheetFilterAction(menu, editor, this.getContext(), this.keys, this::updateChannelsList);
+
+        menu.action(Icons.REFRESH, UIKeys.FILM_RESET_REPLAY, () -> LookAtHelper.resetReplay(this.filmPanel));
+        menu.action(Icons.CLOSE, UIKeys.FILM_RESET_LOOK_AT, () -> LookAtHelper.resetLook(this.filmPanel, this.replay));
     }
 
     private void collectCuratedSheets(List<UIKeyframeSheet> sheets)
