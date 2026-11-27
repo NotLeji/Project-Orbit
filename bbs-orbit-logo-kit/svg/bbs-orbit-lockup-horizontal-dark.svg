@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 435 128" width="435" height="128">
+  <g transform="translate(0, 0)">
+
+  <g transform="rotate(-7 16 42)">
+    <path fill="#F5C443" d="M 21.00 22.00 L 47.00 22.00 L 39.50 39.00 H 21.00 A 6.00 6.00 0 0 1 15.00 33.00 V 28.00 A 6.00 6.00 0 0 1 21.00 22.00 Z M 54.50 22.00 L 80.00 22.00 L 72.50 39.00 L 47.00 39.00 Z M 87.50 22.00 H 107.00 A 6.00 6.00 0 0 1 113.00 28.00 V 33.00 A 6.00 6.00 0 0 1 107.00 39.00 L 80.00 39.00 Z" />
+  </g>
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M 29.00 46.00 H 99.00 A 14.00 14.00 0 0 1 113.00 60.00 V 98.00 A 14.00 14.00 0 0 1 99.00 112.00 H 29.00 A 14.00 14.00 0 0 1 15.00 98.00 V 60.00 A 14.00 14.00 0 0 1 29.00 46.00 Z M 30.50 54.50 H 97.50 A 7.00 7.00 0 0 1 104.50 61.50 V 96.50 A 7.00 7.00 0 0 1 97.50 103.50 H 30.50 A 7.00 7.00 0 0 1 23.50 96.50 V 61.50 A 7.00 7.00 0 0 1 30.50 54.50 Z" />
+  <g transform="translate(64,79) rotate(-22)">
+    <path fill="#F5C443" d="M -15.20 0.00 A 15.20 15.20 0 0 1 15.20 0.00 Q 0.00 2.50 -15.20 0.00 Z" />
+    <path fill="#F5C443" d="M -10.89 10.60 Q 0.00 12.60 10.89 10.60 A 15.20 15.20 0 0 1 -10.89 10.60 Z" />
+    <path fill="none" stroke="#FFFFFF" stroke-width="6.0" stroke-linecap="round" d="M 28.66 -2.39 A 30.50 7.00 0 1 1 -28.66 -2.39" />
+  </g>
+
+  </g>
+  <text x="148" y="82" font-family="'Inter Display', 'Inter', sans-serif" font-size="52" letter-spacing="-1.2">
+    <tspan font-weight="700" fill="#FFFFFF">BBS</tspan><tspan font-weight="500" dx="10" fill="#F5C443">Orbit</tspan>
+  </text>
+</svg>
