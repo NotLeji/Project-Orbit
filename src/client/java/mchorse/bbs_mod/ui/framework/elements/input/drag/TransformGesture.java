@@ -761,7 +761,7 @@ public class TransformGesture implements DragContext
 
         this.fineCursor.update(context.mouseX, context.mouseY);
 
-        if (!this.holdingCursor && (rawX <= border || rawX >= w - border))
+        if (!this.holdingCursor && !Window.isWayland() && (rawX <= border || rawX >= w - border))
         {
             int wrapX;
 

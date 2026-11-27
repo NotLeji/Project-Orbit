@@ -533,7 +533,7 @@ public class BBSSettings {
 	public static float getScreenSizeScale(float distance, float fov)
 	{
 		float tanFov = (float) Math.tan(fov / 2.0);
-		// 0.4663F is roughly tan(50 degrees / 2)
+		/* 0.4663F is roughly tan(50 degrees / 2) */
 		float scale = (distance / 5F) * (tanFov / 0.4663F);
 
 		return Math.max(scale, 0.0001F);

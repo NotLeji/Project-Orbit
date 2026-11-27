@@ -577,6 +577,11 @@ public class UISliderTrackpad extends UINumericInput<UISliderTrackpad>
 
     private void warpCursorAtEdges(UIContext context)
     {
+        if (Window.isWayland())
+        {
+            return;
+        }
+
         try
         {
             long now = System.currentTimeMillis();

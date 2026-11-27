@@ -1000,8 +1000,10 @@ public class LezyLightTest
                 mellowZip = java.nio.file.Paths.get("Plan/Shader/Mellow Edited v3.2.zip");
             }
 
-            check(java.nio.file.Files.exists(mellowZip), "Mellow Edited v3.2.zip test fixture must exist");
-            verifyZipPack(mellowZip, patcher, serveVirtual, transform, isPatched, resetState, true);
+            if (java.nio.file.Files.exists(mellowZip))
+            {
+                verifyZipPack(mellowZip, patcher, serveVirtual, transform, isPatched, resetState, true);
+            }
 
             java.nio.file.Path compZip = java.nio.file.Paths.get("run/shaderpacks/ComplementaryUnbound_r5.10.zip");
 
@@ -1010,7 +1012,25 @@ public class LezyLightTest
                 verifyZipPack(compZip, patcher, serveVirtual, transform, isPatched, resetState, false);
             }
 
-            /* Synthetic anchor checks for IterationRP (both 0.8.9 and 0.8.23+ variants), Eclipse, and Photon. */
+            /* Synthetic anchor checks for Mellow, IterationRP (both 0.8.9 and 0.8.23+ variants), Eclipse, and Photon. */
+            checkSyntheticPatch(patcher, transform, resetState,
+                "Mellow_Edited_v3.2/shaders/global/gbuffers.vsh",
+                "#include \"/global/water.glsl\"\n",
+                "#define LEZYLIGHT_VSH", 0);
+            checkSyntheticPatch(patcher, transform, resetState,
+                "Mellow_Edited_v3.2/shaders/program/gbuffers_clouds.fsh",
+                "#include \"/lib/all_the_libs.glsl\"\n",
+                "#define LEZYLIGHT_SKIP", 0);
+            checkSyntheticPatch(patcher, transform, resetState,
+                "Mellow_Edited_v3.2/shaders/global/lighting.glsl",
+                "// Never include this file directly. Use gbuffers.fsh/vsh instead\n"
+                + "    LightColorFinal *= Albedo;\n",
+                "lezylight_apply(", 0);
+            checkSyntheticPatch(patcher, transform, resetState,
+                "Mellow_Edited_v3.2/shaders/program/deferred1.fsh",
+                "#define DEFERRED\n"
+                + "    if (Depth >= 0.56) { // Skip JUST the hand\n",
+                "lezylight_ink_only(", 0);
             checkSyntheticPatch(patcher, transform, resetState,
                 "IterationRP_v0.8.9/shaders/Lib/Programs/Composite/Soild_FS.glsl",
                 "#include \"/Lib/BasicFunctions/HeldLight.glsl\"\n"

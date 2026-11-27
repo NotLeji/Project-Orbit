@@ -47,7 +47,7 @@ flowchart TB
     AddonDev -->|"bbs-addon / bbs-client-addon"| Core
     AIAgent -->|"HTTP POST /mcp or /sse"| Core
 
-    Core -->|"87 Client + 14 Common Mixins"| MC
+    Core -->|"87 Client + 15 Common Mixins"| MC
     Core -->|"GLSL Patching & SSBOs"| IrisSodium
     Core -->|"JNI Simulation Steps"| Jolt
     Core -->|"Frame & Audio Pipe"| FFmpeg
@@ -492,7 +492,7 @@ stateDiagram-v2
 
 | Config File | Environment | Count | Primary Targets |
 |-------------|-------------|-------|-----------------|
-| `src/main/resources/bbs.mixins.json` | Common / Server | 14 | `PlayerEntity`, `ServerPlayerEntity` (morph & POV), `ServerWorld`, `LivingEntity`, `ItemStack`, `BlockItem`, `WorldChunk`, `ServerPlayNetworkHandler` |
+| `src/main/resources/bbs.mixins.json` | Common / Server | 15 | `PlayerEntity`, `ServerPlayerEntity` (morph & POV), `ServerWorld`, `LivingEntity`, `ItemStack`, `BlockItem`, `WorldChunk`, `ServerPlayNetworkHandler` |
 | `src/client/resources/bbs.client.mixins.json` | Client | 87 | `Camera`, `GameRenderer`, `WorldRenderer`, `MinecraftClient`, `Mouse`, `Keyboard`, `LivingEntityRenderer`, `HeldItemRenderer` (POV), `InGameHud`/Screen/Toast/BossBar POV recorders, `iris.*` pipeline/source/sampler hooks |
 
 ### 8.2 Verification Architecture
