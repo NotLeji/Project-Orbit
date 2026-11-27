@@ -32,7 +32,10 @@
 
 ## Documentation Index
 
-### English
+### Online Documentation (User Manual & Developer Docs)
+- **[BBS Orbit Documentation](https://bbs-orbit-docs.telaviv.workers.dev/)** — Complete online **User Manual** (Filmmaking, Camera Clips, Screen VFX, Studio Editors, Jolt Physics, LezyLight, POV System) and **[Developer Docs](https://bbs-orbit-docs.telaviv.workers.dev/developer/)** (Embedded MCP 93-tool reference, Architecture, Addon SDK, Contributing).
+
+### English (In-Repository)
 - **[Getting Started & Contributor Onboarding](docs/GETTING_STARTED.md)** — Workspace setup, split-environment rules, subsystem map, how to add features, and troubleshooting.
 - **[System Architecture](docs/ARCHITECTURE.md)** — Detailed architecture diagrams, data flows, lifecycles, mixin surface, and verification suites.
 - **[Code Style & Contribution Guide](CONTRIBUTING.md)** — Mandatory Java formatting, class layout, and PR rules.
