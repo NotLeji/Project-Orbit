@@ -796,7 +796,7 @@ final class ModelIKApplier
         }
 
         Vector3f side = perpendicularTo(new Vector3f(rest.elbow()).sub(rest.root()), axis);
-        // (axis and side are in absolute model rest space; `lift` folds them into the current pose.)
+        /* (axis and side are in absolute model rest space; `lift` folds them into the current pose.) */
 
         if (side == null)
         {

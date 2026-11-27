@@ -39,7 +39,9 @@ public class Lerps
         return ((a * x + b) * x + c) * x + y1;
     }
 
-//    B-Spline interpolation
+    /**
+     * B-Spline interpolation
+     */
     public static double bSpline(double p0, double p1, double p2, double p3, double t)
     {
         double t2 = t * t;

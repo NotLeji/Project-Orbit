@@ -165,7 +165,6 @@ public class WaveReader extends BinaryReader
 
     private void log(String s)
     {
-        // System.out.println(s);
     }
 
     public BinaryChunk readChunk(InputStream stream) throws Exception

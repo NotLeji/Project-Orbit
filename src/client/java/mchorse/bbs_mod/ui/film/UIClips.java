@@ -614,8 +614,8 @@ public class UIClips extends UITimelineCanvas
                     for (Keyframe<Double> keyframe : clip.yaw.getKeyframes())
                     {
                         keyframe.setValue(180D + keyframe.getValue());
-                        // keyframe.setLy(180F + keyframe.getLy());
-                        // keyframe.setRy(180F + keyframe.getRy());
+                        /* keyframe.setLy(180F + keyframe.getLy());
+                         * keyframe.setRy(180F + keyframe.getRy()); */
                     }
 
                     double size = Math.max(
