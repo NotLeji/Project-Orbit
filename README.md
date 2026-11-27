@@ -66,4 +66,40 @@
 ./gradlew runServer
 ```
 
+---
+
+## Roadmap
+
+1. [x] Safe refactor and project initialization
+2. [x] Simplify the addon port feature before building Flashback
+3. [x] Port Jolt Physics engine
+4. [x] Port `LezyLight` (`VFXLIGHT`) and optimize it (multi-dimension testing)
+5. [x] Recreate BBS POV feature (fix recording overwrite clip bug)
+6. [x] Port TACZ BBS integration into 1.21.1
+7. [x] Build embedded MCP server for AI access
+8. [x] Migrate to Sodium 0.8.x
+9. [ ] Add mask support for Color Grade and intensity sliders for color wheels
+10. [ ] Port lip-sync feature
+11. [ ] Build Flashback feature (`NotLeji` only)
+12. [ ] Build a node system for future features
+13. [ ] Build a Blender-style NPR shader (high complexity)
+14. [ ] Overhaul the UI
+15. [ ] Fast draft export for MCP loops (low-res render without real-time waiting)
+16. [ ] Accurate camera preview for MCP (exact tick, film camera frame, no UI)
+17. [ ] Add Discord Rich Presence (RPC)
+18. [ ] Expand POV capabilities (e.g. pause menu controls and overlays)
+
+### Future Features
+1. [ ] Invert color mode for text, images, and videos (text inverting world colors behind it rather than its own color)
+2. [ ] Rename `"Record"` to `"Export"`
+3. [ ] Add Mark In / Mark Out range selection for queueing renders (DaVinci Resolve style)
+4. [ ] Add FBX model support and additional formats (similar to S&B addon)
+5. [ ] Integrate TACZ physics interaction and fix bullet spread in Dual Preview / item rendering
+6. [ ] Expand MCP controls with an independent AI player (including its own vision) so AI does not disrupt user player controls
+
+### Addon System Goals
+1. Expose UI hooks in the Addon API so the community can build UI extensions and themes without mixins
+2. Simplify porting and usage of the Physics Engine for addons
+3. Expand Auto-Keyframe settings coverage
+
 See [LICENSE.md](LICENSE.md) for license details.
