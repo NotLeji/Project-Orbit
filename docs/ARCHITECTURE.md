@@ -3,7 +3,7 @@
 **Project:** BBS FS mod (`bbs`)
 **Version:** `2.7-1.21.1` (Minecraft `1.21.1`, Fabric Loader `>=0.16.14` / dev `0.18.4`, Java `21`)
 **License:** MIT
-**Status:** Current As-Built Architecture (`1.21.1-rw`)
+**Status:** Current As-Built Architecture (`dev-1.21.1`)
 
 ---
 
@@ -16,7 +16,7 @@ BBS FS (`bbs`) is an in-engine cinematic animation, scene staging, physics simul
 2. **Contract-Checked Addon API:** Public extension contracts reside exclusively in `mchorse.bbs_mod.api` and its referenced types, enforced at build time against `api/bbs-api.txt` via `./gradlew apiCheck` and pre-launch via `src/addonApiChecks`.
 3. **Dual-Path Lighting & Render Pipeline:** `BBSRendering` manages custom offscreen framebuffers, dual-camera preview alternation, and FFmpeg video capture, while `LezyLightRenderer` supports both standalone deferred/volumetric passes and runtime Iris (`1.8.14-beta.1`) / Sodium (`0.8.13`) shaderpack patching.
 4. **Native Physics & World-Space POV:** Common physics bindings (`JoltEngine` via `jolt-jni` `6.0.0` / Linux ARM64 `6.0.2`) pair with client-side scene rigs (`FilmScenes`), while the POV subsystem records and replays world-space hands, camera motion, HUD overlays, and GUI interactions.
-5. **Embedded Localhost MCP Server:** `McpManager` hosts an authenticated HTTP/SSE JSON-RPC 2.0 server (`McpServer`) exposing 85 tools across common/server and client registries via a bounded `5000ms` main-thread dispatcher (`McpDispatcher`).
+5. **Embedded Localhost MCP Server:** `McpManager` hosts an authenticated HTTP/SSE JSON-RPC 2.0 server (`McpServer`) exposing 93 tools across common/server and client registries via a bounded `5000ms` main-thread dispatcher (`McpDispatcher`).
 
 ---
 
@@ -47,7 +47,7 @@ flowchart TB
     AddonDev -->|"bbs-addon / bbs-client-addon"| Core
     AIAgent -->|"HTTP POST /mcp or /sse"| Core
 
-    Core -->|"89 Client + 14 Common Mixins"| MC
+    Core -->|"87 Client + 14 Common Mixins"| MC
     Core -->|"GLSL Patching & SSBOs"| IrisSodium
     Core -->|"JNI Simulation Steps"| Jolt
     Core -->|"Frame & Audio Pipe"| FFmpeg
@@ -405,7 +405,7 @@ sequenceDiagram
 sequenceDiagram
     participant Agent as AI Agent / MCP Client
     participant HTTP as McpServer (localhost)
-    participant Proto as McpProtocol & Registry (85 tools)
+    participant Proto as McpProtocol & Registry (93 tools)
     participant Disp as McpDispatcher (5000ms)
     participant Game as Client / Server Thread
 
@@ -420,9 +420,9 @@ sequenceDiagram
     HTTP-->>Agent: HTTP 200 application/json (or SSE event: message)
 ```
 
-**Tool Modules (85 consolidated tools):**
-- **Common / Server (`src/main/.../mcp/tools/`):** `MinecraftServerTools`, `MinecraftWorldMcpTools` (`mc_world_build`, `mc_world_scan`), `BbsCommonTools` (live `FilmBridge`), `BbsFilmExtraTools`, `BbsPovMcpTools`, `BbsAnimationMcpTools`, `BbsCameraVfxMcpTools`, `BbsSceneMcpTools`.
-- **Client (`src/client/.../mcp/tools/`):** `MinecraftClientTools`, `BbsClientTools`, `BbsClientExtraTools`, `BbsDirectorClientTools` (viewport camera, model inspect, 16-frame storyboard contact sheet, physics scene).
+**Tool Modules (93 consolidated tools):**
+- **Common / Server (`src/main/.../mcp/tools/`):** `MinecraftServerTools`, `MinecraftWorldMcpTools` (`mc_world_build`, `mc_world_scan`), `BbsCommonTools` (live `FilmBridge`), `BbsFilmExtraTools`, `BbsPovMcpTools`, `BbsAnimationMcpTools`, `BbsCameraVfxMcpTools`, `BbsSceneMcpTools`, `McpAiPlayerTools`, `BbsRigMorphMcpTools`.
+- **Client (`src/client/.../mcp/tools/`):** `MinecraftClientTools`, `BbsClientTools`, `BbsClientExtraTools`, `BbsDirectorClientTools` (viewport camera, model inspect, 16-frame storyboard contact sheet, physics scene), `McpAiVisionTools`, `McpAiWorkspaceTools`.
 
 ### 6.4 Initialization & Addon Event Sequence
 
@@ -493,7 +493,7 @@ stateDiagram-v2
 | Config File | Environment | Count | Primary Targets |
 |-------------|-------------|-------|-----------------|
 | `src/main/resources/bbs.mixins.json` | Common / Server | 14 | `PlayerEntity`, `ServerPlayerEntity` (morph & POV), `ServerWorld`, `LivingEntity`, `ItemStack`, `BlockItem`, `WorldChunk`, `ServerPlayNetworkHandler` |
-| `src/client/resources/bbs.client.mixins.json` | Client | 89 | `Camera`, `GameRenderer`, `WorldRenderer`, `MinecraftClient`, `Mouse`, `Keyboard`, `LivingEntityRenderer`, `HeldItemRenderer` (POV), `InGameHud`/Screen/Toast/BossBar POV recorders, `iris.*` pipeline/source/sampler hooks, `sodium.ColorAttributeMixin` |
+| `src/client/resources/bbs.client.mixins.json` | Client | 87 | `Camera`, `GameRenderer`, `WorldRenderer`, `MinecraftClient`, `Mouse`, `Keyboard`, `LivingEntityRenderer`, `HeldItemRenderer` (POV), `InGameHud`/Screen/Toast/BossBar POV recorders, `iris.*` pipeline/source/sampler hooks |
 
 ### 8.2 Verification Architecture
 

@@ -6,7 +6,7 @@ These rules might feel tyrannical, but these rules ensure that the project stays
 
 ## General principles
 
-* No pure AI code (AI code is allowed as long as you adapted it, understood it, and tested it)!
+* No pure AI slop code! (AI code is allowed as long as you adapted it, understood it, and tested it)
 * No changes to `gradle` config (i.e. `gradle/`, `gradlew`, `gradlew.bat`, `gradle.properties`, and `build.gradle`)!
 
 ## Code style
@@ -49,12 +49,12 @@ Here we have:
 ### Organization
 
 * The structure of any class must have the following order:
-    * Fields: constants, static, instance
-    * Static constructor
-    * Static methods
-    * Instance constructors
-    * Methods
-    * Nested classes, interfaces, enums and records
+  * Fields: constants, static, instance
+  * Static constructor
+  * Static methods
+  * Instance constructors
+  * Methods
+  * Nested classes, interfaces, enums and records
 * Any **dead code** (check for the name being gray in IDE, or references) must be deleted!
 * One line constructions are allowed only **if they look very similar** (look harmonious).
 * Multiple `if` constructions in a row must be separated with a new line to not mistake it for `else if`s!

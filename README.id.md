@@ -1,0 +1,58 @@
+# BBS FS Mod (`1.21.1`)
+
+> **Bahasa / Languages:** [Bahasa Indonesia](README.id.md) | [English](README.md)
+
+**BBS FS** adalah mod produksi video, animasi sinematik, penataan adegan (*staging*), simulasi fisika, dan pencahayaan dinamis langsung di dalam **Minecraft 1.21.1 (Fabric)**. Proyek ini mengembangkan basis BBS dengan simulasi fisika Jolt (rigid body, ragdoll, kain, balon, rantai, kehancuran struktur), sistem pencahayaan dinamis & volumetrik `LezyLight` (termasuk patching shaderpack Iris), perekaman/pemutaran POV (*first-person* berbasis ruang 3D), *dual camera preview*, sistem LOD & *performance budget*, Addon API, serta server MCP bawaan.
+
+---
+
+## Spesifikasi & Kompatibilitas
+
+| Komponen | Versi / Target |
+|----------|----------------|
+| **Minecraft** | `1.21.1` |
+| **Java** | `21` |
+| **Gradle / Fabric Loom** | Gradle `9.4.0` / Loom `1.16-SNAPSHOT` |
+| **Fabric Loader** | `>=0.16.14` (lingkungan dev: `0.18.4`) |
+| **Mappings** | Yarn `1.21.1+build.3` |
+| **Fabric API** | `0.116.12+1.21.1` |
+| **Sodium (Opsional)** | `mc1.21.1-0.8.13-fabric` (`modCompileOnly`) |
+| **Iris Shaders (Opsional)** | `1.8.14-beta.1+1.21.1-fabric` (`modCompileOnly`) |
+| **Physics Engine** | `jolt-jni` `6.0.0` (`6.0.2` untuk Linux ARM64) |
+
+---
+
+## Daftar Dokumentasi
+
+### Bahasa Indonesia
+- **[Panduan Awal Kontributor](docs/GETTING_STARTED.id.md)** — Mulai dari nol: persiapan JDK, struktur folder `main` vs `client`, perintah Gradle, cara menambah fitur baru, sampai tips menghindari error yang sering muncul.
+- **[Arsitektur Sistem](docs/ARCHITECTURE.id.md)** — Penjelasan cara kerja tiap bagian besar proyek: Film/LOD, POV, Jolt Physics, LezyLight, integrasi Sodium/Iris, MCP Server, dan Addon API.
+- **[Panduan Gaya Kode & Kontribusi](docs/CONTRIBUTING.id.md)** — Penjelasan aturan format Java proyek ini (Allman brace, wajib `this.`, batas panjang method, komentar, dll.) beserta contohnya.
+
+### English
+- **[English README](README.md)** — Project overview and documentation links.
+- **[Getting Started & Contributor Onboarding](docs/GETTING_STARTED.md)** — Detailed setup, subsystem guide, and contributor workflow.
+- **[System Architecture](docs/ARCHITECTURE.md)** — Architecture diagrams, lifecycles, mixin inventory, and test suites.
+- **[Code Style & Contribution Guide](CONTRIBUTING.md)** — Official PR and Java formatting rules.
+- **[Addon Development Guide](ADDONS.md)** — Public addon API guide (`mchorse.bbs_mod.api`).
+
+---
+
+## Perintah Cepat
+
+```bash
+# Compile seluruh source set, bikin jar, cek API publik, dan jalankan tes
+./gradlew build
+
+# Jalankan 14 test suite headless + addonApiCheck
+./gradlew check
+
+# Cek apakah API publik (mchorse.bbs_mod.api) masih cocok dengan api/bbs-api.txt
+./gradlew apiCheck
+
+# Jalankan Minecraft client atau dedicated server mode dev
+./gradlew runClient
+./gradlew runServer
+```
+
+Detail lisensi bisa dilihat di [LICENSE.md](LICENSE.md).
