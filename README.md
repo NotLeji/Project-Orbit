@@ -16,32 +16,35 @@
 
 ## Tech Stack & Compatibility
 
-| Component | Version / Target |
-|-----------|------------------|
-| **Minecraft** | `1.21.1` |
-| **Java** | `21` |
-| **Gradle / Fabric Loom** | Gradle `9.4.0` / Loom `1.16-SNAPSHOT` |
-| **Fabric Loader** | `>=0.16.14` (dev workspace: `0.18.4`) |
-| **Mappings** | Yarn `1.21.1+build.3` |
-| **Fabric API** | `0.116.12+1.21.1` |
-| **Sodium (Optional)** | `mc1.21.1-0.8.13-fabric` (`modCompileOnly`) |
+| Component                   | Version / Target                                 |
+| --------------------------- | ------------------------------------------------ |
+| **Minecraft**               | `1.21.1`                                         |
+| **Java**                    | `21`                                             |
+| **Gradle / Fabric Loom**    | Gradle `9.4.0` / Loom `1.16-SNAPSHOT`            |
+| **Fabric Loader**           | `>=0.16.14` (dev workspace: `0.18.4`)            |
+| **Mappings**                | Yarn `1.21.1+build.3`                            |
+| **Fabric API**              | `0.116.12+1.21.1`                                |
+| **Sodium (Optional)**       | `mc1.21.1-0.8.13-fabric` (`modCompileOnly`)      |
 | **Iris Shaders (Optional)** | `1.8.14-beta.1+1.21.1-fabric` (`modCompileOnly`) |
-| **Physics Engine** | `jolt-jni` `6.0.0` (`6.0.2` on Linux ARM64) |
+| **Physics Engine**          | `jolt-jni` `6.0.0` (`6.0.2` on Linux ARM64)      |
 
 ---
 
 ## Documentation Index
 
 ### Online Documentation (User Manual & Developer Docs)
+
 - **[BBS Orbit Documentation](https://bbs-orbit-docs.telaviv.workers.dev/)** — Complete online **User Manual** (Filmmaking, Camera Clips, Screen VFX, Studio Editors, Jolt Physics, LezyLight, POV System) and **[Developer Docs](https://bbs-orbit-docs.telaviv.workers.dev/developer/)** (Embedded MCP 93-tool reference, Architecture, Addon SDK, Contributing).
 
 ### English (In-Repository)
+
 - **[Getting Started & Contributor Onboarding](docs/GETTING_STARTED.md)** — Workspace setup, split-environment rules, subsystem map, how to add features, and troubleshooting.
 - **[System Architecture](docs/ARCHITECTURE.md)** — Detailed architecture diagrams, data flows, lifecycles, mixin surface, and verification suites.
 - **[Code Style & Contribution Guide](CONTRIBUTING.md)** — Mandatory Java formatting, class layout, and PR rules.
 - **[Addon Development Guide](ADDONS.md)** — Public contracts under `mchorse.bbs_mod.api`, events, and `apiCheck`.
 
 ### Bahasa Indonesia
+
 - **[Ringkasan Proyek (README)](README.id.md)** — Gambaran umum proyek dan navigasi dokumentasi.
 - **[Panduan Awal Kontributor](docs/GETTING_STARTED.id.md)** — Setup proyek, aturan `main` vs `client`, peta folder, cara menambah fitur, dan solusi kendala umum.
 - **[Arsitektur Sistem](docs/ARCHITECTURE.id.md)** — Penjelasan arsitektur tiap subsistem, pipeline render, physics, lighting, POV, dan MCP.
@@ -84,20 +87,19 @@
 12. [ ] Build a node system for future features
 13. [ ] Build a Blender-style NPR shader (high complexity)
 14. [ ] Overhaul the UI
-15. [ ] Fast draft export for MCP loops (low-res render without real-time waiting)
-16. [ ] Accurate camera preview for MCP (exact tick, film camera frame, no UI)
-17. [ ] Add Discord Rich Presence (RPC)
-18. [ ] Expand POV capabilities (e.g. pause menu controls and overlays)
+15. [ ] Add Discord Rich Presence (RPC)
+16. [ ] Expand POV capabilities (e.g. pause menu controls and overlays)
 
 ### Future Features
+
 1. [ ] Invert color mode for text, images, and videos (text inverting world colors behind it rather than its own color)
 2. [ ] Rename `"Record"` to `"Export"`
 3. [ ] Add Mark In / Mark Out range selection for queueing renders (DaVinci Resolve style)
 4. [ ] Add FBX model support and additional formats (similar to S&B addon)
-5. [ ] Integrate TACZ physics interaction and fix bullet spread in Dual Preview / item rendering
-6. [ ] Expand MCP controls with an independent AI player (including its own vision) so AI does not disrupt user player controls
+5. [x] Expand MCP controls with an independent AI player (including its own vision) so AI does not disrupt user player controls
 
 ### Addon System Goals
+
 1. Expose UI hooks in the Addon API so the community can build UI extensions and themes without mixins
 2. Simplify porting and usage of the Physics Engine for addons
 3. Expand Auto-Keyframe settings coverage
