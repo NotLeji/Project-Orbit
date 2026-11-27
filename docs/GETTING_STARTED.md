@@ -50,7 +50,7 @@ BBS Orbit uses Fabric Loom's `splitEnvironmentSourceSets()`. **Never mix server/
 |-----------|-------------|------------------|
 | `src/main/java/mchorse/bbs_mod/` | Common & Dedicated Server | `BBSMod`, `actions/`, `api/`, `bobj/`, `camera/`, `cubic/`, `data/`, `entity/`, `film/`, `forms/`, `lezylight/`, `mcp/`, `network/`, `physics/`, `pov/`, `settings/`, `utils/`. **Must never import `net.minecraft.client.*`, LWJGL/OpenGL, or `src/client` classes.** |
 | `src/client/java/mchorse/bbs_mod/` | Client Only | `BBSModClient`, `BBSRendering`, `BBSShaders`, `ui/`, `film/lod/`, `film/perf/`, `forms/renderers/`, `lezylight/`, `physics/`, `pov/`, `mcp/`, `utils/sodium/`, `utils/iris/`, `video/`. |
-| `src/main/resources/` | Shared Resources | `fabric.mod.json`, `bbs.mixins.json` (14 common mixins), `bbs.accesswidener`, GLSL shaders (`assets/bbs/shaders/`). |
+| `src/main/resources/` | Shared Resources | `fabric.mod.json`, `bbs.mixins.json` (15 common mixins), `bbs.accesswidener`, GLSL shaders (`assets/bbs/shaders/`). |
 | `src/client/resources/` | Client Resources | `bbs.client.mixins.json` (87 client mixins), localization strings (`assets/bbs/assets/strings/*.json`). |
 | `src/addonApiChecks/` | Fabric Pre-Launch | `AddonApiCheck` (`bbs_api_check`) verifies public `mchorse.bbs_mod.api` contracts headless before a window opens. |
 | `src/test/java/mchorse/bbs_mod/` | Verification | Standalone headless test mains across all subsystems. |

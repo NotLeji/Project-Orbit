@@ -50,7 +50,7 @@ BBS Orbit memakai konfigurasi `splitEnvironmentSourceSets()` dari Fabric Loom. A
 |-----------|------------|---------------|
 | `src/main/java/mchorse/bbs_mod/` | Common & Dedicated Server | `BBSMod`, `actions/`, `api/`, `bobj/`, `camera/`, `cubic/`, `data/`, `entity/`, `film/`, `forms/`, `lezylight/`, `mcp/`, `network/`, `physics/`, `pov/`, `settings/`, `utils/`. Harus aman dimuat di dedicated server. |
 | `src/client/java/mchorse/bbs_mod/` | Khusus Client | `BBSModClient`, `BBSRendering`, `BBSShaders`, UI framework & editor (`ui/`), `film/lod/`, `film/perf/`, renderer form & model, `lezylight/`, `physics/`, `pov/`, `mcp/`, `utils/sodium/`, `utils/iris/`, `video/`. |
-| `src/main/resources/` | Resource Bersama | `fabric.mod.json`, `bbs.mixins.json` (14 common mixin), `bbs.accesswidener`, shader GLSL (`assets/bbs/shaders/`). |
+| `src/main/resources/` | Resource Bersama | `fabric.mod.json`, `bbs.mixins.json` (15 common mixin), `bbs.accesswidener`, shader GLSL (`assets/bbs/shaders/`). |
 | `src/client/resources/` | Resource Client | `bbs.client.mixins.json` (87 client mixin), file bahasa (`assets/bbs/assets/strings/*.json`). |
 | `src/addonApiChecks/` | Pre-Launch Fabric | `AddonApiCheck` (`bbs_api_check`) mengetes kontrak API publik secara headless sebelum jendela game dibuka. |
 | `api/bbs-api.txt` | Snapshot API Publik | Daftar signature `javap -protected` dari paket `mchorse.bbs_mod.api`. Dijaga oleh `./gradlew apiCheck`. |

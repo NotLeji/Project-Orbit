@@ -99,7 +99,7 @@ Saat startup, `BBSMod` menyusun tumpukan *source pack* berurutan yang kemudian d
 
 ## 4. Permukaan Mixin & Verifikasi
 
-- **Common Mixins (`src/main/resources/bbs.mixins.json`):** 14 mixin (`PlayerEntity`, `ServerPlayerEntity`, `ServerWorld`, `LivingEntity`, `ItemStack`, `BlockItem`, `WorldChunk`, `ServerPlayNetworkHandler`, dll.).
+- **Common Mixins (`src/main/resources/bbs.mixins.json`):** 15 mixin (`PlayerEntity`, `ServerPlayerEntity`, `ServerWorld`, `LivingEntity`, `ItemStack`, `BlockItem`, `WorldChunk`, `ServerPlayNetworkHandler`, dll.).
 - **Client Mixins (`src/client/resources/bbs.client.mixins.json`):** 87 mixin (`Camera`, `GameRenderer`, `WorldRenderer`, `MinecraftClient`, `Mouse`, `Keyboard`, `LivingEntityRenderer`, `HeldItemRenderer` untuk POV, perekam HUD/Screen/Toast/BossBar, serta 15 mixin `iris.*`).
 
 Semua perubahan bisa diverifikasi tanpa membuka jendela Minecraft lewat:
