@@ -24,8 +24,8 @@
 | **Fabric Loader**           | `>=0.16.14` (dev workspace: `0.18.4`)            |
 | **Mappings**                | Yarn `1.21.1+build.3`                            |
 | **Fabric API**              | `0.116.12+1.21.1`                                |
-| **Sodium (Optional)**       | `mc1.21.1-0.8.13-fabric` (`modCompileOnly`)      |
-| **Iris Shaders (Optional)** | `1.8.14-beta.1+1.21.1-fabric` (`modCompileOnly`) |
+| **Sodium (Optional)**       | `mc1.21.1-0.8.13-fabric` (`modCompileOnly`, `productionRuntimeMods`)      |
+| **Iris Shaders (Optional)** | `1.8.14-beta.1+1.21.1-fabric` (`modCompileOnly`, `productionRuntimeMods`) |
 | **Physics Engine**          | `jolt-jni` `6.0.0` (`6.0.2` on Linux ARM64)      |
 
 ---
@@ -64,10 +64,23 @@
 # Verify public API signatures match api/bbs-api.txt
 ./gradlew apiCheck
 
-# Launch Fabric dev client or dedicated server
+# Launch Fabric dev client (Yarn, Fabric API + BBS only) or dedicated server
 ./gradlew runClient
 ./gradlew runServer
+
+# Launch production-like Intermediary client (remapJar + Fabric API + Sodium + Iris)
+./gradlew runProdClient
 ```
+
+### `runClient` vs `runProdClient`
+
+| | `./gradlew runClient` | `./gradlew runProdClient` |
+| --- | --- | --- |
+| **Mappings** | Yarn dev names (Fabric dev mixin remapper) | Intermediary (matches real launchers, no dev remapper) |
+| **BBS build** | Raw compiled classes | Built `remapJar` (release jar, refmaps, bundled Jolt) |
+| **Companion mods** | Fabric API + BBS only (Iris `1.8.14-beta.1` crashes Yarn dev remapper) | `productionRuntimeMods` (Fabric API + Sodium `0.8.13` + Iris `1.8.14-beta.1`) |
+| **Workflow** | Faster startup, easier Yarn IDE hotswap | Runs `remapJar` first; use for Sodium/Iris shader and release testing |
+| **Game directory** | `run/` | `run/` (shared worlds, `config/bbs`, and `shaderpacks/`) |
 
 ---
 
