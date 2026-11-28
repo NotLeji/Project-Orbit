@@ -144,9 +144,12 @@ public class VideoMuxer
      */
     private static void ensureStereoChannels(List<String> args)
     {
-        if (args.contains("-ac"))
+        for (String arg : args)
         {
-            return;
+            if ("-ac".equals(arg) || arg.startsWith("-ac:"))
+            {
+                return;
+            }
         }
 
         for (int i = 0; i < args.size() - 1; i++)

@@ -473,7 +473,7 @@ public abstract class VideoExportSession
      * Avoid overwriting a previous export - and, with it, hanging ffmpeg (whose default args
      * carry no {@code -y}): when a file with this base name already exists, append " (n)".
      */
-    private static String uniqueName(File folder, String base)
+    public static String uniqueName(File folder, String base)
     {
         String candidate = base;
 

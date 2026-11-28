@@ -245,6 +245,14 @@ public class VideoEncoderTest
         BBSSettings.videoArgumentsMux.set("-y -i %VIDEO% -i %AUDIO_TRACK% -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 192k -shortest %NAME%.mp4");
         List<String> legacySingleMp4 = VideoMuxer.buildMuxArgs(mp4, audio);
         check(hasArgPair(legacySingleMp4, "-ac", "2"), "Legacy single-track mux config without -ac gets stereo -ac 2");
+
+        BBSSettings.videoArgumentsMux.set("-y -i %VIDEO% -i %AUDIO_TRACK% -map 0:v:0 -map 1:a:0 -c:v copy -c:a copy -shortest %NAME%.mp4");
+        List<String> copySingleMp4 = VideoMuxer.buildMuxArgs(mp4, audio);
+        check(!copySingleMp4.contains("-ac"), "Stream-copy audio mux config does not inject -ac");
+
+        BBSSettings.videoArgumentsMux.set("-y -i %VIDEO% -i %AUDIO_TRACK% -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -ac 1 -b:a 128k -shortest %NAME%.mp4");
+        List<String> explicitMonoMp4 = VideoMuxer.buildMuxArgs(mp4, audio);
+        check(hasArgPair(explicitMonoMp4, "-ac", "1") && !hasArgPair(explicitMonoMp4, "-ac", "2"), "Explicit -ac in mux config is preserved");
         BBSSettings.videoArgumentsMux.set(BBSSettings.DEFAULT_MUX_FFMPEG_ARGUMENTS);
 
         List<String> singleWebm = VideoMuxer.buildMuxArgs(webm, audio);
