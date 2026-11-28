@@ -166,21 +166,9 @@ public class FormTranslucentQueue
 
     public static void add(DrawCommand command)
     {
-        if (group != null && command != group)
-        {
-            group.children.add(command);
-        }
-        else if (active)
-        {
-            commands.add(command);
-        }
-        else
-        {
-            /* No scope to defer into — draw right away so no pixels are lost. */
-            command.draw();
-            command.release();
-        }
+        enqueue(command, active);
     }
+
 
     /**
      * Enqueues a draw directly into the open world frame's translucent flush even while
@@ -189,16 +177,23 @@ public class FormTranslucentQueue
      */
     public static void addDeferred(DrawCommand command)
     {
+        enqueue(command, frameOpen);
+    }
+
+
+    private static void enqueue(DrawCommand command, boolean open)
+    {
         if (group != null && command != group)
         {
             group.children.add(command);
         }
-        else if (frameOpen)
+        else if (open)
         {
             commands.add(command);
         }
         else
         {
+            /* No scope to defer into — draw right away so no pixels are lost. */
             command.draw();
             command.release();
         }

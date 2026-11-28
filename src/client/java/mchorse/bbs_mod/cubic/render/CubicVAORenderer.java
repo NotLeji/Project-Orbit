@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 public class CubicVAORenderer extends CubicCubeRenderer
 {
@@ -247,42 +248,23 @@ public class CubicVAORenderer extends CubicCubeRenderer
             /* Under Iris, defer translucent meshes (glass/lenses) into the post-deferred
              * translucent pass with ENTITIES_TRANSLUCENT so sky, deferred lighting, and
              * SSAO have already completed before glass blends over them. */
-            Matrix4f modelView = ModelVAORenderer.captureModelView(stack);
-            Matrix3f normalMat = new Matrix3f(stack.peek().getNormalMatrix());
-
-            FormTranslucentQueue.addDeferred(new FormTranslucentQueue.ModelVAOCommand(
-                vao,
-                GameRenderer::getRenderTypeEntityTranslucentCullProgram,
-                FormTranslucentQueue.PASS_SINGLE,
-                false,
-                texture,
-                modelView,
-                normalMat,
-                r, g, b, a,
-                light, overlay,
-                effectiveCull
-            ).overlayColor(overlayColor));
+            FormTranslucentQueue.addDeferred(this.createVaoCommand(
+                stack, vao, GameRenderer::getRenderTypeEntityTranslucentCullProgram,
+                FormTranslucentQueue.PASS_SINGLE, false, texture, overlayColor,
+                r, g, b, a, light, overlay, effectiveCull
+            ));
         }
         else if (plain && translucentMesh && allowTranslucentDefer && FormTranslucentQueue.isActive() && this.program.getUniform("PassMode") != null)
         {
             /* Vanilla world translucent pass: defer whole translucent mesh without depth writes
              * so panes do not occlude interior geometry or panes behind them. */
-            Matrix4f modelView = ModelVAORenderer.captureModelView(stack);
-            Matrix3f normalMat = new Matrix3f(stack.peek().getNormalMatrix());
             ShaderProgram program = this.program;
 
-            FormTranslucentQueue.add(new FormTranslucentQueue.ModelVAOCommand(
-                vao,
-                () -> program,
-                FormTranslucentQueue.PASS_SINGLE,
-                false,
-                texture,
-                modelView,
-                normalMat,
-                r, g, b, a,
-                light, overlay,
-                effectiveCull
-            ).overlayColor(overlayColor));
+            FormTranslucentQueue.add(this.createVaoCommand(
+                stack, vao, () -> program,
+                FormTranslucentQueue.PASS_SINGLE, false, texture, overlayColor,
+                r, g, b, a, light, overlay, effectiveCull
+            ));
         }
         else if (FormTranslucentQueue.needsSplit(this.program, this.stencilMap, texture, a))
         {
@@ -307,12 +289,13 @@ public class CubicVAORenderer extends CubicCubeRenderer
         else if (FormTranslucentQueue.needsWholeDefer(this.program, this.stencilMap, a))
         {
             /* Uniform whole-model fades keep depth writes to preserve self-occlusion. */
-            Matrix4f modelView = ModelVAORenderer.captureModelView(stack);
-            Matrix3f normalMat = new Matrix3f(stack.peek().getNormalMatrix());
             ShaderProgram program = this.program;
 
-            FormTranslucentQueue.add(new FormTranslucentQueue.ModelVAOCommand(vao, () -> program, FormTranslucentQueue.PASS_SINGLE, true, texture, modelView, normalMat, r, g, b, a, light, overlay, effectiveCull)
-                .overlayColor(overlayColor));
+            FormTranslucentQueue.add(this.createVaoCommand(
+                stack, vao, () -> program,
+                FormTranslucentQueue.PASS_SINGLE, true, texture, overlayColor,
+                r, g, b, a, light, overlay, effectiveCull
+            ));
         }
         else if (plain && translucentMesh && allowTranslucentDefer)
         {
@@ -350,9 +333,42 @@ public class CubicVAORenderer extends CubicCubeRenderer
     }
 
 
+    private FormTranslucentQueue.DrawCommand createVaoCommand(
+        MatrixStack stack,
+        ModelVAO vao,
+        Supplier<ShaderProgram> shader,
+        int passMode,
+        boolean depthWrite,
+        Texture texture,
+        Color overlayColor,
+        float r,
+        float g,
+        float b,
+        float a,
+        int light,
+        int overlay,
+        boolean cull
+    )
+    {
+        return new FormTranslucentQueue.ModelVAOCommand(
+            vao,
+            shader,
+            passMode,
+            depthWrite,
+            texture,
+            ModelVAORenderer.captureModelView(stack),
+            new Matrix3f(stack.peek().getNormalMatrix()),
+            r, g, b, a,
+            light, overlay,
+            cull
+        ).overlayColor(overlayColor);
+    }
+
+
     /**
-     * Replays translucent mesh draws collected during immediate rendering (UI preview, Iris,
-     * or disabled translucent queue) after all opaque bones of this model have written depth.
+     * Replays translucent mesh draws collected during immediate rendering (UI preview, Iris shadow
+     * pass, offscreen framebuffer, or disabled translucent queue) after all opaque bones of this
+     * model have written depth.
      */
     public void flushDeferred()
     {
