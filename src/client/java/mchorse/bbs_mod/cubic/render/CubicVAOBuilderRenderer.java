@@ -75,7 +75,7 @@ public class CubicVAOBuilderRenderer implements ICubicRenderer
         for (ModelCube cube : group.cubes)
         {
             String material = cube.material == null ? "" : cube.material;
-            BucketKey key = new BucketKey(material, 1F);
+            BucketKey key = new BucketKey(material, 1F, false);
 
             this.renderCube(buckets.computeIfAbsent(key, (k) -> new MaterialBucket()), stack, group, cube);
         }
@@ -83,7 +83,7 @@ public class CubicVAOBuilderRenderer implements ICubicRenderer
         for (ModelMesh mesh : group.meshes)
         {
             String material = mesh.material == null ? "" : mesh.material;
-            BucketKey key = new BucketKey(material, mesh.alpha);
+            BucketKey key = new BucketKey(material, mesh.alpha, mesh.translucent);
 
             this.renderMesh(buckets.computeIfAbsent(key, (k) -> new MaterialBucket()), stack, model, group, mesh);
         }
@@ -105,7 +105,7 @@ public class CubicVAOBuilderRenderer implements ICubicRenderer
             float[] t = BBSRendering.calculateTangents(v, n, u);
             BucketKey key = entry.getKey();
 
-            groupVaos.add(new ModelVAO(new ModelVAOData(v, n, t, u), key.material(), key.alpha()));
+            groupVaos.add(new ModelVAO(new ModelVAOData(v, n, t, u), key.material(), key.alpha(), key.translucent()));
         }
 
         if (!groupVaos.isEmpty())
@@ -215,7 +215,7 @@ public class CubicVAOBuilderRenderer implements ICubicRenderer
     }
 
 
-    private record BucketKey(String material, float alpha)
+    private record BucketKey(String material, float alpha, boolean translucent)
     {}
 
 

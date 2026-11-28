@@ -82,11 +82,20 @@ public class ObjTransparencyTest
         OBJMaterial sharedCarMat = new OBJMaterial("car_mat");
 
         check(approx(CubicModelLoader.resolveMeshAlpha("body", sharedCarMat), 1F), "Opaque group must stay 1.0");
+        check(!CubicModelLoader.isTranslucentMesh("body", sharedCarMat), "Opaque group must not be translucent");
         check(approx(CubicModelLoader.resolveMeshAlpha("wheel_fl", sharedCarMat), 1F), "Wheel group must stay 1.0");
-        check(approx(CubicModelLoader.resolveMeshAlpha("translucent", sharedCarMat), CubicModelLoader.DEFAULT_TRANSLUCENT_ALPHA), "translucent windshield must default to glass alpha");
-        check(approx(CubicModelLoader.resolveMeshAlpha("translucent_l_door", sharedCarMat), CubicModelLoader.DEFAULT_TRANSLUCENT_ALPHA), "translucent_l_door must default to glass alpha");
-        check(approx(CubicModelLoader.resolveMeshAlpha("Translucent_Headlight", sharedCarMat), CubicModelLoader.DEFAULT_TRANSLUCENT_ALPHA), "Case-insensitive translucent prefix must match");
-        check(approx(CubicModelLoader.resolveMeshAlpha("translucent_r", null), CubicModelLoader.DEFAULT_TRANSLUCENT_ALPHA), "translucent group with null material must default to glass alpha");
+        check(!CubicModelLoader.isTranslucentMesh("wheel_fl", sharedCarMat), "Wheel group must not be translucent");
+
+        check(approx(CubicModelLoader.resolveMeshAlpha("translucent", sharedCarMat), 1F), "translucent group without MTL d/Tr must keep 1.0 multiplier for PNG alpha");
+        check(CubicModelLoader.isTranslucentMesh("translucent", sharedCarMat), "translucent windshield must be marked translucent");
+        check(CubicModelLoader.isTranslucentMesh("translucent_l_door", sharedCarMat), "translucent_l_door must be marked translucent");
+        check(CubicModelLoader.isTranslucentMesh("Translucent_Headlight", sharedCarMat), "Case-insensitive translucent prefix must match");
+        check(CubicModelLoader.isTranslucentMesh("translucent_r", null), "translucent group with null material must be marked translucent");
+
+        check(approx(CubicModelLoader.resolveEffectiveAlpha(1F, true, true), 1F), "Translucent group with semi-transparent PNG must preserve PNG alpha verbatim");
+        check(approx(CubicModelLoader.resolveEffectiveAlpha(1F, true, false), CubicModelLoader.DEFAULT_TRANSLUCENT_ALPHA), "Translucent group with opaque PNG must fall back to default glass alpha");
+        check(approx(CubicModelLoader.resolveEffectiveAlpha(0.65F, true, true), 0.65F), "Explicit MTL d must always apply regardless of PNG alpha");
+        check(approx(CubicModelLoader.resolveEffectiveAlpha(1F, false, false), 1F), "Opaque group must stay 1.0");
 
         OBJMaterial customGlass = new OBJMaterial("custom_glass");
 
@@ -94,14 +103,17 @@ public class ObjTransparencyTest
         customGlass.hasAlpha = true;
 
         check(approx(CubicModelLoader.resolveMeshAlpha("translucent_f", customGlass), 0.65F), "Explicit MTL d must override translucent* default");
+        check(CubicModelLoader.isTranslucentMesh("translucent_f", customGlass), "Explicit MTL d < 1 must mark translucent");
         check(approx(CubicModelLoader.resolveMeshAlpha("window_pane", customGlass), 0.65F), "Explicit MTL d must apply to non-translucent-named groups");
+        check(CubicModelLoader.isTranslucentMesh("window_pane", customGlass), "Explicit MTL d < 1 must mark non-translucent-named groups translucent");
 
         OBJMaterial explicitOpaque = new OBJMaterial("opaque_override");
 
         explicitOpaque.alpha = 1F;
         explicitOpaque.hasAlpha = true;
 
-        check(approx(CubicModelLoader.resolveMeshAlpha("translucent_tail", explicitOpaque), 1F), "Explicit MTL d 1.0 must override translucent* default");
+        check(approx(CubicModelLoader.resolveMeshAlpha("translucent_tail", explicitOpaque), 1F), "Explicit MTL d 1.0 must stay 1.0");
+        check(!CubicModelLoader.isTranslucentMesh("translucent_tail", explicitOpaque), "Explicit MTL d 1.0 must override translucent* to opaque");
     }
 
 
@@ -111,6 +123,7 @@ public class ObjTransparencyTest
 
         glass.material = "car_mat";
         glass.alpha = 0.35F;
+        glass.translucent = true;
 
         MapType data = new MapType();
 
@@ -121,13 +134,31 @@ public class ObjTransparencyTest
         restored.fromData(data);
 
         check(approx(restored.alpha, 0.35F), "ModelMesh alpha must survive toData/fromData");
+        check(restored.translucent, "ModelMesh translucent flag must survive toData/fromData");
         check("car_mat".equals(restored.material), "ModelMesh material must survive toData/fromData");
+
+        ModelMesh pngGlass = new ModelMesh();
+
+        pngGlass.material = "car_mat";
+        pngGlass.translucent = true;
+
+        MapType pngData = new MapType();
+
+        pngGlass.toData(pngData);
+
+        ModelMesh restoredPng = new ModelMesh();
+
+        restoredPng.fromData(pngData);
+
+        check(approx(restoredPng.alpha, 1F), "PNG-alpha translucent mesh must keep alpha 1.0");
+        check(restoredPng.translucent, "PNG-alpha translucent mesh must survive toData/fromData");
 
         ModelMesh legacy = new ModelMesh();
 
         legacy.fromData(new MapType());
 
         check(approx(legacy.alpha, 1F), "ModelMesh without alpha key must default to 1.0");
+        check(!legacy.translucent, "ModelMesh without translucent key must default to false");
     }
 
 

@@ -5,10 +5,12 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.cubic.ModelInstance;
 import mchorse.bbs_mod.cubic.data.model.Model;
 import mchorse.bbs_mod.cubic.data.model.ModelGroup;
+import mchorse.bbs_mod.cubic.model.loaders.CubicModelLoader;
 import mchorse.bbs_mod.cubic.render.vao.ModelVAO;
 import mchorse.bbs_mod.cubic.render.vao.ModelVAORenderer;
 import mchorse.bbs_mod.cubic.weld.WeldBinding;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
+import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.forms.utils.FormMaterial;
 import mchorse.bbs_mod.forms.renderers.utils.FormMaterialLevels;
@@ -23,6 +25,7 @@ import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.interps.Lerps;
 import net.minecraft.client.gl.ShaderProgram;
 import net.minecraft.client.render.BufferBuilder;
+import net.minecraft.client.render.GameRenderer;
 import net.minecraft.client.render.LightmapTextureManager;
 import net.minecraft.client.render.OverlayTexture;
 import net.minecraft.client.util.math.MatrixStack;
@@ -169,11 +172,15 @@ public class CubicVAORenderer extends CubicCubeRenderer
             int light = groupLight;
             Color overlayColor = null;
             int culling = FormMaterial.CULLING_MODEL;
-            boolean translucentMesh = vao.alpha < 1F;
+            boolean translucentMesh = vao.translucent;
+            boolean allowTranslucentDefer = modelForm == null
+                || (modelForm.renderLayer.get() != Form.LAYER_SOLID && modelForm.renderLayer.get() != Form.LAYER_CUTOUT);
 
             if (plain)
             {
-                a *= vao.alpha;
+                boolean textureHasTranslucency = texture != null && texture.hasTranslucency();
+
+                a *= CubicModelLoader.resolveEffectiveAlpha(vao.alpha, translucentMesh, textureHasTranslucency);
 
                 if (modelForm != null)
                 {
@@ -209,73 +216,137 @@ public class CubicVAORenderer extends CubicCubeRenderer
             boolean modelCulling = this.model.isCulling();
             boolean effectiveCull = this.resolveCulling(culling, translucentMesh, modelCulling);
 
-            if (FormTranslucentQueue.needsSplit(this.program, this.stencilMap, texture, a))
-            {
-                int previousOverlayTexture = overlayColor != null ? FormOverlay.bind(overlayColor) : 0;
-                Matrix4f modelView = ModelVAORenderer.captureModelView(stack);
-                Matrix3f normalMat = new Matrix3f(stack.peek().getNormalMatrix());
-
-                this.applyCulling(effectiveCull, modelCulling);
-                FormTranslucentQueue.setPassMode(this.program, FormTranslucentQueue.PASS_OPAQUE);
-                ModelVAORenderer.render(this.program, vao, modelView, normalMat, r, g, b, a, light, overlay);
-                FormTranslucentQueue.setPassMode(this.program, FormTranslucentQueue.PASS_SINGLE);
-                this.restoreCulling(effectiveCull, modelCulling);
-
-                if (overlayColor != null)
-                {
-                    FormOverlay.unbind(previousOverlayTexture);
-                }
-
-                FormTranslucentQueue.add(new FormTranslucentQueue.ModelVAOCommand(vao, texture, modelView, normalMat, r, g, b, a, light, overlay, effectiveCull)
-                    .overlayColor(overlayColor));
-            }
-            else if (FormTranslucentQueue.needsWholeDefer(this.program, this.stencilMap, a))
-            {
-                /* Translucent meshes (glass) drop depth writes so panes do not occlude panes behind
-                 * them; uniform whole-model fades keep depth writes to preserve self-occlusion. */
-                Matrix4f modelView = ModelVAORenderer.captureModelView(stack);
-                Matrix3f normalMat = new Matrix3f(stack.peek().getNormalMatrix());
-                ShaderProgram program = this.program;
-
-                FormTranslucentQueue.add(new FormTranslucentQueue.ModelVAOCommand(vao, () -> program, FormTranslucentQueue.PASS_SINGLE, !translucentMesh, texture, modelView, normalMat, r, g, b, a, light, overlay, effectiveCull)
-                    .overlayColor(overlayColor));
-            }
-            else if (plain && translucentMesh)
-            {
-                /* Queue inactive (UI preview, Iris shaderpacks, or queue off): defer translucent
-                 * meshes until after this model's opaque bones have finished writing depth. */
-                if (this.deferredDraws == null)
-                {
-                    this.deferredDraws = new ArrayList<>();
-                }
-
-                this.deferredDraws.add(new DeferredDraw(
-                    vao,
-                    texture,
-                    overlayColor == null ? null : overlayColor.copy(),
-                    ModelVAORenderer.captureModelView(stack),
-                    new Matrix3f(stack.peek().getNormalMatrix()),
-                    r, g, b, a,
-                    light, overlay,
-                    effectiveCull
-                ));
-            }
-            else
-            {
-                int previousOverlayTexture = overlayColor != null ? FormOverlay.bind(overlayColor) : 0;
-
-                this.applyCulling(effectiveCull, modelCulling);
-                ModelVAORenderer.render(this.program, vao, stack, r, g, b, a, light, overlay);
-                this.restoreCulling(effectiveCull, modelCulling);
-
-                if (overlayColor != null)
-                {
-                    FormOverlay.unbind(previousOverlayTexture);
-                }
-            }
+            this.submitVao(stack, vao, texture, overlayColor, r, g, b, a, light, overlay, translucentMesh, allowTranslucentDefer, effectiveCull, modelCulling);
         }
 
         return false;
+    }
+
+
+    private void submitVao(
+        MatrixStack stack,
+        ModelVAO vao,
+        Texture texture,
+        Color overlayColor,
+        float r,
+        float g,
+        float b,
+        float a,
+        int light,
+        int overlay,
+        boolean translucentMesh,
+        boolean allowTranslucentDefer,
+        boolean effectiveCull,
+        boolean modelCulling
+    )
+    {
+        boolean plain = this.stencilMap == null;
+
+        if (plain && translucentMesh && allowTranslucentDefer && FormTranslucentQueue.canDeferIrisTranslucent())
+        {
+            /* Under Iris, defer translucent meshes (glass/lenses) into the post-deferred
+             * translucent pass with ENTITIES_TRANSLUCENT so sky, deferred lighting, and
+             * SSAO have already completed before glass blends over them. */
+            Matrix4f modelView = ModelVAORenderer.captureModelView(stack);
+            Matrix3f normalMat = new Matrix3f(stack.peek().getNormalMatrix());
+
+            FormTranslucentQueue.addDeferred(new FormTranslucentQueue.ModelVAOCommand(
+                vao,
+                GameRenderer::getRenderTypeEntityTranslucentCullProgram,
+                FormTranslucentQueue.PASS_SINGLE,
+                false,
+                texture,
+                modelView,
+                normalMat,
+                r, g, b, a,
+                light, overlay,
+                effectiveCull
+            ).overlayColor(overlayColor));
+        }
+        else if (plain && translucentMesh && allowTranslucentDefer && FormTranslucentQueue.isActive() && this.program.getUniform("PassMode") != null)
+        {
+            /* Vanilla world translucent pass: defer whole translucent mesh without depth writes
+             * so panes do not occlude interior geometry or panes behind them. */
+            Matrix4f modelView = ModelVAORenderer.captureModelView(stack);
+            Matrix3f normalMat = new Matrix3f(stack.peek().getNormalMatrix());
+            ShaderProgram program = this.program;
+
+            FormTranslucentQueue.add(new FormTranslucentQueue.ModelVAOCommand(
+                vao,
+                () -> program,
+                FormTranslucentQueue.PASS_SINGLE,
+                false,
+                texture,
+                modelView,
+                normalMat,
+                r, g, b, a,
+                light, overlay,
+                effectiveCull
+            ).overlayColor(overlayColor));
+        }
+        else if (FormTranslucentQueue.needsSplit(this.program, this.stencilMap, texture, a))
+        {
+            int previousOverlayTexture = overlayColor != null ? FormOverlay.bind(overlayColor) : 0;
+            Matrix4f modelView = ModelVAORenderer.captureModelView(stack);
+            Matrix3f normalMat = new Matrix3f(stack.peek().getNormalMatrix());
+
+            this.applyCulling(effectiveCull, modelCulling);
+            FormTranslucentQueue.setPassMode(this.program, FormTranslucentQueue.PASS_OPAQUE);
+            ModelVAORenderer.render(this.program, vao, modelView, normalMat, r, g, b, a, light, overlay);
+            FormTranslucentQueue.setPassMode(this.program, FormTranslucentQueue.PASS_SINGLE);
+            this.restoreCulling(effectiveCull, modelCulling);
+
+            if (overlayColor != null)
+            {
+                FormOverlay.unbind(previousOverlayTexture);
+            }
+
+            FormTranslucentQueue.add(new FormTranslucentQueue.ModelVAOCommand(vao, texture, modelView, normalMat, r, g, b, a, light, overlay, effectiveCull)
+                .overlayColor(overlayColor));
+        }
+        else if (FormTranslucentQueue.needsWholeDefer(this.program, this.stencilMap, a))
+        {
+            /* Uniform whole-model fades keep depth writes to preserve self-occlusion. */
+            Matrix4f modelView = ModelVAORenderer.captureModelView(stack);
+            Matrix3f normalMat = new Matrix3f(stack.peek().getNormalMatrix());
+            ShaderProgram program = this.program;
+
+            FormTranslucentQueue.add(new FormTranslucentQueue.ModelVAOCommand(vao, () -> program, FormTranslucentQueue.PASS_SINGLE, true, texture, modelView, normalMat, r, g, b, a, light, overlay, effectiveCull)
+                .overlayColor(overlayColor));
+        }
+        else if (plain && translucentMesh && allowTranslucentDefer)
+        {
+            /* Queue inactive (UI preview, Iris shadow pass, offscreen framebuffer, or queue off):
+             * defer translucent meshes until after this model's opaque bones have written depth. */
+            if (this.deferredDraws == null)
+            {
+                this.deferredDraws = new ArrayList<>();
+            }
+
+            this.deferredDraws.add(new DeferredDraw(
+                vao,
+                texture,
+                overlayColor == null ? null : overlayColor.copy(),
+                ModelVAORenderer.captureModelView(stack),
+                new Matrix3f(stack.peek().getNormalMatrix()),
+                r, g, b, a,
+                light, overlay,
+                effectiveCull
+            ));
+        }
+        else
+        {
+            int previousOverlayTexture = overlayColor != null ? FormOverlay.bind(overlayColor) : 0;
+
+            this.applyCulling(effectiveCull, modelCulling);
+            ModelVAORenderer.render(this.program, vao, stack, r, g, b, a, light, overlay);
+            this.restoreCulling(effectiveCull, modelCulling);
+
+            if (overlayColor != null)
+            {
+                FormOverlay.unbind(previousOverlayTexture);
+            }
+        }
     }
 
 

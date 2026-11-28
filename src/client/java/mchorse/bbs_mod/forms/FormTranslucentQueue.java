@@ -51,6 +51,7 @@ public class FormTranslucentQueue
 
     private static final List<DrawCommand> commands = new ArrayList<>();
     private static boolean active;
+    private static boolean frameOpen;
 
     /**
      * Camera-space origin of the form currently being drawn through the buffered vertex
@@ -111,6 +112,18 @@ public class FormTranslucentQueue
         return active && !BBSRendering.isIrisShadowPass();
     }
 
+
+    /**
+     * Whether explicitly translucent OBJ meshes (glass/lenses) should defer into Iris's
+     * post-deferred translucent pass at {@code RenderLayer.getTranslucent()}. Remains true
+     * while {@link #suspend()} pauses regular whole-model auto-splitting, and stays false
+     * during shadow passes, offscreen framebuffers, and UI previews.
+     */
+    public static boolean canDeferIrisTranslucent()
+    {
+        return frameOpen && BBSRendering.isIrisWorldShadersEnabled() && !BBSRendering.isIrisShadowPass();
+    }
+
     /**
      * Whether a draw splits into an immediate opaque pass (writes depth) + a deferred translucent
      * pass. Only when translucency is <em>intrinsic to the texture</em> and the colour is not
@@ -169,6 +182,28 @@ public class FormTranslucentQueue
         }
     }
 
+    /**
+     * Enqueues a draw directly into the open world frame's translucent flush even while
+     * {@link #suspend()} has paused regular auto-splitting (used for explicitly translucent
+     * OBJ meshes under Iris so they draw after {@code deferred} sky and lighting passes).
+     */
+    public static void addDeferred(DrawCommand command)
+    {
+        if (group != null && command != group)
+        {
+            group.children.add(command);
+        }
+        else if (frameOpen)
+        {
+            commands.add(command);
+        }
+        else
+        {
+            command.draw();
+            command.release();
+        }
+    }
+
     public static void begin()
     {
         release();
@@ -177,6 +212,7 @@ public class FormTranslucentQueue
          * defers and add() falls through to drawing right away. That is the same single-pass path
          * forms already take under a shaderpack — every pixel is drawn, just in entity order with
          * depth writes, the way it was before this mechanism existed. */
+        frameOpen = true;
         active = BBSSettings.translucencyQueue.get();
     }
 
@@ -205,6 +241,7 @@ public class FormTranslucentQueue
      */
     public static void flush()
     {
+        frameOpen = false;
         active = false;
 
         if (commands.isEmpty())
@@ -302,6 +339,7 @@ public class FormTranslucentQueue
         }
 
         sortOrigin = null;
+        frameOpen = false;
     }
 
     /**

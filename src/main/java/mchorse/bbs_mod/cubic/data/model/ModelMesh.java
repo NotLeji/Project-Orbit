@@ -25,8 +25,11 @@ public class ModelMesh implements IMapSerializable
      */
     public String material = "";
 
-    /** Per-mesh opacity (1 = opaque, &lt; 1 = translucent double-sided glass/material). */
+    /** Per-mesh opacity multiplier (1 = full texture alpha, &lt; 1 = scaled opacity). */
     public float alpha = 1F;
+
+    /** Whether this mesh renders as double-sided translucent geometry (MTL d/Tr &lt; 1 or MTS translucent* group). */
+    public boolean translucent;
 
     @Override
     public void fromData(MapType data)
@@ -38,6 +41,7 @@ public class ModelMesh implements IMapSerializable
         this.rotate.set(DataStorageUtils.vector3fFromData(data.getList("rotate"), this.rotate));
         this.material = data.getString("material", "");
         this.alpha = MathUtils.clamp(data.getFloat("alpha", 1F), 0F, 1F);
+        this.translucent = data.getBool("translucent", this.alpha < 1F);
 
         ListType vertices = data.getList("vertices");
         ListType uvs = data.getList("uvs");
@@ -107,6 +111,11 @@ public class ModelMesh implements IMapSerializable
         if (this.alpha < 1F)
         {
             data.putFloat("alpha", this.alpha);
+        }
+
+        if (this.translucent)
+        {
+            data.putBool("translucent", true);
         }
     }
 }

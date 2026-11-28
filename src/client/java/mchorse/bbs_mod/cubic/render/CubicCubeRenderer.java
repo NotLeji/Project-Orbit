@@ -369,7 +369,7 @@ public class CubicCubeRenderer implements ICubicRenderer
         moveBackFromPivot(stack, mesh.origin);
 
         ModelData baseData = mesh.baseData;
-        boolean translucentMesh = this.stencilMap == null && mesh.alpha < 1F;
+        boolean translucentMesh = this.stencilMap == null && (mesh.translucent || mesh.alpha < 1F);
         float prevA = this.a;
 
         if (translucentMesh)

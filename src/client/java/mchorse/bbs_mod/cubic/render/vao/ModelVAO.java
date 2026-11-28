@@ -9,6 +9,7 @@ public class ModelVAO implements IModelVAO
 {
     public final String material;
     public final float alpha;
+    public final boolean translucent;
 
     private int vao;
     private int vao2;
@@ -23,14 +24,21 @@ public class ModelVAO implements IModelVAO
 
     public ModelVAO(ModelVAOData data)
     {
-        this(data, "", 1F);
+        this(data, "", 1F, false);
     }
 
 
     public ModelVAO(ModelVAOData data, String material, float alpha)
     {
+        this(data, material, alpha, alpha < 1F);
+    }
+
+
+    public ModelVAO(ModelVAOData data, String material, float alpha, boolean translucent)
+    {
         this.material = material == null ? "" : material;
         this.alpha = alpha;
+        this.translucent = translucent;
 
         int currentVAO = GL30.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING);
 
