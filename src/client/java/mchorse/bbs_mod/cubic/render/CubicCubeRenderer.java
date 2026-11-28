@@ -369,6 +369,13 @@ public class CubicCubeRenderer implements ICubicRenderer
         moveBackFromPivot(stack, mesh.origin);
 
         ModelData baseData = mesh.baseData;
+        boolean translucentMesh = this.stencilMap == null && mesh.alpha < 1F;
+        float prevA = this.a;
+
+        if (translucentMesh)
+        {
+            this.a *= mesh.alpha;
+        }
 
         for (int i = 0, c = baseData.vertices.size() / 3; i < c; i++)
         {
@@ -407,7 +414,7 @@ public class CubicCubeRenderer implements ICubicRenderer
                 }
             }
 
-            /* Write vertices */
+            /* Write front-face vertices */
             this.normal.set(n1.x, n1.y, n1.z);
             stack.peek().getNormalMatrix().transform(this.normal);
             this.modelVertex.set(v1, u1, model);
@@ -422,8 +429,28 @@ public class CubicCubeRenderer implements ICubicRenderer
             stack.peek().getNormalMatrix().transform(this.normal);
             this.modelVertex.set(v3, u3, model);
             this.writeVertex(builder, stack, group, this.modelVertex, this.normal);
+
+            /* Emit reversed-winding back-face for double-sided CPU-path translucent meshes */
+            if (translucentMesh)
+            {
+                this.normal.set(-n1.x, -n1.y, -n1.z);
+                stack.peek().getNormalMatrix().transform(this.normal);
+                this.modelVertex.set(v1, u1, model);
+                this.writeVertex(builder, stack, group, this.modelVertex, this.normal);
+
+                this.normal.set(-n3.x, -n3.y, -n3.z);
+                stack.peek().getNormalMatrix().transform(this.normal);
+                this.modelVertex.set(v3, u3, model);
+                this.writeVertex(builder, stack, group, this.modelVertex, this.normal);
+
+                this.normal.set(-n2.x, -n2.y, -n2.z);
+                stack.peek().getNormalMatrix().transform(this.normal);
+                this.modelVertex.set(v2, u2, model);
+                this.writeVertex(builder, stack, group, this.modelVertex, this.normal);
+            }
         }
 
+        this.a = prevA;
         stack.pop();
     }
 

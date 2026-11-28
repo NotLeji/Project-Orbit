@@ -29,11 +29,36 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
 public class CubicModelLoader implements IModelLoader
 {
+    public static final float DEFAULT_TRANSLUCENT_ALPHA = 0.35F;
+
+
+    /**
+     * Resolves a mesh's default opacity from its MTL material and OBJ group name.
+     * Explicit MTL {@code d}/{@code Tr} values always take precedence; otherwise
+     * MTS-convention {@code translucent*} groups default to tinted glass opacity.
+     */
+    public static float resolveMeshAlpha(String groupName, OBJMaterial material)
+    {
+        if (material != null && material.hasAlpha)
+        {
+            return material.alpha;
+        }
+
+        if (groupName != null && groupName.toLowerCase(Locale.ROOT).startsWith("translucent"))
+        {
+            return DEFAULT_TRANSLUCENT_ALPHA;
+        }
+
+        return 1F;
+    }
+
+
     @Override
     public ModelInstance load(String id, ModelManager models, Link model, Collection<Link> links, MapType config)
     {
@@ -97,6 +122,7 @@ public class CubicModelLoader implements IModelLoader
                     ModelMesh modelMesh = new ModelMesh();
 
                     modelMesh.material = mesh.material == null ? "" : mesh.material.name;
+                    modelMesh.alpha = resolveMeshAlpha(entry.getKey(), mesh.material);
                     modelMesh.baseData.fill(mesh, theModel.textureWidth, theModel.textureHeight);
                     group.meshes.add(modelMesh);
                 }

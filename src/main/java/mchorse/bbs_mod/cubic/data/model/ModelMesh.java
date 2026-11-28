@@ -4,6 +4,7 @@ import mchorse.bbs_mod.data.DataStorageUtils;
 import mchorse.bbs_mod.data.IMapSerializable;
 import mchorse.bbs_mod.data.types.ListType;
 import mchorse.bbs_mod.data.types.MapType;
+import mchorse.bbs_mod.utils.MathUtils;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 
@@ -24,6 +25,9 @@ public class ModelMesh implements IMapSerializable
      */
     public String material = "";
 
+    /** Per-mesh opacity (1 = opaque, &lt; 1 = translucent double-sided glass/material). */
+    public float alpha = 1F;
+
     @Override
     public void fromData(MapType data)
     {
@@ -33,6 +37,7 @@ public class ModelMesh implements IMapSerializable
         this.origin.set(DataStorageUtils.vector3fFromData(data.getList("origin"), this.origin));
         this.rotate.set(DataStorageUtils.vector3fFromData(data.getList("rotate"), this.rotate));
         this.material = data.getString("material", "");
+        this.alpha = MathUtils.clamp(data.getFloat("alpha", 1F), 0F, 1F);
 
         ListType vertices = data.getList("vertices");
         ListType uvs = data.getList("uvs");
@@ -97,6 +102,11 @@ public class ModelMesh implements IMapSerializable
         if (!this.material.isEmpty())
         {
             data.putString("material", this.material);
+        }
+
+        if (this.alpha < 1F)
+        {
+            data.putFloat("alpha", this.alpha);
         }
     }
 }

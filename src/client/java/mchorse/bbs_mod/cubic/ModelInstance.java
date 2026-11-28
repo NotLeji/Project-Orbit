@@ -167,8 +167,8 @@ public class ModelInstance implements IModelInstance
     /** Whether the VAO bake skipped some groups (shape-keyed meshes) — those render immediate via the hybrid path. */
     private boolean partialVaos;
 
-    /** Per group, the geometry split into one VAO per material name (empty key = default texture). */
-    private Map<ModelGroup, Map<String, ModelVAO>> vaos = new HashMap<>();
+    /** Per group, the geometry split into one VAO per (material, alpha) bucket. */
+    private Map<ModelGroup, List<ModelVAO>> vaos = new HashMap<>();
 
     public transient Matrix4f lastBaseTransform;
     public transient Form form;
@@ -228,7 +228,7 @@ public class ModelInstance implements IModelInstance
         return this.animations;
     }
 
-    public Map<ModelGroup, Map<String, ModelVAO>> getVaos()
+    public Map<ModelGroup, List<ModelVAO>> getVaos()
     {
         return this.vaos;
     }
@@ -433,11 +433,11 @@ public class ModelInstance implements IModelInstance
 
             for (ModelGroup group : rebaked)
             {
-                Map<String, ModelVAO> groupVaos = this.vaos.remove(group);
+                List<ModelVAO> groupVaos = this.vaos.remove(group);
 
                 if (groupVaos != null)
                 {
-                    for (ModelVAO vao : groupVaos.values())
+                    for (ModelVAO vao : groupVaos)
                     {
                         vao.delete();
                     }
@@ -479,9 +479,9 @@ public class ModelInstance implements IModelInstance
 
     public void delete()
     {
-        for (Map<String, ModelVAO> groupVaos : this.vaos.values())
+        for (List<ModelVAO> groupVaos : this.vaos.values())
         {
-            for (ModelVAO value : groupVaos.values())
+            for (ModelVAO value : groupVaos)
             {
                 value.delete();
             }
@@ -744,6 +744,7 @@ public class ModelInstance implements IModelInstance
         Texture defaultTextureObject = BBSModClient.getTextures().getLastBound();
 
         CubicRenderer.processRenderModel(renderProcessor, null, stack, model);
+        renderProcessor.flushDeferred();
 
         boolean hasGeometry = entry != null ? entry.hasGeometry : builder != null;
 
@@ -927,7 +928,7 @@ public class ModelInstance implements IModelInstance
                 continue;
             }
 
-            Map<String, ModelVAO> groupVaos = this.vaos.get(group);
+            List<ModelVAO> groupVaos = this.vaos.get(group);
 
             if ((weldedGroups.contains(group) && WeldBinding.hasActiveSeam(bindings, group)) || groupVaos == null || groupVaos.isEmpty())
             {
@@ -963,6 +964,7 @@ public class ModelInstance implements IModelInstance
 
                 renderProcessor.setColor(color.r, color.g, color.b, color.a);
                 CubicRenderer.processRenderModel(renderProcessor, null, stack, model);
+                renderProcessor.flushDeferred();
             }
             else
             {
