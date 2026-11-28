@@ -62,7 +62,7 @@ Conventions across this file:
 
 | Tool | Mode | Parameters (`*` required) | Gotchas |
 |---|---|---|---|
-| `bbs_storyboard_preview` | read | `id`, `ticks` (int array, **1..16**), `start` (default `0`), `end` (default `60`), `step` (default `15`), `cameraPov` (bool, default `true`), `cellWidth` (`120..640`, default `320`) | Best pre-export check! Renders up to 16 offscreen frames stitched into one PNG + saves PNGs under `config/bbs/settings/screenshots/mcp_storyboard_<ts>/`. Mutates `ws.cursor` while stepping. Throws if frame count > 16. If it times out on large frames, fall back to `bbs_camera_preview` / `mc_ai_vision`. |
+| `bbs_storyboard_preview` | read | `id`, `ticks` (int array, **1..16**), `start` (default `0`), `end` (default `60`), `step` (default `15`), `cameraPov` (bool, default `true`), `cellWidth` (`120..640`, default `320`) | Best pre-export check! Renders up to 16 offscreen frames stitched into one PNG + saves PNGs under `config/bbs/settings/screenshots/mcp_storyboard_<ts>/`. Mutates `ws.cursor` while stepping. Throws if frame count > 16. |
 | `bbs_camera_preview` | write | `tick*` (int), `id` | Seeks AI workspace to `tick` in `film_camera` mode and returns offscreen PNG + metadata. Safe way to preview `tick=0`. |
 | `bbs_screenshot` | read | `target` (`ai_workspace` [default] \| `user_screen`) | `ai_workspace` captures offscreen via `McpVisionRenderer`; `user_screen` requires `mcpAllowUserControl=true`. |
 | `bbs_session_status` | read | *(none)* | Combined snapshot: game status, AI workspace (`openFilmId`, `cursor`, `playing`), AI player, user panel, export status, playerPos. Always call first. |

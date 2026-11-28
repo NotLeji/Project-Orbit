@@ -276,9 +276,9 @@ public class McpProtocol
         {
             return errorResponse(id, ERR_INVALID_PARAMS, e.getMessage());
         }
-        catch (Exception e)
+        catch (Throwable t)
         {
-            String msg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+            String msg = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
 
             return errorResponse(id, ERR_SERVER, msg);
         }

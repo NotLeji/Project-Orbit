@@ -21,7 +21,7 @@ All 93 tools are documented by domain in `references/`. Read the matching refere
 ## Mandatory 5-Phase Workflow
 
 1. **Discover first.** Never assume coordinates, model keys, bones, clip types, or existing films.
-   - Run `bbs_session_status` (or `mc_get_status`; fallback `bbs_ui_state` + `mc_list_entities` if status errors) for active dimension, player position, workspace state.
+   - Run `bbs_session_status` (or `mc_get_status`) for active dimension, player position, workspace state.
    - Run `mc_world_scan(action="heightmap", x, z)` before placing any actor, light, or camera.
    - Run `bbs_model_search` + `bbs_model_inspect(model)` before setting models, poses, or bone keyframes.
    - Run `bbs_camera_clip_types(type?)`, `bbs_form_types(type?)`, or `bbs_assets_list(type)` when unsure of exact property keys or asset paths.

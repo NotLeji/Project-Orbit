@@ -39,6 +39,7 @@ import net.minecraft.client.texture.NativeImage;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -604,7 +605,7 @@ public class BbsDirectorClientTools
                 });
 
                 McpVisionRenderer.CaptureResult capture = McpVisionRenderer.requestCapture(pose);
-                NativeImage img = NativeImage.read(capture.pngBytes());
+                NativeImage img = NativeImage.read(new ByteArrayInputStream(capture.pngBytes()));
                 File frameFile = new File(outDir, String.format("frame_%02d_t%d.png", i, tick));
                 img.writeTo(frameFile);
                 savedFiles.add(frameFile.getAbsolutePath());

@@ -32,6 +32,11 @@ public class McpProtocolTest
             return McpProtocol.textResult("mutated");
         }));
 
+        registry.register(new McpTool("error_probe", "Throws Error", false, schema, (params) ->
+        {
+            throw new OutOfMemoryError("simulated stack overflow");
+        }));
+
         McpServer server = new McpServer(registry);
         int port = server.start(0, "secret-token", true);
 
@@ -85,6 +90,24 @@ public class McpProtocolTest
             if (!callJson.has("result") || callJson.getAsJsonObject("result").getAsJsonArray("content").isEmpty())
             {
                 throw new AssertionError("Invalid ping response: " + callResp.body());
+            }
+
+            /* java.lang.Error inside tool returns -32000 instead of hanging HTTP */
+            String errBody = "{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"tools/call\",\"params\":{\"name\":\"error_probe\",\"arguments\":{}}}";
+            HttpResponse<String> errResp = client.send(
+                HttpRequest.newBuilder(uri)
+                    .header("Authorization", "Bearer secret-token")
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(errBody))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()
+            );
+
+            JsonObject errJson = JsonParser.parseString(errResp.body()).getAsJsonObject();
+
+            if (errResp.statusCode() != 200 || !errJson.has("error") || errJson.getAsJsonObject("error").get("code").getAsInt() != -32000)
+            {
+                throw new AssertionError("Expected -32000 error on Throwable, got: " + errResp.body());
             }
 
             /* Read-only blocks mutating tool */

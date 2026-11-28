@@ -32,7 +32,7 @@ Under default settings (`mcpAllowUserControl=false`):
   - `record_step`: `ticks` (`1..200`, default `1`) — Manually samples `ticks` frames into active recording without waiting for server ticks.
   - `record_stop`: Stops recording, writes action clips offset by `+startTick`, and saves film via `FilmBridge`.
   - `record_status`: Inspect active recording state.
-- **Recording quirk**: While recording is active, `McpAgentManager.tick(server)` **automatically samples every real server tick** alongside `mc_ai_player(action="move")` multi-tick interpolation. Despawning `[BBS AI]` auto-stops recording.
+- **Recording quirk**: While recording is active, `McpAgentManager.tick(server)` **automatically samples every real server tick** alongside `mc_ai_player(action="move")` multi-tick interpolation. Calling `record_step` immediately does NOT advance `move`'s server-tick queue — let real server ticks advance multi-step `move`, or use `move(steps=1)` between `record_step` calls. Despawning `[BBS AI]` auto-stops recording.
 
 ---
 

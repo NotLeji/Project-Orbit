@@ -15,8 +15,8 @@ import java.util.UUID;
  */
 public class McpAgentManager
 {
-    private static final McpAgentManager INSTANCE = new McpAgentManager();
     private static final UUID DEFAULT_AGENT_UUID = UUID.nameUUIDFromBytes("bbs:mcp_ai_player:default".getBytes(StandardCharsets.UTF_8));
+    private static final McpAgentManager INSTANCE = new McpAgentManager();
 
     private final McpAgentSession defaultSession = new McpAgentSession("default", DEFAULT_AGENT_UUID);
 

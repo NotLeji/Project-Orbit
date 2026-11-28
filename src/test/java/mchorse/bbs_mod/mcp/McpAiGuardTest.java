@@ -123,6 +123,11 @@ public class McpAiGuardTest
             throw new AssertionError("Unexpected McpAgentConfig defaults");
         }
 
+        if (McpAgentManager.getInstance().getDefaultSession().getAgentUuid() == null)
+        {
+            throw new AssertionError("Expected default AI agent UUID to be initialized");
+        }
+
         if (McpAgentManager.isUserControlAllowed())
         {
             throw new AssertionError("Expected user control to be disallowed by default");
