@@ -97,6 +97,7 @@
 3. [ ] Add Mark In / Mark Out range selection for queueing renders (DaVinci Resolve style)
 4. [ ] Add FBX model support and additional formats (similar to S&B addon)
 5. [x] Expand MCP controls with an independent AI player (including its own vision) so AI does not disrupt user player controls
+6. [ ] Make Achivement System for making tutorial fun and not feeling under pressure and forcibly to watch the tutorial
 
 ### Addon System Goals
 
