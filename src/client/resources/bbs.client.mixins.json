@@ -89,7 +89,8 @@
         "SystemToastPovAccessor",
         "AbstractSoundInstanceAccessor",
         "DrawContextGuiMixin",
-        "SoundManagerMixin"
+        "SoundManagerMixin",
+        "GlyphAtlasTextureMixin"
     ],
     "injectors": {
         "defaultRequire": 1

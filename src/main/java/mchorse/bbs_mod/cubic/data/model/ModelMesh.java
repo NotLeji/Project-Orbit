@@ -4,6 +4,7 @@ import mchorse.bbs_mod.data.DataStorageUtils;
 import mchorse.bbs_mod.data.IMapSerializable;
 import mchorse.bbs_mod.data.types.ListType;
 import mchorse.bbs_mod.data.types.MapType;
+import mchorse.bbs_mod.utils.MathUtils;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 
@@ -24,6 +25,12 @@ public class ModelMesh implements IMapSerializable
      */
     public String material = "";
 
+    /** Per-mesh opacity multiplier (1 = full texture alpha, &lt; 1 = scaled opacity). */
+    public float alpha = 1F;
+
+    /** Whether this mesh renders as double-sided translucent geometry (MTL d/Tr &lt; 1 or MTS translucent* group). */
+    public boolean translucent;
+
     @Override
     public void fromData(MapType data)
     {
@@ -33,6 +40,8 @@ public class ModelMesh implements IMapSerializable
         this.origin.set(DataStorageUtils.vector3fFromData(data.getList("origin"), this.origin));
         this.rotate.set(DataStorageUtils.vector3fFromData(data.getList("rotate"), this.rotate));
         this.material = data.getString("material", "");
+        this.alpha = MathUtils.clamp(data.getFloat("alpha", 1F), 0F, 1F);
+        this.translucent = data.getBool("translucent", this.alpha < 1F);
 
         ListType vertices = data.getList("vertices");
         ListType uvs = data.getList("uvs");
@@ -97,6 +106,16 @@ public class ModelMesh implements IMapSerializable
         if (!this.material.isEmpty())
         {
             data.putString("material", this.material);
+        }
+
+        if (this.alpha < 1F)
+        {
+            data.putFloat("alpha", this.alpha);
+        }
+
+        if (this.translucent)
+        {
+            data.putBool("translucent", true);
         }
     }
 }

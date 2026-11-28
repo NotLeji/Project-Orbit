@@ -18,7 +18,7 @@ out vec4 fragColor;
 
 void main()
 {
-    vec4 color = bbs_pixelart(Sampler0, texCoord0) * vertexColor * ColorModulator;
+    vec4 color = bbs_pixelart_glyph(Sampler0, texCoord0) * vertexColor * ColorModulator;
 
     /* Vanilla discards below 0.1, which would eat the smoothed edge of a glyph */
     if (color.a < 0.01)

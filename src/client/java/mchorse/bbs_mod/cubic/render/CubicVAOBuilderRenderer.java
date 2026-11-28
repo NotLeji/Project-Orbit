@@ -18,7 +18,6 @@ import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,29 +36,24 @@ public class CubicVAOBuilderRenderer implements ICubicRenderer
     private final static Vector2f u2 = new Vector2f();
     private final static Vector2f u3 = new Vector2f();
 
-    private Map<ModelGroup, Map<String, ModelVAO>> model;
+    private Map<ModelGroup, List<ModelVAO>> model;
 
     /* Temporary variables to avoid allocating and GC vectors */
     private ModelVertex modelVertex = new ModelVertex();
     private Vector3f normal = new Vector3f();
     private Vector4f vertex = new Vector4f();
 
-    public CubicVAOBuilderRenderer(Map<ModelGroup, Map<String, ModelVAO>> model)
+
+    public CubicVAOBuilderRenderer(Map<ModelGroup, List<ModelVAO>> model)
     {
         this.model = model;
     }
 
-    /** Accumulated triangle data for a single material within a group. */
-    private static class MaterialBucket
-    {
-        private final List<Float> vertices = new ArrayList<>();
-        private final List<Float> normals = new ArrayList<>();
-        private final List<Float> uvs = new ArrayList<>();
-    }
 
     @Override
     public void applyGroupTransformations(MatrixStack stack, ModelGroup group)
     {}
+
 
     @Override
     public boolean renderGroup(BufferBuilder builder, MatrixStack stack, ModelGroup group, Model model)
@@ -74,27 +68,29 @@ public class CubicVAOBuilderRenderer implements ICubicRenderer
             }
         }
 
-        /* Split a group's geometry by material so each material can be drawn with its own
-         * texture: a cube or a mesh belongs to the material it names, the default ("") otherwise. */
-        Map<String, MaterialBucket> buckets = new LinkedHashMap<>();
+        /* Split a group's geometry by (material, alpha) so each material draws with its own
+         * texture and translucent meshes stay separate from opaque geometry in the same group. */
+        Map<BucketKey, MaterialBucket> buckets = new LinkedHashMap<>();
 
         for (ModelCube cube : group.cubes)
         {
             String material = cube.material == null ? "" : cube.material;
+            BucketKey key = new BucketKey(material, 1F, false);
 
-            this.renderCube(buckets.computeIfAbsent(material, (k) -> new MaterialBucket()), stack, group, cube);
+            this.renderCube(buckets.computeIfAbsent(key, (k) -> new MaterialBucket()), stack, group, cube);
         }
 
         for (ModelMesh mesh : group.meshes)
         {
             String material = mesh.material == null ? "" : mesh.material;
+            BucketKey key = new BucketKey(material, mesh.alpha, mesh.translucent);
 
-            this.renderMesh(buckets.computeIfAbsent(material, (k) -> new MaterialBucket()), stack, model, group, mesh);
+            this.renderMesh(buckets.computeIfAbsent(key, (k) -> new MaterialBucket()), stack, model, group, mesh);
         }
 
-        Map<String, ModelVAO> groupVaos = new HashMap<>();
+        List<ModelVAO> groupVaos = new ArrayList<>();
 
-        for (Map.Entry<String, MaterialBucket> entry : buckets.entrySet())
+        for (Map.Entry<BucketKey, MaterialBucket> entry : buckets.entrySet())
         {
             MaterialBucket bucket = entry.getValue();
 
@@ -107,8 +103,9 @@ public class CubicVAOBuilderRenderer implements ICubicRenderer
             float[] n = CollectionUtils.toArray(bucket.normals);
             float[] u = CollectionUtils.toArray(bucket.uvs);
             float[] t = BBSRendering.calculateTangents(v, n, u);
+            BucketKey key = entry.getKey();
 
-            groupVaos.put(entry.getKey(), new ModelVAO(new ModelVAOData(v, n, t, u)));
+            groupVaos.add(new ModelVAO(new ModelVAOData(v, n, t, u), key.material(), key.alpha(), key.translucent()));
         }
 
         if (!groupVaos.isEmpty())
@@ -215,5 +212,18 @@ public class CubicVAOBuilderRenderer implements ICubicRenderer
         bucket.normals.add(normal.z);
         bucket.uvs.add(vertex.uv.x);
         bucket.uvs.add(vertex.uv.y);
+    }
+
+
+    private record BucketKey(String material, float alpha, boolean translucent)
+    {}
+
+
+    /** Accumulated triangle data for a single (material, alpha) bucket within a group. */
+    private static class MaterialBucket
+    {
+        private final List<Float> vertices = new ArrayList<>();
+        private final List<Float> normals = new ArrayList<>();
+        private final List<Float> uvs = new ArrayList<>();
     }
 }

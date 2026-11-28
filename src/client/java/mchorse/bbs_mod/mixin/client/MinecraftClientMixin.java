@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.mixin.client;
 
 import mchorse.bbs_mod.BBSModClient;
+import mchorse.bbs_mod.client.FlawlessFrames;
 import mchorse.bbs_mod.client.PreviewSnap;
 import mchorse.bbs_mod.forms.structure.StructureWand;
 import mchorse.bbs_mod.lezylight.LightRegistry;
@@ -76,6 +77,16 @@ public class MinecraftClientMixin
         if (supportedScreen)
         {
             BBSModClient.getFilms().update();
+        }
+    }
+
+
+    @Inject(method = "openGameMenu", at = @At("HEAD"), cancellable = true)
+    private void bbs$skipLostFocusPauseDuringExport(boolean pauseOnly, CallbackInfo ci)
+    {
+        if (pauseOnly && FlawlessFrames.isActive())
+        {
+            ci.cancel();
         }
     }
 }

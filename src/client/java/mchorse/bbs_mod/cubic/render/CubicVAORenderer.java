@@ -5,10 +5,12 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.cubic.ModelInstance;
 import mchorse.bbs_mod.cubic.data.model.Model;
 import mchorse.bbs_mod.cubic.data.model.ModelGroup;
+import mchorse.bbs_mod.cubic.model.loaders.CubicModelLoader;
 import mchorse.bbs_mod.cubic.render.vao.ModelVAO;
 import mchorse.bbs_mod.cubic.render.vao.ModelVAORenderer;
 import mchorse.bbs_mod.cubic.weld.WeldBinding;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
+import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.forms.utils.FormMaterial;
 import mchorse.bbs_mod.forms.renderers.utils.FormMaterialLevels;
@@ -23,15 +25,18 @@ import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.interps.Lerps;
 import net.minecraft.client.gl.ShaderProgram;
 import net.minecraft.client.render.BufferBuilder;
+import net.minecraft.client.render.GameRenderer;
 import net.minecraft.client.render.LightmapTextureManager;
 import net.minecraft.client.render.OverlayTexture;
 import net.minecraft.client.util.math.MatrixStack;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 
-import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 public class CubicVAORenderer extends CubicCubeRenderer
 {
@@ -45,6 +50,8 @@ public class CubicVAORenderer extends CubicCubeRenderer
      * other group still rides its VAO on the GPU. Null keeps the plain all-VAO behaviour for unwelded models.
      */
     private Set<ModelGroup> weldedGroups;
+    private List<DeferredDraw> deferredDraws;
+
 
     public CubicVAORenderer(ShaderProgram program, ModelInstance model, int light, int overlay, StencilMap stencilMap, ShapeKeys shapeKeys, Function<String, Link> textureResolver)
     {
@@ -88,7 +95,7 @@ public class CubicVAORenderer extends CubicCubeRenderer
             return this.cpuGroups.contains(group);
         }
 
-        Map<String, ModelVAO> groupVaos = this.model.getVaos().get(group);
+        List<ModelVAO> groupVaos = this.model.getVaos().get(group);
 
         /* A welded bone tessellates on the CPU only while its seam actually bends — at rest it rides
          * its VAO like everything else. Groups with no VAO (shape-keyed meshes) always render immediate. */
@@ -97,10 +104,11 @@ public class CubicVAORenderer extends CubicCubeRenderer
         return welded || groupVaos == null || groupVaos.isEmpty();
     }
 
+
     @Override
     public boolean renderGroup(BufferBuilder builder, MatrixStack stack, ModelGroup group, Model model)
     {
-        Map<String, ModelVAO> groupVaos = this.model.getVaos().get(group);
+        List<ModelVAO> groupVaos = this.model.getVaos().get(group);
 
         if (this.weldedGroups != null)
         {
@@ -147,36 +155,17 @@ public class CubicVAORenderer extends CubicCubeRenderer
         boolean plain = this.stencilMap == null;
         boolean hurtFlash = this.overlay != OverlayTexture.DEFAULT_UV;
 
-        /* One draw per material; bind that material's resolved texture before each. */
-        for (Map.Entry<String, ModelVAO> entry : groupVaos.entrySet())
+        /* One draw per (material, alpha) VAO; bind that material's resolved texture before each. */
+        for (ModelVAO vao : groupVaos)
         {
-            String material = entry.getKey();
+            String material = vao.material;
 
             if (!this.materialVisibility.test(material))
             {
                 continue;
             }
 
-            Texture texture = null;
-
-            if (this.textureResolver != null)
-            {
-                Link link = this.textureResolver.apply(material);
-
-                if (link != null)
-                {
-                    texture = BBSModClient.getTextures().getTexture(link);
-                    texture = FormPbr.resolveAlbedo(modelForm, material, link, texture);
-                    BBSModClient.getTextures().bindTexture(texture);
-                }
-            }
-
-            if (texture == null)
-            {
-                /* No per-material override — the draw uses the form's base texture bound earlier. */
-                texture = BBSModClient.getTextures().getLastBound();
-            }
-
+            Texture texture = this.resolveTexture(modelForm, material);
             float r = groupR;
             float g = groupG;
             float b = groupB;
@@ -184,9 +173,16 @@ public class CubicVAORenderer extends CubicCubeRenderer
             int light = groupLight;
             Color overlayColor = null;
             int culling = FormMaterial.CULLING_MODEL;
+            boolean translucentMesh = vao.translucent;
+            boolean allowTranslucentDefer = modelForm == null
+                || (modelForm.renderLayer.get() != Form.LAYER_SOLID && modelForm.renderLayer.get() != Form.LAYER_CUTOUT);
 
             if (plain)
             {
+                boolean textureHasTranslucency = texture != null && texture.hasTranslucency();
+
+                a *= CubicModelLoader.resolveEffectiveAlpha(vao.alpha, translucentMesh, textureHasTranslucency);
+
                 if (modelForm != null)
                 {
                     Color materialColor = FormMaterialLevels.materialColor(modelForm, material);
@@ -218,56 +214,307 @@ public class CubicVAORenderer extends CubicCubeRenderer
             }
 
             int overlay = overlayColor != null ? 0 : this.overlay;
-            int previousOverlayTexture = overlayColor != null ? FormOverlay.bind(overlayColor) : 0;
             boolean modelCulling = this.model.isCulling();
-            boolean cullOverride = culling != FormMaterial.CULLING_MODEL && (culling == FormMaterial.CULLING_ON) != modelCulling;
+            boolean effectiveCull = this.resolveCulling(culling, translucentMesh, modelCulling);
 
-            if (cullOverride)
+            this.submitVao(stack, vao, texture, overlayColor, r, g, b, a, light, overlay, translucentMesh, allowTranslucentDefer, effectiveCull, modelCulling);
+        }
+
+        return false;
+    }
+
+
+    private void submitVao(
+        MatrixStack stack,
+        ModelVAO vao,
+        Texture texture,
+        Color overlayColor,
+        float r,
+        float g,
+        float b,
+        float a,
+        int light,
+        int overlay,
+        boolean translucentMesh,
+        boolean allowTranslucentDefer,
+        boolean effectiveCull,
+        boolean modelCulling
+    )
+    {
+        boolean plain = this.stencilMap == null;
+
+        if (plain && translucentMesh && allowTranslucentDefer && FormTranslucentQueue.canDeferIrisTranslucent())
+        {
+            /* Under Iris, defer translucent meshes (glass/lenses) into the post-deferred
+             * translucent pass with ENTITIES_TRANSLUCENT so sky, deferred lighting, and
+             * SSAO have already completed before glass blends over them. */
+            FormTranslucentQueue.addDeferred(this.createVaoCommand(
+                stack, vao, GameRenderer::getRenderTypeEntityTranslucentCullProgram,
+                FormTranslucentQueue.PASS_SINGLE, false, texture, overlayColor,
+                r, g, b, a, light, overlay, effectiveCull
+            ));
+        }
+        else if (plain && translucentMesh && allowTranslucentDefer && FormTranslucentQueue.isActive() && this.program.getUniform("PassMode") != null)
+        {
+            /* Vanilla world translucent pass: defer whole translucent mesh without depth writes
+             * so panes do not occlude interior geometry or panes behind them. */
+            ShaderProgram program = this.program;
+
+            FormTranslucentQueue.add(this.createVaoCommand(
+                stack, vao, () -> program,
+                FormTranslucentQueue.PASS_SINGLE, false, texture, overlayColor,
+                r, g, b, a, light, overlay, effectiveCull
+            ));
+        }
+        else if (FormTranslucentQueue.needsSplit(this.program, this.stencilMap, texture, a))
+        {
+            int previousOverlayTexture = overlayColor != null ? FormOverlay.bind(overlayColor) : 0;
+            Matrix4f modelView = ModelVAORenderer.captureModelView(stack);
+            Matrix3f normalMat = new Matrix3f(stack.peek().getNormalMatrix());
+
+            this.applyCulling(effectiveCull, modelCulling);
+            FormTranslucentQueue.setPassMode(this.program, FormTranslucentQueue.PASS_OPAQUE);
+            ModelVAORenderer.render(this.program, vao, modelView, normalMat, r, g, b, a, light, overlay);
+            FormTranslucentQueue.setPassMode(this.program, FormTranslucentQueue.PASS_SINGLE);
+            this.restoreCulling(effectiveCull, modelCulling);
+
+            if (overlayColor != null)
             {
-                if (culling == FormMaterial.CULLING_ON) RenderSystem.enableCull();
-                else RenderSystem.disableCull();
+                FormOverlay.unbind(previousOverlayTexture);
             }
 
-            if (FormTranslucentQueue.needsSplit(this.program, this.stencilMap, texture, a))
-            {
-                Matrix4f modelView = ModelVAORenderer.captureModelView(stack);
-                Matrix3f normalMat = new Matrix3f(stack.peek().getNormalMatrix());
+            FormTranslucentQueue.add(new FormTranslucentQueue.ModelVAOCommand(vao, texture, modelView, normalMat, r, g, b, a, light, overlay, effectiveCull)
+                .overlayColor(overlayColor));
+        }
+        else if (FormTranslucentQueue.needsWholeDefer(this.program, this.stencilMap, a))
+        {
+            /* Uniform whole-model fades keep depth writes to preserve self-occlusion. */
+            ShaderProgram program = this.program;
 
-                FormTranslucentQueue.setPassMode(this.program, FormTranslucentQueue.PASS_OPAQUE);
-                ModelVAORenderer.render(this.program, entry.getValue(), modelView, normalMat, r, g, b, a, light, overlay);
-                FormTranslucentQueue.setPassMode(this.program, FormTranslucentQueue.PASS_SINGLE);
-
-                FormTranslucentQueue.add(new FormTranslucentQueue.ModelVAOCommand(entry.getValue(), texture, modelView, normalMat, r, g, b, a, light, overlay, this.model.isCulling())
-                    .overlayColor(overlayColor));
-            }
-            else if (FormTranslucentQueue.needsWholeDefer(this.program, this.stencilMap, a))
+            FormTranslucentQueue.add(this.createVaoCommand(
+                stack, vao, () -> program,
+                FormTranslucentQueue.PASS_SINGLE, true, texture, overlayColor,
+                r, g, b, a, light, overlay, effectiveCull
+            ));
+        }
+        else if (plain && translucentMesh && allowTranslucentDefer)
+        {
+            /* Queue inactive (UI preview, Iris shadow pass, offscreen framebuffer, or queue off):
+             * defer translucent meshes until after this model's opaque bones have written depth. */
+            if (this.deferredDraws == null)
             {
-                /* A uniform colour fade defers the whole draw into the sorted end-of-frame pass
-                 * with depth kept on, so the faded model still self-occludes. */
-                Matrix4f modelView = ModelVAORenderer.captureModelView(stack);
-                Matrix3f normalMat = new Matrix3f(stack.peek().getNormalMatrix());
-                ShaderProgram program = this.program;
-
-                FormTranslucentQueue.add(new FormTranslucentQueue.ModelVAOCommand(entry.getValue(), () -> program, FormTranslucentQueue.PASS_SINGLE, true, texture, modelView, normalMat, r, g, b, a, light, overlay, this.model.isCulling())
-                    .overlayColor(overlayColor));
-            }
-            else
-            {
-                ModelVAORenderer.render(this.program, entry.getValue(), stack, r, g, b, a, light, overlay);
+                this.deferredDraws = new ArrayList<>();
             }
 
-            if (cullOverride)
-            {
-                if (culling == FormMaterial.CULLING_ON) RenderSystem.disableCull();
-                else RenderSystem.enableCull();
-            }
+            this.deferredDraws.add(new DeferredDraw(
+                vao,
+                texture,
+                overlayColor == null ? null : overlayColor.copy(),
+                ModelVAORenderer.captureModelView(stack),
+                new Matrix3f(stack.peek().getNormalMatrix()),
+                r, g, b, a,
+                light, overlay,
+                effectiveCull
+            ));
+        }
+        else
+        {
+            int previousOverlayTexture = overlayColor != null ? FormOverlay.bind(overlayColor) : 0;
+
+            this.applyCulling(effectiveCull, modelCulling);
+            ModelVAORenderer.render(this.program, vao, stack, r, g, b, a, light, overlay);
+            this.restoreCulling(effectiveCull, modelCulling);
 
             if (overlayColor != null)
             {
                 FormOverlay.unbind(previousOverlayTexture);
             }
         }
-
-        return false;
     }
+
+
+    private FormTranslucentQueue.DrawCommand createVaoCommand(
+        MatrixStack stack,
+        ModelVAO vao,
+        Supplier<ShaderProgram> shader,
+        int passMode,
+        boolean depthWrite,
+        Texture texture,
+        Color overlayColor,
+        float r,
+        float g,
+        float b,
+        float a,
+        int light,
+        int overlay,
+        boolean cull
+    )
+    {
+        return new FormTranslucentQueue.ModelVAOCommand(
+            vao,
+            shader,
+            passMode,
+            depthWrite,
+            texture,
+            ModelVAORenderer.captureModelView(stack),
+            new Matrix3f(stack.peek().getNormalMatrix()),
+            r, g, b, a,
+            light, overlay,
+            cull
+        ).overlayColor(overlayColor);
+    }
+
+
+    /**
+     * Replays translucent mesh draws collected during immediate rendering (UI preview, Iris shadow
+     * pass, offscreen framebuffer, or disabled translucent queue) after all opaque bones of this
+     * model have written depth.
+     */
+    public void flushDeferred()
+    {
+        if (this.deferredDraws == null || this.deferredDraws.isEmpty())
+        {
+            return;
+        }
+
+        boolean modelCulling = this.model.isCulling();
+
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.depthMask(false);
+
+        for (DeferredDraw draw : this.deferredDraws)
+        {
+            if (draw.texture() != null)
+            {
+                BBSModClient.getTextures().bindTexture(draw.texture());
+            }
+
+            int previousOverlayTexture = draw.overlayColor() != null ? FormOverlay.bind(draw.overlayColor()) : 0;
+
+            if (draw.cull())
+            {
+                RenderSystem.enableCull();
+            }
+            else
+            {
+                RenderSystem.disableCull();
+            }
+
+            ModelVAORenderer.render(this.program, draw.vao(), draw.modelView(), draw.normalMat(), draw.r(), draw.g(), draw.b(), draw.a(), draw.light(), draw.overlay());
+
+            if (draw.overlayColor() != null)
+            {
+                FormOverlay.unbind(previousOverlayTexture);
+            }
+        }
+
+        RenderSystem.depthMask(true);
+
+        if (modelCulling)
+        {
+            RenderSystem.enableCull();
+        }
+        else
+        {
+            RenderSystem.disableCull();
+        }
+
+        this.deferredDraws.clear();
+    }
+
+
+    private Texture resolveTexture(ModelForm modelForm, String material)
+    {
+        Texture texture = null;
+
+        if (this.textureResolver != null)
+        {
+            Link link = this.textureResolver.apply(material);
+
+            if (link != null)
+            {
+                texture = BBSModClient.getTextures().getTexture(link);
+                texture = FormPbr.resolveAlbedo(modelForm, material, link, texture);
+                BBSModClient.getTextures().bindTexture(texture);
+            }
+        }
+
+        if (texture == null)
+        {
+            /* No per-material override — the draw uses the form's base texture bound earlier. */
+            texture = BBSModClient.getTextures().getLastBound();
+        }
+
+        return texture;
+    }
+
+
+    private boolean resolveCulling(int culling, boolean translucentMesh, boolean modelCulling)
+    {
+        if (culling == FormMaterial.CULLING_ON)
+        {
+            return true;
+        }
+
+        if (culling == FormMaterial.CULLING_OFF || translucentMesh)
+        {
+            return false;
+        }
+
+        return modelCulling;
+    }
+
+
+    private void applyCulling(boolean effectiveCull, boolean modelCulling)
+    {
+        if (effectiveCull == modelCulling)
+        {
+            return;
+        }
+
+        if (effectiveCull)
+        {
+            RenderSystem.enableCull();
+        }
+        else
+        {
+            RenderSystem.disableCull();
+        }
+    }
+
+
+    private void restoreCulling(boolean effectiveCull, boolean modelCulling)
+    {
+        if (effectiveCull == modelCulling)
+        {
+            return;
+        }
+
+        if (modelCulling)
+        {
+            RenderSystem.enableCull();
+        }
+        else
+        {
+            RenderSystem.disableCull();
+        }
+    }
+
+
+    private record DeferredDraw(
+        ModelVAO vao,
+        Texture texture,
+        Color overlayColor,
+        Matrix4f modelView,
+        Matrix3f normalMat,
+        float r,
+        float g,
+        float b,
+        float a,
+        int light,
+        int overlay,
+        boolean cull
+    )
+    {}
 }

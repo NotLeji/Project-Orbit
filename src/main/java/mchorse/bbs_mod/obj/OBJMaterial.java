@@ -11,9 +11,11 @@ public class OBJMaterial
 {
     public String name;
 
-    public float r = 1;
-    public float g = 1;
-    public float b = 1;
+    public float r = 1F;
+    public float g = 1F;
+    public float b = 1F;
+    public float alpha = 1F;
+    public boolean hasAlpha;
 
     public boolean useTexture;
     public boolean linear = false;

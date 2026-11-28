@@ -4,6 +4,7 @@ import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.client.FlawlessFrames;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.video.VideoSettingsHelper;
 import mchorse.bbs_mod.ui.utils.UIUtils;
@@ -207,6 +208,7 @@ public class VideoRecorder
 
             this.channel = Channels.newChannel(os);
             this.recording = true;
+            FlawlessFrames.setActive("video_recorder", true);
 
             UIUtils.playClick(2F);
         }
@@ -286,6 +288,7 @@ public class VideoRecorder
         }
 
         this.recording = false;
+        FlawlessFrames.setActive("video_recorder", false);
 
         if (finishEffects)
         {

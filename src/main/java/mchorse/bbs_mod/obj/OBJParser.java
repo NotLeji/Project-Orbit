@@ -2,6 +2,7 @@ package mchorse.bbs_mod.obj;
 
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.utils.IOUtils;
+import mchorse.bbs_mod.utils.MathUtils;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 
@@ -140,7 +141,9 @@ public class OBJParser
 
         for (String line : lines)
         {
-            if (line.isEmpty())
+            line = line.trim();
+
+            if (line.isEmpty() || line.startsWith("#"))
             {
                 continue;
             }
@@ -148,11 +151,15 @@ public class OBJParser
             String[] tokens = line.split("\\s+");
             String first = tokens[0];
 
-            if (first.equals("newmtl"))
+            if (first.equals("newmtl") && tokens.length >= 2)
             {
                 material = new OBJMaterial(processMaterialName(tokens[1]));
 
                 this.materials.put(material.name, material);
+            }
+            else if (material == null)
+            {
+                continue;
             }
             /* Read diffuse color */
             else if (first.equals("Kd") && tokens.length == 4)
@@ -160,6 +167,20 @@ public class OBJParser
                 material.r = Float.parseFloat(tokens[1]);
                 material.g = Float.parseFloat(tokens[2]);
                 material.b = Float.parseFloat(tokens[3]);
+            }
+            /* Read dissolve (opacity: 1 = opaque, 0 = fully transparent) */
+            else if (first.equals("d") && tokens.length >= 2)
+            {
+                String value = tokens[1].equals("-halo") && tokens.length >= 3 ? tokens[2] : tokens[1];
+
+                material.alpha = MathUtils.clamp(Float.parseFloat(value), 0F, 1F);
+                material.hasAlpha = true;
+            }
+            /* Read inverted transparency (0 = opaque, 1 = fully transparent) */
+            else if (first.equals("Tr") && tokens.length >= 2)
+            {
+                material.alpha = MathUtils.clamp(1F - Float.parseFloat(tokens[1]), 0F, 1F);
+                material.hasAlpha = true;
             }
             /* Read texture */
             else if (first.equals("map_Kd"))

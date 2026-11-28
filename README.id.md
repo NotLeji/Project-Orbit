@@ -24,8 +24,8 @@
 | **Fabric Loader** | `>=0.16.14` (lingkungan dev: `0.18.4`) |
 | **Mappings** | Yarn `1.21.1+build.3` |
 | **Fabric API** | `0.116.12+1.21.1` |
-| **Sodium (Opsional)** | `mc1.21.1-0.8.13-fabric` (`modCompileOnly`) |
-| **Iris Shaders (Opsional)** | `1.8.14-beta.1+1.21.1-fabric` (`modCompileOnly`) |
+| **Sodium (Opsional)** | `mc1.21.1-0.8.13-fabric` (`modCompileOnly`, `productionRuntimeMods`) |
+| **Iris Shaders (Opsional)** | `1.8.14-beta.1+1.21.1-fabric` (`modCompileOnly`, `productionRuntimeMods`) |
 | **Physics Engine** | `jolt-jni` `6.0.0` (`6.0.2` untuk Linux ARM64) |
 
 ---
@@ -61,10 +61,23 @@
 # Cek apakah API publik (mchorse.bbs_mod.api) masih cocok dengan api/bbs-api.txt
 ./gradlew apiCheck
 
-# Jalankan Minecraft client atau dedicated server mode dev
+# Jalankan Minecraft client mode dev (Yarn, Fabric API + BBS) atau dedicated server
 ./gradlew runClient
 ./gradlew runServer
+
+# Jalankan client mode produksi Intermediary (remapJar + Fabric API + Sodium + Iris)
+./gradlew runProdClient
 ```
+
+### Perbedaan `runClient` vs `runProdClient`
+
+| | `./gradlew runClient` | `./gradlew runProdClient` |
+| --- | --- | --- |
+| **Mappings** | Nama dev Yarn (remapper mixin dev Fabric) | Intermediary (sama seperti launcher asli, tanpa remapper dev) |
+| **Build BBS** | Class hasil compile langsung | `remapJar` (jar rilis, refmap, dan Jolt bawaan) |
+| **Mod pendamping** | Fabric API + BBS saja (Iris `1.8.14-beta.1` crash di remapper dev Yarn) | `productionRuntimeMods` (Fabric API + Sodium `0.8.13` + Iris `1.8.14-beta.1`) |
+| **Alur kerja** | Startup lebih cepat, lebih mudah untuk IDE hotswap Yarn | Menjalankan `remapJar` dulu; pakai untuk uji Sodium/Iris shader dan build rilis |
+| **Folder game** | `run/` | `run/` (berbagi world, `config/bbs`, dan `shaderpacks/`) |
 
 ---
 

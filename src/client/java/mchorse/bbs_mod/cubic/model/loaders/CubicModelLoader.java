@@ -29,11 +29,71 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
 public class CubicModelLoader implements IModelLoader
 {
+    /**
+     * Fallback opacity used only when an MTS {@code translucent*} group has no explicit MTL
+     * {@code d}/{@code Tr} value AND its texture carries no semi-transparent alpha of its own.
+     */
+    public static final float DEFAULT_TRANSLUCENT_ALPHA = 0.35F;
+
+
+    /**
+     * Resolves a mesh's opacity multiplier from its MTL material.
+     * Explicit MTL {@code d}/{@code Tr} values are returned verbatim; otherwise {@code 1F} so
+     * textures that already encode glass/lens alpha in their PNG are not double-multiplied.
+     */
+    public static float resolveMeshAlpha(String groupName, OBJMaterial material)
+    {
+        if (material != null && material.hasAlpha)
+        {
+            return material.alpha;
+        }
+
+        return 1F;
+    }
+
+
+    /**
+     * Determines whether an OBJ mesh belongs to the translucent pass (double-sided, deferred
+     * after opaque geometry). Explicit MTL {@code d}/{@code Tr} takes precedence; otherwise
+     * MTS-convention {@code translucent*} groups opt into translucent rendering.
+     */
+    public static boolean isTranslucentMesh(String groupName, OBJMaterial material)
+    {
+        if (material != null && material.hasAlpha)
+        {
+            return material.alpha < 1F;
+        }
+
+        return groupName != null && groupName.toLowerCase(Locale.ROOT).startsWith("translucent");
+    }
+
+
+    /**
+     * Resolves the runtime alpha multiplier for a mesh/VAO given whether its bound texture
+     * already contains semi-transparent texels.
+     */
+    public static float resolveEffectiveAlpha(float meshAlpha, boolean translucent, boolean textureHasTranslucency)
+    {
+        if (meshAlpha < 1F)
+        {
+            return meshAlpha;
+        }
+
+        if (translucent && !textureHasTranslucency)
+        {
+            return DEFAULT_TRANSLUCENT_ALPHA;
+        }
+
+        return 1F;
+    }
+
+
     @Override
     public ModelInstance load(String id, ModelManager models, Link model, Collection<Link> links, MapType config)
     {
@@ -97,6 +157,8 @@ public class CubicModelLoader implements IModelLoader
                     ModelMesh modelMesh = new ModelMesh();
 
                     modelMesh.material = mesh.material == null ? "" : mesh.material.name;
+                    modelMesh.alpha = resolveMeshAlpha(entry.getKey(), mesh.material);
+                    modelMesh.translucent = isTranslucentMesh(entry.getKey(), mesh.material);
                     modelMesh.baseData.fill(mesh, theModel.textureWidth, theModel.textureHeight);
                     group.meshes.add(modelMesh);
                 }

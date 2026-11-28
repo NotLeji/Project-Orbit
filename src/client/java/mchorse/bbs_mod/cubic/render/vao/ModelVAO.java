@@ -7,12 +7,39 @@ import org.lwjgl.opengl.GL30;
 
 public class ModelVAO implements IModelVAO
 {
+    public final String material;
+    public final float alpha;
+    public final boolean translucent;
+
     private int vao;
     private int vao2;
     private int count;
 
+
+    public static boolean isShadersEnabled()
+    {
+        return BBSRendering.isIrisShadersEnabled();
+    }
+
+
     public ModelVAO(ModelVAOData data)
     {
+        this(data, "", 1F, false);
+    }
+
+
+    public ModelVAO(ModelVAOData data, String material, float alpha)
+    {
+        this(data, material, alpha, alpha < 1F);
+    }
+
+
+    public ModelVAO(ModelVAOData data, String material, float alpha, boolean translucent)
+    {
+        this.material = material == null ? "" : material;
+        this.alpha = alpha;
+        this.translucent = translucent;
+
         int currentVAO = GL30.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING);
 
         this.upload(data);
@@ -114,10 +141,5 @@ public class ModelVAO implements IModelVAO
 
         GL30.glDrawArrays(GL30.GL_TRIANGLES, 0, this.count);
         GL30.glBindVertexArray(0);
-    }
-
-    public static boolean isShadersEnabled()
-    {
-        return BBSRendering.isIrisShadersEnabled();
     }
 }

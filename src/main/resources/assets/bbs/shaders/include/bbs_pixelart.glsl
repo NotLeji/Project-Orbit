@@ -62,24 +62,75 @@ vec4 bbs_pixelart(sampler2D tex, vec2 uv)
 }
 
 /**
+ * Premultiplied glyph fetch with transparent out-of-bounds fallback, so glyphs
+ * packed at atlas column/row 0 match the transparent padding around inner slots.
+ */
+vec4 bbs_fetch_glyph(sampler2D tex, ivec2 coord, ivec2 limit)
+{
+    if (coord.x < 0 || coord.y < 0 || coord.x >= limit.x || coord.y >= limit.y)
+    {
+        return vec4(0.0);
+    }
+
+    vec4 t = texelFetch(tex, coord, 0);
+
+    t.rgb *= t.a;
+
+    return t;
+}
+
+float bbs_fetch_intensity(sampler2D tex, ivec2 coord, ivec2 limit)
+{
+    if (coord.x < 0 || coord.y < 0 || coord.x >= limit.x || coord.y >= limit.y)
+    {
+        return 0.0;
+    }
+
+    return texelFetch(tex, coord, 0).r;
+}
+
+/**
+ * Same as bbs_pixelart, for RGBA font atlases where out-of-bounds texels must
+ * stay transparent instead of edge-clamping into row/column 0.
+ */
+vec4 bbs_pixelart_glyph(sampler2D tex, vec2 uv)
+{
+    ivec2 limit = textureSize(tex, 0);
+    vec2 texel = bbs_pixelart_position(uv, vec2(limit)) - 0.5;
+    vec2 base = floor(texel);
+    vec2 weight = texel - base;
+
+    ivec2 i0 = ivec2(base);
+    ivec2 i1 = i0 + 1;
+
+    vec4 t00 = bbs_fetch_glyph(tex, ivec2(i0.x, i0.y), limit);
+    vec4 t10 = bbs_fetch_glyph(tex, ivec2(i1.x, i0.y), limit);
+    vec4 t01 = bbs_fetch_glyph(tex, ivec2(i0.x, i1.y), limit);
+    vec4 t11 = bbs_fetch_glyph(tex, ivec2(i1.x, i1.y), limit);
+
+    vec4 color = mix(mix(t00, t10, weight.x), mix(t01, t11, weight.x), weight.y);
+
+    return color.a > 0.0 ? vec4(color.rgb / color.a, color.a) : vec4(0.0);
+}
+
+/**
  * Same, for the single channel glyphs of the unicode font, where the red
  * channel is the coverage and the other channels carry nothing.
  */
 float bbs_pixelart_intensity(sampler2D tex, vec2 uv)
 {
-    vec2 size = vec2(textureSize(tex, 0));
-    vec2 texel = bbs_pixelart_position(uv, size) - 0.5;
+    ivec2 limit = textureSize(tex, 0);
+    vec2 texel = bbs_pixelart_position(uv, vec2(limit)) - 0.5;
     vec2 base = floor(texel);
     vec2 weight = texel - base;
 
-    ivec2 last = ivec2(size) - 1;
-    ivec2 i0 = clamp(ivec2(base), ivec2(0), last);
-    ivec2 i1 = clamp(ivec2(base) + 1, ivec2(0), last);
+    ivec2 i0 = ivec2(base);
+    ivec2 i1 = i0 + 1;
 
-    float t00 = texelFetch(tex, ivec2(i0.x, i0.y), 0).r;
-    float t10 = texelFetch(tex, ivec2(i1.x, i0.y), 0).r;
-    float t01 = texelFetch(tex, ivec2(i0.x, i1.y), 0).r;
-    float t11 = texelFetch(tex, ivec2(i1.x, i1.y), 0).r;
+    float t00 = bbs_fetch_intensity(tex, ivec2(i0.x, i0.y), limit);
+    float t10 = bbs_fetch_intensity(tex, ivec2(i1.x, i0.y), limit);
+    float t01 = bbs_fetch_intensity(tex, ivec2(i0.x, i1.y), limit);
+    float t11 = bbs_fetch_intensity(tex, ivec2(i1.x, i1.y), limit);
 
     return mix(mix(t00, t10, weight.x), mix(t01, t11, weight.x), weight.y);
 }
