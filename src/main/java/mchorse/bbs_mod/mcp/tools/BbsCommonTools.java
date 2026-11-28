@@ -201,29 +201,17 @@ public class BbsCommonTools
             "bbs_guide",
             "Read the bundled BBS Orbit MCP filmmaking workflow, traps, and domain tool references (topics: overview, film-camera-export, actors-animation-pov, world-lights-physics, ai-player-workspace-vision).",
             false,
-            guideSchema(),
-            (args) ->
-            {
-                String topic = args.has("topic") && !args.get("topic").isJsonNull() ? args.get("topic").getAsString() : "overview";
-
-                return McpProtocol.textResult(McpGuide.readTopic(topic));
-            }
+            MinecraftServerTools.schema(
+                new String[0],
+                "topic", "string", "Guide topic: overview (default), film-camera-export, actors-animation-pov, world-lights-physics, or ai-player-workspace-vision (short aliases like film, actors, world, ai also accepted)"
+            ),
+            (args) -> McpProtocol.textResult(McpGuide.readTopic(BbsAnimationMcpTools.optionalString(args, "topic")))
         ));
 
         BbsFilmExtraTools.register(registry);
         BbsAnimationMcpTools.register(registry);
         BbsCameraVfxMcpTools.register(registry);
         BbsSceneMcpTools.register(registry);
-    }
-
-
-    private static JsonObject guideSchema()
-    {
-        JsonObject schema = MinecraftServerTools.objectSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-        MinecraftServerTools.addProp(props, "topic", "string", "Guide topic: overview (default), film-camera-export, actors-animation-pov, world-lights-physics, or ai-player-workspace-vision (short aliases like film, actors, world, ai also accepted)");
-
-        return schema;
     }
 
 

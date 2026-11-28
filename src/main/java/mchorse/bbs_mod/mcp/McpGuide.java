@@ -34,7 +34,7 @@ public class McpGuide
             "BBS MCP Overview & Workflow",
             "5-phase filmmaking workflow, high-impact traps, minimal verified pattern, and red flags.",
             "overview.md",
-            List.of("overview", "start", "workflow", "skill", "main", "index")
+            List.of("start", "workflow", "skill", "main", "index")
         ),
         new GuideEntry(
             "film-camera-export",
@@ -42,7 +42,7 @@ public class McpGuide
             "Film, Camera, VFX, Audio, Preview & Export Reference",
             "Film CRUD, camera clips/paths, 40 interpolation keys, envelopes, curves, screen VFX, audio, storyboard/preview, offscreen export, and batch/script.",
             "film-camera-export.md",
-            List.of("film-camera-export", "film", "camera", "vfx", "audio", "preview", "export", "batch", "script")
+            List.of("film", "camera", "vfx", "audio", "preview", "export", "batch", "script")
         ),
         new GuideEntry(
             "actors-animation-pov",
@@ -50,7 +50,7 @@ public class McpGuide
             "Actors, Replays, Animation, Rigging & POV Reference",
             "Replays, entity keyframes, models/forms, poses, body parts, IK/constraints, morphs, replay actions, POV clips (28 channels), and POV actions.",
             "actors-animation-pov.md",
-            List.of("actors-animation-pov", "actors", "actor", "replay", "replays", "animation", "pose", "rig", "ik", "morph", "pov")
+            List.of("actors", "actor", "replay", "replays", "animation", "pose", "rig", "ik", "morph", "pov")
         ),
         new GuideEntry(
             "world-lights-physics",
@@ -58,7 +58,7 @@ public class McpGuide
             "World, Lights, Physics, Structures & Assets Reference",
             "Minecraft server/world scan & build, time/weather/entities, LezyLight scene, physics form/scene, ModelBlocks, structures, assets, and settings.",
             "world-lights-physics.md",
-            List.of("world-lights-physics", "world", "build", "scan", "lights", "light", "lezylight", "physics", "structure", "assets", "settings")
+            List.of("world", "build", "scan", "lights", "light", "lezylight", "physics", "structure", "assets", "settings")
         ),
         new GuideEntry(
             "ai-player-workspace-vision",
@@ -66,7 +66,7 @@ public class McpGuide
             "Isolated AI Workspace, AI Player & Offscreen Vision Reference",
             "McpWorkspace isolation table, AI actor recording, mc_ai_player/interact/inventory, mc_ai_vision, mc_ai_sight, and pause/read-only rules.",
             "ai-player-workspace-vision.md",
-            List.of("ai-player-workspace-vision", "ai", "workspace", "player", "vision", "sight", "record", "isolation")
+            List.of("ai", "workspace", "player", "vision", "sight", "record", "isolation")
         )
     );
 

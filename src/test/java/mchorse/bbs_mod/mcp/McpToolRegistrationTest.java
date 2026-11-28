@@ -55,7 +55,7 @@ import java.util.Set;
 
 public class McpToolRegistrationTest
 {
-    public static void main(String[] args)
+    public static void main(String[] args) throws Exception
     {
         McpToolRegistry registry = new McpToolRegistry();
         MinecraftServerTools.register(registry);
@@ -113,6 +113,7 @@ public class McpToolRegistrationTest
         BbsCommonTools.setFilmBridge(null);
         BbsSceneMcpTools.setClientAssetSupplier(null);
 
+        assertGuideCoverage(registry);
         assertNewToolBehaviors();
 
         System.out.println("McpToolRegistrationTest PASSED (94 tools)");
@@ -232,6 +233,58 @@ public class McpToolRegistrationTest
         if (registry.listTools().size() != 94)
         {
             throw new AssertionError("Expected 94 registered MCP tools, got: " + registry.listTools().size());
+        }
+    }
+
+
+    private static void assertGuideCoverage(McpToolRegistry registry) throws Exception
+    {
+        McpTool guideTool = registry.get("bbs_guide");
+        JsonObject defaultRes = guideTool.getHandler().handle(new JsonObject());
+        String overview = defaultRes.getAsJsonArray("content").get(0).getAsJsonObject().get("text").getAsString();
+
+        if (!overview.contains("Mandatory 5-Phase Workflow"))
+        {
+            throw new AssertionError("Expected bbs_guide default overview content");
+        }
+
+        StringBuilder allGuides = new StringBuilder();
+
+        for (McpGuide.GuideEntry entry : McpGuide.getGuides())
+        {
+            JsonObject topicArgs = new JsonObject();
+            topicArgs.addProperty("topic", entry.id());
+            String md = guideTool.getHandler().handle(topicArgs)
+                .getAsJsonArray("content").get(0).getAsJsonObject().get("text").getAsString();
+            allGuides.append(md).append('\n');
+        }
+
+        String corpus = allGuides.toString();
+
+        for (McpTool tool : registry.listTools())
+        {
+            if (!corpus.contains("`" + tool.getName() + "`"))
+            {
+                throw new AssertionError("Registered MCP tool missing from bundled McpGuide docs: " + tool.getName());
+            }
+        }
+
+        boolean threw = false;
+
+        try
+        {
+            JsonObject badArgs = new JsonObject();
+            badArgs.addProperty("topic", "nonexistent_topic");
+            guideTool.getHandler().handle(badArgs);
+        }
+        catch (IllegalArgumentException expected)
+        {
+            threw = true;
+        }
+
+        if (!threw)
+        {
+            throw new AssertionError("Expected IllegalArgumentException for unknown bbs_guide topic");
         }
     }
 

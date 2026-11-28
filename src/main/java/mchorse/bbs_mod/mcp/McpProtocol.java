@@ -239,10 +239,16 @@ public class McpProtocol
         }
         catch (Throwable t)
         {
-            String msg = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
-
-            return errorResponse(id, ERR_SERVER, msg);
+            return serverErrorResponse(id, t);
         }
+    }
+
+
+    private static JsonObject serverErrorResponse(JsonElement id, Throwable t)
+    {
+        String msg = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
+
+        return errorResponse(id, ERR_SERVER, msg);
     }
 
 
@@ -316,9 +322,7 @@ public class McpProtocol
         }
         catch (Throwable t)
         {
-            String msg = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
-
-            return errorResponse(id, ERR_SERVER, msg);
+            return serverErrorResponse(id, t);
         }
     }
 

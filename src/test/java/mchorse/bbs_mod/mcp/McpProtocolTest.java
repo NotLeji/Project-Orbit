@@ -129,6 +129,20 @@ public class McpProtocolTest
                 throw new AssertionError("Expected -32602 on unknown resource URI, got: " + badResResp.body());
             }
 
+            HttpResponse<String> missingUriResp = client.send(
+                HttpRequest.newBuilder(uri)
+                    .header("Authorization", "Bearer secret-token")
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("{\"jsonrpc\":\"2.0\",\"id\":15,\"method\":\"resources/read\",\"params\":{}}"))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()
+            );
+
+            if (JsonParser.parseString(missingUriResp.body()).getAsJsonObject().getAsJsonObject("error").get("code").getAsInt() != -32602)
+            {
+                throw new AssertionError("Expected -32602 on missing resource URI, got: " + missingUriResp.body());
+            }
+
             if (McpGuide.readTopic("film").isBlank() || McpGuide.readTopic("actors").isBlank()
                 || McpGuide.readTopic("world").isBlank() || McpGuide.readTopic("ai").isBlank())
             {
