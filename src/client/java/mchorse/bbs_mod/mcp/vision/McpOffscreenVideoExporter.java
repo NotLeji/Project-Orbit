@@ -3,6 +3,7 @@ package mchorse.bbs_mod.mcp.vision;
 import com.google.gson.JsonObject;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.client.FlawlessFrames;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.VideoExportSession;
 import mchorse.bbs_mod.mcp.workspace.McpWorkspace;
@@ -174,6 +175,7 @@ public class McpOffscreenVideoExporter
         this.totalFrames = frames;
         this.lastError = "";
         this.exporting = true;
+        FlawlessFrames.setActive("mcp_offscreen", true);
 
         return this.getStatusJson();
     }
@@ -262,6 +264,7 @@ public class McpOffscreenVideoExporter
     private void finish(boolean destroyNow)
     {
         this.exporting = false;
+        FlawlessFrames.setActive("mcp_offscreen", false);
 
         try
         {

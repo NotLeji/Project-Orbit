@@ -7,6 +7,7 @@ import mchorse.bbs_mod.audio.MinecraftSoundMixer;
 import mchorse.bbs_mod.audio.Wave;
 import mchorse.bbs_mod.audio.wav.WaveReader;
 import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.client.FlawlessFrames;
 import mchorse.bbs_mod.lezylight.LezyLightAPI;
 import mchorse.bbs_mod.utils.StringUtils;
 import mchorse.bbs_mod.utils.VideoMuxer;
@@ -47,6 +48,24 @@ public abstract class VideoExportSession
     public static boolean isAnyExportActive()
     {
         return !ACTIVE_SESSIONS.isEmpty();
+    }
+
+
+    private static void addActiveSession(VideoExportSession session)
+    {
+        ACTIVE_SESSIONS.add(session);
+        FlawlessFrames.setActive("video_export_session", true);
+    }
+
+
+    private static void removeActiveSession(VideoExportSession session)
+    {
+        ACTIVE_SESSIONS.remove(session);
+
+        if (ACTIVE_SESSIONS.isEmpty())
+        {
+            FlawlessFrames.setActive("video_export_session", false);
+        }
     }
 
     protected File audioFile;
@@ -132,7 +151,7 @@ public abstract class VideoExportSession
 
         long effectiveDelayMs = Math.max(delayMs, LezyLightAPI.exportWarmupDelayMs());
 
-        ACTIVE_SESSIONS.add(this);
+        addActiveSession(this);
 
         if (effectiveDelayMs > 0L)
         {
@@ -147,7 +166,7 @@ public abstract class VideoExportSession
 
         if (!this.isExporting())
         {
-            ACTIVE_SESSIONS.remove(this);
+            removeActiveSession(this);
         }
 
         return this.isExporting();
@@ -299,7 +318,8 @@ public abstract class VideoExportSession
         }
 
         this.state = State.IDLE;
-        ACTIVE_SESSIONS.remove(this);
+        removeActiveSession(this);
+
         this.teardown(cancelled);
         this.reset();
 
