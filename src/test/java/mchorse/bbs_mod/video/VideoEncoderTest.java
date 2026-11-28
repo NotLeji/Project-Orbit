@@ -4,6 +4,7 @@ import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.settings.values.core.ValueString;
+import mchorse.bbs_mod.utils.StringUtils;
 import mchorse.bbs_mod.utils.VideoMuxer;
 import java.io.File;
 import java.nio.file.Files;
@@ -35,6 +36,7 @@ public class VideoEncoderTest
         testAutoFallbackHardwareToCpu();
         testAutoFallbackMissingCpuEncoder();
         testMuxerArgsAndExecution();
+        testDefaultExportFilenameFormat();
         if (failures > 0)
         {
             throw new AssertionError(failures + " video encoder checks failed");
@@ -237,7 +239,21 @@ public class VideoEncoderTest
         List<String> singleMp4 = VideoMuxer.buildMuxArgs(mp4, audio);
         check("ffmpeg".equals(singleMp4.get(0)), "Single-track mux starts with ffmpeg executable");
         check(singleMp4.contains("-map") && singleMp4.contains("1:a:0"), "Single-track mux maps audio input");
+        check(hasArgPair(singleMp4, "-ac", "2"), "Single-track mux forces stereo audio channels");
         check("%NAME%.mp4".equals(singleMp4.get(singleMp4.size() - 1)), "Single-track MP4 mux targets %NAME%.mp4");
+
+        BBSSettings.videoArgumentsMux.set("-y -i %VIDEO% -i %AUDIO_TRACK% -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 192k -shortest %NAME%.mp4");
+        List<String> legacySingleMp4 = VideoMuxer.buildMuxArgs(mp4, audio);
+        check(hasArgPair(legacySingleMp4, "-ac", "2"), "Legacy single-track mux config without -ac gets stereo -ac 2");
+
+        BBSSettings.videoArgumentsMux.set("-y -i %VIDEO% -i %AUDIO_TRACK% -map 0:v:0 -map 1:a:0 -c:v copy -c:a copy -shortest %NAME%.mp4");
+        List<String> copySingleMp4 = VideoMuxer.buildMuxArgs(mp4, audio);
+        check(!copySingleMp4.contains("-ac"), "Stream-copy audio mux config does not inject -ac");
+
+        BBSSettings.videoArgumentsMux.set("-y -i %VIDEO% -i %AUDIO_TRACK% -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -ac 1 -b:a 128k -shortest %NAME%.mp4");
+        List<String> explicitMonoMp4 = VideoMuxer.buildMuxArgs(mp4, audio);
+        check(hasArgPair(explicitMonoMp4, "-ac", "1") && !hasArgPair(explicitMonoMp4, "-ac", "2"), "Explicit -ac in mux config is preserved");
+        BBSSettings.videoArgumentsMux.set(BBSSettings.DEFAULT_MUX_FFMPEG_ARGUMENTS);
 
         List<String> singleWebm = VideoMuxer.buildMuxArgs(webm, audio);
         check("ffmpeg".equals(singleWebm.get(0)), "Single-track WebM mux starts with ffmpeg executable");
@@ -247,12 +263,13 @@ public class VideoEncoderTest
         List<String> dualMp4 = VideoMuxer.buildMuxDualArgs(mp4, film, game);
         check("ffmpeg".equals(dualMp4.get(0)), "Dual-track mux starts with ffmpeg executable");
         check(dualMp4.contains("1:a:0") && dualMp4.contains("2:a:0"), "Dual-track mux maps both audio streams");
+        check(hasArgPair(dualMp4, "-ac", "2"), "Dual-track mux forces stereo audio channels");
         check(dualMp4.contains("title=" + VideoMuxer.FILM_TRACK_TITLE), "Dual-track mux titles film audio stream");
         check(dualMp4.contains("title=" + VideoMuxer.GAME_TRACK_TITLE), "Dual-track mux titles game SFX stream");
         check("%NAME%.mp4".equals(dualMp4.get(dualMp4.size() - 1)), "Dual-track MP4 mux targets %NAME%.mp4");
 
         List<String> dualWebm = VideoMuxer.buildMuxDualArgs(webm, film, game);
-        check(dualWebm.contains("libopus") && "%NAME%.webm".equals(dualWebm.get(dualWebm.size() - 1)), "Dual-track WebM mux uses libopus and %NAME%.webm");
+        check(dualWebm.contains("libopus") && hasArgPair(dualWebm, "-ac", "2") && "%NAME%.webm".equals(dualWebm.get(dualWebm.size() - 1)), "Dual-track WebM mux uses libopus, -ac 2, and %NAME%.webm");
 
         if (hasBinary("ffmpeg") && hasBinary("ffprobe"))
         {
@@ -266,7 +283,7 @@ public class VideoEncoderTest
                 File singleWav = new File(dir, "single.wav");
 
                 runCommand(dir, "ffmpeg", "-y", "-f", "lavfi", "-i", "testsrc=duration=0.5:size=160x90:rate=30", "-c:v", "libx264", "-pix_fmt", "yuv420p", singleVideo.getName());
-                runCommand(dir, "ffmpeg", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=0.5", "-ar", "48000", "-ac", "2", singleWav.getName());
+                runCommand(dir, "ffmpeg", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=0.5", "-ar", "48000", "-ac", "1", singleWav.getName());
 
                 File mergedSingle = VideoMuxer.mux(singleVideo, singleWav, "single");
                 check(mergedSingle != null && mergedSingle.isFile(), "Single-track VideoMuxer.mux produces combined MP4");
@@ -294,6 +311,30 @@ public class VideoEncoderTest
                 deleteRecursive(dir);
             }
         }
+    }
+
+
+    private static void testDefaultExportFilenameFormat()
+    {
+        String filmResolved = StringUtils.resolveExportFilename("{name}", "ngantri-rekrut-5", 1920, 1080, 60, 327);
+        check("ngantri-rekrut-5".equals(filmResolved), "Default {name} template resolves to film/project name");
+
+        String emptyFilmResolved = StringUtils.resolveExportFilename("{name}", "", 1920, 1080, 60, 0);
+        check(emptyFilmResolved.matches("\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}"), "Empty film name falls back to timestamp");
+    }
+
+
+    private static boolean hasArgPair(List<String> args, String key, String value)
+    {
+        for (int i = 0; i < args.size() - 1; i++)
+        {
+            if (key.equals(args.get(i)) && value.equals(args.get(i + 1)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
 

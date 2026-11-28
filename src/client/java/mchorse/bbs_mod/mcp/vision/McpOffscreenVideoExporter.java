@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.VideoExportSession;
 import mchorse.bbs_mod.mcp.workspace.McpWorkspace;
 import mchorse.bbs_mod.utils.FFMpegUtils;
 import mchorse.bbs_mod.utils.StringUtils;
@@ -133,12 +134,13 @@ public class McpOffscreenVideoExporter
         float clampedFps = Math.max(10F, Math.min(240F, fps));
         int frames = Math.max(1, (int) Math.round(durationTicks * (clampedFps / 20D)));
 
-        String name = requestedName != null && !requestedName.isEmpty()
-            ? requestedName.replace("/", "_").replace("..", "_")
-            : StringUtils.createTimestampFilename();
-
         File folder = BBSRendering.getVideoFolder();
         folder.mkdirs();
+
+        String format = BBSSettings.videoExportFilenameFormat != null ? BBSSettings.videoExportFilenameFormat.get() : "{name}";
+        String name = requestedName != null && !requestedName.isEmpty()
+            ? requestedName.replace("/", "_").replace("..", "_")
+            : VideoExportSession.uniqueName(folder, StringUtils.resolveExportFilename(format, film.getId(), clampedW, clampedH, Math.round(clampedFps), durationTicks));
 
         String rawArgs = BBSSettings.videoArguments != null
             ? BBSSettings.videoArguments.get()

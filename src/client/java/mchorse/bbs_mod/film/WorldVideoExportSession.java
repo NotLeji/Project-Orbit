@@ -80,6 +80,13 @@ public class WorldVideoExportSession extends VideoExportSession
     }
 
     @Override
+    protected String getMovieName()
+    {
+        return this.film != null ? this.resolveFilmMovieName(this.film, this.filmId) : super.getMovieName();
+    }
+
+
+    @Override
     protected boolean prepare()
     {
         /* When recording a film (F6) with "export audio" on, render its audio track to a

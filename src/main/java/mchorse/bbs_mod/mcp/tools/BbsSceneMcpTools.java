@@ -1362,6 +1362,11 @@ public class BbsSceneMcpTools
                 BBSSettings.videoExportMinecraftSounds.set(args.get("exportMinecraftSounds").getAsBoolean());
             }
 
+            if (args.has("separateAudioTracks") && !args.get("separateAudioTracks").isJsonNull())
+            {
+                BBSSettings.separateAudioTracks.set(args.get("separateAudioTracks").getAsBoolean());
+            }
+
             if (args.has("muteAudioWhileRender") && !args.get("muteAudioWhileRender").isJsonNull())
             {
                 BBSSettings.videoMuteAudioWhileRender.set(args.get("muteAudioWhileRender").getAsBoolean());
@@ -1411,6 +1416,7 @@ public class BbsSceneMcpTools
         out.addProperty("delay", BBSSettings.videoDelay.get());
         out.addProperty("exportAudio", BBSSettings.videoExportAudio.get());
         out.addProperty("exportMinecraftSounds", BBSSettings.videoExportMinecraftSounds.get());
+        out.addProperty("separateAudioTracks", BBSSettings.separateAudioTracks.get());
         out.addProperty("muteAudioWhileRender", BBSSettings.videoMuteAudioWhileRender.get());
         out.addProperty("exportPath", BBSSettings.videoExportPath.get());
         out.addProperty("filenameFormat", BBSSettings.videoExportFilenameFormat.get());
@@ -1491,9 +1497,10 @@ public class BbsSceneMcpTools
             "delay", "number", "Warmup delay in seconds (0..30)",
             "exportAudio", "boolean", "Export film audio track",
             "exportMinecraftSounds", "boolean", "Export Minecraft world sounds",
+            "separateAudioTracks", "boolean", "Export film and game audio as separate tracks",
             "muteAudioWhileRender", "boolean", "Mute audio while rendering",
             "exportPath", "string", "Custom video export folder path",
-            "filenameFormat", "string", "Filename format template (e.g. {datetime})",
+            "filenameFormat", "string", "Filename format template (e.g. {name})",
             "hardwareAcceleration", "boolean", "Enable GPU hardware encoding",
             "gpuVendor", "integer", "0=Auto, 1=NVIDIA, 2=AMD, 3=Intel"
         );

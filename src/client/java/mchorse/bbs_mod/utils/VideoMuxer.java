@@ -82,6 +82,8 @@ public class VideoMuxer
             args.add(ffmpeg);
         }
 
+        ensureStereoChannels(args);
+
         return args;
     }
 
@@ -125,12 +127,46 @@ public class VideoMuxer
         args.add("copy");
         args.add("-c:a");
         args.add(webm ? webmAudioCodec() : "aac");
+        args.add("-ac");
+        args.add("2");
         args.add("-b:a");
         args.add("192k");
         args.add("-shortest");
         args.add(webm ? "%NAME%.webm" : "%NAME%.mp4");
 
         return args;
+    }
+
+    /**
+     * FFmpeg's native AAC encoder can spin forever on mono input at 192k, so
+     * force stereo output whenever an audio encoder is selected without an
+     * explicit channel count.
+     */
+    private static void ensureStereoChannels(List<String> args)
+    {
+        for (String arg : args)
+        {
+            if ("-ac".equals(arg) || arg.startsWith("-ac:"))
+            {
+                return;
+            }
+        }
+
+        for (int i = 0; i < args.size() - 1; i++)
+        {
+            String flag = args.get(i);
+
+            if ("-c:a".equals(flag) || "-codec:a".equals(flag))
+            {
+                if (!"copy".equals(args.get(i + 1)))
+                {
+                    args.add(i + 2, "-ac");
+                    args.add(i + 3, "2");
+                }
+
+                return;
+            }
+        }
     }
 
     private static String webmAudioCodec()
