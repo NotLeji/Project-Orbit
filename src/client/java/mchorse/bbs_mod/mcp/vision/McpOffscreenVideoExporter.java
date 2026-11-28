@@ -133,9 +133,10 @@ public class McpOffscreenVideoExporter
         float clampedFps = Math.max(10F, Math.min(240F, fps));
         int frames = Math.max(1, (int) Math.round(durationTicks * (clampedFps / 20D)));
 
+        String format = BBSSettings.videoExportFilenameFormat != null ? BBSSettings.videoExportFilenameFormat.get() : "{name}";
         String name = requestedName != null && !requestedName.isEmpty()
             ? requestedName.replace("/", "_").replace("..", "_")
-            : StringUtils.createTimestampFilename();
+            : StringUtils.resolveExportFilename(format, film.getId(), clampedW, clampedH, Math.round(clampedFps), durationTicks);
 
         File folder = BBSRendering.getVideoFolder();
         folder.mkdirs();

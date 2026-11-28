@@ -993,7 +993,7 @@ public class BBSSettings {
 		videoLimitFrameRate = builder.getBoolean("limit_frame_rate", false);
 		worldExportResizeWindow = builder.getBoolean("world_export_resize_window", false);
 		videoExportPath = builder.getString("export_path", "");
-		videoExportFilenameFormat = builder.getString("filename_format", "{datetime}");
+		videoExportFilenameFormat = builder.getString("filename_format", "{name}");
 		videoExportAudio = builder.getBoolean("audio", true);
 		videoExportMinecraftSounds = builder.getBoolean("minecraft_sounds", false);
 		videoMuteAudioWhileRender = builder.getBoolean("mute_audio_while_render", false);

@@ -4,6 +4,7 @@ import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.settings.values.core.ValueString;
+import mchorse.bbs_mod.utils.StringUtils;
 import mchorse.bbs_mod.utils.VideoMuxer;
 import java.io.File;
 import java.nio.file.Files;
@@ -35,6 +36,7 @@ public class VideoEncoderTest
         testAutoFallbackHardwareToCpu();
         testAutoFallbackMissingCpuEncoder();
         testMuxerArgsAndExecution();
+        testDefaultExportFilenameFormat();
         if (failures > 0)
         {
             throw new AssertionError(failures + " video encoder checks failed");
@@ -301,6 +303,16 @@ public class VideoEncoderTest
                 deleteRecursive(dir);
             }
         }
+    }
+
+
+    private static void testDefaultExportFilenameFormat()
+    {
+        String filmResolved = StringUtils.resolveExportFilename("{name}", "ngantri-rekrut-5", 1920, 1080, 60, 327);
+        check("ngantri-rekrut-5".equals(filmResolved), "Default {name} template resolves to film/project name");
+
+        String emptyFilmResolved = StringUtils.resolveExportFilename("{name}", "", 1920, 1080, 60, 0);
+        check(emptyFilmResolved.matches("\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}"), "Empty film name falls back to timestamp");
     }
 
 

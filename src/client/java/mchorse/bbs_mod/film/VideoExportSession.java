@@ -469,6 +469,49 @@ public abstract class VideoExportSession
         return rest.equals("wav") || rest.equals("log") || rest.endsWith(".log") || rest.startsWith("tmp.");
     }
 
+    /**
+     * Avoid overwriting a previous export - and, with it, hanging ffmpeg (whose default args
+     * carry no {@code -y}): when a file with this base name already exists, append " (n)".
+     */
+    private static String uniqueName(File folder, String base)
+    {
+        String candidate = base;
+
+        for (int i = 1; nameTaken(folder, candidate); i++)
+        {
+            candidate = base + " (" + i + ")";
+        }
+
+        return candidate;
+    }
+
+    private static boolean nameTaken(File folder, String base)
+    {
+        File[] files = folder.listFiles();
+
+        if (files == null)
+        {
+            return false;
+        }
+
+        String prefix = (base + ".").toLowerCase();
+
+        for (File file : files)
+        {
+            String name = file.getName().toLowerCase();
+
+            /* Only a video of an earlier export takes the name: the audio track this
+             * export just rendered sits in the same folder under the same base name and
+             * must not bump every audio export to a "(1)" */
+            if (name.startsWith(prefix) && !isExportArtifact(name.substring(prefix.length())))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private void reset()
     {
         this.state = State.IDLE;
@@ -487,11 +530,33 @@ public abstract class VideoExportSession
 
     /**
      * The base filename (no extension) the recorder should write to. Defaults to a timestamp;
-     * the film-panel export overrides this to honour the user's filename format setting.
+     * film exports resolve the user's filename format setting against the film name.
      */
     protected String getMovieName()
     {
         return StringUtils.createTimestampFilename();
+    }
+
+    /**
+     * Resolve {@link BBSSettings#videoExportFilenameFormat} against {@code film} (or
+     * {@code fallbackId} when the film has no id) and append " (n)" on collisions.
+     */
+    protected final String resolveFilmMovieName(Film film, String fallbackId)
+    {
+        String filmName = film != null && film.getId() != null && !film.getId().isEmpty()
+            ? film.getId()
+            : (fallbackId == null ? "" : fallbackId);
+        int duration = film == null ? 0 : film.camera.calculateDuration();
+        String base = StringUtils.resolveExportFilename(
+            BBSSettings.videoExportFilenameFormat.get(),
+            filmName,
+            this.width,
+            this.height,
+            BBSRendering.getVideoFrameRate(),
+            duration
+        );
+
+        return uniqueName(BBSRendering.getVideoFolder(), base);
     }
 
     /**
