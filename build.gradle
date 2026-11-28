@@ -61,6 +61,11 @@ tasks.named('runClient', JavaExec) {
 	}
 }
 
+tasks.register('runProdClient', net.fabricmc.loom.task.prod.ClientProductionRunTask) {
+	group = 'fabric'
+	description = 'Runs Minecraft client in Intermediary with remapJar, Fabric API, Sodium, and Iris.'
+}
+
 def joltPlatforms = ["Windows64", "Linux64", "Linux_ARM64", "MacOSX64", "MacOSX_ARM64"]
 
 dependencies {
@@ -78,6 +83,10 @@ dependencies {
 	// modImplementation "net.fabricmc.fabric-api:fabric-api-deprecated:${project.fabric_version}"
 	modCompileOnly "maven.modrinth:sodium:mc1.21.1-0.8.13-fabric"
 	modCompileOnly "maven.modrinth:iris:1.8.14-beta.1+1.21.1-fabric"
+
+	productionRuntimeMods "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+	productionRuntimeMods "maven.modrinth:sodium:mc1.21.1-0.8.13-fabric"
+	productionRuntimeMods "maven.modrinth:iris:1.8.14-beta.1+1.21.1-fabric"
 
 	modImplementation "org.anarres:jcpp:1.4.14"
 	modImplementation "io.github.douira:glsl-transformer:2.0.0-pre13"
