@@ -68,10 +68,71 @@ public class McpProtocolTest
             );
 
             JsonObject initJson = JsonParser.parseString(initResp.body()).getAsJsonObject();
+            JsonObject initResult = initJson.getAsJsonObject("result");
 
-            if (!initJson.has("result") || !initJson.getAsJsonObject("result").has("protocolVersion"))
+            if (initResult == null || !initResult.has("protocolVersion")
+                || !initResult.has("instructions") || initResult.get("instructions").getAsString().isBlank()
+                || !initResult.getAsJsonObject("capabilities").has("resources"))
             {
                 throw new AssertionError("Invalid initialize response: " + initResp.body());
+            }
+
+            /* resources/list and resources/read serve all 5 bundled guides */
+            HttpResponse<String> resListResp = client.send(
+                HttpRequest.newBuilder(uri)
+                    .header("Authorization", "Bearer secret-token")
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("{\"jsonrpc\":\"2.0\",\"id\":12,\"method\":\"resources/list\",\"params\":{}}"))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()
+            );
+
+            JsonObject resListJson = JsonParser.parseString(resListResp.body()).getAsJsonObject();
+
+            if (resListJson.getAsJsonObject("result").getAsJsonArray("resources").size() != 5)
+            {
+                throw new AssertionError("Expected 5 bundled guide resources, got: " + resListResp.body());
+            }
+
+            for (McpGuide.GuideEntry guide : McpGuide.getGuides())
+            {
+                String readReq = "{\"jsonrpc\":\"2.0\",\"id\":13,\"method\":\"resources/read\",\"params\":{\"uri\":\"" + guide.uri() + "\"}}";
+                HttpResponse<String> readResp = client.send(
+                    HttpRequest.newBuilder(uri)
+                        .header("Authorization", "Bearer secret-token")
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(readReq))
+                        .build(),
+                    HttpResponse.BodyHandlers.ofString()
+                );
+
+                JsonObject readJson = JsonParser.parseString(readResp.body()).getAsJsonObject();
+                String text = readJson.getAsJsonObject("result").getAsJsonArray("contents").get(0).getAsJsonObject().get("text").getAsString();
+
+                if (text.isBlank())
+                {
+                    throw new AssertionError("Expected non-empty guide for " + guide.uri());
+                }
+            }
+
+            HttpResponse<String> badResResp = client.send(
+                HttpRequest.newBuilder(uri)
+                    .header("Authorization", "Bearer secret-token")
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("{\"jsonrpc\":\"2.0\",\"id\":14,\"method\":\"resources/read\",\"params\":{\"uri\":\"bbs://guide/missing\"}}"))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString()
+            );
+
+            if (JsonParser.parseString(badResResp.body()).getAsJsonObject().getAsJsonObject("error").get("code").getAsInt() != -32602)
+            {
+                throw new AssertionError("Expected -32602 on unknown resource URI, got: " + badResResp.body());
+            }
+
+            if (McpGuide.readTopic("film").isBlank() || McpGuide.readTopic("actors").isBlank()
+                || McpGuide.readTopic("world").isBlank() || McpGuide.readTopic("ai").isBlank())
+            {
+                throw new AssertionError("Expected guide aliases to resolve");
             }
 
             /* tools/list and ping tool call */

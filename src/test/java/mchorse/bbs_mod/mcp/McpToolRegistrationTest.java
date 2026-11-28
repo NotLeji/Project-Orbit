@@ -115,7 +115,7 @@ public class McpToolRegistrationTest
 
         assertNewToolBehaviors();
 
-        System.out.println("McpToolRegistrationTest PASSED (93 tools)");
+        System.out.println("McpToolRegistrationTest PASSED (94 tools)");
     }
 
 
@@ -227,10 +227,11 @@ public class McpToolRegistrationTest
         assertTool(registry, "bbs_ai_workspace", true);
         assertTool(registry, "bbs_ik_constraints", true);
         assertTool(registry, "bbs_morph", true);
+        assertTool(registry, "bbs_guide", false);
 
-        if (registry.listTools().size() != 93)
+        if (registry.listTools().size() != 94)
         {
-            throw new AssertionError("Expected 93 registered MCP tools, got: " + registry.listTools().size());
+            throw new AssertionError("Expected 94 registered MCP tools, got: " + registry.listTools().size());
         }
     }
 

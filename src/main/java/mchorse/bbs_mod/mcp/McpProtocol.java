@@ -185,6 +185,16 @@ public class McpProtocol
             return handleToolCall(id, params, registry, readOnly);
         }
 
+        if ("resources/list".equals(method))
+        {
+            return successResponse(id, McpGuide.buildResourcesListResult());
+        }
+
+        if ("resources/read".equals(method))
+        {
+            return handleResourceRead(id, params);
+        }
+
         return errorResponse(id, ERR_METHOD_NOT_FOUND, "Method not found: " + method);
     }
 
@@ -192,8 +202,10 @@ public class McpProtocol
     private static JsonObject buildInitializeResult()
     {
         JsonObject toolsCap = new JsonObject();
+        JsonObject resourcesCap = new JsonObject();
         JsonObject capabilities = new JsonObject();
         capabilities.add("tools", toolsCap);
+        capabilities.add("resources", resourcesCap);
 
         JsonObject serverInfo = new JsonObject();
         serverInfo.addProperty("name", "bbs-mcp");
@@ -203,8 +215,34 @@ public class McpProtocol
         result.addProperty("protocolVersion", PROTOCOL_VERSION);
         result.add("capabilities", capabilities);
         result.add("serverInfo", serverInfo);
+        result.addProperty("instructions", McpGuide.SERVER_INSTRUCTIONS);
 
         return result;
+    }
+
+
+    private static JsonObject handleResourceRead(JsonElement id, JsonObject params)
+    {
+        if (!params.has("uri") || !params.get("uri").isJsonPrimitive()
+            || !params.get("uri").getAsJsonPrimitive().isString())
+        {
+            return errorResponse(id, ERR_INVALID_PARAMS, "Missing resource uri");
+        }
+
+        try
+        {
+            return successResponse(id, McpGuide.readResource(params.get("uri").getAsString()));
+        }
+        catch (IllegalArgumentException e)
+        {
+            return errorResponse(id, ERR_INVALID_PARAMS, e.getMessage());
+        }
+        catch (Throwable t)
+        {
+            String msg = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
+
+            return errorResponse(id, ERR_SERVER, msg);
+        }
     }
 
 

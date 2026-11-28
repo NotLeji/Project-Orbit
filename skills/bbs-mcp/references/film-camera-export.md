@@ -1,4 +1,4 @@
-# BBS MCP Reference: Film, Camera, VFX, Audio, Preview & Export (36 Tools)
+# BBS MCP Reference: Film, Camera, VFX, Audio, Preview & Export (37 Tools)
 
 Conventions across this file:
 - Timeline rate: **20 ticks/sec** (`frames = round(durationTicks * fps / 20.0)`).
@@ -83,10 +83,11 @@ Conventions across this file:
 
 ---
 
-## 6. Scripting & Batching (2 Tools)
+## 6. Scripting, Batching & Built-In Guide (3 Tools)
 
 | Tool | Mode | Parameters (`*` required) | Gotchas |
 |---|---|---|---|
+| `bbs_guide` | read | `topic` (opt: `overview` [default] \| `film-camera-export` \| `actors-animation-pov` \| `world-lights-physics` \| `ai-player-workspace-vision`, or short aliases `film`, `actors`, `world`, `ai`) | Runs directly on MCP thread (works in read-only/paused mode and before joining a world). Same guides are also exposed as MCP resources `bbs://guide/*`. |
 | `bbs_batch` | write | `steps*`: `[{tool*, arguments?: object}]` | Identical handler to `bbs_script` (`$prev.<key>` and `$step[i].<key>` work in both). Blocks nested `bbs_batch`/`bbs_script`. No rollback on mid-batch error. Blocked in read-only/paused mode even if steps are reads. |
 | `bbs_script` | write | `steps*`: `[{tool*, arguments?: object}]` | Substitution matches **exact full string values only** (not substrings inside a larger string) and reads top-level JSON keys from prior `content[0].text`, preserving original JSON type. |
 

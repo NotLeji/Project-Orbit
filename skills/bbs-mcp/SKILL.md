@@ -9,7 +9,7 @@ description: Use when operating the Minecraft BBS Orbit MCP server to inspect wo
 
 **Core principle:** Never guess a tool name, parameter key, asset ID, bone name, interpolation key, or world elevation. Every BBS MCP video follows a strict 5-phase loop: **Discover, Isolate, Build, Visually Verify, Export Offscreen.**
 
-All 93 tools are documented by domain in `references/`. Read the matching reference file BEFORE calling tools in that domain:
+All 94 tools are documented by domain in `references/` (and bundled in the MCP server via `bbs_guide(topic)` / `bbs://guide/*`). Read the matching reference file BEFORE calling tools in that domain:
 
 | Task | Load Reference |
 |---|---|
