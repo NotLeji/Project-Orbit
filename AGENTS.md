@@ -99,7 +99,7 @@ Strict adherence to `CONTRIBUTING.md` is mandatory:
 - **Full Runtime Verification**: Avoid interactive `./gradlew runClient` in automated loops; use `mc-runtime-test` (`https://github.com/headlesshq/mc-runtime-test`) for headless full client/server integration testing.
 
 ## Contribution & Privacy Rules
-1. **Session Branch & PR Workflow**: Every work session that modifies repository files must create a new dedicated branch from `master` (never push directly to protected `master` or legacy branches) and merge changes via Pull Request once checks pass.
+1. **Session Branch & PR Workflow**: Every work session that modifies repository files must create a new dedicated branch from the target Minecraft version branch being worked on (for example, branch from and PR into `1.20.1` when working on 1.20.1), defaulting to `master` (1.21.1) when no version is specified. Never push directly to protected `master` or legacy version branches (`1.12.2`, `1.20.1`, `1.20.4`, `1.21.11`); merge changes via Pull Request once checks pass.
 2. **Commit Cadence**: Create clean, focused commits after completing a task.
 3. **Clarification**: Ask clarifying questions before modifying code when requirements or scope are ambiguous.
 4. **No Private Information in Git**: Never commit files or code containing private or sensitive information (credentials, API keys, tokens, passwords, emails, local home/filesystem paths, personal workflow notes, or `private.md`).
