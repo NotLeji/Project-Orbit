@@ -13,12 +13,14 @@ import mchorse.bbs_mod.utils.Direction;
 import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.profiler.BBSProfiler;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gl.ShaderProgram;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.BufferBuilder;
 import net.minecraft.client.render.BuiltBuffer;
 import net.minecraft.client.render.BufferRenderer;
 import net.minecraft.client.render.GameRenderer;
+import net.minecraft.client.render.LightmapTextureManager;
 import net.minecraft.client.render.Tessellator;
 import net.minecraft.client.render.VertexFormat;
 import net.minecraft.client.render.VertexFormats;
@@ -781,6 +783,11 @@ public class Batcher2D
     /** Actual text draw (theming is applied by the public text() before calling this). */
     private void drawTextDirect(String label, float x, float y, int color, boolean shadow)
     {
+        if (label == null)
+        {
+            return;
+        }
+
         this.flushBatch();
 
         if (Colors.getA(color) <= 0F)
@@ -789,7 +796,18 @@ public class Batcher2D
         }
 
         BBSProfiler.count(BBSProfiler.Section.UI_DRAW_CALLS);
-        this.context.drawText(this.font.getRenderer(), label, (int) x, (int) y, color, shadow);
+        this.font.getRenderer().draw(
+            label,
+            (float) (int) x,
+            (float) (int) y,
+            color,
+            shadow,
+            this.context.getMatrices().peek().getPositionMatrix(),
+            this.context.getVertexConsumers(),
+            TextRenderer.TextLayerType.SEE_THROUGH,
+            0,
+            LightmapTextureManager.MAX_LIGHT_COORDINATE
+        );
         this.context.draw();
 
         RenderSystem.depthFunc(GL11.GL_ALWAYS);

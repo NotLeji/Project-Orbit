@@ -104,7 +104,7 @@ public class FrameOverlays
             halftoneEffects.clear();
 
             tintEffects.clear();
-            GL11.glViewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
+            RenderSystem.viewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
             RenderSystem.enableDepthTest();
         }
 

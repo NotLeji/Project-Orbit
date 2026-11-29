@@ -164,7 +164,7 @@ public final class CategoryMask
 
         GL11.glGetIntegerv(GL11.GL_VIEWPORT, SAVED_VIEWPORT);
         GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo);
-        GL11.glViewport(0, 0, width, height);
+        RenderSystem.viewport(0, 0, width, height);
 
         RenderSystem.colorMask(true, true, true, true);
         RenderSystem.depthMask(true);

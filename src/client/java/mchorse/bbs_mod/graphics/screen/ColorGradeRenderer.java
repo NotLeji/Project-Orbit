@@ -791,7 +791,7 @@ public class ColorGradeRenderer
         GL11.glGetIntegerv(GL11.GL_VIEWPORT, prevViewport);
 
         fb.beginWrite(false);
-        GL11.glViewport(0, 0, fbW, fbH);
+        RenderSystem.viewport(0, 0, fbW, fbH);
         RenderSystem.disableDepthTest();
         RenderSystem.disableBlend();
 
@@ -839,7 +839,7 @@ public class ColorGradeRenderer
         GL13.glActiveTexture(GL13.GL_TEXTURE0);
 
         RenderSystem.enableBlend();
-        GL11.glViewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
+        RenderSystem.viewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
         fb.beginWrite(false);
     }
 

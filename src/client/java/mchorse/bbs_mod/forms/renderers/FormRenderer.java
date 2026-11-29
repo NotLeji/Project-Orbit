@@ -32,6 +32,7 @@ import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.util.Hand;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.lwjgl.opengl.GL11;
 
 import java.util.Collections;
 import java.util.List;
@@ -89,7 +90,18 @@ public abstract class FormRenderer <T extends Form>
 
     public final void renderUI(UIContext context, int x1, int y1, int x2, int y2)
     {
-        this.renderInUI(context, x1, y1, x2, y2);
+        RenderSystem.enableDepthTest();
+        RenderSystem.depthMask(true);
+
+        try
+        {
+            this.renderInUI(context, x1, y1, x2, y2);
+        }
+        finally
+        {
+            RenderSystem.depthMask(true);
+            GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
+        }
 
         FontRenderer font = context.batcher.getFont();
         String name = this.form.name.get();
@@ -130,7 +142,15 @@ public abstract class FormRenderer <T extends Form>
         RenderSystem.enableDepthTest();
         RenderSystem.depthMask(true);
 
-        this.renderInUI(context, x1, y1, x2, y2);
+        try
+        {
+            this.renderInUI(context, x1, y1, x2, y2);
+        }
+        finally
+        {
+            RenderSystem.depthMask(true);
+            GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
+        }
     }
 
     protected abstract void renderInUI(UIContext context, int x1, int y1, int x2, int y2);
