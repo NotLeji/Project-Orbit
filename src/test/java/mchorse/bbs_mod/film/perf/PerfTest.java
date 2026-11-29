@@ -14,6 +14,9 @@ import mchorse.bbs_mod.film.lod.LodEngine;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.forms.entities.StubEntity;
 import mchorse.bbs_mod.forms.forms.BillboardForm;
+import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
+import mchorse.bbs_mod.settings.values.numeric.ValueDouble;
+import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.ui.perf.UIWorldSkip;
 import mchorse.bbs_mod.utils.async.KeyCache;
 import org.joml.Vector3d;
@@ -64,6 +67,8 @@ public class PerfTest
         testResolveWorldPositionSkyDescent();
         testCullingRadiusWithFormTransform();
         testActionClipRelativePosition();
+        testDualPreviewMinDistanceSq();
+        testDualPreviewLodSlotIsolation();
 
         if (failures > 0)
         {
@@ -497,5 +502,76 @@ public class PerfTest
 
         check(Math.abs(pos.x - 105D) < 1e-4D && Math.abs(pos.y - 80D) < 1e-4D && Math.abs(pos.z - 47D) < 1e-4D,
             "resolveActionPosition adds relative origin when resolving water/item placement pose");
+    }
+
+
+    private static void testDualPreviewMinDistanceSq()
+    {
+        Vector3d slot0 = new Vector3d(0D, 64D, 0D);
+        Vector3d slot1 = new Vector3d(200D, 64D, 0D);
+
+        double nearSlot0 = PerfPolicy.minDistanceSq(5D, 64D, 0D, 200D, 64D, 0D, true, slot0, true, slot1, true);
+        double nearSlot1 = PerfPolicy.minDistanceSq(195D, 64D, 0D, 0D, 64D, 0D, true, slot0, true, slot1, true);
+        double singleMode = PerfPolicy.minDistanceSq(5D, 64D, 0D, 200D, 64D, 0D, false, slot0, true, slot1, true);
+        double unrecordedSlot1 = PerfPolicy.minDistanceSq(5D, 0D, 0D, 500D, 64D, 0D, true, slot1, true, new Vector3d(), false);
+
+        check(Math.abs(nearSlot0 - 25D) < 1e-6D, "Dual Preview minDistanceSq keeps actor near slot 0 active even when fallback/slot 1 is far");
+        check(Math.abs(nearSlot1 - 25D) < 1e-6D, "Dual Preview minDistanceSq keeps actor near slot 1 active even when fallback/slot 0 is far");
+        check(Math.abs(singleMode - 195D * 195D) < 1e-6D, "Single preview ignores secondary slot and uses active fallback camera");
+        check(unrecordedSlot1 > 10000D, "Unrecorded secondary slot is ignored rather than treated as origin (0,0,0)");
+    }
+
+
+    private static void testDualPreviewLodSlotIsolation()
+    {
+        BBSSettings.lodEnabled = new ValueBoolean("lod_enabled", true);
+        BBSSettings.lodRenderLimit = new ValueInt("lod_render_limit", 1, 0, 1000);
+        BBSSettings.lodFocusDistance = new ValueDouble("lod_focus_distance", 16D, 0D, 128D);
+
+        BillboardForm formA = new BillboardForm();
+        BillboardForm formB = new BillboardForm();
+        StubEntity entityA = new StubEntity(null);
+        StubEntity entityB = new StubEntity(null);
+
+        entityA.setForm(formA);
+        entityB.setForm(formB);
+        entityA.setPosition(0D, 64D, 20D);
+        entityB.setPosition(0D, 64D, -20D);
+
+        BaseFilmController controller = new BaseFilmController(null)
+        {
+            @Override
+            public java.util.Map<String, Integer> getActors()
+            {
+                return Collections.emptyMap();
+            }
+
+            @Override
+            public int getTick()
+            {
+                return 0;
+            }
+        };
+
+        controller.entities.put("a", entityA);
+        controller.entities.put("b", entityB);
+
+        /* Slot 0 looks +Z (yaw 0) toward A -> B must be culled, A kept. */
+        LodEngine.prepareFrameForSlot(controller, 0, 0D, 64D, 0D, 0F, 0F);
+        check(!LodEngine.getCulledForms().contains(formA) && LodEngine.getCulledForms().contains(formB),
+            "Slot 0 looking at A keeps A visible and culls B immediately");
+        LodEngine.finishFrame();
+
+        /* Slot 1 looks -Z (yaw 180) toward B -> A must be culled, B kept. */
+        LodEngine.prepareFrameForSlot(controller, 1, 0D, 64D, 0D, 180F, 0F);
+        check(LodEngine.getCulledForms().contains(formA) && !LodEngine.getCulledForms().contains(formB),
+            "Slot 1 looking at B keeps B visible and culls A immediately without colliding with slot 0");
+        LodEngine.finishFrame();
+
+        /* Returning to stationary Slot 0 immediately restores A without waiting a frame. */
+        LodEngine.prepareFrameForSlot(controller, 0, 0D, 64D, 0D, 0F, 0F);
+        check(!LodEngine.getCulledForms().contains(formA) && LodEngine.getCulledForms().contains(formB),
+            "Returning to stationary slot 0 restores slot 0 culled set immediately");
+        LodEngine.finishFrame();
     }
 }

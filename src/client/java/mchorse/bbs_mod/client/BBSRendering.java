@@ -2,6 +2,7 @@ package mchorse.bbs_mod.client;
 
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
+import org.joml.Vector3d;
 import mchorse.bbs_mod.graphics.InverseView;
 import mchorse.bbs_mod.lezylight.render.VolumetricPass;
 import mchorse.bbs_mod.mcp.vision.McpVisionRenderer;
@@ -113,6 +114,8 @@ public class BBSRendering
     private static int activePreviewSlot;
     private static boolean secondaryReady;
     private static float secondaryAspect;
+    private static final Vector3d[] previewCameraPositions = new Vector3d[] { new Vector3d(), new Vector3d() };
+    private static final boolean[] previewCameraValid = new boolean[] { false, false };
 
     private static Runnable pendingExportResolutionAction;
 
@@ -247,6 +250,8 @@ public class BBSRendering
         if (!customSize)
         {
             exportSizeActive = false;
+            previewCameraValid[0] = false;
+            previewCameraValid[1] = false;
             resizeExtraFramebuffers();
         }
     }
@@ -261,6 +266,8 @@ public class BBSRendering
         dualPreviewEnabled = enabled;
         activePreviewSlot = 0;
         secondaryReady = false;
+        previewCameraValid[0] = false;
+        previewCameraValid[1] = false;
 
         if (!enabled)
         {
@@ -320,6 +327,27 @@ public class BBSRendering
     public static int getActivePreviewSlot()
     {
         return isDualPreviewActive() ? activePreviewSlot : 0;
+    }
+
+
+    public static void recordPreviewCameraPosition(int slot, double x, double y, double z)
+    {
+        int clamped = DualPreviewLayout.clampSlot(slot);
+
+        previewCameraPositions[clamped].set(x, y, z);
+        previewCameraValid[clamped] = true;
+    }
+
+
+    public static Vector3d getPreviewCameraPosition(int slot)
+    {
+        return previewCameraPositions[DualPreviewLayout.clampSlot(slot)];
+    }
+
+
+    public static boolean isPreviewCameraValid(int slot)
+    {
+        return previewCameraValid[DualPreviewLayout.clampSlot(slot)];
     }
 
 

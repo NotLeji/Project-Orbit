@@ -30,6 +30,7 @@ import mchorse.bbs_mod.forms.entities.StubEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.utils.Anchor;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
+import mchorse.bbs_mod.film.lod.LodEngine;
 import mchorse.bbs_mod.film.perf.PerfPolicy;
 import mchorse.bbs_mod.mixin.EntityInvoker;
 import mchorse.bbs_mod.mixin.LivingEntityRollAccessor;
@@ -720,30 +721,39 @@ public abstract class BaseFilmController
         List<Replay> replays = this.replays();
         Frustum frustum = BBSSettings.frustumCulling.get() && !BBSRendering.isIrisShadowPass() ? context.frustum() : null;
 
-        for (int i = 0; i < replays.size(); i++)
+        LodEngine.prepareFrame(this, context);
+
+        try
         {
-            Replay replay = replays.get(i);
-            IEntity entity = this.entities.get(replay.getId());
-
-            if (entity == null || !this.canUpdate(i, replay, entity, UpdateMode.RENDER))
+            for (int i = 0; i < replays.size(); i++)
             {
-                continue;
-            }
+                Replay replay = replays.get(i);
+                IEntity entity = this.entities.get(replay.getId());
 
-            /* Claimed before culling, not inside the draw: the film and the world cull by
-             * different boxes, and an actor this film skipped would otherwise be picked back up
-             * by the vanilla renderer and drawn at its networked position. */
-            if (!this.claimActor(replay, entity))
-            {
-                continue;
-            }
+                if (entity == null || !this.canUpdate(i, replay, entity, UpdateMode.RENDER))
+                {
+                    continue;
+                }
 
-            if (frustum != null && this.isCulled(frustum, replay, entity))
-            {
-                continue;
-            }
+                /* Claimed before culling, not inside the draw: the film and the world cull by
+                 * different boxes, and an actor this film skipped would otherwise be picked back up
+                 * by the vanilla renderer and drawn at its networked position. */
+                if (!this.claimActor(replay, entity))
+                {
+                    continue;
+                }
 
-            this.renderEntity(context, replay, entity);
+                if (frustum != null && this.isCulled(frustum, replay, entity))
+                {
+                    continue;
+                }
+
+                this.renderEntity(context, replay, entity);
+            }
+        }
+        finally
+        {
+            LodEngine.finishFrame();
         }
 
         if (captureDepth)

@@ -11,6 +11,7 @@ import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
+import mchorse.bbs_mod.ui.film.DualPreviewLayout;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.Camera;
@@ -49,6 +50,7 @@ public class LodEngine
     private static final Map<BaseFilmController, ControllerState> states = new WeakHashMap<>();
 
     private static boolean budgetValid = false;
+    private static int activeSlot = 0;
 
     /* Movement deadband: ~0.1 blocks. */
     private static final double MOVE_THRESHOLD_SQ = 0.01D;
@@ -65,7 +67,6 @@ public class LodEngine
         FormRenderEvents.BEFORE.register(LodEngine::before);
         FilmEvents.CREATED.register(LodEngine::onCreated);
         FilmEvents.TICK_AFTER.register(LodEngine::onTickAfter);
-        FilmEvents.RENDER_AFTER.register(LodEngine::onRenderAfter);
         FilmEvents.SHUTDOWN.register(LodEngine::onShutdown);
     }
 
@@ -78,7 +79,7 @@ public class LodEngine
      */
     private static void before(Form form, FormRenderingContext context)
     {
-        if (context.ui || !budgetValid || !enabled() || !form.visible.get())
+        if (context.ui || context.isPicking() || BBSRendering.isIrisShadowPass() || !budgetValid || !enabled() || !form.visible.get())
         {
             return;
         }
@@ -108,28 +109,26 @@ public class LodEngine
     }
 
     /**
-     * Re-ranks every tick from the live game camera, so playback that moves actors re-culls
-     * before the next frame instead of one frame late.
+     * Re-ranks every tick from the live game camera in single-pane playback; dual preview ranks
+     * per slot right before each pane renders so panes never overwrite each other's phase.
      */
     private static void onTickAfter(BaseFilmController controller, int ticks)
     {
-        rankFromGameCamera(controller);
-    }
-
-    /**
-     * Ranks this controller's forms by distance/focus to the render camera with view-direction
-     * weighting.
-     */
-    private static void onRenderAfter(BaseFilmController controller, WorldRenderContext context)
-    {
-        if (BBSRendering.isIrisShadowPass())
+        if (BBSRendering.isDualPreviewActive())
         {
             return;
         }
 
-        clearOverrides();
+        rankFromGameCamera(controller);
+    }
 
-        if (!refreshBudget())
+    /**
+     * Ranks this controller's forms for the active render camera immediately before its replay draw
+     * loop runs, avoiding 1-frame phase lag across alternating Dual Preview panes.
+     */
+    public static void prepareFrame(BaseFilmController controller, WorldRenderContext context)
+    {
+        if (BBSRendering.isIrisShadowPass() || controller == null || context == null || context.camera() == null)
         {
             return;
         }
@@ -137,7 +136,24 @@ public class LodEngine
         Camera camera = context.camera();
         Vec3d camPos = camera.getPos();
 
-        rank(controller, camPos.x, camPos.y, camPos.z, camera.getYaw(), camera.getPitch(), false);
+        prepareFrameForSlot(controller, BBSRendering.getActivePreviewSlot(), camPos.x, camPos.y, camPos.z, camera.getYaw(), camera.getPitch());
+    }
+
+    public static void prepareFrameForSlot(BaseFilmController controller, int slot, double camX, double camY, double camZ, float yaw, float pitch)
+    {
+        clearOverrides();
+
+        if (!refreshBudget())
+        {
+            return;
+        }
+
+        rank(controller, DualPreviewLayout.clampSlot(slot), camX, camY, camZ, yaw, pitch, false);
+    }
+
+    public static void finishFrame()
+    {
+        clearOverrides();
     }
 
     private static void rankFromGameCamera(BaseFilmController controller)
@@ -163,8 +179,8 @@ public class LodEngine
         Vec3d camPos = camera.getPos();
 
         /* Tick/created handlers run outside the frame: overrides from the last frame are stale,
-         * and the RENDER_AFTER clear has not run yet for this one. Force a fresh ranking. */
-        rank(controller, camPos.x, camPos.y, camPos.z, camera.getYaw(), camera.getPitch(), true);
+         * so force a fresh ranking on the active preview slot. */
+        rank(controller, BBSRendering.getActivePreviewSlot(), camPos.x, camPos.y, camPos.z, camera.getYaw(), camera.getPitch(), true);
     }
 
     private static boolean refreshBudget()
@@ -183,17 +199,20 @@ public class LodEngine
         return budgetValid;
     }
 
-    private static void rank(BaseFilmController controller, double camX, double camY, double camZ, float yaw, float pitch, boolean force)
+    private static void rank(BaseFilmController controller, int slotIndex, double camX, double camY, double camZ, float yaw, float pitch, boolean force)
     {
         boolean lodEnabled = enabled();
         int limit = BBSSettings.lodRenderLimit.get();
-        ControllerState state = states.get(controller);
+        int clampedSlot = DualPreviewLayout.clampSlot(slotIndex);
+        ControllerState controllerState = states.get(controller);
 
-        if (state == null)
+        if (controllerState == null)
         {
-            state = new ControllerState();
-            states.put(controller, state);
+            controllerState = new ControllerState();
+            states.put(controller, controllerState);
         }
+
+        SlotState state = controllerState.slots[clampedSlot];
 
         double focus = BBSSettings.lodFocusDistance.get();
         int entityCount = controller.getEntities().size();
@@ -210,11 +229,20 @@ public class LodEngine
         boolean settingsChanged = lodEnabled != state.lastEnabled || limit != state.lastLimit || focus != state.lastFocus || entityCount != state.lastEntityCount || tickChanged;
         boolean camMoved = distSq >= MOVE_THRESHOLD_SQ;
         boolean camRotated = dYaw >= ROTATION_THRESHOLD || dPitch >= ROTATION_THRESHOLD;
-        /* Skip re-ranking only when the camera is completely stationary and settings are unchanged */
+
+        /* Skip re-ranking only when this slot's camera is stationary and settings are unchanged. */
         if (!force && !settingsChanged && !camMoved && !camRotated && !state.candidates.isEmpty())
         {
+            if (activeSlot != clampedSlot)
+            {
+                activeSlot = clampedSlot;
+                rebuildUnions();
+            }
+
             return;
         }
+
+        activeSlot = clampedSlot;
 
         state.lastCamX = camX;
         state.lastCamY = camY;
@@ -375,13 +403,20 @@ public class LodEngine
     {
         culled.clear();
 
+        int slot = DualPreviewLayout.clampSlot(activeSlot);
+
         for (ControllerState state : states.values())
         {
-            culled.addAll(state.culledForms);
+            culled.addAll(state.slots[slot].culledForms);
         }
     }
 
     private static class ControllerState
+    {
+        public final SlotState[] slots = new SlotState[] { new SlotState(), new SlotState() };
+    }
+
+    private static class SlotState
     {
         public final List<Candidate> candidates = new ArrayList<>();
         public final Set<Form> culledForms = Collections.newSetFromMap(new IdentityHashMap<>());
