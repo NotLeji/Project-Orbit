@@ -722,6 +722,33 @@ public class UIFilmPreview extends UIElement
                 return true;
             }
 
+            UIFilmController controller = this.panel.getController();
+
+            if (!this.panel.isFlying() && controller.placement.isActive())
+            {
+                if (context.mouseButton == 1)
+                {
+                    this.panel.exitPlacementEditor();
+
+                    return true;
+                }
+
+                if (context.mouseButton == 0)
+                {
+                    if (controller.orbit.enabled)
+                    {
+                        controller.placement.beginOrbitClick();
+                        controller.orbit.start(context);
+                    }
+                    else
+                    {
+                        controller.placement.stamp();
+                    }
+
+                    return true;
+                }
+            }
+
             if (this.showPreviewControls && this.placementGizmo.mouseClicked(context, area))
             {
                 return true;

@@ -45,6 +45,7 @@ import mchorse.bbs_mod.ui.dashboard.panels.overlay.UICRUDOverlayPanel;
 import mchorse.bbs_mod.ui.dashboard.utils.IUIOrbitKeysHandler;
 import mchorse.bbs_mod.ui.film.audio.UIAudioRecorder;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
+import mchorse.bbs_mod.ui.film.replays.UIPlacementEditor;
 import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
 import mchorse.bbs_mod.ui.film.utils.UIFilmUndoHandler;
 import mchorse.bbs_mod.ui.film.utils.undo.UIUndoHistoryOverlay;
@@ -123,6 +124,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
     public UIClipsPanel cameraEditor;
     public UIReplaysEditor replayEditor;
     public UIPovEditor povEditor;
+    public UIPlacementEditor placementEditor;
     public UIClipsPanel actionEditor;
 
     /* Icon bar buttons */
@@ -130,6 +132,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
     public UIIcon openCameraEditor;
     public UIIcon openReplayEditor;
     public UIIcon openPovEditor;
+    public UIIcon openPlacementEditor;
     public UIIcon layoutLock;
     public UIIcon toggleShaders;
 
@@ -171,6 +174,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
     private static final String PANEL_REPLAYS_LIST_ID = "replaysList";
     private static final String PANEL_REPLAY_PROPS_ID = "replayProps";
     private UIElement selectedMainEditorPanel;
+    private UIElement previousEditorBeforePlacement;
 
     /**
      * Initialize the camera editor with a camera profile.
@@ -207,6 +211,8 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         this.replayEditor.full(this.main).setVisible(false);
         this.povEditor = new UIPovEditor(this);
         this.povEditor.full(this.main).setVisible(false);
+        this.placementEditor = new UIPlacementEditor(this);
+        this.placementEditor.full(this.main).setVisible(false);
         this.actionEditor = new UIClipsPanel(this, BBSMod.getFactoryActionClips()).target(this.editArea);
         this.actionEditor.setVisible(false);
         this.replayEditor.attachActionTimeline(this.actionEditor);
@@ -221,6 +227,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         this.openCameraEditor = new UIIcon(Icons.FRUSTUM, (b) -> this.showPanel(this.cameraEditor));
         this.openReplayEditor = new UIIcon(Icons.SCENE, (b) -> this.showPanel(this.replayEditor));
         this.openPovEditor = new UIIcon(Icons.LOOKING, (b) -> this.showPanel(this.povEditor));
+        this.openPlacementEditor = new UIIcon(Icons.ADD, (b) -> this.showPanel(this.placementEditor));
 
         this.layoutLock = new UIIcon(() -> this.dock.isLocked() ? Icons.LOCKED : Icons.UNLOCKED, (b) -> this.toggleLayoutLock());
         this.layoutLock.tooltip(() -> (this.dock.isLocked() ? UIKeys.FILM_LAYOUT_UNLOCK : UIKeys.FILM_LAYOUT_LOCK).get());
@@ -236,11 +243,12 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         this.openCameraEditor.tooltip(UIKeys.FILM_OPEN_CAMERA_EDITOR);
         this.openReplayEditor.tooltip(UIKeys.FILM_OPEN_REPLAY_EDITOR);
         this.openPovEditor.tooltip(IKey.constant("POV Editor"));
+        this.openPlacementEditor.tooltip(UIKeys.FILM_OPEN_PLACEMENT_EDITOR);
 
         /* What the tour of this editor points at. The two editor buttons are one place: they
          * only mean something as a pair. */
         TourAnchors.register("film.preview", () -> this.preview);
-        TourAnchors.register("film.editors", () -> this.openCameraEditor, () -> this.openReplayEditor, () -> this.openPovEditor);
+        TourAnchors.register("film.editors", () -> this.openCameraEditor, () -> this.openReplayEditor, () -> this.openPovEditor, () -> this.openPlacementEditor);
         TourAnchors.register("film.timeline", () -> this.main);
         TourAnchors.register("film.properties", () -> this.editArea);
         TourAnchors.register("film.export", () -> this.preview.recordVideo);
@@ -249,13 +257,14 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
             .editor(this.openCameraEditor, this.cameraEditor::isVisible)
             .editor(this.openReplayEditor, this.replayEditor::isVisible)
             .editor(this.openPovEditor, this.povEditor::isVisible)
+            .editor(this.openPlacementEditor, this.placementEditor::isVisible)
             .layout(this.toggleShaders, BBSRendering::isIrisShadersEnabled)
             .layout(this.layoutLock, () -> this.dock.isLocked())
             .menu(this.openFilmMenu);
 
         /* Setup elements */
 
-        this.main.add(this.cameraEditor, this.replayEditor, this.povEditor);
+        this.main.add(this.cameraEditor, this.replayEditor, this.povEditor, this.placementEditor);
         this.add(this.controller);
         this.overlay.namesList.setFileIcon(Icons.FILM);
 
@@ -269,6 +278,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         this.panels.add(this.cameraEditor);
         this.panels.add(this.replayEditor);
         this.panels.add(this.povEditor);
+        this.panels.add(this.placementEditor);
 
         this.secretPlay = new UIElement();
         this.secretPlay.keys().register(Keys.PLAUSE, () -> this.preview.plause.clickItself()).active(() -> !this.isFlying() && !this.canBeSeen() && this.data != null).category(UIKeys.CAMERA_EDITOR_KEYS_EDITOR_TITLE);
@@ -501,10 +511,12 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         boolean cameraVisible = visible && selected == this.cameraEditor;
         boolean replayVisible = visible && selected == this.replayEditor;
         boolean povVisible = visible && selected == this.povEditor;
+        boolean placementVisible = visible && selected == this.placementEditor;
 
         this.cameraEditor.setVisible(cameraVisible);
         this.replayEditor.setVisible(replayVisible);
         this.povEditor.setVisible(povVisible);
+        this.placementEditor.setVisible(placementVisible);
 
         this.cameraEditor.setTimelineVisible(mainActive && cameraVisible);
         this.cameraEditor.setPropertiesVisible(editAreaActive && cameraVisible);
@@ -516,6 +528,9 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
 
         this.povEditor.setTimelineVisible(mainActive && povVisible);
         this.povEditor.setPropertiesVisible(editAreaActive && povVisible);
+
+        this.placementEditor.setTimelineVisible(mainActive && placementVisible);
+        this.placementEditor.setPropertiesVisible(editAreaActive && placementVisible);
     }
 
     private ValueEditorLayout getFilmLayoutSettings()
@@ -545,10 +560,49 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         return this.selectedMainEditorPanel == this.povEditor;
     }
 
+
+    public boolean isPlacementEditorSelected()
+    {
+        return this.selectedMainEditorPanel == this.placementEditor;
+    }
+
+
+    public void togglePlacementEditor()
+    {
+        if (this.isPlacementEditorSelected())
+        {
+            this.exitPlacementEditor();
+        }
+        else
+        {
+            this.showPanel(this.placementEditor);
+        }
+
+        UIUtils.playClick();
+    }
+
+
+    public void exitPlacementEditor()
+    {
+        if (!this.isPlacementEditorSelected())
+        {
+            return;
+        }
+
+        UIElement target = this.previousEditorBeforePlacement != null && this.previousEditorBeforePlacement != this.placementEditor
+            ? this.previousEditorBeforePlacement
+            : this.replayEditor;
+
+        this.showPanel(target);
+    }
+
+
     /** Which editor's own layout id the current view corresponds to. */
     private String currentEditorLayoutId()
     {
-        return this.selectedMainEditorPanel == this.replayEditor || this.selectedMainEditorPanel == this.povEditor
+        return this.selectedMainEditorPanel == this.replayEditor
+            || this.selectedMainEditorPanel == this.povEditor
+            || this.selectedMainEditorPanel == this.placementEditor
             ? ValueEditorLayout.FILM_REPLAY
             : ValueEditorLayout.FILM_CAMERA;
     }
@@ -1043,8 +1097,14 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
             this.captureTimelineViewport(this.panels.get(index));
         }
 
+        if (element == this.placementEditor && this.selectedMainEditorPanel != this.placementEditor)
+        {
+            this.previousEditorBeforePlacement = this.selectedMainEditorPanel;
+        }
+
         this.selectedMainEditorPanel = element;
         this.povEditor.setActive(element == this.povEditor);
+        this.placementEditor.setActive(element == this.placementEditor);
         this.replayEditor.updateChannelsList();
 
         /* Switching editors switches the layout tree too when each one is bound to its own. */
@@ -1475,6 +1535,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
 
     private void leaveEditing()
     {
+        this.exitPlacementEditor();
         BBSRendering.setDualPreviewEnabled(false);
         BBSRendering.setCustomSize(false);
         this.hasFocusedWorldCamera = false;
@@ -1587,12 +1648,18 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
             this.undoHandler = null;
         }
 
+        if (data == null)
+        {
+            this.exitPlacementEditor();
+        }
+
         /* Everything left in the film menu needs an open film, and so does the layout it locks */
         this.openFilmMenu.setEnabled(data != null);
         this.layoutLock.setEnabled(data != null);
         this.openCameraEditor.setEnabled(data != null);
         this.openReplayEditor.setEnabled(data != null);
         this.openPovEditor.setEnabled(data != null);
+        this.openPlacementEditor.setEnabled(data != null);
         this.toggleShaders.setEnabled(BBSRendering.isIris());
         this.duplicateFilm.setEnabled(data != null);
 
@@ -1601,6 +1668,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         this.cameraEditor.setClips(data == null ? null : data.camera);
         this.replayEditor.setFilm(data);
         this.povEditor.setFilm(data);
+        this.placementEditor.setFilm(data);
         this.cameraEditor.pickClip(null);
 
         this.fillData();

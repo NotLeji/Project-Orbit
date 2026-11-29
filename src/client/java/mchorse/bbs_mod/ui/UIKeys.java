@@ -303,6 +303,7 @@ public class UIKeys
     public static final IKey FILM_CONTROLLER_KEYS_NEXT_REPLAY = L10n.lang("bbs.ui.film.controller.keys.next_replay");
     public static final IKey FILM_CONTROLLER_KEYS_TOGGLE_ACTIONS = L10n.lang("bbs.ui.film.controller.keys.toggle_actions");
     public static final IKey FILM_CONTROLLER_KEYS_OPEN_REPLAYS = L10n.lang("bbs.ui.film.controller.keys.open_replays");
+    public static final IKey FILM_CONTROLLER_KEYS_TOGGLE_PLACEMENT = L10n.lang("bbs.ui.film.controller.keys.toggle_placement");
     public static final IKey FILM_CONTROLLER_KEYS_PREV_REPLAY = L10n.lang("bbs.ui.film.controller.keys.prev_replay");
     public static final IKey FILM_CONTROLLER_KEYS_RESTART_ACTIONS = L10n.lang("bbs.ui.film.controller.keys.restart_actions");
     public static final IKey FILM_CONTROLLER_KEYS_START_RECORDING = L10n.lang("bbs.ui.film.controller.keys.start_recording");
@@ -407,6 +408,13 @@ public class UIKeys
     public static final IKey FILM_LANDING_NEW = L10n.lang("bbs.ui.film.landing.new");
     public static final IKey FILM_LANDING_LIST = L10n.lang("bbs.ui.film.landing.list");
     public static final IKey FILM_OPEN_REPLAY_EDITOR = L10n.lang("bbs.ui.film.open_replay_editor");
+    public static final IKey FILM_OPEN_PLACEMENT_EDITOR = L10n.lang("bbs.ui.film.open_placement_editor");
+    public static final IKey FILM_PLACEMENT_MODE_FORM = L10n.lang("bbs.ui.film.placement.mode_form");
+    public static final IKey FILM_PLACEMENT_MODE_CLONE = L10n.lang("bbs.ui.film.placement.mode_clone");
+    public static final IKey FILM_PLACEMENT_EDIT_TEMPLATE = L10n.lang("bbs.ui.film.placement.edit_template");
+    public static final IKey FILM_PLACEMENT_TICK_ZERO = L10n.lang("bbs.ui.film.placement.tick_zero");
+    public static final IKey FILM_PLACEMENT_TICK_CURRENT = L10n.lang("bbs.ui.film.placement.tick_current");
+    public static final IKey FILM_PLACEMENT_HUD = L10n.lang("bbs.ui.film.placement.hud");
     public static final IKey FILM_RECORDING = L10n.lang("bbs.ui.film.recording");
     public static final IKey FILM_RENDER_AUDIO = L10n.lang("bbs.ui.film.render_audio");
     public static final IKey FILM_RENDER_AUDIO_ERROR = L10n.lang("bbs.ui.film.render_audio.error");

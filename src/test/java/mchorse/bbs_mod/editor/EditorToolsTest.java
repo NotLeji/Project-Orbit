@@ -11,6 +11,8 @@ import mchorse.bbs_mod.camera.clips.screen.VignetteClip;
 import mchorse.bbs_mod.cubic.render.vao.Attributes;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.pov.clip.PovClip;
+import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.ClipsPanelSettings;
 import mchorse.bbs_mod.settings.Settings;
@@ -22,13 +24,17 @@ import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
+import mchorse.bbs_mod.ui.film.controller.ReplayPlacementMath;
 import mchorse.bbs_mod.ui.film.replays.ReplayActions;
+import mchorse.bbs_mod.ui.film.replays.ReplayFactory;
 import mchorse.bbs_mod.ui.film.utils.UIFilmUndoHandler;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.categories.Categories;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.ClipFactory;
 import mchorse.bbs_mod.utils.resources.PlayerSkins;
+import org.joml.Vector3d;
+import org.joml.Vector3f;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -58,6 +64,7 @@ public class EditorToolsTest
         testClipsPanelSettings();
         testIrisShadowAttributes();
         testDuplicateToTotalAndSync();
+        testReplayPlacement();
         mchorse.bbs_mod.camera.clips.ProceduralShakeClipTest.main(args);
         mchorse.bbs_mod.camera.clips.ScreenClipsTest.main(args);
 
@@ -269,6 +276,64 @@ public class EditorToolsTest
 
         check(found && synced.size() == 1 && synced.contains(replays),
             "collectSyncedTargets finds synced replays under root Film without syncing camera or categories");
+    }
+
+
+    private static void testReplayPlacement()
+    {
+        Vector3d exact = ReplayPlacementMath.snapPosition(new Vector3d(-2.3D, 64.02D, 5.8D), false);
+
+        check(Math.abs(exact.x - (-2.3D)) < 1e-6D && Math.abs(exact.y - 64.02D) < 1e-6D && Math.abs(exact.z - 5.8D) < 1e-6D, "Unsnapped placement preserves exact raycast point");
+
+        Vector3d snapped = ReplayPlacementMath.snapPosition(new Vector3d(-2.3D, 64.02D, 5.8D), true);
+
+        check(Math.abs(snapped.x - (-2.5D)) < 1e-6D && Math.abs(snapped.y - 64.0D) < 1e-6D && Math.abs(snapped.z - 5.5D) < 1e-6D, "Block-center snap floors negative XZ and rounds Y");
+
+        Vector3d fallback = ReplayPlacementMath.fallbackAirPosition(new Vector3d(10D, 20D, 30D), new Vector3f(0F, 0F, 2F), 8D);
+
+        check(Math.abs(fallback.x - 10D) < 1e-6D && Math.abs(fallback.y - 20D) < 1e-6D && Math.abs(fallback.z - 38D) < 1e-6D, "Air fallback projects normalized ray to requested distance");
+
+        float yawDeg = ReplayPlacementMath.facingCameraYaw((float) Math.PI);
+
+        check(Math.abs(yawDeg - 180F) < 1e-3F, "Facing camera yaw converts radians to degrees");
+
+        check("Guards/East".equals(Replay.normalizeCategory("/Guards//East/")), "Placement normalizes category path");
+
+        ReplayKeyframes placed = new ReplayKeyframes("placed");
+
+        ReplayFactory.applyPlacement(placed, new Vector3d(12.5D, 70D, -4.5D), 5F, 90F, 24);
+        check(placed.x.getKeyframes().size() == 1 && placed.x.getKeyframes().get(0).getTick() == 24F, "Placement writes X keyframe at requested tick");
+        check(Math.abs(placed.x.interpolate(24F) - 12.5D) < 1e-6D, "Placement writes exact X coordinate");
+        check(Math.abs(placed.yaw.interpolate(24F) - 90D) < 1e-6D, "Placement writes yaw at requested tick");
+
+        ReplayKeyframes staticTemplate = new ReplayKeyframes("tpl_static");
+
+        staticTemplate.x.insert(0, 100D);
+        staticTemplate.y.insert(0, 64D);
+        staticTemplate.z.insert(0, 100D);
+        staticTemplate.yaw.insert(0, 15D);
+        ReplayFactory.repositionTemplate(staticTemplate, new Vector3d(4D, 65D, 8D), 0F, 135F, 10);
+
+        check(staticTemplate.x.getKeyframes().size() == 1 && staticTemplate.x.getKeyframes().get(0).getTick() == 10F, "Cloned static replay replaces position at placement tick");
+        check(Math.abs(staticTemplate.x.interpolate(10F) - 4D) < 1e-6D && Math.abs(staticTemplate.z.interpolate(10F) - 8D) < 1e-6D, "Cloned static replay moves to target coordinates");
+        check(Math.abs(staticTemplate.yaw.interpolate(10F) - 135D) < 1e-6D, "Cloned static replay updates static yaw");
+
+        ReplayKeyframes animatedTemplate = new ReplayKeyframes("tpl_anim");
+
+        animatedTemplate.x.insert(0, 10D);
+        animatedTemplate.x.insert(20, 14D);
+        animatedTemplate.y.insert(0, 64D);
+        animatedTemplate.y.insert(20, 66D);
+        animatedTemplate.z.insert(0, -5D);
+        animatedTemplate.z.insert(20, -1D);
+        animatedTemplate.yaw.insert(0, 45D);
+        animatedTemplate.yaw.insert(20, 90D);
+        ReplayFactory.repositionTemplate(animatedTemplate, new Vector3d(30D, 70D, 15D), 0F, 180F, 0);
+
+        check(animatedTemplate.x.getKeyframes().size() == 2, "Cloned animated replay preserves motion keyframes");
+        check(Math.abs(animatedTemplate.x.interpolate(0F) - 30D) < 1e-6D && Math.abs(animatedTemplate.x.interpolate(20F) - 34D) < 1e-6D, "Cloned animated replay translates X motion curve by delta");
+        check(Math.abs(animatedTemplate.y.interpolate(0F) - 70D) < 1e-6D && Math.abs(animatedTemplate.y.interpolate(20F) - 72D) < 1e-6D, "Cloned animated replay translates Y motion curve by delta");
+        check(Math.abs(animatedTemplate.yaw.interpolate(20F) - 90D) < 1e-6D, "Cloned animated replay preserves animated rotation curve");
     }
 
 

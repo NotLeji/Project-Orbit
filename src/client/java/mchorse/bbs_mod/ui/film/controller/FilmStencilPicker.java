@@ -175,7 +175,7 @@ public class FilmStencilPicker
      */
     public void renderPreview(UIContext context, Area area)
     {
-        if (this.controller.panel.isFlying() || this.controller.worldRenderContext() == null)
+        if (this.controller.panel.isFlying() || this.controller.worldRenderContext() == null || this.controller.placement.isActive())
         {
             return;
         }

@@ -135,6 +135,9 @@ public class UIFilmController extends UIElement implements GizmoViewport
     /** The pick buffer the viewport is hit-tested against, and what it currently reports. */
     public final FilmStencilPicker picker = new FilmStencilPicker(this);
 
+    /** Axiom-style cursor raycast replay placement. */
+    public final ReplayPlacementTool placement = new ReplayPlacementTool(this);
+
     public OrbitFilmCameraController orbit;
     public final OrbitViewGizmo orbitGizmo = new OrbitViewGizmo(this);
     private final PreviewPaneState[] panes = new PreviewPaneState[2];
@@ -226,6 +229,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
         {
             this.panel.showPanel(this.panel.replayEditor);
         }).category(category);
+        this.keys().register(Keys.FILM_CONTROLLER_TOGGLE_PLACEMENT, this.panel::togglePlacementEditor).active(() -> this.panel.getData() != null && !this.panel.isFlying()).category(category);
         this.keys().register(Keys.FILM_CONTROLLER_PREV_REPLAY, () -> this.switchReplay(-1)).active(hasTwoOrMoreReplays).category(category);
         this.keys().register(Keys.FILM_CONTROLLER_NEXT_REPLAY, () -> this.switchReplay(1)).active(hasTwoOrMoreReplays).category(category);
 
@@ -598,6 +602,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
 
     public void toggleControl()
     {
+        this.panel.exitPlacementEditor();
         this.getContext().unfocus();
 
         if (this.panel.replayEditor.isVisible())
@@ -674,6 +679,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
 
     public void startRecording(List<String> groups)
     {
+        this.panel.exitPlacementEditor();
         this.recorder.startRecording(groups);
     }
 
@@ -837,6 +843,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
 
         this.stopGizmoInteraction();
 
+        this.placement.consumeOrbitClick(context, this.orbit.wasDragged());
         this.panel.replayEditor.releaseViewport(context, this.orbit.wasDragged());
         this.orbit.stop();
 
@@ -852,6 +859,13 @@ public class UIFilmController extends UIElement implements GizmoViewport
     protected boolean subKeyPressed(UIContext context)
     {
         for (var tool : this.addonTools) if (tool.key(context)) return true;
+
+        if (this.placement.isActive() && !context.isFocused() && context.isPressed(GLFW.GLFW_KEY_ESCAPE))
+        {
+            this.panel.exitPlacementEditor();
+
+            return true;
+        }
 
         if (this.picker.isPickingTarget() && context.isPressed(GLFW.GLFW_KEY_ESCAPE))
         {
@@ -1176,6 +1190,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
 
             if (focused)
             {
+                this.placement.renderGhost(context);
                 PovHandPicking.configureHotkeyDrag(this.panel, this.getContext());
             }
 
@@ -1353,7 +1368,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
      * <p>Answered here rather than at the draw, so the film stops CLAIMING the gizmo at all — no
      * placement, no visual, no pick — instead of every consumer having to remember.
      */
-    private boolean isCovered()
+    boolean isCovered()
     {
         UIElement root = this.panel.getRoot();
 
@@ -1369,6 +1384,11 @@ public class UIFilmController extends UIElement implements GizmoViewport
      */
     boolean canShowGizmo()
     {
+        if (this.placement.isActive())
+        {
+            return false;
+        }
+
         if (!this.picker.isPickingTarget()
             && UIBaseMenu.shouldRenderAxes()
             && !this.isRecording()
