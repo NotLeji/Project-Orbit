@@ -99,8 +99,9 @@ Strict adherence to `CONTRIBUTING.md` is mandatory:
 - **Full Runtime Verification**: Avoid interactive `./gradlew runClient` in automated loops; use `mc-runtime-test` (`https://github.com/headlesshq/mc-runtime-test`) for headless full client/server integration testing.
 
 ## Contribution & Privacy Rules
-1. **Commit Cadence**: Create clean, focused commits after completing a task.
-2. **Clarification**: Ask clarifying questions before modifying code when requirements or scope are ambiguous.
-3. **No Private Information in Git**: Never commit files or code containing private or sensitive information (credentials, API keys, tokens, passwords, emails, local home/filesystem paths, personal workflow notes, or `private.md`).
-4. **Clean Repository Hygiene**: Never commit local scratchpads, temporary logs, databases, or generated AI artifacts (`progress.db`, `libs/`, `Plan/`, `.superpowers/`). `AGENTS.md` (containing only public repository guidelines) is the only committed agent instruction file.
-5. **MCP Server Sync After Safe Refactor**: Whenever the user requests a `safe refactor` (or `/safe-refactor`), after completing and verifying the refactor, audit `mchorse.bbs_mod.mcp.tools.*` and update the BBS MCP server tools so AI agents gain/retain full control over any newly refactored, consolidated, or added features.
+1. **Session Branch & PR Workflow**: Every work session that modifies repository files must create a new dedicated branch from `master` (never push directly to protected `master` or legacy branches) and merge changes via Pull Request once checks pass.
+2. **Commit Cadence**: Create clean, focused commits after completing a task.
+3. **Clarification**: Ask clarifying questions before modifying code when requirements or scope are ambiguous.
+4. **No Private Information in Git**: Never commit files or code containing private or sensitive information (credentials, API keys, tokens, passwords, emails, local home/filesystem paths, personal workflow notes, or `private.md`).
+5. **Clean Repository Hygiene**: Never commit local scratchpads, temporary logs, databases, or generated AI artifacts (`progress.db`, `libs/`, `Plan/`, `.superpowers/`). `AGENTS.md` (containing only public repository guidelines) is the only committed agent instruction file.
+6. **MCP Server Sync After Safe Refactor**: Whenever the user requests a `safe refactor` (or `/safe-refactor`), after completing and verifying the refactor, audit `mchorse.bbs_mod.mcp.tools.*` and update the BBS MCP server tools so AI agents gain/retain full control over any newly refactored, consolidated, or added features.
