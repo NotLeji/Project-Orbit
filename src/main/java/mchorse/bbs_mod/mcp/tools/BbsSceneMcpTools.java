@@ -35,6 +35,7 @@ import mchorse.bbs_mod.mcp.McpDispatcher;
 import mchorse.bbs_mod.mcp.McpProtocol;
 import mchorse.bbs_mod.mcp.McpTool;
 import mchorse.bbs_mod.mcp.McpToolRegistry;
+import mchorse.bbs_mod.physics.BBSPhysicsSettings;
 import mchorse.bbs_mod.physics.balloon.BalloonForm;
 import mchorse.bbs_mod.physics.chain.FormChain;
 import mchorse.bbs_mod.physics.chain.FormChains;
@@ -43,6 +44,7 @@ import mchorse.bbs_mod.physics.collision.CollisionMode;
 import mchorse.bbs_mod.physics.collision.CollisionSlot;
 import mchorse.bbs_mod.physics.collision.FormCollision;
 import mchorse.bbs_mod.physics.collision.FormCollisions;
+import mchorse.bbs_mod.physics.engine.JoltEngine;
 import mchorse.bbs_mod.physics.forms.FormBody;
 import mchorse.bbs_mod.physics.forms.PhysicsForms;
 import mchorse.bbs_mod.physics.ragdoll.FormRagdoll;
@@ -68,83 +70,66 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Common BBS MCP tools for LezyLight scene control, physics form configuration,
- * ModelBlocks, structures, assets discovery, and video export settings.
+ * Unified common BBS MCP tools for LezyLight scene & settings, physics forms/world/scene,
+ * ModelBlocks, structures, assets discovery, and video export settings helpers.
  */
 public class BbsSceneMcpTools
 {
-    private static volatile ClientAssetSupplier clientAssetSupplier;
-
-
     public static void setClientAssetSupplier(ClientAssetSupplier supplier)
     {
-        clientAssetSupplier = supplier;
+        McpToolHelpers.setClientAssetSupplier(supplier == null ? null : supplier::listAssets);
     }
 
 
     public static void register(McpToolRegistry registry)
     {
         registry.register(new McpTool(
-            "bbs_light_scene",
-            "Inspect live LezyLight registry or manage Point/Spot/Area/Ambient LightForms in a film (list_active, list_film, add, set, remove).",
+            "bbs_light",
+            "Unified LezyLight and scene lighting controller: read/write LezyLight quality/shadow settings, inspect active lights, and add/edit/remove Point/Spot/Area/Ambient LightForms in a film.",
             true,
-            lightSceneSchema(),
+            lightSchema(),
             (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handleLightScene(args)).toString())
         ));
 
         registry.register(new McpTool(
-            "bbs_physics_form",
-            "Inspect or configure physics modifiers on a replay/body-part form (get, set_body, set_authority, set_collision, set_ragdoll, set_chain, set_destruction, clear).",
+            "bbs_physics",
+            "Unified physics controller: configure replay form rigid bodies/authority/collision/ragdoll/chain/destruction, inspect/toggle world physics settings, and control/bake the live client Jolt physics scene.",
             true,
-            physicsFormSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handlePhysicsForm(args)).toString())
+            physicsSchema(),
+            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handlePhysics(args)).toString())
         ));
 
         registry.register(new McpTool(
-            "bbs_model_block",
-            "List, inspect, place, update, or remove BBS ModelBlocks in a Minecraft world (list, get, place, set, remove).",
+            "bbs_scene",
+            "Unified scene assets & world props manager: browse/search assets (textures, skins, particles, audio, structures, models, fonts), manage placed ModelBlocks, and list/save/clear structures.",
             true,
-            modelBlockSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnServer(() -> handleModelBlock(MinecraftServerTools.requireServer(), args)).toString())
-        ));
-
-        registry.register(new McpTool(
-            "bbs_structure",
-            "List saved BBS structure assets, save a world region to assets/structures/<name>.nbt, or clear a region (list, save, clear).",
-            true,
-            structureSchema(),
-            (args) -> McpProtocol.textResult(handleStructureDispatch(args).toString())
-        ));
-
-        registry.register(new McpTool(
-            "bbs_assets_list",
-            "Search and list BBS assets by category (textures, skins, particles, audio, structures, models, fonts) with query, limit, and offset.",
-            false,
-            assetsListSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handleAssetsList(args)).toString())
-        ));
-
-        registry.register(new McpTool(
-            "bbs_video_settings",
-            "Get or update BBS video export settings (width, height, fps, codec, cqp, motionBlur, audio, exportPath, filenameFormat, hardwareAcceleration).",
-            true,
-            videoSettingsSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handleVideoSettings(args)).toString())
+            sceneSchema(),
+            (args) -> McpProtocol.textResult(handleSceneDispatch(args).toString())
         ));
     }
 
 
     private static JsonObject handleLightScene(JsonObject args)
     {
-        String action = MinecraftServerTools.requireString(args, "action");
+        String action = MinecraftServerTools.requireString(args, "action").toLowerCase(Locale.ROOT);
+
+        if ("config_get".equals(action))
+        {
+            return getLightConfig();
+        }
+
+        if ("config_set".equals(action))
+        {
+            return setLightConfig(args);
+        }
 
         if ("list_active".equals(action))
         {
             return listActiveLights();
         }
 
-        String filmId = MinecraftServerTools.requireString(args, "id");
-        Film film = BbsCommonTools.loadFilmOrThrow(filmId);
+        Film film = McpToolHelpers.resolveFilm(args);
+        String filmId = film.getId();
 
         if ("list_film".equals(action))
         {
@@ -158,9 +143,9 @@ public class BbsSceneMcpTools
 
         if ("set".equals(action))
         {
-            int replayIndex = MinecraftServerTools.requireInt(args, "replayIndex");
+            int replayIndex = optInt(args, "replayIndex", 0);
             String formPath = BbsAnimationMcpTools.optionalString(args, "formPath");
-            Form form = BbsAnimationMcpTools.resolveForm(BbsAnimationMcpTools.requireReplay(film, replayIndex).form.get(), formPath);
+            Form form = McpToolHelpers.resolveForm(McpToolHelpers.requireReplay(film, replayIndex).form.get(), formPath);
 
             if (!(form instanceof LightForm lightForm))
             {
@@ -168,7 +153,7 @@ public class BbsSceneMcpTools
             }
 
             applyLightFormArgs(lightForm, args);
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+            McpToolHelpers.saveFilm(filmId, film);
 
             JsonObject out = serializeLightForm(lightForm);
             out.addProperty("replayIndex", replayIndex);
@@ -179,8 +164,8 @@ public class BbsSceneMcpTools
 
         if ("remove".equals(action))
         {
-            int replayIndex = MinecraftServerTools.requireInt(args, "replayIndex");
-            Replay replay = BbsAnimationMcpTools.requireReplay(film, replayIndex);
+            int replayIndex = optInt(args, "replayIndex", 0);
+            Replay replay = McpToolHelpers.requireReplay(film, replayIndex);
             String partId = BbsAnimationMcpTools.optionalString(args, "partId");
 
             if (partId != null && !partId.isEmpty() && replay.form.get() != null)
@@ -199,7 +184,7 @@ public class BbsSceneMcpTools
                 film.replays.remove(replay);
             }
 
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+            McpToolHelpers.saveFilm(filmId, film);
 
             JsonObject out = new JsonObject();
             out.addProperty("removed", true);
@@ -208,7 +193,64 @@ public class BbsSceneMcpTools
             return out;
         }
 
-        throw new IllegalArgumentException("Unsupported light_scene action: " + action);
+        throw new IllegalArgumentException("Unsupported bbs_light action: " + action);
+    }
+
+
+    private static JsonObject getLightConfig()
+    {
+        JsonObject out = new JsonObject();
+        out.addProperty("enabled", BBSSettings.lezyLightEnabled != null && BBSSettings.lezyLightEnabled.get());
+        out.addProperty("qualityPreset", BBSSettings.lezyLightQualityPreset != null ? BBSSettings.lezyLightQualityPreset.get() : 0);
+        out.addProperty("exportQualityPreset", BBSSettings.lezyLightExportQualityPreset != null ? BBSSettings.lezyLightExportQualityPreset.get() : 0);
+        out.addProperty("actorPreset", BBSSettings.lezyLightActorPreset != null ? BBSSettings.lezyLightActorPreset.get() : 0);
+        out.addProperty("depth16", BBSSettings.lezyLightDepth16 != null && BBSSettings.lezyLightDepth16.get());
+        out.addProperty("fastShadows", BBSSettings.lezyLightFastShadows != null ? BBSSettings.lezyLightFastShadows.get() : 0);
+
+        return out;
+    }
+
+
+    private static JsonObject setLightConfig(JsonObject args)
+    {
+        if (BbsAnimationMcpTools.hasArg(args, "enabled") && BBSSettings.lezyLightEnabled != null)
+        {
+            BBSSettings.lezyLightEnabled.set(args.get("enabled").getAsBoolean());
+        }
+
+        if (BbsAnimationMcpTools.hasArg(args, "qualityPreset") && BBSSettings.lezyLightQualityPreset != null)
+        {
+            BBSSettings.lezyLightQualityPreset.set(args.get("qualityPreset").getAsInt());
+        }
+
+        if (BbsAnimationMcpTools.hasArg(args, "exportQualityPreset") && BBSSettings.lezyLightExportQualityPreset != null)
+        {
+            BBSSettings.lezyLightExportQualityPreset.set(args.get("exportQualityPreset").getAsInt());
+        }
+
+        if (BbsAnimationMcpTools.hasArg(args, "actorPreset") && BBSSettings.lezyLightActorPreset != null)
+        {
+            BBSSettings.lezyLightActorPreset.set(args.get("actorPreset").getAsInt());
+        }
+
+        if (BbsAnimationMcpTools.hasArg(args, "depth16") && BBSSettings.lezyLightDepth16 != null)
+        {
+            BBSSettings.lezyLightDepth16.set(args.get("depth16").getAsBoolean());
+        }
+
+        if (BbsAnimationMcpTools.hasArg(args, "fastShadows") && BBSSettings.lezyLightFastShadows != null)
+        {
+            BBSSettings.lezyLightFastShadows.set(args.get("fastShadows").getAsInt());
+        }
+
+        Settings bbs = BBSMod.getSettings() != null ? BBSMod.getSettings().modules.get("bbs") : null;
+
+        if (bbs != null)
+        {
+            bbs.saveLater();
+        }
+
+        return getLightConfig();
     }
 
 
@@ -336,7 +378,7 @@ public class BbsSceneMcpTools
             }
 
             parent.parts.addBodyPart(part);
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+            McpToolHelpers.saveFilm(filmId, film);
 
             JsonObject out = serializeLightForm(lightForm);
             out.addProperty("replayIndex", replayIndex);
@@ -367,7 +409,7 @@ public class BbsSceneMcpTools
         }
 
         film.replays.add(replay);
-        BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+        McpToolHelpers.saveFilm(filmId, film);
 
         JsonObject out = serializeLightForm(lightForm);
         out.addProperty("replayIndex", film.replays.getList().size() - 1);
@@ -573,15 +615,125 @@ public class BbsSceneMcpTools
     }
 
 
-    private static JsonObject handlePhysicsForm(JsonObject args)
+    private static JsonObject handlePhysics(JsonObject args)
     {
-        String filmId = MinecraftServerTools.requireString(args, "id");
-        int replayIndex = MinecraftServerTools.requireInt(args, "replayIndex");
-        String action = MinecraftServerTools.requireString(args, "action");
+        String action = MinecraftServerTools.requireString(args, "action").toLowerCase(Locale.ROOT);
+
+        if ("world_status".equals(action))
+        {
+            return getPhysicsWorldStatus();
+        }
+
+        if ("world_toggle".equals(action))
+        {
+            return updatePhysicsWorldSettings(args);
+        }
+
+        if (action.startsWith("scene_"))
+        {
+            McpToolHelpers.ClientPhysicsBridge bridge = McpToolHelpers.getClientPhysicsBridge();
+
+            if (bridge == null)
+            {
+                throw new IllegalStateException("Client physics scene control is not available in this runtime");
+            }
+
+            Film film = McpToolHelpers.resolveFilm(args);
+            String sceneAction = "scene_step".equals(action) ? "step_to" : action.substring("scene_".length());
+
+            return bridge.handlePhysicsScene(sceneAction, film, args);
+        }
+
+        String formAction = action.startsWith("form_") ? action.substring("form_".length()) : action;
+
+        return handlePhysicsForm(formAction, args);
+    }
+
+
+    private static JsonObject getPhysicsWorldStatus()
+    {
+        JsonObject out = new JsonObject();
+        out.addProperty("joltAvailable", JoltEngine.available());
+        out.addProperty("enabled", BBSPhysicsSettings.enabled != null && BBSPhysicsSettings.enabled.get());
+        out.addProperty("debug", BBSPhysicsSettings.debug != null && BBSPhysicsSettings.debug.get());
+        out.addProperty("collisionPreview", BBSPhysicsSettings.collisionPreview != null && BBSPhysicsSettings.collisionPreview.get());
+        out.addProperty("gravity", BBSPhysicsSettings.gravity != null ? BBSPhysicsSettings.gravity.get() : 9.81F);
+        out.addProperty("speed", BBSPhysicsSettings.speed != null ? BBSPhysicsSettings.speed.get() : 1F);
+        out.addProperty("collisionSteps", BBSPhysicsSettings.collisionSteps != null ? BBSPhysicsSettings.collisionSteps.get() : 1);
+        out.addProperty("worldRadius", BBSPhysicsSettings.worldRadius != null ? BBSPhysicsSettings.worldRadius.get() : 32);
+        out.addProperty("worldBelow", BBSPhysicsSettings.worldBelow != null ? BBSPhysicsSettings.worldBelow.get() : 32);
+        out.addProperty("worldAbove", BBSPhysicsSettings.worldAbove != null ? BBSPhysicsSettings.worldAbove.get() : 24);
+
+        return out;
+    }
+
+
+    private static JsonObject updatePhysicsWorldSettings(JsonObject args)
+    {
+        if (BbsAnimationMcpTools.hasArg(args, "enabled") && BBSPhysicsSettings.enabled != null)
+        {
+            BBSPhysicsSettings.enabled.set(args.get("enabled").getAsBoolean());
+        }
+
+        if (BbsAnimationMcpTools.hasArg(args, "debug") && BBSPhysicsSettings.debug != null)
+        {
+            BBSPhysicsSettings.debug.set(args.get("debug").getAsBoolean());
+        }
+
+        if (BbsAnimationMcpTools.hasArg(args, "collisionPreview") && BBSPhysicsSettings.collisionPreview != null)
+        {
+            BBSPhysicsSettings.collisionPreview.set(args.get("collisionPreview").getAsBoolean());
+        }
+
+        if (BbsAnimationMcpTools.hasArg(args, "gravity") && BBSPhysicsSettings.gravity != null)
+        {
+            BBSPhysicsSettings.gravity.set(args.get("gravity").getAsFloat());
+        }
+
+        if (BbsAnimationMcpTools.hasArg(args, "speed") && BBSPhysicsSettings.speed != null)
+        {
+            BBSPhysicsSettings.speed.set(args.get("speed").getAsFloat());
+        }
+
+        if (BbsAnimationMcpTools.hasArg(args, "collisionSteps") && BBSPhysicsSettings.collisionSteps != null)
+        {
+            BBSPhysicsSettings.collisionSteps.set(args.get("collisionSteps").getAsInt());
+        }
+
+        if (BbsAnimationMcpTools.hasArg(args, "worldRadius") && BBSPhysicsSettings.worldRadius != null)
+        {
+            BBSPhysicsSettings.worldRadius.set(args.get("worldRadius").getAsInt());
+        }
+
+        if (BbsAnimationMcpTools.hasArg(args, "worldBelow") && BBSPhysicsSettings.worldBelow != null)
+        {
+            BBSPhysicsSettings.worldBelow.set(args.get("worldBelow").getAsInt());
+        }
+
+        if (BbsAnimationMcpTools.hasArg(args, "worldAbove") && BBSPhysicsSettings.worldAbove != null)
+        {
+            BBSPhysicsSettings.worldAbove.set(args.get("worldAbove").getAsInt());
+        }
+
+        Settings physicsSettings = BBSMod.getSettings() != null ? BBSMod.getSettings().modules.get("bbs_physics") : null;
+
+        if (physicsSettings != null)
+        {
+            physicsSettings.saveLater();
+        }
+
+        return getPhysicsWorldStatus();
+    }
+
+
+    private static JsonObject handlePhysicsForm(String action, JsonObject args)
+    {
+        Film film = McpToolHelpers.resolveFilm(args);
+        String filmId = film.getId();
+        int replayIndex = optInt(args, "replayIndex", 0);
         String formPath = BbsAnimationMcpTools.optionalString(args, "formPath");
-        Film film = BbsCommonTools.loadFilmOrThrow(filmId);
-        Replay replay = BbsAnimationMcpTools.requireReplay(film, replayIndex);
-        Form form = BbsAnimationMcpTools.resolveForm(replay.form.get(), formPath);
+        Replay replay = McpToolHelpers.requireReplay(film, replayIndex);
+        Form form = McpToolHelpers.resolveForm(replay.form.get(), formPath);
 
         if ("get".equals(action))
         {
@@ -605,7 +757,7 @@ public class BbsSceneMcpTools
                 optInt(args, "lockSpin", cur.lockSpin())
             );
             PhysicsForms.setBody(form, updated);
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+            McpToolHelpers.saveFilm(filmId, film);
 
             return serializePhysicsForm(form);
         }
@@ -614,7 +766,7 @@ public class BbsSceneMcpTools
         {
             float auth = BbsAnimationMcpTools.requireFloat(args, "authority");
             PhysicsForms.setAuthority(form, auth);
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+            McpToolHelpers.saveFilm(filmId, film);
 
             return serializePhysicsForm(form);
         }
@@ -627,7 +779,7 @@ public class BbsSceneMcpTools
             FormCollision cur = FormCollisions.get(form);
             CollisionSlot slot = new CollisionSlot(mode, Collections.emptyList());
             FormCollisions.set(form, cur.with(key, slot));
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+            McpToolHelpers.saveFilm(filmId, film);
 
             return serializePhysicsForm(form);
         }
@@ -656,7 +808,7 @@ public class BbsSceneMcpTools
                 optFloat(args, "muscleDamping", cur.muscleDamping())
             );
             FormRagdolls.set(form, updated);
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+            McpToolHelpers.saveFilm(filmId, film);
 
             return serializePhysicsForm(form);
         }
@@ -684,7 +836,7 @@ public class BbsSceneMcpTools
                 optFloat(args, "bend", cur.bend())
             );
             FormChains.set(form, updated);
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+            McpToolHelpers.saveFilm(filmId, film);
 
             return serializePhysicsForm(form);
         }
@@ -698,7 +850,7 @@ public class BbsSceneMcpTools
 
             float strength = BbsAnimationMcpTools.requireFloat(args, "strength");
             StructureDestruction.setStrength(form, strength);
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+            McpToolHelpers.saveFilm(filmId, film);
 
             return serializePhysicsForm(form);
         }
@@ -714,12 +866,12 @@ public class BbsSceneMcpTools
                 StructureDestruction.setStrength(form, 0F);
             }
 
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+            McpToolHelpers.saveFilm(filmId, film);
 
             return serializePhysicsForm(form);
         }
 
-        throw new IllegalArgumentException("Unsupported physics_form action: " + action);
+        throw new IllegalArgumentException("Unsupported bbs_physics action: " + action);
     }
 
 
@@ -803,82 +955,35 @@ public class BbsSceneMcpTools
     }
 
 
-    private static JsonObject lightSceneSchema()
+    private static JsonObject handleSceneDispatch(JsonObject args)
     {
-        return MinecraftServerTools.schema(new String[] {"action"},
-            "action", "string", "list_active | list_film | add | set | remove",
-            "id", "string", "Film ID (required for list_film, add, set, remove)",
-            "lightType", "string", "For add: point_light | spot_light | area_light | ambient_light",
-            "replayIndex", "integer", "Target replay index (optional for add to attach as BodyPart)",
-            "parentPath", "string", "Optional nested parent body-part path",
-            "formPath", "string", "Optional nested light form path for set",
-            "partId", "string", "Optional BodyPart ID for remove",
-            "bone", "string", "Bone name when attaching light as BodyPart",
-            "label", "string", "Label for newly created light replay",
-            "x", "number", "Initial X when adding light replay",
-            "y", "number", "Initial Y when adding light replay",
-            "z", "number", "Initial Z when adding light replay",
-            "color", "string", "Hex color (#RRGGBB or #AARRGGBB)",
-            "intensity", "number", "Light intensity (0..50)",
-            "range", "number", "Light range (0.1..256)",
-            "useTemperature", "boolean", "Use Kelvin temperature instead of RGB color",
-            "temperature", "number", "Color temperature in Kelvin (1000..15000)",
-            "shadows", "boolean", "Enable shadows",
-            "shadowSoftness", "number", "Shadow softness (0..2)",
-            "sourceRadius", "number", "Point/Spot source radius",
-            "angle", "number", "Spot outer cone angle (1..179)",
-            "innerAngle", "number", "Spot inner cone angle (0..179)",
-            "shape", "integer", "Area shape: 0=RECT, 1=DISC, 2=TUBE, 3=SPHERE",
-            "width", "number", "Area light width",
-            "height", "number", "Area light height",
-            "twoSided", "boolean", "Area light two-sided flag",
-            "mode", "integer", "Ambient mode: 0=ZONE, 1=HEMISPHERE",
-            "volume", "integer", "Ambient volume: 0=SPHERE, 1=BOX",
-            "sizeX", "number", "Ambient volume size X",
-            "sizeY", "number", "Ambient volume size Y",
-            "sizeZ", "number", "Ambient volume size Z",
-            "groups", "array", "Optional light group names array",
-            "air", "object", "Volumetric struct {beam, haze, dust, prism, bounce}",
-            "barn", "object", "Area barn doors {top, bottom, left, right, softness}",
-            "style", "object", "Style struct {rim, sheen, outline}",
-            "toon", "object", "Toon struct {enabled, softness, shadowTint, shadowLevel}",
-            "properties", "object", "Additional raw LightForm properties"
-        );
+        String action = MinecraftServerTools.requireString(args, "action").toLowerCase(Locale.ROOT);
+
+        if ("assets".equals(action))
+        {
+            return McpDispatcher.runOnMain(() -> handleAssetsList(args));
+        }
+
+        if (action.startsWith("model_block_"))
+        {
+            String subAction = action.substring("model_block_".length());
+
+            return McpDispatcher.runOnServer(() -> handleModelBlock(MinecraftServerTools.requireServer(), subAction, args));
+        }
+
+        if (action.startsWith("structure_"))
+        {
+            String subAction = action.substring("structure_".length());
+
+            return handleStructureDispatch(subAction, args);
+        }
+
+        throw new IllegalArgumentException("Unsupported bbs_scene action: " + action);
     }
 
 
-    private static JsonObject physicsFormSchema()
+    private static JsonObject handleModelBlock(MinecraftServer server, String action, JsonObject args)
     {
-        return MinecraftServerTools.schema(new String[] {"id", "replayIndex", "action"},
-            "id", "string", "Film ID",
-            "replayIndex", "integer", "Replay index",
-            "action", "string", "get | set_body | set_authority | set_collision | set_ragdoll | set_chain | set_destruction | clear",
-            "formPath", "string", "Optional nested body-part form path",
-            "enabled", "boolean", "Enable modifier",
-            "passive", "boolean", "For set_body: passive collider flag",
-            "mass", "number", "Mass",
-            "friction", "number", "Friction",
-            "restitution", "number", "Bounciness / restitution",
-            "linearDamping", "number", "Linear damping",
-            "angularDamping", "number", "Angular damping",
-            "gravity", "number", "Gravity multiplier",
-            "authority", "number", "For set_authority: kinematic authority (0..1)",
-            "slot", "string", "For set_collision: slot name (default empty = self)",
-            "mode", "string", "For set_collision: NONE | AUTO | PIXELS | CUSTOM",
-            "excluded", "array", "For set_ragdoll: excluded bone names",
-            "bones", "array", "For set_chain: simulated bone names",
-            "stiffness", "number", "For set_chain: stiffness",
-            "damping", "number", "Damping",
-            "muscles", "number", "For set_ragdoll: muscle strength",
-            "muscleDamping", "number", "For set_ragdoll: muscle damping",
-            "strength", "number", "For set_destruction: structure strength"
-        );
-    }
-
-
-    private static JsonObject handleModelBlock(MinecraftServer server, JsonObject args)
-    {
-        String action = MinecraftServerTools.requireString(args, "action");
         ServerWorld world = MinecraftServerTools.resolveWorld(server, args);
 
         if ("list".equals(action))
@@ -1075,10 +1180,8 @@ public class BbsSceneMcpTools
     }
 
 
-    private static JsonObject handleStructureDispatch(JsonObject args)
+    private static JsonObject handleStructureDispatch(String action, JsonObject args)
     {
-        String action = MinecraftServerTools.requireString(args, "action");
-
         if ("list".equals(action))
         {
             return McpDispatcher.runOnMain(() ->
@@ -1141,46 +1244,6 @@ public class BbsSceneMcpTools
     }
 
 
-    private static JsonObject modelBlockSchema()
-    {
-        return MinecraftServerTools.schema(new String[] {"action"},
-            "action", "string", "list | get | place | set | remove",
-            "dimension", "string", "Optional dimension ID",
-            "x", "integer", "Block X (or search center X for list)",
-            "y", "integer", "Block Y",
-            "z", "integer", "Block Z",
-            "radius", "integer", "For list: search radius in blocks (default 64, max 128)",
-            "formType", "string", "Registered form type (e.g. bbs:model, bbs:point_light, bbs:structure)",
-            "formData", "string", "Optional raw serialized Form SNBT/JSON",
-            "properties", "object", "Form property overrides",
-            "transform", "object", "{translate: [x,y,z], rotate: [x,y,z], scale: [x,y,z]}",
-            "radians", "boolean", "Interpret transform rotate as radians",
-            "enabled", "boolean", "ModelBlock enabled flag",
-            "global", "boolean", "Render globally regardless of frustum",
-            "shadow", "boolean", "Cast shadow flag",
-            "lookAt", "boolean", "Look-at camera flag",
-            "lightLevel", "integer", "Emitted block light level (0..15)",
-            "sound", "string", "Block sound group ID (e.g. stone, wood, metal)"
-        );
-    }
-
-
-    private static JsonObject structureSchema()
-    {
-        return MinecraftServerTools.schema(new String[] {"action"},
-            "action", "string", "list | save | clear",
-            "dimension", "string", "Optional dimension ID",
-            "name", "string", "For save: relative structure name under assets/structures/",
-            "x1", "integer", "Corner 1 X",
-            "y1", "integer", "Corner 1 Y",
-            "z1", "integer", "Corner 1 Z",
-            "x2", "integer", "Corner 2 X",
-            "y2", "integer", "Corner 2 Y",
-            "z2", "integer", "Corner 2 Z"
-        );
-    }
-
-
     private static JsonObject handleAssetsList(JsonObject args)
     {
         String type = MinecraftServerTools.requireString(args, "type").toLowerCase(Locale.ROOT);
@@ -1190,8 +1253,7 @@ public class BbsSceneMcpTools
         int offset = args.has("offset") && !args.get("offset").isJsonNull() ? Math.max(0, args.get("offset").getAsInt()) : 0;
 
         List<String> all = new ArrayList<>();
-        ClientAssetSupplier supplier = clientAssetSupplier;
-        List<String> supplied = supplier != null ? supplier.listAssets(type) : null;
+        List<String> supplied = McpToolHelpers.supplyClientAssets(type);
 
         if (supplied != null)
         {
@@ -1306,10 +1368,8 @@ public class BbsSceneMcpTools
     }
 
 
-    private static JsonObject handleVideoSettings(JsonObject args)
+    public static JsonObject handleVideoSettings(JsonObject args, String action)
     {
-        String action = MinecraftServerTools.requireString(args, "action");
-
         if ("set".equals(action))
         {
             if (args.has("width") && !args.get("width").isJsonNull())
@@ -1472,37 +1532,126 @@ public class BbsSceneMcpTools
     }
 
 
-    private static JsonObject assetsListSchema()
+    private static JsonObject lightSchema()
     {
-        return MinecraftServerTools.schema(new String[] {"type"},
-            "type", "string", "textures | skins | particles | audio | structures | models | fonts",
-            "query", "string", "Optional case-insensitive substring filter",
-            "limit", "integer", "Max results per page (default 100, max 500)",
-            "offset", "integer", "Pagination offset (default 0)"
+        return MinecraftServerTools.schema(new String[] {"action"},
+            "action", "string", "config_get | config_set | list_active | list_film | add | set | remove",
+            "enabled", "boolean", "Enable/disable LezyLight globally (config_set)",
+            "qualityPreset", "integer", "Preview quality preset index 0..3 (config_set)",
+            "exportQualityPreset", "integer", "Export quality preset index 0..4 (config_set)",
+            "actorPreset", "integer", "Actor dynamic light preset 0..3 (config_set)",
+            "depth16", "boolean", "Use 16-bit shadow depth format (config_set)",
+            "fastShadows", "integer", "Fast shadows mode 0=Off, 1=Auto, 2=On (config_set)",
+            "id", "string", "Film ID (optional if a film is currently open)",
+            "lightType", "string", "For add: point_light | spot_light | area_light | ambient_light",
+            "replayIndex", "integer", "Target replay index (default 0 for set/remove; optional on add to attach as BodyPart)",
+            "parentPath", "string", "Optional nested parent body-part path",
+            "formPath", "string", "Optional nested light form path (set)",
+            "partId", "string", "Optional BodyPart ID (remove)",
+            "bone", "string", "Bone name when attaching light as BodyPart",
+            "label", "string", "Label for newly created light replay",
+            "x", "number", "Initial X when adding light replay",
+            "y", "number", "Initial Y when adding light replay",
+            "z", "number", "Initial Z when adding light replay",
+            "color", "string", "Hex color (#RRGGBB or #AARRGGBB)",
+            "intensity", "number", "Light intensity (0..50)",
+            "range", "number", "Light range (0.1..256)",
+            "useTemperature", "boolean", "Use Kelvin temperature instead of RGB color",
+            "temperature", "number", "Color temperature in Kelvin (1000..15000)",
+            "shadows", "boolean", "Enable shadows",
+            "shadowSoftness", "number", "Shadow softness (0..2)",
+            "sourceRadius", "number", "Point/Spot source radius",
+            "angle", "number", "Spot outer cone angle (1..179)",
+            "innerAngle", "number", "Spot inner cone angle (0..179)",
+            "shape", "integer", "Area shape: 0=RECT, 1=DISC, 2=TUBE, 3=SPHERE",
+            "width", "number", "Area light width",
+            "height", "number", "Area light height",
+            "twoSided", "boolean", "Area light two-sided flag",
+            "mode", "integer", "Ambient mode: 0=ZONE, 1=HEMISPHERE",
+            "volume", "integer", "Ambient volume: 0=SPHERE, 1=BOX",
+            "sizeX", "number", "Ambient volume size X",
+            "sizeY", "number", "Ambient volume size Y",
+            "sizeZ", "number", "Ambient volume size Z",
+            "groups", "array", "Optional light group names array",
+            "air", "object", "Volumetric struct {beam, haze, dust, prism, bounce}",
+            "barn", "object", "Area barn doors {top, bottom, left, right, softness}",
+            "style", "object", "Style struct {rim, sheen, outline}",
+            "toon", "object", "Toon struct {enabled, softness, shadowTint, shadowLevel}",
+            "properties", "object", "Additional raw LightForm properties"
         );
     }
 
 
-    private static JsonObject videoSettingsSchema()
+    private static JsonObject physicsSchema()
     {
         return MinecraftServerTools.schema(new String[] {"action"},
-            "action", "string", "get | set",
-            "width", "integer", "Export width (2..8096)",
-            "height", "integer", "Export height (2..8096)",
-            "fps", "integer", "Frame rate (10..1000)",
-            "codec", "string", "h264 | hevc | av1 | vp9 (or 0..3)",
-            "cqp", "integer", "Quality level (0..51, lower is higher quality)",
-            "motionBlur", "integer", "Motion blur passes (0..6)",
-            "heldFrames", "integer", "Held frames multiplier (1..1000)",
-            "delay", "number", "Warmup delay in seconds (0..30)",
-            "exportAudio", "boolean", "Export film audio track",
-            "exportMinecraftSounds", "boolean", "Export Minecraft world sounds",
-            "separateAudioTracks", "boolean", "Export film and game audio as separate tracks",
-            "muteAudioWhileRender", "boolean", "Mute audio while rendering",
-            "exportPath", "string", "Custom video export folder path",
-            "filenameFormat", "string", "Filename format template (e.g. {name})",
-            "hardwareAcceleration", "boolean", "Enable GPU hardware encoding",
-            "gpuVendor", "integer", "0=Auto, 1=NVIDIA, 2=AMD, 3=Intel"
+            "action", "string", "form_get | form_set_body | form_set_authority | form_set_collision | form_set_ragdoll | form_set_chain | form_set_destruction | form_clear | world_status | world_toggle | scene_status | scene_invalidate | scene_rebuild | scene_step | scene_bake",
+            "id", "string", "Film ID (optional if a film is currently open)",
+            "replayIndex", "integer", "Replay index (default 0)",
+            "formPath", "string", "Optional nested body-part form path",
+            "enabled", "boolean", "Enable modifier or world physics",
+            "debug", "boolean", "Toggle physics debug overlay (world_toggle)",
+            "collisionPreview", "boolean", "Toggle collision authoring preview (world_toggle)",
+            "passive", "boolean", "For form_set_body: passive collider flag",
+            "mass", "number", "Mass",
+            "friction", "number", "Friction",
+            "restitution", "number", "Bounciness / restitution",
+            "linearDamping", "number", "Linear damping",
+            "angularDamping", "number", "Angular damping",
+            "gravity", "number", "Gravity multiplier or world gravity",
+            "speed", "number", "World physical simulation speed multiplier (world_toggle)",
+            "collisionSteps", "integer", "Jolt collision solver steps 1..8 (world_toggle)",
+            "worldRadius", "integer", "World collider radius (world_toggle)",
+            "worldBelow", "integer", "World collider depth below (world_toggle)",
+            "worldAbove", "integer", "World collider height above (world_toggle)",
+            "authority", "number", "For form_set_authority: kinematic authority (0..1)",
+            "slot", "string", "For form_set_collision: slot name (default empty = self)",
+            "mode", "string", "For form_set_collision: NONE | AUTO | PIXELS | CUSTOM",
+            "excluded", "array", "For form_set_ragdoll: excluded bone names",
+            "bones", "array", "For form_set_chain: simulated bone names",
+            "stiffness", "number", "For form_set_chain: stiffness",
+            "damping", "number", "Damping",
+            "muscles", "number", "For form_set_ragdoll: muscle strength",
+            "muscleDamping", "number", "For form_set_ragdoll: muscle damping",
+            "strength", "number", "For form_set_destruction: structure strength",
+            "tick", "number", "Target tick for scene_step",
+            "start", "number", "Bake start tick (scene_bake)",
+            "end", "number", "Bake end tick (scene_bake)"
+        );
+    }
+
+
+    private static JsonObject sceneSchema()
+    {
+        return MinecraftServerTools.schema(new String[] {"action"},
+            "action", "string", "assets | model_block_list | model_block_get | model_block_place | model_block_set | model_block_remove | structure_list | structure_save | structure_clear",
+            "type", "string", "For assets: textures | skins | particles | audio | structures | models | fonts",
+            "query", "string", "Optional substring filter (assets)",
+            "limit", "integer", "Max results per page 1..500 (assets, default 100)",
+            "offset", "integer", "Pagination offset (assets, default 0)",
+            "dimension", "string", "Optional dimension ID (model_block_* / structure_*)",
+            "x", "integer", "Block X (or list search center X)",
+            "y", "integer", "Block Y",
+            "z", "integer", "Block Z",
+            "radius", "integer", "Search radius 1..128 (model_block_list, default 64)",
+            "formType", "string", "Registered form type for ModelBlock",
+            "formData", "string", "Serialized Form SNBT/JSON for ModelBlock",
+            "properties", "object", "Form property overrides for ModelBlock",
+            "transform", "object", "{translate: [x,y,z], rotate: [x,y,z], scale: [x,y,z]}",
+            "radians", "boolean", "Interpret transform rotate as radians",
+            "enabled", "boolean", "ModelBlock enabled flag",
+            "global", "boolean", "Render ModelBlock globally",
+            "shadow", "boolean", "Cast shadow flag",
+            "lookAt", "boolean", "Look-at camera flag",
+            "lightLevel", "integer", "Emitted block light level 0..15",
+            "sound", "string", "Block sound group ID",
+            "name", "string", "Structure relative name under assets/structures/ (structure_save)",
+            "x1", "integer", "Corner 1 X (structure_save / structure_clear)",
+            "y1", "integer", "Corner 1 Y (structure_save / structure_clear)",
+            "z1", "integer", "Corner 1 Z (structure_save / structure_clear)",
+            "x2", "integer", "Corner 2 X (structure_save / structure_clear)",
+            "y2", "integer", "Corner 2 Y (structure_save / structure_clear)",
+            "z2", "integer", "Corner 2 Z (structure_save / structure_clear)"
         );
     }
 

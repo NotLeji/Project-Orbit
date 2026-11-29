@@ -8,6 +8,7 @@ import mchorse.bbs_mod.camera.clips.ClipFactoryData;
 import mchorse.bbs_mod.camera.clips.overwrite.IdleClip;
 import mchorse.bbs_mod.camera.clips.overwrite.PathClip;
 import mchorse.bbs_mod.camera.data.Position;
+import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.FormProperties;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.film.replays.tracks.TrackId;
@@ -27,6 +28,7 @@ import mchorse.bbs_mod.mcp.tools.BbsSceneMcpTools;
 import mchorse.bbs_mod.mcp.tools.McpAiPlayerTools;
 import mchorse.bbs_mod.mcp.tools.McpAiVisionTools;
 import mchorse.bbs_mod.mcp.tools.McpAiWorkspaceTools;
+import mchorse.bbs_mod.mcp.tools.McpToolHelpers;
 import mchorse.bbs_mod.mcp.tools.MinecraftClientTools;
 import mchorse.bbs_mod.mcp.tools.MinecraftServerTools;
 import mchorse.bbs_mod.mcp.tools.MinecraftWorldMcpTools;
@@ -110,142 +112,70 @@ public class McpToolRegistrationTest
             throw new AssertionError("Expected camera duration 240, got: " + camera.calculateDuration());
         }
 
-        BbsCommonTools.setFilmBridge(null);
-        BbsSceneMcpTools.setClientAssetSupplier(null);
+        McpToolHelpers.setFilmBridge(null);
+        McpToolHelpers.setClientAssetSupplier(null);
+        McpToolHelpers.setClientModelBridge(null);
+        McpToolHelpers.setClientBakeBridge(null);
+        McpToolHelpers.setClientPhysicsBridge(null);
+        McpToolHelpers.setClientRecordBridge(null);
 
         assertGuideCoverage(registry);
         assertNewToolBehaviors();
+        assertUnifiedFilmBridgeResolution();
 
-        System.out.println("McpToolRegistrationTest PASSED (94 tools)");
+        System.out.println("McpToolRegistrationTest PASSED (23 consolidated tools)");
     }
 
 
     private static void assertAllRegisteredTools(McpToolRegistry registry)
     {
-        assertTool(registry, "mc_get_status", false);
-        assertTool(registry, "mc_run_command", true);
-        assertTool(registry, "mc_get_block", false);
-        assertTool(registry, "mc_set_block", true);
-        assertTool(registry, "mc_list_entities", false);
-        assertTool(registry, "mc_spawn_entity", true);
-        assertTool(registry, "mc_modify_entity", true);
-        assertTool(registry, "mc_teleport_player", true);
-        assertTool(registry, "mc_get_logs", false);
-        assertTool(registry, "mc_set_time", true);
-        assertTool(registry, "mc_set_weather", true);
-        assertTool(registry, "mc_player_hide", true);
+        /* Common Minecraft tools (3) */
+        assertTool(registry, "mc_world", true);
+        assertTool(registry, "mc_entity", true);
+        assertTool(registry, "mc_command", true);
 
-        assertTool(registry, "bbs_film_list", false);
-        assertTool(registry, "bbs_film_get", false);
-        assertTool(registry, "bbs_film_create", true);
-        assertTool(registry, "bbs_film_save", true);
-        assertTool(registry, "bbs_film_delete", true);
-        assertTool(registry, "bbs_film_duplicate", true);
-        assertTool(registry, "bbs_film_rename", true);
-        assertTool(registry, "bbs_film_playback", true);
-        assertTool(registry, "bbs_film_export", true);
-        assertTool(registry, "bbs_film_export_status", false);
-        assertTool(registry, "bbs_export_cancel", true);
-        assertTool(registry, "bbs_film_export_queue", true);
-        assertTool(registry, "bbs_camera_get", false);
-        assertTool(registry, "bbs_camera_set_mode", true);
-        assertTool(registry, "bbs_camera_preview", true);
-        assertTool(registry, "bbs_camera_set_clip", true);
-        assertTool(registry, "bbs_camera_add_clip", true);
-        assertTool(registry, "bbs_camera_remove_clip", true);
-        assertTool(registry, "bbs_camera_clip_keyframe", true);
-        assertTool(registry, "bbs_replay_list", false);
-        assertTool(registry, "bbs_replay_add", true);
-        assertTool(registry, "bbs_replay_remove", true);
-        assertTool(registry, "bbs_replay_duplicate", true);
-        assertTool(registry, "bbs_replay_set", true);
-        assertTool(registry, "bbs_replay_actions", true);
-        assertTool(registry, "bbs_pov_actions", true);
-        assertTool(registry, "bbs_replay_add_keyframe", true);
-        assertTool(registry, "bbs_keyframes_add_bulk", true);
-        assertTool(registry, "bbs_keyframe_list", false);
-        assertTool(registry, "bbs_keyframe_delete", true);
-        assertTool(registry, "bbs_replay_bake", true);
-        assertTool(registry, "bbs_form_list_models", false);
-        assertTool(registry, "bbs_model_search", false);
-        assertTool(registry, "bbs_form_inspect", false);
-        assertTool(registry, "bbs_form_set_property", true);
-        assertTool(registry, "bbs_form_set", true);
-        assertTool(registry, "bbs_form_duplicate", true);
-        assertTool(registry, "bbs_audio_list", false);
-        assertTool(registry, "bbs_audio_add", true);
-        assertTool(registry, "bbs_audio_remove", true);
-        assertTool(registry, "bbs_lezylight_list", false);
-        assertTool(registry, "bbs_lezylight_set", true);
-        assertTool(registry, "bbs_physics_action", true);
-        assertTool(registry, "bbs_settings_get", false);
-        assertTool(registry, "bbs_settings_set", true);
-        assertTool(registry, "bbs_screenshot", false);
-        assertTool(registry, "bbs_ui_state", false);
-        assertTool(registry, "bbs_ui_open_dashboard", true);
-        assertTool(registry, "bbs_session_status", false);
-        assertTool(registry, "bbs_batch", true);
-        assertTool(registry, "bbs_script", true);
+        /* AI Player & Recording tools (4) */
+        assertTool(registry, "mc_ai", true);
+        assertTool(registry, "mc_interact", true);
+        assertTool(registry, "mc_inventory", true);
+        assertTool(registry, "mc_record", true);
 
-        /* Phase 1: animation, pose, body parts, model inspect */
-        assertTool(registry, "bbs_film_summary", false);
-        assertTool(registry, "bbs_form_types", false);
+        /* BBS Unified Studio tools (16) */
+        assertTool(registry, "bbs_film", true);
+        assertTool(registry, "bbs_clip", true);
+        assertTool(registry, "bbs_keyframe", true);
+        assertTool(registry, "bbs_actor", true);
+        assertTool(registry, "bbs_form", true);
         assertTool(registry, "bbs_pose", true);
-        assertTool(registry, "bbs_form_property_keyframe", true);
-        assertTool(registry, "bbs_body_parts", true);
-        assertTool(registry, "bbs_model_inspect", false);
+        assertTool(registry, "bbs_physics", true);
+        assertTool(registry, "bbs_light", true);
+        assertTool(registry, "bbs_camera", true);
+        assertTool(registry, "bbs_render", false);
+        assertTool(registry, "bbs_playback", true);
+        assertTool(registry, "bbs_export", true);
+        assertTool(registry, "bbs_scene", true);
+        assertTool(registry, "bbs_ui", true);
+        assertTool(registry, "bbs_session", false);
+        assertTool(registry, "bbs_batch", true);
 
-        /* Phase 2: camera paths, curves, screen VFX, viewport, storyboard */
-        assertTool(registry, "bbs_camera_clip_types", false);
-        assertTool(registry, "bbs_camera_path", true);
-        assertTool(registry, "bbs_clip_envelope", true);
-        assertTool(registry, "bbs_keyframe_curve", true);
-        assertTool(registry, "bbs_screen_fx", true);
-        assertTool(registry, "bbs_viewport_camera", true);
-        assertTool(registry, "bbs_storyboard_preview", false);
-
-        /* Phase 3: LezyLight scene, physics form & scene */
-        assertTool(registry, "bbs_light_scene", true);
-        assertTool(registry, "bbs_physics_form", true);
-        assertTool(registry, "bbs_physics_scene", true);
-
-        /* Phase 4: world build/scan, ModelBlocks, structures */
-        assertTool(registry, "mc_world_build", true);
-        assertTool(registry, "mc_world_scan", false);
-        assertTool(registry, "bbs_model_block", true);
-        assertTool(registry, "bbs_structure", true);
-
-        /* Phase 5: asset discovery, video export settings */
-        assertTool(registry, "bbs_assets_list", false);
-        assertTool(registry, "bbs_video_settings", true);
-
-        /* Phase 1 & 2 AI player + vision tools */
-        assertTool(registry, "mc_ai_player", true);
-        assertTool(registry, "mc_ai_interact", true);
-        assertTool(registry, "mc_ai_inventory", true);
-        assertTool(registry, "mc_ai_vision", false);
-        assertTool(registry, "mc_ai_sight", false);
-        assertTool(registry, "bbs_ai_workspace", true);
-        assertTool(registry, "bbs_ik_constraints", true);
-        assertTool(registry, "bbs_morph", true);
-        assertTool(registry, "bbs_guide", false);
-
-        if (registry.listTools().size() != 94)
+        if (registry.listTools().size() != 23)
         {
-            throw new AssertionError("Expected 94 registered MCP tools, got: " + registry.listTools().size());
+            throw new AssertionError("Expected 23 consolidated MCP tools, got: " + registry.listTools().size());
         }
     }
 
 
     private static void assertGuideCoverage(McpToolRegistry registry) throws Exception
     {
-        McpTool guideTool = registry.get("bbs_guide");
-        JsonObject defaultRes = guideTool.getHandler().handle(new JsonObject());
+        McpTool sessionTool = registry.get("bbs_session");
+        JsonObject guideReq = new JsonObject();
+        guideReq.addProperty("action", "guide");
+        JsonObject defaultRes = sessionTool.getHandler().handle(guideReq);
         String overview = defaultRes.getAsJsonArray("content").get(0).getAsJsonObject().get("text").getAsString();
 
         if (!overview.contains("Mandatory 5-Phase Workflow"))
         {
-            throw new AssertionError("Expected bbs_guide default overview content");
+            throw new AssertionError("Expected bbs_session guide default overview content");
         }
 
         StringBuilder allGuides = new StringBuilder();
@@ -253,8 +183,9 @@ public class McpToolRegistrationTest
         for (McpGuide.GuideEntry entry : McpGuide.getGuides())
         {
             JsonObject topicArgs = new JsonObject();
+            topicArgs.addProperty("action", "guide");
             topicArgs.addProperty("topic", entry.id());
-            String md = guideTool.getHandler().handle(topicArgs)
+            String md = sessionTool.getHandler().handle(topicArgs)
                 .getAsJsonArray("content").get(0).getAsJsonObject().get("text").getAsString();
             allGuides.append(md).append('\n');
         }
@@ -274,8 +205,9 @@ public class McpToolRegistrationTest
         try
         {
             JsonObject badArgs = new JsonObject();
+            badArgs.addProperty("action", "guide");
             badArgs.addProperty("topic", "nonexistent_topic");
-            guideTool.getHandler().handle(badArgs);
+            sessionTool.getHandler().handle(badArgs);
         }
         catch (IllegalArgumentException expected)
         {
@@ -284,7 +216,7 @@ public class McpToolRegistrationTest
 
         if (!threw)
         {
-            throw new AssertionError("Expected IllegalArgumentException for unknown bbs_guide topic");
+            throw new AssertionError("Expected IllegalArgumentException for unknown bbs_session guide topic");
         }
     }
 
@@ -460,6 +392,86 @@ public class McpToolRegistrationTest
             || ((ValueFloat) clipsBuilder.getConfig().get("pov", "fov")).get() != 88.0F)
         {
             throw new AssertionError("Expected bbs_settings_set/get to update clips_panel.pov.fov");
+        }
+    }
+
+
+    private static void assertUnifiedFilmBridgeResolution()
+    {
+        boolean missingThrew = false;
+
+        try
+        {
+            McpToolHelpers.loadFilmOrThrow("");
+        }
+        catch (IllegalArgumentException expected)
+        {
+            missingThrew = expected.getMessage().contains("Missing required film id");
+        }
+
+        if (!missingThrew)
+        {
+            throw new AssertionError("Expected loadFilmOrThrow(\"\") without bridge to throw Missing required film id");
+        }
+
+        String[] lastOpenedId = new String[] {""};
+
+        McpToolHelpers.setFilmBridge(new McpToolHelpers.FilmBridge()
+        {
+            @Override
+            public String getActiveFilmId()
+            {
+                return "live_sync_film";
+            }
+
+
+            @Override
+            public Film getOpenFilm(String id)
+            {
+                lastOpenedId[0] = id;
+
+                return null;
+            }
+
+
+            @Override
+            public void onFilmMutated(String id, Film film)
+            {}
+
+
+            @Override
+            public void onFilmOpened(String id, Film film, boolean openUi)
+            {}
+
+
+            @Override
+            public void onFilmClosed(String id)
+            {}
+
+
+            @Override
+            public void onFilmDeleted(String id)
+            {}
+
+
+            @Override
+            public void onFilmRenamed(String oldId, String newId)
+            {}
+        });
+
+        try
+        {
+            String active = McpToolHelpers.getFilmBridge().getActiveFilmId();
+            McpToolHelpers.getFilmBridge().getOpenFilm(active);
+
+            if (!"live_sync_film".equals(active) || !"live_sync_film".equals(lastOpenedId[0]))
+            {
+                throw new AssertionError("Expected FilmBridge active film routing to propagate live_sync_film");
+            }
+        }
+        finally
+        {
+            McpToolHelpers.setFilmBridge(null);
         }
     }
 

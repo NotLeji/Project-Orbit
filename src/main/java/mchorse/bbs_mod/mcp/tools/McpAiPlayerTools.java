@@ -42,7 +42,7 @@ public class McpAiPlayerTools
     public static void register(McpToolRegistry registry)
     {
         registry.register(new McpTool(
-            "mc_ai_player",
+            "mc_ai",
             "Control the autonomous [BBS AI] player (spawn, despawn, status, set_visible, move, teleport, look_at, fly, chat, command, chunk_ticket).",
             true,
             aiPlayerSchema(),
@@ -50,7 +50,7 @@ public class McpAiPlayerTools
         ));
 
         registry.register(new McpTool(
-            "mc_ai_interact",
+            "mc_interact",
             "Make the [BBS AI] player interact with blocks, items, entities, redstone, containers, and signs (use_block, place_block, break_block, use_item, interact_entity, redstone_toggle, container_get, container_set, sign_get, sign_set).",
             true,
             aiInteractSchema(),
@@ -58,7 +58,7 @@ public class McpAiPlayerTools
         ));
 
         registry.register(new McpTool(
-            "mc_ai_inventory",
+            "mc_inventory",
             "Inspect and manage the [BBS AI] player inventory and equipment (list, give, set_slot, select_slot, equip, clear).",
             true,
             aiInventorySchema(),
@@ -111,7 +111,7 @@ public class McpAiPlayerTools
     {
         String action = MinecraftServerTools.requireString(args, "action").toLowerCase();
         McpAgentManager manager = McpAgentManager.getInstance();
-        manager.getDefaultSession().recordToolActivity("mc_ai_player:" + action);
+        manager.getDefaultSession().recordToolActivity("mc_ai:" + action);
 
         switch (action)
         {
@@ -235,7 +235,7 @@ public class McpAiPlayerTools
                 return buildAiPlayerStatus(server);
             }
             default:
-                throw new IllegalArgumentException("Unknown mc_ai_player action: " + action);
+                throw new IllegalArgumentException("Unknown mc_ai action: " + action);
         }
     }
 
@@ -265,7 +265,7 @@ public class McpAiPlayerTools
     private static JsonObject handleAiInteract(MinecraftServer server, JsonObject args)
     {
         String action = MinecraftServerTools.requireString(args, "action").toLowerCase();
-        McpAgentManager.getInstance().getDefaultSession().recordToolActivity("mc_ai_interact:" + action);
+        McpAgentManager.getInstance().getDefaultSession().recordToolActivity("mc_interact:" + action);
         McpAgentPlayer agent = McpAgentManager.getInstance().getOrSpawnAgent(server);
         Hand hand = parseHand(args);
 
@@ -349,7 +349,7 @@ public class McpAiPlayerTools
             case "sign_set":
                 return writeSignJson(agent, args);
             default:
-                throw new IllegalArgumentException("Unknown mc_ai_interact action: " + action);
+                throw new IllegalArgumentException("Unknown mc_interact action: " + action);
         }
     }
 
@@ -469,7 +469,7 @@ public class McpAiPlayerTools
     private static JsonObject handleAiInventory(MinecraftServer server, JsonObject args)
     {
         String action = MinecraftServerTools.requireString(args, "action").toLowerCase();
-        McpAgentManager.getInstance().getDefaultSession().recordToolActivity("mc_ai_inventory:" + action);
+        McpAgentManager.getInstance().getDefaultSession().recordToolActivity("mc_inventory:" + action);
         McpAgentPlayer agent = McpAgentManager.getInstance().getOrSpawnAgent(server);
 
         switch (action)
@@ -539,7 +539,7 @@ public class McpAiPlayerTools
                 return out;
             }
             default:
-                throw new IllegalArgumentException("Unknown mc_ai_inventory action: " + action);
+                throw new IllegalArgumentException("Unknown mc_inventory action: " + action);
         }
     }
 

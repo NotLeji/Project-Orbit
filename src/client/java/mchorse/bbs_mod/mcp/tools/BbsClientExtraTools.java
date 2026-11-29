@@ -1,21 +1,13 @@
 package mchorse.bbs_mod.mcp.tools;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.data.DataToString;
-import mchorse.bbs_mod.data.types.BaseType;
-import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.IKBake;
 import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.forms.FormUtils;
-import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.mcp.McpDispatcher;
 import mchorse.bbs_mod.mcp.McpProtocol;
 import mchorse.bbs_mod.mcp.McpTool;
@@ -25,113 +17,62 @@ import mchorse.bbs_mod.mcp.vision.McpCameraPose;
 import mchorse.bbs_mod.mcp.vision.McpOffscreenVideoExporter;
 import mchorse.bbs_mod.mcp.vision.McpVisionRenderer;
 import mchorse.bbs_mod.mcp.workspace.McpWorkspace;
-import mchorse.bbs_mod.settings.values.base.BaseValue;
+import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
 import mchorse.bbs_mod.ui.film.replays.LookAtHelper;
-import mchorse.bbs_mod.utils.colors.Color;
-import mchorse.bbs_mod.utils.pose.Transform;
 import net.minecraft.client.MinecraftClient;
 
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
-import java.util.Map;
+import java.util.Locale;
 
 /**
- * Extended client-side BBS MCP tools for video export, replay baking, and form/model editing.
+ * Unified client-side BBS MCP export tool and shared client helpers for camera mode,
+ * replay baking, offscreen frame preview, and session status.
  */
 public class BbsClientExtraTools
 {
     public static void register(McpToolRegistry registry)
     {
         registry.register(new McpTool(
-            "bbs_film_export",
-            "Start exporting a film to MP4 offscreen (default ai_workspace) or via UIFilmPanel when target=user_ui and mcpAllowUserControl=true.",
+            "bbs_export",
+            "Unified video export manager: start offscreen or UI MP4 export, trigger queue export, check status, cancel export, or read/write video encoding settings.",
             true,
-            exportSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> startExport(args)).toString())
+            exportToolSchema(),
+            BbsClientExtraTools::dispatchExport
         ));
+    }
 
-        registry.register(new McpTool(
-            "bbs_film_export_status",
-            "Check current video export status and output directory.",
-            false,
-            MinecraftServerTools.objectSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(BbsClientExtraTools::getExportStatus).toString())
-        ));
 
-        registry.register(new McpTool(
-            "bbs_export_cancel",
-            "Cancel an in-progress video export.",
-            true,
-            MinecraftServerTools.objectSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(BbsClientExtraTools::cancelExport).toString())
-        ));
+    private static JsonObject dispatchExport(JsonObject args)
+    {
+        String action = MinecraftServerTools.requireString(args, "action").toLowerCase(Locale.ROOT);
 
-        registry.register(new McpTool(
-            "bbs_camera_set_mode",
-            "Set camera POV mode on AI workspace (default) or user UI panel when target=user_ui and mcpAllowUserControl=true.",
-            true,
-            cameraSetModeSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> setCameraMode(args)).toString())
-        ));
+        return McpProtocol.textResult(McpDispatcher.runOnClient(() -> handleExport(action, args)).toString());
+    }
 
-        registry.register(new McpTool(
-            "bbs_camera_preview",
-            "Seek AI workspace to a tick in film_camera mode and capture an offscreen frame without touching the user screen.",
-            true,
-            cameraPreviewSchema(),
-            BbsClientExtraTools::previewCameraFrame
-        ));
 
-        registry.register(new McpTool(
-            "bbs_session_status",
-            "Get combined game, AI workspace, AI player, export, and user panel status in one call.",
-            false,
-            MinecraftServerTools.objectSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(BbsClientExtraTools::getSessionStatus).toString())
-        ));
-
-        registry.register(new McpTool(
-            "bbs_film_export_queue",
-            "Start offscreen AI workspace export (default) or open-tab queue export when target=user_ui and mcpAllowUserControl=true.",
-            true,
-            queueExportSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> startQueueExport(args)).toString())
-        ));
-
-        registry.register(new McpTool(
-            "bbs_replay_bake",
-            "Bake IK or look-at animation onto keyframes for a replay in the AI workspace film (or optional film id).",
-            true,
-            bakeSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> bakeReplay(args)).toString())
-        ));
-
-        registry.register(new McpTool(
-            "bbs_model_search",
-            "Search available BBS model keys by substring.",
-            false,
-            searchSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> searchModels(args)).toString())
-        ));
-
-        registry.register(new McpTool(
-            "bbs_form_set",
-            "Update form model, color, scale, pose, or properties on a replay in the AI workspace film (or optional film id).",
-            true,
-            formSetSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> setForm(args)).toString())
-        ));
-
-        registry.register(new McpTool(
-            "bbs_form_duplicate",
-            "Duplicate a replay (including a deep copy of its form) in the AI workspace film (or optional film id).",
-            true,
-            duplicateFormSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> duplicateFormReplay(args)).toString())
-        ));
+    private static JsonObject handleExport(String action, JsonObject args)
+    {
+        switch (action)
+        {
+            case "start":
+                return startExport(args);
+            case "queue":
+                return startQueueExport(args);
+            case "status":
+                return getExportStatus();
+            case "cancel":
+                return cancelExport();
+            case "settings_get":
+                return BbsSceneMcpTools.handleVideoSettings(args, "get");
+            case "settings_set":
+                return BbsSceneMcpTools.handleVideoSettings(args, "set");
+            default:
+                throw new IllegalArgumentException("Unsupported bbs_export action: " + action);
+        }
     }
 
 
@@ -141,7 +82,7 @@ public class BbsClientExtraTools
 
         if ("user_ui".equalsIgnoreCase(target))
         {
-            McpWorkspace.assertUserUiAllowed("bbs_film_export", McpAgentManager.isUserControlAllowed());
+            McpWorkspace.assertUserUiAllowed("bbs_export start", McpAgentManager.isUserControlAllowed());
             UIFilmPanel panel = args.has("id") && !args.get("id").isJsonNull()
                 ? BbsClientTools.openFilmInPanel(args.get("id").getAsString())
                 : BbsClientTools.requireOpenPanel();
@@ -272,7 +213,8 @@ public class BbsClientExtraTools
     private static JsonObject cancelExport()
     {
         boolean offscreenCancelled = McpOffscreenVideoExporter.getInstance().cancel();
-        UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
+        UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
+        UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
         boolean uiCancelled = panel != null && panel.recorder.isExporting() && McpAgentManager.isUserControlAllowed();
 
         if (uiCancelled)
@@ -287,7 +229,7 @@ public class BbsClientExtraTools
     }
 
 
-    private static JsonObject setCameraMode(JsonObject args)
+    public static JsonObject setCameraMode(JsonObject args)
     {
         int pov = parseCameraMode(args.get("mode"));
         String modeName = povName(pov);
@@ -295,7 +237,7 @@ public class BbsClientExtraTools
 
         if ("user_ui".equalsIgnoreCase(target))
         {
-            McpWorkspace.assertUserUiAllowed("bbs_camera_set_mode", McpAgentManager.isUserControlAllowed());
+            McpWorkspace.assertUserUiAllowed("bbs_camera set_mode", McpAgentManager.isUserControlAllowed());
             UIFilmPanel panel = BbsClientTools.requireOpenPanel();
             UIFilmController controller = panel.getController();
 
@@ -341,9 +283,11 @@ public class BbsClientExtraTools
     }
 
 
-    private static JsonObject previewCameraFrame(JsonObject args)
+    public static JsonObject previewCameraFrame(JsonObject args)
     {
-        int tick = MinecraftServerTools.requireInt(args, "tick");
+        int tick = McpToolHelpers.hasArg(args, "tick")
+            ? args.get("tick").getAsInt()
+            : McpDispatcher.runOnClient(() -> McpWorkspace.getDefault().getCursor());
         McpCameraPose pose = McpDispatcher.runOnClient(() ->
         {
             McpWorkspace ws = McpWorkspace.getDefault();
@@ -365,10 +309,11 @@ public class BbsClientExtraTools
     }
 
 
-    private static JsonObject getSessionStatus()
+    public static JsonObject getSessionStatus()
     {
         MinecraftClient mc = MinecraftClient.getInstance();
-        UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
+        UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
+        UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
         JsonObject out = new JsonObject();
         out.addProperty("gameRunning", mc.world != null);
         out.add("aiWorkspace", McpWorkspace.getDefault().buildStatusJson());
@@ -385,7 +330,7 @@ public class BbsClientExtraTools
         userSummary.addProperty("recording", panel != null && panel.recorder.isRecording());
         userSummary.addProperty("exporting", panel != null && panel.recorder.isExporting());
         out.add("userPanel", userSummary);
-        out.addProperty("openFilmId", McpWorkspace.getDefault().getActiveFilmId());
+        out.addProperty("openFilmId", McpToolHelpers.getFilmBridge() != null ? McpToolHelpers.getFilmBridge().getActiveFilmId() : McpWorkspace.getDefault().getActiveFilmId());
         out.addProperty("cursor", McpWorkspace.getDefault().getCursor());
         out.addProperty("playing", McpWorkspace.getDefault().isPlaying());
         out.addProperty("hasCameraController", BBSModClient.getCameraController().getCurrent() != null);
@@ -408,7 +353,8 @@ public class BbsClientExtraTools
     private static JsonObject getExportStatus()
     {
         JsonObject out = McpOffscreenVideoExporter.getInstance().getStatusJson();
-        UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
+        UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
+        UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
 
         if (panel != null)
         {
@@ -428,7 +374,7 @@ public class BbsClientExtraTools
 
         if ("user_ui".equalsIgnoreCase(target))
         {
-            McpWorkspace.assertUserUiAllowed("bbs_film_export_queue", userControlAllowed);
+            McpWorkspace.assertUserUiAllowed("bbs_export queue", userControlAllowed);
 
             return "user_ui";
         }
@@ -464,13 +410,16 @@ public class BbsClientExtraTools
     }
 
 
-    private static JsonObject bakeReplay(JsonObject args)
+    public static JsonObject bakeReplay(Film film, Replay replay, int replayIndex, JsonObject args)
     {
-        int replayIndex = MinecraftServerTools.requireInt(args, "replayIndex");
-        String mode = args.has("mode") && !args.get("mode").isJsonNull() ? args.get("mode").getAsString() : "ik";
-        Film film = McpWorkspace.getDefault().resolveOrOpenFilm(args);
+        String mode = McpToolHelpers.optionalString(args, "mode", "ik");
+
+        if ("physics".equalsIgnoreCase(mode))
+        {
+            return BbsDirectorClientTools.handlePhysicsScene("bake", film, args);
+        }
+
         List<Replay> replays = film.replays.getList();
-        Replay replay = BbsClientTools.requireReplay(film, replayIndex);
         int start = args.has("start") && !args.get("start").isJsonNull() ? args.get("start").getAsInt() : 0;
         int end = args.has("end") && !args.get("end").isJsonNull() ? args.get("end").getAsInt() : film.camera.calculateDuration();
         int step = args.has("step") && !args.get("step").isJsonNull() ? Math.max(1, args.get("step").getAsInt()) : 1;
@@ -488,14 +437,8 @@ public class BbsClientExtraTools
                 throw new IllegalArgumentException("Invalid targetReplayIndex: " + targetIndex);
             }
 
-            String target = args.has("target") && !args.get("target").isJsonNull() ? args.get("target").getAsString() : "ai_workspace";
-            UIFilmPanel panel = null;
-
-            if ("user_ui".equalsIgnoreCase(target))
-            {
-                McpWorkspace.assertUserUiAllowed("bbs_replay_bake look_at", McpAgentManager.isUserControlAllowed());
-                panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
-            }
+            UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
+            UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
 
             LookAtHelper.bakeLookAt(panel, replay, replays.get(targetIndex), start, end, step);
             ok = true;
@@ -516,10 +459,11 @@ public class BbsClientExtraTools
             ok = IKBake.bake(film, replay, tips, start, end, step, disable);
         }
 
-        BbsCommonTools.saveFilmToDiskAndBridge(film.getId(), film);
+        McpToolHelpers.saveFilm(film.getId(), film);
 
         JsonObject out = new JsonObject();
         out.addProperty("baked", ok);
+        out.addProperty("replayIndex", replayIndex);
         out.addProperty("mode", mode);
         out.addProperty("saved", true);
 
@@ -527,259 +471,32 @@ public class BbsClientExtraTools
     }
 
 
-    private static JsonObject searchModels(JsonObject args)
+    private static JsonObject exportToolSchema()
     {
-        String query = args.has("query") && !args.get("query").isJsonNull()
-            ? args.get("query").getAsString().toLowerCase()
-            : "";
-        JsonArray arr = new JsonArray();
-
-        for (String key : BBSModClient.getModels().getAvailableKeys())
-        {
-            if (query.isEmpty() || key.toLowerCase().contains(query))
-            {
-                arr.add(key);
-            }
-        }
-
-        JsonObject out = new JsonObject();
-        out.addProperty("count", arr.size());
-        out.add("models", arr);
-
-        return out;
-    }
-
-
-    private static JsonObject setForm(JsonObject args)
-    {
-        int replayIndex = MinecraftServerTools.requireInt(args, "replayIndex");
-        Film film = McpWorkspace.getDefault().resolveOrOpenFilm(args);
-        Form form = BbsClientTools.requireReplay(film, replayIndex).form.get();
-
-        if (form == null)
-        {
-            throw new IllegalStateException("Replay has no form");
-        }
-
-        if (args.has("name") && !args.get("name").isJsonNull())
-        {
-            form.name.set(args.get("name").getAsString());
-        }
-
-        if (args.has("scale") && !args.get("scale").isJsonNull())
-        {
-            float s = args.get("scale").getAsFloat();
-            Transform t = form.transform.get().copy();
-            t.scale.set(s, s, s);
-            form.transform.set(t);
-        }
-
-        if (args.has("model") && !args.get("model").isJsonNull() && form instanceof ModelForm mf)
-        {
-            mf.model.set(args.get("model").getAsString());
-        }
-
-        if (args.has("color") && !args.get("color").isJsonNull())
-        {
-            int argb = (int) Long.parseLong(args.get("color").getAsString().replace("#", ""), 16);
-            Color c = Color.rgba(argb);
-
-            if (form instanceof ModelForm mf)
-            {
-                mf.color.set(c);
-            }
-            else
-            {
-                form.overlayColor.set(c);
-            }
-        }
-
-        if (args.has("pose") && !args.get("pose").isJsonNull() && form instanceof ModelForm mf)
-        {
-            MapType poseMap = DataToString.mapFromString(args.get("pose").getAsString());
-
-            if (poseMap != null)
-            {
-                mf.pose.preNotify();
-                mf.pose.fromData(poseMap);
-                mf.pose.postNotify();
-            }
-        }
-
-        if (args.has("hp") && !args.get("hp").isJsonNull())
-        {
-            form.hp.set(args.get("hp").getAsFloat());
-        }
-
-        if (args.has("properties") && args.get("properties").isJsonObject())
-        {
-            for (Map.Entry<String, JsonElement> entry : args.getAsJsonObject("properties").entrySet())
-            {
-                BaseValue prop = form.get(entry.getKey());
-
-                if (prop != null && entry.getValue().isJsonPrimitive())
-                {
-                    BaseType parsed = DataToString.fromString(entry.getValue().getAsString());
-
-                    if (parsed != null)
-                    {
-                        prop.preNotify();
-                        prop.fromData(parsed);
-                        prop.postNotify();
-                    }
-                }
-            }
-        }
-
-        BbsCommonTools.saveFilmToDiskAndBridge(film.getId(), film);
-
-        JsonObject out = new JsonObject();
-        out.addProperty("updated", true);
-        out.addProperty("replayIndex", replayIndex);
-        out.addProperty("saved", true);
-
-        return out;
-    }
-
-
-    private static JsonObject duplicateFormReplay(JsonObject args)
-    {
-        int replayIndex = MinecraftServerTools.requireInt(args, "replayIndex");
-        Film film = McpWorkspace.getDefault().resolveOrOpenFilm(args);
-        Replay source = BbsClientTools.requireReplay(film, replayIndex);
-        Replay copy = film.replays.addReplay();
-        String newReplayId = copy.getId();
-        copy.fromData(source.toData());
-
-        if (source.form.get() != null)
-        {
-            copy.form.set(FormUtils.copy(source.form.get()));
-        }
-
-        int newIndex = film.replays.getList().size() - 1;
-        BbsCommonTools.saveFilmToDiskAndBridge(film.getId(), film);
-
-        JsonObject out = new JsonObject();
-        out.addProperty("newReplayIndex", newIndex);
-        out.addProperty("replayId", newReplayId);
-        out.addProperty("saved", true);
-
-        return out;
-    }
-
-
-    private static JsonObject exportSchema()
-    {
-        JsonObject schema = MinecraftServerTools.objectSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-        MinecraftServerTools.addProp(props, "id", "string", "Optional film ID to open before exporting");
-        MinecraftServerTools.addProp(props, "target", "string", "ai_workspace (default) | user_ui");
-        MinecraftServerTools.addProp(props, "width", "integer", "Override video width");
-        MinecraftServerTools.addProp(props, "height", "integer", "Override video height");
-        MinecraftServerTools.addProp(props, "fps", "integer", "Override video FPS");
-        MinecraftServerTools.addProp(props, "startTick", "integer", "Start tick (default 0)");
-        MinecraftServerTools.addProp(props, "endTick", "integer", "End tick (default camera duration)");
-        MinecraftServerTools.addProp(props, "filename", "string", "Optional output filename format (without extension)");
-
-        return schema;
-    }
-
-
-    private static JsonObject queueExportSchema()
-    {
-        JsonObject schema = MinecraftServerTools.objectSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-        MinecraftServerTools.addProp(props, "id", "string", "Optional film ID for AI workspace export");
-        MinecraftServerTools.addProp(props, "target", "string", "ai_workspace (default) | user_ui");
-
-        return schema;
-    }
-
-
-    private static JsonObject cameraSetModeSchema()
-    {
-        JsonObject schema = MinecraftServerTools.objectSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-        MinecraftServerTools.addProp(props, "mode", "string", "camera | free | orbit | first_person | third_person_back | third_person_front | pov");
-        MinecraftServerTools.addProp(props, "slot", "integer", "Optional dual-preview pane slot (0 = Pane 1, 1 = Pane 2); defaults to focused pane");
-        MinecraftServerTools.addProp(props, "target", "string", "ai_workspace (default) | user_ui");
-        MinecraftServerTools.setRequired(schema, "mode");
-
-        return schema;
-    }
-
-
-    private static JsonObject cameraPreviewSchema()
-    {
-        JsonObject schema = MinecraftServerTools.objectSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-        MinecraftServerTools.addProp(props, "tick", "integer", "Tick to preview");
-        MinecraftServerTools.addProp(props, "id", "string", "Optional film ID");
-        MinecraftServerTools.setRequired(schema, "tick");
-
-        return schema;
-    }
-
-
-    private static JsonObject bakeSchema()
-    {
-        JsonObject schema = MinecraftServerTools.objectSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-        MinecraftServerTools.addProp(props, "id", "string", "Optional film ID (defaults to active AI workspace film)");
-        MinecraftServerTools.addProp(props, "target", "string", "ai_workspace (default) | user_ui");
-        MinecraftServerTools.addProp(props, "replayIndex", "integer", "Replay index");
-        MinecraftServerTools.addProp(props, "mode", "string", "ik | look_at (default ik)");
-        MinecraftServerTools.addProp(props, "targetReplayIndex", "integer", "Target replay index for look_at");
-        MinecraftServerTools.addProp(props, "start", "integer", "Start tick");
-        MinecraftServerTools.addProp(props, "end", "integer", "End tick");
-        MinecraftServerTools.addProp(props, "step", "integer", "Tick step (default 1)");
-        MinecraftServerTools.setRequired(schema, "replayIndex");
-
-        return schema;
-    }
-
-
-    private static JsonObject searchSchema()
-    {
-        JsonObject schema = MinecraftServerTools.objectSchema();
-        MinecraftServerTools.addProp(schema.getAsJsonObject("properties"), "query", "string", "Substring filter");
-
-        return schema;
-    }
-
-
-    private static JsonObject formSetSchema()
-    {
-        JsonObject schema = MinecraftServerTools.objectSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-        MinecraftServerTools.addProp(props, "id", "string", "Optional film ID (defaults to active AI workspace film)");
-        MinecraftServerTools.addProp(props, "replayIndex", "integer", "Replay index");
-        MinecraftServerTools.addProp(props, "model", "string", "Model key for ModelForm");
-        MinecraftServerTools.addProp(props, "color", "string", "Hex ARGB/RGB color");
-        MinecraftServerTools.addProp(props, "scale", "number", "Uniform scale");
-        MinecraftServerTools.addProp(props, "name", "string", "Form display name");
-        MinecraftServerTools.addProp(props, "hp", "number", "Form max HP (1..1024)");
-        MinecraftServerTools.addProp(props, "pose", "string", "Serialized Pose MapType");
-
-        JsonObject extraProps = new JsonObject();
-
-        extraProps.addProperty("type", "object");
-        extraProps.addProperty("description", "Optional map of arbitrary form BaseValue property keys to SNBT values");
-        props.add("properties", extraProps);
-        MinecraftServerTools.setRequired(schema, "replayIndex");
-
-        return schema;
-    }
-
-
-    private static JsonObject duplicateFormSchema()
-    {
-        JsonObject schema = MinecraftServerTools.objectSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-        MinecraftServerTools.addProp(props, "id", "string", "Optional film ID (defaults to active AI workspace film)");
-        MinecraftServerTools.addProp(props, "replayIndex", "integer", "Replay index to duplicate");
-        MinecraftServerTools.setRequired(schema, "replayIndex");
-
-        return schema;
+        return MinecraftServerTools.schema(
+            new String[] {"action"},
+            "action", "string", "start | queue | status | cancel | settings_get | settings_set",
+            "id", "string", "Film ID (start/queue; optional if a film is currently open)",
+            "target", "string", "ai_workspace (default) | user_ui (start/queue)",
+            "startTick", "integer", "Start tick (start, default 0)",
+            "endTick", "integer", "End tick (start, default camera duration)",
+            "filename", "string", "Output filename template (start)",
+            "width", "integer", "Video width (start / settings_set)",
+            "height", "integer", "Video height (start / settings_set)",
+            "fps", "integer", "Frame rate 10..1000 (start / settings_set)",
+            "codec", "string", "h264 | hevc | av1 | vp9 or 0..3 (settings_set)",
+            "cqp", "integer", "Quality level 0..51 lower=better (settings_set)",
+            "motionBlur", "integer", "Motion blur passes 0..6 (settings_set)",
+            "heldFrames", "integer", "Held frames multiplier (settings_set)",
+            "delay", "number", "Warmup delay seconds (settings_set)",
+            "exportAudio", "boolean", "Export film audio track (settings_set)",
+            "exportMinecraftSounds", "boolean", "Export Minecraft world sounds (settings_set)",
+            "separateAudioTracks", "boolean", "Separate film/game audio tracks (settings_set)",
+            "muteAudioWhileRender", "boolean", "Mute audio while rendering (settings_set)",
+            "exportPath", "string", "Custom video export folder path (settings_set)",
+            "filenameFormat", "string", "Filename format template (settings_set)",
+            "hardwareAcceleration", "boolean", "Enable GPU hardware encoding (settings_set)",
+            "gpuVendor", "integer", "0=Auto, 1=NVIDIA, 2=AMD, 3=Intel (settings_set)"
+        );
     }
 }

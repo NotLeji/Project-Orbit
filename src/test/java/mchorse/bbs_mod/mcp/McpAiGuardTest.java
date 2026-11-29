@@ -32,7 +32,7 @@ public class McpAiGuardTest
 
         registry.register(new McpTool("read_probe", "Read probe", false, schema, (params) -> McpProtocol.textResult("ok")));
         registry.register(new McpTool("mutate_probe", "Mutate probe", true, schema, (params) -> McpProtocol.textResult("mutated")));
-        registry.register(new McpTool("mc_ai_player", "AI player", true, schema, (params) -> McpProtocol.textResult("status_ok")));
+        registry.register(new McpTool("mc_ai", "AI player", true, schema, (params) -> McpProtocol.textResult("status_ok")));
 
         McpAgentManager manager = McpAgentManager.getInstance();
         manager.setPaused(true);
@@ -55,12 +55,12 @@ public class McpAiGuardTest
                 throw new AssertionError("Expected read-only tool to pass while paused, got: " + readResp);
             }
 
-            String statusReq = "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"mc_ai_player\",\"arguments\":{\"action\":\"status\"}}}";
+            String statusReq = "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"mc_ai\",\"arguments\":{\"action\":\"status\"}}}";
             JsonObject statusResp = McpProtocol.handleJson(statusReq, registry, false);
 
             if (!statusResp.has("result"))
             {
-                throw new AssertionError("Expected mc_ai_player status to pass while paused, got: " + statusResp);
+                throw new AssertionError("Expected mc_ai status to pass while paused, got: " + statusResp);
             }
         }
         finally
@@ -84,27 +84,51 @@ public class McpAiGuardTest
         JsonObject schema = new JsonObject();
         schema.addProperty("type", "object");
 
-        registry.register(new McpTool("bbs_film_playback", "Playback", true, schema, (params) -> McpProtocol.textResult("playback_ok")));
+        registry.register(new McpTool("bbs_playback", "Playback", true, schema, (params) -> McpProtocol.textResult("playback_ok")));
+        registry.register(new McpTool("bbs_film", "Film", true, schema, (params) -> McpProtocol.textResult("film_ok")));
+        registry.register(new McpTool("bbs_clip", "Clip", true, schema, (params) -> McpProtocol.textResult("clip_ok")));
+        registry.register(new McpTool("mc_record", "Record", true, schema, (params) -> McpProtocol.textResult("record_ok")));
 
         McpAgentManager manager = McpAgentManager.getInstance();
         manager.setPaused(true);
 
         try
         {
-            String statusReq = "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"tools/call\",\"params\":{\"name\":\"bbs_film_playback\",\"arguments\":{\"action\":\"status\"}}}";
+            String statusReq = "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"tools/call\",\"params\":{\"name\":\"bbs_playback\",\"arguments\":{\"action\":\"status\"}}}";
             JsonObject statusResp = McpProtocol.handleJson(statusReq, registry, false);
 
             if (!statusResp.has("result"))
             {
-                throw new AssertionError("Expected bbs_film_playback status to pass while paused, got: " + statusResp);
+                throw new AssertionError("Expected bbs_playback status to pass while paused, got: " + statusResp);
             }
 
-            String playReq = "{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"tools/call\",\"params\":{\"name\":\"bbs_film_playback\",\"arguments\":{\"action\":\"play\"}}}";
+            String summaryReq = "{\"jsonrpc\":\"2.0\",\"id\":12,\"method\":\"tools/call\",\"params\":{\"name\":\"bbs_film\",\"arguments\":{\"action\":\"summary\"}}}";
+
+            if (!McpProtocol.handleJson(summaryReq, registry, false).has("result"))
+            {
+                throw new AssertionError("Expected bbs_film summary to pass while paused");
+            }
+
+            String pathListReq = "{\"jsonrpc\":\"2.0\",\"id\":13,\"method\":\"tools/call\",\"params\":{\"name\":\"bbs_clip\",\"arguments\":{\"action\":\"path\",\"subAction\":\"list\"}}}";
+
+            if (!McpProtocol.handleJson(pathListReq, registry, false).has("result"))
+            {
+                throw new AssertionError("Expected bbs_clip path list to pass while paused");
+            }
+
+            String recordStatusReq = "{\"jsonrpc\":\"2.0\",\"id\":14,\"method\":\"tools/call\",\"params\":{\"name\":\"mc_record\",\"arguments\":{\"action\":\"status\"}}}";
+
+            if (!McpProtocol.handleJson(recordStatusReq, registry, false).has("result"))
+            {
+                throw new AssertionError("Expected mc_record status to pass while paused");
+            }
+
+            String playReq = "{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"tools/call\",\"params\":{\"name\":\"bbs_playback\",\"arguments\":{\"action\":\"play\"}}}";
             JsonObject playResp = McpProtocol.handleJson(playReq, registry, false);
 
             if (!playResp.has("error"))
             {
-                throw new AssertionError("Expected bbs_film_playback play to stay blocked while paused, got: " + playResp);
+                throw new AssertionError("Expected bbs_playback play to stay blocked while paused, got: " + playResp);
             }
         }
         finally
@@ -183,7 +207,7 @@ public class McpAiGuardTest
         McpToolRegistry registry = new McpToolRegistry();
         McpAiPlayerTools.register(registry);
 
-        for (String name : new String[] {"mc_ai_player", "mc_ai_interact", "mc_ai_inventory"})
+        for (String name : new String[] {"mc_ai", "mc_interact", "mc_inventory"})
         {
             McpTool tool = registry.get(name);
 

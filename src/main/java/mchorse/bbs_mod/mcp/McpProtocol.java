@@ -335,32 +335,35 @@ public class McpProtocol
         }
 
         String action = args.get("action").getAsString().toLowerCase();
+        String subAction = args.has("subAction") && args.get("subAction").isJsonPrimitive()
+            ? args.get("subAction").getAsString().toLowerCase()
+            : "";
 
-        if ("mc_ai_player".equals(toolName))
+        return switch (toolName)
         {
-            return "status".equals(action);
-        }
-
-        if ("mc_ai_inventory".equals(toolName))
-        {
-            return "list".equals(action);
-        }
-
-        if ("mc_ai_interact".equals(toolName))
-        {
-            return "container_get".equals(action) || "sign_get".equals(action);
-        }
-
-        if ("bbs_ai_workspace".equals(toolName))
-        {
-            return "status".equals(action) || "camera_get".equals(action) || "world_film_list".equals(action) || "record_status".equals(action);
-        }
-
-        if ("bbs_film_playback".equals(toolName))
-        {
-            return "status".equals(action);
-        }
-
-        return false;
+            case "mc_ai", "mc_record", "bbs_playback" -> "status".equals(action) || "world_list".equals(action);
+            case "mc_inventory", "mc_entity" -> "list".equals(action);
+            case "mc_interact" -> "container_get".equals(action) || "sign_get".equals(action);
+            case "mc_world" -> "status".equals(action) || "get_block".equals(action) || "heightmap".equals(action)
+                || "find_blocks".equals(action) || "slice".equals(action) || "biome".equals(action) || "logs".equals(action);
+            case "bbs_film" -> "list".equals(action) || "get".equals(action) || "summary".equals(action)
+                || "markers_list".equals(action) || "categories_list".equals(action);
+            case "bbs_clip" -> "types".equals(action) || "list".equals(action) || "get".equals(action)
+                || "audio_assets".equals(action)
+                || (("path".equals(action) || "clip_keyframe".equals(action)) && "list".equals(subAction));
+            case "bbs_keyframe" -> "list".equals(action) || "tracks".equals(action);
+            case "bbs_actor" -> "list".equals(action) || "get".equals(action);
+            case "bbs_form" -> "types".equals(action) || "models".equals(action) || "model_inspect".equals(action)
+                || "inspect".equals(action) || "parts_list".equals(action) || "morph_get".equals(action);
+            case "bbs_pose" -> "get".equals(action) || "list_tracks".equals(action) || "ik_list".equals(action) || "constraint_list".equals(action);
+            case "bbs_physics" -> "form_get".equals(action) || "world_status".equals(action) || "scene_status".equals(action);
+            case "bbs_light" -> "config_get".equals(action) || "list_active".equals(action) || "list_film".equals(action);
+            case "bbs_camera" -> "get".equals(action);
+            case "bbs_export" -> "status".equals(action) || "settings_get".equals(action);
+            case "bbs_scene" -> "assets".equals(action) || "model_block_list".equals(action)
+                || "model_block_get".equals(action) || "structure_list".equals(action);
+            case "bbs_ui" -> "state".equals(action) || "settings_get".equals(action);
+            default -> false;
+        };
     }
 }

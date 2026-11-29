@@ -4,97 +4,105 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import mchorse.bbs_mod.BBSMod;
+import mchorse.bbs_mod.audio.AudioReader;
 import mchorse.bbs_mod.camera.clips.ClipFactoryData;
+import mchorse.bbs_mod.camera.clips.misc.AudioClip;
 import mchorse.bbs_mod.camera.clips.overwrite.PathClip;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.film.replays.tracks.TrackId;
 import mchorse.bbs_mod.mcp.McpDispatcher;
 import mchorse.bbs_mod.mcp.McpProtocol;
 import mchorse.bbs_mod.mcp.McpTool;
 import mchorse.bbs_mod.mcp.McpToolRegistry;
+import mchorse.bbs_mod.pov.actions.PovActionTimelineFactory;
+import mchorse.bbs_mod.pov.data.RecordedPovActions;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.ClipsPanelSettings;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.utils.clips.Clip;
+import mchorse.bbs_mod.utils.clips.Clips;
 import mchorse.bbs_mod.utils.clips.Envelope;
-import mchorse.bbs_mod.utils.factory.MapFactory;
+import mchorse.bbs_mod.utils.factory.IFactory;
 import mchorse.bbs_mod.utils.interps.Interpolations;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.keyframes.KeyframeShape;
 import mchorse.bbs_mod.utils.keyframes.KeyframeStyle;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 
 /**
- * Common BBS MCP tools for camera clip schemas, PathClip point editing,
- * clip envelopes, keyframe curve/Bezier editing, and screen VFX / media clips.
+ * Consolidated MCP tool {@code bbs_clip} unifying camera clips, screen VFX, audio clips,
+ * PathClip point editing, envelopes, replay actions, POV actions, and clip-owned keyframe channels.
  */
 public class BbsCameraVfxMcpTools
 {
-    private static final Set<String> SCREEN_FX_TYPES = Set.of(
-        "bbs:color", "bbs:letterbox", "bbs:vignette", "bbs:atmosphere",
-        "bbs:lens_optics", "bbs:chromatic_aberration", "bbs:radial_blur",
-        "bbs:halftone", "bbs:retro", "bbs:motion", "bbs:subtitle",
-        "bbs:image", "bbs:video", "bbs:curve"
-    );
-
-
     public static void register(McpToolRegistry registry)
     {
         registry.register(new McpTool(
-            "bbs_camera_clip_types",
-            "List all registered BBS camera/screen clip types and all 40 interpolation keys, or inspect a clip type's property schema.",
-            false,
-            MinecraftServerTools.schema(new String[] {},
-                "type", "string", "Optional clip type ID (e.g. bbs:path, bbs:color, bbs:subtitle) to inspect properties"),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> listClipTypes(args)).toString())
-        ));
-
-        registry.register(new McpTool(
-            "bbs_camera_path",
-            "Inspect or edit PathClip points and point/angle interpolation (list, add, set, remove, reorder, set_interp).",
+            "bbs_clip",
+            "Unified timeline clip manager for camera, screen VFX, audio, replay actions, and POV actions (types, list, get, add, set, remove, duplicate, path, envelope, clip_keyframe, audio_assets).",
             true,
-            cameraPathSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handleCameraPath(args)).toString())
-        ));
-
-        registry.register(new McpTool(
-            "bbs_clip_envelope",
-            "Get or set a camera clip's fade/envelope settings (enabled, mode, fadeIn, fadeOut, pre, post, keyframes).",
-            true,
-            clipEnvelopeSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handleClipEnvelope(args)).toString())
-        ));
-
-        registry.register(new McpTool(
-            "bbs_keyframe_curve",
-            "Edit keyframe interpolation, easing args, Bezier handles (lx/ly/rx/ry), shape, or bulk channel ops (simplify, shift, insert_space, copy_range).",
-            true,
-            keyframeCurveSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handleKeyframeCurve(args)).toString())
-        ));
-
-        registry.register(new McpTool(
-            "bbs_screen_fx",
-            "List, add, update, or remove screen VFX, color grading, subtitle, and media clips on a film's camera timeline.",
-            true,
-            screenFxSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handleScreenFx(args)).toString())
+            clipSchema(),
+            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handleClip(args)).toString())
         ));
     }
 
 
-    private static JsonObject listClipTypes(JsonObject args)
+    private static JsonObject handleClip(JsonObject args)
     {
-        MapFactory<Clip, ClipFactoryData> factory = BBSMod.getFactoryCameraClips();
+        String action = MinecraftServerTools.requireString(args, "action").toLowerCase();
+        String timeline = McpToolHelpers.optionalString(args, "timeline", "camera").toLowerCase();
+
+        if ("types".equals(action))
+        {
+            return listClipTypes(args, timeline);
+        }
+
+        if ("audio_assets".equals(action))
+        {
+            return listAudioAssets();
+        }
+
+        if ("actions".equals(timeline))
+        {
+            return BbsPovMcpTools.handleReplayActions(args, action, false);
+        }
+
+        if ("pov_actions".equals(timeline))
+        {
+            return BbsPovMcpTools.handleReplayActions(args, action, true);
+        }
+
+        if (!"camera".equals(timeline))
+        {
+            throw new IllegalArgumentException("Unknown timeline: " + timeline + " (expected camera, actions, or pov_actions)");
+        }
+
+        return switch (action)
+        {
+            case "list" -> listCameraClips(McpToolHelpers.resolveFilm(args), args);
+            case "get" -> getCameraClip(McpToolHelpers.resolveFilm(args), args);
+            case "add" -> addCameraClip(McpToolHelpers.resolveFilm(args), args);
+            case "set" -> setCameraClip(McpToolHelpers.resolveFilm(args), args);
+            case "remove" -> removeCameraClip(McpToolHelpers.resolveFilm(args), args);
+            case "duplicate" -> duplicateCameraClip(McpToolHelpers.resolveFilm(args), args);
+            case "path" -> handleCameraPath(McpToolHelpers.resolveFilm(args), args);
+            case "envelope" -> handleClipEnvelope(McpToolHelpers.resolveFilm(args), args);
+            case "clip_keyframe" -> BbsPovMcpTools.handleCameraClipKeyframe(args);
+            default -> throw new IllegalArgumentException("Unsupported bbs_clip action: " + action);
+        };
+    }
+
+
+    private static JsonObject listClipTypes(JsonObject args, String timeline)
+    {
+        IFactory<Clip, ClipFactoryData> factory = resolveFactory(timeline);
         JsonObject out = new JsonObject();
-        String requested = BbsAnimationMcpTools.optionalString(args, "type");
+        String requested = McpToolHelpers.optionalString(args, "type");
 
         if (requested != null && !requested.isEmpty())
         {
@@ -103,9 +111,10 @@ public class BbsCameraVfxMcpTools
 
             if (sample == null)
             {
-                throw new IllegalArgumentException("Unknown clip type: " + requested);
+                throw new IllegalArgumentException("Unknown clip type for " + timeline + ": " + requested);
             }
 
+            out.addProperty("timeline", timeline);
             out.addProperty("type", link.toString());
             out.addProperty("class", sample.getClass().getSimpleName());
 
@@ -145,6 +154,7 @@ public class BbsCameraVfxMcpTools
             interps.add(key);
         }
 
+        out.addProperty("timeline", timeline);
         out.addProperty("clipCount", clipTypes.size());
         out.add("clipTypes", clipTypes);
         out.add("interpolations", interps);
@@ -153,12 +163,262 @@ public class BbsCameraVfxMcpTools
     }
 
 
-    private static JsonObject handleCameraPath(JsonObject args)
+    private static IFactory<Clip, ClipFactoryData> resolveFactory(String timeline)
     {
-        String filmId = MinecraftServerTools.requireString(args, "id");
-        int clipIndex = MinecraftServerTools.requireInt(args, "clipIndex");
-        String action = MinecraftServerTools.requireString(args, "action");
-        Film film = BbsCommonTools.loadFilmOrThrow(filmId);
+        if ("actions".equals(timeline))
+        {
+            return BBSMod.getFactoryActionClips();
+        }
+
+        if ("pov_actions".equals(timeline))
+        {
+            PovActionTimelineFactory.setup();
+
+            return RecordedPovActions.FACTORY;
+        }
+
+        return BBSMod.getFactoryCameraClips();
+    }
+
+
+    private static JsonObject listAudioAssets()
+    {
+        Collection<Link> sounds = BBSMod.getProvider().getLinksFromPath(Link.assets("sounds"), true);
+        JsonArray assetArr = new JsonArray();
+
+        for (Link l : sounds)
+        {
+            if (AudioReader.isSupported(l.path.toLowerCase(Locale.ROOT)))
+            {
+                assetArr.add(l.toString());
+            }
+        }
+
+        JsonObject out = new JsonObject();
+        out.addProperty("count", assetArr.size());
+        out.add("assets", assetArr);
+
+        return out;
+    }
+
+
+    private static JsonObject listCameraClips(Film film, JsonObject args)
+    {
+        boolean includeData = McpToolHelpers.optionalBool(args, "includeData", false);
+        Integer filterTick = McpToolHelpers.hasArg(args, "tick") ? args.get("tick").getAsInt() : null;
+        String filterType = McpToolHelpers.optionalString(args, "type");
+        JsonArray arr = new JsonArray();
+        List<Clip> clips = film.camera.get();
+
+        for (int i = 0; i < clips.size(); i++)
+        {
+            Clip clip = clips.get(i);
+
+            if (filterTick != null && !clip.isInside(filterTick))
+            {
+                continue;
+            }
+
+            Link type = BBSMod.getFactoryCameraClips().getType(clip);
+
+            if (filterType != null && !filterType.isEmpty() && (type == null || !type.toString().contains(filterType)))
+            {
+                continue;
+            }
+
+            arr.add(serializeCameraClip(i, clip, type, includeData));
+        }
+
+        JsonObject out = new JsonObject();
+        out.addProperty("id", film.getId());
+        out.addProperty("totalDuration", film.camera.calculateDuration());
+        out.addProperty("count", arr.size());
+        out.add("clips", arr);
+
+        return out;
+    }
+
+
+    private static JsonObject getCameraClip(Film film, JsonObject args)
+    {
+        int index = resolveClipIndex(args);
+        Clip clip = requireCameraClip(film, index);
+        Link type = BBSMod.getFactoryCameraClips().getType(clip);
+        JsonObject out = serializeCameraClip(index, clip, type, true);
+        out.addProperty("id", film.getId());
+        out.add("envelope", serializeEnvelope(film.getId(), index, clip.envelope));
+
+        if (clip instanceof PathClip pathClip)
+        {
+            out.add("path", serializePathClip(film.getId(), index, pathClip));
+        }
+
+        return out;
+    }
+
+
+    private static JsonObject serializeCameraClip(int index, Clip clip, Link type, boolean includeData)
+    {
+        JsonObject co = new JsonObject();
+        co.addProperty("index", index);
+        co.addProperty("type", type != null ? type.toString() : clip.getClass().getSimpleName());
+        co.addProperty("class", clip.getClass().getSimpleName());
+        co.addProperty("tick", clip.tick.get());
+        co.addProperty("duration", clip.duration.get());
+        co.addProperty("layer", clip.layer.get());
+        co.addProperty("enabled", clip.enabled.get());
+        co.addProperty("title", clip.title.get());
+
+        if (clip instanceof AudioClip ac && ac.audio.get() != null)
+        {
+            co.addProperty("audio", ac.audio.get().toString());
+        }
+
+        if (includeData)
+        {
+            co.addProperty("data", DataToString.toString(clip.toData(), true));
+        }
+
+        return co;
+    }
+
+
+    private static JsonObject addCameraClip(Film film, JsonObject args)
+    {
+        String type = MinecraftServerTools.requireString(args, "type");
+        int tick = MinecraftServerTools.requireInt(args, "tick");
+        int duration = MinecraftServerTools.requireInt(args, "duration");
+        Link link = type.contains(":") ? Link.create(type) : Link.bbs(type);
+        Clip clip = BBSMod.getFactoryCameraClips().create(link);
+
+        if (clip == null)
+        {
+            throw new IllegalArgumentException("Unknown camera clip type: " + type);
+        }
+
+        ClipsPanelSettings.applyDefaults(clip);
+        clip.tick.set(tick);
+        clip.duration.set(duration);
+        applyClipFieldsAndEnvelope(clip, args);
+        applyAudioShortcut(clip, args);
+
+        film.camera.addClip(clip);
+        int index = film.camera.get().indexOf(clip);
+        boolean saved = McpToolHelpers.saveFilm(film.getId(), film);
+
+        JsonObject out = new JsonObject();
+        out.addProperty("id", film.getId());
+        out.addProperty("clipIndex", index);
+        out.addProperty("type", link.toString());
+        out.addProperty("tick", clip.tick.get());
+        out.addProperty("duration", clip.duration.get());
+        out.addProperty("layer", clip.layer.get());
+        out.addProperty("saved", saved);
+
+        return out;
+    }
+
+
+    private static JsonObject setCameraClip(Film film, JsonObject args)
+    {
+        int index = resolveClipIndex(args);
+        Clip clip = requireCameraClip(film, index);
+
+        if (McpToolHelpers.hasArg(args, "tick"))
+        {
+            clip.tick.set(args.get("tick").getAsInt());
+        }
+
+        if (McpToolHelpers.hasArg(args, "duration"))
+        {
+            clip.duration.set(args.get("duration").getAsInt());
+        }
+
+        applyClipFieldsAndEnvelope(clip, args);
+        applyAudioShortcut(clip, args);
+
+        boolean saved = McpToolHelpers.saveFilm(film.getId(), film);
+
+        JsonObject out = new JsonObject();
+        out.addProperty("id", film.getId());
+        out.addProperty("clipIndex", index);
+        out.addProperty("tick", clip.tick.get());
+        out.addProperty("duration", clip.duration.get());
+        out.addProperty("layer", clip.layer.get());
+        out.addProperty("saved", saved);
+
+        return out;
+    }
+
+
+    private static JsonObject removeCameraClip(Film film, JsonObject args)
+    {
+        int index = resolveClipIndex(args);
+        Clip clip = requireCameraClip(film, index);
+        film.camera.remove(clip);
+        boolean saved = McpToolHelpers.saveFilm(film.getId(), film);
+
+        JsonObject out = new JsonObject();
+        out.addProperty("id", film.getId());
+        out.addProperty("removedIndex", index);
+        out.addProperty("saved", saved);
+
+        return out;
+    }
+
+
+    private static JsonObject duplicateCameraClip(Film film, JsonObject args)
+    {
+        int index = resolveClipIndex(args);
+        Clip source = requireCameraClip(film, index);
+        Link type = BBSMod.getFactoryCameraClips().getType(source);
+        Clip copy = BBSMod.getFactoryCameraClips().create(type);
+
+        if (copy == null)
+        {
+            throw new IllegalStateException("Cannot duplicate clip of type: " + source.getClass().getSimpleName());
+        }
+
+        copy.fromData(source.toData());
+
+        if (McpToolHelpers.hasArg(args, "tick"))
+        {
+            copy.tick.set(args.get("tick").getAsInt());
+        }
+
+        if (McpToolHelpers.hasArg(args, "layer"))
+        {
+            copy.layer.set(args.get("layer").getAsInt());
+        }
+
+        film.camera.addClip(copy);
+        int newIndex = film.camera.get().indexOf(copy);
+        boolean saved = McpToolHelpers.saveFilm(film.getId(), film);
+
+        JsonObject out = new JsonObject();
+        out.addProperty("id", film.getId());
+        out.addProperty("clipIndex", newIndex);
+        out.addProperty("tick", copy.tick.get());
+        out.addProperty("layer", copy.layer.get());
+        out.addProperty("saved", saved);
+
+        return out;
+    }
+
+
+    private static void applyAudioShortcut(Clip clip, JsonObject args)
+    {
+        if (clip instanceof AudioClip ac && McpToolHelpers.hasArg(args, "audio"))
+        {
+            ac.audio.set(Link.create(args.get("audio").getAsString()));
+        }
+    }
+
+
+    private static JsonObject handleCameraPath(Film film, JsonObject args)
+    {
+        int clipIndex = resolveClipIndex(args);
+        String subAction = McpToolHelpers.optionalString(args, "subAction", "list").toLowerCase();
         Clip clip = requireCameraClip(film, clipIndex);
 
         if (!(clip instanceof PathClip pathClip))
@@ -166,16 +426,16 @@ public class BbsCameraVfxMcpTools
             throw new IllegalArgumentException("Clip at index " + clipIndex + " is not a PathClip (" + clip.getClass().getSimpleName() + ")");
         }
 
-        if ("list".equals(action))
+        if ("list".equals(subAction))
         {
-            return serializePathClip(filmId, clipIndex, pathClip);
+            return serializePathClip(film.getId(), clipIndex, pathClip);
         }
 
-        if ("add".equals(action))
+        if ("add".equals(subAction))
         {
             Position pos = parsePosition(args, null);
 
-            if (args.has("index") && !args.get("index").isJsonNull())
+            if (McpToolHelpers.hasArg(args, "index"))
             {
                 pathClip.points.add(args.get("index").getAsInt(), pos);
             }
@@ -184,12 +444,12 @@ public class BbsCameraVfxMcpTools
                 pathClip.points.add(pos);
             }
 
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+            McpToolHelpers.saveFilm(film.getId(), film);
 
-            return serializePathClip(filmId, clipIndex, pathClip);
+            return serializePathClip(film.getId(), clipIndex, pathClip);
         }
 
-        if ("set".equals(action))
+        if ("set".equals(subAction))
         {
             int idx = MinecraftServerTools.requireInt(args, "index");
 
@@ -199,14 +459,13 @@ public class BbsCameraVfxMcpTools
             }
 
             Position current = pathClip.points.get(idx);
-            Position updated = parsePosition(args, current);
-            current.set(updated);
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+            current.set(parsePosition(args, current));
+            McpToolHelpers.saveFilm(film.getId(), film);
 
-            return serializePathClip(filmId, clipIndex, pathClip);
+            return serializePathClip(film.getId(), clipIndex, pathClip);
         }
 
-        if ("remove".equals(action))
+        if ("remove".equals(subAction))
         {
             int idx = MinecraftServerTools.requireInt(args, "index");
 
@@ -216,12 +475,12 @@ public class BbsCameraVfxMcpTools
             }
 
             pathClip.points.remove(idx);
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+            McpToolHelpers.saveFilm(film.getId(), film);
 
-            return serializePathClip(filmId, clipIndex, pathClip);
+            return serializePathClip(film.getId(), clipIndex, pathClip);
         }
 
-        if ("reorder".equals(action))
+        if ("reorder".equals(subAction))
         {
             int from = MinecraftServerTools.requireInt(args, "index");
             int to = MinecraftServerTools.requireInt(args, "toIndex");
@@ -233,29 +492,29 @@ public class BbsCameraVfxMcpTools
             }
 
             pathClip.points.move(from, to);
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+            McpToolHelpers.saveFilm(film.getId(), film);
 
-            return serializePathClip(filmId, clipIndex, pathClip);
+            return serializePathClip(film.getId(), clipIndex, pathClip);
         }
 
-        if ("set_interp".equals(action))
+        if ("set_interp".equals(subAction))
         {
-            if (args.has("pointInterp") && !args.get("pointInterp").isJsonNull())
+            if (McpToolHelpers.hasArg(args, "pointInterp"))
             {
                 pathClip.interpolationPoint.setInterp(Interpolations.get(args.get("pointInterp").getAsString()));
             }
 
-            if (args.has("angleInterp") && !args.get("angleInterp").isJsonNull())
+            if (McpToolHelpers.hasArg(args, "angleInterp"))
             {
                 pathClip.interpolationAngle.setInterp(Interpolations.get(args.get("angleInterp").getAsString()));
             }
 
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+            McpToolHelpers.saveFilm(film.getId(), film);
 
-            return serializePathClip(filmId, clipIndex, pathClip);
+            return serializePathClip(film.getId(), clipIndex, pathClip);
         }
 
-        throw new IllegalArgumentException("Unsupported camera_path action: " + action);
+        throw new IllegalArgumentException("Unsupported path subAction: " + subAction);
     }
 
 
@@ -294,104 +553,48 @@ public class BbsCameraVfxMcpTools
     {
         Position pos = base != null ? base.copy() : new Position();
 
-        if (args.has("x") && !args.get("x").isJsonNull())
-        {
-            pos.point.x = args.get("x").getAsDouble();
-        }
-
-        if (args.has("y") && !args.get("y").isJsonNull())
-        {
-            pos.point.y = args.get("y").getAsDouble();
-        }
-
-        if (args.has("z") && !args.get("z").isJsonNull())
-        {
-            pos.point.z = args.get("z").getAsDouble();
-        }
-
-        if (args.has("yaw") && !args.get("yaw").isJsonNull())
-        {
-            pos.angle.yaw = args.get("yaw").getAsFloat();
-        }
-
-        if (args.has("pitch") && !args.get("pitch").isJsonNull())
-        {
-            pos.angle.pitch = args.get("pitch").getAsFloat();
-        }
-
-        if (args.has("roll") && !args.get("roll").isJsonNull())
-        {
-            pos.angle.roll = args.get("roll").getAsFloat();
-        }
-
-        if (args.has("fov") && !args.get("fov").isJsonNull())
-        {
-            pos.angle.fov = args.get("fov").getAsFloat();
-        }
+        if (McpToolHelpers.hasArg(args, "x")) pos.point.x = args.get("x").getAsDouble();
+        if (McpToolHelpers.hasArg(args, "y")) pos.point.y = args.get("y").getAsDouble();
+        if (McpToolHelpers.hasArg(args, "z")) pos.point.z = args.get("z").getAsDouble();
+        if (McpToolHelpers.hasArg(args, "yaw")) pos.angle.yaw = args.get("yaw").getAsFloat();
+        if (McpToolHelpers.hasArg(args, "pitch")) pos.angle.pitch = args.get("pitch").getAsFloat();
+        if (McpToolHelpers.hasArg(args, "roll")) pos.angle.roll = args.get("roll").getAsFloat();
+        if (McpToolHelpers.hasArg(args, "fov")) pos.angle.fov = args.get("fov").getAsFloat();
 
         return pos;
     }
 
 
-    private static JsonObject handleClipEnvelope(JsonObject args)
+    private static JsonObject handleClipEnvelope(Film film, JsonObject args)
     {
-        String filmId = MinecraftServerTools.requireString(args, "id");
-        int clipIndex = MinecraftServerTools.requireInt(args, "clipIndex");
-        String action = MinecraftServerTools.requireString(args, "action");
-        Film film = BbsCommonTools.loadFilmOrThrow(filmId);
+        int clipIndex = resolveClipIndex(args);
+        String subAction = McpToolHelpers.optionalString(args, "subAction", "get").toLowerCase();
         Clip clip = requireCameraClip(film, clipIndex);
         Envelope env = clip.envelope;
 
-        if ("set".equals(action))
+        if ("set".equals(subAction))
         {
             applyEnvelopeArgs(env, args);
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+            McpToolHelpers.saveFilm(film.getId(), film);
         }
-        else if (!"get".equals(action))
+        else if (!"get".equals(subAction))
         {
-            throw new IllegalArgumentException("Unsupported envelope action: " + action);
+            throw new IllegalArgumentException("Unsupported envelope subAction: " + subAction);
         }
 
-        return serializeEnvelope(filmId, clipIndex, env);
+        return serializeEnvelope(film.getId(), clipIndex, env);
     }
 
 
     public static void applyEnvelopeArgs(Envelope env, JsonObject args)
     {
-        if (args.has("enabled") && !args.get("enabled").isJsonNull())
-        {
-            env.enabled.set(args.get("enabled").getAsBoolean());
-        }
-
-        if (args.has("mode") && !args.get("mode").isJsonNull())
-        {
-            env.mode.set(args.get("mode").getAsInt());
-        }
-
-        if (args.has("fadeIn") && !args.get("fadeIn").isJsonNull())
-        {
-            env.fadeIn.set(args.get("fadeIn").getAsFloat());
-        }
-
-        if (args.has("fadeOut") && !args.get("fadeOut").isJsonNull())
-        {
-            env.fadeOut.set(args.get("fadeOut").getAsFloat());
-        }
-
-        if (args.has("pre") && !args.get("pre").isJsonNull())
-        {
-            env.pre.setInterp(Interpolations.get(args.get("pre").getAsString()));
-        }
-
-        if (args.has("post") && !args.get("post").isJsonNull())
-        {
-            env.post.setInterp(Interpolations.get(args.get("post").getAsString()));
-        }
-
-        if (args.has("keyframes") && !args.get("keyframes").isJsonNull())
-        {
-            env.keyframes.set(args.get("keyframes").getAsBoolean());
-        }
+        if (McpToolHelpers.hasArg(args, "enabled")) env.enabled.set(args.get("enabled").getAsBoolean());
+        if (McpToolHelpers.hasArg(args, "mode")) env.mode.set(args.get("mode").getAsInt());
+        if (McpToolHelpers.hasArg(args, "fadeIn")) env.fadeIn.set(args.get("fadeIn").getAsFloat());
+        if (McpToolHelpers.hasArg(args, "fadeOut")) env.fadeOut.set(args.get("fadeOut").getAsFloat());
+        if (McpToolHelpers.hasArg(args, "pre")) env.pre.setInterp(Interpolations.get(args.get("pre").getAsString()));
+        if (McpToolHelpers.hasArg(args, "post")) env.post.setInterp(Interpolations.get(args.get("post").getAsString()));
+        if (McpToolHelpers.hasArg(args, "keyframes")) env.keyframes.set(args.get("keyframes").getAsBoolean());
 
         if (args.has("points") && args.get("points").isJsonArray())
         {
@@ -402,7 +605,7 @@ public class BbsCameraVfxMcpTools
                 JsonObject pt = el.getAsJsonObject();
                 int idx = env.channel.insert(pt.get("tick").getAsFloat(), pt.get("value").getAsDouble());
 
-                if (idx >= 0 && pt.has("interp") && !pt.get("interp").isJsonNull())
+                if (idx >= 0 && McpToolHelpers.hasArg(pt, "interp"))
                 {
                     env.channel.get(idx).getInterpolation().setInterp(Interpolations.get(pt.get("interp").getAsString()));
                 }
@@ -441,155 +644,23 @@ public class BbsCameraVfxMcpTools
     }
 
 
-    private static JsonObject handleKeyframeCurve(JsonObject args)
-    {
-        String filmId = MinecraftServerTools.requireString(args, "id");
-        String source = MinecraftServerTools.requireString(args, "source");
-        String action = MinecraftServerTools.requireString(args, "action");
-        Film film = BbsCommonTools.loadFilmOrThrow(filmId);
-        KeyframeChannel<?> channel = resolveChannel(film, source, args);
-
-        if ("set_interp".equals(action))
-        {
-            Keyframe<?> kf = findKeyframe(channel, args);
-            applyCurveInterpArgs(kf, args);
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
-
-            JsonObject out = new JsonObject();
-            out.addProperty("tick", kf.getTick());
-            out.addProperty("interp", kf.getInterpolation().getKey());
-            out.addProperty("lx", kf.lx);
-            out.addProperty("ly", kf.ly);
-            out.addProperty("rx", kf.rx);
-            out.addProperty("ry", kf.ry);
-            out.addProperty("saved", true);
-
-            return out;
-        }
-
-        if ("simplify".equals(action))
-        {
-            int before = channel.getKeyframes().size();
-            channel.simplify();
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
-
-            JsonObject out = new JsonObject();
-            out.addProperty("before", before);
-            out.addProperty("after", channel.getKeyframes().size());
-            out.addProperty("saved", true);
-
-            return out;
-        }
-
-        if ("shift".equals(action))
-        {
-            float offset = BbsAnimationMcpTools.requireFloat(args, "offset");
-            channel.moveX(offset);
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
-
-            JsonObject out = new JsonObject();
-            out.addProperty("offset", offset);
-            out.addProperty("count", channel.getKeyframes().size());
-            out.addProperty("saved", true);
-
-            return out;
-        }
-
-        if ("insert_space".equals(action))
-        {
-            int where = MinecraftServerTools.requireInt(args, "where");
-            int ticks = MinecraftServerTools.requireInt(args, "ticks");
-            channel.insertSpace(where, ticks);
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
-
-            JsonObject out = new JsonObject();
-            out.addProperty("where", where);
-            out.addProperty("ticks", ticks);
-            out.addProperty("saved", true);
-
-            return out;
-        }
-
-        if ("copy_range".equals(action))
-        {
-            int destTick = MinecraftServerTools.requireInt(args, "destTick");
-            int rangeStart = MinecraftServerTools.requireInt(args, "rangeStart");
-            int rangeEnd = MinecraftServerTools.requireInt(args, "rangeEnd");
-            channel.copyOverRange(channel, destTick, rangeStart, rangeEnd);
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
-
-            JsonObject out = new JsonObject();
-            out.addProperty("destTick", destTick);
-            out.addProperty("count", channel.getKeyframes().size());
-            out.addProperty("saved", true);
-
-            return out;
-        }
-
-        throw new IllegalArgumentException("Unsupported keyframe_curve action: " + action);
-    }
-
-
     public static void applyCurveInterpArgs(Keyframe<?> kf, JsonObject args)
     {
         kf.preNotify();
 
-        if (BbsAnimationMcpTools.hasArg(args, "interp"))
-        {
-            kf.getInterpolation().setInterp(Interpolations.get(args.get("interp").getAsString()));
-        }
+        if (McpToolHelpers.hasArg(args, "interp")) kf.getInterpolation().setInterp(Interpolations.get(args.get("interp").getAsString()));
+        if (McpToolHelpers.hasArg(args, "v1")) kf.getInterpolation().setV1(args.get("v1").getAsDouble());
+        if (McpToolHelpers.hasArg(args, "v2")) kf.getInterpolation().setV2(args.get("v2").getAsDouble());
+        if (McpToolHelpers.hasArg(args, "v3")) kf.getInterpolation().setV3(args.get("v3").getAsDouble());
+        if (McpToolHelpers.hasArg(args, "v4")) kf.getInterpolation().setV4(args.get("v4").getAsDouble());
+        if (McpToolHelpers.hasArg(args, "lx")) kf.lx = args.get("lx").getAsFloat();
+        if (McpToolHelpers.hasArg(args, "ly")) kf.ly = args.get("ly").getAsFloat();
+        if (McpToolHelpers.hasArg(args, "rx")) kf.rx = args.get("rx").getAsFloat();
+        if (McpToolHelpers.hasArg(args, "ry")) kf.ry = args.get("ry").getAsFloat();
+        if (McpToolHelpers.hasArg(args, "duration")) kf.setDuration(args.get("duration").getAsFloat());
+        if (McpToolHelpers.hasArg(args, "motionShift")) kf.setMotionShift(args.get("motionShift").getAsFloat());
 
-        if (BbsAnimationMcpTools.hasArg(args, "v1"))
-        {
-            kf.getInterpolation().setV1(args.get("v1").getAsDouble());
-        }
-
-        if (BbsAnimationMcpTools.hasArg(args, "v2"))
-        {
-            kf.getInterpolation().setV2(args.get("v2").getAsDouble());
-        }
-
-        if (BbsAnimationMcpTools.hasArg(args, "v3"))
-        {
-            kf.getInterpolation().setV3(args.get("v3").getAsDouble());
-        }
-
-        if (BbsAnimationMcpTools.hasArg(args, "v4"))
-        {
-            kf.getInterpolation().setV4(args.get("v4").getAsDouble());
-        }
-
-        if (BbsAnimationMcpTools.hasArg(args, "lx"))
-        {
-            kf.lx = args.get("lx").getAsFloat();
-        }
-
-        if (BbsAnimationMcpTools.hasArg(args, "ly"))
-        {
-            kf.ly = args.get("ly").getAsFloat();
-        }
-
-        if (BbsAnimationMcpTools.hasArg(args, "rx"))
-        {
-            kf.rx = args.get("rx").getAsFloat();
-        }
-
-        if (BbsAnimationMcpTools.hasArg(args, "ry"))
-        {
-            kf.ry = args.get("ry").getAsFloat();
-        }
-
-        if (BbsAnimationMcpTools.hasArg(args, "duration"))
-        {
-            kf.setDuration(args.get("duration").getAsFloat());
-        }
-
-        if (BbsAnimationMcpTools.hasArg(args, "motionShift"))
-        {
-            kf.setMotionShift(args.get("motionShift").getAsFloat());
-        }
-
-        if (BbsAnimationMcpTools.hasArg(args, "shape"))
+        if (McpToolHelpers.hasArg(args, "shape"))
         {
             KeyframeStyle style = kf.getStyle().copy();
             style.setShape(KeyframeShape.valueOf(args.get("shape").getAsString().toUpperCase(Locale.ROOT)));
@@ -600,208 +671,9 @@ public class BbsCameraVfxMcpTools
     }
 
 
-    private static KeyframeChannel<?> resolveChannel(Film film, String source, JsonObject args)
-    {
-        String channelName = MinecraftServerTools.requireString(args, "channel");
-
-        if ("replay_entity".equals(source))
-        {
-            Replay replay = BbsAnimationMcpTools.requireReplay(film, MinecraftServerTools.requireInt(args, "replayIndex"));
-            BaseValue v = replay.keyframes.get(channelName);
-
-            if (!(v instanceof KeyframeChannel<?> ch))
-            {
-                throw new IllegalArgumentException("Unknown replay entity channel: " + channelName);
-            }
-
-            return ch;
-        }
-
-        if ("replay_property".equals(source))
-        {
-            Replay replay = BbsAnimationMcpTools.requireReplay(film, MinecraftServerTools.requireInt(args, "replayIndex"));
-            TrackId tid = TrackId.parse(channelName);
-            KeyframeChannel<?> ch = replay.properties.get(tid);
-
-            if (ch == null)
-            {
-                throw new IllegalArgumentException("Unknown replay property track: " + channelName);
-            }
-
-            return ch;
-        }
-
-        if ("camera_clip".equals(source))
-        {
-            Clip clip = requireCameraClip(film, MinecraftServerTools.requireInt(args, "clipIndex"));
-            BaseValue v = clip.get(channelName);
-
-            if (!(v instanceof KeyframeChannel<?> ch))
-            {
-                throw new IllegalArgumentException("Unknown camera clip channel: " + channelName);
-            }
-
-            return ch;
-        }
-
-        throw new IllegalArgumentException("Unsupported source (use replay_entity, replay_property, or camera_clip): " + source);
-    }
-
-
-    private static Keyframe<?> findKeyframe(KeyframeChannel<?> channel, JsonObject args)
-    {
-        if (args.has("index") && !args.get("index").isJsonNull())
-        {
-            int idx = args.get("index").getAsInt();
-
-            if (idx < 0 || idx >= channel.getKeyframes().size())
-            {
-                throw new IllegalArgumentException("Invalid keyframe index: " + idx);
-            }
-
-            return channel.get(idx);
-        }
-
-        if (args.has("tick") && !args.get("tick").isJsonNull())
-        {
-            float tick = args.get("tick").getAsFloat();
-
-            for (Keyframe<?> kf : channel.getKeyframes())
-            {
-                if (Math.abs(kf.getTick() - tick) < 0.001F)
-                {
-                    return kf;
-                }
-            }
-
-            throw new IllegalArgumentException("No keyframe found at tick: " + tick);
-        }
-
-        throw new IllegalArgumentException("Specify index or tick");
-    }
-
-
-    private static JsonObject handleScreenFx(JsonObject args)
-    {
-        String filmId = MinecraftServerTools.requireString(args, "id");
-        String action = MinecraftServerTools.requireString(args, "action");
-        Film film = BbsCommonTools.loadFilmOrThrow(filmId);
-
-        if ("list".equals(action))
-        {
-            JsonArray arr = new JsonArray();
-            int idx = 0;
-
-            for (Clip clip : film.camera.get())
-            {
-                Link type = BBSMod.getFactoryCameraClips().getType(clip);
-
-                if (type != null && SCREEN_FX_TYPES.contains(type.toString()))
-                {
-                    JsonObject c = new JsonObject();
-                    c.addProperty("index", idx);
-                    c.addProperty("type", type.toString());
-                    c.addProperty("tick", clip.tick.get());
-                    c.addProperty("duration", clip.duration.get());
-                    c.addProperty("layer", clip.layer.get());
-                    c.addProperty("enabled", clip.enabled.get());
-                    c.addProperty("title", clip.title.get());
-                    arr.add(c);
-                }
-
-                idx++;
-            }
-
-            JsonObject out = new JsonObject();
-            out.addProperty("filmId", filmId);
-            out.add("clips", arr);
-
-            return out;
-        }
-
-        if ("add".equals(action))
-        {
-            String rawType = MinecraftServerTools.requireString(args, "type");
-            Link link = rawType.contains(":") ? Link.create(rawType) : Link.bbs(rawType);
-
-            if (!SCREEN_FX_TYPES.contains(link.toString()))
-            {
-                throw new IllegalArgumentException("Unsupported screen_fx type: " + link);
-            }
-
-            Clip clip = BBSMod.getFactoryCameraClips().create(link);
-            ClipsPanelSettings.applyDefaults(clip);
-            clip.tick.set(MinecraftServerTools.requireInt(args, "tick"));
-            clip.duration.set(MinecraftServerTools.requireInt(args, "duration"));
-
-            if (args.has("layer") && !args.get("layer").isJsonNull())
-            {
-                clip.layer.set(args.get("layer").getAsInt());
-            }
-
-            applyClipFieldsAndEnvelope(clip, args);
-            film.camera.addClip(clip);
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
-
-            JsonObject out = new JsonObject();
-            out.addProperty("index", film.camera.get().indexOf(clip));
-            out.addProperty("type", link.toString());
-            out.addProperty("tick", clip.tick.get());
-            out.addProperty("duration", clip.duration.get());
-            out.addProperty("saved", true);
-
-            return out;
-        }
-
-        int clipIndex = MinecraftServerTools.requireInt(args, "clipIndex");
-        Clip clip = requireCameraClip(film, clipIndex);
-
-        if ("set".equals(action))
-        {
-            if (args.has("tick") && !args.get("tick").isJsonNull())
-            {
-                clip.tick.set(args.get("tick").getAsInt());
-            }
-
-            if (args.has("duration") && !args.get("duration").isJsonNull())
-            {
-                clip.duration.set(args.get("duration").getAsInt());
-            }
-
-            if (args.has("layer") && !args.get("layer").isJsonNull())
-            {
-                clip.layer.set(args.get("layer").getAsInt());
-            }
-
-            applyClipFieldsAndEnvelope(clip, args);
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
-
-            JsonObject out = new JsonObject();
-            out.addProperty("index", clipIndex);
-            out.addProperty("saved", true);
-
-            return out;
-        }
-
-        if ("remove".equals(action))
-        {
-            film.camera.remove(clip);
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
-
-            JsonObject out = new JsonObject();
-            out.addProperty("removedIndex", clipIndex);
-            out.addProperty("saved", true);
-
-            return out;
-        }
-
-        throw new IllegalArgumentException("Unsupported screen_fx action: " + action);
-    }
-
-
     private static void applyClipFieldsAndEnvelope(Clip clip, JsonObject args)
     {
-        if (args.has("title") && !args.get("title").isJsonNull())
+        if (McpToolHelpers.hasArg(args, "title"))
         {
             clip.title.set(args.get("title").getAsString());
         }
@@ -812,6 +684,17 @@ public class BbsCameraVfxMcpTools
         {
             applyEnvelopeArgs(clip.envelope, args.getAsJsonObject("envelope"));
         }
+    }
+
+
+    private static int resolveClipIndex(JsonObject args)
+    {
+        if (McpToolHelpers.hasArg(args, "clipIndex"))
+        {
+            return args.get("clipIndex").getAsInt();
+        }
+
+        return MinecraftServerTools.requireInt(args, "index");
     }
 
 
@@ -828,92 +711,48 @@ public class BbsCameraVfxMcpTools
     }
 
 
-    private static JsonObject cameraPathSchema()
+    private static JsonObject clipSchema()
     {
-        return MinecraftServerTools.schema(new String[] {"id", "clipIndex", "action"},
-            "id", "string", "Film ID",
-            "clipIndex", "integer", "Camera clip index of a PathClip",
-            "action", "string", "list | add | set | remove | reorder | set_interp",
-            "index", "integer", "Point index",
-            "toIndex", "integer", "Target index for reorder",
-            "x", "number", "Point X",
-            "y", "number", "Point Y",
-            "z", "number", "Point Z",
-            "yaw", "number", "Yaw degrees",
-            "pitch", "number", "Pitch degrees",
-            "roll", "number", "Roll degrees",
-            "fov", "number", "FOV degrees (default 50)",
-            "pointInterp", "string", "Point interpolation key (e.g. hermite, cubic, linear)",
-            "angleInterp", "string", "Angle interpolation key"
-        );
-    }
-
-
-    private static JsonObject clipEnvelopeSchema()
-    {
-        return MinecraftServerTools.schema(new String[] {"id", "clipIndex", "action"},
-            "id", "string", "Film ID",
-            "clipIndex", "integer", "Camera clip index",
-            "action", "string", "get | set",
-            "enabled", "boolean", "Enable envelope",
-            "mode", "integer", "0=both, 1=fade_in only, 2=fade_out only",
-            "fadeIn", "number", "Fade-in ticks",
-            "fadeOut", "number", "Fade-out ticks",
-            "pre", "string", "Fade-in interpolation key",
-            "post", "string", "Fade-out interpolation key",
-            "keyframes", "boolean", "Use custom keyframe curve instead of fadeIn/fadeOut",
-            "points", "array", "Optional envelope curve points [{tick, value, interp?}]"
-        );
-    }
-
-
-    private static JsonObject keyframeCurveSchema()
-    {
-        return MinecraftServerTools.schema(new String[] {"id", "source", "channel", "action"},
-            "id", "string", "Film ID",
-            "source", "string", "replay_entity | replay_property | camera_clip",
-            "replayIndex", "integer", "Replay index (for replay_entity / replay_property)",
-            "clipIndex", "integer", "Camera clip index (for camera_clip)",
-            "channel", "string", "Channel name or TrackId key (e.g. x, pose.bones.right_arm, fov)",
-            "action", "string", "set_interp | simplify | shift | insert_space | copy_range",
-            "index", "integer", "Keyframe index (for set_interp)",
-            "tick", "number", "Keyframe tick (for set_interp)",
-            "interp", "string", "Interpolation key (e.g. bezier, cubic_inout, back_out)",
-            "v1", "number", "Easing arg v1",
-            "v2", "number", "Easing arg v2",
-            "v3", "number", "Easing arg v3",
-            "v4", "number", "Easing arg v4",
-            "lx", "number", "Left Bezier handle X",
-            "ly", "number", "Left Bezier handle Y",
-            "rx", "number", "Right Bezier handle X",
-            "ry", "number", "Right Bezier handle Y",
-            "duration", "number", "Keyframe hold duration",
-            "motionShift", "number", "Motion shift (-0.49..0.49)",
-            "shape", "string", "SQUARE | CIRCLE | TRIANGLE | DIAMOND | TRI_STAR | FOUR_STAR | FIVE_STAR | SIX_STAR",
-            "offset", "number", "Tick offset for shift",
-            "where", "integer", "Start tick for insert_space",
-            "ticks", "integer", "Ticks to insert for insert_space",
-            "destTick", "integer", "Destination tick for copy_range",
-            "rangeStart", "integer", "Range start tick for copy_range",
-            "rangeEnd", "integer", "Range end tick for copy_range"
-        );
-    }
-
-
-    private static JsonObject screenFxSchema()
-    {
-        return MinecraftServerTools.schema(new String[] {"id", "action"},
-            "id", "string", "Film ID",
-            "action", "string", "list | add | set | remove",
-            "type", "string", "For add: color | letterbox | vignette | atmosphere | lens_optics | chromatic_aberration | radial_blur | halftone | retro | motion | subtitle | image | video | curve",
-            "clipIndex", "integer", "Camera clip index (for set/remove)",
-            "tick", "integer", "Start tick",
-            "duration", "integer", "Duration in ticks",
-            "layer", "integer", "Track layer",
-            "title", "string", "Clip title (used as subtitle text for bbs:subtitle)",
+        JsonObject schema = MinecraftServerTools.schema(new String[] {"action"},
+            "action", "string", "types | list | get | add | set | remove | duplicate | path | envelope | clip_keyframe | audio_assets",
+            "timeline", "string", "camera (default — camera/VFX/audio) | actions (replay actions) | pov_actions (replay POV actions)",
+            "id", "string", "Film ID (falls back to open film)",
+            "replayIndex", "integer", "Replay index (required for timeline='actions' or 'pov_actions')",
+            "clipIndex", "integer", "Clip index on timeline (alias: index)",
+            "index", "integer", "Point index (path) or clip index alias",
+            "subAction", "string", "Sub-action for path (list|add|set|remove|reorder|set_interp), envelope (get|set), clip_keyframe (list|add|delete)",
+            "type", "string", "Clip type ID (e.g. bbs:path, bbs:idle, bbs:color, bbs:subtitle, bbs:audio, damage, chat)",
+            "tick", "integer", "Start tick (or filter tick on list; relative tick on clip_keyframe)",
+            "duration", "integer", "Clip duration in ticks",
+            "layer", "integer", "Timeline track layer",
             "enabled", "boolean", "Enabled flag",
-            "properties", "object", "Key-value map of clip properties",
-            "envelope", "object", "Optional envelope config {enabled, mode, fadeIn, fadeOut, pre, post}"
+            "title", "string", "Clip title label",
+            "audio", "string", "Audio asset Link for AudioClip (e.g. bbs:sounds/music.ogg)",
+            "data", "string", "Optional SNBT/JSON clip data string",
+            "includeData", "boolean", "Include serialized SNBT data in list (default false)",
+            "toIndex", "integer", "Target index for path reorder",
+            "x", "number", "Path point X",
+            "y", "number", "Path point Y",
+            "z", "number", "Path point Z",
+            "yaw", "number", "Path point yaw",
+            "pitch", "number", "Path point pitch",
+            "roll", "number", "Path point roll",
+            "fov", "number", "Path point FOV",
+            "pointInterp", "string", "Path point interpolation key",
+            "angleInterp", "string", "Path angle interpolation key",
+            "fadeIn", "number", "Envelope fade-in ticks",
+            "fadeOut", "number", "Envelope fade-out ticks",
+            "pre", "string", "Envelope pre interpolation key",
+            "post", "string", "Envelope post interpolation key",
+            "mode", "integer", "Envelope mode (0=both, 1=in, 2=out)",
+            "keyframes", "boolean", "Use custom keyframe curve for envelope",
+            "channel", "string", "Clip keyframe channel (e.g. executed_text, fov_keyframes)",
+            "value", "string", "Keyframe value for clip_keyframe",
+            "keyframeIndex", "integer", "Keyframe index for clip_keyframe delete"
         );
+        McpToolHelpers.addObjectProp(schema.getAsJsonObject("properties"), "properties", "Key/value map of clip properties");
+        McpToolHelpers.addObjectProp(schema.getAsJsonObject("properties"), "envelope", "Optional envelope settings object");
+
+        return schema;
     }
 }

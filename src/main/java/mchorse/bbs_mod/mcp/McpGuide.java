@@ -16,13 +16,13 @@ import java.util.Locale;
 public class McpGuide
 {
     public static final String SERVER_INSTRUCTIONS = String.join("\n",
-        "BBS Orbit MCP Server (Minecraft 1.21.1, 20 ticks/sec).",
+        "BBS Orbit MCP Server (Minecraft 1.21.1, 20 ticks/sec, 23 consolidated Blender/Roblox-style tools).",
         "Follow this 5-phase filmmaking workflow and NEVER guess tool names, parameter keys, models, bones, or world heights:",
-        "1. Discover: call bbs_session_status, mc_world_scan(action='heightmap'), bbs_model_search + bbs_model_inspect before placing actors, cameras, or poses.",
-        "2. Isolate: after bbs_film_create(id), immediately call bbs_ai_workspace(action='open_film', id). Keep default target='ai_workspace'/'ai'; never call bbs_ui_open_dashboard or target='user_ui'/'user_screen' unless mcpAllowUserControl is enabled.",
-        "3. Build: call bbs_guide(topic) or read bbs://guide/<topic> (film-camera-export, actors-animation-pov, world-lights-physics, ai-player-workspace-vision) before calling unfamiliar tools. Key rules: use id (not film), replayIndex (not replay/replayId), steps in bbs_batch/bbs_script, entries in bbs_keyframes_add_bulk, exact lowercase interp keys (cubic_inout, not cubic_in_out), data as SNBT string (e.g. \"{selector:0}\"), integer or preset string for mc_set_time, bbs_pov_actions(type='chat') + executed_text for chat, and bbs_camera_add_clip(type='bbs:path') before bbs_camera_path.",
-        "4. Verify visually BEFORE export: call bbs_film_summary and bbs_storyboard_preview (1..16 ticks) or bbs_camera_preview(tick=0) and inspect rendered frames for clipping, buried actors, or dark exposure. Never batch bbs_film_export with preview.",
-        "5. Export offscreen: call bbs_film_export(id, filename='name_no_ext') (defaults to safe offscreen target='ai_workspace') and poll bbs_film_export_status until exporting=false."
+        "1. Discover: call bbs_session(action='status'), mc_world(action='heightmap'), bbs_form(action='models') + bbs_form(action='model_inspect') before placing actors, cameras, or poses.",
+        "2. Open & Sync: call bbs_film(action='create'|'open', id). Structured mutators auto-save and live-sync McpWorkspace, UIFilmPanel, and active world film controllers; after creating a film, id is active everywhere. Never open UI or pass target='user_ui'/'user_screen' unless mcpAllowUserControl is enabled.",
+        "3. Build: call bbs_session(action='guide', topic) or read bbs://guide/<topic> (film-camera-export, actors-animation-pov, world-lights-physics, ai-player-workspace-vision) before calling unfamiliar tools. Key rules: id is optional once a film is open; use 0-based replayIndex and clipIndex; steps in bbs_batch; entries in bbs_keyframe(action='set_bulk'); exact lowercase interp keys (cubic_inout, not cubic_in_out); data as SNBT string (e.g. \"{selector:0}\"); integer or preset string for mc_world(action='set_time'); bbs_clip(timeline='pov_actions', type='chat') + clip_keyframe for chat; bbs_clip(action='add', type='bbs:path') before bbs_clip(action='path').",
+        "4. Verify visually BEFORE export: call bbs_film(action='summary') and bbs_render(action='storyboard') (1..16 ticks) or bbs_render(action='frame', tick=0) and inspect rendered frames for clipping, buried actors, or dark exposure. Never batch bbs_export with preview.",
+        "5. Export offscreen: call bbs_export(action='start', filename='name_no_ext') (defaults to offscreen target='ai_workspace') and poll bbs_export(action='status') until exporting=false."
     );
 
     private static final String RESOURCE_ROOT = "/assets/bbs/mcp/guide/";
@@ -32,41 +32,41 @@ public class McpGuide
             "overview",
             "bbs://guide/overview",
             "BBS MCP Overview & Workflow",
-            "5-phase filmmaking workflow, high-impact traps, minimal verified pattern, and red flags.",
+            "5-phase filmmaking workflow across 23 unified tools, live sync rules, high-impact traps, and minimal pattern.",
             "overview.md",
             List.of("start", "workflow", "skill", "main", "index")
         ),
         new GuideEntry(
             "film-camera-export",
             "bbs://guide/film-camera-export",
-            "Film, Camera, VFX, Audio, Preview & Export Reference",
-            "Film CRUD, camera clips/paths, 40 interpolation keys, envelopes, curves, screen VFX, audio, storyboard/preview, offscreen export, and batch/script.",
+            "Film, Clips, Camera, Playback, Render, Export & Batch Reference",
+            "bbs_film, bbs_clip, bbs_camera, bbs_playback, bbs_render, bbs_export, bbs_ui, bbs_session, and bbs_batch.",
             "film-camera-export.md",
-            List.of("film", "camera", "vfx", "audio", "preview", "export", "batch", "script")
+            List.of("film", "camera", "vfx", "audio", "preview", "export", "batch", "script", "clip", "render", "playback", "ui", "session")
         ),
         new GuideEntry(
             "actors-animation-pov",
             "bbs://guide/actors-animation-pov",
-            "Actors, Replays, Animation, Rigging & POV Reference",
-            "Replays, entity keyframes, models/forms, poses, body parts, IK/constraints, morphs, replay actions, POV clips (28 channels), and POV actions.",
+            "Actors, Keyframes, Forms, Poses, Rigging & POV Reference",
+            "bbs_actor, bbs_keyframe, bbs_form, bbs_pose, body parts, IK/constraints, morphs, replay actions, and POV clips.",
             "actors-animation-pov.md",
-            List.of("actors", "actor", "replay", "replays", "animation", "pose", "rig", "ik", "morph", "pov")
+            List.of("actors", "actor", "replay", "replays", "animation", "pose", "rig", "ik", "morph", "pov", "keyframe", "form")
         ),
         new GuideEntry(
             "world-lights-physics",
             "bbs://guide/world-lights-physics",
-            "World, Lights, Physics, Structures & Assets Reference",
-            "Minecraft server/world scan & build, time/weather/entities, LezyLight scene, physics form/scene, ModelBlocks, structures, assets, and settings.",
+            "World, Entities, Commands, Lights, Physics & Scene Reference",
+            "mc_world, mc_entity, mc_command, bbs_light, bbs_physics, bbs_scene, ModelBlocks, structures, assets, and settings.",
             "world-lights-physics.md",
-            List.of("world", "build", "scan", "lights", "light", "lezylight", "physics", "structure", "assets", "settings")
+            List.of("world", "build", "scan", "lights", "light", "lezylight", "physics", "structure", "assets", "settings", "scene", "entity", "command")
         ),
         new GuideEntry(
             "ai-player-workspace-vision",
             "bbs://guide/ai-player-workspace-vision",
-            "Isolated AI Workspace, AI Player & Offscreen Vision Reference",
-            "McpWorkspace isolation table, AI actor recording, mc_ai_player/interact/inventory, mc_ai_vision, mc_ai_sight, and pause/read-only rules.",
+            "AI Player, Interaction, Inventory, Recording & Vision Reference",
+            "mc_ai, mc_interact, mc_inventory, mc_record, offscreen bbs_render vision/sight, isolation, and pause rules.",
             "ai-player-workspace-vision.md",
-            List.of("ai", "workspace", "player", "vision", "sight", "record", "isolation")
+            List.of("ai", "workspace", "player", "vision", "sight", "record", "isolation", "interact", "inventory")
         )
     );
 

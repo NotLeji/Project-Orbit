@@ -115,18 +115,18 @@ public class McpWorkspaceTest
         McpToolRegistry registry = new McpToolRegistry();
         McpAiWorkspaceTools.register(registry);
 
-        McpTool tool = registry.get("bbs_ai_workspace");
+        McpTool tool = registry.get("mc_record");
 
         if (tool == null || !tool.isMutating() || tool.getInputSchema() == null)
         {
-            throw new AssertionError("Invalid registration for bbs_ai_workspace");
+            throw new AssertionError("Invalid registration for mc_record");
         }
 
         JsonObject props = tool.getInputSchema().getAsJsonObject("properties");
 
         if (!props.has("action"))
         {
-            throw new AssertionError("Expected action property on bbs_ai_workspace");
+            throw new AssertionError("Expected action property on mc_record");
         }
     }
 

@@ -3,9 +3,6 @@ package mchorse.bbs_mod.mcp.tools;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mojang.brigadier.StringReader;
-import mchorse.bbs_mod.mcp.McpDispatcher;
-import mchorse.bbs_mod.mcp.McpProtocol;
-import mchorse.bbs_mod.mcp.McpTool;
 import mchorse.bbs_mod.mcp.McpToolRegistry;
 import mchorse.bbs_mod.utils.StructureSaver;
 import net.minecraft.block.Block;
@@ -32,21 +29,7 @@ public class MinecraftWorldMcpTools
 
     public static void register(McpToolRegistry registry)
     {
-        registry.register(new McpTool(
-            "mc_world_build",
-            "Bulk set-building in a Minecraft world (fill, hollow_box, replace, clone, clear, sphere; capped at 65,536 blocks).",
-            true,
-            worldBuildSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnServer(() -> handleWorldBuild(MinecraftServerTools.requireServer(), args)).toString())
-        ));
-
-        registry.register(new McpTool(
-            "mc_world_scan",
-            "Scan terrain heightmap, find blocks by ID substring, slice a bounded 3D region, or inspect biome (capped at 32,768 blocks).",
-            false,
-            worldScanSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnServer(() -> handleWorldScan(MinecraftServerTools.requireServer(), args)).toString())
-        ));
+        /* Consolidated into mc_world in MinecraftServerTools. */
     }
 
 
@@ -66,7 +49,7 @@ public class MinecraftWorldMcpTools
     }
 
 
-    private static JsonObject handleWorldBuild(MinecraftServer server, JsonObject args)
+    public static JsonObject handleWorldBuild(MinecraftServer server, JsonObject args)
     {
         String action = MinecraftServerTools.requireString(args, "action");
         ServerWorld world = MinecraftServerTools.resolveWorld(server, args);
@@ -126,7 +109,7 @@ public class MinecraftWorldMcpTools
         int cy = MinecraftServerTools.requireInt(args, "y");
         int cz = MinecraftServerTools.requireInt(args, "z");
         int r = MinecraftServerTools.requireInt(args, "radius");
-        boolean hollow = BbsAnimationMcpTools.optionalBool(args, "hollow", false);
+        boolean hollow = McpToolHelpers.optionalBool(args, "hollow", false);
         validateBoxVolume(cx - r, cy - r, cz - r, cx + r, cy + r, cz + r, MAX_BUILD_BLOCKS);
         BlockState state = parseBlockState(world, MinecraftServerTools.requireString(args, "block"));
         int placed = 0;
@@ -159,7 +142,7 @@ public class MinecraftWorldMcpTools
         int destX = MinecraftServerTools.requireInt(args, "destX");
         int destY = MinecraftServerTools.requireInt(args, "destY");
         int destZ = MinecraftServerTools.requireInt(args, "destZ");
-        boolean skipAir = BbsAnimationMcpTools.optionalBool(args, "skipAir", false);
+        boolean skipAir = McpToolHelpers.optionalBool(args, "skipAir", false);
         int dx = maxX - minX + 1;
         int dy = maxY - minY + 1;
         int dz = maxZ - minZ + 1;
@@ -264,7 +247,7 @@ public class MinecraftWorldMcpTools
     }
 
 
-    private static JsonObject handleWorldScan(MinecraftServer server, JsonObject args)
+    public static JsonObject handleWorldScan(MinecraftServer server, JsonObject args)
     {
         String action = MinecraftServerTools.requireString(args, "action");
         ServerWorld world = MinecraftServerTools.resolveWorld(server, args);
@@ -319,7 +302,7 @@ public class MinecraftWorldMcpTools
             int cx = MinecraftServerTools.requireInt(args, "x");
             int cy = MinecraftServerTools.requireInt(args, "y");
             int cz = MinecraftServerTools.requireInt(args, "z");
-            int r = Math.min(15, Math.max(1, BbsAnimationMcpTools.optInt(args, "radius", 8)));
+            int r = Math.min(15, Math.max(1, McpToolHelpers.optionalInt(args, "radius", 8)));
             int maxResults = args.has("maxResults") && !args.get("maxResults").isJsonNull() ? Math.min(500, args.get("maxResults").getAsInt()) : 100;
             String query = MinecraftServerTools.requireString(args, "query").toLowerCase();
             validateBoxVolume(cx - r, cy - r, cz - r, cx + r, cy + r, cz + r, MAX_SCAN_BLOCKS);
@@ -423,53 +406,5 @@ public class MinecraftWorldMcpTools
         {
             throw new IllegalArgumentException("Invalid block state: " + blockStr + " (" + e.getMessage() + ")", e);
         }
-    }
-
-
-    private static JsonObject worldBuildSchema()
-    {
-        return MinecraftServerTools.schema(new String[] {"action"},
-            "action", "string", "fill | hollow_box | replace | clone | clear | sphere",
-            "dimension", "string", "Optional dimension ID (default minecraft:overworld)",
-            "x1", "integer", "Corner 1 X",
-            "y1", "integer", "Corner 1 Y",
-            "z1", "integer", "Corner 1 Z",
-            "x2", "integer", "Corner 2 X",
-            "y2", "integer", "Corner 2 Y",
-            "z2", "integer", "Corner 2 Z",
-            "x", "integer", "Sphere center X",
-            "y", "integer", "Sphere center Y",
-            "z", "integer", "Sphere center Z",
-            "radius", "integer", "Sphere radius",
-            "hollow", "boolean", "Hollow sphere flag",
-            "block", "string", "Block state string (e.g. minecraft:smooth_quartz)",
-            "filterBlock", "string", "For replace: source block to replace",
-            "destX", "integer", "For clone: destination X",
-            "destY", "integer", "For clone: destination Y",
-            "destZ", "integer", "For clone: destination Z",
-            "skipAir", "boolean", "For clone: skip air blocks"
-        );
-    }
-
-
-    private static JsonObject worldScanSchema()
-    {
-        return MinecraftServerTools.schema(new String[] {"action"},
-            "action", "string", "heightmap | find_blocks | slice | biome",
-            "dimension", "string", "Optional dimension ID",
-            "x", "integer", "Center X",
-            "y", "integer", "Center Y",
-            "z", "integer", "Center Z",
-            "radius", "integer", "Search radius",
-            "step", "integer", "Heightmap grid step (default 2)",
-            "query", "string", "For find_blocks: block ID substring",
-            "maxResults", "integer", "For find_blocks: max results (default 100)",
-            "x1", "integer", "For slice: corner 1 X",
-            "y1", "integer", "For slice: corner 1 Y",
-            "z1", "integer", "For slice: corner 1 Z",
-            "x2", "integer", "For slice: corner 2 X",
-            "y2", "integer", "For slice: corner 2 Y",
-            "z2", "integer", "For slice: corner 2 Z"
-        );
     }
 }

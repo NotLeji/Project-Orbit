@@ -11,7 +11,7 @@ import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.mcp.agent.McpAgentManager;
 import mchorse.bbs_mod.mcp.agent.McpAgentPlayer;
-import mchorse.bbs_mod.mcp.tools.BbsCommonTools;
+import mchorse.bbs_mod.mcp.tools.McpToolHelpers;
 import mchorse.bbs_mod.mcp.vision.McpCameraPose;
 import mchorse.bbs_mod.mcp.vision.McpSightQuery;
 import mchorse.bbs_mod.mcp.vision.McpVisionRenderer;
@@ -285,7 +285,7 @@ public class McpWorkspace
 
     public synchronized Film openFilm(String filmId)
     {
-        Film loaded = BbsCommonTools.loadFilmOrThrow(filmId);
+        Film loaded = McpToolHelpers.loadFilmOrThrow(filmId);
 
         return this.openFilm(loaded);
     }
@@ -296,6 +296,11 @@ public class McpWorkspace
         if (film == null)
         {
             throw new IllegalArgumentException("Film may not be null");
+        }
+
+        if (film == this.activeFilm && film.getId().equals(this.activeFilmId))
+        {
+            return this.activeFilm;
         }
 
         if (this.controller != null)
@@ -340,28 +345,56 @@ public class McpWorkspace
         if (args != null && args.has("id") && !args.get("id").isJsonNull() && !args.get("id").getAsString().isEmpty())
         {
             String id = args.get("id").getAsString();
+            Film live = McpToolHelpers.loadFilmOrThrow(id);
 
-            if (this.activeFilm != null && id.equals(this.activeFilmId))
-            {
-                return this.activeFilm;
-            }
-
-            return this.openFilm(id);
+            return this.openFilm(live);
         }
 
         if (this.activeFilm != null)
         {
+            McpToolHelpers.FilmBridge bridge = McpToolHelpers.getFilmBridge();
+
+            if (bridge != null)
+            {
+                Film live = bridge.getOpenFilm(this.activeFilmId);
+
+                if (live != null && live != this.activeFilm)
+                {
+                    return this.syncOpenFilmReference(live);
+                }
+            }
+
             return this.activeFilm;
         }
 
-        UIFilmPanel panel = BBSModClient.getDashboard() != null ? BBSModClient.getDashboard().getPanel(UIFilmPanel.class) : null;
+        UIFilmPanel panel = BBSModClient.getDashboardIfCreated() != null
+            ? BBSModClient.getDashboardIfCreated().getPanel(UIFilmPanel.class)
+            : null;
 
         if (panel != null && panel.getData() != null)
         {
-            return this.openFilm(panel.getData().getId());
+            return this.openFilm(panel.getData());
         }
 
-        throw new IllegalStateException("No film open in AI workspace (call bbs_ai_workspace open_film or pass id)");
+        throw new IllegalStateException("No film open (pass id or open a film via bbs_film / editor UI)");
+    }
+
+
+    private Film syncOpenFilmReference(Film live)
+    {
+        int prevCursor = this.cursor;
+        float prevSubTick = this.subTick;
+        boolean wasPlaying = this.playing;
+
+        this.openFilm(live);
+        this.seek(prevCursor, prevSubTick);
+
+        if (wasPlaying)
+        {
+            this.play();
+        }
+
+        return this.activeFilm;
     }
 
 
@@ -614,11 +647,11 @@ public class McpWorkspace
         if ("film_camera".equals(mode))
         {
             Film targetFilm = this.activeFilm;
-            int targetTick = basePose.getTick() > 0 ? basePose.getTick() : this.cursor;
+            int targetTick = basePose.getTick() >= 0 ? basePose.getTick() : this.cursor;
 
             if (!basePose.getFilmId().isEmpty() && (targetFilm == null || !basePose.getFilmId().equals(targetFilm.getId())))
             {
-                targetFilm = BbsCommonTools.loadFilmOrThrow(basePose.getFilmId());
+                targetFilm = McpToolHelpers.loadFilmOrThrow(basePose.getFilmId());
             }
 
             if (targetFilm != null)
@@ -688,15 +721,7 @@ public class McpWorkspace
         {
             if (film != this.activeFilm)
             {
-                int prevCursor = this.cursor;
-                boolean wasPlaying = this.playing;
-                this.openFilm(film);
-                this.seek(prevCursor, 0F);
-
-                if (wasPlaying)
-                {
-                    this.play();
-                }
+                this.syncOpenFilmReference(film);
             }
             else if (this.controller != null)
             {
@@ -704,6 +729,25 @@ public class McpWorkspace
                 this.controller.seek(this.cursor, this.subTick);
                 FilmScenes.onShutdown(this.controller);
             }
+        }
+    }
+
+
+    public synchronized void onFilmDeleted(String id)
+    {
+        if (this.activeFilm != null && id.equals(this.activeFilmId))
+        {
+            this.closeFilm();
+        }
+    }
+
+
+    public synchronized void onFilmRenamed(String oldId, String newId)
+    {
+        if (this.activeFilm != null && oldId.equals(this.activeFilmId))
+        {
+            this.activeFilmId = newId;
+            this.activeFilm.setId(newId);
         }
     }
 

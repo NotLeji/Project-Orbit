@@ -41,27 +41,45 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
- * Common and server-side Minecraft MCP tools.
+ * Consolidated common/server Minecraft MCP tools: mc_world, mc_entity, and mc_command.
  */
 public class MinecraftServerTools
 {
+    private static volatile Supplier<JsonObject> clientStatusFallback;
+
+
+    public static void setClientStatusFallback(Supplier<JsonObject> fallback)
+    {
+        clientStatusFallback = fallback;
+    }
+
+
     public static void register(McpToolRegistry registry)
     {
         registry.register(new McpTool(
-            "mc_get_status",
-            "Get Minecraft server/world status, players, time, and weather.",
-            false,
-            objectSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnServer(() -> getStatusJson(requireServer())).toString())
+            "mc_world",
+            "Inspect, edit, scan, or build in the Minecraft world (status, get_block, set_block, fill, hollow_box, replace, clone, clear, sphere, heightmap, find_blocks, slice, biome, set_time, set_weather, logs).",
+            true,
+            mcWorldSchema(),
+            (args) -> dispatchWorld(args)
         ));
 
         registry.register(new McpTool(
-            "mc_run_command",
+            "mc_entity",
+            "Query, spawn, modify, remove entities, or teleport/hide players (list, spawn, modify, remove, teleport_player, hide_player).",
+            true,
+            mcEntitySchema(),
+            (args) -> McpProtocol.textResult(McpDispatcher.runOnServer(() -> handleEntity(requireServer(), args)).toString())
+        ));
+
+        registry.register(new McpTool(
+            "mc_command",
             "Execute a Minecraft server command and return captured output lines.",
             true,
-            schemaWithProps(new String[]{"command"}, "command", "string", "Command string without leading slash"),
+            schema(new String[]{"command"}, "command", "string", "Command string without leading slash"),
             (args) ->
             {
                 String command = requireString(args, "command");
@@ -70,88 +88,62 @@ public class MinecraftServerTools
                 return McpProtocol.textResult(res.toString());
             }
         ));
+    }
 
-        registry.register(new McpTool(
-            "mc_get_block",
-            "Inspect block state and block entity NBT at coordinates.",
-            false,
-            coordsSchema(false),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnServer(() -> getBlock(requireServer(), args)).toString())
-        ));
 
-        registry.register(new McpTool(
-            "mc_set_block",
-            "Set a block state at coordinates.",
-            true,
-            coordsSchema(true),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnServer(() -> setBlock(requireServer(), args)).toString())
-        ));
+    private static JsonObject dispatchWorld(JsonObject args)
+    {
+        String action = McpToolHelpers.optionalString(args, "action", "status").toLowerCase();
 
-        registry.register(new McpTool(
-            "mc_list_entities",
-            "List entities within a radius around coordinates or the first player.",
-            false,
-            entityQuerySchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnServer(() -> listEntities(requireServer(), args)).toString())
-        ));
+        if ("logs".equals(action))
+        {
+            return getLogs(args);
+        }
 
-        registry.register(new McpTool(
-            "mc_spawn_entity",
-            "Summon an entity at coordinates with optional SNBT.",
-            true,
-            spawnEntitySchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnServer(() -> spawnEntity(requireServer(), args)).toString())
-        ));
+        if ("status".equals(action) && McpDispatcher.getServer() == null && clientStatusFallback != null)
+        {
+            return McpProtocol.textResult(McpDispatcher.runOnClient(clientStatusFallback).toString());
+        }
 
-        registry.register(new McpTool(
-            "mc_modify_entity",
-            "Move, rotate, merge NBT, or remove an entity by UUID.",
-            true,
-            modifyEntitySchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnServer(() -> modifyEntity(requireServer(), args)).toString())
-        ));
+        return McpProtocol.textResult(McpDispatcher.runOnServer(() -> handleWorld(requireServer(), action, args)).toString());
+    }
 
-        registry.register(new McpTool(
-            "mc_teleport_player",
-            "Teleport a player to coordinates and optional yaw/pitch.",
-            true,
-            teleportSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnServer(() -> teleportPlayer(requireServer(), args)).toString())
-        ));
 
-        registry.register(new McpTool(
-            "mc_get_logs",
-            "Read the last N lines of logs/latest.log.",
-            false,
-            schemaWithProps(new String[]{}, "lines", "integer", "Number of tail lines (default 100, max 500)"),
-            (args) -> getLogs(args)
-        ));
+    private static JsonObject handleWorld(MinecraftServer server, String action, JsonObject args)
+    {
+        return switch (action)
+        {
+            case "status" -> getStatusJson(server);
+            case "get_block" -> getBlock(server, args);
+            case "set_block" -> setBlock(server, args);
+            case "set_time" -> setTime(server, args);
+            case "set_weather" -> setWeather(server, args);
+            case "fill", "hollow_box", "replace", "clone", "clear", "sphere" -> MinecraftWorldMcpTools.handleWorldBuild(server, args);
+            case "heightmap", "find_blocks", "slice", "biome" -> MinecraftWorldMcpTools.handleWorldScan(server, args);
+            default -> throw new IllegalArgumentException("Unknown mc_world action: " + action);
+        };
+    }
 
-        registry.register(new McpTool(
-            "mc_set_time",
-            "Set world time of day (day, noon, night, midnight, or integer ticks).",
-            true,
-            setTimeSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnServer(() -> setTime(requireServer(), args)).toString())
-        ));
 
-        registry.register(new McpTool(
-            "mc_set_weather",
-            "Set world weather (clear, rain, thunder) and optional duration in ticks.",
-            true,
-            setWeatherSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnServer(() -> setWeather(requireServer(), args)).toString())
-        ));
+    private static JsonObject handleEntity(MinecraftServer server, JsonObject args)
+    {
+        String action = requireString(args, "action").toLowerCase();
 
-        registry.register(new McpTool(
-            "mc_player_hide",
-            "Toggle player invisibility so the local player does not photobomb film renders.",
-            true,
-            hidePlayerSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnServer(() -> hidePlayer(requireServer(), args)).toString())
-        ));
-
-        MinecraftWorldMcpTools.register(registry);
+        return switch (action)
+        {
+            case "list" -> listEntities(server, args);
+            case "spawn" -> spawnEntity(server, args);
+            case "modify" -> modifyEntity(server, args);
+            case "remove" ->
+            {
+                JsonObject rmArgs = args.deepCopy();
+                rmArgs.addProperty("remove", true);
+                yield modifyEntity(server, rmArgs);
+            }
+            case "teleport_player" -> teleportPlayer(server, args);
+            case "hide_player" -> hidePlayer(server, args);
+            default -> throw new IllegalArgumentException("Unknown mc_entity action: " + action);
+        };
     }
 
 
@@ -636,42 +628,6 @@ public class MinecraftServerTools
     }
 
 
-    private static JsonObject hidePlayerSchema()
-    {
-        JsonObject schema = objectSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-        addProp(props, "hidden", "boolean", "True to hide player, false to show (default true)");
-        addProp(props, "player", "string", "Optional player name");
-
-        return schema;
-    }
-
-
-    private static JsonObject setTimeSchema()
-    {
-        JsonObject schema = objectSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-        addProp(props, "time", "string", "day | noon | night | midnight | ticks");
-        addProp(props, "dimension", "string", "Optional dimension ID");
-        setRequired(schema, "time");
-
-        return schema;
-    }
-
-
-    private static JsonObject setWeatherSchema()
-    {
-        JsonObject schema = objectSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-        addProp(props, "weather", "string", "clear | rain | thunder");
-        addProp(props, "duration", "integer", "Duration in ticks (default 6000)");
-        addProp(props, "dimension", "string", "Optional dimension ID");
-        setRequired(schema, "weather");
-
-        return schema;
-    }
-
-
     private static JsonObject getLogs(JsonObject args)
     {
         int lines = args.has("lines") ? Math.min(500, Math.max(1, args.get("lines").getAsInt())) : 100;
@@ -842,102 +798,57 @@ public class MinecraftServerTools
     }
 
 
-    private static JsonObject schemaWithProps(String[] required, String name, String type, String desc)
+    private static JsonObject mcWorldSchema()
     {
-        JsonObject schema = objectSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-        addProp(props, name, type, desc);
-        setRequired(schema, required);
-
-        return schema;
+        return schema(new String[] {"action"},
+            "action", "string", "status | get_block | set_block | fill | hollow_box | replace | clone | clear | sphere | heightmap | find_blocks | slice | biome | set_time | set_weather | logs",
+            "dimension", "string", "Optional dimension ID (default minecraft:overworld)",
+            "x", "integer", "Block/center X",
+            "y", "integer", "Block/center Y",
+            "z", "integer", "Block/center Z",
+            "x1", "integer", "Box corner 1 X (build/slice)",
+            "y1", "integer", "Box corner 1 Y",
+            "z1", "integer", "Box corner 1 Z",
+            "x2", "integer", "Box corner 2 X",
+            "y2", "integer", "Box corner 2 Y",
+            "z2", "integer", "Box corner 2 Z",
+            "destX", "integer", "Clone destination X",
+            "destY", "integer", "Clone destination Y",
+            "destZ", "integer", "Clone destination Z",
+            "block", "string", "Block state string (e.g. minecraft:stone)",
+            "filterBlock", "string", "Source block to replace (for replace)",
+            "radius", "integer", "Radius (sphere/heightmap/find_blocks)",
+            "step", "integer", "Heightmap grid step (default 2)",
+            "hollow", "boolean", "Hollow sphere flag",
+            "skipAir", "boolean", "Skip air blocks when cloning",
+            "query", "string", "Block ID substring (find_blocks)",
+            "maxResults", "integer", "Max scan matches (default 100)",
+            "time", "string", "day | noon | night | midnight | ticks (set_time)",
+            "weather", "string", "clear | rain | thunder (set_weather)",
+            "duration", "integer", "Weather duration in ticks (default 6000)",
+            "lines", "integer", "Tail line count for logs (default 100, max 500)"
+        );
     }
 
 
-    private static JsonObject coordsSchema(boolean withBlock)
+    private static JsonObject mcEntitySchema()
     {
-        JsonObject schema = objectSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-        addProp(props, "x", "integer", "X coordinate");
-        addProp(props, "y", "integer", "Y coordinate");
-        addProp(props, "z", "integer", "Z coordinate");
-        addProp(props, "dimension", "string", "Dimension ID (default minecraft:overworld)");
-
-        if (withBlock)
-        {
-            addProp(props, "block", "string", "Block state string (e.g. minecraft:stone)");
-            setRequired(schema, "x", "y", "z", "block");
-        }
-        else
-        {
-            setRequired(schema, "x", "y", "z");
-        }
-
-        return schema;
-    }
-
-
-    private static JsonObject entityQuerySchema()
-    {
-        JsonObject schema = objectSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-        addProp(props, "x", "number", "Center X");
-        addProp(props, "y", "number", "Center Y");
-        addProp(props, "z", "number", "Center Z");
-        addProp(props, "radius", "number", "Search radius (default 32)");
-        addProp(props, "limit", "integer", "Max entities (default 50)");
-        addProp(props, "dimension", "string", "Dimension ID");
-
-        return schema;
-    }
-
-
-    private static JsonObject spawnEntitySchema()
-    {
-        JsonObject schema = objectSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-        addProp(props, "type", "string", "Entity type ID (e.g. minecraft:pig)");
-        addProp(props, "x", "number", "Spawn X");
-        addProp(props, "y", "number", "Spawn Y");
-        addProp(props, "z", "number", "Spawn Z");
-        addProp(props, "dimension", "string", "Dimension ID");
-        addProp(props, "nbt", "string", "Optional SNBT compound");
-        setRequired(schema, "type", "x", "y", "z");
-
-        return schema;
-    }
-
-
-    private static JsonObject modifyEntitySchema()
-    {
-        JsonObject schema = objectSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-        addProp(props, "uuid", "string", "Entity UUID");
-        addProp(props, "x", "number", "New X");
-        addProp(props, "y", "number", "New Y");
-        addProp(props, "z", "number", "New Z");
-        addProp(props, "yaw", "number", "New yaw");
-        addProp(props, "pitch", "number", "New pitch");
-        addProp(props, "nbt", "string", "SNBT patch");
-        addProp(props, "remove", "boolean", "Discard entity if true");
-        setRequired(schema, "uuid");
-
-        return schema;
-    }
-
-
-    private static JsonObject teleportSchema()
-    {
-        JsonObject schema = objectSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-        addProp(props, "player", "string", "Player name (optional, defaults to first online player)");
-        addProp(props, "x", "number", "Target X");
-        addProp(props, "y", "number", "Target Y");
-        addProp(props, "z", "number", "Target Z");
-        addProp(props, "yaw", "number", "Target yaw");
-        addProp(props, "pitch", "number", "Target pitch");
-        addProp(props, "dimension", "string", "Target dimension ID");
-        setRequired(schema, "x", "y", "z");
-
-        return schema;
+        return schema(new String[] {"action"},
+            "action", "string", "list | spawn | modify | remove | teleport_player | hide_player",
+            "dimension", "string", "Dimension ID",
+            "x", "number", "X coordinate",
+            "y", "number", "Y coordinate",
+            "z", "number", "Z coordinate",
+            "yaw", "number", "Yaw degrees",
+            "pitch", "number", "Pitch degrees",
+            "radius", "number", "Query radius (list, default 32)",
+            "limit", "integer", "Max entities (list, default 50)",
+            "type", "string", "Entity type ID (spawn)",
+            "uuid", "string", "Entity UUID (modify/remove)",
+            "nbt", "string", "Optional SNBT compound (spawn/modify)",
+            "remove", "boolean", "Discard entity if true",
+            "player", "string", "Player name (teleport_player/hide_player)",
+            "hidden", "boolean", "Hide player flag (default true)"
+        );
     }
 }
