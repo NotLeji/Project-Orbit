@@ -7,10 +7,53 @@ on:
   pull_request:
     branches:
       - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build:
+  changes:
+    name: Detect Changes
     runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.set.outputs.code }}
+    steps:
+      - name: Filter PR paths
+        id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            code:
+              - '**'
+              - '!*.md'
+              - '!docs/**'
+              - '!bbs-orbit-logo-kit/**'
+              - '!skills/**'
+              - '!LICENSE'
+              - '!.github/PULL_REQUEST_TEMPLATE.md'
+
+      - name: Resolve build trigger
+        id: set
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ] || [ "${{ steps.filter.outputs.code }}" = "true" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    name: Build & Headless Suites
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
@@ -26,16 +69,70 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build and verify
-        run: ./gradlew build --no-daemon
+      - name: Build, check, and run unwired suites
+        run: ./gradlew --init-script .github/ci/unwired-tests.init.gradle build runUnwiredTests --no-daemon
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
           name: bbs-2.7-1.21.1
           path: build/libs/*.jar
+          retention-days: 5
           if-no-files-found: error
 
+  runtime-test:
+    name: Headless Client (mc-runtime-test)
+    needs: build
+    if: needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
 
+    steps:
+      - name: Download built mod jar
+        uses: actions/download-artifact@v4
+        with:
+          name: bbs-2.7-1.21.1
+          path: run/mods
 
+      - name: Keep remapped mod jar only
+        run: |
+          find run/mods -maxdepth 1 -type f \( -name '*-sources.jar' -o -name '*-dev.jar' \) -delete
+          ls -la run/mods
 
+      - name: Boot headless Minecraft 1.21.1 client
+        uses: headlesshq/mc-runtime-test@5.0.0
+        with:
+          mc: '1.21.1'
+          modloader: 'fabric'
+          java: '21'
+          mc-runtime-test: 'fabric'
+          mc-runtime-test-version: 'latest'
+          fabric-api: '0.116.12'
+          xvfb: 'true'
+
+      - name: Upload logs and crash reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: runtime-test-logs
+          path: |
+            run/logs/
+            run/crash-reports/
+          retention-days: 5
+          if-no-files-found: ignore
+
+  ci-gate:
+    name: CI Gate
+    needs: [changes, build, runtime-test]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify required pipeline status
+        run: |
+          echo "changes=${{ needs.changes.result }} build=${{ needs.build.result }} runtime-test=${{ needs.runtime-test.result }}"
+          if [ "${{ needs.changes.result }}" != "success" ]; then
+            exit 1
+          fi
+          if [ "${{ needs.changes.outputs.code }}" = "true" ]; then
+            [ "${{ needs.build.result }}" = "success" ] && [ "${{ needs.runtime-test.result }}" = "success" ]
+          fi
