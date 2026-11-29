@@ -15,12 +15,16 @@ import mchorse.bbs_mod.settings.ClipsPanelSettings;
 import mchorse.bbs_mod.settings.Settings;
 import mchorse.bbs_mod.settings.SettingsBuilder;
 import mchorse.bbs_mod.settings.SettingsManager;
+import mchorse.bbs_mod.settings.values.base.BaseValue;
+import mchorse.bbs_mod.settings.values.core.ValueGroup;
 import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.ui.film.replays.ReplayActions;
+import mchorse.bbs_mod.ui.film.utils.UIFilmUndoHandler;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
+import mchorse.bbs_mod.utils.categories.Categories;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.ClipFactory;
 import mchorse.bbs_mod.utils.resources.PlayerSkins;
@@ -31,7 +35,9 @@ import java.io.File;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Headless verification of the editor tools: the damage clip's client half, the duplicate-to-total
@@ -50,6 +56,7 @@ public class EditorToolsTest
         testFramingGuides();
         testClipsPanelSettings();
         testIrisShadowAttributes();
+        testDuplicateToTotalAndSync();
         mchorse.bbs_mod.camera.clips.ProceduralShakeClipTest.main(args);
         mchorse.bbs_mod.camera.clips.ScreenClipsTest.main(args);
 
@@ -222,6 +229,45 @@ public class EditorToolsTest
     {
         check(mchorse.bbs_mod.cubic.render.vao.Attributes.MID_TEXTURE_UV == 7, "Iris 1.21.1 mc_midTexCoord binds at attribute index 7");
         check(mchorse.bbs_mod.cubic.render.vao.Attributes.TANGENTS == 8, "Iris 1.21.1 at_tangent binds at attribute index 8");
+    }
+
+
+    private static void testDuplicateToTotalAndSync()
+    {
+        check("Replay D #".equals(ReplayActions.categoryBase("")), "Empty replay name keeps D # suffix");
+        check("Replay D #".equals(ReplayActions.categoryBase(null)), "Null replay name keeps D # suffix");
+        check("Replay D #".equals(ReplayActions.categoryBase(" / \\ ")), "Slash-only replay name normalizes to Replay D #");
+        check("player steve D #".equals(ReplayActions.categoryBase("player/steve")), "Model path flattens slashes into single category segment");
+
+        Set<String> used = new HashSet<>();
+        Categories categories = new Categories("replay_categories");
+        String first = ReplayActions.uniqueCategory(used, ReplayActions.categoryBase("/"));
+
+        check("Replay D #1".equals(first), "First generated category for slash name is normalized Replay D #1");
+        categories.ensure(first);
+        used.add(first);
+        check(categories.getByPath("Replay D #1") != null, "Categories.ensure registers Replay D #1");
+
+        String second = ReplayActions.uniqueCategory(used, ReplayActions.categoryBase("/"));
+
+        check("Replay D #2".equals(second), "Second generated category increments to Replay D #2 without collision");
+
+        /* Root Film sync collection must collect synced replays subtree without syncing unsynced siblings. */
+        ValueGroup root = new ValueGroup("film");
+        ValueGroup replays = new ValueGroup("replays");
+        ValueGroup camera = new ValueGroup("camera");
+        ValueGroup replayCategories = new ValueGroup("replay_categories");
+
+        replays.synced();
+        root.add(replays);
+        root.add(camera);
+        root.add(replayCategories);
+
+        Set<BaseValue> synced = new HashSet<>();
+        boolean found = UIFilmUndoHandler.collectSyncedTargets(root, synced);
+
+        check(found && synced.size() == 1 && synced.contains(replays),
+            "collectSyncedTargets finds synced replays under root Film without syncing camera or categories");
     }
 
 

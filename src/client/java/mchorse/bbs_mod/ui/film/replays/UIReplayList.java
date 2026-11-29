@@ -417,14 +417,57 @@ public class UIReplayList extends UIList<ReplayListEntry>
     public void duplicateToTotal(int total)
     {
         Film film = this.panel.getData();
-        Replay last = ReplayActions.duplicateToTotal(film, this.getSelectedReplays(), total);
+        List<String> createdCategories = new ArrayList<>();
+        Replay last = ReplayActions.duplicateToTotal(film, this.getSelectedReplays(), total, createdCategories);
 
         if (last == null)
         {
             return;
         }
 
-        this.showNewReplay(last);
+        for (String category : createdCategories)
+        {
+            this.expandTo(category);
+        }
+
+        this.refreshReplayList();
+        this.update();
+        this.panel.replayEditor.setReplay(last);
+        this.selectIfVisible(last);
+
+        if (!createdCategories.isEmpty())
+        {
+            this.scrollToCategory(createdCategories.get(0));
+        }
+        else
+        {
+            this.scrollToReplay(last);
+        }
+
+        this.updateFilmEditor();
+    }
+
+
+    public void scrollToCategory(String path)
+    {
+        String normalized = Replay.normalizeCategory(path);
+
+        if (normalized.isEmpty())
+        {
+            return;
+        }
+
+        for (int i = 0; i < this.list.size(); i++)
+        {
+            ReplayListEntry e = this.list.get(i);
+
+            if (e.isFolder() && normalized.equals(e.folderPath))
+            {
+                this.scroll.setScroll(i * this.scroll.scrollItemSize);
+
+                return;
+            }
+        }
     }
 
     @Override
