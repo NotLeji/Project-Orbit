@@ -116,6 +116,7 @@ public class UIFormUndoHandler
         List<BaseValue> applied = new ArrayList<>();
         collectAppliedValues(undo, applied);
         FilmEditEvents.notifyChanges(applied, redo ? FilmEditEvents.Cause.REDO : FilmEditEvents.Cause.UNDO);
+        this.onUndoApplied(applied, redo);
 
         IUndo<ValueGroup> anotherUndo = undo;
 
@@ -306,6 +307,9 @@ public class UIFormUndoHandler
 
         FilmEditEvents.notifyChanges(changedValues, FilmEditEvents.Cause.EDIT);
     }
+
+    protected void onUndoApplied(List<BaseValue> applied, boolean redo)
+    {}
 
     protected void handleValue(BaseValue value)
     {}

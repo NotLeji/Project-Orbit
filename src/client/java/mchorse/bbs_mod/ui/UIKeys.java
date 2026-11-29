@@ -428,10 +428,14 @@ public class UIKeys
     public static final IKey FILM_PLACEMENT_SNAP_SURFACE = L10n.lang("bbs.ui.film.placement.snap_surface");
     public static final IKey FILM_PLACEMENT_RESEED = L10n.lang("bbs.ui.film.placement.reseed");
     public static final IKey FILM_PLACEMENT_BRUSH_SINGLE = L10n.lang("bbs.ui.film.placement.brush.single");
-    public static final IKey FILM_PLACEMENT_BRUSH_SCATTER = L10n.lang("bbs.ui.film.placement.brush.scatter");
+    public static final IKey FILM_PLACEMENT_BRUSH_CIRCLE = L10n.lang("bbs.ui.film.placement.brush.circle");
     public static final IKey FILM_PLACEMENT_BRUSH_RING = L10n.lang("bbs.ui.film.placement.brush.ring");
+    public static final IKey FILM_PLACEMENT_BRUSH_ARC = L10n.lang("bbs.ui.film.placement.brush.arc");
+    public static final IKey FILM_PLACEMENT_BRUSH_SQUARE = L10n.lang("bbs.ui.film.placement.brush.square");
     public static final IKey FILM_PLACEMENT_BRUSH_GRID = L10n.lang("bbs.ui.film.placement.brush.grid");
     public static final IKey FILM_PLACEMENT_BRUSH_LINE = L10n.lang("bbs.ui.film.placement.brush.line");
+    public static final IKey FILM_PLACEMENT_BRUSH_SPIRAL = L10n.lang("bbs.ui.film.placement.brush.spiral");
+    public static final IKey FILM_PLACEMENT_BRUSH_SCATTER = L10n.lang("bbs.ui.film.placement.brush.scatter");
     public static final IKey FILM_PLACEMENT_KEYS_ROTATE_CW = L10n.lang("bbs.ui.film.placement.keys.rotate_cw");
     public static final IKey FILM_PLACEMENT_KEYS_ROTATE_CCW = L10n.lang("bbs.ui.film.placement.keys.rotate_ccw");
     public static final IKey FILM_PLACEMENT_KEYS_BRUSH_DEC = L10n.lang("bbs.ui.film.placement.keys.brush_dec");

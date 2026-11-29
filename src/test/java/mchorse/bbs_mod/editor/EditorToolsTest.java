@@ -20,6 +20,7 @@ import mchorse.bbs_mod.settings.SettingsBuilder;
 import mchorse.bbs_mod.settings.SettingsManager;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.settings.values.core.ValueGroup;
+import mchorse.bbs_mod.settings.values.core.ValueStableList;
 import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
@@ -28,11 +29,13 @@ import mchorse.bbs_mod.ui.film.controller.ReplayPlacementMath;
 import mchorse.bbs_mod.ui.film.replays.ReplayActions;
 import mchorse.bbs_mod.ui.film.replays.ReplayFactory;
 import mchorse.bbs_mod.ui.film.utils.UIFilmUndoHandler;
+import mchorse.bbs_mod.ui.film.utils.undo.ValueChangeUndo;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.categories.Categories;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.ClipFactory;
 import mchorse.bbs_mod.utils.resources.PlayerSkins;
+import mchorse.bbs_mod.utils.undo.UndoManager;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
@@ -376,6 +379,58 @@ public class EditorToolsTest
 
         check(scatterA.size() == 8 && scatterA.get(0).distance(scatterB.get(0)) < 1e-6D && scatterA.get(0).distance(scatterC.get(0)) > 1e-4D, "Scatter brush is deterministic per seed");
         check(scatterA.stream().allMatch((p) -> p.distance(brushCenter) <= 5D + 1e-6D), "Scatter points stay inside radius");
+
+        List<Vector3d> circle = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.CIRCLE, brushCenter, 0F, 4F, 10, 2F, 42L);
+        List<Vector3d> circleRotated = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.CIRCLE, brushCenter, 90F, 4F, 10, 2F, 42L);
+
+        check(circle.size() == 10 && circle.get(0).distance(brushCenter) < 1e-6D, "Circle brush starts at center and emits requested count");
+        check(circle.stream().allMatch((p) -> p.distance(brushCenter) <= 4D + 1e-6D), "Circle brush fills inside radius");
+        check(circle.get(9).distance(circleRotated.get(9)) > 1e-3D, "Circle brush rotates with yaw");
+
+        List<Vector3d> arc = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.ARC, brushCenter, 0F, 3F, 5, 2F, 42L);
+
+        check(arc.size() == 5 && arc.stream().allMatch((p) -> Math.abs(p.distance(brushCenter) - 3D) < 1e-6D), "Arc brush places count points on radius");
+        check(Math.abs(arc.get(0).distance(arc.get(4)) - 6D) < 1e-6D && Math.abs((arc.get(2).x - brushCenter.x) - 3D) < 1e-6D, "Arc brush spans 180 degrees centered on yaw");
+
+        List<Vector3d> square = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.SQUARE, brushCenter, 0F, 3F, 4, 2F, 42L);
+
+        check(square.size() == 4 && Math.abs((square.get(0).x - brushCenter.x) - (-3D)) < 1e-6D && Math.abs((square.get(0).z - brushCenter.z) - (-3D)) < 1e-6D, "Square brush corners trace radius square");
+
+        List<Vector3d> spiral = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.SPIRAL, brushCenter, 0F, 4F, 9, 2F, 42L);
+
+        check(spiral.size() == 9 && spiral.get(0).distance(brushCenter) < 1e-6D && Math.abs(spiral.get(8).distance(brushCenter) - 4D) < 1e-6D, "Spiral brush winds from center to outer radius");
+
+        ValueGroup root = new ValueGroup("");
+        ValueStableList<ValueGroup> replays = new ValueStableList<ValueGroup>("replays")
+        {
+            @Override
+            protected ValueGroup create(String id)
+            {
+                ValueGroup entry = new ValueGroup(id);
+
+                entry.add(new ValueString("name", ""));
+
+                return entry;
+            }
+        };
+
+        replays.synced();
+        root.add(replays);
+
+        BaseType before = replays.toData();
+        ValueGroup added = new ValueGroup("");
+
+        replays.add(added);
+
+        BaseType after = replays.toData();
+        UndoManager<ValueGroup> undoManager = new UndoManager<>(10);
+        Set<BaseValue> synced = new HashSet<>();
+
+        undoManager.setCallback((undo, redo) -> UIFilmUndoHandler.collectSyncedTargets(replays, synced));
+        undoManager.pushUndo(new ValueChangeUndo(replays.getPath(), before, after).noMerging());
+        check(replays.getList().size() == 1, "Simulated placement adds one replay entry");
+        check(undoManager.undo(root) && replays.getList().isEmpty(), "Undo rolls back placed replay entries");
+        check(synced.contains(replays), "Undo queues synced replays list for server sync");
     }
 
 

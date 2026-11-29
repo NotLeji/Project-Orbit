@@ -27,15 +27,20 @@ public class UIPlacementPropertiesPanel extends UIElement
 {
     private final ReplayPlacementTool placement;
 
+    private final UIElement scroll;
     private final UITrackpad yaw;
     private final UITrackpad pitch;
     private final UIButton stepButton;
     private final UIChoiceButton<ReplayPlacementMath.BrushMode> brushMode;
+    private final UILabel radiusLabel;
     private final UITrackpad radius;
+    private final UILabel countLabel;
     private final UITrackpad count;
+    private final UILabel spacingLabel;
     private final UITrackpad spacing;
     private final UIToggle snapToSurface;
     private final UIButton reseed;
+    private ReplayPlacementMath.BrushMode lastVisibleMode;
 
 
     private static Icon brushIcon(ReplayPlacementMath.BrushMode mode)
@@ -43,10 +48,14 @@ public class UIPlacementPropertiesPanel extends UIElement
         return switch (mode)
         {
             case SINGLE -> Icons.POINTER;
-            case SCATTER -> Icons.SPRAY;
+            case CIRCLE -> Icons.CIRCLE;
             case RING -> Icons.OUTLINE_SPHERE;
+            case ARC -> Icons.ARC;
+            case SQUARE -> Icons.SQUARE;
             case GRID -> Icons.MAZE;
             case LINE -> Icons.LINE;
+            case SPIRAL -> Icons.REFRESH;
+            case SCATTER -> Icons.SPRAY;
         };
     }
 
@@ -56,10 +65,14 @@ public class UIPlacementPropertiesPanel extends UIElement
         return switch (mode)
         {
             case SINGLE -> UIKeys.FILM_PLACEMENT_BRUSH_SINGLE;
-            case SCATTER -> UIKeys.FILM_PLACEMENT_BRUSH_SCATTER;
+            case CIRCLE -> UIKeys.FILM_PLACEMENT_BRUSH_CIRCLE;
             case RING -> UIKeys.FILM_PLACEMENT_BRUSH_RING;
+            case ARC -> UIKeys.FILM_PLACEMENT_BRUSH_ARC;
+            case SQUARE -> UIKeys.FILM_PLACEMENT_BRUSH_SQUARE;
             case GRID -> UIKeys.FILM_PLACEMENT_BRUSH_GRID;
             case LINE -> UIKeys.FILM_PLACEMENT_BRUSH_LINE;
+            case SPIRAL -> UIKeys.FILM_PLACEMENT_BRUSH_SPIRAL;
+            case SCATTER -> UIKeys.FILM_PLACEMENT_BRUSH_SCATTER;
         };
     }
 
@@ -119,25 +132,51 @@ public class UIPlacementPropertiesPanel extends UIElement
 
         this.reseed = new UIButton(UIKeys.FILM_PLACEMENT_RESEED, (b) -> this.placement.reseedScatter());
 
-        UILabel radiusLabel = UI.label(UIKeys.FILM_PLACEMENT_RADIUS, 12, Colors.LIGHTEST_GRAY);
-        UILabel countLabel = UI.label(UIKeys.FILM_PLACEMENT_COUNT, 12, Colors.LIGHTEST_GRAY);
-        UILabel spacingLabel = UI.label(UIKeys.FILM_PLACEMENT_SPACING, 12, Colors.LIGHTEST_GRAY);
+        this.radiusLabel = UI.label(UIKeys.FILM_PLACEMENT_RADIUS, 12, Colors.LIGHTEST_GRAY);
+        this.countLabel = UI.label(UIKeys.FILM_PLACEMENT_COUNT, 12, Colors.LIGHTEST_GRAY);
+        this.spacingLabel = UI.label(UIKeys.FILM_PLACEMENT_SPACING, 12, Colors.LIGHTEST_GRAY);
 
         UISection brushSection = new UISection(UIKeys.FILM_PLACEMENT_SECTION_BRUSH);
 
         brushSection.fields.add(
             this.brushMode,
-            radiusLabel, this.radius,
-            countLabel, this.count,
-            spacingLabel, this.spacing,
+            this.radiusLabel, this.radius,
+            this.countLabel, this.count,
+            this.spacingLabel, this.spacing,
             this.snapToSurface,
             this.reseed
         );
 
-        UIElement scroll = UI.scrollView(UIConstants.MARGIN, UIConstants.SCROLL_PADDING, orientationSection, brushSection);
+        this.scroll = UI.scrollView(UIConstants.MARGIN, UIConstants.SCROLL_PADDING, orientationSection, brushSection);
 
-        scroll.relative(this).x(0).y(0).w(1F).h(1F);
-        this.add(scroll);
+        this.scroll.relative(this).x(0).y(0).w(1F).h(1F);
+        this.add(this.scroll);
+        this.updateBrushFieldVisibility(this.placement.getBrushMode(), false);
+    }
+
+
+    private void updateBrushFieldVisibility(ReplayPlacementMath.BrushMode mode, boolean relayout)
+    {
+        boolean showRadius = mode != ReplayPlacementMath.BrushMode.SINGLE && mode != ReplayPlacementMath.BrushMode.LINE;
+        boolean showCount = mode != ReplayPlacementMath.BrushMode.SINGLE && mode != ReplayPlacementMath.BrushMode.GRID;
+        boolean showSpacing = mode == ReplayPlacementMath.BrushMode.GRID || mode == ReplayPlacementMath.BrushMode.LINE;
+        boolean showSnap = mode != ReplayPlacementMath.BrushMode.SINGLE;
+        boolean showReseed = mode == ReplayPlacementMath.BrushMode.SCATTER;
+
+        this.radiusLabel.setVisible(showRadius);
+        this.radius.setVisible(showRadius);
+        this.countLabel.setVisible(showCount);
+        this.count.setVisible(showCount);
+        this.spacingLabel.setVisible(showSpacing);
+        this.spacing.setVisible(showSpacing);
+        this.snapToSurface.setVisible(showSnap);
+        this.reseed.setVisible(showReseed);
+        this.lastVisibleMode = mode;
+
+        if (relayout)
+        {
+            this.scroll.resize();
+        }
     }
 
 
@@ -165,11 +204,10 @@ public class UIPlacementPropertiesPanel extends UIElement
     {
         ReplayPlacementMath.BrushMode mode = this.placement.getBrushMode();
 
-        this.radius.setEnabled(mode == ReplayPlacementMath.BrushMode.SCATTER || mode == ReplayPlacementMath.BrushMode.RING || mode == ReplayPlacementMath.BrushMode.GRID);
-        this.count.setEnabled(mode == ReplayPlacementMath.BrushMode.SCATTER || mode == ReplayPlacementMath.BrushMode.RING || mode == ReplayPlacementMath.BrushMode.LINE);
-        this.spacing.setEnabled(mode == ReplayPlacementMath.BrushMode.GRID || mode == ReplayPlacementMath.BrushMode.LINE);
-        this.snapToSurface.setEnabled(mode != ReplayPlacementMath.BrushMode.SINGLE);
-        this.reseed.setEnabled(mode == ReplayPlacementMath.BrushMode.SCATTER);
+        if (mode != this.lastVisibleMode)
+        {
+            this.updateBrushFieldVisibility(mode, true);
+        }
 
         super.render(context);
     }

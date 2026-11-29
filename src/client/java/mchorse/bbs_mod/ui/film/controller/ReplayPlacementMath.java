@@ -15,6 +15,7 @@ import java.util.Random;
 public class ReplayPlacementMath
 {
     public static final int MAX_BRUSH_POINTS = 64;
+    private static final double GOLDEN_ANGLE = Math.PI * (3D - Math.sqrt(5D));
 
 
     public static Vector3d snapPosition(Vector3d hit, boolean snapToBlockCenter)
@@ -88,13 +89,81 @@ public class ReplayPlacementMath
         double clampedRadius = Math.max(0.5D, radius);
         double clampedSpacing = Math.max(0.5D, spacing);
 
-        if (activeMode == BrushMode.RING)
+        if (activeMode == BrushMode.CIRCLE)
+        {
+            for (int i = 0; i < clampedCount; i++)
+            {
+                double r = clampedCount == 1 ? 0D : clampedRadius * Math.sqrt((double) i / (clampedCount - 1));
+                double angle = yawRad + i * GOLDEN_ANGLE;
+
+                points.add(new Vector3d(center.x + Math.cos(angle) * r, center.y, center.z + Math.sin(angle) * r));
+            }
+        }
+        else if (activeMode == BrushMode.RING)
         {
             for (int i = 0; i < clampedCount; i++)
             {
                 double angle = yawRad + (Math.PI * 2D * i) / clampedCount;
 
                 points.add(new Vector3d(center.x + Math.cos(angle) * clampedRadius, center.y, center.z + Math.sin(angle) * clampedRadius));
+            }
+        }
+        else if (activeMode == BrushMode.ARC)
+        {
+            for (int i = 0; i < clampedCount; i++)
+            {
+                double t = clampedCount == 1 ? 0.5D : (double) i / (clampedCount - 1);
+                double angle = yawRad + (t - 0.5D) * Math.PI;
+
+                points.add(new Vector3d(center.x + Math.cos(angle) * clampedRadius, center.y, center.z + Math.sin(angle) * clampedRadius));
+            }
+        }
+        else if (activeMode == BrushMode.SQUARE)
+        {
+            for (int i = 0; i < clampedCount; i++)
+            {
+                double perimeter = (4D * i) / clampedCount;
+                int edge = (int) Math.floor(perimeter) & 3;
+                double u = ((perimeter - Math.floor(perimeter)) * 2D - 1D) * clampedRadius;
+                double lx = 0D;
+                double lz = 0D;
+
+                if (edge == 0)
+                {
+                    lx = u;
+                    lz = -clampedRadius;
+                }
+                else if (edge == 1)
+                {
+                    lx = clampedRadius;
+                    lz = u;
+                }
+                else if (edge == 2)
+                {
+                    lx = -u;
+                    lz = clampedRadius;
+                }
+                else
+                {
+                    lx = -clampedRadius;
+                    lz = -u;
+                }
+
+                double rx = lx * cos - lz * sin;
+                double rz = lx * sin + lz * cos;
+
+                points.add(new Vector3d(center.x + rx, center.y, center.z + rz));
+            }
+        }
+        else if (activeMode == BrushMode.SPIRAL)
+        {
+            for (int i = 0; i < clampedCount; i++)
+            {
+                double t = clampedCount == 1 ? 0D : (double) i / (clampedCount - 1);
+                double r = t * clampedRadius;
+                double angle = yawRad + t * Math.PI * 4D;
+
+                points.add(new Vector3d(center.x + Math.cos(angle) * r, center.y, center.z + Math.sin(angle) * r));
             }
         }
         else if (activeMode == BrushMode.GRID)
@@ -161,9 +230,13 @@ public class ReplayPlacementMath
     public enum BrushMode
     {
         SINGLE,
-        SCATTER,
+        CIRCLE,
         RING,
+        ARC,
+        SQUARE,
         GRID,
-        LINE
+        LINE,
+        SPIRAL,
+        SCATTER
     }
 }
