@@ -23,6 +23,7 @@ import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.film.replays.ReplayFactory;
 import mchorse.bbs_mod.ui.utils.Area;
 import mchorse.bbs_mod.ui.utils.UIUtils;
+import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.RayTracing;
 import mchorse.bbs_mod.utils.colors.Colors;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
@@ -34,28 +35,41 @@ import net.minecraft.world.World;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Random;
 
 /**
- * Axiom-style viewport placement state for stamping replays directly at the cursor raycast.
+ * Axiom-style viewport placement state for stamping single or brushed replays with fixed orientation.
  */
 public class ReplayPlacementTool
 {
     public static final double AIR_FALLBACK_DISTANCE = 8D;
     public static final float MAX_RAYCAST_DISTANCE = 256F;
+    public static final int MAX_GHOST_ENTITIES = 32;
 
     private final UIFilmController controller;
 
     private final Vector3d targetPos = new Vector3d();
+    private final List<Vector3d> targetPoints = new ArrayList<>();
+    private final Random scatterRandom = new Random();
+    private ReplayPlacementMath.BrushMode brushMode = ReplayPlacementMath.BrushMode.SINGLE;
     private SourceMode sourceMode = SourceMode.FORM;
     private Form templateForm;
     private Replay templateReplay;
     private StubEntity ghostEntity;
 
+    private long scatterSeed = 1L;
+    private float brushRadius = 3F;
+    private float brushSpacing = 2F;
+    private float targetYaw;
+    private float targetPitch;
+    private float rotationStep = 90F;
+    private int brushCount = 6;
+    private boolean snapToSurface = true;
     private boolean active;
     private boolean placeAtCurrentTick;
-    private float targetYaw;
     private boolean hasTarget;
     private boolean pendingOrbitClick;
 
@@ -75,6 +89,178 @@ public class ReplayPlacementTool
     public SourceMode getSourceMode()
     {
         return this.sourceMode;
+    }
+
+
+    public ReplayPlacementMath.BrushMode getBrushMode()
+    {
+        return this.brushMode;
+    }
+
+
+    public void setBrushMode(ReplayPlacementMath.BrushMode brushMode)
+    {
+        this.brushMode = brushMode == null ? ReplayPlacementMath.BrushMode.SINGLE : brushMode;
+    }
+
+
+    public float getBrushRadius()
+    {
+        return this.brushRadius;
+    }
+
+
+    public void setBrushRadius(float radius)
+    {
+        this.brushRadius = MathUtils.clamp(radius, 0.5F, 32F);
+    }
+
+
+    public int getBrushCount()
+    {
+        return this.brushCount;
+    }
+
+
+    public void setBrushCount(int count)
+    {
+        this.brushCount = MathUtils.clamp(count, 1, ReplayPlacementMath.MAX_BRUSH_POINTS);
+    }
+
+
+    public float getBrushSpacing()
+    {
+        return this.brushSpacing;
+    }
+
+
+    public void setBrushSpacing(float spacing)
+    {
+        this.brushSpacing = MathUtils.clamp(spacing, 0.5F, 16F);
+    }
+
+
+    public boolean isSnapToSurface()
+    {
+        return this.snapToSurface;
+    }
+
+
+    public void setSnapToSurface(boolean snapToSurface)
+    {
+        this.snapToSurface = snapToSurface;
+    }
+
+
+    public float getTargetYaw()
+    {
+        return this.targetYaw;
+    }
+
+
+    public void setTargetYaw(float yaw)
+    {
+        this.targetYaw = ReplayPlacementMath.wrapDegrees(yaw);
+    }
+
+
+    public float getTargetPitch()
+    {
+        return this.targetPitch;
+    }
+
+
+    public void setTargetPitch(float pitch)
+    {
+        this.targetPitch = ReplayPlacementMath.clampPitch(pitch);
+    }
+
+
+    public float getRotationStep()
+    {
+        return this.rotationStep;
+    }
+
+
+    public void setRotationStep(float step)
+    {
+        this.rotationStep = MathUtils.clamp(step, 1F, 180F);
+    }
+
+
+    public void stepRotate(boolean clockwise)
+    {
+        this.targetYaw = ReplayPlacementMath.stepYaw(this.targetYaw, clockwise ? this.rotationStep : -this.rotationStep);
+        UIUtils.playClick();
+    }
+
+
+    public void faceCamera()
+    {
+        this.targetYaw = ReplayPlacementMath.wrapDegrees(ReplayPlacementMath.facingCameraYaw(this.controller.panel.getCamera().rotation.y));
+        UIUtils.playClick();
+    }
+
+
+    public void resetOrientation()
+    {
+        this.targetYaw = 0F;
+        this.targetPitch = 0F;
+        UIUtils.playClick();
+    }
+
+
+    public void reseedScatter()
+    {
+        this.scatterSeed = this.scatterRandom.nextLong();
+        UIUtils.playClick();
+    }
+
+
+    public void adjustBrushSize(float delta)
+    {
+        if (this.brushMode == ReplayPlacementMath.BrushMode.LINE)
+        {
+            this.setBrushSpacing(this.brushSpacing + delta);
+
+            return;
+        }
+
+        this.setBrushRadius(this.brushRadius + delta);
+    }
+
+
+    public boolean handleScrollResize(double wheel, boolean shift)
+    {
+        if (wheel == 0D)
+        {
+            return false;
+        }
+
+        int dir = wheel > 0D ? 1 : -1;
+
+        if (shift)
+        {
+            if (this.brushMode == ReplayPlacementMath.BrushMode.GRID)
+            {
+                this.setBrushSpacing(this.brushSpacing + dir * 0.5F);
+            }
+            else if (this.brushMode != ReplayPlacementMath.BrushMode.SINGLE)
+            {
+                this.setBrushCount(this.brushCount + dir);
+            }
+
+            return true;
+        }
+
+        if (this.brushMode == ReplayPlacementMath.BrushMode.SINGLE)
+        {
+            return false;
+        }
+
+        this.adjustBrushSize(dir * 0.5F);
+
+        return true;
     }
 
 
@@ -129,6 +315,7 @@ public class ReplayPlacementTool
         {
             this.active = false;
             this.hasTarget = false;
+            this.targetPoints.clear();
             this.pendingOrbitClick = false;
             this.ghostEntity = null;
 
@@ -142,6 +329,7 @@ public class ReplayPlacementTool
 
         this.active = true;
         this.hasTarget = false;
+        this.targetPoints.clear();
         this.pendingOrbitClick = false;
         this.controller.picker.cancelTargetPick();
         this.controller.picker.clearCache();
@@ -167,6 +355,7 @@ public class ReplayPlacementTool
         }
 
         this.hasTarget = false;
+        this.targetPoints.clear();
         this.pendingOrbitClick = false;
 
         if (this.active && film != null && this.templateForm == null)
@@ -217,6 +406,16 @@ public class ReplayPlacementTool
         copy.copy(selected);
         this.templateReplay = copy;
         this.sourceMode = SourceMode.CLONE_REPLAY;
+
+        float baseYaw = copy.keyframes.yaw.getKeyframes().isEmpty()
+            ? 0F
+            : copy.keyframes.yaw.getKeyframes().get(0).getValue().floatValue();
+        float basePitch = copy.keyframes.pitch.getKeyframes().isEmpty()
+            ? 0F
+            : copy.keyframes.pitch.getKeyframes().get(0).getValue().floatValue();
+
+        this.setTargetYaw(baseYaw);
+        this.setTargetPitch(basePitch);
         this.syncGhostEntity();
 
         return true;
@@ -269,6 +468,7 @@ public class ReplayPlacementTool
         if (!this.active || this.controller.panel.isFlying() || this.controller.isCovered())
         {
             this.hasTarget = false;
+            this.targetPoints.clear();
 
             return;
         }
@@ -278,6 +478,7 @@ public class ReplayPlacementTool
         if (!viewport.isInside(context) || this.controller.panel.preview.icons.area.isInside(context))
         {
             this.hasTarget = false;
+            this.targetPoints.clear();
 
             return;
         }
@@ -287,6 +488,7 @@ public class ReplayPlacementTool
         if (world == null)
         {
             this.hasTarget = false;
+            this.targetPoints.clear();
 
             return;
         }
@@ -303,55 +505,98 @@ public class ReplayPlacementTool
             MAX_RAYCAST_DISTANCE
         );
 
-        Vector3d rawPos = hit.getType() != HitResult.Type.MISS
+        Vector3d rawCenter = hit.getType() != HitResult.Type.MISS
             ? new Vector3d(hit.getPos().x, hit.getPos().y, hit.getPos().z)
             : ReplayPlacementMath.fallbackAirPosition(rayOrigin, rayDirection, AIR_FALLBACK_DISTANCE);
+        boolean hitBlock = hit.getType() != HitResult.Type.MISS;
+        boolean blockSnap = Window.isShiftPressed();
 
-        this.targetPos.set(ReplayPlacementMath.snapPosition(rawPos, Window.isShiftPressed()));
-        this.targetYaw = ReplayPlacementMath.facingCameraYaw(camera.rotation.y);
-        this.hasTarget = true;
+        this.targetPos.set(ReplayPlacementMath.snapPosition(rawCenter, blockSnap));
+        this.targetPoints.clear();
+
+        List<Vector3d> points = ReplayPlacementMath.generateBrushPoints(
+            this.brushMode,
+            rawCenter,
+            this.targetYaw,
+            this.brushRadius,
+            this.brushCount,
+            this.brushSpacing,
+            this.scatterSeed
+        );
+
+        for (Vector3d point : points)
+        {
+            if (hitBlock && this.snapToSurface && point.distanceSquared(rawCenter) > 1e-6D)
+            {
+                double topY = rawCenter.y + Math.max(4D, this.brushRadius);
+                double maxDown = Math.max(16F, this.brushRadius * 2F + 8F);
+                BlockHitResult vertical = RayTracing.rayTrace(
+                    world,
+                    RayTracing.fromVector3d(new Vector3d(point.x, topY, point.z)),
+                    RayTracing.fromVector3f(new Vector3f(0F, -1F, 0F)),
+                    maxDown
+                );
+
+                if (vertical.getType() == HitResult.Type.BLOCK)
+                {
+                    point.y = vertical.getPos().y;
+                }
+            }
+
+            this.targetPoints.add(ReplayPlacementMath.snapPosition(point, blockSnap));
+        }
+
+        this.hasTarget = !this.targetPoints.isEmpty();
     }
 
 
     public void renderGhost(WorldRenderContext context)
     {
-        if (BBSRendering.isIrisShadowPass() || !this.active || !this.hasTarget || this.controller.panel.isFlying() || this.controller.isCovered())
+        if (BBSRendering.isIrisShadowPass() || !this.active || !this.hasTarget || this.targetPoints.isEmpty() || this.controller.panel.isFlying() || this.controller.isCovered())
         {
             return;
         }
 
-        this.renderAnchorMarker(context);
+        this.renderAnchorMarkers(context);
 
         if (this.ghostEntity == null || this.ghostEntity.getForm() == null)
         {
             return;
         }
 
-        this.ghostEntity.setPosition(this.targetPos.x, this.targetPos.y, this.targetPos.z);
-        this.ghostEntity.setPrevX(this.targetPos.x);
-        this.ghostEntity.setPrevY(this.targetPos.y);
-        this.ghostEntity.setPrevZ(this.targetPos.z);
-        this.ghostEntity.setYaw(this.targetYaw);
-        this.ghostEntity.setPrevYaw(this.targetYaw);
-        this.ghostEntity.setHeadYaw(this.targetYaw);
-        this.ghostEntity.setPrevHeadYaw(this.targetYaw);
-        this.ghostEntity.setBodyYaw(this.targetYaw);
-        this.ghostEntity.setPrevBodyYaw(this.targetYaw);
-        this.ghostEntity.setPitch(0F);
-        this.ghostEntity.setPrevPitch(0F);
+        int entityCap = Math.min(this.targetPoints.size(), MAX_GHOST_ENTITIES);
+        int targetTick = this.getTargetTick();
 
         if (this.sourceMode == SourceMode.CLONE_REPLAY && this.templateReplay != null)
         {
-            this.templateReplay.properties.applyProperties(this.ghostEntity.getForm(), this.getTargetTick());
+            this.templateReplay.properties.applyProperties(this.ghostEntity.getForm(), targetTick);
         }
 
-        RenderFrame.invalidate();
-        RenderSystem.enableBlend();
+        for (int i = 0; i < entityCap; i++)
+        {
+            Vector3d pos = this.targetPoints.get(i);
 
-        FilmEntityRenderer.renderEntity(FilmControllerContext.instance
-            .setup(this.controller.getEntities(), this.ghostEntity, null, context)
-            .color(Colors.setA(0x88DDFF, 0.55F))
-            .transition(0F));
+            this.ghostEntity.setPosition(pos.x, pos.y, pos.z);
+            this.ghostEntity.setPrevX(pos.x);
+            this.ghostEntity.setPrevY(pos.y);
+            this.ghostEntity.setPrevZ(pos.z);
+            this.ghostEntity.setYaw(this.targetYaw);
+            this.ghostEntity.setPrevYaw(this.targetYaw);
+            this.ghostEntity.setHeadYaw(this.targetYaw);
+            this.ghostEntity.setPrevHeadYaw(this.targetYaw);
+            this.ghostEntity.setBodyYaw(this.targetYaw);
+            this.ghostEntity.setPrevBodyYaw(this.targetYaw);
+            this.ghostEntity.setPitch(this.targetPitch);
+            this.ghostEntity.setPrevPitch(this.targetPitch);
+
+            RenderFrame.invalidate();
+            RenderSystem.enableBlend();
+
+            FilmEntityRenderer.renderEntity(FilmControllerContext.instance
+                .setup(this.controller.getEntities(), this.ghostEntity, null, context)
+                .color(Colors.setA(0x88DDFF, 0.55F))
+                .transition(0F));
+        }
 
         RenderFrame.invalidate();
     }
@@ -361,36 +606,52 @@ public class ReplayPlacementTool
     {
         Film film = this.controller.panel.getData();
 
-        if (!this.active || !this.hasTarget || film == null)
+        if (!this.active || !this.hasTarget || this.targetPoints.isEmpty() || film == null)
         {
             return false;
         }
 
-        Vector3d pos = new Vector3d(this.targetPos);
-        Replay[] created = new Replay[1];
+        List<Vector3d> positions = new ArrayList<>(this.targetPoints.size());
+
+        for (Vector3d point : this.targetPoints)
+        {
+            positions.add(new Vector3d(point));
+        }
+
+        Replay[] lastCreated = new Replay[1];
         int tick = this.getTargetTick();
         float yaw = this.targetYaw;
+        float pitch = this.targetPitch;
 
         this.controller.panel.flushUndo();
 
         BaseValue.edit(film.replays, IValueListener.FLAG_UNMERGEABLE, (replays) ->
         {
-            if (this.sourceMode == SourceMode.CLONE_REPLAY && this.templateReplay != null)
+            for (Vector3d pos : positions)
             {
-                created[0] = ReplayFactory.fromTemplate(film, this.templateReplay, pos, 0F, yaw, tick);
-            }
-            else
-            {
-                created[0] = ReplayFactory.fromForm(film, this.templateForm, "", pos, 0F, yaw, tick);
+                if (this.sourceMode == SourceMode.CLONE_REPLAY && this.templateReplay != null)
+                {
+                    lastCreated[0] = ReplayFactory.fromTemplate(film, this.templateReplay, pos, pitch, yaw, tick);
+                }
+                else
+                {
+                    lastCreated[0] = ReplayFactory.fromForm(film, this.templateForm, "", pos, pitch, yaw, tick);
+                }
             }
         });
 
         this.controller.panel.flushUndo();
 
-        if (created[0] != null)
+        if (lastCreated[0] != null)
         {
-            this.recordRecentForm(created[0].form.get());
-            this.controller.panel.replayEditor.replaysList.replays.showPlacedReplay(created[0]);
+            this.recordRecentForm(lastCreated[0].form.get());
+            this.controller.panel.replayEditor.replaysList.replays.showPlacedReplay(lastCreated[0]);
+
+            if (this.brushMode == ReplayPlacementMath.BrushMode.SCATTER)
+            {
+                this.scatterSeed = this.scatterRandom.nextLong();
+            }
+
             UIUtils.playClick();
 
             return true;
@@ -469,16 +730,31 @@ public class ReplayPlacementTool
     }
 
 
-    private void renderAnchorMarker(WorldRenderContext context)
+    private void renderAnchorMarkers(WorldRenderContext context)
     {
         net.minecraft.client.render.Camera camera = context.camera();
         MatrixStack stack = context.matrixStack();
-        double rx = this.targetPos.x - camera.getPos().x;
-        double ry = this.targetPos.y - camera.getPos().y;
-        double rz = this.targetPos.z - camera.getPos().z;
 
         RenderSystem.enableBlend();
-        Draw.renderBox(stack, rx - 0.3D, ry, rz - 0.3D, 0.6D, 0.02D, 0.6D, 0.45F, 0.85F, 1F, 0.7F, 0.015F);
+
+        for (Vector3d point : this.targetPoints)
+        {
+            double rx = point.x - camera.getPos().x;
+            double ry = point.y - camera.getPos().y;
+            double rz = point.z - camera.getPos().z;
+
+            Draw.renderBox(stack, rx - 0.3D, ry, rz - 0.3D, 0.6D, 0.02D, 0.6D, 0.45F, 0.85F, 1F, 0.7F, 0.015F);
+        }
+
+        if (this.brushMode != ReplayPlacementMath.BrushMode.SINGLE && this.brushMode != ReplayPlacementMath.BrushMode.LINE)
+        {
+            double rx = this.targetPos.x - camera.getPos().x;
+            double ry = this.targetPos.y - camera.getPos().y;
+            double rz = this.targetPos.z - camera.getPos().z;
+            double d = this.brushRadius * 2D;
+
+            Draw.renderBox(stack, rx - this.brushRadius, ry, rz - this.brushRadius, d, 0.02D, d, 0.35F, 0.75F, 1F, 0.45F, 0.015F);
+        }
     }
 
 

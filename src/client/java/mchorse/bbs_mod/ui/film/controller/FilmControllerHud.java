@@ -179,7 +179,16 @@ public class FilmControllerHud
         if (this.controller.placement.isActive() && !this.controller.panel.isFlying())
         {
             ReplayPlacementTool placement = this.controller.placement;
-            String hint = UIKeys.FILM_PLACEMENT_HUD.format(placement.getSourceSummary(), String.valueOf(placement.getTargetTick())).get();
+            String brushLabel = placement.getBrushMode().name();
+            String yawLabel = String.valueOf(Math.round(placement.getTargetYaw()));
+            String pitchLabel = String.valueOf(Math.round(placement.getTargetPitch()));
+            String hint = UIKeys.FILM_PLACEMENT_HUD.format(
+                placement.getSourceSummary(),
+                brushLabel,
+                yawLabel,
+                pitchLabel,
+                String.valueOf(placement.getTargetTick())
+            ).get();
 
             hud.label(context, PreviewHud.Anchor.BOTTOM_LEFT, hint, Colors.WHITE, BBSSettings.primaryColor(Colors.A100));
         }

@@ -164,7 +164,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
         Supplier<Boolean> hasActor = () -> this.getCurrentEntity() != null;
         Supplier<Boolean> hasTwoOrMoreReplays = () -> this.panel.getData() != null && this.panel.getData().replays.getList().size() >= 2;
 
-        this.keys().register(Keys.FILM_CONTROLLER_START_RECORDING, this::pickRecording).active(hasActor).category(category);
+        this.keys().register(Keys.FILM_CONTROLLER_START_RECORDING, this::pickRecording).active(() -> !this.placement.isActive() && hasActor.get()).category(category);
         this.keys().register(Keys.FILM_CONTROLLER_INSERT_FRAME, () ->
         {
             this.keyframes.insertFrame();
@@ -230,6 +230,10 @@ public class UIFilmController extends UIElement implements GizmoViewport
             this.panel.showPanel(this.panel.replayEditor);
         }).category(category);
         this.keys().register(Keys.FILM_CONTROLLER_TOGGLE_PLACEMENT, this.panel::togglePlacementEditor).active(() -> this.panel.getData() != null && !this.panel.isFlying()).category(category);
+        this.keys().register(Keys.FILM_PLACEMENT_ROTATE_CW, () -> this.placement.stepRotate(true)).active(this.placement::isActive).category(category);
+        this.keys().register(Keys.FILM_PLACEMENT_ROTATE_CCW, () -> this.placement.stepRotate(false)).active(this.placement::isActive).category(category);
+        this.keys().register(Keys.FILM_PLACEMENT_BRUSH_DEC, () -> this.placement.adjustBrushSize(-0.5F)).active(this.placement::isActive).category(category);
+        this.keys().register(Keys.FILM_PLACEMENT_BRUSH_INC, () -> this.placement.adjustBrushSize(0.5F)).active(this.placement::isActive).category(category);
         this.keys().register(Keys.FILM_CONTROLLER_PREV_REPLAY, () -> this.switchReplay(-1)).active(hasTwoOrMoreReplays).category(category);
         this.keys().register(Keys.FILM_CONTROLLER_NEXT_REPLAY, () -> this.switchReplay(1)).active(hasTwoOrMoreReplays).category(category);
 

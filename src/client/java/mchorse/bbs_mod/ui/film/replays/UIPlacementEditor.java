@@ -25,6 +25,7 @@ public class UIPlacementEditor extends UIElement implements IUIFormList
     private final UITimelineCategoryBar iconBar = new UITimelineCategoryBar(0);
     private final UIElement content = new UIElement();
     private final UIFormList formList;
+    private final UIPlacementPropertiesPanel propertiesPanel;
 
     private final UIIcon formMode;
     private final UIIcon cloneMode;
@@ -32,6 +33,7 @@ public class UIPlacementEditor extends UIElement implements IUIFormList
     private final UIIcon tickMode;
 
     private boolean timelineVisible = true;
+    private boolean propertiesVisible = true;
     private long lastCategoriesUpdate = -1L;
 
 
@@ -43,6 +45,10 @@ public class UIPlacementEditor extends UIElement implements IUIFormList
         this.formList.full(this.content);
 
         ReplayPlacementTool placement = this.filmPanel.getController().placement;
+
+        this.propertiesPanel = new UIPlacementPropertiesPanel(placement);
+        this.propertiesPanel.full(this.filmPanel.editArea).setVisible(false);
+        this.filmPanel.editArea.add(this.propertiesPanel);
 
         this.formMode = new UIIcon(Icons.SCENE, (b) ->
         {
@@ -117,7 +123,10 @@ public class UIPlacementEditor extends UIElement implements IUIFormList
 
 
     public void setPropertiesVisible(boolean visible)
-    {}
+    {
+        this.propertiesVisible = visible;
+        this.updateVisibility();
+    }
 
 
     public void syncSelection()
@@ -130,6 +139,7 @@ public class UIPlacementEditor extends UIElement implements IUIFormList
     {
         this.iconBar.setVisible(this.timelineVisible);
         this.content.setVisible(this.timelineVisible);
+        this.propertiesPanel.setVisible(this.propertiesVisible);
     }
 
 

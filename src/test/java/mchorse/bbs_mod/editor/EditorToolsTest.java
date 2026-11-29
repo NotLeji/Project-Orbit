@@ -312,11 +312,14 @@ public class EditorToolsTest
         staticTemplate.y.insert(0, 64D);
         staticTemplate.z.insert(0, 100D);
         staticTemplate.yaw.insert(0, 15D);
-        ReplayFactory.repositionTemplate(staticTemplate, new Vector3d(4D, 65D, 8D), 0F, 135F, 10);
+        staticTemplate.headYaw.insert(0, 45D);
+        ReplayFactory.repositionTemplate(staticTemplate, new Vector3d(4D, 65D, 8D), -20F, 135F, 10);
 
         check(staticTemplate.x.getKeyframes().size() == 1 && staticTemplate.x.getKeyframes().get(0).getTick() == 10F, "Cloned static replay replaces position at placement tick");
         check(Math.abs(staticTemplate.x.interpolate(10F) - 4D) < 1e-6D && Math.abs(staticTemplate.z.interpolate(10F) - 8D) < 1e-6D, "Cloned static replay moves to target coordinates");
         check(Math.abs(staticTemplate.yaw.interpolate(10F) - 135D) < 1e-6D, "Cloned static replay updates static yaw");
+        check(Math.abs(staticTemplate.headYaw.interpolate(10F) - 165D) < 1e-6D, "Cloned static replay preserves head yaw offset when rotated");
+        check(Math.abs(staticTemplate.pitch.interpolate(10F) - (-20D)) < 1e-6D, "Cloned static replay applies fixed pitch");
 
         ReplayKeyframes animatedTemplate = new ReplayKeyframes("tpl_anim");
 
@@ -328,12 +331,51 @@ public class EditorToolsTest
         animatedTemplate.z.insert(20, -1D);
         animatedTemplate.yaw.insert(0, 45D);
         animatedTemplate.yaw.insert(20, 90D);
-        ReplayFactory.repositionTemplate(animatedTemplate, new Vector3d(30D, 70D, 15D), 0F, 180F, 0);
+        ReplayFactory.repositionTemplate(animatedTemplate, new Vector3d(30D, 70D, 15D), 15F, 180F, 0);
 
         check(animatedTemplate.x.getKeyframes().size() == 2, "Cloned animated replay preserves motion keyframes");
         check(Math.abs(animatedTemplate.x.interpolate(0F) - 30D) < 1e-6D && Math.abs(animatedTemplate.x.interpolate(20F) - 34D) < 1e-6D, "Cloned animated replay translates X motion curve by delta");
         check(Math.abs(animatedTemplate.y.interpolate(0F) - 70D) < 1e-6D && Math.abs(animatedTemplate.y.interpolate(20F) - 72D) < 1e-6D, "Cloned animated replay translates Y motion curve by delta");
-        check(Math.abs(animatedTemplate.yaw.interpolate(20F) - 90D) < 1e-6D, "Cloned animated replay preserves animated rotation curve");
+        check(Math.abs(animatedTemplate.yaw.interpolate(0F) - 180D) < 1e-6D && Math.abs(animatedTemplate.yaw.interpolate(20F) - 225D) < 1e-6D, "Cloned animated replay shifts rotation curve by delta");
+        check(Math.abs(animatedTemplate.pitch.interpolate(0F) - 15D) < 1e-6D, "Cloned animated replay applies fixed pitch");
+
+        check(Math.abs(ReplayPlacementMath.stepYaw(135F, 90F) - (-135F)) < 1e-4F, "stepYaw wraps across 180 degrees");
+        check(Math.abs(ReplayPlacementMath.clampPitch(-120F) - (-90F)) < 1e-4F && Math.abs(ReplayPlacementMath.clampPitch(120F) - 90F) < 1e-4F, "clampPitch bounds pitch to [-90, 90]");
+
+        Vector3d brushCenter = new Vector3d(10D, 64D, -4D);
+
+        List<Vector3d> single = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.SINGLE, brushCenter, 90F, 4F, 6, 2F, 42L);
+
+        check(single.size() == 1 && single.get(0).distance(brushCenter) < 1e-6D, "Single brush emits 1 point at center");
+
+        List<Vector3d> ring = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.RING, brushCenter, 45F, 3F, 4, 2F, 42L);
+
+        check(ring.size() == 4, "Ring brush emits requested count");
+        check(Math.abs(ring.get(0).distance(brushCenter) - 3D) < 1e-6D && Math.abs(ring.get(2).distance(brushCenter) - 3D) < 1e-6D, "Ring points lie on requested radius");
+
+        List<Vector3d> grid = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.GRID, brushCenter, 0F, 2F, 6, 2F, 42L);
+
+        check(grid.size() == 9, "Grid brush with radius 2 and spacing 2 emits 3x3 lattice");
+
+        List<Vector3d> gridCapped = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.GRID, brushCenter, 0F, 8F, 6, 1F, 42L);
+        boolean gridContainsCenter = gridCapped.stream().anyMatch((p) -> p.distance(brushCenter) < 1e-6D);
+
+        check(gridCapped.size() == ReplayPlacementMath.MAX_BRUSH_POINTS && gridContainsCenter, "Capped Grid brush stays centered on cursor");
+
+        List<Vector3d> line = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.LINE, brushCenter, 0F, 2F, 3, 2F, 42L);
+
+        check(line.size() == 3 && Math.abs(line.get(0).distance(line.get(2)) - 4D) < 1e-6D, "Line brush spaces count points centered around cursor");
+
+        List<Vector3d> lineRotated = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.LINE, brushCenter, 90F, 2F, 3, 2F, 42L);
+
+        check(Math.abs(lineRotated.get(0).x - brushCenter.x) < 1e-6D && Math.abs((lineRotated.get(2).z - lineRotated.get(0).z) - 4D) < 1e-6D, "Line brush rotates along Z when yaw is 90 degrees");
+
+        List<Vector3d> scatterA = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.SCATTER, brushCenter, 0F, 5F, 8, 2F, 123L);
+        List<Vector3d> scatterB = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.SCATTER, brushCenter, 0F, 5F, 8, 2F, 123L);
+        List<Vector3d> scatterC = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.SCATTER, brushCenter, 0F, 5F, 8, 2F, 456L);
+
+        check(scatterA.size() == 8 && scatterA.get(0).distance(scatterB.get(0)) < 1e-6D && scatterA.get(0).distance(scatterC.get(0)) > 1e-4D, "Scatter brush is deterministic per seed");
+        check(scatterA.stream().allMatch((p) -> p.distance(brushCenter) <= 5D + 1e-6D), "Scatter points stay inside radius");
     }
 
 

@@ -798,6 +798,14 @@ public class UIFilmPreview extends UIElement
         {
             UIFilmController controller = this.panel.getController();
 
+            if (controller.placement.isActive() && Window.isAltPressed() && this.getViewport().isInside(context))
+            {
+                if (controller.placement.handleScrollResize(context.mouseWheel, Window.isShiftPressed()))
+                {
+                    return true;
+                }
+            }
+
             if (BBSRendering.isDualPreviewActive())
             {
                 for (int slot = 0; slot < 2; slot++)

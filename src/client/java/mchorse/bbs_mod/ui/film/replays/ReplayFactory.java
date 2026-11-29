@@ -115,18 +115,22 @@ public class ReplayFactory
     /** Moves cloned position/rotation keyframes to a stamped spot while preserving multi-keyframe curves. */
     public static void repositionTemplate(ReplayKeyframes keyframes, Vector3d position, float pitch, float yaw, int tick)
     {
-        repositionAxis(keyframes.x, position.x, tick);
-        repositionAxis(keyframes.y, position.y, tick);
-        repositionAxis(keyframes.z, position.z, tick);
+        double yawDelta = keyframes.yaw.getKeyframes().isEmpty()
+            ? yaw
+            : yaw - keyframes.yaw.getKeyframes().get(0).getValue();
 
-        replaceStaticChannel(keyframes.pitch, pitch, tick);
-        replaceStaticChannel(keyframes.yaw, yaw, tick);
-        replaceStaticChannel(keyframes.headYaw, yaw, tick);
-        replaceStaticChannel(keyframes.bodyYaw, yaw, tick);
+        repositionChannel(keyframes.x, position.x, tick);
+        repositionChannel(keyframes.y, position.y, tick);
+        repositionChannel(keyframes.z, position.z, tick);
+
+        repositionChannel(keyframes.pitch, pitch, tick);
+        shiftAngleChannel(keyframes.yaw, yawDelta, yaw, tick);
+        shiftAngleChannel(keyframes.headYaw, yawDelta, yaw, tick);
+        shiftAngleChannel(keyframes.bodyYaw, yawDelta, yaw, tick);
     }
 
 
-    private static void repositionAxis(KeyframeChannel<Double> channel, double target, int tick)
+    private static void repositionChannel(KeyframeChannel<Double> channel, double target, int tick)
     {
         if (channel.getKeyframes().size() <= 1)
         {
@@ -145,12 +149,28 @@ public class ReplayFactory
     }
 
 
-    private static void replaceStaticChannel(KeyframeChannel<Double> channel, double target, int tick)
+    private static void shiftAngleChannel(KeyframeChannel<Double> channel, double delta, double fallbackTarget, int tick)
     {
-        if (channel.getKeyframes().size() <= 1)
+        if (channel.getKeyframes().isEmpty())
         {
+            channel.insert(tick, fallbackTarget);
+
+            return;
+        }
+
+        if (channel.getKeyframes().size() == 1)
+        {
+            double value = channel.getKeyframes().get(0).getValue() + delta;
+
             channel.removeAll();
-            channel.insert(tick, target);
+            channel.insert(tick, value);
+
+            return;
+        }
+
+        for (Keyframe<Double> keyframe : channel.getKeyframes())
+        {
+            keyframe.setValue(keyframe.getValue() + delta);
         }
     }
 
