@@ -149,7 +149,7 @@ public class ImporterUtils
             return null;
         }
 
-        if (value.startsWith("file://"))
+        if (value.startsWith("file:/"))
         {
             try
             {
@@ -157,11 +157,19 @@ public class ImporterUtils
             }
             catch (Exception ignored)
             {
-                String path = value.substring("file://".length());
+                String path;
 
-                if (path.startsWith("localhost/"))
+                if (value.startsWith("file://localhost/"))
                 {
-                    path = path.substring("localhost".length());
+                    path = value.substring("file://localhost".length());
+                }
+                else if (value.startsWith("file://"))
+                {
+                    path = value.substring("file://".length());
+                }
+                else
+                {
+                    path = value.substring("file:".length());
                 }
 
                 return new File(decodePercent(path));

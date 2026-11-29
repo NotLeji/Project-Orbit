@@ -101,7 +101,7 @@ public class AudioImportTest
             Files.writeString(spaced.toPath(), "png");
             Files.writeString(audio.toPath(), "ogg");
 
-            String uriList = "# comment\r\n" + spaced.toURI() + "\r\n" + audio.toURI() + "\r\n" + spaced.toURI() + "\r\nfile:///nonexistent/missing.png";
+            String uriList = "# comment\r\n" + "file://" + spaced.getAbsolutePath().replace(" ", "%20") + "\r\n" + audio.toURI() + "\r\n" + spaced.toURI() + "\r\nfile:///nonexistent/missing.png";
             List<File> parsedUris = ImporterUtils.parseClipboardFiles(uriList);
 
             check(parsedUris.size() == 2 && parsedUris.get(0).equals(spaced) && parsedUris.get(1).equals(audio), "text/uri-list parses spaced URIs, ignores comments, deduplicates, and filters missing files");
