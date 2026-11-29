@@ -148,6 +148,7 @@ public final class ReplayActions
         return cleaned + " D #";
     }
 
+
     public static String uniqueCategory(Set<String> used, String prefix)
     {
         for (int i = 1; i < 10000; i++)
@@ -162,6 +163,7 @@ public final class ReplayActions
 
         return Replay.normalizeCategory(prefix + System.nanoTime());
     }
+
 
     private ReplayActions()
     {}

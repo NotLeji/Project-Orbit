@@ -470,6 +470,7 @@ public class UIReplayList extends UIList<ReplayListEntry>
         }
     }
 
+
     @Override
     public UIContextMenu createContextMenu(UIContext context)
     {

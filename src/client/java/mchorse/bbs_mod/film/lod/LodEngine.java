@@ -139,6 +139,7 @@ public class LodEngine
         prepareFrameForSlot(controller, BBSRendering.getActivePreviewSlot(), camPos.x, camPos.y, camPos.z, camera.getYaw(), camera.getPitch());
     }
 
+
     public static void prepareFrameForSlot(BaseFilmController controller, int slot, double camX, double camY, double camZ, float yaw, float pitch)
     {
         clearOverrides();
@@ -151,10 +152,12 @@ public class LodEngine
         rank(controller, DualPreviewLayout.clampSlot(slot), camX, camY, camZ, yaw, pitch, false);
     }
 
+
     public static void finishFrame()
     {
         clearOverrides();
     }
+
 
     private static void rankFromGameCamera(BaseFilmController controller)
     {

@@ -300,7 +300,7 @@ public class CubicVAORenderer extends CubicCubeRenderer
         }
         else if (plain && translucentMesh && allowTranslucentDefer && !BBSRendering.isIrisShadowPass())
         {
-            /* Queue inactive (UI preview, Iris shadow pass, offscreen framebuffer, or queue off):
+            /* Queue inactive (UI preview, offscreen framebuffer, or queue off):
              * defer translucent meshes until after this model's opaque bones have written depth. */
             if (this.deferredDraws == null)
             {
@@ -367,9 +367,9 @@ public class CubicVAORenderer extends CubicCubeRenderer
 
 
     /**
-     * Replays translucent mesh draws collected during immediate rendering (UI preview, Iris shadow
-     * pass, offscreen framebuffer, or disabled translucent queue) after all opaque bones of this
-     * model have written depth.
+     * Replays translucent mesh draws collected during immediate rendering (UI preview, offscreen
+     * framebuffer, or disabled translucent queue) after all opaque bones of this model have
+     * written depth.
      */
     public void flushDeferred()
     {

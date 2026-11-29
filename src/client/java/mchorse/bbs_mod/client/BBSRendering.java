@@ -432,6 +432,7 @@ public class BBSRendering
         capturedModelBlocks.clear();
     }
 
+
     public static void clearShadowRenderedModelBlocks()
     {
         shadowRenderedModelBlocks.clear();
@@ -471,8 +472,8 @@ public class BBSRendering
 
         Camera camera = context.camera();
         Vec3d camPos = camera.getPos();
-        float tickDelta = context.tickCounter().getTickDelta(false);
         Iterator<ModelBlockEntity> it = capturedModelBlocks.iterator();
+        float tickDelta = context.tickCounter().getTickDelta(false);
 
         while (it.hasNext())
         {
@@ -509,10 +510,17 @@ public class BBSRendering
             }
 
             matrices.push();
-            matrices.translate(pos.getX() - camPos.x, pos.getY() - camPos.y, pos.getZ() - camPos.z);
-            mc.getBlockEntityRenderDispatcher().render(entity, tickDelta, matrices, context.consumers());
-            matrices.pop();
-            markModelBlockShadowRendered(entity);
+
+            try
+            {
+                matrices.translate(pos.getX() - camPos.x, pos.getY() - camPos.y, pos.getZ() - camPos.z);
+                mc.getBlockEntityRenderDispatcher().render(entity, tickDelta, matrices, context.consumers());
+                markModelBlockShadowRendered(entity);
+            }
+            finally
+            {
+                matrices.pop();
+            }
         }
 
         RenderSystem.enableDepthTest();
@@ -661,7 +669,15 @@ public class BBSRendering
             return;
         }
 
-        activePreviewSlot = DualPreviewLayout.nextSlot(activePreviewSlot, isDualPreviewActive());
+        boolean dualActive = isDualPreviewActive();
+
+        if (!dualActive && (previewCameraValid[0] || previewCameraValid[1]))
+        {
+            previewCameraValid[0] = false;
+            previewCameraValid[1] = false;
+        }
+
+        activePreviewSlot = DualPreviewLayout.nextSlot(activePreviewSlot, dualActive);
         PovOverlayRenderer.beginFrame();
 
         if (orthoDistance > 0F)

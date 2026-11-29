@@ -8,6 +8,7 @@ import mchorse.bbs_mod.camera.clips.overwrite.IdleClip;
 import mchorse.bbs_mod.camera.clips.screen.CinematicClip;
 import mchorse.bbs_mod.camera.clips.screen.HalftoneClip;
 import mchorse.bbs_mod.camera.clips.screen.VignetteClip;
+import mchorse.bbs_mod.cubic.render.vao.Attributes;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.resources.Link;
@@ -227,8 +228,8 @@ public class EditorToolsTest
 
     private static void testIrisShadowAttributes()
     {
-        check(mchorse.bbs_mod.cubic.render.vao.Attributes.MID_TEXTURE_UV == 7, "Iris 1.21.1 mc_midTexCoord binds at attribute index 7");
-        check(mchorse.bbs_mod.cubic.render.vao.Attributes.TANGENTS == 8, "Iris 1.21.1 at_tangent binds at attribute index 8");
+        check(Attributes.MID_TEXTURE_UV == 7, "Iris 1.21.1 mc_midTexCoord binds at attribute index 7");
+        check(Attributes.TANGENTS == 8, "Iris 1.21.1 at_tangent binds at attribute index 8");
     }
 
 

@@ -40,6 +40,7 @@ public class UIFilmUndoHandler extends UIFormUndoHandler
         super.handlePreValues(baseValue, flag);
     }
 
+
     /**
      * Collects {@code value} if synced, or descends into groups (such as root {@link mchorse.bbs_mod.film.Film})
      * when {@code reduceUndoRedundancy} collapsed child edits into an unsynced container.
@@ -73,6 +74,7 @@ public class UIFilmUndoHandler extends UIFormUndoHandler
 
         return added;
     }
+
 
     @Override
     protected void handleValue(BaseValue value)

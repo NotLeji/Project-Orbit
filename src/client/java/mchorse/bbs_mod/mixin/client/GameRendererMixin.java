@@ -271,6 +271,7 @@ public class GameRendererMixin
         }
     }
 
+
     /**
      * These two injections substitute an orthographic projection when the film
      * editor's orbit camera asks for one (see BBSRendering#getOrthoProjection).

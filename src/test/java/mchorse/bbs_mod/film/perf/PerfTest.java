@@ -32,6 +32,7 @@ import java.nio.file.Files;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -524,54 +525,67 @@ public class PerfTest
 
     private static void testDualPreviewLodSlotIsolation()
     {
+        ValueBoolean prevLodEnabled = BBSSettings.lodEnabled;
+        ValueInt prevLodLimit = BBSSettings.lodRenderLimit;
+        ValueDouble prevLodFocus = BBSSettings.lodFocusDistance;
+
         BBSSettings.lodEnabled = new ValueBoolean("lod_enabled", true);
         BBSSettings.lodRenderLimit = new ValueInt("lod_render_limit", 1, 0, 1000);
         BBSSettings.lodFocusDistance = new ValueDouble("lod_focus_distance", 16D, 0D, 128D);
 
-        BillboardForm formA = new BillboardForm();
-        BillboardForm formB = new BillboardForm();
-        StubEntity entityA = new StubEntity(null);
-        StubEntity entityB = new StubEntity(null);
-
-        entityA.setForm(formA);
-        entityB.setForm(formB);
-        entityA.setPosition(0D, 64D, 20D);
-        entityB.setPosition(0D, 64D, -20D);
-
-        BaseFilmController controller = new BaseFilmController(null)
+        try
         {
-            @Override
-            public java.util.Map<String, Integer> getActors()
+            BillboardForm formA = new BillboardForm();
+            BillboardForm formB = new BillboardForm();
+            StubEntity entityA = new StubEntity(null);
+            StubEntity entityB = new StubEntity(null);
+
+            entityA.setForm(formA);
+            entityB.setForm(formB);
+            entityA.setPosition(0D, 64D, 20D);
+            entityB.setPosition(0D, 64D, -20D);
+
+            BaseFilmController controller = new BaseFilmController(null)
             {
-                return Collections.emptyMap();
-            }
+                @Override
+                public Map<String, Integer> getActors()
+                {
+                    return Collections.emptyMap();
+                }
 
-            @Override
-            public int getTick()
-            {
-                return 0;
-            }
-        };
+                @Override
+                public int getTick()
+                {
+                    return 0;
+                }
+            };
 
-        controller.entities.put("a", entityA);
-        controller.entities.put("b", entityB);
+            controller.entities.put("a", entityA);
+            controller.entities.put("b", entityB);
 
-        /* Slot 0 looks +Z (yaw 0) toward A -> B must be culled, A kept. */
-        LodEngine.prepareFrameForSlot(controller, 0, 0D, 64D, 0D, 0F, 0F);
-        check(!LodEngine.getCulledForms().contains(formA) && LodEngine.getCulledForms().contains(formB),
-            "Slot 0 looking at A keeps A visible and culls B immediately");
-        LodEngine.finishFrame();
+            /* Slot 0 looks +Z (yaw 0) toward A -> B must be culled, A kept. */
+            LodEngine.prepareFrameForSlot(controller, 0, 0D, 64D, 0D, 0F, 0F);
+            check(!LodEngine.getCulledForms().contains(formA) && LodEngine.getCulledForms().contains(formB),
+                "Slot 0 looking at A keeps A visible and culls B immediately");
+            LodEngine.finishFrame();
 
-        /* Slot 1 looks -Z (yaw 180) toward B -> A must be culled, B kept. */
-        LodEngine.prepareFrameForSlot(controller, 1, 0D, 64D, 0D, 180F, 0F);
-        check(LodEngine.getCulledForms().contains(formA) && !LodEngine.getCulledForms().contains(formB),
-            "Slot 1 looking at B keeps B visible and culls A immediately without colliding with slot 0");
-        LodEngine.finishFrame();
+            /* Slot 1 looks -Z (yaw 180) toward B -> A must be culled, B kept. */
+            LodEngine.prepareFrameForSlot(controller, 1, 0D, 64D, 0D, 180F, 0F);
+            check(LodEngine.getCulledForms().contains(formA) && !LodEngine.getCulledForms().contains(formB),
+                "Slot 1 looking at B keeps B visible and culls A immediately without colliding with slot 0");
+            LodEngine.finishFrame();
 
-        /* Returning to stationary Slot 0 immediately restores A without waiting a frame. */
-        LodEngine.prepareFrameForSlot(controller, 0, 0D, 64D, 0D, 0F, 0F);
-        check(!LodEngine.getCulledForms().contains(formA) && LodEngine.getCulledForms().contains(formB),
-            "Returning to stationary slot 0 restores slot 0 culled set immediately");
-        LodEngine.finishFrame();
+            /* Returning to stationary Slot 0 immediately restores A without waiting a frame. */
+            LodEngine.prepareFrameForSlot(controller, 0, 0D, 64D, 0D, 0F, 0F);
+            check(!LodEngine.getCulledForms().contains(formA) && LodEngine.getCulledForms().contains(formB),
+                "Returning to stationary slot 0 restores slot 0 culled set immediately");
+            LodEngine.finishFrame();
+        }
+        finally
+        {
+            BBSSettings.lodEnabled = prevLodEnabled;
+            BBSSettings.lodRenderLimit = prevLodLimit;
+            BBSSettings.lodFocusDistance = prevLodFocus;
+        }
     }
 }
