@@ -13,6 +13,7 @@ import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.blocks.entities.ModelBlockEntity;
+import mchorse.bbs_mod.blocks.entities.ModelProperties;
 import mchorse.bbs_mod.camera.clips.CameraClipContext;
 import mchorse.bbs_mod.camera.clips.misc.CurveClip;
 import mchorse.bbs_mod.camera.controller.CameraWorkCameraController;
@@ -21,6 +22,7 @@ import mchorse.bbs_mod.api.events.ModelBlockEntityUpdateCallback;
 import mchorse.bbs_mod.film.BaseFilmController;
 import mchorse.bbs_mod.film.WorldFilmController;
 import mchorse.bbs_mod.forms.FormRenderLast;
+import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.utils.RecolorVertexConsumer;
 import mchorse.bbs_mod.forms.structure.StructureWand;
 import mchorse.bbs_mod.graphics.texture.Texture;
@@ -53,10 +55,14 @@ import net.minecraft.client.gl.Framebuffer;
 import net.minecraft.client.gl.WindowFramebuffer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.BufferBuilder;
+import net.minecraft.client.render.BuiltBuffer;
+import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.GameRenderer;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.util.Window;
 import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30;
@@ -67,6 +73,8 @@ import com.mojang.logging.LogUtils;
 import java.io.File;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -80,6 +88,7 @@ public class BBSRendering
      * Cached rendered model blocks
      */
     public static final Set<ModelBlockEntity> capturedModelBlocks = new HashSet<>();
+    private static final Set<ModelBlockEntity> shadowRenderedModelBlocks = Collections.newSetFromMap(new IdentityHashMap<>());
 
     public static boolean canRender;
 
@@ -422,6 +431,93 @@ public class BBSRendering
     {
         capturedModelBlocks.clear();
     }
+
+    public static void clearShadowRenderedModelBlocks()
+    {
+        shadowRenderedModelBlocks.clear();
+    }
+
+
+    public static boolean isModelBlockShadowRendered(ModelBlockEntity entity)
+    {
+        return shadowRenderedModelBlocks.contains(entity);
+    }
+
+
+    public static void markModelBlockShadowRendered(ModelBlockEntity entity)
+    {
+        if (entity != null)
+        {
+            shadowRenderedModelBlocks.add(entity);
+        }
+    }
+
+
+    private static void renderModelBlockShadows(WorldRenderContext context)
+    {
+        MinecraftClient mc = MinecraftClient.getInstance();
+
+        if (mc.world == null || capturedModelBlocks.isEmpty())
+        {
+            return;
+        }
+
+        MatrixStack matrices = context.matrixStack();
+
+        if (matrices == null)
+        {
+            return;
+        }
+
+        Camera camera = context.camera();
+        Vec3d camPos = camera.getPos();
+        float tickDelta = context.tickCounter().getTickDelta(false);
+        Iterator<ModelBlockEntity> it = capturedModelBlocks.iterator();
+
+        while (it.hasNext())
+        {
+            ModelBlockEntity entity = it.next();
+
+            if (entity == null || entity.isRemoved() || entity.getWorld() != mc.world)
+            {
+                it.remove();
+
+                continue;
+            }
+
+            ModelProperties properties = entity.getProperties();
+            Form form = properties.getForm();
+
+            if (form == null || !form.shaderShadow.get())
+            {
+                continue;
+            }
+
+            if (isModelBlockShadowRendered(entity))
+            {
+                continue;
+            }
+
+            BlockPos pos = entity.getPos();
+            double dx = pos.getX() + 0.5D - camPos.x;
+            double dy = pos.getY() + 0.5D - camPos.y;
+            double dz = pos.getZ() + 0.5D - camPos.z;
+
+            if (!properties.isGlobal() && dx * dx + dy * dy + dz * dz > 512D * 512D)
+            {
+                continue;
+            }
+
+            matrices.push();
+            matrices.translate(pos.getX() - camPos.x, pos.getY() - camPos.y, pos.getZ() - camPos.z);
+            mc.getBlockEntityRenderDispatcher().render(entity, tickDelta, matrices, context.consumers());
+            matrices.pop();
+            markModelBlockShadowRendered(entity);
+        }
+
+        RenderSystem.enableDepthTest();
+    }
+
 
     public static void setup()
     {
@@ -869,6 +965,11 @@ public class BBSRendering
                 }
 
                 BBSModClient.getFilms().render(worldRenderContext);
+
+                if (isIrisShadowPass())
+                {
+                    renderModelBlockShadows(worldRenderContext);
+                }
             }
         }
         finally

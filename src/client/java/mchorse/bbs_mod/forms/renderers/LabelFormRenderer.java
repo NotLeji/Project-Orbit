@@ -2,6 +2,7 @@ package mchorse.bbs_mod.forms.renderers;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.BBSModClient;
+import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.fonts.FontManager;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.client.BBSShaders;
@@ -163,7 +164,11 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
         CustomVertexConsumerProvider.clearRunnables();
 
         RenderSystem.enableDepthTest();
-        RenderSystem.enableCull();
+
+        if (!BBSRendering.isIrisShadowPass())
+        {
+            RenderSystem.enableCull();
+        }
 
         context.stack.pop();
     }

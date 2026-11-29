@@ -49,6 +49,7 @@ public class EditorToolsTest
         testSlimDetection();
         testFramingGuides();
         testClipsPanelSettings();
+        testIrisShadowAttributes();
         mchorse.bbs_mod.camera.clips.ProceduralShakeClipTest.main(args);
         mchorse.bbs_mod.camera.clips.ScreenClipsTest.main(args);
 
@@ -214,6 +215,13 @@ public class EditorToolsTest
         check(halftoneClip.inkColor.get() == 0xFF112233, "Customized RGB color preserves opaque alpha byte on clip creation");
         check("HUD Game Mode".equals(ClipsPanelSettings.humanizeId("hud_game_mode")), "Humanizer formats snake_case acronyms");
         check("Intensity".equals(ClipsPanelSettings.humanizeId("intensityBase")), "Humanizer strips trailing Base suffix");
+    }
+
+
+    private static void testIrisShadowAttributes()
+    {
+        check(mchorse.bbs_mod.cubic.render.vao.Attributes.MID_TEXTURE_UV == 7, "Iris 1.21.1 mc_midTexCoord binds at attribute index 7");
+        check(mchorse.bbs_mod.cubic.render.vao.Attributes.TANGENTS == 8, "Iris 1.21.1 at_tangent binds at attribute index 8");
     }
 
 

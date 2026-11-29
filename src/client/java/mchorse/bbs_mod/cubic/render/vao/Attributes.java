@@ -13,10 +13,11 @@ public class Attributes
     public static final int LIGHTMAP_UV = 4;
     public static final int NORMAL = 5;
 
-    /* Iris attributes:
-     * 6 - Padding (Not used)
-     * 7 - Entity ID (Not used)
+    /* Iris 1.21.1 IrisVertexFormats.ENTITY attributes:
+     * 6 - Entity ID (iris_Entity)
+     * 7 - Mid Texture UV (mc_midTexCoord)
+     * 8 - Tangents (at_tangent)
      */
-    public static final int MID_TEXTURE_UV = 8;
-    public static final int TANGENTS = 9;
+    public static final int MID_TEXTURE_UV = 7;
+    public static final int TANGENTS = 8;
 }

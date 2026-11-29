@@ -89,7 +89,7 @@ public class BlockFormRenderer extends FormRenderer<BlockForm>
      */
     private static void setupOverlay(RenderLayer layer, Color overlay)
     {
-        if (layer == OVERLAY_TRANSLUCENT_LAYER)
+        if (layer == OVERLAY_TRANSLUCENT_LAYER && !BBSRendering.isIrisShadowPass())
         {
             /* The stand-in draws back faces where the layer it replaces did not */
             RenderSystem.enableCull();
