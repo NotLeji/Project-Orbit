@@ -1,0 +1,57 @@
+/* Runs standalone src/test main classes not wired into build.gradle check. */
+allprojects {
+    afterEvaluate { proj ->
+        if (proj == proj.rootProject) {
+            def unwiredTests = [
+                'mchorse.bbs_mod.camera.clips.ProceduralShakeClipTest',
+                'mchorse.bbs_mod.camera.clips.ScreenClipsTest',
+                'mchorse.bbs_mod.client.FlawlessFramesTest',
+                'mchorse.bbs_mod.cubic.jem.CemTest',
+                'mchorse.bbs_mod.editor.DualPreviewTest',
+                'mchorse.bbs_mod.forms.MaterialVisibilityTest',
+                'mchorse.bbs_mod.lezylight.LezyLightTest',
+                'mchorse.bbs_mod.mcp.McpActorRecorderTest',
+                'mchorse.bbs_mod.mcp.McpAiGuardTest',
+                'mchorse.bbs_mod.mcp.McpHarnessInstallerTest',
+                'mchorse.bbs_mod.mcp.McpProtocolTest',
+                'mchorse.bbs_mod.mcp.McpToolRegistrationTest',
+                'mchorse.bbs_mod.mcp.McpVisionMathTest',
+                'mchorse.bbs_mod.mcp.McpWorkspaceTest',
+                'mchorse.bbs_mod.obj.ObjTransparencyTest',
+                'mchorse.bbs_mod.physics.client.scene.PovHandPhysicsTest',
+                'mchorse.bbs_mod.pov.PovTest',
+                'mchorse.bbs_mod.utils.pose.PoseVisibilityTest'
+            ]
+
+            proj.tasks.register('runUnwiredTests') {
+                group = 'verification'
+                description = 'Runs all unwired standalone test mains in src/test.'
+                dependsOn proj.tasks.named('testClasses'), proj.tasks.named('clientClasses')
+
+                def cpFiles = proj.sourceSets.test.runtimeClasspath + proj.sourceSets.client.runtimeClasspath
+                def javaBin = new File(new File(System.getProperty('java.home'), 'bin'), 'java').absolutePath
+                def workDir = proj.layout.buildDirectory.dir('unwiredTests').get().asFile
+
+                doLast {
+                    workDir.mkdirs()
+                    def cp = cpFiles.files.collect { it.absolutePath }.join(File.pathSeparator)
+
+                    unwiredTests.each { cls ->
+                        def proc = new ProcessBuilder([javaBin, '-cp', cp, cls])
+                            .directory(workDir)
+                            .redirectErrorStream(true)
+                            .start()
+                        def out = proc.inputStream.getText('UTF-8')
+                        def code = proc.waitFor()
+
+                        if (code != 0) {
+                            throw new GradleException("Unwired test failed (${cls}, exit ${code}):\n${out}")
+                        }
+
+                        logger.lifecycle("[PASS] ${cls}")
+                    }
+                }
+            }
+        }
+    }
+}
