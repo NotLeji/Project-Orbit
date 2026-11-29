@@ -247,6 +247,31 @@ public class GameRendererMixin
         }
     }
 
+
+    @Inject(method = "getRenderTypeTextSeeThroughProgram", at = @At("HEAD"), cancellable = true)
+    private static void onGetRenderTypeTextSeeThroughProgram(CallbackInfoReturnable<ShaderProgram> info)
+    {
+        ShaderProgram program = PixelArt.getTextProgram(false);
+
+        if (program != null)
+        {
+            info.setReturnValue(program);
+        }
+    }
+
+
+    @Inject(method = "getRenderTypeTextIntensitySeeThroughProgram", at = @At("HEAD"), cancellable = true)
+    private static void onGetRenderTypeTextIntensitySeeThroughProgram(CallbackInfoReturnable<ShaderProgram> info)
+    {
+        ShaderProgram program = PixelArt.getTextProgram(true);
+
+        if (program != null)
+        {
+            info.setReturnValue(program);
+        }
+    }
+
+
     /**
      * These two injections substitute an orthographic projection when the film
      * editor's orbit camera asks for one (see BBSRendering#getOrthoProjection).

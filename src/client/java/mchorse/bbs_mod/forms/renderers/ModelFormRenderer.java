@@ -546,7 +546,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         gameRenderer.getOverlayTexture().teardownOverlayColor();
         RenderSystem.disableBlend();
 
-        if (!model.isCulling())
+        if (!model.isCulling() && !BBSRendering.isIrisShadowPass())
         {
             RenderSystem.enableCull();
         }

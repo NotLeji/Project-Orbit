@@ -491,7 +491,7 @@ public class Gizmo
 
             /* The sphere projects in the viewport's NDC; the viewport is oversized and offset so
              * the rectangle's slice of it lands on the mask (GUI y runs down, GL y runs up). */
-            GL11.glViewport(
+            RenderSystem.viewport(
                 Math.round(-(rectX - area.x) * scaleX),
                 Math.round(-(area.ey() - rectY - rh) * scaleY),
                 Math.round(area.w * scaleX),

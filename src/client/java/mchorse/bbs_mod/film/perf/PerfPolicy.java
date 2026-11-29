@@ -103,10 +103,13 @@ public final class PerfPolicy
             double ey = entity == null && replay == null ? camPos.y : pos.y;
             double ez = entity == null && replay == null ? camPos.z : pos.z;
 
-            double dx = ex - camPos.x;
-            double dy = ey - camPos.y;
-            double dz = ez - camPos.z;
-            double distSq = dx * dx + dy * dy + dz * dz;
+            double distSq = minDistanceSq(
+                ex, ey, ez,
+                camPos.x, camPos.y, camPos.z,
+                BBSRendering.isDualPreviewActive(),
+                BBSRendering.getPreviewCameraPosition(0), BBSRendering.isPreviewCameraValid(0),
+                BBSRendering.getPreviewCameraPosition(1), BBSRendering.isPreviewCameraValid(1)
+            );
 
             double throttleDist = BBSSettings.perfThrottleDistance.get();
             double skipDist = BBSSettings.perfSkipDistance.get();
@@ -148,6 +151,60 @@ public final class PerfPolicy
 
             return false;
         }
+    }
+
+
+    /**
+     * Squared distance to the nearest valid camera: in Dual Preview an actor close to either pane
+     * must keep evaluating instead of being frozen because the alternating other pane sits far away.
+     */
+    public static double minDistanceSq(
+        double ex, double ey, double ez,
+        double fallbackX, double fallbackY, double fallbackZ,
+        boolean dualActive,
+        Vector3d slot0, boolean valid0,
+        Vector3d slot1, boolean valid1
+    )
+    {
+        if (!dualActive)
+        {
+            double dx = ex - fallbackX;
+            double dy = ey - fallbackY;
+            double dz = ez - fallbackZ;
+
+            return dx * dx + dy * dy + dz * dz;
+        }
+
+        double best = Double.POSITIVE_INFINITY;
+
+        if (valid0 && slot0 != null)
+        {
+            double dx = ex - slot0.x;
+            double dy = ey - slot0.y;
+            double dz = ez - slot0.z;
+
+            best = Math.min(best, dx * dx + dy * dy + dz * dz);
+        }
+
+        if (valid1 && slot1 != null)
+        {
+            double dx = ex - slot1.x;
+            double dy = ey - slot1.y;
+            double dz = ez - slot1.z;
+
+            best = Math.min(best, dx * dx + dy * dy + dz * dz);
+        }
+
+        if (best == Double.POSITIVE_INFINITY)
+        {
+            double dx = ex - fallbackX;
+            double dy = ey - fallbackY;
+            double dz = ez - fallbackZ;
+
+            return dx * dx + dy * dy + dz * dz;
+        }
+
+        return best;
     }
 
     /**

@@ -32,6 +32,18 @@ public final class ReplayActions
      */
     public static Replay duplicateToTotal(Film film, List<Replay> selected, int total)
     {
+        return duplicateToTotal(film, selected, total, null);
+    }
+
+
+    /**
+     * Grows the picked replays into numbered categories until they hold {@code total} replays
+     * between them, optionally recording every newly created normalized category in {@code createdCategories}.
+     *
+     * @return the last copy made, for the caller to scroll to, or null when nothing was made
+     */
+    public static Replay duplicateToTotal(Film film, List<Replay> selected, int total, List<String> createdCategories)
+    {
         if (film == null || selected.isEmpty() || total <= 0)
         {
             return null;
@@ -54,12 +66,17 @@ public final class ReplayActions
                 }
 
                 Replay source = selected.get(i);
-                String category = uniqueCategory(used, categoryBase(source));
+                String category = uniqueCategory(used, categoryBase(source.getName()));
                 Replay previous = null;
 
                 film.replayCategories.ensure(category);
                 source.category.set(category);
                 used.add(category);
+
+                if (createdCategories != null)
+                {
+                    createdCategories.add(category);
+                }
 
                 for (int copy = 1; copy < share; copy++)
                 {
@@ -119,23 +136,24 @@ public final class ReplayActions
      * The picked replay's name flattened into a single folder segment: a model path such as
      * {@code "player/steve"} would otherwise quietly build a folder tree of its own.
      */
-    private static String categoryBase(Replay replay)
+    public static String categoryBase(String name)
     {
-        String name = replay.getName();
+        String cleaned = name == null ? "" : name.replace('/', ' ').replace('\\', ' ').trim();
 
-        if (name == null || name.isEmpty())
+        if (cleaned.isEmpty())
         {
-            return "Replay";
+            cleaned = "Replay";
         }
 
-        return name.replace('/', ' ').replace('\\', ' ').trim() + " D #";
+        return cleaned + " D #";
     }
 
-    private static String uniqueCategory(Set<String> used, String prefix)
+
+    public static String uniqueCategory(Set<String> used, String prefix)
     {
         for (int i = 1; i < 10000; i++)
         {
-            String candidate = prefix + i;
+            String candidate = Replay.normalizeCategory(prefix + i);
 
             if (!used.contains(candidate))
             {
@@ -143,8 +161,9 @@ public final class ReplayActions
             }
         }
 
-        return prefix + System.nanoTime();
+        return Replay.normalizeCategory(prefix + System.nanoTime());
     }
+
 
     private ReplayActions()
     {}

@@ -2,6 +2,7 @@ package mchorse.bbs_mod.ui.film.utils;
 
 import mchorse.bbs_mod.network.ClientNetwork;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
+import mchorse.bbs_mod.settings.values.base.BaseValueGroup;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.forms.editors.UIFormUndoHandler;
 import mchorse.bbs_mod.utils.Timer;
@@ -39,6 +40,42 @@ public class UIFilmUndoHandler extends UIFormUndoHandler
         super.handlePreValues(baseValue, flag);
     }
 
+
+    /**
+     * Collects {@code value} if synced, or descends into groups (such as root {@link mchorse.bbs_mod.film.Film})
+     * when {@code reduceUndoRedundancy} collapsed child edits into an unsynced container.
+     */
+    public static boolean collectSyncedTargets(BaseValue value, Set<BaseValue> out)
+    {
+        if (value == null)
+        {
+            return false;
+        }
+
+        if (value.isSynced())
+        {
+            out.add(value);
+
+            return true;
+        }
+
+        boolean added = false;
+
+        if (value instanceof BaseValueGroup group)
+        {
+            for (BaseValue child : group.getAll())
+            {
+                if (collectSyncedTargets(child, out))
+                {
+                    added = true;
+                }
+            }
+        }
+
+        return added;
+    }
+
+
     @Override
     protected void handleValue(BaseValue value)
     {
@@ -47,7 +84,7 @@ public class UIFilmUndoHandler extends UIFormUndoHandler
         /* The value itself declares whether the server's copy needs it (Film marks the replays
          * subtree) — this used to be a hand-written list of path endings that kept falling
          * behind the data model, silently keeping new channels off the server. */
-        if (value.isSynced())
+        if (collectSyncedTargets(value, this.syncData))
         {
             /* TODO: Variant A for the lazy-channel desync — if 'value' is a keyframe
              * inside a channel, promote it to its parent KeyframeChannel here so the
@@ -57,7 +94,6 @@ public class UIFilmUndoHandler extends UIFormUndoHandler
              * .collectFormPropertySheets) is never synced, so the server lacks it and
              * the indexed path can't be resolved. Currently handled reactively by the
              * full-film resync request (ServerNetwork.requestFilmResync). */
-            this.syncData.add(value);
             this.actionsTimer.mark();
         }
     }

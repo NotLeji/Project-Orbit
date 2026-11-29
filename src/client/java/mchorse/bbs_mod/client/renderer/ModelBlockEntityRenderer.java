@@ -5,6 +5,7 @@ import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.blocks.entities.ModelBlockEntity;
 import mchorse.bbs_mod.blocks.entities.ModelProperties;
+import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.cubic.ModelInstance;
 import mchorse.bbs_mod.cubic.model.View;
 import mchorse.bbs_mod.entity.ActorEntity;
@@ -124,13 +125,23 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
     @Override
     public void render(ModelBlockEntity entity, float tickDelta, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light, int overlay)
     {
+        boolean shadowPass = BBSRendering.isIrisShadowPass();
+
+        if (shadowPass && BBSRendering.isModelBlockShadowRendered(entity))
+        {
+            return;
+        }
+
         MinecraftClient mc = MinecraftClient.getInstance();
         ModelProperties properties = entity.getProperties();
         Transform transform = properties.getTransform();
         BlockPos pos = entity.getPos();
 
-        /* While the matrices still sit at the cell's corner. */
-        this.renderBreakingOverlay(mc, entity, matrices);
+        if (!shadowPass)
+        {
+            /* While the matrices still sit at the cell's corner. */
+            this.renderBreakingOverlay(mc, entity, matrices);
+        }
 
         matrices.push();
         matrices.translate(0.5F, 0F, 0.5F);
@@ -177,7 +188,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
 
             RenderSystem.disableDepthTest();
 
-            if (this.canRenderAxes(entity) && UIBaseMenu.shouldRenderAxes())
+            if (!shadowPass && this.canRenderAxes(entity) && UIBaseMenu.shouldRenderAxes())
             {
                 matrices.push();
                 MatrixStackUtils.scaleBack(matrices);
@@ -190,14 +201,14 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
 
         RenderSystem.disableDepthTest();
 
-        if (mc.getDebugHud().shouldShowDebugHud())
+        if (!shadowPass && mc.getDebugHud().shouldShowDebugHud())
         {
             Draw.renderBox(matrices, -0.5D, 0, -0.5D, 1, 1, 1, 0, 0.5F, 1F, 0.5F);
         }
 
         matrices.pop();
 
-        if (properties.isShadow())
+        if (!shadowPass && properties.isShadow())
         {
             float tx = 0.5F + transform.translate.x;
             float ty = transform.translate.y;

@@ -194,7 +194,7 @@ public class FilmEditorController extends BaseFilmController
         return super.canUpdate(i, replay, entity, updateMode)
             || (mode != UIFilmController.CAMERA_MODE_FIRST_PERSON && mode != UIFilmController.CAMERA_MODE_POV)
             || !this.isCurrent(entity)
-            || !this.controller.orbit.enabled;
+            || !this.controller.isRenderOrbitEnabled();
     }
 
     @Override

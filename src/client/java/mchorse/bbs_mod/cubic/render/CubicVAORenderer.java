@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.cubic.render;
 
 import mchorse.bbs_mod.BBSModClient;
+import mchorse.bbs_mod.client.BBSRendering;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.cubic.ModelInstance;
 import mchorse.bbs_mod.cubic.data.model.Model;
@@ -297,9 +298,9 @@ public class CubicVAORenderer extends CubicCubeRenderer
                 r, g, b, a, light, overlay, effectiveCull
             ));
         }
-        else if (plain && translucentMesh && allowTranslucentDefer)
+        else if (plain && translucentMesh && allowTranslucentDefer && !BBSRendering.isIrisShadowPass())
         {
-            /* Queue inactive (UI preview, Iris shadow pass, offscreen framebuffer, or queue off):
+            /* Queue inactive (UI preview, offscreen framebuffer, or queue off):
              * defer translucent meshes until after this model's opaque bones have written depth. */
             if (this.deferredDraws == null)
             {
@@ -366,9 +367,9 @@ public class CubicVAORenderer extends CubicCubeRenderer
 
 
     /**
-     * Replays translucent mesh draws collected during immediate rendering (UI preview, Iris shadow
-     * pass, offscreen framebuffer, or disabled translucent queue) after all opaque bones of this
-     * model have written depth.
+     * Replays translucent mesh draws collected during immediate rendering (UI preview, offscreen
+     * framebuffer, or disabled translucent queue) after all opaque bones of this model have
+     * written depth.
      */
     public void flushDeferred()
     {
@@ -378,10 +379,11 @@ public class CubicVAORenderer extends CubicCubeRenderer
         }
 
         boolean modelCulling = this.model.isCulling();
+        boolean shadowPass = BBSRendering.isIrisShadowPass();
 
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
-        RenderSystem.depthMask(false);
+        RenderSystem.depthMask(shadowPass);
 
         for (DeferredDraw draw : this.deferredDraws)
         {
@@ -392,13 +394,16 @@ public class CubicVAORenderer extends CubicCubeRenderer
 
             int previousOverlayTexture = draw.overlayColor() != null ? FormOverlay.bind(draw.overlayColor()) : 0;
 
-            if (draw.cull())
+            if (!shadowPass)
             {
-                RenderSystem.enableCull();
-            }
-            else
-            {
-                RenderSystem.disableCull();
+                if (draw.cull())
+                {
+                    RenderSystem.enableCull();
+                }
+                else
+                {
+                    RenderSystem.disableCull();
+                }
             }
 
             ModelVAORenderer.render(this.program, draw.vao(), draw.modelView(), draw.normalMat(), draw.r(), draw.g(), draw.b(), draw.a(), draw.light(), draw.overlay());
@@ -411,13 +416,16 @@ public class CubicVAORenderer extends CubicCubeRenderer
 
         RenderSystem.depthMask(true);
 
-        if (modelCulling)
+        if (!shadowPass)
         {
-            RenderSystem.enableCull();
-        }
-        else
-        {
-            RenderSystem.disableCull();
+            if (modelCulling)
+            {
+                RenderSystem.enableCull();
+            }
+            else
+            {
+                RenderSystem.disableCull();
+            }
         }
 
         this.deferredDraws.clear();
@@ -468,7 +476,7 @@ public class CubicVAORenderer extends CubicCubeRenderer
 
     private void applyCulling(boolean effectiveCull, boolean modelCulling)
     {
-        if (effectiveCull == modelCulling)
+        if (effectiveCull == modelCulling || BBSRendering.isIrisShadowPass())
         {
             return;
         }
@@ -486,7 +494,7 @@ public class CubicVAORenderer extends CubicCubeRenderer
 
     private void restoreCulling(boolean effectiveCull, boolean modelCulling)
     {
-        if (effectiveCull == modelCulling)
+        if (effectiveCull == modelCulling || BBSRendering.isIrisShadowPass())
         {
             return;
         }

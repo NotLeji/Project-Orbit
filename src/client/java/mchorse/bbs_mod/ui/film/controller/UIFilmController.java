@@ -448,6 +448,12 @@ public class UIFilmController extends UIElement implements GizmoViewport
     }
 
 
+    public boolean isRenderOrbitEnabled()
+    {
+        return this.panes[this.getRenderSlot()].orbit.enabled;
+    }
+
+
     public boolean isRenderingFocusedPane()
     {
         return !BBSRendering.isDualPreviewActive() || this.getRenderSlot() == this.focusedPane;

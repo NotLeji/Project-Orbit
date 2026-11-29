@@ -2,10 +2,12 @@ package mchorse.bbs_mod.mixin.client;
 
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.camera.controller.CameraController;
+import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.mcp.vision.McpCameraPose;
 import mchorse.bbs_mod.mcp.vision.McpVisionRenderer;
 import net.minecraft.client.render.Camera;
 import net.minecraft.entity.Entity;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.BlockView;
 import org.joml.Vector3d;
 import org.spongepowered.asm.mixin.Mixin;
@@ -49,5 +51,9 @@ public abstract class CameraMixin
             this.setPos(position.x, position.y, position.z);
             this.setRotation(yaw, pitch);
         }
+
+        Vec3d finalPos = ((Camera) (Object) this).getPos();
+
+        BBSRendering.recordPreviewCameraPosition(BBSRendering.getActivePreviewSlot(), finalPos.x, finalPos.y, finalPos.z);
     }
 }

@@ -37,6 +37,7 @@ public class WorldRendererMixin
     {
         FormTranslucentQueue.begin();
         FramebufferDebug.newFrame();
+        BBSRendering.clearShadowRenderedModelBlocks();
     }
 
     @Inject(method = "render", at = @At("RETURN"))
