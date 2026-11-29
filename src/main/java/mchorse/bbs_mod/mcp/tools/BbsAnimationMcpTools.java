@@ -8,6 +8,7 @@ import mchorse.bbs_mod.cubic.animation.ActionConfig;
 import mchorse.bbs_mod.cubic.animation.ActionsConfig;
 import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.data.types.BaseType;
+import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.data.types.StringType;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
@@ -24,11 +25,10 @@ import mchorse.bbs_mod.mcp.McpToolRegistry;
 import mchorse.bbs_mod.physics.forms.PhysicsForms;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
-import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.settings.values.core.ValuePose;
+import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.interps.Interpolations;
-import mchorse.bbs_mod.utils.keyframes.Keyframe;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.keyframes.factories.IKeyframeFactory;
 import mchorse.bbs_mod.utils.pose.Pose;
@@ -39,53 +39,28 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Common BBS MCP tools for film summaries, form schemas, skeleton posing,
- * form property keyframing, and hierarchical body-part management.
+ * Common BBS MCP tools for unified form, model, body-part, morph, and pose management.
  */
 public class BbsAnimationMcpTools
 {
     public static void register(McpToolRegistry registry)
     {
         registry.register(new McpTool(
-            "bbs_film_summary",
-            "Get a compact AI-friendly summary of a film (duration, camera clips, replays, tracks, physics) without dumping raw SNBT.",
-            false,
-            MinecraftServerTools.schema(new String[] {"id"},
-                "id", "string", "Film ID"),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> buildFilmSummary(args)).toString())
-        ));
-
-        registry.register(new McpTool(
-            "bbs_form_types",
-            "List all registered BBS form types, or inspect the property schema and defaults of a specific form type.",
-            false,
-            MinecraftServerTools.schema(new String[] {},
-                "type", "string", "Optional form type ID (e.g. bbs:model, bbs:point_light, bbs:particle) to inspect properties"),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> listFormTypes(args)).toString())
-        ));
-
-        registry.register(new McpTool(
-            "bbs_pose",
-            "Inspect, edit, reset, or keyframe limb poses and actions on a replay ModelForm/MobForm (get, set_bone, reset, keyframe_bone, keyframe_pose, list_tracks, actions_set).",
+            "bbs_form",
+            "Unified form, model, body-part, and morph manager: list/inspect form types and installed models, inspect/replace/edit replay forms and properties, manage BodyParts hierarchy, or control player morphs.",
             true,
-            poseSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handlePose(args)).toString())
-        ));
+            formSchema(),
+            (args) ->
+            {
+                String action = McpToolHelpers.optionalString(args, "action", "").toLowerCase();
 
-        registry.register(new McpTool(
-            "bbs_form_property_keyframe",
-            "List, insert, bulk-insert, or delete keyframes on any replay form property track (transform, color, visible, intensity, air, etc.).",
-            true,
-            formPropertyKeyframeSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handleFormPropertyKeyframe(args)).toString())
-        ));
+                if (action.startsWith("morph_"))
+                {
+                    return McpProtocol.textResult(McpDispatcher.runOnServer(() -> BbsRigMorphMcpTools.handleMorph(MinecraftServerTools.requireServer(), args)).toString());
+                }
 
-        registry.register(new McpTool(
-            "bbs_body_parts",
-            "List, add, update, remove, or reorder child BodyParts (props, lights, items, particles, sub-models) on a replay form.",
-            true,
-            bodyPartsSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handleBodyParts(args)).toString())
+                return McpProtocol.textResult(McpDispatcher.runOnMain(() -> handleForm(args)).toString());
+            }
         ));
     }
 
@@ -437,12 +412,257 @@ public class BbsAnimationMcpTools
     }
 
 
-    private static JsonObject buildFilmSummary(JsonObject args)
+    private static JsonObject handleForm(JsonObject args)
     {
-        String filmId = MinecraftServerTools.requireString(args, "id");
-        Film film = BbsCommonTools.loadFilmOrThrow(filmId);
+        String action = MinecraftServerTools.requireString(args, "action").toLowerCase();
 
-        return summarizeFilm(film);
+        switch (action)
+        {
+            case "types":
+                return listFormTypes(args);
+            case "models":
+            {
+                McpToolHelpers.ClientModelBridge bridge = requireClientModelBridge();
+                String query = optionalString(args, "query");
+                int limit = optInt(args, "limit", 100);
+
+                return bridge.listOrSearchModels(query, limit);
+            }
+            case "model_inspect":
+                return requireClientModelBridge().inspectModel(MinecraftServerTools.requireString(args, "model"));
+            case "inspect":
+                return inspectReplayForm(args);
+            case "set":
+                return setReplayForm(args);
+            case "parts_list":
+                return handleBodyPartsAction(args, "list");
+            case "part_add":
+                return handleBodyPartsAction(args, "add");
+            case "part_set":
+                return handleBodyPartsAction(args, "set");
+            case "part_remove":
+                return handleBodyPartsAction(args, "remove");
+            case "part_reorder":
+                return handleBodyPartsAction(args, "reorder");
+            default:
+                throw new IllegalArgumentException("Unsupported bbs_form action: " + action);
+        }
+    }
+
+
+    private static McpToolHelpers.ClientModelBridge requireClientModelBridge()
+    {
+        McpToolHelpers.ClientModelBridge bridge = McpToolHelpers.getClientModelBridge();
+
+        if (bridge == null)
+        {
+            throw new IllegalStateException("Client model inspection is not available in this runtime");
+        }
+
+        return bridge;
+    }
+
+
+    private static JsonObject inspectReplayForm(JsonObject args)
+    {
+        Film film = McpToolHelpers.resolveFilm(args);
+        int replayIndex = optInt(args, "replayIndex", 0);
+        String formPath = optionalString(args, "formPath");
+        Replay replay = requireReplay(film, replayIndex);
+        Form target = resolveForm(replay.form.get(), formPath);
+
+        JsonObject out = new JsonObject();
+        out.addProperty("filmId", film.getId());
+        out.addProperty("replayIndex", replayIndex);
+        out.addProperty("formPath", formPath == null ? "" : formPath);
+        out.addProperty("formType", target.getFormId());
+        out.addProperty("name", target.name.get());
+        out.addProperty("visible", target.visible.get());
+
+        JsonObject props = new JsonObject();
+
+        for (BaseValue value : target.getAll())
+        {
+            props.addProperty(value.getId(), DataToString.toString(value.toData(), true));
+        }
+
+        out.add("properties", props);
+        out.add("parts", serializeBodyParts(target));
+
+        if (optionalBool(args, "includeRawData", false))
+        {
+            out.addProperty("data", DataToString.toString(FormUtils.toData(target), true));
+        }
+
+        return out;
+    }
+
+
+    private static JsonObject setReplayForm(JsonObject args)
+    {
+        Film film = McpToolHelpers.resolveFilm(args);
+        String filmId = film.getId();
+        int replayIndex = optInt(args, "replayIndex", 0);
+        String formPath = optionalString(args, "formPath");
+        Replay replay = requireReplay(film, replayIndex);
+
+        if ((formPath == null || formPath.isEmpty()) && (hasArg(args, "formData") || hasArg(args, "type") || optionalBool(args, "replace", false)))
+        {
+            Form created = createFormFromArgs(args, replay.form.get());
+            replay.form.set(created);
+        }
+
+        Form target = replay.form.get();
+
+        if (target == null && hasArg(args, "model"))
+        {
+            ModelForm mf = new ModelForm();
+            mf.model.set(args.get("model").getAsString());
+            replay.form.set(mf);
+            target = mf;
+        }
+
+        target = resolveForm(target, formPath);
+        applyCommonFormArgs(target, args);
+
+        if (args.has("properties") && args.get("properties").isJsonObject())
+        {
+            applyPropertyMap(target, args.getAsJsonObject("properties"));
+        }
+
+        McpToolHelpers.saveFilm(filmId, film);
+
+        JsonObject out = new JsonObject();
+        out.addProperty("filmId", filmId);
+        out.addProperty("replayIndex", replayIndex);
+        out.addProperty("formPath", formPath == null ? "" : formPath);
+        out.addProperty("formType", target.getFormId());
+        out.addProperty("saved", true);
+
+        return out;
+    }
+
+
+    private static Form createFormFromArgs(JsonObject args, Form existing)
+    {
+        String rawData = optionalString(args, "formData");
+
+        if (rawData != null && !rawData.isEmpty())
+        {
+            BaseType parsed = DataToString.fromString(rawData);
+
+            if (!(parsed instanceof MapType map))
+            {
+                throw new IllegalArgumentException("Invalid SNBT formData");
+            }
+
+            Form parsedForm = FormUtils.fromData(map);
+
+            if (parsedForm == null)
+            {
+                throw new IllegalArgumentException("Could not parse formData into a Form");
+            }
+
+            return parsedForm;
+        }
+
+        String requestedType = optionalString(args, "type");
+
+        if (requestedType != null && !requestedType.isEmpty())
+        {
+            Link link = requestedType.contains(":") ? Link.create(requestedType) : Link.bbs(requestedType);
+            Form created = BBSMod.getForms().create(link);
+
+            if (created == null)
+            {
+                throw new IllegalArgumentException("Unknown form type: " + requestedType);
+            }
+
+            return created;
+        }
+
+        if (existing != null)
+        {
+            return existing;
+        }
+
+        return new ModelForm();
+    }
+
+
+    private static void applyCommonFormArgs(Form target, JsonObject args)
+    {
+        if (target instanceof ModelForm mf)
+        {
+            String model = optionalString(args, "model");
+
+            if (model != null)
+            {
+                mf.model.set(model);
+            }
+
+            String texture = optionalString(args, "texture");
+
+            if (texture != null)
+            {
+                BaseValue texVal = mf.get("texture");
+
+                if (texVal != null)
+                {
+                    applySingleProperty(mf, "texture", args.get("texture"));
+                }
+            }
+        }
+
+        if (hasArg(args, "visible"))
+        {
+            target.visible.set(args.get("visible").getAsBoolean());
+        }
+
+        if (hasArg(args, "name"))
+        {
+            target.name.set(args.get("name").getAsString());
+        }
+
+        if (hasArg(args, "color"))
+        {
+            BaseValue colorVal = target.get("color");
+
+            if (colorVal != null)
+            {
+                applySingleProperty(target, "color", args.get("color"));
+            }
+        }
+
+        if (hasArg(args, "scale"))
+        {
+            Transform copy = target.transform.get().copy();
+            JsonElement s = args.get("scale");
+
+            if (s.isJsonArray())
+            {
+                JsonArray arr = s.getAsJsonArray();
+                copy.scale.set(
+                    arr.size() > 0 ? arr.get(0).getAsFloat() : copy.scale.x,
+                    arr.size() > 1 ? arr.get(1).getAsFloat() : copy.scale.y,
+                    arr.size() > 2 ? arr.get(2).getAsFloat() : copy.scale.z
+                );
+            }
+            else if (s.isJsonPrimitive())
+            {
+                float uniform = s.getAsFloat();
+                copy.scale.set(uniform, uniform, uniform);
+            }
+
+            target.transform.set(copy);
+        }
+
+        if (args.has("transform") && args.get("transform").isJsonObject())
+        {
+            Transform copy = target.transform.get().copy();
+            applyTransform(copy, args.getAsJsonObject("transform"), !optionalBool(args, "radians", false));
+            target.transform.set(copy);
+        }
     }
 
 
@@ -493,13 +713,13 @@ public class BbsAnimationMcpTools
     }
 
 
-    private static JsonObject handlePose(JsonObject args)
+    public static JsonObject handlePose(JsonObject args)
     {
-        String filmId = MinecraftServerTools.requireString(args, "id");
-        int replayIndex = MinecraftServerTools.requireInt(args, "replayIndex");
+        Film film = McpToolHelpers.resolveFilm(args);
+        String filmId = film.getId();
+        int replayIndex = optInt(args, "replayIndex", 0);
         String action = MinecraftServerTools.requireString(args, "action");
         String formPath = optionalString(args, "formPath");
-        Film film = BbsCommonTools.loadFilmOrThrow(filmId);
         Replay replay = requireReplay(film, replayIndex);
         Form root = replay.form.get();
         Form target = resolveForm(root, formPath);
@@ -640,7 +860,7 @@ public class BbsAnimationMcpTools
         }
 
         poseVal.set(copy);
-        BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+        McpToolHelpers.saveFilm(filmId, film);
 
         JsonObject out = new JsonObject();
         out.addProperty("updatedBones", updated);
@@ -674,7 +894,7 @@ public class BbsAnimationMcpTools
         }
 
         poseVal.set(copy);
-        BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+        McpToolHelpers.saveFilm(filmId, film);
 
         JsonObject out = new JsonObject();
         out.addProperty("reset", true);
@@ -730,7 +950,7 @@ public class BbsAnimationMcpTools
             inserted++;
         }
 
-        BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+        McpToolHelpers.saveFilm(filmId, film);
 
         JsonObject out = new JsonObject();
         out.addProperty("inserted", inserted);
@@ -772,7 +992,7 @@ public class BbsAnimationMcpTools
 
         int idx = ch.insert(tick, pose);
         applyOptionalInterp(ch, idx, args);
-        BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+        McpToolHelpers.saveFilm(filmId, film);
 
         JsonObject out = new JsonObject();
         out.addProperty("track", TrackId.property(cleanPath, propName).toKey());
@@ -831,7 +1051,7 @@ public class BbsAnimationMcpTools
         }
 
         mf.actions.set(copy);
-        BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+        McpToolHelpers.saveFilm(filmId, film);
 
         JsonObject out = new JsonObject();
         out.addProperty("slot", slot);
@@ -863,125 +1083,7 @@ public class BbsAnimationMcpTools
     }
 
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    private static JsonObject handleFormPropertyKeyframe(JsonObject args)
-    {
-        String filmId = MinecraftServerTools.requireString(args, "id");
-        int replayIndex = MinecraftServerTools.requireInt(args, "replayIndex");
-        String action = MinecraftServerTools.requireString(args, "action");
-        String formPath = optionalString(args, "formPath");
-        String property = MinecraftServerTools.requireString(args, "property");
-        Film film = BbsCommonTools.loadFilmOrThrow(filmId);
-        Replay replay = requireReplay(film, replayIndex);
-        Form root = replay.form.get();
-
-        if (root == null)
-        {
-            throw new IllegalStateException("Replay has no form");
-        }
-
-        TrackId trackId = TrackId.property(formPath == null ? "" : formPath, property);
-
-        if ("list".equals(action))
-        {
-            KeyframeChannel ch = replay.properties.get(trackId);
-            JsonArray arr = new JsonArray();
-
-            if (ch != null)
-            {
-                int i = 0;
-
-                for (Object kfObj : ch.getKeyframes())
-                {
-                    Keyframe<?> kf = (Keyframe<?>) kfObj;
-                    JsonObject item = new JsonObject();
-                    item.addProperty("index", i++);
-                    item.addProperty("tick", kf.getTick());
-                    item.addProperty("interp", kf.getInterpolation().getKey());
-                    item.addProperty("value", DataToString.toString(ch.getFactory().toData(kf.getValue()), true));
-                    arr.add(item);
-                }
-            }
-
-            JsonObject out = new JsonObject();
-            out.addProperty("track", trackId.toKey());
-            out.add("keyframes", arr);
-
-            return out;
-        }
-
-        if ("delete".equals(action))
-        {
-            KeyframeChannel existing = replay.properties.get(trackId);
-            int removed = existing != null ? deleteFromChannel(existing, args) : 0;
-
-            if (removed > 0)
-            {
-                BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
-            }
-
-            JsonObject out = new JsonObject();
-            out.addProperty("track", trackId.toKey());
-            out.addProperty("removed", removed);
-            out.addProperty("saved", removed > 0);
-
-            return out;
-        }
-
-        KeyframeChannel ch = replay.properties.getOrCreate(root, trackId);
-
-        if (ch == null)
-        {
-            throw new IllegalArgumentException("Property is not keyframeable: " + trackId.toKey());
-        }
-
-        if ("set".equals(action))
-        {
-            float tick = requireFloat(args, "tick");
-            Object val = parseFactoryValue(ch.getFactory(), args.get("value"));
-            int idx = ch.insert(tick, val);
-            applyOptionalInterp(ch, idx, args);
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
-
-            JsonObject out = new JsonObject();
-            out.addProperty("track", trackId.toKey());
-            out.addProperty("index", idx);
-            out.addProperty("tick", tick);
-            out.addProperty("saved", true);
-
-            return out;
-        }
-
-        if ("bulk".equals(action))
-        {
-            JsonArray entries = requireArray(args, "entries");
-            int inserted = 0;
-
-            for (JsonElement el : entries)
-            {
-                JsonObject e = el.getAsJsonObject();
-                float tick = requireFloat(e, "tick");
-                Object val = parseFactoryValue(ch.getFactory(), e.get("value"));
-                int idx = ch.insert(tick, val);
-                applyOptionalInterp(ch, idx, e);
-                inserted++;
-            }
-
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
-
-            JsonObject out = new JsonObject();
-            out.addProperty("track", trackId.toKey());
-            out.addProperty("inserted", inserted);
-            out.addProperty("saved", true);
-
-            return out;
-        }
-
-        throw new IllegalArgumentException("Unsupported action: " + action);
-    }
-
-
-    private static Object parseFactoryValue(IKeyframeFactory<?> factory, JsonElement el)
+    public static Object parseFactoryValue(IKeyframeFactory<?> factory, JsonElement el)
     {
         if (el == null || el.isJsonNull())
         {
@@ -1002,50 +1104,12 @@ public class BbsAnimationMcpTools
     }
 
 
-    private static int deleteFromChannel(KeyframeChannel<?> ch, JsonObject args)
+    private static JsonObject handleBodyPartsAction(JsonObject args, String action)
     {
-        if (args.has("index") && !args.get("index").isJsonNull())
-        {
-            int idx = args.get("index").getAsInt();
-
-            if (idx >= 0 && idx < ch.getKeyframes().size())
-            {
-                ch.remove(idx);
-
-                return 1;
-            }
-
-            return 0;
-        }
-
-        if (args.has("tick") && !args.get("tick").isJsonNull())
-        {
-            float target = args.get("tick").getAsFloat();
-
-            for (int i = 0; i < ch.getKeyframes().size(); i++)
-            {
-                if (Math.abs(ch.get(i).getTick() - target) < 0.001F)
-                {
-                    ch.remove(i);
-
-                    return 1;
-                }
-            }
-
-            return 0;
-        }
-
-        throw new IllegalArgumentException("Specify index or tick to delete");
-    }
-
-
-    private static JsonObject handleBodyParts(JsonObject args)
-    {
-        String filmId = MinecraftServerTools.requireString(args, "id");
-        int replayIndex = MinecraftServerTools.requireInt(args, "replayIndex");
-        String action = MinecraftServerTools.requireString(args, "action");
+        Film film = McpToolHelpers.resolveFilm(args);
+        String filmId = film.getId();
+        int replayIndex = optInt(args, "replayIndex", 0);
         String parentPath = optionalString(args, "parentPath");
-        Film film = BbsCommonTools.loadFilmOrThrow(filmId);
         Replay replay = requireReplay(film, replayIndex);
         Form parent = resolveForm(replay.form.get(), parentPath);
 
@@ -1070,6 +1134,8 @@ public class BbsAnimationMcpTools
                 throw new IllegalArgumentException("Unknown formType: " + formType);
             }
 
+            applyCommonFormArgs(child, args);
+
             if (args.has("properties") && args.get("properties").isJsonObject())
             {
                 applyPropertyMap(child, args.getAsJsonObject("properties"));
@@ -1079,7 +1145,7 @@ public class BbsAnimationMcpTools
             part.setForm(child);
             applyBodyPartArgs(part, args);
             parent.parts.addBodyPart(part);
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+            McpToolHelpers.saveFilm(filmId, film);
 
             JsonObject out = new JsonObject();
             out.addProperty("partId", part.getId());
@@ -1103,12 +1169,17 @@ public class BbsAnimationMcpTools
         {
             applyBodyPartArgs(part, args);
 
-            if (args.has("properties") && args.get("properties").isJsonObject() && part.getForm() != null)
+            if (part.getForm() != null)
             {
-                applyPropertyMap(part.getForm(), args.getAsJsonObject("properties"));
+                applyCommonFormArgs(part.getForm(), args);
+
+                if (args.has("properties") && args.get("properties").isJsonObject())
+                {
+                    applyPropertyMap(part.getForm(), args.getAsJsonObject("properties"));
+                }
             }
 
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+            McpToolHelpers.saveFilm(filmId, film);
 
             JsonObject out = new JsonObject();
             out.addProperty("partId", part.getId());
@@ -1121,7 +1192,7 @@ public class BbsAnimationMcpTools
         if ("remove".equals(action))
         {
             parent.parts.removeBodyPart(part);
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+            McpToolHelpers.saveFilm(filmId, film);
 
             JsonObject out = new JsonObject();
             out.addProperty("removed", partId);
@@ -1134,7 +1205,7 @@ public class BbsAnimationMcpTools
         {
             int index = MinecraftServerTools.requireInt(args, "index");
             parent.parts.moveBodyPart(part, index);
-            BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+            McpToolHelpers.saveFilm(filmId, film);
 
             JsonObject out = new JsonObject();
             out.addProperty("partId", partId);
@@ -1225,7 +1296,7 @@ public class BbsAnimationMcpTools
     }
 
 
-    private static void applyOptionalInterp(KeyframeChannel<?> ch, int idx, JsonObject obj)
+    public static void applyOptionalInterp(KeyframeChannel<?> ch, int idx, JsonObject obj)
     {
         if (idx >= 0 && obj.has("interp") && !obj.get("interp").isJsonNull())
         {
@@ -1286,69 +1357,41 @@ public class BbsAnimationMcpTools
     }
 
 
-    private static JsonObject poseSchema()
+    private static JsonObject formSchema()
     {
-        return MinecraftServerTools.schema(new String[] {"id", "replayIndex", "action"},
-            "id", "string", "Film ID",
-            "replayIndex", "integer", "Replay index",
-            "action", "string", "get | set_bone | reset | keyframe_bone | keyframe_pose | list_tracks | actions_set",
-            "formPath", "string", "Optional nested body-part form path",
-            "overlay", "boolean", "Target pose_overlay instead of pose (default false)",
-            "radians", "boolean", "Interpret rotations as radians instead of degrees (default false)",
-            "bone", "string", "Bone/limb name",
-            "bones", "object", "Map of boneName -> {translate, rotate, scale, fix, visible, color, lighting} (or array of bone names for reset)",
-            "translate", "array", "[x, y, z] translation",
-            "rotate", "array", "[x, y, z] rotation in degrees (or radians if radians=true)",
-            "scale", "array", "[x, y, z] scale",
-            "tick", "number", "Keyframe tick (for keyframe_bone / keyframe_pose / actions_set)",
-            "interp", "string", "Interpolation key (e.g. linear, cubic_inout, bezier)",
-            "entries", "array", "Bulk array for keyframe_bone: [{bone, tick, translate?, rotate?, scale?, interp?}]",
-            "fromCurrent", "boolean", "For keyframe_pose: start from current pose (default true)",
-            "slot", "string", "For actions_set: action slot name (e.g. idle, running)",
-            "name", "string", "For actions_set: animation name",
-            "loop", "boolean", "For actions_set: loop flag",
-            "speed", "number", "For actions_set: playback speed",
-            "fade", "number", "For actions_set: fade ticks",
-            "remove", "boolean", "For actions_set: remove slot override"
-        );
-    }
-
-
-    private static JsonObject formPropertyKeyframeSchema()
-    {
-        return MinecraftServerTools.schema(new String[] {"id", "replayIndex", "action", "property"},
-            "id", "string", "Film ID",
-            "replayIndex", "integer", "Replay index",
-            "action", "string", "list | set | bulk | delete",
-            "formPath", "string", "Optional nested body-part form path",
-            "property", "string", "Form property name (e.g. transform, color, visible, intensity, air)",
-            "tick", "number", "Keyframe tick",
-            "value", "string", "Keyframe value (primitive, JSON, or BBS SNBT string)",
-            "interp", "string", "Optional interpolation key",
-            "entries", "array", "For bulk: [{tick, value, interp?}]",
-            "index", "integer", "For delete: keyframe index"
-        );
-    }
-
-
-    private static JsonObject bodyPartsSchema()
-    {
-        return MinecraftServerTools.schema(new String[] {"id", "replayIndex", "action"},
-            "id", "string", "Film ID",
-            "replayIndex", "integer", "Replay index",
-            "action", "string", "list | add | set | remove | reorder",
-            "parentPath", "string", "Optional parent body-part path for nested hierarchies",
-            "partId", "string", "Stable BodyPart ID (for set/remove/reorder)",
-            "formType", "string", "For add: registered form type (e.g. bbs:item, bbs:point_light, bbs:model, bbs:particle)",
-            "bone", "string", "Bone/limb name to attach to",
-            "transform", "object", "{translate: [x,y,z], rotate: [x,y,z], scale: [x,y,z]}",
-            "radians", "boolean", "Interpret transform rotate as radians (default false)",
-            "useTarget", "boolean", "Use target transform flag",
+        JsonObject schema = MinecraftServerTools.schema(new String[] {"action"},
+            "action", "string", "types | models | model_inspect | inspect | set | parts_list | part_add | part_set | part_remove | part_reorder | morph_get | morph_set | morph_clear",
+            "id", "string", "Film ID (optional if a film is currently open)",
+            "replayIndex", "integer", "Replay index (default 0)",
+            "formPath", "string", "Optional nested body-part form path (e.g. '0' or 'head/0')",
+            "parentPath", "string", "Optional parent body-part path for parts_* actions",
+            "partId", "string", "Stable BodyPart ID (part_set/part_remove/part_reorder)",
+            "type", "string", "Form type ID (for types schema query, set replace, or formType alias)",
+            "formType", "string", "Registered form type for part_add (e.g. bbs:item, bbs:point_light, bbs:model)",
+            "query", "string", "Case-insensitive filter substring for models",
+            "limit", "integer", "Max results for models (default 100)",
+            "model", "string", "Model key (model_inspect, set, or morph_set)",
+            "texture", "string", "Model texture link path (set)",
+            "visible", "boolean", "Form visibility (set / part_*)",
+            "name", "string", "Form display name",
+            "color", "string", "Color hex string or ARGB integer (set)",
+            "replace", "boolean", "Force replacing existing form when setting (set)",
+            "formData", "string", "Full serialized Form SNBT string (set)",
+            "form", "string", "Serialized Form SNBT string (morph_set)",
+            "target", "string", "ai (default) | user (for morph_*)",
+            "includeRawData", "boolean", "Include full SNBT dump in inspect (default false)",
+            "bone", "string", "Parent bone/limb name for part_add/part_set",
+            "useTarget", "boolean", "Use target transform flag (part_add/part_set)",
             "inheritPosition", "boolean", "Inherit parent position (default true)",
             "inheritRotation", "boolean", "Inherit parent rotation (default true)",
             "inheritScale", "boolean", "Inherit parent scale (default true)",
-            "properties", "object", "Initial or updated property map for the child form",
-            "index", "integer", "For reorder: target index"
+            "radians", "boolean", "Interpret transform rotate as radians (default false)",
+            "index", "integer", "Target index (part_reorder)"
         );
+        JsonObject props = schema.getAsJsonObject("properties");
+        McpToolHelpers.addObjectProp(props, "properties", "Key->value property overrides applied via Form property system (e.g. {color: '#FFFFFFFF', intensity: 2.0})");
+        McpToolHelpers.addObjectProp(props, "transform", "Form or BodyPart transform: {translate: [x,y,z], rotate: [x,y,z], scale: [x,y,z]}");
+
+        return schema;
     }
 }

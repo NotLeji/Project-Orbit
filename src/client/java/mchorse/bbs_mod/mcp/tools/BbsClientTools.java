@@ -6,161 +6,262 @@ import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.data.DataToString;
-import mchorse.bbs_mod.data.types.BaseType;
-import mchorse.bbs_mod.data.types.StringType;
+import mchorse.bbs_mod.film.BaseFilmController;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.forms.FormUtils;
-import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.mcp.McpDispatcher;
 import mchorse.bbs_mod.mcp.McpProtocol;
 import mchorse.bbs_mod.mcp.McpTool;
 import mchorse.bbs_mod.mcp.McpToolRegistry;
 import mchorse.bbs_mod.mcp.agent.McpAgentManager;
 import mchorse.bbs_mod.mcp.vision.McpCameraPose;
-import mchorse.bbs_mod.mcp.vision.McpVisionRenderer;
 import mchorse.bbs_mod.mcp.workspace.McpWorkspace;
 import mchorse.bbs_mod.physics.client.scene.FilmScenes;
-import mchorse.bbs_mod.settings.values.base.BaseValue;
-import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
+import mchorse.bbs_mod.ui.dashboard.textures.UITextureManagerPanel;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.ui.model_blocks.UIModelBlockPanel;
+import mchorse.bbs_mod.ui.model_editor.UIModelEditorPanel;
 import mchorse.bbs_mod.ui.morphing.UIMorphingPanel;
+import mchorse.bbs_mod.ui.particles.UIParticleSchemePanel;
 import mchorse.bbs_mod.ui.pov.PovOverlayGizmo;
+import mchorse.bbs_mod.ui.utility.audio.UIAudioEditorPanel;
 import mchorse.bbs_mod.utils.clips.Clip;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.util.ScreenshotRecorder;
 
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
+import java.util.function.Supplier;
 
 /**
- * Client-side BBS MCP tools for playback, camera, forms, UI, and screenshots.
+ * Unified client-side BBS MCP tools for playback, UI/dashboard control, and live
+ * synchronization across disk, UIFilmPanel, McpWorkspace, and active world film controllers.
  */
 public class BbsClientTools
 {
     public static void register(McpToolRegistry registry)
     {
         registry.register(new McpTool(
-            "bbs_film_playback",
-            "Control active AI workspace film (or user UI UIFilmPanel when target=user_ui and mcpAllowUserControl=true).",
+            "bbs_playback",
+            "Unified playback and world-film controller for AI workspace, user UI panel (target=user_ui), or synchronized auto target (status, play, pause, stop, seek, restart, world_play, world_stop, world_list).",
             true,
             playbackSchema(),
             (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> controlPlayback(args)).toString())
         ));
 
         registry.register(new McpTool(
-            "bbs_camera_get",
-            "Inspect active AI workspace Camera state and camera clips (or specified film id).",
-            false,
-            cameraGetSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> getCameraState(args)).toString())
-        ));
-
-        registry.register(new McpTool(
-            "bbs_camera_set_clip",
-            "Update an existing camera clip's properties in the active AI workspace film (or optional film id) by clip index.",
+            "bbs_ui",
+            "Inspect Minecraft/BBS UI state, open any dashboard panel (film, morphing, model_blocks, particles, model_editor, textures, audio), explicitly sync live UI/workspace/world films, or read/write BBS settings.",
             true,
-            cameraSetClipSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> setCameraClip(args)).toString())
+            uiSchema(),
+            (args) -> McpProtocol.textResult(handleUiTool(args).toString())
         ));
 
-        registry.register(new McpTool(
-            "bbs_form_list_models",
-            "List available model keys in ModelManager.",
-            false,
-            MinecraftServerTools.objectSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(BbsClientTools::listModels).toString())
-        ));
-
-        registry.register(new McpTool(
-            "bbs_form_inspect",
-            "Inspect a replay's form in the active AI workspace film (or optional film id).",
-            false,
-            replayIndexSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> inspectForm(args)).toString())
-        ));
-
-        registry.register(new McpTool(
-            "bbs_form_set_property",
-            "Update a form property on a replay in the active AI workspace film (or optional film id).",
-            true,
-            formSetPropSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> setFormProperty(args)).toString())
-        ));
-
-        registry.register(new McpTool(
-            "bbs_screenshot",
-            "Capture an offscreen AI vision PNG (or user screen if target=user_screen and mcpAllowUserControl is true).",
-            false,
-            MinecraftServerTools.schema(new String[] {}, "target", "string", "ai_workspace (default) | user_screen"),
-            BbsClientTools::captureScreenshot
-        ));
-
-        registry.register(new McpTool(
-            "bbs_ui_state",
-            "Inspect the currently open Minecraft/BBS UI screen and dashboard panel.",
-            false,
-            MinecraftServerTools.objectSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(BbsClientTools::getUiState).toString())
-        ));
-
-        registry.register(new McpTool(
-            "bbs_ui_open_dashboard",
-            "Open the BBS dashboard (optionally switching to a panel: film, model, morphing).",
-            true,
-            openDashboardSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> openDashboard(args)).toString())
-        ));
-
-        BbsCommonTools.setFilmBridge(new BbsCommonTools.FilmBridge()
-        {
-            @Override
-            public Film getOpenFilm(String id)
-            {
-                MinecraftClient mc = MinecraftClient.getInstance();
-
-                if (mc != null && !mc.isOnThread())
-                {
-                    return McpDispatcher.runOnClient(() -> getOpenFilmOnClient(id));
-                }
-
-                return getOpenFilmOnClient(id);
-            }
-
-
-            @Override
-            public void onFilmMutated(String id, Film film)
-            {
-                MinecraftClient mc = MinecraftClient.getInstance();
-
-                if (mc != null && !mc.isOnThread())
-                {
-                    mc.execute(() -> onFilmMutatedOnClient(id, film));
-
-                    return;
-                }
-
-                onFilmMutatedOnClient(id, film);
-            }
-        });
+        installClientBridges();
 
         BbsClientExtraTools.register(registry);
         BbsDirectorClientTools.register(registry);
     }
 
 
+    private static void installClientBridges()
+    {
+        McpToolHelpers.setFilmBridge(new McpToolHelpers.FilmBridge()
+        {
+            @Override
+            public String getActiveFilmId()
+            {
+                return runOnClientSync(BbsClientTools::getActiveFilmIdOnClient);
+            }
+
+
+            @Override
+            public Film getOpenFilm(String id)
+            {
+                return runOnClientSync(() -> getOpenFilmOnClient(id));
+            }
+
+
+            @Override
+            public void onFilmMutated(String id, Film film)
+            {
+                executeOnClient(() -> onFilmMutatedOnClient(id, film));
+            }
+
+
+            @Override
+            public void onFilmOpened(String id, Film film, boolean openUi)
+            {
+                executeOnClient(() ->
+                {
+                    if (film != null)
+                    {
+                        McpWorkspace.getDefault().openFilm(film);
+                    }
+                    else
+                    {
+                        McpWorkspace.getDefault().openFilm(id);
+                    }
+
+                    if (openUi)
+                    {
+                        openFilmInPanel(id);
+                    }
+                });
+            }
+
+
+            @Override
+            public void onFilmClosed(String id)
+            {
+                executeOnClient(() ->
+                {
+                    McpWorkspace ws = McpWorkspace.getDefault();
+
+                    if (id == null || id.isEmpty() || id.equals(ws.getActiveFilmId()))
+                    {
+                        ws.closeFilm();
+                    }
+                });
+            }
+
+
+            @Override
+            public void onFilmDeleted(String id)
+            {
+                executeOnClient(() -> onFilmDeletedOnClient(id));
+            }
+
+
+            @Override
+            public void onFilmRenamed(String oldId, String newId)
+            {
+                executeOnClient(() -> onFilmRenamedOnClient(oldId, newId));
+            }
+        });
+
+        McpToolHelpers.setClientAssetSupplier(BbsDirectorClientTools::supplyClientAssets);
+        McpToolHelpers.setClientModelBridge(new McpToolHelpers.ClientModelBridge()
+        {
+            @Override
+            public JsonObject listOrSearchModels(String query, int limit)
+            {
+                return BbsClientTools.listOrSearchModels(query, limit);
+            }
+
+
+            @Override
+            public JsonObject inspectModel(String modelKey)
+            {
+                return BbsDirectorClientTools.inspectModel(modelKey);
+            }
+        });
+        McpToolHelpers.setClientBakeBridge(BbsClientExtraTools::bakeReplay);
+        McpToolHelpers.setClientPhysicsBridge(BbsDirectorClientTools::handlePhysicsScene);
+        McpToolHelpers.setClientRecordBridge((filmId) -> executeOnClient(() ->
+        {
+            if (filmId == null || filmId.isEmpty())
+            {
+                return;
+            }
+
+            Film film = BBSMod.getFilms().load(filmId);
+
+            if (film != null)
+            {
+                onFilmMutatedOnClient(filmId, film);
+            }
+        }));
+        BbsCommonTools.setClientSessionSupplier(BbsClientExtraTools::getSessionStatus);
+    }
+
+
+    private static <T> T runOnClientSync(Supplier<T> task)
+    {
+        MinecraftClient mc = MinecraftClient.getInstance();
+
+        if (mc != null && !mc.isOnThread())
+        {
+            return McpDispatcher.runOnClient(task);
+        }
+
+        return task.get();
+    }
+
+
+    private static void executeOnClient(Runnable task)
+    {
+        MinecraftClient mc = MinecraftClient.getInstance();
+
+        if (mc != null && !mc.isOnThread())
+        {
+            mc.execute(task);
+
+            return;
+        }
+
+        task.run();
+    }
+
+
+    private static String getActiveFilmIdOnClient()
+    {
+        UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
+        UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
+
+        if (panel != null && panel.getData() != null && !panel.getData().getId().isEmpty())
+        {
+            return panel.getData().getId();
+        }
+
+        String wsId = McpWorkspace.getDefault().getActiveFilmId();
+
+        if (wsId != null && !wsId.isEmpty())
+        {
+            return wsId;
+        }
+
+        for (BaseFilmController controller : BBSModClient.getFilms().getControllers())
+        {
+            if (controller.film != null && !controller.film.getId().isEmpty())
+            {
+                return controller.film.getId();
+            }
+        }
+
+        return "";
+    }
+
+
     private static Film getOpenFilmOnClient(String id)
     {
-        UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
+        UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
+        UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
 
         if (panel != null && panel.getData() != null && id.equals(panel.getData().getId()))
         {
             return panel.getData();
+        }
+
+        Film wsFilm = McpWorkspace.getDefault().getActiveFilm();
+
+        if (wsFilm != null && id.equals(wsFilm.getId()))
+        {
+            return wsFilm;
+        }
+
+        for (BaseFilmController controller : BBSModClient.getFilms().getControllers())
+        {
+            if (controller.film != null && id.equals(controller.film.getId()))
+            {
+                return controller.film;
+            }
         }
 
         return null;
@@ -171,36 +272,113 @@ public class BbsClientTools
     {
         McpWorkspace.getDefault().onFilmMutated(id, film);
 
-        UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
+        UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
+        UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
 
         if (panel != null && panel.getData() != null && id.equals(panel.getData().getId()))
         {
-            if (film != panel.getData())
-            {
-                int savedCursor = panel.getCursor();
-                int savedPov = panel.getController() != null ? panel.getController().getPovMode() : 0;
-                panel.fill(film);
-                panel.setCursor(savedCursor);
+            syncPanelWithFilm(panel, film);
+        }
 
-                if (panel.getController() != null)
+        for (BaseFilmController controller : BBSModClient.getFilms().getControllers())
+        {
+            if (controller.film != null && id.equals(controller.film.getId()))
+            {
+                if (controller.film != film)
                 {
-                    panel.getController().setPov(savedPov);
+                    controller.film.fromData(film.toData());
+                    controller.film.setId(id);
                 }
+
+                controller.createEntities();
             }
-            else
+        }
+    }
+
+
+    private static void syncPanelWithFilm(UIFilmPanel panel, Film film)
+    {
+        if (film != panel.getData())
+        {
+            int savedCursor = panel.getCursor();
+            int savedPov = panel.getController() != null ? panel.getController().getPovMode() : 0;
+            panel.fill(film);
+            panel.setCursor(savedCursor);
+
+            if (panel.getController() != null)
             {
-                panel.cameraEditor.setClips(film.camera);
-                panel.replayEditor.setFilm(film);
+                panel.getController().setPov(savedPov);
+            }
+        }
+        else
+        {
+            panel.getRunner().setWork(film.camera);
+            panel.cameraEditor.setClips(film.camera);
+            panel.cameraEditor.fillData();
+            panel.replayEditor.setFilm(film);
+
+            if (panel.actionEditor != null)
+            {
+                Replay selected = panel.replayEditor.getReplay();
+                panel.actionEditor.setClips(selected == null ? null : selected.actions);
+                panel.actionEditor.fillData();
             }
 
-            if (panel.getController() != null && panel.getController().editorController != null)
+            if (panel.povEditor != null)
             {
-                FilmScenes.onShutdown(panel.getController().editorController);
+                panel.povEditor.setFilm(film);
             }
 
-            if (panel.isVisible())
+            if (panel.getController() != null)
             {
-                panel.preview.syncFromFilm(film);
+                panel.getController().createEntities();
+            }
+        }
+
+        if (panel.getController() != null && panel.getController().editorController != null)
+        {
+            FilmScenes.onShutdown(panel.getController().editorController);
+        }
+
+        if (panel.preview != null)
+        {
+            panel.preview.syncFromFilm(film);
+        }
+    }
+
+
+    private static void onFilmDeletedOnClient(String id)
+    {
+        McpWorkspace.getDefault().onFilmDeleted(id);
+        BBSModClient.getFilms().stopFilm(id);
+
+        UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
+        UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
+
+        if (panel != null && panel.getData() != null && id.equals(panel.getData().getId()))
+        {
+            panel.fill(null);
+        }
+    }
+
+
+    private static void onFilmRenamedOnClient(String oldId, String newId)
+    {
+        McpWorkspace.getDefault().onFilmRenamed(oldId, newId);
+
+        UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
+        UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
+
+        if (panel != null && panel.getData() != null && oldId.equals(panel.getData().getId()))
+        {
+            panel.getData().setId(newId);
+        }
+
+        for (BaseFilmController controller : BBSModClient.getFilms().getControllers())
+        {
+            if (controller.film != null && oldId.equals(controller.film.getId()))
+            {
+                controller.film.setId(newId);
             }
         }
     }
@@ -208,122 +386,141 @@ public class BbsClientTools
 
     private static JsonObject controlPlayback(JsonObject args)
     {
-        String action = MinecraftServerTools.requireString(args, "action");
-        String target = args.has("target") && !args.get("target").isJsonNull() ? args.get("target").getAsString() : "ai_workspace";
+        String action = MinecraftServerTools.requireString(args, "action").toLowerCase(Locale.ROOT);
+        String target = McpToolHelpers.optionalString(args, "target", "auto").toLowerCase(Locale.ROOT);
+        McpWorkspace ws = McpWorkspace.getDefault();
 
-        if ("user_ui".equalsIgnoreCase(target))
+        if ("world_list".equals(action))
         {
-            McpWorkspace.assertUserUiAllowed("bbs_film_playback", McpAgentManager.isUserControlAllowed());
+            return ws.buildWorldFilmsListJson();
+        }
 
-            UIDashboard dashboard = BBSModClient.getDashboard();
-            UIFilmPanel panel = dashboard.getPanel(UIFilmPanel.class);
+        if ("world_play".equals(action))
+        {
+            Film film = McpToolHelpers.resolveFilm(args);
+            boolean withCamera = McpToolHelpers.optionalBool(args, "withCamera", false);
 
-            if ("status".equals(action))
+            if (withCamera)
             {
-                JsonObject out = new JsonObject();
-                out.addProperty("target", "user_ui");
-                out.addProperty("open", panel != null && panel.getData() != null);
-                out.addProperty("running", panel != null && panel.isRunning());
-                out.addProperty("cursor", panel != null ? panel.getCursor() : 0);
-
-                if (panel != null && panel.getData() != null)
-                {
-                    out.addProperty("filmId", panel.getData().getId());
-                }
-
-                return out;
+                McpWorkspace.assertUserUiAllowed("bbs_playback world_play withCamera", McpAgentManager.isUserControlAllowed());
             }
 
-            if ("open".equals(action))
-            {
-                panel = openFilmInPanel(MinecraftServerTools.requireString(args, "id"));
-            }
-            else
-            {
-                panel = requireOpenPanel();
+            BBSModClient.getFilms().playFilm(film.getId(), withCamera);
 
-                if ("play".equals(action) && !panel.isRunning())
-                {
-                    panel.togglePlayback();
-                }
-                else if ("pause".equals(action) && panel.isRunning())
-                {
-                    panel.togglePlayback();
-                }
-                else if ("stop".equals(action))
-                {
-                    if (panel.isRunning())
-                    {
-                        panel.togglePlayback();
-                    }
+            return ws.buildWorldFilmsListJson();
+        }
 
-                    panel.setCursor(0);
-                }
-                else if ("seek".equals(action))
-                {
-                    panel.setCursor(MinecraftServerTools.requireInt(args, "tick"));
-                }
-                else if ("restart".equals(action))
-                {
-                    panel.restartActions();
-                }
-            }
+        if ("world_stop".equals(action))
+        {
+            Film film = McpToolHelpers.resolveFilm(args);
+            BBSModClient.getFilms().stopFilm(film.getId());
 
+            return ws.buildWorldFilmsListJson();
+        }
+
+        if ("user_ui".equals(target))
+        {
+            McpWorkspace.assertUserUiAllowed("bbs_playback user_ui", McpAgentManager.isUserControlAllowed());
+
+            return controlUserUiPlayback(action, args);
+        }
+
+        if ("status".equals(action))
+        {
             JsonObject out = new JsonObject();
-            out.addProperty("target", "user_ui");
-            out.addProperty("running", panel.isRunning());
-            out.addProperty("cursor", panel.getCursor());
+            out.addProperty("target", target);
+            out.addProperty("running", ws.isPlaying());
+            out.addProperty("cursor", ws.getCursor());
+            out.addProperty("filmId", ws.getActiveFilmId());
 
-            if (panel.getData() != null)
+            UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
+            UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
+
+            if (panel != null && panel.getData() != null)
             {
-                out.addProperty("filmId", panel.getData().getId());
+                JsonObject ui = new JsonObject();
+                ui.addProperty("filmId", panel.getData().getId());
+                ui.addProperty("running", panel.isRunning());
+                ui.addProperty("cursor", panel.getCursor());
+                out.add("userPanel", ui);
             }
 
             return out;
         }
 
-        McpWorkspace ws = McpWorkspace.getDefault();
-
-        if ("open".equals(action))
-        {
-            ws.openFilm(MinecraftServerTools.requireString(args, "id"));
-        }
-        else if ("play".equals(action))
+        if (McpToolHelpers.hasArg(args, "id") && !"pause".equals(action) && !"stop".equals(action))
         {
             ws.resolveOrOpenFilm(args);
-            ws.play();
         }
-        else if ("pause".equals(action))
+
+        UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
+        UIFilmPanel openPanel = "auto".equals(target) && dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
+        boolean syncOpenPanel = openPanel != null && openPanel.getData() != null && McpAgentManager.isUserControlAllowed();
+
+        switch (action)
         {
-            ws.pause();
-        }
-        else if ("stop".equals(action))
-        {
-            ws.pause();
-            ws.seek(0);
-        }
-        else if ("seek".equals(action))
-        {
-            if (args.has("id") && !args.get("id").isJsonNull())
-            {
+            case "play":
                 ws.resolveOrOpenFilm(args);
-            }
+                ws.play();
 
-            ws.seek(MinecraftServerTools.requireInt(args, "tick"));
-        }
-        else if ("restart".equals(action))
-        {
-            ws.seek(0);
+                if (syncOpenPanel && !openPanel.isRunning())
+                {
+                    openPanel.togglePlayback();
+                }
+                break;
+            case "pause":
+                ws.pause();
 
-            if (ws.getController() != null)
+                if (syncOpenPanel && openPanel.isRunning())
+                {
+                    openPanel.togglePlayback();
+                }
+                break;
+            case "stop":
+                ws.pause();
+                ws.seek(0);
+
+                if (syncOpenPanel)
+                {
+                    if (openPanel.isRunning())
+                    {
+                        openPanel.togglePlayback();
+                    }
+
+                    openPanel.setCursor(0);
+                }
+                break;
+            case "seek":
             {
-                ws.getController().createEntities();
-                ws.getController().seek(0, 0F);
+                int tick = MinecraftServerTools.requireInt(args, "tick");
+                ws.seek(tick);
+
+                if (syncOpenPanel)
+                {
+                    openPanel.setCursor(tick);
+                }
+                break;
             }
+            case "restart":
+                ws.seek(0);
+
+                if (ws.getController() != null)
+                {
+                    ws.getController().createEntities();
+                    ws.getController().seek(0, 0F);
+                }
+
+                if (syncOpenPanel)
+                {
+                    openPanel.restartActions();
+                }
+                break;
+            default:
+                throw new IllegalArgumentException("Unsupported bbs_playback action: " + action);
         }
 
         JsonObject out = new JsonObject();
-        out.addProperty("target", "ai_workspace");
+        out.addProperty("target", target);
         out.addProperty("running", ws.isPlaying());
         out.addProperty("cursor", ws.getCursor());
         out.addProperty("filmId", ws.getActiveFilmId());
@@ -332,7 +529,85 @@ public class BbsClientTools
     }
 
 
-    private static JsonObject getCameraState(JsonObject args)
+    private static JsonObject controlUserUiPlayback(String action, JsonObject args)
+    {
+        UIDashboard dashboard = BBSModClient.getDashboard();
+        UIFilmPanel panel = dashboard.getPanel(UIFilmPanel.class);
+
+        if ("status".equals(action))
+        {
+            JsonObject out = new JsonObject();
+            out.addProperty("target", "user_ui");
+            out.addProperty("open", panel != null && panel.getData() != null);
+            out.addProperty("running", panel != null && panel.isRunning());
+            out.addProperty("cursor", panel != null ? panel.getCursor() : 0);
+
+            if (panel != null && panel.getData() != null)
+            {
+                out.addProperty("filmId", panel.getData().getId());
+            }
+
+            return out;
+        }
+
+        panel = openOrRequirePanel(args);
+
+        if ("play".equals(action) && !panel.isRunning())
+        {
+            panel.togglePlayback();
+        }
+        else if ("pause".equals(action) && panel.isRunning())
+        {
+            panel.togglePlayback();
+        }
+        else if ("stop".equals(action))
+        {
+            if (panel.isRunning())
+            {
+                panel.togglePlayback();
+            }
+
+            panel.setCursor(0);
+        }
+        else if ("seek".equals(action))
+        {
+            panel.setCursor(MinecraftServerTools.requireInt(args, "tick"));
+        }
+        else if ("restart".equals(action))
+        {
+            panel.restartActions();
+        }
+        else if (!"play".equals(action) && !"pause".equals(action))
+        {
+            throw new IllegalArgumentException("Unsupported bbs_playback action: " + action);
+        }
+
+        JsonObject out = new JsonObject();
+        out.addProperty("target", "user_ui");
+        out.addProperty("running", panel.isRunning());
+        out.addProperty("cursor", panel.getCursor());
+
+        if (panel.getData() != null)
+        {
+            out.addProperty("filmId", panel.getData().getId());
+        }
+
+        return out;
+    }
+
+
+    private static UIFilmPanel openOrRequirePanel(JsonObject args)
+    {
+        if (McpToolHelpers.hasArg(args, "id"))
+        {
+            return openFilmInPanel(args.get("id").getAsString());
+        }
+
+        return requireOpenPanel();
+    }
+
+
+    public static JsonObject getCameraState(JsonObject args)
     {
         McpWorkspace ws = McpWorkspace.getDefault();
         McpCameraPose wsPose = ws.getCurrentCameraPose(McpCameraPose.DEFAULT_WIDTH, McpCameraPose.DEFAULT_HEIGHT);
@@ -356,7 +631,7 @@ public class BbsClientTools
 
         if (args.has("id") && !args.get("id").isJsonNull())
         {
-            film = BbsCommonTools.loadFilmOrThrow(args.get("id").getAsString());
+            film = McpToolHelpers.loadFilmOrThrow(args.get("id").getAsString());
         }
         else if (ws.getActiveFilm() != null)
         {
@@ -364,7 +639,8 @@ public class BbsClientTools
         }
         else
         {
-            UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
+            UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
+            UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
 
             if (panel != null)
             {
@@ -404,58 +680,30 @@ public class BbsClientTools
     }
 
 
-    private static JsonObject setCameraClip(JsonObject args)
+    private static JsonObject listOrSearchModels(String query, int limit)
     {
-        int index = MinecraftServerTools.requireInt(args, "index");
-        Film film = McpWorkspace.getDefault().resolveOrOpenFilm(args);
-        List<Clip> clips = film.camera.get();
-
-        if (index < 0 || index >= clips.size())
-        {
-            throw new IllegalArgumentException("Invalid clip index: " + index);
-        }
-
-        Clip clip = clips.get(index);
-
-        if (args.has("tick") && !args.get("tick").isJsonNull())
-        {
-            clip.tick.set(args.get("tick").getAsInt());
-        }
-
-        if (args.has("duration") && !args.get("duration").isJsonNull())
-        {
-            clip.duration.set(args.get("duration").getAsInt());
-        }
-
-        if (args.has("layer") && !args.get("layer").isJsonNull())
-        {
-            clip.layer.set(args.get("layer").getAsInt());
-        }
-
-        BbsPovMcpTools.applyClipArgs(clip, args);
-        BbsCommonTools.saveFilmToDiskAndBridge(film.getId(), film);
-
-        JsonObject out = new JsonObject();
-        out.addProperty("index", index);
-        out.addProperty("tick", clip.tick.get());
-        out.addProperty("duration", clip.duration.get());
-        out.addProperty("layer", clip.layer.get());
-        out.addProperty("saved", true);
-
-        return out;
-    }
-
-
-    private static JsonObject listModels()
-    {
-        JsonArray arr = new JsonArray();
+        String q = query == null ? "" : query.toLowerCase(Locale.ROOT);
+        int capped = limit <= 0 ? 100 : Math.min(500, limit);
+        List<String> matches = new ArrayList<>();
 
         for (String key : BBSModClient.getModels().getAvailableKeys())
         {
-            arr.add(key);
+            if (q.isEmpty() || key.toLowerCase(Locale.ROOT).contains(q))
+            {
+                matches.add(key);
+            }
+        }
+
+        JsonArray arr = new JsonArray();
+        int end = Math.min(matches.size(), capped);
+
+        for (int i = 0; i < end; i++)
+        {
+            arr.add(matches.get(i));
         }
 
         JsonObject out = new JsonObject();
+        out.addProperty("total", matches.size());
         out.addProperty("count", arr.size());
         out.add("models", arr);
 
@@ -463,100 +711,16 @@ public class BbsClientTools
     }
 
 
-    private static JsonObject inspectForm(JsonObject args)
-    {
-        int replayIndex = args.has("replayIndex") && !args.get("replayIndex").isJsonNull()
-            ? args.get("replayIndex").getAsInt()
-            : 0;
-        Film film = McpWorkspace.getDefault().resolveOrOpenFilm(args);
-        Form form = requireReplay(film, replayIndex).form.get();
-        JsonObject out = new JsonObject();
-        out.addProperty("filmId", film.getId());
-        out.addProperty("replayIndex", replayIndex);
-
-        if (form != null)
-        {
-            out.addProperty("formId", form.getFormId());
-            out.addProperty("data", DataToString.toString(FormUtils.toData(form), true));
-        }
-
-        return out;
-    }
-
-
-    private static JsonObject setFormProperty(JsonObject args)
-    {
-        int replayIndex = MinecraftServerTools.requireInt(args, "replayIndex");
-        String key = MinecraftServerTools.requireString(args, "property");
-        String rawValue = MinecraftServerTools.requireString(args, "value");
-        Film film = McpWorkspace.getDefault().resolveOrOpenFilm(args);
-        Form form = requireReplay(film, replayIndex).form.get();
-
-        if (form == null)
-        {
-            throw new IllegalStateException("Replay has no form");
-        }
-
-        BaseValue prop = form.get(key);
-
-        if (prop == null)
-        {
-            throw new IllegalArgumentException("Unknown form property: " + key);
-        }
-
-        prop.preNotify();
-
-        if (prop instanceof ValueString vs)
-        {
-            vs.set(rawValue);
-        }
-        else
-        {
-            BaseType parsed = DataToString.fromString(rawValue);
-
-            if (parsed == null)
-            {
-                if (prop.toData() instanceof StringType)
-                {
-                    parsed = new StringType(rawValue);
-                }
-                else
-                {
-                    throw new IllegalArgumentException("Invalid value syntax for property: " + key);
-                }
-            }
-
-            prop.fromData(parsed);
-        }
-
-        prop.postNotify();
-        BbsCommonTools.saveFilmToDiskAndBridge(film.getId(), film);
-
-        JsonObject out = new JsonObject();
-        out.addProperty("updated", true);
-        out.addProperty("property", key);
-        out.addProperty("saved", true);
-
-        return out;
-    }
-
-
     public static Replay requireReplay(Film film, int replayIndex)
     {
-        List<Replay> replays = film.replays.getList();
-
-        if (replayIndex < 0 || replayIndex >= replays.size())
-        {
-            throw new IllegalArgumentException("Invalid replayIndex: " + replayIndex);
-        }
-
-        return replays.get(replayIndex);
+        return McpToolHelpers.requireReplay(film, replayIndex);
     }
 
 
     public static UIFilmPanel requireOpenPanel()
     {
-        UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
+        UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
+        UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
 
         if (panel == null || panel.getData() == null)
         {
@@ -571,16 +735,10 @@ public class BbsClientTools
     {
         UIDashboard dashboard = BBSModClient.getDashboard();
         UIFilmPanel panel = dashboard.getPanel(UIFilmPanel.class);
+        Film film = McpToolHelpers.loadFilmOrThrow(filmId);
 
-        if (panel.getData() == null || !filmId.equals(panel.getData().getId()))
+        if (panel.getData() == null || !filmId.equals(panel.getData().getId()) || panel.getData() != film)
         {
-            Film film = BBSMod.getFilms().load(filmId);
-
-            if (film == null)
-            {
-                throw new IllegalArgumentException("Film not found: " + filmId);
-            }
-
             dashboard.setPanel(panel);
             panel.fill(film);
         }
@@ -598,40 +756,77 @@ public class BbsClientTools
     }
 
 
-    public static JsonObject captureScreenshot(JsonObject args)
+    public static JsonObject captureUserScreen()
     {
-        String target = args != null && args.has("target") && !args.get("target").isJsonNull()
-            ? args.get("target").getAsString()
-            : "ai_workspace";
-
-        if ("user_screen".equalsIgnoreCase(target))
+        return McpDispatcher.runOnClient(() ->
         {
-            return McpDispatcher.runOnClient(() ->
+            McpWorkspace.assertUserUiAllowed("bbs_render screen", McpAgentManager.isUserControlAllowed());
+            MinecraftClient mc = MinecraftClient.getInstance();
+
+            try (NativeImage image = ScreenshotRecorder.takeScreenshot(mc.getFramebuffer()))
             {
-                McpWorkspace.assertUserUiAllowed("bbs_screenshot user_screen", McpAgentManager.isUserControlAllowed());
-                MinecraftClient mc = MinecraftClient.getInstance();
+                byte[] png = image.getBytes();
+                String b64 = Base64.getEncoder().encodeToString(png);
 
-                try (NativeImage image = ScreenshotRecorder.takeScreenshot(mc.getFramebuffer()))
-                {
-                    byte[] png = image.getBytes();
-                    String b64 = Base64.getEncoder().encodeToString(png);
+                return McpProtocol.imageResult(b64, "image/png");
+            }
+            catch (Exception e)
+            {
+                throw new RuntimeException("Failed to capture screenshot: " + e.getMessage(), e);
+            }
+        });
+    }
 
-                    return McpProtocol.imageResult(b64, "image/png");
-                }
-                catch (Exception e)
-                {
-                    throw new RuntimeException("Failed to capture screenshot: " + e.getMessage(), e);
-                }
-            });
+
+    private static JsonObject handleUiTool(JsonObject args)
+    {
+        String action = MinecraftServerTools.requireString(args, "action").toLowerCase(Locale.ROOT);
+
+        if ("settings_get".equals(action))
+        {
+            return McpDispatcher.runOnMain(() -> BbsCommonTools.getSettings(args));
         }
 
-        McpCameraPose pose = McpDispatcher.runOnClient(() ->
-            McpWorkspace.getDefault().getCurrentCameraPose(McpCameraPose.DEFAULT_WIDTH, McpCameraPose.DEFAULT_HEIGHT)
-        );
-        McpVisionRenderer.CaptureResult capture = McpVisionRenderer.requestCapture(pose);
-        String b64 = Base64.getEncoder().encodeToString(capture.pngBytes());
+        if ("settings_set".equals(action))
+        {
+            return McpDispatcher.runOnMain(() -> BbsCommonTools.setSettings(args));
+        }
 
-        return McpProtocol.imageWithTextResult(b64, "image/png", capture.metadata().toString());
+        return McpDispatcher.runOnClient(() ->
+        {
+            switch (action)
+            {
+                case "state":
+                    return getUiState();
+                case "open_dashboard":
+                    return openDashboard(args);
+                case "sync":
+                    return syncFilmToUiAndWorld(args);
+                default:
+                    throw new IllegalArgumentException("Unsupported bbs_ui action: " + action);
+            }
+        });
+    }
+
+
+    private static JsonObject syncFilmToUiAndWorld(JsonObject args)
+    {
+        Film film = McpToolHelpers.resolveFilm(args);
+        String id = film.getId();
+        boolean openUi = McpToolHelpers.optionalBool(args, "openUi", false);
+
+        if (openUi)
+        {
+            McpWorkspace.assertUserUiAllowed("bbs_ui sync openUi", McpAgentManager.isUserControlAllowed());
+            openFilmInPanel(id);
+        }
+
+        onFilmMutatedOnClient(id, film);
+
+        JsonObject out = getUiState();
+        out.addProperty("syncedFilmId", id);
+
+        return out;
     }
 
 
@@ -673,24 +868,31 @@ public class BbsClientTools
 
     private static JsonObject openDashboard(JsonObject args)
     {
-        McpWorkspace.assertUserUiAllowed("bbs_ui_open_dashboard", McpAgentManager.isUserControlAllowed());
+        McpWorkspace.assertUserUiAllowed("bbs_ui open_dashboard", McpAgentManager.isUserControlAllowed());
         UIDashboard dashboard = BBSModClient.getDashboard();
-        String panelName = args.has("panel") && !args.get("panel").isJsonNull() ? args.get("panel").getAsString() : "";
+        String panelName = McpToolHelpers.optionalString(args, "panel", "").toLowerCase(Locale.ROOT);
 
-        if ("film".equalsIgnoreCase(panelName))
+        switch (panelName)
         {
-            dashboard.setPanel(dashboard.getPanel(UIFilmPanel.class));
-        }
-        else if ("model".equalsIgnoreCase(panelName))
-        {
-            dashboard.setPanel(dashboard.getPanel(UIModelBlockPanel.class));
-        }
-        else if ("morphing".equalsIgnoreCase(panelName))
-        {
-            dashboard.setPanel(dashboard.getPanel(UIMorphingPanel.class));
+            case "film" -> dashboard.setPanel(dashboard.getPanel(UIFilmPanel.class));
+            case "morphing" -> dashboard.setPanel(dashboard.getPanel(UIMorphingPanel.class));
+            case "model", "model_blocks", "modelblocks" -> dashboard.setPanel(dashboard.getPanel(UIModelBlockPanel.class));
+            case "particles" -> dashboard.setPanel(dashboard.getPanel(UIParticleSchemePanel.class));
+            case "model_editor", "modeleditor" -> dashboard.setPanel(dashboard.getPanel(UIModelEditorPanel.class));
+            case "textures" -> dashboard.setPanel(dashboard.getPanel(UITextureManagerPanel.class));
+            case "audio" -> dashboard.setPanel(dashboard.getPanel(UIAudioEditorPanel.class));
+            case "" -> {}
+            default -> throw new IllegalArgumentException("Unknown dashboard panel: " + panelName);
         }
 
-        UIScreen.open(dashboard);
+        if (McpToolHelpers.hasArg(args, "id") && ("film".equals(panelName) || panelName.isEmpty()))
+        {
+            openFilmInPanel(args.get("id").getAsString());
+        }
+        else
+        {
+            UIScreen.open(dashboard);
+        }
 
         return getUiState();
     }
@@ -698,83 +900,28 @@ public class BbsClientTools
 
     private static JsonObject playbackSchema()
     {
-        JsonObject schema = MinecraftServerTools.objectSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-        MinecraftServerTools.addProp(props, "action", "string", "play | pause | stop | seek | restart | open | status");
-        MinecraftServerTools.addProp(props, "tick", "integer", "Target tick for seek");
-        MinecraftServerTools.addProp(props, "id", "string", "Film ID for open / play / seek");
-        MinecraftServerTools.addProp(props, "target", "string", "ai_workspace (default) | user_ui");
-        MinecraftServerTools.setRequired(schema, "action");
-
-        return schema;
+        return MinecraftServerTools.schema(
+            new String[] {"action"},
+            "action", "string", "status | play | pause | stop | seek | restart | world_play | world_stop | world_list",
+            "id", "string", "Film ID (optional if a film is currently open)",
+            "tick", "integer", "Target tick for seek",
+            "target", "string", "auto (default) | ai_workspace | user_ui",
+            "withCamera", "boolean", "Drive user camera on world_play (requires mcpAllowUserControl)"
+        );
     }
 
 
-    private static JsonObject cameraGetSchema()
+    private static JsonObject uiSchema()
     {
-        JsonObject schema = MinecraftServerTools.objectSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-
-        MinecraftServerTools.addProp(props, "id", "string", "Optional film ID (defaults to active AI workspace film)");
-        MinecraftServerTools.addProp(props, "includeData", "boolean", "Include serialized clip properties/data");
-
-        return schema;
-    }
-
-
-    private static JsonObject cameraSetClipSchema()
-    {
-        JsonObject schema = MinecraftServerTools.objectSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-        MinecraftServerTools.addProp(props, "id", "string", "Optional film ID (defaults to active AI workspace film)");
-        MinecraftServerTools.addProp(props, "index", "integer", "Clip index");
-        MinecraftServerTools.addProp(props, "tick", "integer", "Start tick");
-        MinecraftServerTools.addProp(props, "duration", "integer", "Duration in ticks");
-        MinecraftServerTools.addProp(props, "layer", "integer", "Track layer");
-        MinecraftServerTools.addProp(props, "enabled", "boolean", "Enabled flag");
-        MinecraftServerTools.addProp(props, "data", "string", "Optional SNBT/JSON clip data");
-
-        JsonObject extraProps = new JsonObject();
-
-        extraProps.addProperty("type", "object");
-        extraProps.addProperty("description", "Optional map of clip property keys to values (e.g. PovClip hud_game_mode, death_message, cursor_x, cursor_y, hud_scale, gui_scale)");
-        props.add("properties", extraProps);
-        MinecraftServerTools.setRequired(schema, "index");
-
-        return schema;
-    }
-
-
-    private static JsonObject replayIndexSchema()
-    {
-        JsonObject schema = MinecraftServerTools.objectSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-        MinecraftServerTools.addProp(props, "id", "string", "Optional film ID (defaults to active AI workspace film)");
-        MinecraftServerTools.addProp(props, "replayIndex", "integer", "Replay index (default 0)");
-
-        return schema;
-    }
-
-
-    private static JsonObject formSetPropSchema()
-    {
-        JsonObject schema = MinecraftServerTools.objectSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-        MinecraftServerTools.addProp(props, "id", "string", "Optional film ID (defaults to active AI workspace film)");
-        MinecraftServerTools.addProp(props, "replayIndex", "integer", "Replay index");
-        MinecraftServerTools.addProp(props, "property", "string", "Property key");
-        MinecraftServerTools.addProp(props, "value", "string", "Serialized value");
-        MinecraftServerTools.setRequired(schema, "replayIndex", "property", "value");
-
-        return schema;
-    }
-
-
-    private static JsonObject openDashboardSchema()
-    {
-        JsonObject schema = MinecraftServerTools.objectSchema();
-        MinecraftServerTools.addProp(schema.getAsJsonObject("properties"), "panel", "string", "Optional panel: film | model | morphing");
-
-        return schema;
+        return MinecraftServerTools.schema(
+            new String[] {"action"},
+            "action", "string", "state | open_dashboard | sync | settings_get | settings_set",
+            "panel", "string", "Dashboard panel for open_dashboard: film | morphing | model_blocks | particles | model_editor | textures | audio",
+            "id", "string", "Optional film ID (sync / open_dashboard film)",
+            "openUi", "boolean", "Open film in UIFilmPanel during sync (requires mcpAllowUserControl)",
+            "category", "string", "Settings category filter (settings_get / settings_set)",
+            "key", "string", "Setting key (settings_set)",
+            "value", "string", "Setting value SNBT/string (settings_set)"
+        );
     }
 }

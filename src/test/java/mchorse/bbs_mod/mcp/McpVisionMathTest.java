@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.mcp;
 
+import com.google.gson.JsonObject;
 import mchorse.bbs_mod.mcp.tools.McpAiVisionTools;
 import mchorse.bbs_mod.mcp.vision.McpCameraPose;
 import mchorse.bbs_mod.mcp.vision.McpOffscreenVideoExporter;
@@ -108,7 +109,7 @@ public class McpVisionMathTest
         McpToolRegistry registry = new McpToolRegistry();
         McpAiVisionTools.register(registry);
 
-        for (String name : new String[] {"mc_ai_vision", "mc_ai_sight"})
+        for (String name : new String[] {"bbs_render"})
         {
             McpTool tool = registry.get(name);
 
@@ -116,6 +117,25 @@ public class McpVisionMathTest
             {
                 throw new AssertionError("Invalid registration for " + name);
             }
+        }
+
+        JsonObject omitted = new JsonObject();
+        omitted.addProperty("source", "film_camera");
+        omitted.addProperty("id", "demo");
+
+        if (McpAiVisionTools.buildPoseFromArgs(omitted).getTick() != -1)
+        {
+            throw new AssertionError("Expected omitted tick in buildPoseFromArgs to default to -1");
+        }
+
+        JsonObject explicitZero = new JsonObject();
+        explicitZero.addProperty("source", "film_camera");
+        explicitZero.addProperty("id", "demo");
+        explicitZero.addProperty("tick", 0);
+
+        if (McpAiVisionTools.buildPoseFromArgs(explicitZero).getTick() != 0)
+        {
+            throw new AssertionError("Expected explicit tick=0 in buildPoseFromArgs to remain 0");
         }
     }
 

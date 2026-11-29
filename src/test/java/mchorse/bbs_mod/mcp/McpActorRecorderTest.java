@@ -156,11 +156,11 @@ public class McpActorRecorderTest
 
     private static void testHudBadgeFormatting()
     {
-        String active = McpHudBadge.formatBadgeText("[BBS AI]", false, false, 0F, true, "intro", "mc_ai_vision");
+        String active = McpHudBadge.formatBadgeText("[BBS AI]", false, false, 0F, true, "intro", "bbs_render");
         String paused = McpHudBadge.formatBadgeText("[BBS AI]", true, false, 0F, false, "", "");
         String exporting = McpHudBadge.formatBadgeText("[BBS AI]", false, true, 0.42F, true, "intro", "");
 
-        if (!active.contains("ACTIVE") || !active.contains("intro") || !active.contains("mc_ai_vision"))
+        if (!active.contains("ACTIVE") || !active.contains("intro") || !active.contains("bbs_render"))
         {
             throw new AssertionError("Unexpected active badge text: " + active);
         }
@@ -182,7 +182,7 @@ public class McpActorRecorderTest
         McpToolRegistry registry = new McpToolRegistry();
         BbsRigMorphMcpTools.register(registry);
 
-        for (String name : new String[] {"bbs_ik_constraints", "bbs_morph"})
+        for (String name : new String[] {"bbs_pose"})
         {
             McpTool tool = registry.get(name);
 
@@ -199,14 +199,7 @@ public class McpActorRecorderTest
         McpToolRegistry registry = new McpToolRegistry();
         BbsClientTools.register(registry);
 
-        JsonObject storyboardProps = registry.get("bbs_storyboard_preview").getInputSchema().getAsJsonObject("properties");
-
-        if (storyboardProps.has("settleMs"))
-        {
-            throw new AssertionError("bbs_storyboard_preview schema still advertises removed settleMs parameter");
-        }
-
-        for (String name : new String[] {"bbs_viewport_camera", "bbs_camera_set_mode", "bbs_film_export", "bbs_film_playback", "bbs_film_export_queue"})
+        for (String name : new String[] {"bbs_camera", "bbs_export", "bbs_playback"})
         {
             JsonObject props = registry.get(name).getInputSchema().getAsJsonObject("properties");
 
@@ -216,7 +209,7 @@ public class McpActorRecorderTest
             }
         }
 
-        for (String name : new String[] {"bbs_viewport_camera", "bbs_form_inspect", "bbs_form_set_property", "bbs_form_set", "bbs_form_duplicate", "bbs_replay_bake", "bbs_physics_scene"})
+        for (String name : new String[] {"bbs_camera", "bbs_playback", "bbs_export", "bbs_ui"})
         {
             JsonObject props = registry.get(name).getInputSchema().getAsJsonObject("properties");
 

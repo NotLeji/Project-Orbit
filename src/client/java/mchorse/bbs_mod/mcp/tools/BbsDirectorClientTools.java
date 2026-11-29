@@ -21,6 +21,7 @@ import mchorse.bbs_mod.mcp.McpProtocol;
 import mchorse.bbs_mod.mcp.McpTool;
 import mchorse.bbs_mod.mcp.McpToolRegistry;
 import mchorse.bbs_mod.mcp.agent.McpAgentManager;
+import mchorse.bbs_mod.mcp.agent.McpAgentPlayer;
 import mchorse.bbs_mod.mcp.vision.McpCameraPose;
 import mchorse.bbs_mod.mcp.vision.McpVisionRenderer;
 import mchorse.bbs_mod.mcp.workspace.McpFilmController;
@@ -34,8 +35,8 @@ import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.film.DualPreviewLayout;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
-import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.texture.NativeImage;
+import net.minecraft.server.MinecraftServer;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
@@ -46,11 +47,12 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
- * Client-side director MCP tools for model skeleton introspection,
- * viewport camera control, storyboard previews, and live physics scenes.
+ * Unified client-side director MCP camera tool plus model introspection,
+ * storyboard capture, client asset listing, and live physics scene helpers.
  */
 public class BbsDirectorClientTools
 {
@@ -60,43 +62,16 @@ public class BbsDirectorClientTools
     public static void register(McpToolRegistry registry)
     {
         registry.register(new McpTool(
-            "bbs_model_inspect",
-            "Inspect a BBS model's bone hierarchy, rest translations, animations, shape keys, anchor, and materials.",
-            false,
-            MinecraftServerTools.schema(new String[] {"model"},
-                "model", "string", "Model key from bbs_form_list_models / bbs_model_search"),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> inspectModel(args)).toString())
-        ));
-
-        registry.register(new McpTool(
-            "bbs_viewport_camera",
-            "Inspect or control the editor viewport/director camera and dual preview without editing film camera clips (get, set_free, frame_replay, orbit_snap, dual_preview).",
+            "bbs_camera",
+            "Unified camera controller: inspect camera state & clips, switch POV mode, position free/orbit/ai_eye cameras, frame a replay, snap orbit axes, or configure dual preview.",
             true,
-            viewportCameraSchema(),
+            cameraToolSchema(),
             (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> handleViewportCamera(args)).toString())
         ));
-
-        registry.register(new McpTool(
-            "bbs_storyboard_preview",
-            "Seek across up to 16 ticks, save frame PNGs, and return a stitched contact-sheet PNG to visually inspect an animation arc.",
-            false,
-            storyboardSchema(),
-            BbsDirectorClientTools::captureStoryboard
-        ));
-
-        registry.register(new McpTool(
-            "bbs_physics_scene",
-            "Inspect, invalidate, rebuild, step, or bake the live client Jolt physics scene for the open film (status, invalidate, rebuild, step_to, bake).",
-            true,
-            physicsSceneSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnClient(() -> handlePhysicsScene(args)).toString())
-        ));
-
-        BbsSceneMcpTools.setClientAssetSupplier(BbsDirectorClientTools::supplyClientAssets);
     }
 
 
-    private static List<String> supplyClientAssets(String type)
+    public static List<String> supplyClientAssets(String type)
     {
         if ("models".equals(type))
         {
@@ -137,9 +112,8 @@ public class BbsDirectorClientTools
     }
 
 
-    private static JsonObject inspectModel(JsonObject args)
+    public static JsonObject inspectModel(String key)
     {
-        String key = MinecraftServerTools.requireString(args, "model");
         ModelInstance inst = BBSModClient.getModels().getModel(key);
 
         if (inst == null)
@@ -281,12 +255,17 @@ public class BbsDirectorClientTools
 
     private static JsonObject handleViewportCamera(JsonObject args)
     {
-        String action = MinecraftServerTools.requireString(args, "action");
+        String action = MinecraftServerTools.requireString(args, "action").toLowerCase(Locale.ROOT);
         String target = args.has("target") && !args.get("target").isJsonNull() ? args.get("target").getAsString() : "ai_workspace";
+
+        if ("set_mode".equals(action))
+        {
+            return BbsClientExtraTools.setCameraMode(args);
+        }
 
         if ("user_ui".equalsIgnoreCase(target))
         {
-            McpWorkspace.assertUserUiAllowed("bbs_viewport_camera", McpAgentManager.isUserControlAllowed());
+            McpWorkspace.assertUserUiAllowed("bbs_camera " + action, McpAgentManager.isUserControlAllowed());
 
             return handleUserUiViewportCamera(action, args);
         }
@@ -295,21 +274,75 @@ public class BbsDirectorClientTools
 
         if ("get".equals(action))
         {
+            JsonObject out = BbsClientTools.getCameraState(args);
+            out.add("workspace", ws.buildStatusJson().getAsJsonObject("camera"));
+
+            return out;
+        }
+
+        if ("ai_eye".equals(action))
+        {
+            ws.setCameraMode("ai_eye");
+
+            if (McpToolHelpers.hasArg(args, "x") || McpToolHelpers.hasArg(args, "y") || McpToolHelpers.hasArg(args, "z")
+                || McpToolHelpers.hasArg(args, "yaw") || McpToolHelpers.hasArg(args, "pitch"))
+            {
+                MinecraftServer server = McpDispatcher.getServer();
+
+                if (server != null)
+                {
+                    McpDispatcher.runOnServer(() ->
+                    {
+                        McpAgentPlayer agent = McpAgentManager.getInstance().getOrSpawnAgent(server);
+                        double nx = McpToolHelpers.optionalDouble(args, "x", agent.getX());
+                        double ny = McpToolHelpers.optionalDouble(args, "y", agent.getY());
+                        double nz = McpToolHelpers.optionalDouble(args, "z", agent.getZ());
+                        float nyaw = McpToolHelpers.optionalFloat(args, "yaw", agent.getYaw());
+                        float npitch = McpToolHelpers.optionalFloat(args, "pitch", agent.getPitch());
+                        agent.setPos(nx, ny, nz);
+                        agent.setYaw(nyaw);
+                        agent.setPitch(npitch);
+
+                        return null;
+                    });
+                }
+            }
+
             return ws.buildStatusJson();
         }
 
         if ("set_free".equals(action))
         {
             McpCameraPose cur = ws.getCurrentCameraPose(McpCameraPose.DEFAULT_WIDTH, McpCameraPose.DEFAULT_HEIGHT);
-            double x = args.has("x") && !args.get("x").isJsonNull() ? args.get("x").getAsDouble() : cur.getX();
-            double y = args.has("y") && !args.get("y").isJsonNull() ? args.get("y").getAsDouble() : cur.getY();
-            double z = args.has("z") && !args.get("z").isJsonNull() ? args.get("z").getAsDouble() : cur.getZ();
-            float yaw = args.has("yaw") && !args.get("yaw").isJsonNull() ? args.get("yaw").getAsFloat() : cur.getYaw();
-            float pitch = args.has("pitch") && !args.get("pitch").isJsonNull() ? args.get("pitch").getAsFloat() : cur.getPitch();
-            float roll = args.has("roll") && !args.get("roll").isJsonNull() ? args.get("roll").getAsFloat() : cur.getRoll();
-            float fov = args.has("fov") && !args.get("fov").isJsonNull() ? args.get("fov").getAsFloat() : cur.getFov();
+            double x = args.has("x") ? args.get("x").getAsDouble() : cur.getX();
+            double y = args.has("y") ? args.get("y").getAsDouble() : cur.getY();
+            double z = args.has("z") ? args.get("z").getAsDouble() : cur.getZ();
+            float yaw = args.has("yaw") ? args.get("yaw").getAsFloat() : cur.getYaw();
+            float pitch = args.has("pitch") ? args.get("pitch").getAsFloat() : cur.getPitch();
+            float roll = args.has("roll") ? args.get("roll").getAsFloat() : cur.getRoll();
+            float fov = args.has("fov") ? args.get("fov").getAsFloat() : cur.getFov();
 
             ws.setFreeCamera(x, y, z, yaw, pitch, roll, fov);
+
+            return ws.buildStatusJson();
+        }
+
+        if ("set_orbit".equals(action))
+        {
+            McpCameraPose cur = ws.getCurrentCameraPose(McpCameraPose.DEFAULT_WIDTH, McpCameraPose.DEFAULT_HEIGHT);
+            double x = McpToolHelpers.optionalDouble(args, "x", cur.getX());
+            double y = McpToolHelpers.optionalDouble(args, "y", cur.getY());
+            double z = McpToolHelpers.optionalDouble(args, "z", cur.getZ());
+            float yaw = McpToolHelpers.optionalFloat(args, "yaw", cur.getYaw());
+            float pitch = McpToolHelpers.optionalFloat(args, "pitch", cur.getPitch());
+            double distance = McpToolHelpers.optionalDouble(args, "distance", McpToolHelpers.optionalDouble(args, "zoom", 5D));
+
+            ws.setOrbitCamera(x, y, z, yaw, pitch, distance);
+
+            if (McpToolHelpers.hasArg(args, "axis"))
+            {
+                ws.snapOrbitAxis(args.get("axis").getAsString(), null);
+            }
 
             return ws.buildStatusJson();
         }
@@ -333,14 +366,14 @@ public class BbsDirectorClientTools
 
         if ("dual_preview".equals(action))
         {
-            Film film = ws.resolveOrOpenFilm(args);
+            Film film = McpToolHelpers.resolveFilm(args);
             applyDualPreviewFilmData(args, film);
-            BbsCommonTools.saveFilmToDiskAndBridge(film.getId(), film);
+            McpToolHelpers.saveFilm(film.getId(), film);
 
             return ws.buildStatusJson();
         }
 
-        throw new IllegalArgumentException("Unsupported viewport_camera action: " + action);
+        throw new IllegalArgumentException("Unsupported bbs_camera action: " + action);
     }
 
 
@@ -382,7 +415,7 @@ public class BbsDirectorClientTools
             return serializeViewportState(panel, controller);
         }
 
-        if ("frame_replay".equals(action))
+        if ("set_orbit".equals(action) || "frame_replay".equals(action))
         {
             if (args.has("replayIndex") && !args.get("replayIndex").isJsonNull())
             {
@@ -507,7 +540,7 @@ public class BbsDirectorClientTools
             controller.setFocusedPane(args.get("focusedPane").getAsInt());
         }
 
-        BbsCommonTools.saveFilmToDiskAndBridge(film.getId(), film);
+        McpToolHelpers.saveFilm(film.getId(), film);
 
         return serializeViewportState(panel, controller);
     }
@@ -565,7 +598,7 @@ public class BbsDirectorClientTools
     }
 
 
-    private static JsonObject captureStoryboard(JsonObject args)
+    public static JsonObject captureStoryboard(JsonObject args)
     {
         List<Integer> ticks = resolveStoryboardTicks(args);
         boolean forceCamera = BbsAnimationMcpTools.optionalBool(args, "cameraPov", true);
@@ -726,55 +759,17 @@ public class BbsDirectorClientTools
     }
 
 
-    private static JsonObject viewportCameraSchema()
+    public static JsonObject handlePhysicsScene(String action, Film film, JsonObject args)
     {
-        return MinecraftServerTools.schema(new String[] {"action"},
-            "action", "string", "get | set_free | frame_replay | orbit_snap | dual_preview",
-            "id", "string", "Optional film ID (for AI workspace dual_preview)",
-            "target", "string", "ai_workspace (default) | user_ui",
-            "x", "number", "Free camera X",
-            "y", "number", "Free camera Y",
-            "z", "number", "Free camera Z",
-            "yaw", "number", "Free camera yaw degrees",
-            "pitch", "number", "Free camera pitch degrees",
-            "roll", "number", "Free camera roll degrees",
-            "fov", "number", "Free camera FOV degrees",
-            "replayIndex", "integer", "Replay index for frame_replay",
-            "axis", "string", "For orbit_snap: front | back | left | right | top | bottom",
-            "zoom", "number", "For orbit_snap: zoom delta",
-            "toggleOrtho", "boolean", "For orbit_snap: toggle orthographic mode",
-            "reset", "boolean", "For orbit_snap: reset orbit camera",
-            "enabled", "boolean", "For dual_preview: enable or disable dual camera preview",
-            "vertical", "boolean", "For dual_preview: stack panes vertically when true, horizontally when false",
-            "split", "number", "For dual_preview: split ratio (0.15..0.85)",
-            "pane1Mode", "string", "For dual_preview: Pane 1 camera mode (camera | free | orbit | first_person | third_person_back | third_person_front | pov)",
-            "pane2Mode", "string", "For dual_preview: Pane 2 camera mode or auto",
-            "focusedPane", "integer", "For dual_preview: focus pane slot (0 = Pane 1, 1 = Pane 2)"
-        );
-    }
-
-
-    private static JsonObject storyboardSchema()
-    {
-        return MinecraftServerTools.schema(new String[] {},
-            "id", "string", "Optional film ID to open first",
-            "ticks", "array", "Explicit array of tick integers (max 16)",
-            "start", "integer", "Start tick when ticks omitted (default 0)",
-            "end", "integer", "End tick when ticks omitted (default 60)",
-            "step", "integer", "Tick step when ticks omitted (default 15)",
-            "cameraPov", "boolean", "Switch to CAMERA POV mode before capturing (default true)",
-            "cellWidth", "integer", "Contact sheet cell width in px (120..640, default 320)"
-        );
-    }
-
-
-    private static JsonObject handlePhysicsScene(JsonObject args)
-    {
-        String action = MinecraftServerTools.requireString(args, "action");
         McpWorkspace ws = McpWorkspace.getDefault();
-        ws.resolveOrOpenFilm(args);
+
+        if (film != null && ws.getActiveFilm() != film)
+        {
+            ws.openFilm(film);
+        }
+
         McpFilmController controller = ws.ensureController();
-        Film film = ws.getActiveFilm();
+        Film resolved = film != null ? film : ws.getActiveFilm();
 
         if ("status".equals(action))
         {
@@ -818,8 +813,8 @@ public class BbsDirectorClientTools
 
         if ("bake".equals(action))
         {
-            int replayIndex = MinecraftServerTools.requireInt(args, "replayIndex");
-            Replay replay = BbsClientTools.requireReplay(film, replayIndex);
+            int replayIndex = McpToolHelpers.optionalInt(args, "replayIndex", 0);
+            Replay replay = BbsClientTools.requireReplay(resolved, replayIndex);
             String formPath = BbsAnimationMcpTools.optionalString(args, "formPath");
             FilmScene scene = FilmScenes.get(controller);
 
@@ -837,7 +832,7 @@ public class BbsDirectorClientTools
             PhysicsBake.Result res = formPath != null && !formPath.isEmpty()
                 ? scene.bake(replay, formPath)
                 : scene.bake(replay);
-            BbsCommonTools.saveFilmToDiskAndBridge(film.getId(), film);
+            McpToolHelpers.saveFilm(resolved.getId(), resolved);
 
             JsonObject out = new JsonObject();
             out.addProperty("baked", res != null);
@@ -854,7 +849,7 @@ public class BbsDirectorClientTools
             return out;
         }
 
-        throw new IllegalArgumentException("Unsupported physics_scene action: " + action);
+        throw new IllegalArgumentException("Unsupported bbs_physics scene action: " + action);
     }
 
 
@@ -883,14 +878,34 @@ public class BbsDirectorClientTools
     }
 
 
-    private static JsonObject physicsSceneSchema()
+    private static JsonObject cameraToolSchema()
     {
         return MinecraftServerTools.schema(new String[] {"action"},
-            "action", "string", "status | invalidate | rebuild | step_to | bake",
-            "id", "string", "Optional film ID (defaults to active AI workspace film)",
-            "tick", "integer", "Target tick for step_to",
-            "replayIndex", "integer", "Replay index for bake",
-            "formPath", "string", "Optional nested form path for bake"
+            "action", "string", "get | set_mode | set_free | set_orbit | frame_replay | orbit_snap | dual_preview | ai_eye",
+            "id", "string", "Film ID (optional if a film is currently open)",
+            "target", "string", "ai_workspace (default) | user_ui",
+            "mode", "string", "POV camera mode for set_mode (camera | free | orbit | first_person | third_person_back | third_person_front | pov)",
+            "slot", "integer", "Pane slot for set_mode on dual preview (0 or 1)",
+            "includeData", "boolean", "Include serialized camera clip data on get",
+            "x", "number", "Camera X position (set_free / set_orbit / ai_eye)",
+            "y", "number", "Camera Y position",
+            "z", "number", "Camera Z position",
+            "yaw", "number", "Camera yaw degrees",
+            "pitch", "number", "Camera pitch degrees",
+            "roll", "number", "Camera roll degrees (set_free)",
+            "fov", "number", "Camera FOV degrees (set_free)",
+            "distance", "number", "Orbit distance (set_orbit)",
+            "replayIndex", "integer", "Replay index for frame_replay / set_orbit",
+            "axis", "string", "Orbit axis snap: front | back | left | right | top | bottom",
+            "zoom", "number", "Orbit zoom delta (orbit_snap) or distance (set_orbit)",
+            "toggleOrtho", "boolean", "Toggle orthographic projection on user_ui orbit camera",
+            "reset", "boolean", "Reset user_ui orbit camera",
+            "enabled", "boolean", "Dual preview enabled flag (dual_preview)",
+            "vertical", "boolean", "Stack dual preview panes vertically (dual_preview)",
+            "split", "number", "Dual preview split ratio 0.15..0.85 (dual_preview)",
+            "pane1Mode", "string", "Pane 1 mode (dual_preview)",
+            "pane2Mode", "string", "Pane 2 mode or auto (dual_preview)",
+            "focusedPane", "integer", "Focus pane 0 or 1 (dual_preview)"
         );
     }
 }

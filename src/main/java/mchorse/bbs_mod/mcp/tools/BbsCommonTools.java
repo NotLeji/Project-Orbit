@@ -3,6 +3,7 @@ package mchorse.bbs_mod.mcp.tools;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.data.DataToString;
@@ -10,14 +11,13 @@ import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.FilmManager;
-import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.lezylight.LezyLightAPI;
+import mchorse.bbs_mod.film.markers.FilmMarker;
 import mchorse.bbs_mod.mcp.McpDispatcher;
 import mchorse.bbs_mod.mcp.McpGuide;
+import mchorse.bbs_mod.mcp.McpManager;
 import mchorse.bbs_mod.mcp.McpProtocol;
 import mchorse.bbs_mod.mcp.McpTool;
 import mchorse.bbs_mod.mcp.McpToolRegistry;
-import mchorse.bbs_mod.physics.BBSPhysicsSettings;
 import mchorse.bbs_mod.settings.Settings;
 import mchorse.bbs_mod.settings.SettingsManager;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
@@ -29,189 +29,482 @@ import mchorse.bbs_mod.settings.values.numeric.ValueDouble;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.utils.DataPath;
-import mchorse.bbs_mod.utils.keyframes.Keyframe;
+import mchorse.bbs_mod.utils.categories.Category;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.keyframes.factories.IKeyframeFactory;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
 
 /**
- * Common BBS MCP tools for films, replays, settings, and physics/LezyLight config.
+ * Consolidated common BBS MCP tools: bbs_film, bbs_session, bbs_batch, and common bbs_ui settings.
  */
 public class BbsCommonTools
 {
-    private static volatile FilmBridge filmBridge;
+    private static volatile Supplier<JsonObject> clientSessionSupplier;
 
 
-    public static void setFilmBridge(FilmBridge bridge)
+    public static void setClientSessionSupplier(Supplier<JsonObject> supplier)
     {
-        filmBridge = bridge;
+        clientSessionSupplier = supplier;
+    }
+
+
+    public static void setFilmBridge(McpToolHelpers.FilmBridge bridge)
+    {
+        McpToolHelpers.setFilmBridge(bridge);
     }
 
 
     public static Film loadFilmOrThrow(String id)
     {
-        if (filmBridge != null)
-        {
-            Film open = filmBridge.getOpenFilm(id);
-
-            if (open != null)
-            {
-                return open;
-            }
-        }
-
-        Film film = BBSMod.getFilms().load(id);
-
-        if (film == null)
-        {
-            throw new IllegalArgumentException("Film not found: " + id);
-        }
-
-        return film;
+        return McpToolHelpers.loadFilmOrThrow(id);
     }
 
 
     public static boolean saveFilmToDiskAndBridge(String id, Film film)
     {
-        boolean saved = BBSMod.getFilms().save(id, film.toData().asMap());
-
-        if (filmBridge != null)
-        {
-            filmBridge.onFilmMutated(id, film);
-        }
-
-        return saved;
+        return McpToolHelpers.saveFilm(id, film);
     }
 
 
     public static void register(McpToolRegistry registry)
     {
         registry.register(new McpTool(
-            "bbs_film_list",
-            "List all saved BBS film IDs.",
-            false,
-            MinecraftServerTools.objectSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(BbsCommonTools::listFilms).toString())
-        ));
-
-        registry.register(new McpTool(
-            "bbs_film_get",
-            "Load a BBS film by ID and return its serialized data.",
-            false,
-            filmIdSchema(),
-            (args) ->
-            {
-                String id = MinecraftServerTools.requireString(args, "id");
-
-                return McpProtocol.textResult(McpDispatcher.runOnMain(() -> getFilm(id)).toString());
-            }
-        ));
-
-        registry.register(new McpTool(
-            "bbs_film_create",
-            "Create a new empty BBS film with the given ID.",
+            "bbs_film",
+            "Manage BBS films, project lifecycle, timeline markers, and replay categories (list, get, summary, create, save, duplicate, rename, delete, open, close, markers_list, marker_set, marker_remove, categories_list, category_set).",
             true,
-            filmIdSchema(),
-            (args) ->
-            {
-                String id = MinecraftServerTools.requireString(args, "id");
-
-                return McpProtocol.textResult(McpDispatcher.runOnMain(() -> createFilm(id)).toString());
-            }
+            filmSchema(),
+            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handleFilm(args)).toString())
         ));
 
         registry.register(new McpTool(
-            "bbs_film_save",
-            "Save a BBS film from serialized BBS data string (SNBT/JSON MapType).",
-            true,
-            filmSaveSchema(),
-            (args) ->
-            {
-                String id = MinecraftServerTools.requireString(args, "id");
-                String data = MinecraftServerTools.requireString(args, "data");
-
-                return McpProtocol.textResult(McpDispatcher.runOnMain(() -> saveFilm(id, data)).toString());
-            }
-        ));
-
-        registry.register(new McpTool(
-            "bbs_replay_list",
-            "List replays in a BBS film.",
+            "bbs_session",
+            "Inspect combined BBS/Minecraft/workspace session status or read bundled filmmaking guides (status, guide).",
             false,
-            filmIdSchema(),
-            (args) ->
-            {
-                String id = MinecraftServerTools.requireString(args, "id");
-
-                return McpProtocol.textResult(McpDispatcher.runOnMain(() -> listReplays(id)).toString());
-            }
+            sessionSchema(),
+            (args) -> handleSession(args)
         ));
 
         registry.register(new McpTool(
-            "bbs_replay_add_keyframe",
-            "Insert a keyframe value into a replay channel at a given tick and save the film.",
+            "bbs_batch",
+            "Execute a sequence of MCP tool calls in one request with $prev.<key> and $step[i].<key> variable substitution.",
             true,
-            addKeyframeSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> addReplayKeyframe(args)).toString())
+            batchSchema(),
+            (args) -> McpProtocol.textResult(runBatch(registry, args).toString())
         ));
 
         registry.register(new McpTool(
-            "bbs_settings_get",
-            "Read a settings value by dot-separated path (supports modules like 'bbs', 'bbs_physics', 'keybinds', 'clips_panel'; lists categories/modules if path omitted). Redacts mcp.token.",
-            false,
-            settingsGetSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> getSettings(args)).toString())
-        ));
-
-        registry.register(new McpTool(
-            "bbs_settings_set",
-            "Update a settings value by dot-separated path across SettingsManager modules (rejects bbs mcp.* security fields).",
+            "bbs_ui",
+            "Inspect/open BBS dashboard UI and read/write settings (settings_get, settings_set; client adds state, open_dashboard, sync).",
             true,
-            settingsSetSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> setSettings(args)).toString())
-        ));
-
-        registry.register(new McpTool(
-            "bbs_lezylight_list",
-            "Inspect global LezyLight status and quality settings.",
-            false,
-            MinecraftServerTools.objectSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(BbsCommonTools::getLezyLightStatus).toString())
-        ));
-
-        registry.register(new McpTool(
-            "bbs_lezylight_set",
-            "Update global LezyLight settings (enabled, quality_preset, fast_shadows, depth16).",
-            true,
-            lezyLightSetSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> setLezyLightSettings(args)).toString())
-        ));
-
-        registry.register(new McpTool(
-            "bbs_physics_action",
-            "Inspect physics settings or perform a physics scene action.",
-            true,
-            physicsActionSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handlePhysicsAction(args)).toString())
-        ));
-
-        registry.register(new McpTool(
-            "bbs_guide",
-            "Read the bundled BBS Orbit MCP filmmaking workflow, traps, and domain tool references (topics: overview, film-camera-export, actors-animation-pov, world-lights-physics, ai-player-workspace-vision).",
-            false,
-            MinecraftServerTools.schema(
-                new String[0],
-                "topic", "string", "Guide topic: overview (default), film-camera-export, actors-animation-pov, world-lights-physics, or ai-player-workspace-vision (short aliases like film, actors, world, ai also accepted)"
-            ),
-            (args) -> McpProtocol.textResult(McpGuide.readTopic(BbsAnimationMcpTools.optionalString(args, "topic")))
+            settingsUiSchema(),
+            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handleCommonUi(args)).toString())
         ));
 
         BbsFilmExtraTools.register(registry);
         BbsAnimationMcpTools.register(registry);
         BbsCameraVfxMcpTools.register(registry);
         BbsSceneMcpTools.register(registry);
+    }
+
+
+    private static JsonObject handleSession(JsonObject args)
+    {
+        String action = McpToolHelpers.optionalString(args, "action", "status").toLowerCase();
+
+        if ("guide".equals(action) || McpToolHelpers.hasArg(args, "topic"))
+        {
+            return McpProtocol.textResult(McpGuide.readTopic(McpToolHelpers.optionalString(args, "topic")));
+        }
+
+        if (!"status".equals(action))
+        {
+            throw new IllegalArgumentException("Unknown bbs_session action: " + action);
+        }
+
+        if (clientSessionSupplier != null)
+        {
+            return McpProtocol.textResult(McpDispatcher.runOnClient(clientSessionSupplier).toString());
+        }
+
+        JsonObject out = McpDispatcher.runOnMain(() ->
+        {
+            JsonObject res = new JsonObject();
+            res.add("films", listFilms().getAsJsonArray("films"));
+
+            if (McpDispatcher.getServer() != null)
+            {
+                res.add("server", MinecraftServerTools.getStatusJson(McpDispatcher.getServer()));
+            }
+
+            return res;
+        });
+
+        return McpProtocol.textResult(out.toString());
+    }
+
+
+    private static JsonObject handleCommonUi(JsonObject args)
+    {
+        String action = MinecraftServerTools.requireString(args, "action").toLowerCase();
+
+        return switch (action)
+        {
+            case "settings_get" -> getSettings(args);
+            case "settings_set" -> setSettings(args);
+            default -> throw new IllegalArgumentException("Unknown bbs_ui action on dedicated server: " + action);
+        };
+    }
+
+
+    private static JsonObject handleFilm(JsonObject args)
+    {
+        String action = MinecraftServerTools.requireString(args, "action").toLowerCase();
+
+        return switch (action)
+        {
+            case "list" -> listFilms();
+            case "get" -> getFilm(McpToolHelpers.resolveFilm(args));
+            case "summary" -> BbsAnimationMcpTools.summarizeFilm(McpToolHelpers.resolveFilm(args));
+            case "create" -> createFilm(MinecraftServerTools.requireString(args, "id"), McpToolHelpers.optionalBool(args, "openUi", false));
+            case "save" -> saveFilm(McpToolHelpers.optionalString(args, "id"), MinecraftServerTools.requireString(args, "data"));
+            case "duplicate" -> duplicateFilm(MinecraftServerTools.requireString(args, "id"), MinecraftServerTools.requireString(args, "newId"));
+            case "rename" -> renameFilm(MinecraftServerTools.requireString(args, "id"), MinecraftServerTools.requireString(args, "newId"));
+            case "delete" -> deleteFilm(MinecraftServerTools.requireString(args, "id"));
+            case "open" -> openFilm(MinecraftServerTools.requireString(args, "id"), McpToolHelpers.optionalBool(args, "openUi", false));
+            case "close" -> closeFilm(McpToolHelpers.optionalString(args, "id", ""));
+            case "markers_list" -> listMarkers(McpToolHelpers.resolveFilm(args));
+            case "marker_set" -> setMarker(McpToolHelpers.resolveFilm(args), args);
+            case "marker_remove" -> removeMarker(McpToolHelpers.resolveFilm(args), args);
+            case "categories_list" -> listCategories(McpToolHelpers.resolveFilm(args));
+            case "category_set" -> setCategory(McpToolHelpers.resolveFilm(args), args);
+            default -> throw new IllegalArgumentException("Unknown bbs_film action: " + action);
+        };
+    }
+
+
+    private static JsonObject listFilms()
+    {
+        FilmManager films = BBSMod.getFilms();
+        Collection<String> keys = films.getKeys();
+        JsonArray arr = new JsonArray();
+
+        for (String key : keys)
+        {
+            arr.add(key);
+        }
+
+        JsonObject out = new JsonObject();
+        out.addProperty("count", arr.size());
+
+        if (McpToolHelpers.getFilmBridge() != null)
+        {
+            String active = McpToolHelpers.getFilmBridge().getActiveFilmId();
+
+            if (active != null && !active.isEmpty())
+            {
+                out.addProperty("activeFilmId", active);
+            }
+        }
+
+        out.add("films", arr);
+
+        return out;
+    }
+
+
+    private static JsonObject getFilm(Film film)
+    {
+        MapType data = film.toData().asMap();
+        JsonObject out = new JsonObject();
+        out.addProperty("id", film.getId());
+        out.addProperty("replays", film.replays.getList().size());
+        out.addProperty("clips", film.camera.getAll().size());
+        out.addProperty("data", DataToString.toString(data, true));
+
+        return out;
+    }
+
+
+    private static JsonObject createFilm(String id, boolean openUi)
+    {
+        Film film = new Film();
+        film.setId(id);
+        film.stampCreationTimeNow();
+
+        boolean saved = McpToolHelpers.saveFilm(id, film);
+
+        if (McpToolHelpers.getFilmBridge() != null)
+        {
+            McpToolHelpers.getFilmBridge().onFilmOpened(id, film, openUi);
+        }
+
+        JsonObject out = new JsonObject();
+        out.addProperty("id", id);
+        out.addProperty("saved", saved);
+        out.addProperty("opened", McpToolHelpers.getFilmBridge() != null);
+
+        return out;
+    }
+
+
+    private static JsonObject saveFilm(String explicitId, String rawData)
+    {
+        MapType map = DataToString.mapFromString(rawData);
+
+        if (map == null)
+        {
+            throw new IllegalArgumentException("Invalid BBS MapType data");
+        }
+
+        String id = (explicitId != null && !explicitId.isEmpty())
+            ? explicitId
+            : (McpToolHelpers.getFilmBridge() != null ? McpToolHelpers.getFilmBridge().getActiveFilmId() : "");
+
+        if (id == null || id.isEmpty())
+        {
+            throw new IllegalArgumentException("Missing film id");
+        }
+
+        boolean saved = BBSMod.getFilms().save(id, map);
+
+        if (saved && McpToolHelpers.getFilmBridge() != null)
+        {
+            Film reloaded = BBSMod.getFilms().load(id);
+
+            if (reloaded != null)
+            {
+                McpToolHelpers.getFilmBridge().onFilmMutated(id, reloaded);
+            }
+        }
+
+        JsonObject out = new JsonObject();
+        out.addProperty("id", id);
+        out.addProperty("saved", saved);
+
+        return out;
+    }
+
+
+    private static JsonObject duplicateFilm(String id, String newId)
+    {
+        Film film = McpToolHelpers.loadFilmOrThrow(id);
+        boolean saved = BBSMod.getFilms().save(newId, film.toData().asMap());
+
+        JsonObject out = new JsonObject();
+        out.addProperty("id", id);
+        out.addProperty("newId", newId);
+        out.addProperty("saved", saved);
+
+        return out;
+    }
+
+
+    private static JsonObject renameFilm(String id, String newId)
+    {
+        boolean renamed = BBSMod.getFilms().rename(id, newId);
+
+        if (renamed && McpToolHelpers.getFilmBridge() != null)
+        {
+            McpToolHelpers.getFilmBridge().onFilmRenamed(id, newId);
+        }
+
+        JsonObject out = new JsonObject();
+        out.addProperty("id", id);
+        out.addProperty("newId", newId);
+        out.addProperty("renamed", renamed);
+
+        return out;
+    }
+
+
+    private static JsonObject deleteFilm(String id)
+    {
+        boolean deleted = BBSMod.getFilms().delete(id);
+
+        if (deleted && McpToolHelpers.getFilmBridge() != null)
+        {
+            McpToolHelpers.getFilmBridge().onFilmDeleted(id);
+        }
+
+        JsonObject out = new JsonObject();
+        out.addProperty("id", id);
+        out.addProperty("deleted", deleted);
+
+        return out;
+    }
+
+
+    private static JsonObject openFilm(String id, boolean openUi)
+    {
+        Film film = McpToolHelpers.loadFilmOrThrow(id);
+
+        if (McpToolHelpers.getFilmBridge() != null)
+        {
+            McpToolHelpers.getFilmBridge().onFilmOpened(id, film, openUi);
+        }
+
+        JsonObject out = new JsonObject();
+        out.addProperty("id", id);
+        out.addProperty("opened", true);
+        out.addProperty("duration", film.calculateDuration());
+        out.addProperty("replays", film.replays.getList().size());
+
+        return out;
+    }
+
+
+    private static JsonObject closeFilm(String id)
+    {
+        if (McpToolHelpers.getFilmBridge() != null)
+        {
+            McpToolHelpers.getFilmBridge().onFilmClosed(id);
+        }
+
+        JsonObject out = new JsonObject();
+        out.addProperty("id", id);
+        out.addProperty("closed", true);
+
+        return out;
+    }
+
+
+    private static JsonObject listMarkers(Film film)
+    {
+        JsonArray arr = new JsonArray();
+
+        for (FilmMarker marker : film.markers.getSorted())
+        {
+            JsonObject mo = new JsonObject();
+            mo.addProperty("id", marker.getId());
+            mo.addProperty("tick", marker.tick.get());
+            mo.addProperty("title", marker.title.get());
+            mo.addProperty("color", String.format("#%06X", marker.color.get() & 0xFFFFFF));
+            arr.add(mo);
+        }
+
+        JsonObject out = new JsonObject();
+        out.addProperty("id", film.getId());
+        out.add("markers", arr);
+
+        return out;
+    }
+
+
+    private static JsonObject setMarker(Film film, JsonObject args)
+    {
+        int tick = MinecraftServerTools.requireInt(args, "tick");
+        FilmMarker marker = McpToolHelpers.hasArg(args, "markerId")
+            ? film.markers.getById(args.get("markerId").getAsString())
+            : film.markers.getAt(tick);
+
+        if (marker == null)
+        {
+            marker = film.markers.addMarker(tick);
+        }
+        else
+        {
+            marker.tick.set(Math.max(0, tick));
+        }
+
+        if (McpToolHelpers.hasArg(args, "title"))
+        {
+            marker.title.set(args.get("title").getAsString());
+        }
+
+        if (McpToolHelpers.hasArg(args, "color"))
+        {
+            marker.color.set(BbsAnimationMcpTools.parseColorInt(args.get("color")) & 0xFFFFFF);
+        }
+
+        boolean saved = McpToolHelpers.saveFilm(film.getId(), film);
+
+        JsonObject out = new JsonObject();
+        out.addProperty("markerId", marker.getId());
+        out.addProperty("tick", marker.tick.get());
+        out.addProperty("title", marker.title.get());
+        out.addProperty("saved", saved);
+
+        return out;
+    }
+
+
+    private static JsonObject removeMarker(Film film, JsonObject args)
+    {
+        FilmMarker marker = McpToolHelpers.hasArg(args, "markerId")
+            ? film.markers.getById(args.get("markerId").getAsString())
+            : film.markers.getAt(MinecraftServerTools.requireInt(args, "tick"));
+
+        if (marker == null)
+        {
+            throw new IllegalArgumentException("Marker not found");
+        }
+
+        film.markers.remove(marker);
+        boolean saved = McpToolHelpers.saveFilm(film.getId(), film);
+
+        JsonObject out = new JsonObject();
+        out.addProperty("removed", true);
+        out.addProperty("saved", saved);
+
+        return out;
+    }
+
+
+    private static JsonObject listCategories(Film film)
+    {
+        JsonArray arr = new JsonArray();
+
+        for (String path : film.replayCategories.getPaths())
+        {
+            Category cat = film.replayCategories.getByPath(path);
+            JsonObject co = new JsonObject();
+            co.addProperty("path", path);
+            co.addProperty("color", cat != null ? String.format("#%06X", cat.color.get() & 0xFFFFFF) : "#000000");
+            co.addProperty("expanded", cat != null && cat.expanded.get());
+            arr.add(co);
+        }
+
+        JsonObject out = new JsonObject();
+        out.addProperty("id", film.getId());
+        out.add("categories", arr);
+
+        return out;
+    }
+
+
+    private static JsonObject setCategory(Film film, JsonObject args)
+    {
+        String path = MinecraftServerTools.requireString(args, "category");
+        Category category = film.replayCategories.ensure(path);
+
+        if (category == null)
+        {
+            throw new IllegalArgumentException("Invalid category path: " + path);
+        }
+
+        if (McpToolHelpers.hasArg(args, "color"))
+        {
+            category.color.set(BbsAnimationMcpTools.parseColorInt(args.get("color")) & 0xFFFFFF);
+        }
+
+        if (McpToolHelpers.hasArg(args, "expanded"))
+        {
+            category.expanded.set(args.get("expanded").getAsBoolean());
+        }
+
+        boolean saved = McpToolHelpers.saveFilm(film.getId(), film);
+
+        JsonObject out = new JsonObject();
+        out.addProperty("path", category.path.get());
+        out.addProperty("saved", saved);
+
+        return out;
     }
 
 
@@ -295,155 +588,6 @@ public class BbsCommonTools
     }
 
 
-    private static JsonObject listFilms()
-    {
-        FilmManager films = BBSMod.getFilms();
-        Collection<String> keys = films.getKeys();
-        JsonArray arr = new JsonArray();
-
-        for (String key : keys)
-        {
-            arr.add(key);
-        }
-
-        JsonObject out = new JsonObject();
-        out.addProperty("count", arr.size());
-        out.add("films", arr);
-
-        return out;
-    }
-
-
-    private static JsonObject getFilm(String id)
-    {
-        Film film = loadFilmOrThrow(id);
-
-        MapType data = film.toData().asMap();
-        JsonObject out = new JsonObject();
-        out.addProperty("id", id);
-        out.addProperty("replays", film.replays.getList().size());
-        out.addProperty("clips", film.camera.getAll().size());
-        out.addProperty("data", DataToString.toString(data, true));
-
-        return out;
-    }
-
-
-    private static JsonObject createFilm(String id)
-    {
-        Film film = new Film();
-        film.setId(id);
-        boolean saved = BBSMod.getFilms().save(id, film.toData().asMap());
-
-        JsonObject out = new JsonObject();
-        out.addProperty("id", id);
-        out.addProperty("saved", saved);
-
-        return out;
-    }
-
-
-    private static JsonObject saveFilm(String id, String rawData)
-    {
-        MapType map = DataToString.mapFromString(rawData);
-
-        if (map == null)
-        {
-            throw new IllegalArgumentException("Invalid BBS MapType data");
-        }
-
-        boolean saved = BBSMod.getFilms().save(id, map);
-
-        if (saved && filmBridge != null)
-        {
-            Film reloaded = BBSMod.getFilms().load(id);
-
-            if (reloaded != null)
-            {
-                filmBridge.onFilmMutated(id, reloaded);
-            }
-        }
-
-        JsonObject out = new JsonObject();
-        out.addProperty("id", id);
-        out.addProperty("saved", saved);
-
-        return out;
-    }
-
-
-    private static JsonObject listReplays(String filmId)
-    {
-        Film film = loadFilmOrThrow(filmId);
-
-        JsonArray arr = new JsonArray();
-        int i = 0;
-
-        for (Replay replay : film.replays.getList())
-        {
-            JsonObject ro = new JsonObject();
-            ro.addProperty("index", i++);
-            ro.addProperty("label", replay.label.get());
-            ro.addProperty("nameTag", replay.nameTag.get());
-            ro.addProperty("enabled", replay.enabled.get());
-            ro.addProperty("actor", replay.actor.get());
-            ro.addProperty("fp", replay.fp.get());
-            ro.addProperty("povHandPhysics", replay.povHandPhysics.get());
-            ro.addProperty("povEnabled", replay.povEnabled.get());
-            ro.addProperty("formId", replay.form.get() != null ? replay.form.get().getFormId() : "");
-            arr.add(ro);
-        }
-
-        JsonObject out = new JsonObject();
-        out.addProperty("id", filmId);
-        out.add("replays", arr);
-
-        return out;
-    }
-
-
-    private static JsonObject addReplayKeyframe(JsonObject args)
-    {
-        String filmId = MinecraftServerTools.requireString(args, "id");
-        int replayIndex = MinecraftServerTools.requireInt(args, "replayIndex");
-        String channelName = MinecraftServerTools.requireString(args, "channel");
-        float tick = MinecraftServerTools.requireFloat(args, "tick");
-
-        Film film = loadFilmOrThrow(filmId);
-
-        if (replayIndex < 0 || replayIndex >= film.replays.getList().size())
-        {
-            throw new IllegalArgumentException("Invalid replayIndex: " + replayIndex);
-        }
-
-        Replay replay = film.replays.getList().get(replayIndex);
-        BaseValue rawChannel = replay.keyframes.get(channelName);
-
-        if (!(rawChannel instanceof KeyframeChannel channel))
-        {
-            throw new IllegalArgumentException("Unknown replay keyframe channel: " + channelName);
-        }
-
-        int index = insertKeyframeValue(channel, tick, args.get("value"));
-
-        if (args.has("interp") && !args.get("interp").isJsonNull())
-        {
-            ((Keyframe<?>) channel.get(index)).getInterpolation().setInterp(BbsFilmExtraTools.parseInterp(args.get("interp").getAsString()));
-        }
-
-        boolean saved = saveFilmToDiskAndBridge(filmId, film);
-
-        JsonObject out = new JsonObject();
-        out.addProperty("id", filmId);
-        out.addProperty("replayIndex", replayIndex);
-        out.addProperty("channel", channelName);
-        out.addProperty("keyframeIndex", index);
-        out.addProperty("saved", saved);
-
-        return out;
-    }
-
-
     public static JsonObject getSettings(JsonObject args)
     {
         return getSettings(BBSMod.getSettings(), args);
@@ -452,7 +596,7 @@ public class BbsCommonTools
 
     public static JsonObject getSettings(SettingsManager manager, JsonObject args)
     {
-        String rawPath = args.has("path") && !args.get("path").isJsonNull() ? args.get("path").getAsString() : "";
+        String rawPath = McpToolHelpers.optionalString(args, "path", "");
         SettingsTarget target = resolveSettingsTarget(manager, args, rawPath);
         JsonObject out = new JsonObject();
 
@@ -468,7 +612,7 @@ public class BbsCommonTools
             out.addProperty("module", target.moduleId);
             out.add("categories", cats);
 
-            if ("bbs".equals(target.moduleId) && (!args.has("module") || args.get("module").isJsonNull()))
+            if ("bbs".equals(target.moduleId) && !McpToolHelpers.hasArg(args, "module"))
             {
                 JsonArray modules = new JsonArray();
 
@@ -542,7 +686,7 @@ public class BbsCommonTools
             throw new IllegalArgumentException("Cannot mutate protected MCP security setting: " + target.path);
         }
 
-        if (!args.has("value") || args.get("value").isJsonNull())
+        if (!McpToolHelpers.hasArg(args, "value"))
         {
             throw new IllegalArgumentException("Missing required parameter: value");
         }
@@ -603,10 +747,157 @@ public class BbsCommonTools
     }
 
 
+    private static JsonObject runBatch(McpToolRegistry registry, JsonObject args) throws Exception
+    {
+        if (!args.has("steps") || !args.get("steps").isJsonArray())
+        {
+            throw new IllegalArgumentException("Missing required array parameter: steps");
+        }
+
+        boolean readOnly = McpManager.getInstance().getServer().isReadOnly();
+        JsonArray steps = args.getAsJsonArray("steps");
+        JsonArray results = new JsonArray();
+        List<JsonObject> stepOutputs = new ArrayList<>();
+
+        for (JsonElement el : steps)
+        {
+            if (!el.isJsonObject())
+            {
+                throw new IllegalArgumentException("Each batch step must be an object");
+            }
+
+            JsonObject step = el.getAsJsonObject();
+            String toolName = MinecraftServerTools.requireString(step, "tool");
+
+            if ("bbs_batch".equals(toolName))
+            {
+                throw new IllegalArgumentException("Recursive bbs_batch call is not allowed");
+            }
+
+            McpTool tool = registry.get(toolName);
+
+            if (tool == null)
+            {
+                throw new IllegalArgumentException("Unknown tool in batch: " + toolName);
+            }
+
+            if (readOnly && tool.isMutating())
+            {
+                throw new IllegalStateException("Read-only mode blocks mutating tool in batch: " + toolName);
+            }
+
+            JsonObject stepArgs = step.has("arguments") && step.get("arguments").isJsonObject()
+                ? resolveVars(step.getAsJsonObject("arguments"), stepOutputs).getAsJsonObject()
+                : new JsonObject();
+            JsonObject res = tool.getHandler().handle(stepArgs);
+            stepOutputs.add(extractJsonOutput(res));
+
+            JsonObject item = new JsonObject();
+            item.addProperty("tool", toolName);
+            item.add("result", res);
+            results.add(item);
+        }
+
+        JsonObject out = new JsonObject();
+        out.addProperty("executed", results.size());
+        out.add("results", results);
+
+        return out;
+    }
+
+
+    private static JsonObject extractJsonOutput(JsonObject toolResult)
+    {
+        try
+        {
+            if (toolResult != null && toolResult.has("content") && toolResult.get("content").isJsonArray())
+            {
+                JsonArray arr = toolResult.getAsJsonArray("content");
+
+                if (!arr.isEmpty() && arr.get(0).isJsonObject() && arr.get(0).getAsJsonObject().has("text"))
+                {
+                    JsonElement parsed = JsonParser.parseString(arr.get(0).getAsJsonObject().get("text").getAsString());
+
+                    if (parsed != null && parsed.isJsonObject())
+                    {
+                        return parsed.getAsJsonObject();
+                    }
+                }
+            }
+        }
+        catch (Exception ignored)
+        {
+        }
+
+        return new JsonObject();
+    }
+
+
+    private static JsonElement resolveVars(JsonElement el, List<JsonObject> outputs)
+    {
+        if (el.isJsonObject())
+        {
+            JsonObject copy = new JsonObject();
+
+            for (Map.Entry<String, JsonElement> entry : el.getAsJsonObject().entrySet())
+            {
+                copy.add(entry.getKey(), resolveVars(entry.getValue(), outputs));
+            }
+
+            return copy;
+        }
+
+        if (el.isJsonArray())
+        {
+            JsonArray copy = new JsonArray();
+
+            for (JsonElement item : el.getAsJsonArray())
+            {
+                copy.add(resolveVars(item, outputs));
+            }
+
+            return copy;
+        }
+
+        if (el.isJsonPrimitive() && el.getAsJsonPrimitive().isString())
+        {
+            String s = el.getAsString();
+
+            if (s.startsWith("$prev.") && !outputs.isEmpty())
+            {
+                String key = s.substring(6);
+                JsonObject prev = outputs.get(outputs.size() - 1);
+
+                if (prev.has(key))
+                {
+                    return prev.get(key);
+                }
+            }
+            else if (s.startsWith("$step["))
+            {
+                int close = s.indexOf("].");
+
+                if (close > 6)
+                {
+                    int idx = Integer.parseInt(s.substring(6, close));
+                    String key = s.substring(close + 2);
+
+                    if (idx >= 0 && idx < outputs.size() && outputs.get(idx).has(key))
+                    {
+                        return outputs.get(idx).get(key);
+                    }
+                }
+            }
+        }
+
+        return el;
+    }
+
+
     private static SettingsTarget resolveSettingsTarget(SettingsManager manager, JsonObject args, String rawPath)
     {
         String path = normalizePath(rawPath);
-        String moduleId = args.has("module") && !args.get("module").isJsonNull() ? normalizePath(args.get("module").getAsString()) : "";
+        String moduleId = McpToolHelpers.hasArg(args, "module") ? normalizePath(args.get("module").getAsString()) : "";
 
         if (moduleId.isEmpty())
         {
@@ -637,82 +928,6 @@ public class BbsCommonTools
     }
 
 
-    private static JsonObject getLezyLightStatus()
-    {
-        JsonObject out = new JsonObject();
-        out.addProperty("enabled", LezyLightAPI.isEnabled());
-        out.addProperty("qualityPreset", LezyLightAPI.qualityPreset());
-
-        if (BBSSettings.lezyLightFastShadows != null)
-        {
-            out.addProperty("fastShadows", BBSSettings.lezyLightFastShadows.get());
-        }
-
-        if (BBSSettings.lezyLightDepth16 != null)
-        {
-            out.addProperty("depth16", BBSSettings.lezyLightDepth16.get());
-        }
-
-        return out;
-    }
-
-
-    private static JsonObject setLezyLightSettings(JsonObject args)
-    {
-        if (args.has("enabled") && !args.get("enabled").isJsonNull() && BBSSettings.lezyLightEnabled != null)
-        {
-            BBSSettings.lezyLightEnabled.set(args.get("enabled").getAsBoolean());
-        }
-
-        if (args.has("quality_preset") && !args.get("quality_preset").isJsonNull() && BBSSettings.lezyLightQualityPreset != null)
-        {
-            BBSSettings.lezyLightQualityPreset.set(args.get("quality_preset").getAsInt());
-        }
-
-        if (args.has("fast_shadows") && !args.get("fast_shadows").isJsonNull() && BBSSettings.lezyLightFastShadows != null)
-        {
-            BBSSettings.lezyLightFastShadows.set(args.get("fast_shadows").getAsInt());
-        }
-
-        if (args.has("depth16") && !args.get("depth16").isJsonNull() && BBSSettings.lezyLightDepth16 != null)
-        {
-            BBSSettings.lezyLightDepth16.set(args.get("depth16").getAsBoolean());
-        }
-
-        return getLezyLightStatus();
-    }
-
-
-    private static JsonObject handlePhysicsAction(JsonObject args)
-    {
-        String action = args.has("action") && !args.get("action").isJsonNull() ? args.get("action").getAsString() : "status";
-        JsonObject out = new JsonObject();
-        out.addProperty("action", action);
-
-        if ("status".equals(action))
-        {
-            out.addProperty("enabled", BBSPhysicsSettings.enabled.get());
-            out.addProperty("gravity", BBSPhysicsSettings.gravity.get());
-            out.addProperty("collisionSteps", BBSPhysicsSettings.collisionSteps.get());
-
-            return out;
-        }
-
-        if ("toggle".equals(action))
-        {
-            boolean next = args.has("enabled") && !args.get("enabled").isJsonNull()
-                ? args.get("enabled").getAsBoolean()
-                : !BBSPhysicsSettings.enabled.get();
-            BBSPhysicsSettings.enabled.set(next);
-            out.addProperty("enabled", next);
-
-            return out;
-        }
-
-        throw new IllegalArgumentException("Unknown physics action: " + action);
-    }
-
-
     private static BaseValue resolveSetting(Settings bbs, String path)
     {
         int dot = path.indexOf('.');
@@ -735,100 +950,74 @@ public class BbsCommonTools
     }
 
 
-    private static JsonObject filmIdSchema()
+    private static JsonObject filmSchema()
+    {
+        return MinecraftServerTools.schema(new String[] {"action"},
+            "action", "string", "list | get | summary | create | save | duplicate | rename | delete | open | close | markers_list | marker_set | marker_remove | categories_list | category_set",
+            "id", "string", "Film ID (falls back to open film for get/summary/markers/categories)",
+            "newId", "string", "Target ID (duplicate/rename)",
+            "data", "string", "Serialized BBS MapType SNBT/JSON string (save)",
+            "openUi", "boolean", "Also open in client dashboard UI if mcpAllowUserControl=true (create/open)",
+            "markerId", "string", "Marker ID (marker_set/marker_remove)",
+            "tick", "integer", "Marker tick (marker_set/marker_remove)",
+            "title", "string", "Marker title (marker_set)",
+            "color", "string", "Hex #RRGGBB color (marker_set/category_set)",
+            "category", "string", "Replay category folder path (category_set)",
+            "expanded", "boolean", "Category expanded state (category_set)"
+        );
+    }
+
+
+    private static JsonObject sessionSchema()
+    {
+        return MinecraftServerTools.schema(new String[0],
+            "action", "string", "status (default) | guide",
+            "topic", "string", "Guide topic: overview | film-camera-export | actors-animation-pov | world-lights-physics | ai-player-workspace-vision"
+        );
+    }
+
+
+    private static JsonObject batchSchema()
     {
         JsonObject schema = MinecraftServerTools.objectSchema();
-        MinecraftServerTools.addProp(schema.getAsJsonObject("properties"), "id", "string", "Film ID");
-        MinecraftServerTools.setRequired(schema, "id");
+        JsonObject stepProps = new JsonObject();
+        MinecraftServerTools.addProp(stepProps, "tool", "string", "MCP tool name");
+        McpToolHelpers.addObjectProp(stepProps, "arguments", "Tool arguments (supports $prev.<key> and $step[i].<key>)");
+
+        JsonObject stepSchema = MinecraftServerTools.objectSchema();
+        stepSchema.add("properties", stepProps);
+        MinecraftServerTools.setRequired(stepSchema, "tool");
+
+        JsonObject stepsArr = new JsonObject();
+        stepsArr.addProperty("type", "array");
+        stepsArr.add("items", stepSchema);
+        stepsArr.addProperty("description", "Ordered array of {tool, arguments} steps");
+
+        schema.getAsJsonObject("properties").add("steps", stepsArr);
+        MinecraftServerTools.setRequired(schema, "steps");
 
         return schema;
     }
 
 
-    private static JsonObject filmSaveSchema()
+    public static JsonObject settingsUiSchema()
     {
-        JsonObject schema = MinecraftServerTools.objectSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-        MinecraftServerTools.addProp(props, "id", "string", "Film ID");
-        MinecraftServerTools.addProp(props, "data", "string", "Serialized BBS MapType string");
-        MinecraftServerTools.setRequired(schema, "id", "data");
-
-        return schema;
-    }
-
-
-    private static JsonObject addKeyframeSchema()
-    {
-        JsonObject schema = MinecraftServerTools.objectSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-        MinecraftServerTools.addProp(props, "id", "string", "Film ID");
-        MinecraftServerTools.addProp(props, "replayIndex", "integer", "Replay index");
-        MinecraftServerTools.addProp(props, "channel", "string", "Keyframe channel name (e.g. x, y, z, yaw, pitch)");
-        MinecraftServerTools.addProp(props, "tick", "number", "Tick");
-        MinecraftServerTools.addProp(props, "value", "number", "Keyframe value");
-        MinecraftServerTools.setRequired(schema, "id", "replayIndex", "channel", "tick", "value");
-
-        return schema;
-    }
-
-
-    private static JsonObject settingsGetSchema()
-    {
-        JsonObject schema = MinecraftServerTools.objectSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-        MinecraftServerTools.addProp(props, "module", "string", "Optional settings module ID (default 'bbs', e.g. 'clips_panel', 'bbs_physics', 'keybinds')");
-        MinecraftServerTools.addProp(props, "path", "string", "Dot-separated setting path (or '<module>.<path>')");
-
-        return schema;
-    }
-
-
-    private static JsonObject settingsSetSchema()
-    {
-        JsonObject schema = MinecraftServerTools.objectSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-        MinecraftServerTools.addProp(props, "module", "string", "Optional settings module ID (default 'bbs', e.g. 'clips_panel', 'bbs_physics', 'keybinds')");
-        MinecraftServerTools.addProp(props, "path", "string", "Dot-separated setting path (or '<module>.<path>')");
-        MinecraftServerTools.addProp(props, "value", "string", "New value");
-        MinecraftServerTools.setRequired(schema, "path", "value");
-
-        return schema;
-    }
-
-
-    private static JsonObject lezyLightSetSchema()
-    {
-        JsonObject schema = MinecraftServerTools.objectSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-        MinecraftServerTools.addProp(props, "enabled", "boolean", "Enable LezyLight");
-        MinecraftServerTools.addProp(props, "quality_preset", "integer", "Quality preset (0-3)");
-        MinecraftServerTools.addProp(props, "fast_shadows", "integer", "Fast shadows (0-2)");
-        MinecraftServerTools.addProp(props, "depth16", "boolean", "16-bit shadow depth");
-
-        return schema;
-    }
-
-
-    private static JsonObject physicsActionSchema()
-    {
-        JsonObject schema = MinecraftServerTools.objectSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-        MinecraftServerTools.addProp(props, "action", "string", "Action: status | toggle");
-        MinecraftServerTools.addProp(props, "enabled", "boolean", "For toggle action");
-
-        return schema;
+        return MinecraftServerTools.schema(new String[] {"action"},
+            "action", "string", "state | open_dashboard | sync | settings_get | settings_set",
+            "panel", "string", "film | morphing | model_blocks | particles | model_editor | textures | audio (open_dashboard)",
+            "id", "string", "Film ID to load or sync (open_dashboard/sync)",
+            "module", "string", "Settings module ID (default 'bbs')",
+            "path", "string", "Dot-separated setting path (settings_get/settings_set)",
+            "value", "string", "New value (settings_set)"
+        );
     }
 
 
     /**
-     * Bridges common film tools with an open client UIFilmPanel session.
+     * Kept for backwards compatibility; use {@link McpToolHelpers.FilmBridge}.
      */
-    public interface FilmBridge
-    {
-        Film getOpenFilm(String id);
-
-        void onFilmMutated(String id, Film film);
-    }
+    public interface FilmBridge extends McpToolHelpers.FilmBridge
+    {}
 
 
     private record SettingsTarget(String moduleId, Settings settings, String path)

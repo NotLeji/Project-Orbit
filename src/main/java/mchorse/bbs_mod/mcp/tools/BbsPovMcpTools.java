@@ -9,9 +9,6 @@ import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.mcp.McpDispatcher;
-import mchorse.bbs_mod.mcp.McpProtocol;
-import mchorse.bbs_mod.mcp.McpTool;
 import mchorse.bbs_mod.mcp.McpToolRegistry;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.ClipsPanelSettings;
@@ -26,60 +23,40 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * MCP tools for replay action clips, POV action clips, and clip-owned keyframe channels
- * (such as {@code PovClip}'s 28 keyframe channels, {@code DamageActionClip}, {@code ChatPovActionClip},
- * and {@code MenuPovActionClip}).
+ * Shared helpers for replay action timelines, POV action timelines, and clip-owned keyframe channels,
+ * unified under the {@code bbs_clip} MCP tool.
  */
 public class BbsPovMcpTools
 {
     public static void register(McpToolRegistry registry)
     {
-        registry.register(new McpTool(
-            "bbs_replay_actions",
-            "List, add, update, or remove clips in a replay's actions timeline (damage, attack, swipe, place_block, etc.).",
-            true,
-            replayActionsSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handleReplayActions(args, false)).toString())
-        ));
-
-        registry.register(new McpTool(
-            "bbs_pov_actions",
-            "List, add, update, keyframe, or remove clips in a replay's povActions timeline (chat, menu, gui, boss_bar, toast, status_effects, screen_effect, view_particle, particle_effect, camera_shake).",
-            true,
-            povActionsSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handleReplayActions(args, true)).toString())
-        ));
-
-        registry.register(new McpTool(
-            "bbs_camera_clip_keyframe",
-            "List, add, or delete keyframes on any camera clip's keyframe channel (e.g. PovClip hud_game_mode_keyframes, cursor_x_keyframes, death_message_keyframes).",
-            true,
-            cameraClipKeyframeSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handleCameraClipKeyframe(args)).toString())
-        ));
+        /* Consolidated into bbs_clip in BbsCameraVfxMcpTools. */
     }
 
 
-    private static JsonObject handleReplayActions(JsonObject args, boolean pov)
+    public static JsonObject handleReplayActions(JsonObject args, String action, boolean pov)
     {
-        String filmId = MinecraftServerTools.requireString(args, "id");
+        Film film = McpToolHelpers.resolveFilm(args);
+        String filmId = film.getId();
         int replayIndex = MinecraftServerTools.requireInt(args, "replayIndex");
-        String action = MinecraftServerTools.requireString(args, "action");
-        Film film = BbsCommonTools.loadFilmOrThrow(filmId);
-        List<Replay> replays = film.replays.getList();
-
-        if (replayIndex < 0 || replayIndex >= replays.size())
-        {
-            throw new IllegalArgumentException("Invalid replayIndex: " + replayIndex);
-        }
-
-        Replay replay = replays.get(replayIndex);
+        Replay replay = McpToolHelpers.requireReplay(film, replayIndex);
         Clips clips = pov ? replay.povActions : replay.actions;
         IFactory<Clip, ClipFactoryData> factory = clips.getFactory();
 
         if ("list".equals(action))
         {
             return listClipsResult(filmId, replayIndex, clips);
+        }
+
+        if ("get".equals(action))
+        {
+            int clipIndex = MinecraftServerTools.requireInt(args, "clipIndex");
+            Clip clip = requireClip(clips, clipIndex);
+            JsonObject out = serializeActionClip(clipIndex, clip);
+            out.addProperty("id", filmId);
+            out.addProperty("replayIndex", replayIndex);
+
+            return out;
         }
 
         if ("add".equals(action))
@@ -97,12 +74,79 @@ public class BbsPovMcpTools
             return removeActionClip(args, filmId, film, replayIndex, clips);
         }
 
-        if (pov && "add_keyframe".equals(action))
+        if ("duplicate".equals(action))
         {
+            int clipIndex = MinecraftServerTools.requireInt(args, "clipIndex");
+            Clip src = requireClip(clips, clipIndex);
+            Link type = factory.getType(src);
+            Clip copy = factory.create(type);
+            copy.fromData(src.toData());
+
+            if (McpToolHelpers.hasArg(args, "tick"))
+            {
+                copy.tick.set(args.get("tick").getAsInt());
+            }
+
+            if (McpToolHelpers.hasArg(args, "layer"))
+            {
+                copy.layer.set(args.get("layer").getAsInt());
+            }
+
+            clips.addClip(copy);
+            boolean saved = McpToolHelpers.saveFilm(filmId, film);
+            JsonObject out = new JsonObject();
+            out.addProperty("id", filmId);
+            out.addProperty("replayIndex", replayIndex);
+            out.addProperty("clipIndex", clips.get().indexOf(copy));
+            out.addProperty("saved", saved);
+
+            return out;
+        }
+
+        if ("clip_keyframe".equals(action) || (pov && "add_keyframe".equals(action)))
+        {
+            String subAction = McpToolHelpers.optionalString(args, "subAction", "add").toLowerCase();
+
+            if ("list".equals(subAction))
+            {
+                return listClipChannelKeyframes(filmId, clips, MinecraftServerTools.requireInt(args, "clipIndex"), MinecraftServerTools.requireString(args, "channel"));
+            }
+
+            if ("delete".equals(subAction))
+            {
+                int clipIndex = MinecraftServerTools.requireInt(args, "clipIndex");
+                Clip clip = requireClip(clips, clipIndex);
+                KeyframeChannel<?> ch = requireChannel(clip, MinecraftServerTools.requireString(args, "channel"));
+                int removed = deleteChannelKeyframe(ch, args);
+                boolean saved = McpToolHelpers.saveFilm(filmId, film);
+                JsonObject out = new JsonObject();
+                out.addProperty("id", filmId);
+                out.addProperty("clipIndex", clipIndex);
+                out.addProperty("removed", removed);
+                out.addProperty("saved", saved);
+
+                return out;
+            }
+
             return addClipKeyframe(args, filmId, film, clips);
         }
 
-        throw new IllegalArgumentException("Unsupported action: " + action);
+        throw new IllegalArgumentException("Unsupported timeline clip action: " + action);
+    }
+
+
+    private static JsonObject serializeActionClip(int index, Clip clip)
+    {
+        JsonObject co = new JsonObject();
+        co.addProperty("index", index);
+        co.addProperty("type", clip.getClass().getSimpleName());
+        co.addProperty("tick", clip.tick.get());
+        co.addProperty("duration", clip.duration.get());
+        co.addProperty("layer", clip.layer.get());
+        co.addProperty("enabled", clip.enabled.get());
+        co.addProperty("data", DataToString.toString(clip.toData()));
+
+        return co;
     }
 
 
@@ -113,20 +157,10 @@ public class BbsPovMcpTools
 
         for (Clip clip : clips.get())
         {
-            JsonObject co = new JsonObject();
-
-            co.addProperty("index", i++);
-            co.addProperty("type", clip.getClass().getSimpleName());
-            co.addProperty("tick", clip.tick.get());
-            co.addProperty("duration", clip.duration.get());
-            co.addProperty("layer", clip.layer.get());
-            co.addProperty("enabled", clip.enabled.get());
-            co.addProperty("data", DataToString.toString(clip.toData()));
-            arr.add(co);
+            arr.add(serializeActionClip(i++, clip));
         }
 
         JsonObject out = new JsonObject();
-
         out.addProperty("id", filmId);
         out.addProperty("replayIndex", replayIndex);
         out.add("clips", arr);
@@ -164,7 +198,7 @@ public class BbsPovMcpTools
         applyClipArgs(clip, args);
         clips.addClip(clip);
 
-        boolean saved = BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+        boolean saved = McpToolHelpers.saveFilm(filmId, film);
         JsonObject out = new JsonObject();
 
         out.addProperty("id", filmId);
@@ -194,7 +228,7 @@ public class BbsPovMcpTools
 
         applyClipArgs(clip, args);
 
-        boolean saved = BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+        boolean saved = McpToolHelpers.saveFilm(filmId, film);
         JsonObject out = new JsonObject();
 
         out.addProperty("id", filmId);
@@ -213,7 +247,7 @@ public class BbsPovMcpTools
 
         clips.remove(clip);
 
-        boolean saved = BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+        boolean saved = McpToolHelpers.saveFilm(filmId, film);
         JsonObject out = new JsonObject();
 
         out.addProperty("id", filmId);
@@ -233,7 +267,7 @@ public class BbsPovMcpTools
         Clip clip = requireClip(clips, clipIndex);
         KeyframeChannel<?> channel = requireChannel(clip, channelName);
         int kfIndex = insertKeyframeValue(channel, tick, args.get("value"));
-        boolean saved = BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+        boolean saved = McpToolHelpers.saveFilm(filmId, film);
 
         JsonObject out = new JsonObject();
 
@@ -247,46 +281,26 @@ public class BbsPovMcpTools
     }
 
 
-    private static JsonObject handleCameraClipKeyframe(JsonObject args)
+    public static JsonObject handleCameraClipKeyframe(JsonObject args)
     {
-        String filmId = MinecraftServerTools.requireString(args, "id");
+        Film film = McpToolHelpers.resolveFilm(args);
+        String filmId = film.getId();
         int clipIndex = MinecraftServerTools.requireInt(args, "clipIndex");
-        String action = MinecraftServerTools.requireString(args, "action");
+        String subAction = McpToolHelpers.optionalString(args, "subAction", McpToolHelpers.optionalString(args, "action", "list"));
         String channelName = MinecraftServerTools.requireString(args, "channel");
-        Film film = BbsCommonTools.loadFilmOrThrow(filmId);
         Clip clip = requireClip(film.camera, clipIndex);
         KeyframeChannel<?> channel = requireChannel(clip, channelName);
 
-        if ("list".equals(action))
+        if ("list".equals(subAction))
         {
-            JsonArray arr = new JsonArray();
-            int i = 0;
-
-            for (Keyframe<?> kf : channel.getKeyframes())
-            {
-                JsonObject ko = new JsonObject();
-
-                ko.addProperty("index", i++);
-                ko.addProperty("tick", kf.getTick());
-                ko.addProperty("value", String.valueOf(kf.getValue()));
-                arr.add(ko);
-            }
-
-            JsonObject out = new JsonObject();
-
-            out.addProperty("id", filmId);
-            out.addProperty("clipIndex", clipIndex);
-            out.addProperty("channel", channelName);
-            out.add("keyframes", arr);
-
-            return out;
+            return listClipChannelKeyframes(filmId, film.camera, clipIndex, channelName);
         }
 
-        if ("add".equals(action))
+        if ("add".equals(subAction))
         {
             float tick = MinecraftServerTools.requireFloat(args, "tick");
             int kfIndex = insertKeyframeValue(channel, tick, args.get("value"));
-            boolean saved = BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+            boolean saved = McpToolHelpers.saveFilm(filmId, film);
             JsonObject out = new JsonObject();
 
             out.addProperty("id", filmId);
@@ -298,10 +312,10 @@ public class BbsPovMcpTools
             return out;
         }
 
-        if ("delete".equals(action))
+        if ("delete".equals(subAction))
         {
             int removed = deleteChannelKeyframe(channel, args);
-            boolean saved = BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+            boolean saved = McpToolHelpers.saveFilm(filmId, film);
             JsonObject out = new JsonObject();
 
             out.addProperty("id", filmId);
@@ -313,7 +327,35 @@ public class BbsPovMcpTools
             return out;
         }
 
-        throw new IllegalArgumentException("Unsupported action: " + action);
+        throw new IllegalArgumentException("Unsupported clip_keyframe subAction: " + subAction);
+    }
+
+
+    private static JsonObject listClipChannelKeyframes(String filmId, Clips clips, int clipIndex, String channelName)
+    {
+        Clip clip = requireClip(clips, clipIndex);
+        KeyframeChannel<?> channel = requireChannel(clip, channelName);
+        JsonArray arr = new JsonArray();
+        int i = 0;
+
+        for (Keyframe<?> kf : channel.getKeyframes())
+        {
+            JsonObject ko = new JsonObject();
+
+            ko.addProperty("index", i++);
+            ko.addProperty("tick", kf.getTick());
+            ko.addProperty("value", String.valueOf(kf.getValue()));
+            arr.add(ko);
+        }
+
+        JsonObject out = new JsonObject();
+
+        out.addProperty("id", filmId);
+        out.addProperty("clipIndex", clipIndex);
+        out.addProperty("channel", channelName);
+        out.add("keyframes", arr);
+
+        return out;
     }
 
 
@@ -450,70 +492,5 @@ public class BbsPovMcpTools
         }
 
         throw new IllegalArgumentException("Specify keyframeIndex or tick to delete");
-    }
-
-
-    private static JsonObject replayActionsSchema()
-    {
-        JsonObject schema = MinecraftServerTools.objectSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-
-        MinecraftServerTools.addProp(props, "id", "string", "Film ID");
-        MinecraftServerTools.addProp(props, "replayIndex", "integer", "Replay index");
-        MinecraftServerTools.addProp(props, "action", "string", "list | add | set | remove");
-        MinecraftServerTools.addProp(props, "clipIndex", "integer", "Clip index (for set/remove)");
-        MinecraftServerTools.addProp(props, "type", "string", "Clip type for add (damage, attack, swipe, place_block, break_block, use_item, etc.)");
-        MinecraftServerTools.addProp(props, "tick", "integer", "Start tick");
-        MinecraftServerTools.addProp(props, "duration", "integer", "Duration in ticks (default 1)");
-        MinecraftServerTools.addProp(props, "layer", "integer", "Track layer");
-        MinecraftServerTools.addProp(props, "enabled", "boolean", "Enabled flag");
-        MinecraftServerTools.addProp(props, "data", "string", "Optional SNBT/JSON clip data");
-        props.add("properties", objectProperty("Optional map of clip property keys to values (e.g. damage, fatal, critical, attacker_name)"));
-        MinecraftServerTools.setRequired(schema, "id", "replayIndex", "action");
-
-        return schema;
-    }
-
-
-    private static JsonObject povActionsSchema()
-    {
-        JsonObject schema = replayActionsSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-
-        MinecraftServerTools.addProp(props, "action", "string", "list | add | set | remove | add_keyframe");
-        MinecraftServerTools.addProp(props, "type", "string", "POV clip type (chat, menu, gui, boss_bar, toast, status_effects, screen_effect, view_particle, particle_effect, camera_shake)");
-        MinecraftServerTools.addProp(props, "channel", "string", "Clip keyframe channel ID for add_keyframe (e.g. executed_text, death_message, cursor_layout)");
-        MinecraftServerTools.addProp(props, "value", "string", "Keyframe value for add_keyframe (number, boolean, string, or SNBT)");
-
-        return schema;
-    }
-
-
-    private static JsonObject cameraClipKeyframeSchema()
-    {
-        JsonObject schema = MinecraftServerTools.objectSchema();
-        JsonObject props = schema.getAsJsonObject("properties");
-
-        MinecraftServerTools.addProp(props, "id", "string", "Film ID");
-        MinecraftServerTools.addProp(props, "clipIndex", "integer", "Camera clip index");
-        MinecraftServerTools.addProp(props, "action", "string", "list | add | delete");
-        MinecraftServerTools.addProp(props, "channel", "string", "Clip keyframe channel ID (e.g. hud_game_mode_keyframes, cursor_x_keyframes, death_message_keyframes)");
-        MinecraftServerTools.addProp(props, "tick", "number", "Relative tick for add/delete");
-        MinecraftServerTools.addProp(props, "value", "string", "Keyframe value for add");
-        MinecraftServerTools.addProp(props, "keyframeIndex", "integer", "Keyframe index for delete");
-        MinecraftServerTools.setRequired(schema, "id", "clipIndex", "action", "channel");
-
-        return schema;
-    }
-
-
-    private static JsonObject objectProperty(String description)
-    {
-        JsonObject obj = new JsonObject();
-
-        obj.addProperty("type", "object");
-        obj.addProperty("description", description);
-
-        return obj;
     }
 }

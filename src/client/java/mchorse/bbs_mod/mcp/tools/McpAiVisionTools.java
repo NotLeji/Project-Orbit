@@ -17,29 +17,44 @@ import net.minecraft.server.MinecraftServer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
+import java.util.Locale;
 
 /**
- * Client-side offscreen AI vision and spatial sight MCP tools.
+ * Unified client-side MCP tool for offscreen camera rendering, storyboards, AI vision, user screen capture, and spatial sight queries.
  */
 public class McpAiVisionTools
 {
     public static void register(McpToolRegistry registry)
     {
         registry.register(new McpTool(
-            "mc_ai_vision",
-            "Capture an offscreen PNG image from the AI eye, free camera, AI film camera, or orbit camera without disturbing the user screen.",
+            "bbs_render",
+            "Unified render & perception tool: capture an offscreen film camera frame (frame), stitch a multi-tick contact sheet (storyboard), capture AI vision (vision), take a user screenshot (screen), or query block/entity sight rays (sight).",
             false,
-            visionSchema(),
-            McpAiVisionTools::handleVision
+            renderSchema(),
+            McpAiVisionTools::handleRender
         ));
+    }
 
-        registry.register(new McpTool(
-            "mc_ai_sight",
-            "Query structured spatial perception (block/entity raycasts, visible entities with 2D screen bounds, and workspace entries) without GPU readback.",
-            false,
-            sightSchema(),
-            McpAiVisionTools::handleSight
-        ));
+
+    private static JsonObject handleRender(JsonObject args)
+    {
+        String action = McpToolHelpers.optionalString(args, "action", "vision").toLowerCase(Locale.ROOT);
+
+        switch (action)
+        {
+            case "frame":
+                return BbsClientExtraTools.previewCameraFrame(args);
+            case "storyboard":
+                return BbsDirectorClientTools.captureStoryboard(args);
+            case "vision":
+                return handleVision(args);
+            case "screen":
+                return BbsClientTools.captureUserScreen();
+            case "sight":
+                return handleSight(args);
+            default:
+                throw new IllegalArgumentException("Unsupported bbs_render action: " + action);
+        }
     }
 
 
@@ -114,8 +129,14 @@ public class McpAiVisionTools
         float fov = args.has("fov") ? args.get("fov").getAsFloat() : McpCameraPose.DEFAULT_FOV;
         int width = args.has("width") ? args.get("width").getAsInt() : McpCameraPose.DEFAULT_WIDTH;
         int height = args.has("height") ? args.get("height").getAsInt() : McpCameraPose.DEFAULT_HEIGHT;
-        String filmId = args.has("filmId") ? args.get("filmId").getAsString() : "";
-        int tick = args.has("tick") ? args.get("tick").getAsInt() : 0;
+        String filmId = McpToolHelpers.optionalString(args, "filmId");
+
+        if (filmId == null || filmId.isEmpty())
+        {
+            filmId = McpToolHelpers.optionalString(args, "id", "");
+        }
+
+        int tick = McpToolHelpers.hasArg(args, "tick") ? args.get("tick").getAsInt() : -1;
         boolean includeAiFilm = !args.has("includeAiFilm") || args.get("includeAiFilm").getAsBoolean();
         boolean hideAiAvatar = args.has("hideAiAvatar") ? args.get("hideAiAvatar").getAsBoolean() : "ai_eye".equals(source);
 
@@ -128,7 +149,7 @@ public class McpAiVisionTools
 
     private static JsonObject handleVision(JsonObject args)
     {
-        McpAgentManager.getInstance().getDefaultSession().recordToolActivity("mc_ai_vision");
+        McpAgentManager.getInstance().getDefaultSession().recordToolActivity("bbs_render:vision");
         McpCameraPose pose = buildPoseFromArgs(args);
         McpVisionRenderer.CaptureResult capture = McpVisionRenderer.requestCapture(pose);
         JsonObject meta = capture.metadata();
@@ -147,7 +168,7 @@ public class McpAiVisionTools
 
     private static JsonObject handleSight(JsonObject args)
     {
-        McpAgentManager.getInstance().getDefaultSession().recordToolActivity("mc_ai_sight");
+        McpAgentManager.getInstance().getDefaultSession().recordToolActivity("bbs_render:sight");
         McpCameraPose rawPose = buildPoseFromArgs(args);
         double maxDist = args.has("maxDistance") ? args.get("maxDistance").getAsDouble() : 64D;
         JsonObject report = McpDispatcher.runOnClient(() ->
@@ -193,46 +214,36 @@ public class McpAiVisionTools
     }
 
 
-    private static JsonObject visionSchema()
+    private static JsonObject renderSchema()
     {
-        return MinecraftServerTools.schema(
-            new String[] {},
-            "source", "string", "ai_eye | free | film_camera | orbit (default ai_eye)",
-            "x", "number", "Camera X override",
-            "y", "number", "Camera Y override",
-            "z", "number", "Camera Z override",
-            "yaw", "number", "Camera yaw override",
-            "pitch", "number", "Camera pitch override",
-            "roll", "number", "Camera roll override",
-            "fov", "number", "Field of view degrees (10..150)",
-            "width", "integer", "Image width (160..1920, default 854)",
-            "height", "integer", "Image height (90..1080, default 480)",
-            "filmId", "string", "Optional film ID for film_camera/orbit",
-            "tick", "integer", "Film tick for film_camera capture",
+        JsonObject schema = MinecraftServerTools.schema(
+            new String[] {"action"},
+            "action", "string", "frame | storyboard | vision | screen | sight",
+            "id", "string", "Film ID (frame, storyboard, vision/sight film_camera)",
+            "filmId", "string", "Alias for id",
+            "source", "string", "ai_eye | free | film_camera | orbit (vision/sight, default ai_eye)",
+            "tick", "integer", "Film tick (frame; optional for vision/sight)",
+            "start", "integer", "Storyboard start tick when ticks omitted (default 0)",
+            "end", "integer", "Storyboard end tick when ticks omitted (default 60)",
+            "step", "integer", "Storyboard step ticks when ticks omitted (default 15)",
+            "cameraPov", "boolean", "Use film camera POV for storyboard (default true)",
+            "cellWidth", "integer", "Storyboard contact-sheet cell width 120..640 (default 320)",
+            "x", "number", "Camera X override (vision/sight)",
+            "y", "number", "Camera Y override (vision/sight)",
+            "z", "number", "Camera Z override (vision/sight)",
+            "yaw", "number", "Camera yaw override (vision/sight)",
+            "pitch", "number", "Camera pitch override (vision/sight)",
+            "roll", "number", "Camera roll override (vision/sight)",
+            "fov", "number", "Field of view degrees 10..150 (vision/sight)",
+            "width", "integer", "Image/viewport width 160..1920 (default 854)",
+            "height", "integer", "Image/viewport height 90..1080 (default 480)",
             "includeAiFilm", "boolean", "Render AI workspace film replays (default true)",
-            "hideAiAvatar", "boolean", "Hide [BBS AI] avatar during capture (default true for ai_eye)",
-            "savePath", "string", "Optional relative path inside game directory to save PNG"
+            "hideAiAvatar", "boolean", "Hide [BBS AI] avatar (default true for ai_eye)",
+            "savePath", "string", "Optional relative path inside game directory to save PNG (vision)",
+            "maxDistance", "number", "Raycast/entity range in blocks (sight, default 64)"
         );
-    }
+        McpToolHelpers.addArrayProp(schema.getAsJsonObject("properties"), "ticks", "integer", "Explicit array of ticks for storyboard (max 16)");
 
-
-    private static JsonObject sightSchema()
-    {
-        return MinecraftServerTools.schema(
-            new String[] {},
-            "source", "string", "ai_eye | free | film_camera | orbit (default ai_eye)",
-            "x", "number", "Camera X override",
-            "y", "number", "Camera Y override",
-            "z", "number", "Camera Z override",
-            "yaw", "number", "Camera yaw override",
-            "pitch", "number", "Camera pitch override",
-            "roll", "number", "Camera roll override",
-            "fov", "number", "Field of view degrees (10..150)",
-            "width", "integer", "Virtual viewport width (default 854)",
-            "height", "integer", "Virtual viewport height (default 480)",
-            "filmId", "string", "Optional film ID",
-            "tick", "integer", "Film tick",
-            "maxDistance", "number", "Raycast/entity range in blocks (default 64)"
-        );
+        return schema;
     }
 }

@@ -1,37 +1,18 @@
 package mchorse.bbs_mod.mcp.tools;
 
 import com.google.gson.JsonObject;
-import mchorse.bbs_mod.mcp.McpDispatcher;
-import mchorse.bbs_mod.mcp.McpProtocol;
-import mchorse.bbs_mod.mcp.McpTool;
 import mchorse.bbs_mod.mcp.McpToolRegistry;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 
 /**
- * Client-side Minecraft MCP tools (works in singleplayer and multiplayer).
+ * Client-side Minecraft status bridge (used when no integrated server is running, e.g. multiplayer).
  */
 public class MinecraftClientTools
 {
     public static void register(McpToolRegistry registry)
     {
-        registry.register(new McpTool(
-            "mc_get_status",
-            "Get Minecraft server/client status, world time, weather, and player position.",
-            false,
-            MinecraftServerTools.objectSchema(),
-            (args) ->
-            {
-                if (McpDispatcher.getServer() != null)
-                {
-                    return McpProtocol.textResult(
-                        McpDispatcher.runOnServer(() -> MinecraftServerTools.getStatusJson(McpDispatcher.getServer())).toString()
-                    );
-                }
-
-                return McpProtocol.textResult(McpDispatcher.runOnClient(MinecraftClientTools::getClientStatus).toString());
-            }
-        ));
+        MinecraftServerTools.setClientStatusFallback(MinecraftClientTools::getClientStatus);
     }
 
 

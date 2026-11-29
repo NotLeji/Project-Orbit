@@ -27,30 +27,33 @@ import mchorse.bbs_mod.network.ServerNetwork;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 
-import java.util.List;
-
 /**
- * Common MCP tools for Cubic IK/bone constraints and player morph control.
+ * Unified common MCP tool for skeleton posing, actions, Cubic IK/bone constraints, and player morph helpers.
  */
 public class BbsRigMorphMcpTools
 {
     public static void register(McpToolRegistry registry)
     {
         registry.register(new McpTool(
-            "bbs_ik_constraints",
-            "Inspect or edit Cubic IK chains and bone rotation constraints on a replay ModelForm (ik_list, ik_set, ik_remove, constraint_list, constraint_set, constraint_remove).",
+            "bbs_pose",
+            "Unified limb posing, action overrides, Cubic IK chains, and bone rotation constraints on a replay ModelForm/MobForm.",
             true,
-            ikConstraintsSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handleIkConstraints(args)).toString())
+            poseAndRigSchema(),
+            (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handlePoseOrRig(args)).toString())
         ));
+    }
 
-        registry.register(new McpTool(
-            "bbs_morph",
-            "Inspect, set, or clear a BBS Form morph on the [BBS AI] player (or user player only if mcpAllowUserControl is true).",
-            true,
-            morphSchema(),
-            (args) -> McpProtocol.textResult(McpDispatcher.runOnServer(() -> handleMorph(MinecraftServerTools.requireServer(), args)).toString())
-        ));
+
+    private static JsonObject handlePoseOrRig(JsonObject args)
+    {
+        String action = MinecraftServerTools.requireString(args, "action").toLowerCase();
+
+        if (action.startsWith("ik_") || action.startsWith("constraint_"))
+        {
+            return handleIkConstraints(args);
+        }
+
+        return BbsAnimationMcpTools.handlePose(args);
     }
 
 
@@ -219,20 +222,14 @@ public class BbsRigMorphMcpTools
     private static JsonObject handleIkConstraints(JsonObject args)
     {
         String action = MinecraftServerTools.requireString(args, "action").toLowerCase();
-        String filmId = MinecraftServerTools.requireString(args, "id");
-        int replayIndex = args.has("replayIndex") ? args.get("replayIndex").getAsInt() : 0;
+        Film film = McpToolHelpers.resolveFilm(args);
+        String filmId = film.getId();
+        int replayIndex = McpToolHelpers.optionalInt(args, "replayIndex", 0);
         String formPath = BbsAnimationMcpTools.optionalString(args, "formPath");
 
-        McpAgentManager.getInstance().getDefaultSession().recordToolActivity("bbs_ik_constraints:" + action);
-        Film film = BbsCommonTools.loadFilmOrThrow(filmId);
-        List<Replay> replays = film.replays.getList();
-
-        if (replayIndex < 0 || replayIndex >= replays.size())
-        {
-            throw new IllegalArgumentException("Invalid replayIndex: " + replayIndex);
-        }
-
-        Form resolved = BbsAnimationMcpTools.resolveForm(replays.get(replayIndex).form.get(), formPath);
+        McpAgentManager.getInstance().getDefaultSession().recordToolActivity("bbs_pose:" + action);
+        Replay replay = McpToolHelpers.requireReplay(film, replayIndex);
+        Form resolved = McpToolHelpers.resolveForm(replay.form.get(), formPath);
 
         if (!(resolved instanceof ModelForm mf))
         {
@@ -246,14 +243,14 @@ public class BbsRigMorphMcpTools
             case "ik_set":
             {
                 applyIkSet(mf, args);
-                BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+                McpToolHelpers.saveFilm(filmId, film);
 
                 return mapTypeToJson("ik", BoneIKIO.write(mf.bones));
             }
             case "ik_remove":
             {
                 applyIkRemove(mf, MinecraftServerTools.requireString(args, "bone"));
-                BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+                McpToolHelpers.saveFilm(filmId, film);
 
                 return mapTypeToJson("ik", BoneIKIO.write(mf.bones));
             }
@@ -262,19 +259,19 @@ public class BbsRigMorphMcpTools
             case "constraint_set":
             {
                 applyConstraintSet(mf, args);
-                BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+                McpToolHelpers.saveFilm(filmId, film);
 
                 return mapTypeToJson("constraints", BoneConstraintsIO.write(mf.bones));
             }
             case "constraint_remove":
             {
                 applyConstraintRemove(mf, MinecraftServerTools.requireString(args, "bone"));
-                BbsCommonTools.saveFilmToDiskAndBridge(filmId, film);
+                McpToolHelpers.saveFilm(filmId, film);
 
                 return mapTypeToJson("constraints", BoneConstraintsIO.write(mf.bones));
             }
             default:
-                throw new IllegalArgumentException("Unknown bbs_ik_constraints action: " + action);
+                throw new IllegalArgumentException("Unknown bbs_pose rig action: " + action);
         }
     }
 
@@ -288,12 +285,13 @@ public class BbsRigMorphMcpTools
     }
 
 
-    private static JsonObject handleMorph(MinecraftServer server, JsonObject args)
+    public static JsonObject handleMorph(MinecraftServer server, JsonObject args)
     {
-        String action = MinecraftServerTools.requireString(args, "action").toLowerCase();
+        String rawAction = MinecraftServerTools.requireString(args, "action").toLowerCase();
+        String action = rawAction.startsWith("morph_") ? rawAction.substring("morph_".length()) : rawAction;
         String target = args.has("target") && !args.get("target").isJsonNull() ? args.get("target").getAsString() : "ai";
         assertMorphTargetAllowed(target, McpAgentManager.isUserControlAllowed());
-        McpAgentManager.getInstance().getDefaultSession().recordToolActivity("bbs_morph:" + action);
+        McpAgentManager.getInstance().getDefaultSession().recordToolActivity("bbs_form:" + rawAction);
 
         ServerPlayerEntity player;
 
@@ -384,15 +382,26 @@ public class BbsRigMorphMcpTools
     }
 
 
-    private static JsonObject ikConstraintsSchema()
+    private static JsonObject poseAndRigSchema()
     {
         JsonObject schema = MinecraftServerTools.schema(
-            new String[] {"action", "id"},
-            "action", "string", "ik_list | ik_set | ik_remove | constraint_list | constraint_set | constraint_remove",
-            "id", "string", "Film ID",
+            new String[] {"action"},
+            "action", "string", "get | set_bone | reset | keyframe_bone | keyframe_pose | list_tracks | actions_set | ik_list | ik_set | ik_remove | constraint_list | constraint_set | constraint_remove",
+            "id", "string", "Film ID (optional if a film is currently open)",
             "replayIndex", "integer", "Replay index (default 0)",
-            "formPath", "string", "Optional nested form path",
-            "bone", "string", "Bone name",
+            "formPath", "string", "Optional nested body-part form path",
+            "overlay", "boolean", "Target pose_overlay instead of pose (default false)",
+            "radians", "boolean", "Interpret rotations as radians instead of degrees (default false)",
+            "bone", "string", "Bone/limb name",
+            "tick", "number", "Keyframe tick (keyframe_bone / keyframe_pose / actions_set)",
+            "interp", "string", "Interpolation key (e.g. linear, cubic_inout, bezier)",
+            "fromCurrent", "boolean", "For keyframe_pose: start from current pose (default true)",
+            "slot", "string", "Action slot name (actions_set, e.g. idle, running)",
+            "name", "string", "Animation name (actions_set)",
+            "loop", "boolean", "Action loop flag (actions_set)",
+            "speed", "number", "Action playback speed (actions_set)",
+            "fade", "number", "Action fade ticks (actions_set)",
+            "remove", "boolean", "Remove slot override (actions_set)",
             "target", "string", "IK target bone/anchor name (ik_set)",
             "poleTarget", "string", "IK pole target bone name (ik_set)",
             "chainLength", "integer", "IK chain length (ik_set)",
@@ -407,6 +416,11 @@ public class BbsRigMorphMcpTools
             "weight", "number", "Weight 0..1 (ik_set)"
         );
         JsonObject props = schema.getAsJsonObject("properties");
+        McpToolHelpers.addObjectProp(props, "bones", "Map of boneName -> {translate, rotate, scale, fix, visible, color, lighting} (or array of bone names for reset)");
+        addArrayProp(props, "translate", "[x, y, z] translation (set_bone/keyframe_bone)");
+        addArrayProp(props, "rotate", "[x, y, z] rotation in degrees/radians (set_bone/keyframe_bone)");
+        addArrayProp(props, "scale", "[x, y, z] scale (set_bone/keyframe_bone)");
+        addArrayProp(props, "entries", "Bulk array for keyframe_bone: [{bone, tick, translate?, rotate?, scale?, interp?}]");
         addArrayProp(props, "limits", "Boolean array [x, y, z] enabling rotation limits (constraint_set)");
         addArrayProp(props, "min", "Float array [x, y, z] min rotation degrees (constraint_set)");
         addArrayProp(props, "max", "Float array [x, y, z] max rotation degrees (constraint_set)");
@@ -421,17 +435,5 @@ public class BbsRigMorphMcpTools
         arr.addProperty("type", "array");
         arr.addProperty("description", desc);
         props.add(name, arr);
-    }
-
-
-    private static JsonObject morphSchema()
-    {
-        return MinecraftServerTools.schema(
-            new String[] {"action"},
-            "action", "string", "get | set | clear",
-            "target", "string", "ai (default) | user (requires mcpAllowUserControl)",
-            "model", "string", "Model key shorthand for ModelForm (set)",
-            "form", "string", "Full serialized Form SNBT (set)"
-        );
     }
 }
