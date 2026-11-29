@@ -28,3 +28,14 @@ jobs:
 
       - name: Build and verify
         run: ./gradlew build --no-daemon
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bbs-2.7-1.21.1
+          path: build/libs/*.jar
+          if-no-files-found: error
+
+
+
+
