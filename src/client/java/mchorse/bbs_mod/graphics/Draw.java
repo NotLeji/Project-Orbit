@@ -39,15 +39,26 @@ public class Draw
      */
     public static void renderBox(MatrixStack stack, double x, double y, double z, double w, double h, double d, float r, float g, float b, float a, float t)
     {
+        RenderSystem.setShader(GameRenderer::getPositionColorProgram);
+
+        BufferBuilder builder = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLES, VertexFormats.POSITION_COLOR);
+
+        appendBox(builder, stack, x, y, z, w, h, d, r, g, b, a, t);
+
+        { net.minecraft.client.render.BuiltBuffer __bbsBuilt = builder.endNullable(); if (__bbsBuilt != null) BufferRenderer.drawWithGlobalProgram(__bbsBuilt); }
+    }
+
+    /**
+     * Append a box of bars into an existing {@link BufferBuilder} so callers can batch many
+     * boxes into a single draw call.
+     */
+    public static void appendBox(BufferBuilder builder, MatrixStack stack, double x, double y, double z, double w, double h, double d, float r, float g, float b, float a, float t)
+    {
         stack.push();
         stack.translate(x, y, z);
         float fw = (float) w;
         float fh = (float) h;
         float fd = (float) d;
-
-        RenderSystem.setShader(GameRenderer::getPositionColorProgram);
-
-        BufferBuilder builder = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLES, VertexFormats.POSITION_COLOR);
 
         /* Pillars: fillBox(builder, -t, -t, -t, t, t, t, r, g, b, a); */
         fillBox(builder, stack, -t, -t, -t, t, t + fh, t, r, g, b, a);
@@ -66,8 +77,6 @@ public class Draw
         fillBox(builder, stack, -t, -t, -t + fd, t + fw, t, t + fd, r, g, b, a);
         fillBox(builder, stack, -t, -t, -t, t, t, t + fd, r, g, b, a);
         fillBox(builder, stack, -t + fw, -t, -t, t + fw, t, t + fd, r, g, b, a);
-
-        { net.minecraft.client.render.BuiltBuffer __bbsBuilt = builder.endNullable(); if (__bbsBuilt != null) BufferRenderer.drawWithGlobalProgram(__bbsBuilt); }
 
         stack.pop();
     }

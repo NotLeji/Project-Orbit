@@ -5,6 +5,7 @@ import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.resources.AssetProvider;
 import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.ui.forms.FormThumbnailCache;
 import mchorse.bbs_mod.utils.StringUtils;
 import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.resources.GifFrames;
@@ -185,6 +186,7 @@ public class TextureManager implements IWatchDogListener
         }
 
         this.deleteVariants(link);
+        FormThumbnailCache.markDirty();
     }
 
     private void deleteVariants(Link link)
@@ -403,7 +405,7 @@ public class TextureManager implements IWatchDogListener
         return texture;
     }
 
-    private Texture get(Link link)
+    public Texture get(Link link)
     {
         if (this.animatedTextures.containsKey(link))
         {
@@ -484,5 +486,6 @@ public class TextureManager implements IWatchDogListener
 
         this.deleteVariants(link);
         this.extruder.delete(link);
+        FormThumbnailCache.markDirty();
     }
 }

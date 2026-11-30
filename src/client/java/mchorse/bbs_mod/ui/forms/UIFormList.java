@@ -173,6 +173,14 @@ public class UIFormList extends UIElement
         return BBSSettings.formCellSize.get();
     }
 
+    public void syncForms(FormCategories forms)
+    {
+        if (this.lastUpdate != forms.getLastUpdate())
+        {
+            this.setupForms(forms);
+        }
+    }
+
     public void setupForms(FormCategories forms)
     {
         this.categories.clear();
@@ -393,19 +401,41 @@ public class UIFormList extends UIElement
 
         this.deselect();
 
-        for (UIFormCategory category : this.categories)
+        if (form != null)
         {
-            int index = category.category.getForms().indexOf(form);
-
-            if (index == -1)
+            for (UIFormCategory category : this.categories)
             {
-                category.selected = null;
+                List<Form> forms = category.category.getForms();
+
+                for (int i = 0; i < forms.size(); i++)
+                {
+                    if (forms.get(i) == form)
+                    {
+                        category.select(forms.get(i), false);
+                        found = true;
+                        break;
+                    }
+                }
+
+                if (found)
+                {
+                    break;
+                }
             }
-            else
-            {
-                found = true;
 
-                category.select(category.category.getForms().get(index), false);
+            if (!found)
+            {
+                for (UIFormCategory category : this.categories)
+                {
+                    int index = category.category.getForms().indexOf(form);
+
+                    if (index != -1)
+                    {
+                        category.select(category.category.getForms().get(index), false);
+                        found = true;
+                        break;
+                    }
+                }
             }
         }
 
@@ -737,6 +767,8 @@ public class UIFormList extends UIElement
     @Override
     public void render(UIContext context)
     {
+        FormThumbnailCache.beginFrame();
+
         FormCategories categories = BBSModClient.getFormCategories();
 
         if (this.lastScroll >= 0)

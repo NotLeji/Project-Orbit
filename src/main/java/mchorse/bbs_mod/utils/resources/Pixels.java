@@ -101,17 +101,7 @@ public class Pixels
 
     public static Pixels fromSize(int w, int h)
     {
-        ByteBuffer buffer = MemoryUtil.memAlloc(w * h * 4);
-
-        buffer.position(0);
-
-        for (int i = 0, c = w * h; i < c; i++)
-        {
-            buffer.put((byte) 0);
-            buffer.put((byte) 0);
-            buffer.put((byte) 0);
-            buffer.put((byte) 0);
-        }
+        ByteBuffer buffer = MemoryUtil.memCalloc(w * h * 4, 1);
 
         return new Pixels(buffer, w, h);
     }
@@ -200,26 +190,51 @@ public class Pixels
 
     public void draw(Pixels pixels, int x, int y, float opacity)
     {
-        Color color = new Color();
-
-        for (int i = Math.max(x, 0), ic = Math.min(x + pixels.width, this.width); i < ic; i++)
+        if (opacity <= 0F)
         {
-            for (int j = Math.max(y, 0), jc = Math.min(y + pixels.height, this.height); j < jc; j++)
+            return;
+        }
+
+        Color color = new Color();
+        int startI = Math.max(x, 0);
+        int endI = Math.min(x + pixels.width, this.width);
+        int startJ = Math.max(y, 0);
+        int endJ = Math.min(y + pixels.height, this.height);
+
+        for (int j = startJ; j < endJ; j++)
+        {
+            int py = j - y;
+
+            for (int i = startI; i < endI; i++)
             {
                 int px = i - x;
-                int py = j - y;
-
                 Color target = pixels.getColor(px, py);
-                Color source = this.getColor(i, j);
-                
                 float targetAlpha = target.a * opacity;
 
-                color.a = 1 - (1 - targetAlpha) * (1 - source.a);
+                if (targetAlpha <= 0F)
+                {
+                    continue;
+                }
+
+                if (targetAlpha >= 1F)
+                {
+                    color.set(target.r, target.g, target.b, 1F);
+                    this.setColor(i, j, color);
+                    continue;
+                }
+
+                Color source = this.getColor(i, j);
+
+                color.a = 1F - (1F - targetAlpha) * (1F - source.a);
+
                 if (color.a > 0F)
                 {
-                    color.r = target.r * targetAlpha / color.a + source.r * source.a * (1 - targetAlpha) / color.a;
-                    color.g = target.g * targetAlpha / color.a + source.g * source.a * (1 - targetAlpha) / color.a;
-                    color.b = target.b * targetAlpha / color.a + source.b * source.a * (1 - targetAlpha) / color.a;
+                    float invA = 1F / color.a;
+                    float srcWeight = source.a * (1F - targetAlpha);
+
+                    color.r = (target.r * targetAlpha + source.r * srcWeight) * invA;
+                    color.g = (target.g * targetAlpha + source.g * srcWeight) * invA;
+                    color.b = (target.b * targetAlpha + source.b * srcWeight) * invA;
                 }
 
                 this.setColor(i, j, color);

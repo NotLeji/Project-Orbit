@@ -281,7 +281,7 @@ public class UIClips extends UITimelineCanvas
 
     private void showAddsAtCursor(UIContext context, int mouseX, int mouseY)
     {
-        this.showAddClips(context, this.checkSize(this.fromGraphTick(mouseX), this.fromLayerY(mouseY), BBSSettings.getDefaultDuration()));
+        this.showAddClips(context, this.checkSize(this.fromGraphTick(mouseX), this.fromLayerY(mouseY), BBSSettings.getDefaultDuration()), true);
     }
 
     private void showAddsAtTick()
@@ -293,7 +293,7 @@ public class UIClips extends UITimelineCanvas
 
     private void showAddsAtTick(UIContext context, int mouseX, int mouseY)
     {
-        this.showAddClips(context, this.checkSize(this.delegate.getCursor(), this.fromLayerY(mouseY), BBSSettings.getDefaultDuration()));
+        this.showAddClips(context, this.checkSize(this.delegate.getCursor(), this.fromLayerY(mouseY), BBSSettings.getDefaultDuration()), true);
     }
 
     private void showAddsOnTop()
@@ -301,7 +301,7 @@ public class UIClips extends UITimelineCanvas
         Clip clip = this.delegate.getClip();
         UIContext context = this.getContext();
 
-        this.showAddClips(context, this.checkSize(clip.tick.get(), clip.layer.get() + 1, clip.duration.get()));
+        this.showAddClips(context, this.checkSize(clip.tick.get(), clip.layer.get() + 1, clip.duration.get()), false);
     }
 
     private Vector3i checkSize(int tick, int layer, int duration)
@@ -342,7 +342,7 @@ public class UIClips extends UITimelineCanvas
         return new Vector3i(tick, layer, duration);
     }
 
-    private void showAddClips(UIContext context, Vector3i preview)
+    private void showAddClips(UIContext context, Vector3i preview, boolean allowConfiguredDuration)
     {
         if (preview == null)
         {
@@ -359,7 +359,7 @@ public class UIClips extends UITimelineCanvas
                 .icon((type) -> this.factory.getData(type).icon)
                 .label((type) -> UIKeys.C_CLIP.get(type))
                 .color((type) -> this.factory.getData(type).color)
-                .build(add, UIKeys.CAMERA_TIMELINE_KEYS_CLIPS, (type) -> this.addClip(type, preview.x, preview.y, preview.z));
+                .build(add, UIKeys.CAMERA_TIMELINE_KEYS_CLIPS, (type) -> this.addClip(type, preview.x, preview.y, preview.z, allowConfiguredDuration));
 
             add.onClose((m) -> this.addPreview = null);
         });
@@ -369,6 +369,32 @@ public class UIClips extends UITimelineCanvas
 
     private void addClip(Link type, int tick, int layer, int duration)
     {
+        this.addClip(type, tick, layer, duration, false);
+    }
+
+    private void addClip(Link type, int tick, int layer, int duration, boolean allowConfiguredDuration)
+    {
+        if (allowConfiguredDuration)
+        {
+            int configured = ClipsPanelSettings.getDefaultDuration(type);
+
+            if (configured > 0)
+            {
+                Vector3i resized = this.checkSize(tick, layer, configured);
+
+                if (resized == null)
+                {
+                    this.getContext().notifyError(UIKeys.CAMERA_TIMELINE_CANT_FIT_NOTIFICATION);
+
+                    return;
+                }
+
+                tick = resized.x;
+                layer = resized.y;
+                duration = resized.z;
+            }
+        }
+
         Clip clip = this.factory.create(type);
 
         ClipsPanelSettings.applyDefaults(clip);

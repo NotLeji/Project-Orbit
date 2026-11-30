@@ -150,7 +150,7 @@ public class PovCursorRenderer
 
         float clipCursorScale = povClip != null ? povClip.getEffectiveCursorScale(clipRelTick) : 1F;
 
-        renderCursorSprite(drawContext, cx, cy, layout, Math.abs(guiSx), Math.abs(guiSy), clipCursorScale);
+        renderCursorSprite(drawContext, cx, cy, layout, Math.abs(guiSx), Math.abs(guiSy), clipCursorScale, povClip);
     }
 
 
@@ -186,12 +186,13 @@ public class PovCursorRenderer
     }
 
 
-    private static void renderCursorSprite(DrawContext drawContext, float cx, float cy, Transform layout, float guiScaleX, float guiScaleY, float clipCursorScale)
+    private static void renderCursorSprite(DrawContext drawContext, float cx, float cy, Transform layout, float guiScaleX, float guiScaleY, float clipCursorScale, PovClip povClip)
     {
         float baseScale = (BBSSettings.povCursorScale != null ? BBSSettings.povCursorScale.get() : 1F) * clipCursorScale;
         float sx = HotbarLayoutTransform.safeScale(layout.scale.x) * baseScale * guiScaleX;
         float sy = HotbarLayoutTransform.safeScale(layout.scale.y) * baseScale * guiScaleY;
-        Link textureLink = BBSSettings.povCursorTexture != null ? BBSSettings.povCursorTexture.get() : null;
+        boolean clipOwnsTexture = povClip != null && povClip.cursorTexture.get() != null;
+        Link textureLink = clipOwnsTexture ? povClip.cursorTexture.get() : (BBSSettings.povCursorTexture != null ? BBSSettings.povCursorTexture.get() : null);
         Texture texture = textureLink != null ? BBSModClient.getTextures().getTexture(textureLink) : null;
         Batcher2D batcher = new Batcher2D(drawContext);
         MatrixStack matrices = drawContext.getMatrices();
@@ -211,7 +212,10 @@ public class PovCursorRenderer
 
             if (texture != null && texture.width > 0 && texture.height > 0)
             {
-                Vector4f rawCrop = BBSSettings.povCursorCrop != null ? BBSSettings.povCursorCrop.get() : null;
+                Vector4f clipCrop = povClip != null ? povClip.cursorCrop.get() : null;
+                Vector4f rawCrop = clipOwnsTexture || (clipCrop != null && clipCrop.lengthSquared() > 0F)
+                    ? clipCrop
+                    : (BBSSettings.povCursorCrop != null ? BBSSettings.povCursorCrop.get() : null);
                 float[] region = computeCropRegion(texture.width, texture.height, rawCrop);
                 float drawW = region[2] - region[0];
                 float drawH = region[3] - region[1];

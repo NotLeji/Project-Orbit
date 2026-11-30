@@ -8,6 +8,7 @@ import mchorse.bbs_mod.camera.clips.ClipFactoryData;
 import mchorse.bbs_mod.camera.clips.overwrite.IdleClip;
 import mchorse.bbs_mod.camera.clips.overwrite.PathClip;
 import mchorse.bbs_mod.camera.data.Position;
+import mchorse.bbs_mod.camera.values.ValuePosition;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.FormProperties;
 import mchorse.bbs_mod.film.replays.PlacementBrush;
@@ -44,8 +45,10 @@ import mchorse.bbs_mod.settings.ClipsPanelSettings;
 import mchorse.bbs_mod.settings.Settings;
 import mchorse.bbs_mod.settings.SettingsBuilder;
 import mchorse.bbs_mod.settings.SettingsManager;
+import mchorse.bbs_mod.settings.values.core.ValueLink;
 import mchorse.bbs_mod.settings.values.core.ValueStableList;
 import mchorse.bbs_mod.settings.values.core.ValueString;
+import mchorse.bbs_mod.settings.values.misc.ValueVector4f;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
@@ -53,6 +56,7 @@ import mchorse.bbs_mod.utils.clips.Clips;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.pose.Pose;
 import mchorse.bbs_mod.utils.pose.PoseTransform;
+import org.joml.Vector4f;
 
 import java.util.Set;
 
@@ -388,6 +392,7 @@ public class McpToolRegistrationTest
         settingsManager.modules.put("bbs", new Settings(Icons.SETTINGS, "bbs", null));
 
         ClipFactory clipFactory = new ClipFactory();
+        clipFactory.register(Link.bbs("idle"), IdleClip.class, new ClipFactoryData(Icons.FRUSTUM, 0x159e64));
         clipFactory.register(Link.bbs("pov"), PovClip.class, new ClipFactoryData(Icons.VISIBLE, 0x55AAFF));
         SettingsBuilder clipsBuilder = new SettingsBuilder(Icons.FILM, ClipsPanelSettings.ID, null);
         ClipsPanelSettings.register(clipsBuilder, clipFactory);
@@ -406,6 +411,46 @@ public class McpToolRegistrationTest
             || ((ValueFloat) clipsBuilder.getConfig().get("pov", "fov")).get() != 88.0F)
         {
             throw new AssertionError("Expected bbs_settings_set/get to update clips_panel.pov.fov");
+        }
+
+        JsonObject linkReq = new JsonObject();
+        linkReq.addProperty("path", "clips_panel.pov.cursor_texture");
+        linkReq.addProperty("value", "assets:textures/cursor.png");
+        BbsCommonTools.setSettings(settingsManager, linkReq);
+
+        if (!Link.assets("textures/cursor.png").equals(((ValueLink) clipsBuilder.getConfig().get("pov", "cursor_texture")).get()))
+        {
+            throw new AssertionError("Expected bbs_settings_set to update clips_panel.pov.cursor_texture");
+        }
+
+        linkReq.addProperty("value", "null");
+        BbsCommonTools.setSettings(settingsManager, linkReq);
+
+        if (((ValueLink) clipsBuilder.getConfig().get("pov", "cursor_texture")).get() != null)
+        {
+            throw new AssertionError("Expected bbs_settings_set null to clear ValueLink setting");
+        }
+
+        JsonObject cropReq = new JsonObject();
+        cropReq.addProperty("path", "clips_panel.pov.cursor_crop");
+        cropReq.addProperty("value", "[1f,2f,3f,4f]");
+        BbsCommonTools.setSettings(settingsManager, cropReq);
+
+        if (!new Vector4f(1F, 2F, 3F, 4F).equals(((ValueVector4f) clipsBuilder.getConfig().get("pov", "cursor_crop")).get()))
+        {
+            throw new AssertionError("Expected bbs_settings_set to update ValueVector4f crop");
+        }
+
+        JsonObject posReq = new JsonObject();
+        posReq.addProperty("path", "clips_panel.idle.position");
+        posReq.addProperty("value", "{point:{x:4d,y:68d,z:-2d},angle:{yaw:30f,pitch:10f,roll:0f,fov:60f}}");
+        BbsCommonTools.setSettings(settingsManager, posReq);
+
+        Position updatedIdlePos = ((ValuePosition) clipsBuilder.getConfig().get("idle", "position")).get();
+
+        if (updatedIdlePos.point.x != 4D || updatedIdlePos.angle.yaw != 30F || updatedIdlePos.angle.fov != 60F)
+        {
+            throw new AssertionError("Expected bbs_settings_set to update clips_panel.idle.position ValuePosition");
         }
 
         if (PlacementBrush.Shape.fromName("circle") != PlacementBrush.Shape.CIRCLE

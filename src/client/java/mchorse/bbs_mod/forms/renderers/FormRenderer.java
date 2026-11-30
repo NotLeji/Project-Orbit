@@ -14,6 +14,7 @@ import mchorse.bbs_mod.forms.forms.BodyPart;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.settings.values.core.ValueTransform;
+import mchorse.bbs_mod.ui.forms.FormThumbnailCache;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.utils.FontRenderer;
 import mchorse.bbs_mod.ui.utils.keys.KeyCodes;
@@ -40,6 +41,9 @@ import java.util.function.Supplier;
 
 public abstract class FormRenderer <T extends Form>
 {
+    private static final Vector3f UI_LIGHT_A = new Vector3f(0F, 1F, -0.2F).normalize();
+    private static final Vector3f UI_LIGHT_B = new Vector3f(-0.85F, 0.85F, 1F).normalize();
+
     protected T form;
     private Map<RenderAttachment<?>, Object> attachments;
 
@@ -135,10 +139,7 @@ public abstract class FormRenderer <T extends Form>
     public final void renderPreview(UIContext context, int x1, int y1, int x2, int y2)
     {
         /* Since 1.21.1 the UI pass no longer inherits the level's diffuse lighting */
-        Vector3f lightA = new Vector3f(0F, 1F, -0.2F).normalize();
-        Vector3f lightB = new Vector3f(-0.85F, 0.85F, 1F).normalize();
-
-        RenderSystem.setupLevelDiffuseLighting(lightA, lightB);
+        RenderSystem.setupLevelDiffuseLighting(UI_LIGHT_A, UI_LIGHT_B);
         RenderSystem.enableDepthTest();
         RenderSystem.depthMask(true);
 
@@ -149,7 +150,11 @@ public abstract class FormRenderer <T extends Form>
         finally
         {
             RenderSystem.depthMask(true);
-            GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
+
+            if (!FormThumbnailCache.isBaking())
+            {
+                GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
+            }
         }
     }
 

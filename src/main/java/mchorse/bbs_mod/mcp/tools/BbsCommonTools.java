@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSSettings;
+import mchorse.bbs_mod.camera.values.ValuePosition;
 import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
@@ -18,11 +19,13 @@ import mchorse.bbs_mod.mcp.McpManager;
 import mchorse.bbs_mod.mcp.McpProtocol;
 import mchorse.bbs_mod.mcp.McpTool;
 import mchorse.bbs_mod.mcp.McpToolRegistry;
+import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.Settings;
 import mchorse.bbs_mod.settings.SettingsManager;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.settings.values.base.BaseValueBasic;
 import mchorse.bbs_mod.settings.values.core.ValueGroup;
+import mchorse.bbs_mod.settings.values.core.ValueLink;
 import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueDouble;
@@ -720,7 +723,29 @@ public class BbsCommonTools
         {
             vs.set(valueEl.getAsString());
         }
-        else if (val instanceof BaseValueBasic)
+        else if (val instanceof ValueLink vl)
+        {
+            String raw = valueEl.isJsonNull() ? "" : valueEl.getAsString().trim();
+
+            if (raw.isEmpty() || "null".equalsIgnoreCase(raw) || "\"\"".equals(raw))
+            {
+                vl.set(null);
+            }
+            else
+            {
+                BaseType parsed = DataToString.fromString(raw);
+
+                if (parsed != null && parsed.isString())
+                {
+                    vl.fromData(parsed);
+                }
+                else
+                {
+                    vl.set(Link.create(raw));
+                }
+            }
+        }
+        else if (val instanceof BaseValueBasic || val instanceof ValuePosition)
         {
             BaseType parsed = DataToString.fromString(valueEl.getAsString());
 

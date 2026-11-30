@@ -77,7 +77,7 @@ public class UIMorphingPanel extends UIDashboardPanel
 
         Morph morph = ((IMorphProvider) MinecraftClient.getInstance().player).getMorph();
 
-        this.palette.list.setupForms(BBSModClient.getFormCategories());
+        this.palette.list.syncForms(BBSModClient.getFormCategories());
         this.palette.setSelected(morph.getForm());
 
         BBSModClient.getCameraController().add(this.controller);
