@@ -9,6 +9,7 @@ import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.mcp.McpDispatcher;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -122,6 +123,20 @@ public final class McpToolHelpers
     }
 
 
+    public static void dropPendingBatchSave(String id)
+    {
+        if (id == null || id.isEmpty())
+        {
+            return;
+        }
+
+        synchronized (BATCH_LOCK)
+        {
+            pendingBatchSaves.remove(id);
+        }
+    }
+
+
     private static void flushFilms(Map<String, Film> toFlush)
     {
         if (toFlush == null || toFlush.isEmpty())
@@ -129,10 +144,15 @@ public final class McpToolHelpers
             return;
         }
 
-        for (Map.Entry<String, Film> entry : toFlush.entrySet())
+        McpDispatcher.runOnMain(() ->
         {
-            writeAndNotifyFilm(entry.getKey(), entry.getValue());
-        }
+            for (Map.Entry<String, Film> entry : toFlush.entrySet())
+            {
+                writeAndNotifyFilm(entry.getKey(), entry.getValue());
+            }
+
+            return Boolean.TRUE;
+        });
     }
 
 

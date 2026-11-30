@@ -93,7 +93,7 @@ public class BbsCommonTools
 
         registry.register(new McpTool(
             "bbs_session",
-            "Inspect combined BBS/Minecraft/workspace session status or read bundled filmmaking guides (status, guide).",
+            "Inspect combined BBS/Minecraft/workspace session status, read bundled filmmaking guides, or bracket unified Ctrl+Z undo tasks (status, guide, task_begin, task_end).",
             false,
             sessionSchema(),
             (args) -> handleSession(args)
@@ -340,6 +340,8 @@ public class BbsCommonTools
             return out;
         }
 
+        McpToolHelpers.dropPendingBatchSave(id);
+
         boolean saved = McpToolHelpers.writeFilmData(id, map);
 
         if (saved && bridge != null)
@@ -398,6 +400,8 @@ public class BbsCommonTools
 
     private static JsonObject deleteFilm(String id)
     {
+        McpToolHelpers.dropPendingBatchSave(id);
+
         boolean deleted = BBSMod.getFilms().delete(id);
 
         if (deleted && McpToolHelpers.getFilmBridge() != null)
@@ -940,6 +944,11 @@ public class BbsCommonTools
                 if ("bbs_batch".equals(toolName))
                 {
                     throw new IllegalArgumentException("Recursive bbs_batch call is not allowed");
+                }
+
+                if ("bbs_render".equals(toolName) || "bbs_export".equals(toolName))
+                {
+                    McpToolHelpers.flushBatchSaves();
                 }
 
                 McpTool tool = registry.get(toolName);

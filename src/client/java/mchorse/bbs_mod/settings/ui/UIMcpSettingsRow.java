@@ -155,7 +155,8 @@ public class UIMcpSettingsRow implements UISettingsLayout.IValueRow
 
         elements.add(statusLabel);
         elements.add(regenBtn);
-        elements.add(UI.row(4, 0, 20, copyConfigBtn, copyPromptBtn, copySkillPromptBtn));
+        elements.add(UI.row(4, 0, 20, copyConfigBtn, copyPromptBtn));
+        elements.add(copySkillPromptBtn);
         elements.add(UI.label(UIKeys.MCP_AUTO_INSTALL, 0).labelAnchor(0, 0.5F));
         elements.add(UI.row(4, 0, 20, ompBtn, opencodeBtn));
         elements.add(UI.row(4, 0, 20, claudeBtn, antigravityBtn));

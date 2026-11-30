@@ -211,11 +211,20 @@ public class BbsClientTools
                 return;
             }
 
-            Film film = BBSMod.getFilms().load(filmId);
+            McpToolHelpers.beginMcpMutation();
 
-            if (film != null)
+            try
             {
-                onFilmMutatedOnClient(filmId, film);
+                Film film = BBSMod.getFilms().load(filmId);
+
+                if (film != null)
+                {
+                    onFilmMutatedOnClient(filmId, film);
+                }
+            }
+            finally
+            {
+                McpToolHelpers.endMcpMutation();
             }
         }));
         BbsCommonTools.setClientSessionSupplier(BbsClientExtraTools::getSessionStatus);
@@ -339,6 +348,7 @@ public class BbsClientTools
     private static void syncPanelWithFilm(UIFilmPanel panel, Film film)
     {
         UIFormUndoHandler.setBatchLock(true);
+        McpToolHelpers.beginMcpMutation();
 
         try
         {
@@ -388,6 +398,7 @@ public class BbsClientTools
         }
         finally
         {
+            McpToolHelpers.endMcpMutation();
             UIFormUndoHandler.setBatchLock(false);
         }
     }

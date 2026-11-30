@@ -162,6 +162,12 @@ public class UIFilmUndoHandler extends UIFormUndoHandler
     }
 
 
+    public void backdateLastMcpMutationForTest(long deltaMs)
+    {
+        this.mcpLastMutationMs -= deltaMs;
+    }
+
+
     private void captureMcpBefore(Film film)
     {
         if (this.mcpBeforeData == null && film != null)
@@ -199,6 +205,12 @@ public class UIFilmUndoHandler extends UIFormUndoHandler
 
         if (McpToolHelpers.isMcpMutationActive())
         {
+            if (this.mcpBeforeData != null && !this.mcpTaskExplicit
+                && System.currentTimeMillis() - this.mcpLastMutationMs >= MCP_TASK_IDLE_MS)
+            {
+                this.sealMcpTaskUndo(film);
+            }
+
             if (!this.cachedValues.isEmpty())
             {
                 super.submitUndo(true);
@@ -376,5 +388,4 @@ public class UIFilmUndoHandler extends UIFormUndoHandler
             this.flushSyncData();
         }
     }
-
 }

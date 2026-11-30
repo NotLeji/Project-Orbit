@@ -9,6 +9,7 @@ allprojects {
                 'mchorse.bbs_mod.cubic.jem.CemTest',
                 'mchorse.bbs_mod.editor.DualPreviewTest',
                 'mchorse.bbs_mod.forms.MaterialVisibilityTest',
+                'mchorse.bbs_mod.items.GunItemActionTest',
                 'mchorse.bbs_mod.lezylight.LezyLightTest',
                 'mchorse.bbs_mod.mcp.McpActorRecorderTest',
                 'mchorse.bbs_mod.mcp.McpAiGuardTest',

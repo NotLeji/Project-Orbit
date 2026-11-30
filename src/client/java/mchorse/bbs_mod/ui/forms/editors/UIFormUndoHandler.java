@@ -86,6 +86,25 @@ public class UIFormUndoHandler
         }
     }
 
+    public static void setBatchLock(boolean lock)
+    {
+        if (lock)
+        {
+            batchLockDepth.incrementAndGet();
+        }
+        else
+        {
+            batchLockDepth.updateAndGet((depth) -> Math.max(0, depth - 1));
+        }
+    }
+
+
+    public static boolean isBatchLocked()
+    {
+        return batchLockDepth.get() > 0;
+    }
+
+
     public UIFormUndoHandler(UIElement uiElement)
     {
         this.uiElement = uiElement;
@@ -204,24 +223,6 @@ public class UIFormUndoHandler
         return value;
     }
 
-
-    public static void setBatchLock(boolean lock)
-    {
-        if (lock)
-        {
-            batchLockDepth.incrementAndGet();
-        }
-        else
-        {
-            batchLockDepth.updateAndGet((depth) -> Math.max(0, depth - 1));
-        }
-    }
-
-
-    public static boolean isBatchLocked()
-    {
-        return batchLockDepth.get() > 0;
-    }
 
     public void submitUndo()
     {
