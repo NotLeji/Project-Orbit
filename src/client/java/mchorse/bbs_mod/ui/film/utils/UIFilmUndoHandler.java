@@ -3,7 +3,6 @@ package mchorse.bbs_mod.ui.film.utils;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.mcp.tools.McpToolHelpers;
 import mchorse.bbs_mod.network.ClientNetwork;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
@@ -99,7 +98,7 @@ public class UIFilmUndoHandler extends UIFormUndoHandler
     {
         this.sealMcpTaskUndo(film);
         this.mcpTaskExplicit = true;
-        this.mcpLastMutationMs = System.currentTimeMillis();
+        this.mcpLastMutationMs = this.currentTimeMs();
 
         if (film != null)
         {
@@ -162,9 +161,9 @@ public class UIFilmUndoHandler extends UIFormUndoHandler
     }
 
 
-    public void backdateLastMcpMutationForTest(long deltaMs)
+    protected long currentTimeMs()
     {
-        this.mcpLastMutationMs -= deltaMs;
+        return System.currentTimeMillis();
     }
 
 
@@ -205,8 +204,10 @@ public class UIFilmUndoHandler extends UIFormUndoHandler
 
         if (McpToolHelpers.isMcpMutationActive())
         {
+            long now = this.currentTimeMs();
+
             if (this.mcpBeforeData != null && !this.mcpTaskExplicit
-                && System.currentTimeMillis() - this.mcpLastMutationMs >= MCP_TASK_IDLE_MS)
+                && now - this.mcpLastMutationMs >= MCP_TASK_IDLE_MS)
             {
                 this.sealMcpTaskUndo(film);
             }
@@ -217,7 +218,7 @@ public class UIFilmUndoHandler extends UIFormUndoHandler
             }
 
             this.captureMcpBefore(film);
-            this.mcpLastMutationMs = System.currentTimeMillis();
+            this.mcpLastMutationMs = now;
 
             return;
         }
@@ -301,33 +302,7 @@ public class UIFilmUndoHandler extends UIFormUndoHandler
 
         if (refreshFilmEditors && this.uiElement instanceof UIFilmPanel panel && panel.getData() != null)
         {
-            Film film = panel.getData();
-
-            panel.cameraEditor.fillData();
-            panel.replayEditor.setFilm(film);
-
-            if (panel.actionEditor != null)
-            {
-                Replay selected = panel.replayEditor.getReplay();
-
-                panel.actionEditor.setClips(selected == null ? null : selected.actions);
-                panel.actionEditor.fillData();
-            }
-
-            if (panel.povEditor != null)
-            {
-                panel.povEditor.setFilm(film);
-            }
-
-            if (panel.getController() != null)
-            {
-                panel.getController().createEntities();
-            }
-
-            if (panel.preview != null)
-            {
-                panel.preview.syncFromFilm(film);
-            }
+            panel.syncEditorsFromFilm(panel.getData(), false);
         }
     }
 
@@ -378,7 +353,7 @@ public class UIFilmUndoHandler extends UIFormUndoHandler
         super.handleTimers();
 
         if (this.mcpBeforeData != null && !this.mcpTaskExplicit
-            && System.currentTimeMillis() - this.mcpLastMutationMs >= MCP_TASK_IDLE_MS)
+            && this.currentTimeMs() - this.mcpLastMutationMs >= MCP_TASK_IDLE_MS)
         {
             this.sealMcpTaskUndo();
         }

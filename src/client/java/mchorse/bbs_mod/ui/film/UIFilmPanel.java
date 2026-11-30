@@ -2279,6 +2279,50 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         }
     }
 
+
+    /**
+     * Refresh timeline, replay, action, POV, entity, and preview editors from {@code film}.
+     */
+    public void syncEditorsFromFilm(Film film, boolean syncCameraWork)
+    {
+        if (film == null)
+        {
+            return;
+        }
+
+        if (syncCameraWork)
+        {
+            this.runner.setWork(film.camera);
+            this.cameraEditor.setClips(film.camera);
+        }
+
+        this.cameraEditor.fillData();
+        this.replayEditor.setFilm(film);
+
+        if (this.actionEditor != null)
+        {
+            Replay selected = this.replayEditor.getReplay();
+
+            this.actionEditor.setClips(selected == null ? null : selected.actions);
+            this.actionEditor.fillData();
+        }
+
+        if (this.povEditor != null)
+        {
+            this.povEditor.setFilm(film);
+        }
+
+        if (this.controller != null)
+        {
+            this.controller.createEntities();
+        }
+
+        if (this.preview != null)
+        {
+            this.preview.syncFromFilm(film);
+        }
+    }
+
     public void teleportToCamera()
     {
         Camera camera = this.getCamera();

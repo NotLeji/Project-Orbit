@@ -477,7 +477,15 @@ public class McpProtocolTest
         Replay r0 = film.replays.addReplay();
         r0.label.set("v0");
 
-        UIFilmUndoHandler handler = new UIFilmUndoHandler(null);
+        final long[] nowMs = {10000L};
+        UIFilmUndoHandler handler = new UIFilmUndoHandler(null)
+        {
+            @Override
+            protected long currentTimeMs()
+            {
+                return nowMs[0];
+            }
+        };
         film.preCallback((v, f) -> handler.handlePreValuesForFilm(film, v, f));
 
         McpToolHelpers.beginMcpMutation();
@@ -491,7 +499,7 @@ public class McpProtocolTest
         }
 
         /* Simulate 5s passing without UIFilmPanel rendering/calling handleTimers() */
-        handler.backdateLastMcpMutationForTest(5000L);
+        nowMs[0] += 5000L;
 
         McpToolHelpers.beginMcpMutation();
         try

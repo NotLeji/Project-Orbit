@@ -364,36 +364,11 @@ public class BbsClientTools
 
             Film active = panel.getData() != null ? panel.getData() : film;
 
-            panel.getRunner().setWork(active.camera);
-            panel.cameraEditor.setClips(active.camera);
-            panel.cameraEditor.fillData();
-            panel.replayEditor.setFilm(active);
-
-            if (panel.actionEditor != null)
-            {
-                Replay selected = panel.replayEditor.getReplay();
-                panel.actionEditor.setClips(selected == null ? null : selected.actions);
-                panel.actionEditor.fillData();
-            }
-
-            if (panel.povEditor != null)
-            {
-                panel.povEditor.setFilm(active);
-            }
-
-            if (panel.getController() != null)
-            {
-                panel.getController().createEntities();
-            }
+            panel.syncEditorsFromFilm(active, true);
 
             if (panel.getController() != null && panel.getController().editorController != null)
             {
                 FilmScenes.onShutdown(panel.getController().editorController);
-            }
-
-            if (panel.preview != null)
-            {
-                panel.preview.syncFromFilm(active);
             }
         }
         finally

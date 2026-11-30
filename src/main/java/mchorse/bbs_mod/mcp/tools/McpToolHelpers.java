@@ -86,40 +86,35 @@ public final class McpToolHelpers
 
     public static void endBatch()
     {
-        Map<String, Film> toFlush = null;
-
-        synchronized (BATCH_LOCK)
-        {
-            if (batchDepth > 0)
-            {
-                batchDepth--;
-            }
-
-            if (batchDepth == 0 && !pendingBatchSaves.isEmpty())
-            {
-                toFlush = new LinkedHashMap<>(pendingBatchSaves);
-                pendingBatchSaves.clear();
-            }
-        }
-
-        flushFilms(toFlush);
+        flushFilms(drainPendingBatchSaves(true));
     }
 
 
     public static void flushBatchSaves()
     {
-        Map<String, Film> toFlush = null;
+        flushFilms(drainPendingBatchSaves(false));
+    }
 
+
+    private static Map<String, Film> drainPendingBatchSaves(boolean decrementDepth)
+    {
         synchronized (BATCH_LOCK)
         {
-            if (!pendingBatchSaves.isEmpty())
+            if (decrementDepth && batchDepth > 0)
             {
-                toFlush = new LinkedHashMap<>(pendingBatchSaves);
-                pendingBatchSaves.clear();
+                batchDepth--;
             }
-        }
 
-        flushFilms(toFlush);
+            if ((decrementDepth && batchDepth != 0) || pendingBatchSaves.isEmpty())
+            {
+                return null;
+            }
+
+            Map<String, Film> toFlush = new LinkedHashMap<>(pendingBatchSaves);
+            pendingBatchSaves.clear();
+
+            return toFlush;
+        }
     }
 
 
