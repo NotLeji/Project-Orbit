@@ -647,6 +647,24 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
             return UIUnifiedPickOverlayPanel.this.mode == PickerMode.ITEM ? INVENTORY_ROWS : 1;
         }
 
+
+        private int columns()
+        {
+            return this.slots() / this.rows();
+        }
+
+
+        private int contentWidth()
+        {
+            return this.columns() * SLOT_SIZE + (this.columns() - 1) * SLOT_GAP;
+        }
+
+
+        private int contentHeight()
+        {
+            return this.rows() * SLOT_SIZE + (this.rows() - 1) * SLOT_GAP;
+        }
+
         @Override
         public boolean subMouseClicked(UIContext context)
         {
@@ -662,12 +680,9 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
                 return false;
             }
 
-            int slots = this.slots();
-            int columns = slots / this.rows();
-            int contentWidth = columns * SLOT_SIZE + (columns - 1) * SLOT_GAP;
-            int contentHeight = this.rows() * SLOT_SIZE + (this.rows() - 1) * SLOT_GAP;
-            int startX = this.area.mx(contentWidth);
-            int startY = this.area.my(contentHeight);
+            int columns = this.columns();
+            int startX = this.area.mx(this.contentWidth());
+            int startY = this.area.my(this.contentHeight());
             int column = (context.mouseX - startX) / (SLOT_SIZE + SLOT_GAP);
             int row = (context.mouseY - startY) / (SLOT_SIZE + SLOT_GAP);
 
@@ -723,11 +738,9 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
 
             PlayerInventory inventory = mc.player.getInventory();
             int slots = this.slots();
-            int columns = slots / this.rows();
-            int contentWidth = columns * SLOT_SIZE + (columns - 1) * SLOT_GAP;
-            int contentHeight = this.rows() * SLOT_SIZE + (this.rows() - 1) * SLOT_GAP;
-            int startX = this.area.mx(contentWidth);
-            int startY = this.area.my(contentHeight);
+            int columns = this.columns();
+            int startX = this.area.mx(this.contentWidth());
+            int startY = this.area.my(this.contentHeight());
 
             for (int i = 0; i < slots; i++)
             {
