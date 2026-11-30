@@ -8,7 +8,9 @@ import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.film.BaseFilmController;
 import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.replays.PlacementBrush;
 import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.mcp.McpDispatcher;
 import mchorse.bbs_mod.mcp.McpProtocol;
 import mchorse.bbs_mod.mcp.McpTool;
@@ -20,6 +22,8 @@ import mchorse.bbs_mod.physics.client.scene.FilmScenes;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.dashboard.textures.UITextureManagerPanel;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.controller.ReplayPlacementMath;
+import mchorse.bbs_mod.ui.film.controller.ReplayPlacementTool;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.ui.model_blocks.UIModelBlockPanel;
@@ -32,6 +36,7 @@ import mchorse.bbs_mod.utils.clips.Clip;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.util.ScreenshotRecorder;
+import org.joml.Vector3d;
 
 import java.util.ArrayList;
 import java.util.Base64;
@@ -802,6 +807,8 @@ public class BbsClientTools
                     return openDashboard(args);
                 case "sync":
                     return syncFilmToUiAndWorld(args);
+                case "placement":
+                    return controlPlacement(args);
                 default:
                     throw new IllegalArgumentException("Unsupported bbs_ui action: " + action);
             }
@@ -849,7 +856,10 @@ public class BbsClientTools
                 if (filmPanel.getController() != null)
                 {
                     out.addProperty("focusedPane", filmPanel.getController().getFocusedPane());
+                    out.add("placement", buildPlacementState(filmPanel.getController().placement));
                 }
+
+                out.addProperty("placementEditorOpen", filmPanel.placementEditor != null && filmPanel.placementEditor.isVisible());
 
                 if (filmPanel.povEditor != null)
                 {
@@ -898,6 +908,157 @@ public class BbsClientTools
     }
 
 
+    private static JsonObject controlPlacement(JsonObject args)
+    {
+        McpWorkspace.assertUserUiAllowed("bbs_ui placement", McpAgentManager.isUserControlAllowed());
+        UIFilmPanel panel = McpToolHelpers.hasArg(args, "id")
+            ? openFilmInPanel(args.get("id").getAsString())
+            : requireOpenPanel();
+        ReplayPlacementTool placement = panel.getController().placement;
+
+        if (McpToolHelpers.hasArg(args, "enabled"))
+        {
+            if (args.get("enabled").getAsBoolean())
+            {
+                panel.showPanel(panel.placementEditor);
+            }
+            else
+            {
+                panel.exitPlacementEditor();
+            }
+        }
+
+        if (McpToolHelpers.hasArg(args, "brushMode"))
+        {
+            PlacementBrush.Shape shape = PlacementBrush.Shape.fromName(args.get("brushMode").getAsString());
+
+            placement.setBrushMode(ReplayPlacementMath.BrushMode.values()[shape.ordinal()]);
+        }
+
+        if (McpToolHelpers.hasArg(args, "radius")) placement.setBrushRadius((float) args.get("radius").getAsDouble());
+        if (McpToolHelpers.hasArg(args, "count")) placement.setBrushCount(args.get("count").getAsInt());
+        if (McpToolHelpers.hasArg(args, "spacing")) placement.setBrushSpacing((float) args.get("spacing").getAsDouble());
+        if (McpToolHelpers.hasArg(args, "snapToSurface")) placement.setSnapToSurface(args.get("snapToSurface").getAsBoolean());
+        if (McpToolHelpers.optionalBool(args, "reseed", false)) placement.reseedScatter();
+        if (McpToolHelpers.hasArg(args, "yaw")) placement.setTargetYaw((float) args.get("yaw").getAsDouble());
+        if (McpToolHelpers.hasArg(args, "pitch")) placement.setTargetPitch((float) args.get("pitch").getAsDouble());
+        if (McpToolHelpers.hasArg(args, "rotationStep")) placement.setRotationStep((float) args.get("rotationStep").getAsDouble());
+
+        if (McpToolHelpers.hasArg(args, "rotate"))
+        {
+            String dir = args.get("rotate").getAsString().toLowerCase(Locale.ROOT);
+
+            placement.stepRotate(!"ccw".equals(dir));
+        }
+
+        if (McpToolHelpers.optionalBool(args, "faceCamera", false)) placement.faceCamera();
+        if (McpToolHelpers.optionalBool(args, "resetOrientation", false)) placement.resetOrientation();
+        if (McpToolHelpers.hasArg(args, "placeAtCurrentTick")) placement.setPlaceAtCurrentTick(args.get("placeAtCurrentTick").getAsBoolean());
+
+        if (McpToolHelpers.hasArg(args, "formId") || McpToolHelpers.hasArg(args, "model"))
+        {
+            Form form = BbsFilmExtraTools.createForm(
+                McpToolHelpers.optionalString(args, "formId", "bbs:model"),
+                McpToolHelpers.optionalString(args, "model")
+            );
+
+            placement.selectForm(form);
+            panel.placementEditor.syncSelection();
+        }
+        else if (McpToolHelpers.hasArg(args, "sourceMode"))
+        {
+            String mode = args.get("sourceMode").getAsString().toLowerCase(Locale.ROOT);
+
+            if ("clone_replay".equals(mode))
+            {
+                if (McpToolHelpers.hasArg(args, "cloneReplayIndex"))
+                {
+                    Replay target = requireReplay(panel.getData(), args.get("cloneReplayIndex").getAsInt());
+
+                    panel.replayEditor.setReplay(target);
+                }
+
+                placement.selectCloneSelected();
+                panel.placementEditor.syncSelection();
+            }
+            else if ("form".equals(mode))
+            {
+                placement.selectFormMode();
+                panel.placementEditor.syncSelection();
+            }
+            else
+            {
+                throw new IllegalArgumentException("Unknown placement sourceMode: " + mode);
+            }
+        }
+
+        int stampedCount = 0;
+
+        if (McpToolHelpers.optionalBool(args, "stamp", false))
+        {
+            if (McpToolHelpers.hasArg(args, "x") || McpToolHelpers.hasArg(args, "y") || McpToolHelpers.hasArg(args, "z"))
+            {
+                Vector3d base = placement.hasTarget() ? placement.getTargetPos() : new Vector3d();
+                Vector3d center = new Vector3d(
+                    McpToolHelpers.optionalDouble(args, "x", base.x),
+                    McpToolHelpers.optionalDouble(args, "y", base.y),
+                    McpToolHelpers.optionalDouble(args, "z", base.z)
+                );
+
+                stampedCount = placement.stampAt(center);
+            }
+            else if (placement.stamp())
+            {
+                stampedCount = placement.getTargetPointCount();
+            }
+
+            if (stampedCount > 0 && panel.getData() != null)
+            {
+                McpToolHelpers.saveFilm(panel.getData().getId(), panel.getData());
+            }
+        }
+
+        JsonObject out = buildPlacementState(placement);
+        out.addProperty("stampedCount", stampedCount);
+        out.addProperty("placementEditorOpen", panel.placementEditor.isVisible());
+
+        return out;
+    }
+
+
+    private static JsonObject buildPlacementState(ReplayPlacementTool placement)
+    {
+        JsonObject obj = new JsonObject();
+
+        obj.addProperty("active", placement.isActive());
+        obj.addProperty("sourceMode", placement.getSourceMode().name().toLowerCase(Locale.ROOT));
+        obj.addProperty("brushMode", placement.getBrushMode().name().toLowerCase(Locale.ROOT));
+        obj.addProperty("radius", placement.getBrushRadius());
+        obj.addProperty("count", placement.getBrushCount());
+        obj.addProperty("spacing", placement.getBrushSpacing());
+        obj.addProperty("snapToSurface", placement.isSnapToSurface());
+        obj.addProperty("yaw", placement.getTargetYaw());
+        obj.addProperty("pitch", placement.getTargetPitch());
+        obj.addProperty("rotationStep", placement.getRotationStep());
+        obj.addProperty("placeAtCurrentTick", placement.isPlaceAtCurrentTick());
+        obj.addProperty("hasTarget", placement.hasTarget());
+        obj.addProperty("targetCount", placement.getTargetPointCount());
+
+        if (placement.hasTarget())
+        {
+            Vector3d pos = placement.getTargetPos();
+            JsonObject target = new JsonObject();
+
+            target.addProperty("x", pos.x);
+            target.addProperty("y", pos.y);
+            target.addProperty("z", pos.z);
+            obj.add("target", target);
+        }
+
+        return obj;
+    }
+
+
     private static JsonObject playbackSchema()
     {
         return MinecraftServerTools.schema(
@@ -915,10 +1076,32 @@ public class BbsClientTools
     {
         return MinecraftServerTools.schema(
             new String[] {"action"},
-            "action", "string", "state | open_dashboard | sync | settings_get | settings_set",
+            "action", "string", "state | open_dashboard | sync | placement | settings_get | settings_set",
             "panel", "string", "Dashboard panel for open_dashboard: film | morphing | model_blocks | particles | model_editor | textures | audio",
-            "id", "string", "Optional film ID (sync / open_dashboard film)",
+            "id", "string", "Optional film ID (sync / open_dashboard film / placement)",
             "openUi", "boolean", "Open film in UIFilmPanel during sync (requires mcpAllowUserControl)",
+            "enabled", "boolean", "Enter/exit Placement Editor tab (placement)",
+            "brushMode", "string", "single | circle | ring | arc | square | grid | line | spiral | scatter (placement)",
+            "radius", "number", "Brush radius in blocks 0.5..32 (placement)",
+            "count", "integer", "Brush point count 1..64 (placement)",
+            "spacing", "number", "Grid/line spacing 0.5..16 (placement)",
+            "snapToSurface", "boolean", "Snap brush points onto terrain below (placement)",
+            "reseed", "boolean", "Reseed scatter brush RNG (placement)",
+            "yaw", "number", "Fixed placement yaw degrees -180..180 (placement)",
+            "pitch", "number", "Fixed placement pitch degrees -90..90 (placement)",
+            "rotationStep", "number", "Step rotation angle 1..180 (placement)",
+            "rotate", "string", "Step rotate orientation: cw | ccw (placement)",
+            "faceCamera", "boolean", "Snap yaw toward viewport camera (placement)",
+            "resetOrientation", "boolean", "Reset yaw/pitch to 0 (placement)",
+            "placeAtCurrentTick", "boolean", "Key at current cursor tick vs tick 0 (placement)",
+            "sourceMode", "string", "form | clone_replay (placement)",
+            "cloneReplayIndex", "integer", "Replay index to clone when sourceMode=clone_replay (placement)",
+            "formId", "string", "Template formId (placement)",
+            "model", "string", "Template model when formId=bbs:model (placement)",
+            "x", "number", "Explicit center X for stamp (placement)",
+            "y", "number", "Explicit center Y for stamp (placement)",
+            "z", "number", "Explicit center Z for stamp (placement)",
+            "stamp", "boolean", "Stamp configured brush formation now (placement)",
             "category", "string", "Settings category filter (settings_get / settings_set)",
             "key", "string", "Setting key (settings_set)",
             "value", "string", "Setting value SNBT/string (settings_set)"

@@ -6,8 +6,10 @@ import com.google.gson.JsonObject;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.replays.PlacementBrush;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.tracks.TrackId;
+import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.mcp.McpDispatcher;
@@ -21,6 +23,7 @@ import mchorse.bbs_mod.utils.interps.IInterp;
 import mchorse.bbs_mod.utils.interps.Interpolations;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
+import org.joml.Vector3d;
 
 import java.util.List;
 import java.util.Map;
@@ -35,7 +38,7 @@ public class BbsFilmExtraTools
     {
         registry.register(new McpTool(
             "bbs_actor",
-            "List, inspect, add, edit, duplicate, remove, batch-update, or bake film actors/replays (list, get, add, set, remove, duplicate, batch_set, bake).",
+            "List, inspect, add, brush-place, edit, duplicate, remove, batch-update, or bake film actors/replays (list, get, add, place, set, remove, duplicate, batch_set, bake).",
             true,
             actorSchema(),
             (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handleActor(args)).toString())
@@ -61,6 +64,7 @@ public class BbsFilmExtraTools
             case "list" -> listActors(film);
             case "get" -> getActor(film, MinecraftServerTools.requireInt(args, "replayIndex"));
             case "add" -> addActor(film, args);
+            case "place" -> placeActors(film, args);
             case "set" -> setActor(film, args);
             case "remove" -> removeActor(film, MinecraftServerTools.requireInt(args, "replayIndex"));
             case "duplicate" -> duplicateActor(film, args);
@@ -171,6 +175,86 @@ public class BbsFilmExtraTools
         out.addProperty("id", film.getId());
         out.addProperty("replayIndex", index);
         out.addProperty("replayId", replay.getId());
+        out.addProperty("saved", saved);
+
+        return out;
+    }
+
+
+    private static JsonObject placeActors(Film film, JsonObject args)
+    {
+        PlacementBrush.Shape shape = PlacementBrush.Shape.fromName(McpToolHelpers.optionalString(args, "brushMode", "single"));
+        Vector3d center = new Vector3d(
+            McpToolHelpers.optionalDouble(args, "x", 0D),
+            McpToolHelpers.optionalDouble(args, "y", 0D),
+            McpToolHelpers.optionalDouble(args, "z", 0D)
+        );
+        float yaw = (float) McpToolHelpers.optionalDouble(args, "yaw", 0D);
+        float pitch = (float) McpToolHelpers.optionalDouble(args, "pitch", 0D);
+        int tick = McpToolHelpers.optionalInt(args, "tick", 0);
+        float radius = (float) McpToolHelpers.optionalDouble(args, "radius", 3D);
+        int count = McpToolHelpers.optionalInt(args, "count", 6);
+        float spacing = (float) McpToolHelpers.optionalDouble(args, "spacing", 2D);
+        long seed = args.has("seed") && !args.get("seed").isJsonNull() ? args.get("seed").getAsLong() : 1L;
+        List<Vector3d> points = PlacementBrush.generatePoints(shape, center, yaw, radius, count, spacing, seed);
+
+        boolean clone = McpToolHelpers.hasArg(args, "replayIndex");
+        Replay template = clone ? McpToolHelpers.requireReplay(film, MinecraftServerTools.requireInt(args, "replayIndex")) : null;
+        String category = McpToolHelpers.hasArg(args, "category") ? Replay.normalizeCategory(args.get("category").getAsString()) : null;
+
+        if (category != null && !category.isEmpty())
+        {
+            film.replayCategories.ensure(category);
+        }
+
+        String formId = McpToolHelpers.optionalString(args, "formId", "bbs:model");
+        Form baseForm = clone ? null : createForm(formId, McpToolHelpers.optionalString(args, "model"));
+        JsonArray createdIndices = new JsonArray();
+        JsonArray replayIds = new JsonArray();
+
+        for (Vector3d point : points)
+        {
+            Replay created = film.replays.addReplay();
+
+            if (template != null)
+            {
+                created.copy(template);
+                PlacementBrush.repositionTemplate(created.keyframes, point, pitch, yaw, tick);
+
+                if (points.size() > 1)
+                {
+                    created.fp.set(false);
+                }
+            }
+            else
+            {
+                created.category.set("");
+
+                if (baseForm != null)
+                {
+                    created.form.set(FormUtils.copy(baseForm));
+                }
+
+                PlacementBrush.applyPlacement(created.keyframes, point, pitch, yaw, tick);
+            }
+
+            if (McpToolHelpers.hasArg(args, "label")) created.label.set(args.get("label").getAsString());
+            if (McpToolHelpers.hasArg(args, "nameTag")) created.nameTag.set(args.get("nameTag").getAsString());
+            if (category != null) created.category.set(category);
+
+            applyActorFlags(created, args);
+            createdIndices.add(film.replays.getList().size() - 1);
+            replayIds.add(created.getId());
+        }
+
+        boolean saved = McpToolHelpers.saveFilm(film.getId(), film);
+        JsonObject out = new JsonObject();
+
+        out.addProperty("id", film.getId());
+        out.addProperty("brushMode", shape.name().toLowerCase());
+        out.addProperty("count", points.size());
+        out.add("createdIndices", createdIndices);
+        out.add("replayIds", replayIds);
         out.addProperty("saved", saved);
 
         return out;
@@ -755,7 +839,7 @@ public class BbsFilmExtraTools
     }
 
 
-    private static Form createForm(String formId, String model)
+    static Form createForm(String formId, String model)
     {
         Link link = formId.contains(":") ? Link.create(formId) : Link.bbs(formId);
         Form form = BBSMod.getForms().create(link);
@@ -777,26 +861,31 @@ public class BbsFilmExtraTools
     private static JsonObject actorSchema()
     {
         JsonObject schema = MinecraftServerTools.schema(new String[] {"action"},
-            "action", "string", "list | get | add | set | remove | duplicate | batch_set | bake",
+            "action", "string", "list | get | add | place | set | remove | duplicate | batch_set | bake",
             "id", "string", "Film ID (falls back to open film)",
-            "replayIndex", "integer", "0-based replay index",
+            "replayIndex", "integer", "0-based replay index (template source for place/duplicate)",
             "label", "string", "Replay display label",
             "nameTag", "string", "Overhead nametag",
             "category", "string", "Replay category folder path (auto-created in film)",
             "formId", "string", "Form type ID (default bbs:model)",
             "model", "string", "Model key (when formId is bbs:model)",
-            "x", "number", "Initial X (add)",
-            "y", "number", "Initial Y (add)",
-            "z", "number", "Initial Z (add)",
-            "yaw", "number", "Initial yaw (add)",
-            "pitch", "number", "Initial pitch (add)",
+            "x", "number", "Initial/center X (add/place)",
+            "y", "number", "Initial/center Y (add/place)",
+            "z", "number", "Initial/center Z (add/place)",
+            "yaw", "number", "Initial/fixed yaw in degrees (add/place)",
+            "pitch", "number", "Initial/fixed pitch in degrees (add/place)",
+            "tick", "integer", "Initial keyframe tick (place, default 0)",
+            "brushMode", "string", "Brush formation (place): single | circle | ring | arc | square | grid | line | spiral | scatter",
+            "radius", "number", "Brush radius in blocks (place, default 3)",
+            "spacing", "number", "Brush spacing for grid/line (place, default 2)",
+            "seed", "integer", "Scatter brush RNG seed (place, default 1)",
             "enabled", "boolean", "Replay enabled",
             "actor", "boolean", "Replay is world actor",
             "fp", "boolean", "First-person playback replay",
             "povHandPhysics", "boolean", "POV hand physics toggle",
             "povEnabled", "boolean", "POV HUD/overlay playback enabled",
             "povCameraShake", "boolean", "POV camera shake toggle",
-            "count", "integer", "Duplicate count (duplicate, 1..100)",
+            "count", "integer", "Count (duplicate 1..100, or place 1..64)",
             "mode", "string", "Bake mode: ik | look_at | physics (bake)",
             "from", "integer", "Bake start tick",
             "to", "integer", "Bake end tick",

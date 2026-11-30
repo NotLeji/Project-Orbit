@@ -5,6 +5,7 @@ import mchorse.bbs_mod.blocks.entities.ModelProperties;
 import mchorse.bbs_mod.camera.clips.CameraClipContext;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.replays.PlacementBrush;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.film.replays.Replays;
@@ -15,8 +16,6 @@ import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.StructureForm;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.Clips;
-import mchorse.bbs_mod.utils.keyframes.Keyframe;
-import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.pose.Transform;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3i;
@@ -59,14 +58,7 @@ public class ReplayFactory
     /** Inserts initial position and facing keyframes into a replay keyframe group at a tick. */
     public static void applyPlacement(ReplayKeyframes keyframes, Vector3d position, float pitch, float yaw, int tick)
     {
-        keyframes.x.insert(tick, position.x);
-        keyframes.y.insert(tick, position.y);
-        keyframes.z.insert(tick, position.z);
-
-        keyframes.pitch.insert(tick, (double) pitch);
-        keyframes.yaw.insert(tick, (double) yaw);
-        keyframes.headYaw.insert(tick, (double) yaw);
-        keyframes.bodyYaw.insert(tick, (double) yaw);
+        PlacementBrush.applyPlacement(keyframes, position, pitch, yaw, tick);
     }
 
 
@@ -115,63 +107,7 @@ public class ReplayFactory
     /** Moves cloned position/rotation keyframes to a stamped spot while preserving multi-keyframe curves. */
     public static void repositionTemplate(ReplayKeyframes keyframes, Vector3d position, float pitch, float yaw, int tick)
     {
-        double yawDelta = keyframes.yaw.getKeyframes().isEmpty()
-            ? yaw
-            : yaw - keyframes.yaw.getKeyframes().get(0).getValue();
-
-        repositionChannel(keyframes.x, position.x, tick);
-        repositionChannel(keyframes.y, position.y, tick);
-        repositionChannel(keyframes.z, position.z, tick);
-
-        repositionChannel(keyframes.pitch, pitch, tick);
-        shiftAngleChannel(keyframes.yaw, yawDelta, yaw, tick);
-        shiftAngleChannel(keyframes.headYaw, yawDelta, yaw, tick);
-        shiftAngleChannel(keyframes.bodyYaw, yawDelta, yaw, tick);
-    }
-
-
-    private static void repositionChannel(KeyframeChannel<Double> channel, double target, int tick)
-    {
-        if (channel.getKeyframes().size() <= 1)
-        {
-            channel.removeAll();
-            channel.insert(tick, target);
-
-            return;
-        }
-
-        double delta = target - channel.getKeyframes().get(0).getValue();
-
-        for (Keyframe<Double> keyframe : channel.getKeyframes())
-        {
-            keyframe.setValue(keyframe.getValue() + delta);
-        }
-    }
-
-
-    private static void shiftAngleChannel(KeyframeChannel<Double> channel, double delta, double fallbackTarget, int tick)
-    {
-        if (channel.getKeyframes().isEmpty())
-        {
-            channel.insert(tick, fallbackTarget);
-
-            return;
-        }
-
-        if (channel.getKeyframes().size() == 1)
-        {
-            double value = channel.getKeyframes().get(0).getValue() + delta;
-
-            channel.removeAll();
-            channel.insert(tick, value);
-
-            return;
-        }
-
-        for (Keyframe<Double> keyframe : channel.getKeyframes())
-        {
-            keyframe.setValue(keyframe.getValue() + delta);
-        }
+        PlacementBrush.repositionTemplate(keyframes, position, pitch, yaw, tick);
     }
 
     /** The camera's flight baked into position and rotation keyframes, tick by tick. */

@@ -270,6 +270,12 @@ public class ReplayPlacementTool
     }
 
 
+    public void setPlaceAtCurrentTick(boolean placeAtCurrentTick)
+    {
+        this.placeAtCurrentTick = placeAtCurrentTick;
+    }
+
+
     public void togglePlaceAtCurrentTick()
     {
         this.placeAtCurrentTick = !this.placeAtCurrentTick;
@@ -301,6 +307,24 @@ public class ReplayPlacementTool
     public int getTargetTick()
     {
         return this.placeAtCurrentTick ? this.controller.panel.getCursor() : 0;
+    }
+
+
+    public boolean hasTarget()
+    {
+        return this.hasTarget;
+    }
+
+
+    public Vector3d getTargetPos()
+    {
+        return new Vector3d(this.targetPos);
+    }
+
+
+    public int getTargetPointCount()
+    {
+        return this.targetPoints.size();
     }
 
 
@@ -528,25 +552,31 @@ public class ReplayPlacementTool
         {
             if (hitBlock && this.snapToSurface && point.distanceSquared(rawCenter) > 1e-6D)
             {
-                double topY = rawCenter.y + Math.max(4D, this.brushRadius);
-                double maxDown = Math.max(16F, this.brushRadius * 2F + 8F);
-                BlockHitResult vertical = RayTracing.rayTrace(
-                    world,
-                    RayTracing.fromVector3d(new Vector3d(point.x, topY, point.z)),
-                    RayTracing.fromVector3f(new Vector3f(0F, -1F, 0F)),
-                    maxDown
-                );
-
-                if (vertical.getType() == HitResult.Type.BLOCK)
-                {
-                    point.y = vertical.getPos().y;
-                }
+                this.snapPointToSurface(world, rawCenter, point);
             }
 
             this.targetPoints.add(ReplayPlacementMath.snapPosition(point, blockSnap));
         }
 
         this.hasTarget = !this.targetPoints.isEmpty();
+    }
+
+
+    private void snapPointToSurface(World world, Vector3d rawCenter, Vector3d point)
+    {
+        double topY = rawCenter.y + Math.max(4D, this.brushRadius);
+        double maxDown = Math.max(16F, this.brushRadius * 2F + 8F);
+        BlockHitResult vertical = RayTracing.rayTrace(
+            world,
+            RayTracing.fromVector3d(new Vector3d(point.x, topY, point.z)),
+            RayTracing.fromVector3f(new Vector3f(0F, -1F, 0F)),
+            maxDown
+        );
+
+        if (vertical.getType() == HitResult.Type.BLOCK)
+        {
+            point.y = vertical.getPos().y;
+        }
     }
 
 
@@ -616,6 +646,49 @@ public class ReplayPlacementTool
         for (Vector3d point : this.targetPoints)
         {
             positions.add(new Vector3d(point));
+        }
+
+        return this.stampPositions(film, positions);
+    }
+
+
+    public int stampAt(Vector3d center)
+    {
+        Film film = this.controller.panel.getData();
+
+        if (film == null || center == null)
+        {
+            return 0;
+        }
+
+        List<Vector3d> points = ReplayPlacementMath.generateBrushPoints(
+            this.brushMode,
+            center,
+            this.targetYaw,
+            this.brushRadius,
+            this.brushCount,
+            this.brushSpacing,
+            this.scatterSeed
+        );
+        World world = MinecraftClient.getInstance().world;
+
+        for (Vector3d point : points)
+        {
+            if (world != null && this.snapToSurface && point.distanceSquared(center) > 1e-6D)
+            {
+                this.snapPointToSurface(world, center, point);
+            }
+        }
+
+        return this.stampPositions(film, points) ? points.size() : 0;
+    }
+
+
+    private boolean stampPositions(Film film, List<Vector3d> positions)
+    {
+        if (positions.isEmpty())
+        {
+            return false;
         }
 
         Replay[] lastCreated = new Replay[1];
