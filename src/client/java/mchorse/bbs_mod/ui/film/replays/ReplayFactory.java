@@ -5,10 +5,14 @@ import mchorse.bbs_mod.blocks.entities.ModelProperties;
 import mchorse.bbs_mod.camera.clips.CameraClipContext;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.replays.PlacementBrush;
 import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.Replays;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.forms.AnchorForm;
 import mchorse.bbs_mod.forms.forms.BodyPart;
+import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.StructureForm;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.Clips;
@@ -28,20 +32,82 @@ public class ReplayFactory
     /** A replay standing at the given spot, facing the given way. */
     public static Replay atPosition(Film film, Vector3d position, float pitch, float yaw)
     {
-        Replay replay = film.replays.addReplay();
+        return atPosition(film, position, pitch, yaw, 0);
+    }
+
+
+    /** A replay standing at the given spot at a chosen tick, facing the given way. */
+    public static Replay atPosition(Film film, Vector3d position, float pitch, float yaw, int tick)
+    {
+        return atPosition(film.replays, position, pitch, yaw, tick);
+    }
+
+
+    /** A replay standing at the given spot at a chosen tick inside a replay list. */
+    public static Replay atPosition(Replays replays, Vector3d position, float pitch, float yaw, int tick)
+    {
+        Replay replay = replays.addReplay();
 
         replay.category.set("");
-
-        replay.keyframes.x.insert(0, position.x);
-        replay.keyframes.y.insert(0, position.y);
-        replay.keyframes.z.insert(0, position.z);
-
-        replay.keyframes.pitch.insert(0, (double) pitch);
-        replay.keyframes.yaw.insert(0, (double) yaw);
-        replay.keyframes.headYaw.insert(0, (double) yaw);
-        replay.keyframes.bodyYaw.insert(0, (double) yaw);
+        applyPlacement(replay.keyframes, position, pitch, yaw, tick);
 
         return replay;
+    }
+
+
+    /** Inserts initial position and facing keyframes into a replay keyframe group at a tick. */
+    public static void applyPlacement(ReplayKeyframes keyframes, Vector3d position, float pitch, float yaw, int tick)
+    {
+        PlacementBrush.applyPlacement(keyframes, position, pitch, yaw, tick);
+    }
+
+
+    /** A replay stamped from a form template into the given category and tick. */
+    public static Replay fromForm(Film film, Form form, String category, Vector3d position, float pitch, float yaw, int tick)
+    {
+        return fromForm(film.replays, form, category, position, pitch, yaw, tick);
+    }
+
+
+    /** A replay stamped from a form template into the given replay list, category, and tick. */
+    public static Replay fromForm(Replays replays, Form form, String category, Vector3d position, float pitch, float yaw, int tick)
+    {
+        Replay replay = atPosition(replays, position, pitch, yaw, tick);
+
+        replay.category.set(Replay.normalizeCategory(category));
+
+        if (form != null)
+        {
+            replay.form.set(FormUtils.copy(form));
+        }
+
+        return replay;
+    }
+
+
+    /** A replay cloned from an existing template replay and moved to the stamped spot. */
+    public static Replay fromTemplate(Film film, Replay template, Vector3d position, float pitch, float yaw, int tick)
+    {
+        return fromTemplate(film.replays, template, position, pitch, yaw, tick);
+    }
+
+
+    /** A replay cloned from an existing template replay inside a replay list and moved to the stamped spot. */
+    public static Replay fromTemplate(Replays replays, Replay template, Vector3d position, float pitch, float yaw, int tick)
+    {
+        Replay replay = replays.addReplay();
+
+        replay.copy(template);
+        repositionTemplate(replay.keyframes, position, pitch, yaw, tick);
+
+        return replay;
+    }
+
+
+    /** Moves cloned position/rotation keyframes to a stamped spot while preserving multi-keyframe curves. */
+    public static void repositionTemplate(ReplayKeyframes keyframes, Vector3d position, float pitch, float yaw, int tick)
+    {
+        PlacementBrush.repositionTemplate(keyframes, position, pitch, yaw, tick);
     }
 
     /** The camera's flight baked into position and rotation keyframes, tick by tick. */

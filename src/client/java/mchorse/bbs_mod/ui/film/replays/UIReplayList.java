@@ -1969,12 +1969,25 @@ public class UIReplayList extends UIList<ReplayListEntry>
     /** The tail every way of adding a replay shares: rebuild the rows, focus the newcomer. */
     private void showNewReplay(Replay replay)
     {
+        this.showReplay(replay, UIReplaysEditor.OrbitReaction.SWITCH);
+    }
+
+
+    /** Focuses a stamped replay without teleporting the orbit camera away from the placement spot. */
+    public void showPlacedReplay(Replay replay)
+    {
+        this.showReplay(replay, UIReplaysEditor.OrbitReaction.KEEP);
+    }
+
+
+    private void showReplay(Replay replay, UIReplaysEditor.OrbitReaction orbitReaction)
+    {
         /* Folders start closed, so the one the newcomer was filed into has to be opened or the
          * scroll below would look for a row that is not there. */
         this.expandTo(Replay.normalizeCategory(replay.category.get()));
         this.refreshReplayList();
         this.update();
-        this.panel.replayEditor.setReplay(replay);
+        this.panel.replayEditor.setReplay(replay, false, orbitReaction);
         this.scrollToReplay(replay);
         this.updateFilmEditor();
     }

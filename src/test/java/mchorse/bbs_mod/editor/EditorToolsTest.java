@@ -11,6 +11,8 @@ import mchorse.bbs_mod.camera.clips.screen.VignetteClip;
 import mchorse.bbs_mod.cubic.render.vao.Attributes;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.pov.clip.PovClip;
+import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.ClipsPanelSettings;
 import mchorse.bbs_mod.settings.Settings;
@@ -18,17 +20,24 @@ import mchorse.bbs_mod.settings.SettingsBuilder;
 import mchorse.bbs_mod.settings.SettingsManager;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.settings.values.core.ValueGroup;
+import mchorse.bbs_mod.settings.values.core.ValueStableList;
 import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
+import mchorse.bbs_mod.ui.film.controller.ReplayPlacementMath;
 import mchorse.bbs_mod.ui.film.replays.ReplayActions;
+import mchorse.bbs_mod.ui.film.replays.ReplayFactory;
 import mchorse.bbs_mod.ui.film.utils.UIFilmUndoHandler;
+import mchorse.bbs_mod.ui.film.utils.undo.ValueChangeUndo;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.categories.Categories;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.ClipFactory;
 import mchorse.bbs_mod.utils.resources.PlayerSkins;
+import mchorse.bbs_mod.utils.undo.UndoManager;
+import org.joml.Vector3d;
+import org.joml.Vector3f;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -58,6 +67,7 @@ public class EditorToolsTest
         testClipsPanelSettings();
         testIrisShadowAttributes();
         testDuplicateToTotalAndSync();
+        testReplayPlacement();
         mchorse.bbs_mod.camera.clips.ProceduralShakeClipTest.main(args);
         mchorse.bbs_mod.camera.clips.ScreenClipsTest.main(args);
 
@@ -269,6 +279,158 @@ public class EditorToolsTest
 
         check(found && synced.size() == 1 && synced.contains(replays),
             "collectSyncedTargets finds synced replays under root Film without syncing camera or categories");
+    }
+
+
+    private static void testReplayPlacement()
+    {
+        Vector3d exact = ReplayPlacementMath.snapPosition(new Vector3d(-2.3D, 64.02D, 5.8D), false);
+
+        check(Math.abs(exact.x - (-2.3D)) < 1e-6D && Math.abs(exact.y - 64.02D) < 1e-6D && Math.abs(exact.z - 5.8D) < 1e-6D, "Unsnapped placement preserves exact raycast point");
+
+        Vector3d snapped = ReplayPlacementMath.snapPosition(new Vector3d(-2.3D, 64.02D, 5.8D), true);
+
+        check(Math.abs(snapped.x - (-2.5D)) < 1e-6D && Math.abs(snapped.y - 64.0D) < 1e-6D && Math.abs(snapped.z - 5.5D) < 1e-6D, "Block-center snap floors negative XZ and rounds Y");
+
+        Vector3d fallback = ReplayPlacementMath.fallbackAirPosition(new Vector3d(10D, 20D, 30D), new Vector3f(0F, 0F, 2F), 8D);
+
+        check(Math.abs(fallback.x - 10D) < 1e-6D && Math.abs(fallback.y - 20D) < 1e-6D && Math.abs(fallback.z - 38D) < 1e-6D, "Air fallback projects normalized ray to requested distance");
+
+        float yawDeg = ReplayPlacementMath.facingCameraYaw((float) Math.PI);
+
+        check(Math.abs(yawDeg - 180F) < 1e-3F, "Facing camera yaw converts radians to degrees");
+
+        check("Guards/East".equals(Replay.normalizeCategory("/Guards//East/")), "Placement normalizes category path");
+
+        ReplayKeyframes placed = new ReplayKeyframes("placed");
+
+        ReplayFactory.applyPlacement(placed, new Vector3d(12.5D, 70D, -4.5D), 5F, 90F, 24);
+        check(placed.x.getKeyframes().size() == 1 && placed.x.getKeyframes().get(0).getTick() == 24F, "Placement writes X keyframe at requested tick");
+        check(Math.abs(placed.x.interpolate(24F) - 12.5D) < 1e-6D, "Placement writes exact X coordinate");
+        check(Math.abs(placed.yaw.interpolate(24F) - 90D) < 1e-6D, "Placement writes yaw at requested tick");
+
+        ReplayKeyframes staticTemplate = new ReplayKeyframes("tpl_static");
+
+        staticTemplate.x.insert(0, 100D);
+        staticTemplate.y.insert(0, 64D);
+        staticTemplate.z.insert(0, 100D);
+        staticTemplate.yaw.insert(0, 15D);
+        staticTemplate.headYaw.insert(0, 45D);
+        ReplayFactory.repositionTemplate(staticTemplate, new Vector3d(4D, 65D, 8D), -20F, 135F, 10);
+
+        check(staticTemplate.x.getKeyframes().size() == 1 && staticTemplate.x.getKeyframes().get(0).getTick() == 10F, "Cloned static replay replaces position at placement tick");
+        check(Math.abs(staticTemplate.x.interpolate(10F) - 4D) < 1e-6D && Math.abs(staticTemplate.z.interpolate(10F) - 8D) < 1e-6D, "Cloned static replay moves to target coordinates");
+        check(Math.abs(staticTemplate.yaw.interpolate(10F) - 135D) < 1e-6D, "Cloned static replay updates static yaw");
+        check(Math.abs(staticTemplate.headYaw.interpolate(10F) - 165D) < 1e-6D, "Cloned static replay preserves head yaw offset when rotated");
+        check(Math.abs(staticTemplate.pitch.interpolate(10F) - (-20D)) < 1e-6D, "Cloned static replay applies fixed pitch");
+
+        ReplayKeyframes animatedTemplate = new ReplayKeyframes("tpl_anim");
+
+        animatedTemplate.x.insert(0, 10D);
+        animatedTemplate.x.insert(20, 14D);
+        animatedTemplate.y.insert(0, 64D);
+        animatedTemplate.y.insert(20, 66D);
+        animatedTemplate.z.insert(0, -5D);
+        animatedTemplate.z.insert(20, -1D);
+        animatedTemplate.yaw.insert(0, 45D);
+        animatedTemplate.yaw.insert(20, 90D);
+        ReplayFactory.repositionTemplate(animatedTemplate, new Vector3d(30D, 70D, 15D), 15F, 180F, 0);
+
+        check(animatedTemplate.x.getKeyframes().size() == 2, "Cloned animated replay preserves motion keyframes");
+        check(Math.abs(animatedTemplate.x.interpolate(0F) - 30D) < 1e-6D && Math.abs(animatedTemplate.x.interpolate(20F) - 34D) < 1e-6D, "Cloned animated replay translates X motion curve by delta");
+        check(Math.abs(animatedTemplate.y.interpolate(0F) - 70D) < 1e-6D && Math.abs(animatedTemplate.y.interpolate(20F) - 72D) < 1e-6D, "Cloned animated replay translates Y motion curve by delta");
+        check(Math.abs(animatedTemplate.yaw.interpolate(0F) - 180D) < 1e-6D && Math.abs(animatedTemplate.yaw.interpolate(20F) - 225D) < 1e-6D, "Cloned animated replay shifts rotation curve by delta");
+        check(Math.abs(animatedTemplate.pitch.interpolate(0F) - 15D) < 1e-6D, "Cloned animated replay applies fixed pitch");
+
+        check(Math.abs(ReplayPlacementMath.stepYaw(135F, 90F) - (-135F)) < 1e-4F, "stepYaw wraps across 180 degrees");
+        check(Math.abs(ReplayPlacementMath.clampPitch(-120F) - (-90F)) < 1e-4F && Math.abs(ReplayPlacementMath.clampPitch(120F) - 90F) < 1e-4F, "clampPitch bounds pitch to [-90, 90]");
+
+        Vector3d brushCenter = new Vector3d(10D, 64D, -4D);
+
+        List<Vector3d> single = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.SINGLE, brushCenter, 90F, 4F, 6, 2F, 42L);
+
+        check(single.size() == 1 && single.get(0).distance(brushCenter) < 1e-6D, "Single brush emits 1 point at center");
+
+        List<Vector3d> ring = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.RING, brushCenter, 45F, 3F, 4, 2F, 42L);
+
+        check(ring.size() == 4, "Ring brush emits requested count");
+        check(Math.abs(ring.get(0).distance(brushCenter) - 3D) < 1e-6D && Math.abs(ring.get(2).distance(brushCenter) - 3D) < 1e-6D, "Ring points lie on requested radius");
+
+        List<Vector3d> grid = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.GRID, brushCenter, 0F, 2F, 6, 2F, 42L);
+
+        check(grid.size() == 9, "Grid brush with radius 2 and spacing 2 emits 3x3 lattice");
+
+        List<Vector3d> gridCapped = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.GRID, brushCenter, 0F, 8F, 6, 1F, 42L);
+        boolean gridContainsCenter = gridCapped.stream().anyMatch((p) -> p.distance(brushCenter) < 1e-6D);
+
+        check(gridCapped.size() == ReplayPlacementMath.MAX_BRUSH_POINTS && gridContainsCenter, "Capped Grid brush stays centered on cursor");
+
+        List<Vector3d> line = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.LINE, brushCenter, 0F, 2F, 3, 2F, 42L);
+
+        check(line.size() == 3 && Math.abs(line.get(0).distance(line.get(2)) - 4D) < 1e-6D, "Line brush spaces count points centered around cursor");
+
+        List<Vector3d> lineRotated = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.LINE, brushCenter, 90F, 2F, 3, 2F, 42L);
+
+        check(Math.abs(lineRotated.get(0).x - brushCenter.x) < 1e-6D && Math.abs((lineRotated.get(2).z - lineRotated.get(0).z) - 4D) < 1e-6D, "Line brush rotates along Z when yaw is 90 degrees");
+
+        List<Vector3d> scatterA = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.SCATTER, brushCenter, 0F, 5F, 8, 2F, 123L);
+        List<Vector3d> scatterB = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.SCATTER, brushCenter, 0F, 5F, 8, 2F, 123L);
+        List<Vector3d> scatterC = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.SCATTER, brushCenter, 0F, 5F, 8, 2F, 456L);
+
+        check(scatterA.size() == 8 && scatterA.get(0).distance(scatterB.get(0)) < 1e-6D && scatterA.get(0).distance(scatterC.get(0)) > 1e-4D, "Scatter brush is deterministic per seed");
+        check(scatterA.stream().allMatch((p) -> p.distance(brushCenter) <= 5D + 1e-6D), "Scatter points stay inside radius");
+
+        List<Vector3d> circle = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.CIRCLE, brushCenter, 0F, 4F, 10, 2F, 42L);
+        List<Vector3d> circleRotated = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.CIRCLE, brushCenter, 90F, 4F, 10, 2F, 42L);
+
+        check(circle.size() == 10 && circle.get(0).distance(brushCenter) < 1e-6D, "Circle brush starts at center and emits requested count");
+        check(circle.stream().allMatch((p) -> p.distance(brushCenter) <= 4D + 1e-6D), "Circle brush fills inside radius");
+        check(circle.get(9).distance(circleRotated.get(9)) > 1e-3D, "Circle brush rotates with yaw");
+
+        List<Vector3d> arc = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.ARC, brushCenter, 0F, 3F, 5, 2F, 42L);
+
+        check(arc.size() == 5 && arc.stream().allMatch((p) -> Math.abs(p.distance(brushCenter) - 3D) < 1e-6D), "Arc brush places count points on radius");
+        check(Math.abs(arc.get(0).distance(arc.get(4)) - 6D) < 1e-6D && Math.abs((arc.get(2).x - brushCenter.x) - 3D) < 1e-6D, "Arc brush spans 180 degrees centered on yaw");
+
+        List<Vector3d> square = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.SQUARE, brushCenter, 0F, 3F, 4, 2F, 42L);
+
+        check(square.size() == 4 && Math.abs((square.get(0).x - brushCenter.x) - (-3D)) < 1e-6D && Math.abs((square.get(0).z - brushCenter.z) - (-3D)) < 1e-6D, "Square brush corners trace radius square");
+
+        List<Vector3d> spiral = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.SPIRAL, brushCenter, 0F, 4F, 9, 2F, 42L);
+
+        check(spiral.size() == 9 && spiral.get(0).distance(brushCenter) < 1e-6D && Math.abs(spiral.get(8).distance(brushCenter) - 4D) < 1e-6D, "Spiral brush winds from center to outer radius");
+
+        ValueGroup root = new ValueGroup("");
+        ValueStableList<ValueGroup> replays = new ValueStableList<ValueGroup>("replays")
+        {
+            @Override
+            protected ValueGroup create(String id)
+            {
+                ValueGroup entry = new ValueGroup(id);
+
+                entry.add(new ValueString("name", ""));
+
+                return entry;
+            }
+        };
+
+        replays.synced();
+        root.add(replays);
+
+        BaseType before = replays.toData();
+        ValueGroup added = new ValueGroup("");
+
+        replays.add(added);
+
+        BaseType after = replays.toData();
+        UndoManager<ValueGroup> undoManager = new UndoManager<>(10);
+        Set<BaseValue> synced = new HashSet<>();
+
+        undoManager.setCallback((undo, redo) -> UIFilmUndoHandler.collectSyncedTargets(replays, synced));
+        undoManager.pushUndo(new ValueChangeUndo(replays.getPath(), before, after).noMerging());
+        check(replays.getList().size() == 1, "Simulated placement adds one replay entry");
+        check(undoManager.undo(root) && replays.getList().isEmpty(), "Undo rolls back placed replay entries");
+        check(synced.contains(replays), "Undo queues synced replays list for server sync");
     }
 
 

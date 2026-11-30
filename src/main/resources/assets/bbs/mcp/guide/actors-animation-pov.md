@@ -13,6 +13,7 @@ Conventions across this file:
 - `list`: Lists all replays in the film (`index`, `id`, `label`, `nameTag`, `enabled`, `actor`, `fp`, `povHandPhysics`, `povEnabled`, `formId`).
 - `get`: Inspect detailed replay properties & channel counts at `replayIndex`.
 - `add`: `formId` (default `"bbs:model"`), `model`, `label`, `x/y/z` (insert tick `0F` position keyframes if passed). Returns `replayIndex` + `replayId`.
+- `place`: Headless brush formation placement at `(x, y, z)` (`yaw`, `pitch`, `tick`, `brushMode`: `single | circle | ring | arc | square | grid | line | spiral | scatter`, `radius`, `count`, `spacing`, `seed`). Uses `formId`/`model`/`label`/`category` or clones `replayIndex`. Returns `createdIndices` + `replayIds`.
 - `set`: `replayIndex*`, `label`, `nameTag`, `enabled`, `actor`, `fp`, `povHandPhysics`, `povEnabled`, `povCameraShake`, `formId`, `model`.
 - `batch_set`: Apply property updates (`{label?, nameTag?, enabled?, actor?, fp?, ...}`) to `indices` array (or all replays if omitted).
 - `remove`: `replayIndex*`.

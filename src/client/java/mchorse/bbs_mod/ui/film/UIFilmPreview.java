@@ -722,6 +722,33 @@ public class UIFilmPreview extends UIElement
                 return true;
             }
 
+            UIFilmController controller = this.panel.getController();
+
+            if (!this.panel.isFlying() && controller.placement.isActive())
+            {
+                if (context.mouseButton == 1)
+                {
+                    this.panel.exitPlacementEditor();
+
+                    return true;
+                }
+
+                if (context.mouseButton == 0)
+                {
+                    if (controller.orbit.enabled)
+                    {
+                        controller.placement.beginOrbitClick();
+                        controller.orbit.start(context);
+                    }
+                    else
+                    {
+                        controller.placement.stamp();
+                    }
+
+                    return true;
+                }
+            }
+
             if (this.showPreviewControls && this.placementGizmo.mouseClicked(context, area))
             {
                 return true;
@@ -770,6 +797,14 @@ public class UIFilmPreview extends UIElement
         if (!this.panel.isFlying())
         {
             UIFilmController controller = this.panel.getController();
+
+            if (controller.placement.isActive() && Window.isAltPressed() && this.getViewport().isInside(context))
+            {
+                if (controller.placement.handleScrollResize(context.mouseWheel, Window.isShiftPressed()))
+                {
+                    return true;
+                }
+            }
 
             if (BBSRendering.isDualPreviewActive())
             {

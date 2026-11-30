@@ -1419,6 +1419,7 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
             }
         }
 
+        this.replaysList.replays.refreshReplayList();
         this.setReplay(replay, true, OrbitReaction.KEEP);
 
         currentIndices.clear();

@@ -10,6 +10,7 @@ import mchorse.bbs_mod.camera.clips.overwrite.PathClip;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.FormProperties;
+import mchorse.bbs_mod.film.replays.PlacementBrush;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.film.replays.tracks.TrackId;
 import mchorse.bbs_mod.forms.forms.ModelForm;
@@ -161,6 +162,19 @@ public class McpToolRegistrationTest
         if (registry.listTools().size() != 23)
         {
             throw new AssertionError("Expected 23 consolidated MCP tools, got: " + registry.listTools().size());
+        }
+
+        JsonObject actorProps = registry.get("bbs_actor").getInputSchema().getAsJsonObject("properties");
+        JsonObject uiProps = registry.get("bbs_ui").getInputSchema().getAsJsonObject("properties");
+
+        if (!actorProps.has("brushMode") || !actorProps.getAsJsonObject("action").get("description").getAsString().contains("place"))
+        {
+            throw new AssertionError("Expected bbs_actor schema to expose place action and brushMode");
+        }
+
+        if (!uiProps.has("brushMode") || !uiProps.getAsJsonObject("action").get("description").getAsString().contains("placement"))
+        {
+            throw new AssertionError("Expected bbs_ui schema to expose placement action and brushMode");
         }
     }
 
@@ -392,6 +406,30 @@ public class McpToolRegistrationTest
             || ((ValueFloat) clipsBuilder.getConfig().get("pov", "fov")).get() != 88.0F)
         {
             throw new AssertionError("Expected bbs_settings_set/get to update clips_panel.pov.fov");
+        }
+
+        if (PlacementBrush.Shape.fromName("circle") != PlacementBrush.Shape.CIRCLE
+            || PlacementBrush.Shape.fromName("arc") != PlacementBrush.Shape.ARC
+            || PlacementBrush.Shape.fromName("square") != PlacementBrush.Shape.SQUARE
+            || PlacementBrush.Shape.fromName("spiral") != PlacementBrush.Shape.SPIRAL)
+        {
+            throw new AssertionError("Expected PlacementBrush.Shape.fromName to parse new brush shapes");
+        }
+
+        boolean badBrushThrew = false;
+
+        try
+        {
+            PlacementBrush.Shape.fromName("invalid_brush");
+        }
+        catch (IllegalArgumentException expected)
+        {
+            badBrushThrew = true;
+        }
+
+        if (!badBrushThrew)
+        {
+            throw new AssertionError("Expected IllegalArgumentException for unknown PlacementBrush shape");
         }
     }
 

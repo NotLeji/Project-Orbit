@@ -8,6 +8,7 @@ import mchorse.bbs_mod.ui.forms.editors.UIFormUndoHandler;
 import mchorse.bbs_mod.utils.Timer;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 public class UIFilmUndoHandler extends UIFormUndoHandler
@@ -73,6 +74,19 @@ public class UIFilmUndoHandler extends UIFormUndoHandler
         }
 
         return added;
+    }
+
+
+    @Override
+    protected void onUndoApplied(List<BaseValue> applied, boolean redo)
+    {
+        for (BaseValue value : applied)
+        {
+            if (collectSyncedTargets(value, this.syncData))
+            {
+                this.actionsTimer.mark();
+            }
+        }
     }
 
 

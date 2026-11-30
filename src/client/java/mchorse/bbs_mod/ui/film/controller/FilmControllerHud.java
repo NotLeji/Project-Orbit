@@ -174,6 +174,25 @@ public class FilmControllerHud
             this.renderProfiler(context, hud);
         }
 
+        this.controller.placement.updateTarget(context);
+
+        if (this.controller.placement.isActive() && !this.controller.panel.isFlying())
+        {
+            ReplayPlacementTool placement = this.controller.placement;
+            String brushLabel = placement.getBrushMode().name();
+            String yawLabel = String.valueOf(Math.round(placement.getTargetYaw()));
+            String pitchLabel = String.valueOf(Math.round(placement.getTargetPitch()));
+            String hint = UIKeys.FILM_PLACEMENT_HUD.format(
+                placement.getSourceSummary(),
+                brushLabel,
+                yawLabel,
+                pitchLabel,
+                String.valueOf(placement.getTargetTick())
+            ).get();
+
+            hud.label(context, PreviewHud.Anchor.BOTTOM_LEFT, hint, Colors.WHITE, BBSSettings.primaryColor(Colors.A100));
+        }
+
         /* The visual gizmo draws here, before the picking preview, so the bone /
          * sphere hover highlights composite on top of it. It moved out of the
          * world pass into the UI pipeline so its translucent parts blend
