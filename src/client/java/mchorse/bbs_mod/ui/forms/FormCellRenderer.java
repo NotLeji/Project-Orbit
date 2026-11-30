@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.ui.forms;
 
+import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.ui.framework.UIContext;
@@ -35,10 +36,38 @@ public class FormCellRenderer
 
     public static void render(UIContext context, Form form, int x, int y, int w, int h, CellState state)
     {
+        int previewH = h - (hasName(w) ? CellPainter.CAPTION_HEIGHT : 0);
+        boolean live = state.hover && !BBSSettings.freezeModels.get();
+
+        if (!live)
+        {
+            CellPainter.marks(context, x, y, w, h, state);
+
+            if (FormThumbnailCache.render(context, form, x, y, w, previewH))
+            {
+                CellPainter.dim(context, x, y, w, h, state);
+
+                if (hasName(w))
+                {
+                    CellPainter.caption(context, form.getDisplayName(), x, y, w, h, state.hover || state.selected);
+                }
+
+                renderHotkey(context, form, x, y, w);
+
+                CellPainter.bar(context, x, y, w, h, state);
+
+                return;
+            }
+        }
+
         context.batcher.clip(x, y, w, h, context);
 
-        CellPainter.marks(context, x, y, w, h, state);
-        FormUtilsClient.renderPreview(form, context, x, y, x + w, y + h - (hasName(w) ? CellPainter.CAPTION_HEIGHT : 0));
+        if (live)
+        {
+            CellPainter.marks(context, x, y, w, h, state);
+        }
+
+        FormUtilsClient.renderPreview(form, context, x, y, x + w, y + previewH);
         CellPainter.dim(context, x, y, w, h, state);
 
         if (hasName(w))

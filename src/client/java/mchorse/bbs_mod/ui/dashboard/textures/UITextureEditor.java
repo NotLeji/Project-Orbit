@@ -9,6 +9,7 @@ import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.dashboard.textures.data.Document;
 import mchorse.bbs_mod.ui.dashboard.textures.data.TextureAnimation;
+import mchorse.bbs_mod.ui.dashboard.textures.data.TextureLayer;
 import mchorse.bbs_mod.ui.dashboard.textures.undo.PixelsUndo;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
@@ -210,6 +211,8 @@ public class UITextureEditor extends UIPixelsEditor
 
         if (colorReplace)
         {
+            TextureLayer active = this.document == null ? null : this.document.getActiveLayer();
+
             for (int x = 0; x < pixels.width; x++)
             {
                 for (int y = 0; y < pixels.height; y++)
@@ -236,6 +239,11 @@ public class UITextureEditor extends UIPixelsEditor
                         }
 
                         pixelsUndo.setColor(pixels, x, y, c);
+
+                        if (active != null)
+                        {
+                            active.markDirtyPixel(x, y);
+                        }
                     }
                 }
             }
@@ -246,29 +254,38 @@ public class UITextureEditor extends UIPixelsEditor
         }
 
         this.undoManager.pushUndo(pixelsUndo);
-        this.updateTexture();
+        this.flushDirtyTexture();
     }
 
     private void floodFill(PixelsUndo undo, Pixels pixels, int x, int y, int targetColor, int replacementColor, int ox, int oy)
     {
-        if (targetColor == replacementColor)
+        if (targetColor == replacementColor || x < 0 || y < 0 || x >= pixels.width || y >= pixels.height)
         {
             return;
         }
 
-        Deque<Vector2i> queue = new ArrayDeque<>();
-        queue.add(new Vector2i(x, y));
+        int w = pixels.width;
+        int h = pixels.height;
+        int total = w * h;
+        boolean[] visited = new boolean[total];
+        int[] queue = new int[Math.min(total, 4096)];
+        int head = 0;
+        int tail = 0;
 
-        while (!queue.isEmpty())
+        int startIdx = y * w + x;
+        visited[startIdx] = true;
+        queue[tail++] = startIdx;
+
+        boolean alphaLock = this.isAlphaLockEnabled();
+        TextureLayer active = this.document == null ? null : this.document.getActiveLayer();
+        Color replacement = new Color().set(replacementColor, true);
+        Color lockedReplacement = alphaLock ? new Color().set(replacementColor, true) : null;
+
+        while (head < tail)
         {
-            Vector2i point = queue.removeFirst();
-            int px = point.x;
-            int py = point.y;
-
-            if (px < 0 || py < 0 || px >= pixels.width || py >= pixels.height)
-            {
-                continue;
-            }
+            int idx = queue[head++];
+            int px = idx % w;
+            int py = idx / w;
 
             if (!this.isInsideSelection(px + ox, py + oy))
             {
@@ -276,28 +293,63 @@ public class UITextureEditor extends UIPixelsEditor
             }
 
             Color current = pixels.getColor(px, py);
+
             if (current == null || current.getARGBColor() != targetColor)
             {
                 continue;
             }
 
-            if (this.isAlphaLockEnabled() && current.a <= 0F)
+            if (alphaLock && current.a <= 0F)
             {
                 continue;
             }
 
-            Color c = new Color().set(replacementColor, true);
-            if (this.isAlphaLockEnabled())
+            Color c = replacement;
+
+            if (alphaLock)
             {
-                c.a = current.a;
+                lockedReplacement.a = current.a;
+                c = lockedReplacement;
             }
 
             undo.setColor(pixels, px, py, c);
 
-            queue.add(new Vector2i(px + 1, py));
-            queue.add(new Vector2i(px - 1, py));
-            queue.add(new Vector2i(px, py + 1));
-            queue.add(new Vector2i(px, py - 1));
+            if (active != null)
+            {
+                active.markDirtyPixel(px, py);
+            }
+
+            if (px + 1 < w && !visited[idx + 1])
+            {
+                visited[idx + 1] = true;
+
+                if (tail == queue.length) queue = java.util.Arrays.copyOf(queue, Math.min(total, queue.length * 2));
+                queue[tail++] = idx + 1;
+            }
+
+            if (px - 1 >= 0 && !visited[idx - 1])
+            {
+                visited[idx - 1] = true;
+
+                if (tail == queue.length) queue = java.util.Arrays.copyOf(queue, Math.min(total, queue.length * 2));
+                queue[tail++] = idx - 1;
+            }
+
+            if (py + 1 < h && !visited[idx + w])
+            {
+                visited[idx + w] = true;
+
+                if (tail == queue.length) queue = java.util.Arrays.copyOf(queue, Math.min(total, queue.length * 2));
+                queue[tail++] = idx + w;
+            }
+
+            if (py - 1 >= 0 && !visited[idx - w])
+            {
+                visited[idx - w] = true;
+
+                if (tail == queue.length) queue = java.util.Arrays.copyOf(queue, Math.min(total, queue.length * 2));
+                queue[tail++] = idx - w;
+            }
         }
     }
 

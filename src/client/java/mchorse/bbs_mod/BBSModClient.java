@@ -54,6 +54,7 @@ import mchorse.bbs_mod.api.client.events.RegisterFrameOverlaysEvent;
 import mchorse.bbs_mod.api.client.events.FilmEvents;
 import mchorse.bbs_mod.graphics.screen.ColorGradeRenderer;
 import mchorse.bbs_mod.ui.film.FrameOverlays;
+import mchorse.bbs_mod.ui.forms.FormThumbnailCache;
 import mchorse.bbs_mod.api.client.events.RegisterImportersEvent;
 import mchorse.bbs_mod.api.client.events.RegisterKeybindsEvent;
 import mchorse.bbs_mod.api.client.events.RegisterModelLoadersEvent;
@@ -281,6 +282,7 @@ public class BBSModClient implements ClientModInitializer
 
         getModels().forgetFolder(CemSourcePack.NAME + "/");
         getFormCategories().setup();
+        FormThumbnailCache.markDirty();
     }
 
     public static TextureManager getTextures()
@@ -1191,6 +1193,7 @@ public class BBSModClient implements ClientModInitializer
         ClientLifecycleEvents.CLIENT_STOPPING.register((e) ->
         {
             BBSResources.stopWatchdog();
+            FormThumbnailCache.delete();
             McpVisionRenderer.destroy();
             McpManager.getInstance().stop();
             McpDispatcher.setClientExecutor(null);

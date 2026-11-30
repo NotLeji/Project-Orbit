@@ -19,6 +19,7 @@ import mchorse.bbs_mod.camera.values.ValuePosition;
 import mchorse.bbs_mod.cubic.render.vao.Attributes;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.pov.clip.PovClip;
+import mchorse.bbs_mod.film.replays.PlacementBrush;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.resources.Link;
@@ -37,16 +38,22 @@ import mchorse.bbs_mod.settings.values.misc.ValueVector4f;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
+import mchorse.bbs_mod.ui.dashboard.textures.TextureStrokeShape;
+import mchorse.bbs_mod.ui.dashboard.textures.UIPixelsEditor;
+import mchorse.bbs_mod.ui.dashboard.textures.data.TextureLayer;
 import mchorse.bbs_mod.utils.pose.Transform;
 import mchorse.bbs_mod.ui.film.controller.ReplayPlacementMath;
 import mchorse.bbs_mod.ui.film.replays.ReplayActions;
 import mchorse.bbs_mod.ui.film.replays.ReplayFactory;
 import mchorse.bbs_mod.ui.film.utils.UIFilmUndoHandler;
 import mchorse.bbs_mod.ui.film.utils.undo.ValueChangeUndo;
+import mchorse.bbs_mod.ui.forms.FormThumbnailCache;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.categories.Categories;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.ClipFactory;
+import mchorse.bbs_mod.utils.colors.Color;
+import mchorse.bbs_mod.utils.resources.Pixels;
 import mchorse.bbs_mod.utils.resources.PlayerSkins;
 import mchorse.bbs_mod.utils.undo.UndoManager;
 import org.joml.Vector3d;
@@ -82,6 +89,7 @@ public class EditorToolsTest
         testIrisShadowAttributes();
         testDuplicateToTotalAndSync();
         testReplayPlacement();
+        testPerformanceOptimizations();
         mchorse.bbs_mod.camera.clips.ProceduralShakeClipTest.main(args);
         mchorse.bbs_mod.camera.clips.ScreenClipsTest.main(args);
 
@@ -502,6 +510,176 @@ public class EditorToolsTest
         check(replays.getList().size() == 1, "Simulated placement adds one replay entry");
         check(undoManager.undo(root) && replays.getList().isEmpty(), "Undo rolls back placed replay entries");
         check(synced.contains(replays), "Undo queues synced replays list for server sync");
+    }
+
+
+    private static void testPerformanceOptimizations()
+    {
+        /* 1. PlacementBrush.appendGrid equivalence at large radius/small spacing */
+        Vector3d center = new Vector3d(5D, 64D, -3D);
+
+        for (float yaw : new float[] {0F, 45F, 137F})
+        {
+            List<Vector3d> actual = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.GRID, center, yaw, 32F, 6, 0.5F, 1L);
+            List<Vector3d> expected = bruteForceGrid(center, yaw, 32F, 0.5F);
+
+            check(actual.size() == expected.size() && actual.size() == PlacementBrush.MAX_BRUSH_POINTS, "Capped GRID brush emits 64 points at radius 32, spacing 0.5");
+
+            boolean same = actual.size() == expected.size();
+
+            for (int i = 0; i < actual.size() && same; i++)
+            {
+                if (actual.get(i).distance(expected.get(i)) > 1e-6D)
+                {
+                    same = false;
+                }
+            }
+
+            check(same, "Capped GRID brush matches unbounded lattice sort at yaw=" + yaw);
+        }
+
+        /* 2. FormThumbnailCache slot dimensions & LRU allocator */
+        int[] scaled = FormThumbnailCache.fitSlotDimensions(60, 68, 2, 128);
+        int[] nativeFit = FormThumbnailCache.fitSlotDimensions(60, 68, 1, 128);
+
+        check(scaled[0] <= 128 && scaled[1] == 128 && scaled[0] == 113, "fitSlotDimensions scales oversized cell proportionally to fit 128x128 tile");
+        check(nativeFit[0] == 60 && nativeFit[1] == 68, "fitSlotDimensions preserves native pixels within tile size");
+
+        FormThumbnailCache.SlotAllocator allocator = new FormThumbnailCache.SlotAllocator(3);
+
+        check(allocator.acquire() == 0 && allocator.acquire() == 1 && allocator.acquire() == 2, "SlotAllocator hands out sequential slots");
+        check(allocator.acquire() == -1, "SlotAllocator returns -1 when full");
+        allocator.release(1);
+        check(allocator.acquire() == 1, "SlotAllocator reuses released slot");
+        allocator.reset();
+        check(allocator.acquire() == 0, "SlotAllocator resets cleanly");
+
+        /* 3. Pixels.fromSize (memCalloc) & row-major Pixels.draw */
+        Pixels canvas = Pixels.fromSize(4, 4);
+        Pixels overlay = Pixels.fromSize(2, 2);
+
+        try
+        {
+            check(canvas.getColor(2, 2).a == 0F, "Pixels.fromSize initializes buffer to zeroed transparent pixels");
+
+            overlay.setColor(0, 0, new Color(1F, 0F, 0F, 1F));
+            overlay.setColor(1, 0, new Color(0F, 1F, 0F, 0.5F));
+            canvas.setColor(1, 1, new Color(0F, 0F, 1F, 1F));
+            canvas.draw(overlay, 0, 1, 1F);
+
+            Color opaqueHit = canvas.getColor(0, 1).copy();
+            Color blendedHit = canvas.getColor(1, 1).copy();
+
+            check(Math.abs(opaqueHit.r - 1F) < 0.02F && Math.abs(opaqueHit.a - 1F) < 0.02F, "Row-major Pixels.draw writes opaque source pixel");
+            check(Math.abs(blendedHit.g - 0.5F) < 0.03F && Math.abs(blendedHit.b - 0.5F) < 0.03F && Math.abs(blendedHit.a - 1F) < 0.02F, "Row-major Pixels.draw alpha-blends semi-transparent source over destination");
+        }
+        finally
+        {
+            canvas.delete();
+            overlay.delete();
+        }
+
+        /* 4. TextureLayer dirty-rect tracking */
+        TextureLayer layer = new TextureLayer("dirty", null);
+
+        check(!layer.hasDirtyRect(), "Fresh TextureLayer has no dirty rect");
+        layer.markDirtyPixel(3, 5);
+        layer.markDirtyPixel(10, 2);
+        layer.markDirtyRect(-4, 0, 40, 20);
+
+        int[] bounds = layer.getDirtyBounds(32, 32);
+
+        check(bounds != null && bounds[0] == 0 && bounds[1] == 0 && bounds[2] == 31 && bounds[3] == 20, "TextureLayer dirty bounds union and clamp to texture dimensions");
+        layer.clearDirtyRect();
+        check(!layer.hasDirtyRect(), "clearDirtyRect resets dirty state");
+
+        /* 5. UIPixelsEditor precomputed brush kernel */
+        float[] circleKernel = UIPixelsEditor.buildBrushKernel(7, TextureStrokeShape.CIRCLE, 0.5F);
+        float[] hardCircleKernel = UIPixelsEditor.buildBrushKernel(5, TextureStrokeShape.CIRCLE, 0F);
+        float[] squareKernel = UIPixelsEditor.buildBrushKernel(5, TextureStrokeShape.SQUARE, 0F);
+
+        check(circleKernel.length == 49 && Math.abs(circleKernel[24] - 1F) < 1e-6F && circleKernel[0] == 0F, "Soft 7x7 circle brush kernel has full center and zero corner");
+        check(hardCircleKernel[12] == 1F && hardCircleKernel[0] == 0F, "Hard 5x5 circle brush kernel has full center and zero corner");
+        check(Math.abs(circleKernel[1] - circleKernel[5]) < 1e-6F && Math.abs(circleKernel[7] - circleKernel[35]) < 1e-6F, "Soft circle brush kernel is symmetric");
+        check(squareKernel[0] == 1F && squareKernel[24] == 1F, "Hard square brush kernel fills full 5x5 block");
+
+        /* 6. Persistent disk thumbnail cache helpers */
+        String h1 = FormThumbnailCache.hashKey("sample_form|128x128");
+        String h2 = FormThumbnailCache.hashKey("sample_form|128x128");
+        String h3 = FormThumbnailCache.hashKey("sample_form_edited|128x128");
+
+        check(h1.length() == 24 && h1.equals(h2) && !h1.equals(h3), "hashKey produces deterministic 24-char hex keys");
+
+        java.nio.ByteBuffer flipBuf = java.nio.ByteBuffer.allocate(16);
+
+        flipBuf.put(new byte[] {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16});
+        FormThumbnailCache.flipRows(flipBuf, 4, 4);
+        check(flipBuf.get(0) == 13 && flipBuf.get(4) == 9 && flipBuf.get(8) == 5 && flipBuf.get(12) == 1, "flipRows reverses image scanlines vertically");
+
+        try
+        {
+            java.nio.file.Path tempDir = Files.createTempDirectory("bbs-thumb-cache-");
+            File dir = tempDir.toFile();
+            File pngA = new File(dir, "a.png");
+            File pngB = new File(dir, "b.png");
+            File tmpC = new File(dir, "c.png.tmp");
+            File keep = new File(dir, "keep.txt");
+
+            Files.write(pngA.toPath(), new byte[] {1, 2, 3, 4});
+            Files.write(pngB.toPath(), new byte[] {5, 6});
+            Files.write(tmpC.toPath(), new byte[] {7});
+            Files.write(keep.toPath(), new byte[] {8});
+
+            FormThumbnailCache.CacheStats beforeClear = FormThumbnailCache.inspectCacheDirectory(dir);
+
+            check(beforeClear.count == 2 && beforeClear.bytes == 6L, "inspectCacheDirectory counts PNG cache files and bytes");
+            check(FormThumbnailCache.clearCacheDirectory(dir), "clearCacheDirectory deletes cached thumbnails");
+
+            FormThumbnailCache.CacheStats afterClear = FormThumbnailCache.inspectCacheDirectory(dir);
+
+            check(afterClear.count == 0 && afterClear.bytes == 0L && !tmpC.exists() && keep.exists(), "clearCacheDirectory removes .png/.tmp files without touching unrelated files");
+
+            keep.delete();
+            dir.delete();
+        }
+        catch (Exception e)
+        {
+            check(false, "Disk thumbnail cache temp directory check failed: " + e.getMessage());
+        }
+    }
+
+
+    private static List<Vector3d> bruteForceGrid(Vector3d center, float yawDeg, float radius, float spacing)
+    {
+        int steps = (int) Math.floor(radius / spacing);
+        List<int[]> cells = new ArrayList<>();
+
+        for (int gx = -steps; gx <= steps; gx++)
+        {
+            for (int gz = -steps; gz <= steps; gz++)
+            {
+                cells.add(new int[] {gx, gz});
+            }
+        }
+
+        cells.sort((a, b) -> Integer.compare(a[0] * a[0] + a[1] * a[1], b[0] * b[0] + b[1] * b[1]));
+
+        double yawRad = Math.toRadians(yawDeg);
+        double cos = Math.cos(yawRad);
+        double sin = Math.sin(yawRad);
+        int limit = Math.min(cells.size(), PlacementBrush.MAX_BRUSH_POINTS);
+        List<Vector3d> points = new ArrayList<>(limit);
+
+        for (int i = 0; i < limit; i++)
+        {
+            int[] c = cells.get(i);
+            double lx = c[0] * spacing;
+            double lz = c[1] * spacing;
+
+            points.add(new Vector3d(center.x + lx * cos - lz * sin, center.y, center.z + lx * sin + lz * cos));
+        }
+
+        return points;
     }
 
 

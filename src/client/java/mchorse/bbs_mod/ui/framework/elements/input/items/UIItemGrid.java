@@ -48,6 +48,9 @@ public abstract class UIItemGrid<T> extends UIItems<T>
     private boolean embedded;
     private boolean horizontal;
     private int lastHeight = -1;
+    private int lastRelayoutWidth = -1;
+    private int lastRelayoutCellSize = -1;
+    private int lastRelayoutCount = -1;
 
     /* What's under the cursor, refreshed every frame */
     protected int hoverIndex = -1;
@@ -116,6 +119,7 @@ public abstract class UIItemGrid<T> extends UIItems<T>
     public void setCellSize(int size)
     {
         this.cellSize = Math.max(1, size);
+        this.lastRelayoutCellSize = -1;
         this.relayout();
     }
 
@@ -161,8 +165,18 @@ public abstract class UIItemGrid<T> extends UIItems<T>
     public void relayout()
     {
         int width = Math.max(this.cellSize, this.area.w);
+        int count = this.visible().size();
 
-        this.layout.set(width, this.cellSize, this.visible().size());
+        if (this.lastRelayoutWidth == width && this.lastRelayoutCellSize == this.cellSize && this.lastRelayoutCount == count)
+        {
+            return;
+        }
+
+        this.lastRelayoutWidth = width;
+        this.lastRelayoutCellSize = this.cellSize;
+        this.lastRelayoutCount = count;
+
+        this.layout.set(width, this.cellSize, count);
 
         int h = this.contentSize();
 
@@ -415,13 +429,51 @@ public abstract class UIItemGrid<T> extends UIItems<T>
     protected void renderCells(UIContext context)
     {
         List<T> visible = this.visible();
+        int count = visible.size();
+
+        if (count == 0)
+        {
+            return;
+        }
+
         Area window = this.visibleWindow();
         int cellW = this.layout.getCellWidth();
         int cellH = this.layout.getCellHeight();
         int ox = this.originX();
         int oy = this.originY();
+        int startIndex = 0;
+        int endIndex = count;
 
-        for (int i = 0; i < visible.size(); i++)
+        if (window != null)
+        {
+            int gap = this.layout.getGap();
+
+            if (this.horizontal)
+            {
+                int pitchX = cellW + gap;
+                int col0X = ox + this.layout.getX(0);
+
+                startIndex = Math.max(0, (window.x - col0X) / pitchX);
+                endIndex = Math.min(count, Math.max(0, (window.ex() - col0X) / pitchX + 1));
+            }
+            else
+            {
+                int firstRow = this.layout.getRowAt(window.y - oy);
+                int lastRow = this.layout.getRowAt(window.ey() - oy);
+
+                if (lastRow < 0)
+                {
+                    return;
+                }
+
+                int perRow = this.layout.getPerRow();
+
+                startIndex = Math.max(0, firstRow) * perRow;
+                endIndex = Math.min(count, (lastRow + 1) * perRow);
+            }
+        }
+
+        for (int i = startIndex; i < endIndex; i++)
         {
             int cx = ox + this.layout.getX(i);
             int cy = oy + this.layout.getY(i);

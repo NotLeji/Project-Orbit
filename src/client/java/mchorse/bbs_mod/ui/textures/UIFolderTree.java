@@ -267,9 +267,7 @@ public class UIFolderTree extends UIList<UIFolderTree.Node>
      */
     private boolean isMissing(Node node)
     {
-        File file = TextureFiles.file(node.link());
-
-        return file != null && !file.exists();
+        return TextureFiles.isMissing(node.link());
     }
 
     @Override

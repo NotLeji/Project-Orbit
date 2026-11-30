@@ -36,6 +36,11 @@ public class TextureLayer
     private final List<Texture> bands = new ArrayList<>();
     private int bandHeight;
 
+    private int dirtyMinX = Integer.MAX_VALUE;
+    private int dirtyMinY = Integer.MAX_VALUE;
+    private int dirtyMaxX = -1;
+    private int dirtyMaxY = -1;
+
     /** What the card said, asked once. */
     private static int maxBandHeight;
 
@@ -72,6 +77,145 @@ public class TextureLayer
     {
         return this.pixels == null ? 0 : this.pixels.height;
     }
+
+    public void markDirtyPixel(int x, int y)
+    {
+        this.markDirtyRect(x, y, x, y);
+    }
+
+
+    public void markDirtyRect(int x1, int y1, int x2, int y2)
+    {
+        int minX = Math.min(x1, x2);
+        int maxX = Math.max(x1, x2);
+        int minY = Math.min(y1, y2);
+        int maxY = Math.max(y1, y2);
+
+        if (minX < this.dirtyMinX)
+        {
+            this.dirtyMinX = minX;
+        }
+
+        if (minY < this.dirtyMinY)
+        {
+            this.dirtyMinY = minY;
+        }
+
+        if (maxX > this.dirtyMaxX)
+        {
+            this.dirtyMaxX = maxX;
+        }
+
+        if (maxY > this.dirtyMaxY)
+        {
+            this.dirtyMaxY = maxY;
+        }
+    }
+
+
+    public void clearDirtyRect()
+    {
+        this.dirtyMinX = Integer.MAX_VALUE;
+        this.dirtyMinY = Integer.MAX_VALUE;
+        this.dirtyMaxX = -1;
+        this.dirtyMaxY = -1;
+    }
+
+
+    public boolean hasDirtyRect()
+    {
+        return this.dirtyMaxX >= this.dirtyMinX && this.dirtyMaxY >= this.dirtyMinY;
+    }
+
+
+    public int[] getDirtyBounds(int width, int height)
+    {
+        if (!this.hasDirtyRect() || width <= 0 || height <= 0)
+        {
+            return null;
+        }
+
+        int minX = Math.max(0, this.dirtyMinX);
+        int minY = Math.max(0, this.dirtyMinY);
+        int maxX = Math.min(width - 1, this.dirtyMaxX);
+        int maxY = Math.min(height - 1, this.dirtyMaxY);
+
+        if (maxX < minX || maxY < minY)
+        {
+            return null;
+        }
+
+        return new int[] {minX, minY, maxX, maxY};
+    }
+
+
+    /** Upload only the accumulated dirty pixel rectangle to matching GPU bands via glTexSubImage2D. */
+    public void flushDirtyTexture()
+    {
+        if (this.pixels == null)
+        {
+            this.clearDirtyRect();
+
+            return;
+        }
+
+        int[] bounds = this.getDirtyBounds(this.pixels.width, this.pixels.height);
+
+        if (bounds == null)
+        {
+            this.clearDirtyRect();
+
+            return;
+        }
+
+        int height = Math.min(this.pixels.height, maxBandHeight());
+        int count = Math.max(1, (this.pixels.height + height - 1) / height);
+
+        if (this.bands.size() != count || this.bandHeight != height)
+        {
+            this.updateTexture();
+
+            return;
+        }
+
+        int minX = bounds[0];
+        int minY = bounds[1];
+        int maxX = bounds[2];
+        int maxY = bounds[3];
+        int firstBand = minY / this.bandHeight;
+        int lastBand = Math.min(count - 1, maxY / this.bandHeight);
+        ByteBuffer buffer = this.pixels.getBuffer();
+
+        buffer.limit(buffer.capacity());
+        buffer.position(0);
+
+        for (int i = firstBand; i <= lastBand; i++)
+        {
+            Texture band = this.bands.get(i);
+            int top = i * this.bandHeight;
+            int rows = Math.min(this.bandHeight, this.pixels.height - top);
+
+            if (band.width != this.pixels.width || band.height != rows)
+            {
+                this.updateTexture();
+
+                return;
+            }
+
+            int localY1 = Math.max(0, minY - top);
+            int localY2 = Math.min(rows - 1, maxY - top);
+
+            if (localY2 >= localY1)
+            {
+                band.bind();
+                band.uploadSubTexture(minX, localY1, maxX - minX + 1, localY2 - localY1 + 1, minX, top + localY1, this.pixels.width, buffer);
+            }
+        }
+
+        this.pixels.rewindBuffer();
+        this.clearDirtyRect();
+    }
+
 
     /** Put the pixels on the card, in as many bands as their height takes. */
     public void updateTexture()
@@ -118,6 +262,7 @@ public class TextureLayer
 
         this.pixels.rewindBuffer();
         this.texture = count == 1 ? this.bands.get(0) : null;
+        this.clearDirtyRect();
     }
 
     /**

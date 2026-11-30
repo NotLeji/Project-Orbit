@@ -33,6 +33,7 @@ public class UIModelPreviewPanel extends UIElement
 
     /* For an animated texture: its images cut from the strip the way the game cuts them, rebuilt when the document changes */
     private AnimatedTexture animated;
+    private Document animatedDocument;
     private int animatedRevision = -1;
 
     public UIModelPreviewPanel(UITexturePainter painter)
@@ -128,9 +129,42 @@ public class UIModelPreviewPanel extends UIElement
      */
     private boolean updateAnimated(UITextureEditor editor, Document document)
     {
-        if (this.animated != null && this.animatedRevision == document.revision && !this.animated.textures.isEmpty() && this.animated.textures.get(0).isValid())
+        if (this.animated != null && this.animatedDocument == document && this.animatedRevision == document.revision && !this.animated.textures.isEmpty() && this.animated.textures.get(0).isValid())
         {
             return true;
+        }
+
+        if (this.animated != null && this.animatedDocument == document && editor.isStrokeActive() && !this.animated.textures.isEmpty())
+        {
+            Texture frameTex = this.frameOnShow(editor, document);
+
+            if (frameTex != null && frameTex.isValid())
+            {
+                int image = document.animation.frames.get(editor.getFrame()).index;
+                Pixels flat = editor.flattenLayers();
+
+                if (flat != null)
+                {
+                    try
+                    {
+                        int fw = frameTex.width;
+                        int fh = frameTex.height;
+
+                        if (fw <= flat.width && (image + 1) * fh <= flat.height)
+                        {
+                            frameTex.bind();
+                            frameTex.uploadSubTexture(0, 0, fw, fh, 0, image * fh, flat.width, flat.getBuffer());
+                            this.animatedRevision = document.revision;
+
+                            return true;
+                        }
+                    }
+                    finally
+                    {
+                        flat.delete();
+                    }
+                }
+            }
         }
 
         Pixels flat = editor.flattenLayers();
@@ -147,11 +181,13 @@ public class UIModelPreviewPanel extends UIElement
             String mcmeta = DataToString.toString(document.animation.toMcmeta(document.width, document.height), true);
 
             this.animated = AnimatedTexture.load(new ByteArrayInputStream(mcmeta.getBytes(StandardCharsets.UTF_8)), flat);
+            this.animatedDocument = document;
             this.animatedRevision = document.revision;
         }
         catch (Exception e)
         {
             this.animated = null;
+            this.animatedDocument = null;
         }
         finally
         {
@@ -171,6 +207,7 @@ public class UIModelPreviewPanel extends UIElement
             this.animated = null;
         }
 
+        this.animatedDocument = null;
         this.animatedRevision = -1;
     }
 

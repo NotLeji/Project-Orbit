@@ -259,6 +259,25 @@ public class Texture
         }
     }
 
+    public void uploadSubTexture(int x, int y, int w, int h, int srcX, int srcY, int rowLength, ByteBuffer buffer)
+    {
+        if (w <= 0 || h <= 0)
+        {
+            return;
+        }
+
+        GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
+        GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, rowLength);
+        GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, srcX);
+        GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, srcY);
+
+        GL11.glTexSubImage2D(this.target, 0, x, y, w, h, this.format.format, this.format.type, buffer);
+
+        GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, 0);
+        GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, 0);
+        GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, 0);
+    }
+
     public void generateMipmap()
     {
         this.mipmap = true;

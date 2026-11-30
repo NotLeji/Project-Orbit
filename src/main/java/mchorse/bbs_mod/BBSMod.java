@@ -372,6 +372,11 @@ public class BBSMod implements ModInitializer
         return getSettingsPath("audio_cache");
     }
 
+    public static File getThumbnailCacheFolder()
+    {
+        return getSettingsPath("thumbnail_cache");
+    }
+
     /**
      * Config folder within game's folder. It's used to store any configuration
      * files.

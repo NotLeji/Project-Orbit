@@ -371,7 +371,7 @@ public class BOBJModelVAO
 
     public void render(ShaderProgram shader, MatrixStack stack, float r, float g, float b, float a, StencilMap stencilMap, int light, int overlay)
     {
-        this.render(shader, ModelVAORenderer.captureModelView(stack), stack.peek().getNormalMatrix(), r, g, b, a, stencilMap, light, overlay);
+        this.render(shader, ModelVAORenderer.fillModelView(stack), stack.peek().getNormalMatrix(), r, g, b, a, stencilMap, light, overlay);
     }
 
     public void render(ShaderProgram shader, Matrix4f modelView, Matrix3f normalMat, float r, float g, float b, float a, StencilMap stencilMap, int light, int overlay)
@@ -382,8 +382,9 @@ public class BOBJModelVAO
         GL30.glVertexAttribI2i(Attributes.OVERLAY_UV, overlay & '\uffff', overlay >> 16 & '\uffff');
         GL30.glVertexAttribI2i(Attributes.LIGHTMAP_UV, light & '\uffff', light >> 16 & '\uffff');
 
-        int currentVAO = GL30.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING);
-        int currentElementArrayBuffer = GL30.glGetInteger(GL30.GL_ELEMENT_ARRAY_BUFFER_BINDING);
+        boolean batched = ModelVAORenderer.isBatched();
+        int currentVAO = batched ? 0 : GL30.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING);
+        int currentElementArrayBuffer = batched ? 0 : GL30.glGetInteger(GL30.GL_ELEMENT_ARRAY_BUFFER_BINDING);
 
         ModelVAORenderer.setupUniforms(shader, modelView, normalMat);
 
@@ -421,7 +422,10 @@ public class BOBJModelVAO
 
         shader.unbind();
 
-        GL30.glBindVertexArray(currentVAO);
-        GL30.glBindBuffer(GL30.GL_ELEMENT_ARRAY_BUFFER, currentElementArrayBuffer);
+        if (!batched)
+        {
+            GL30.glBindVertexArray(currentVAO);
+            GL30.glBindBuffer(GL30.GL_ELEMENT_ARRAY_BUFFER, currentElementArrayBuffer);
+        }
     }
 }

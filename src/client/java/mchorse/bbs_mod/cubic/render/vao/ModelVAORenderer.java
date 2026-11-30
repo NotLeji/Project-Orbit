@@ -18,6 +18,55 @@ public class ModelVAORenderer
         "Sampler6", "Sampler7", "Sampler8", "Sampler9", "Sampler10", "Sampler11"
     };
 
+    private static final Matrix4f TEMP_MODEL_VIEW = new Matrix4f();
+
+    private static int batchDepth;
+    private static int savedVAO;
+    private static int savedEBO;
+
+    private static ShaderProgram lastShader;
+    private static GlUniform lastNormalUniform;
+    private static GlUniform lastViewRotationUniform;
+
+    public static boolean isBatched()
+    {
+        return batchDepth > 0;
+    }
+
+    public static void beginBatch()
+    {
+        if (batchDepth == 0)
+        {
+            savedVAO = GL30.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING);
+            savedEBO = GL30.glGetInteger(GL30.GL_ELEMENT_ARRAY_BUFFER_BINDING);
+        }
+
+        batchDepth += 1;
+    }
+
+    public static void endBatch()
+    {
+        if (batchDepth <= 0)
+        {
+            batchDepth = 0;
+
+            return;
+        }
+
+        batchDepth -= 1;
+
+        if (batchDepth == 0)
+        {
+            GL30.glBindVertexArray(savedVAO);
+            GL30.glBindBuffer(GL30.GL_ELEMENT_ARRAY_BUFFER, savedEBO);
+        }
+    }
+
+    public static Matrix4f fillModelView(MatrixStack stack)
+    {
+        return TEMP_MODEL_VIEW.set(RenderSystem.getModelViewMatrix()).mul(stack.peek().getPositionMatrix());
+    }
+
     /**
      * The full model-view a draw issued right now would use. Deferred translucent commands
      * capture it at enqueue time, because the global model-view is different by the time
@@ -30,13 +79,14 @@ public class ModelVAORenderer
 
     public static void render(ShaderProgram shader, IModelVAO modelVAO, MatrixStack stack, float r, float g, float b, float a, int light, int overlay)
     {
-        render(shader, modelVAO, captureModelView(stack), stack.peek().getNormalMatrix(), r, g, b, a, light, overlay);
+        render(shader, modelVAO, fillModelView(stack), stack.peek().getNormalMatrix(), r, g, b, a, light, overlay);
     }
 
     public static void render(ShaderProgram shader, IModelVAO modelVAO, Matrix4f modelView, Matrix3f normalMat, float r, float g, float b, float a, int light, int overlay)
     {
-        int currentVAO = GL30.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING);
-        int currentElementArrayBuffer = GL30.glGetInteger(GL30.GL_ELEMENT_ARRAY_BUFFER_BINDING);
+        boolean batched = isBatched();
+        int currentVAO = batched ? 0 : GL30.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING);
+        int currentElementArrayBuffer = batched ? 0 : GL30.glGetInteger(GL30.GL_ELEMENT_ARRAY_BUFFER_BINDING);
 
         setupUniforms(shader, modelView, normalMat);
 
@@ -44,13 +94,16 @@ public class ModelVAORenderer
         modelVAO.render(shader.getFormat(), r, g, b, a, light, overlay);
         shader.unbind();
 
-        GL30.glBindVertexArray(currentVAO);
-        GL30.glBindBuffer(GL30.GL_ELEMENT_ARRAY_BUFFER, currentElementArrayBuffer);
+        if (!batched)
+        {
+            GL30.glBindVertexArray(currentVAO);
+            GL30.glBindBuffer(GL30.GL_ELEMENT_ARRAY_BUFFER, currentElementArrayBuffer);
+        }
     }
 
     public static void setupUniforms(MatrixStack stack, ShaderProgram shader)
     {
-        setupUniforms(shader, captureModelView(stack), stack.peek().getNormalMatrix());
+        setupUniforms(shader, fillModelView(stack), stack.peek().getNormalMatrix());
     }
 
     public static void setupUniforms(ShaderProgram shader, Matrix4f modelView, Matrix3f normalMat)
@@ -74,18 +127,21 @@ public class ModelVAORenderer
          * the BBS mod's model.json shader is being used instead that provides NormalMat
          * uniform.
          */
-        GlUniform normalUniform = shader.getUniform("NormalMat");
-
-        if (normalUniform != null)
+        if (lastShader != shader)
         {
-            normalUniform.set(normalMat);
+            lastShader = shader;
+            lastNormalUniform = shader.getUniform("NormalMat");
+            lastViewRotationUniform = shader.getUniform("ViewRotationMat");
         }
 
-        GlUniform viewRotationUniform = shader.getUniform("ViewRotationMat");
-
-        if (viewRotationUniform != null)
+        if (lastNormalUniform != null)
         {
-            viewRotationUniform.set(InverseView.get());
+            lastNormalUniform.set(normalMat);
+        }
+
+        if (lastViewRotationUniform != null)
+        {
+            lastViewRotationUniform.set(InverseView.get());
         }
 
         if (shader.fogStart != null)

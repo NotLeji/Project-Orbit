@@ -143,7 +143,8 @@ public class PlacementBrush
 
     private static void appendGrid(List<Vector3d> points, Vector3d center, double yawRad, double radius, double spacing)
     {
-        int steps = (int) Math.floor(radius / spacing);
+        /* Every 64 closest lattice cells have gx^2 + gz^2 <= 20 (69 cells in [-4..4]^2, ring 5 starts at 25). */
+        int steps = Math.min((int) Math.floor(radius / spacing), 4);
         List<int[]> cells = new ArrayList<>();
 
         for (int gx = -steps; gx <= steps; gx++)

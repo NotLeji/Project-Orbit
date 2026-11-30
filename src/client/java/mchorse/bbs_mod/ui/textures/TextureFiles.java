@@ -18,7 +18,9 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 /**
@@ -39,6 +41,43 @@ public class TextureFiles
 
     /** What belongs to a texture and goes wherever it goes: the animation and the editor's project. */
     private static final String[] SIDECARS = {".mcmeta", Document.EXTENSION};
+    private static final long STAT_TTL_MS = 1000L;
+    private static final Map<Link, StatEntry> STAT_CACHE = new HashMap<>();
+
+    public static void clearCache()
+    {
+        STAT_CACHE.clear();
+    }
+
+    private static StatEntry stat(Link link)
+    {
+        if (link == null)
+        {
+            return null;
+        }
+
+        long now = System.currentTimeMillis();
+        StatEntry cached = STAT_CACHE.get(link);
+
+        if (cached != null && now - cached.timestampMs < STAT_TTL_MS)
+        {
+            return cached;
+        }
+
+        File file = file(link);
+        StatEntry entry = new StatEntry(file != null, file != null && file.exists(), file != null && file.isDirectory(), now);
+
+        STAT_CACHE.put(link, entry);
+
+        return entry;
+    }
+
+    public static boolean isMissing(Link link)
+    {
+        StatEntry entry = stat(link);
+
+        return entry != null && entry.hasFile && !entry.exists;
+    }
 
     public static File file(Link link)
     {
@@ -51,9 +90,9 @@ public class TextureFiles
      */
     public static boolean canModify(Link link)
     {
-        File file = file(link);
+        StatEntry entry = stat(link);
 
-        return file != null && file.exists();
+        return entry != null && entry.exists;
     }
 
     /**
@@ -74,9 +113,25 @@ public class TextureFiles
 
     public static boolean isFolder(Link link)
     {
-        File file = file(link);
+        StatEntry entry = stat(link);
 
-        return file != null && file.isDirectory();
+        return entry != null && entry.directory;
+    }
+
+    private static class StatEntry
+    {
+        private final boolean hasFile;
+        private final boolean exists;
+        private final boolean directory;
+        private final long timestampMs;
+
+        private StatEntry(boolean hasFile, boolean exists, boolean directory, long timestampMs)
+        {
+            this.hasFile = hasFile;
+            this.exists = exists;
+            this.directory = directory;
+            this.timestampMs = timestampMs;
+        }
     }
 
     /** The picture files a browser lists and a picker offers: PNG, and GIF, which plays as an animation. */

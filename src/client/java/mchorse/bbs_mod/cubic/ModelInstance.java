@@ -963,8 +963,17 @@ public class ModelInstance implements IModelInstance
                 CubicVAORenderer renderProcessor = new CubicVAORenderer(shader, this, light, overlay, stencilMap, keys, textureResolver);
 
                 renderProcessor.setColor(color.r, color.g, color.b, color.a);
-                CubicRenderer.processRenderModel(renderProcessor, null, stack, model);
-                renderProcessor.flushDeferred();
+                ModelVAORenderer.beginBatch();
+
+                try
+                {
+                    CubicRenderer.processRenderModel(renderProcessor, null, stack, model);
+                    renderProcessor.flushDeferred();
+                }
+                finally
+                {
+                    ModelVAORenderer.endBatch();
+                }
             }
             else
             {
@@ -1009,7 +1018,11 @@ public class ModelInstance implements IModelInstance
                 ModelForm modelForm = this.form instanceof ModelForm form ? form : null;
                 boolean hurtFlash = overlay != OverlayTexture.DEFAULT_UV;
 
-                for (BOBJModelVAO vao : vaos)
+                ModelVAORenderer.beginBatch();
+
+                try
+                {
+                    for (BOBJModelVAO vao : vaos)
                 {
                     if (!FormMaterialLevels.materialVisible(modelForm, vao.data.mesh.name))
                     {
@@ -1077,6 +1090,11 @@ public class ModelInstance implements IModelInstance
                     {
                         FormOverlay.unbind(previousOverlay);
                     }
+                }
+                }
+                finally
+                {
+                    ModelVAORenderer.endBatch();
                 }
 
                 stack.pop();

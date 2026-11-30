@@ -173,10 +173,14 @@ public class UIFormPalette extends UIElement implements IUIFormList
         {
             Form form = this.editor.finish();
 
+            FormThumbnailCache.invalidate(form);
+
             /* The editor can be entered without going through the select branch above (edit()
              * refused, or an outside opener) — finishing must not NPE on a missing selection. */
             if (this.canModify && this.lastSelected != null && this.lastSelected.category.canModify(form))
             {
+                FormThumbnailCache.invalidate(this.lastSelected.selected);
+
                 int index = this.lastSelected.category.getForms().indexOf(this.lastSelected.selected);
 
                 if (index >= 0)

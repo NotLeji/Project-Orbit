@@ -91,4 +91,9 @@ public class UITextureManagerPanel extends UIDashboardPanel
         return this.picker.current;
     }
 
+    @Override
+    public boolean needsBackground()
+    {
+        return !this.picker.painter.isVisible();
+    }
 }

@@ -1927,6 +1927,10 @@ public class UIKeys
     public static final IKey CONFIG_EDITOR_PREVIEW_MODE_EXPORT = L10n.lang("bbs.config.viewport.preview_size_mode.export");
     public static final IKey CONFIG_EDITOR_PREVIEW_MODE_CUSTOM = L10n.lang("bbs.config.viewport.preview_size_mode.custom");
     public static final IKey CONFIG_EDITOR_PREVIEW_MODE_AUTO = L10n.lang("bbs.config.viewport.preview_size_mode.auto");
+    public static final IKey CONFIG_THUMBNAIL_CACHE_CLEAR = L10n.lang("bbs.config.performance.thumbnail_disk_cache.clear");
+    public static final IKey CONFIG_THUMBNAIL_CACHE_CLEARED = L10n.lang("bbs.config.performance.thumbnail_disk_cache.cleared");
+    public static final IKey CONFIG_THUMBNAIL_CACHE_EMPTY = L10n.lang("bbs.config.performance.thumbnail_disk_cache.empty");
+    public static final IKey CONFIG_THUMBNAIL_CACHE_STATS = L10n.lang("bbs.config.performance.thumbnail_disk_cache.stats");
     public static final IKey VALUE_RESET = L10n.lang("bbs.ui.value.reset");
     public static final IKey VIDEO_GPU_UNSUPPORTED_TITLE = L10n.lang("bbs.ui.video.gpu_unsupported_title");
     public static final IKey VIDEO_GPU_UNSUPPORTED_MESSAGE = L10n.lang("bbs.ui.video.gpu_unsupported_message");

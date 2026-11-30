@@ -2,6 +2,7 @@ package mchorse.bbs_mod.ui.textures;
 
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.graphics.texture.Texture;
+import mchorse.bbs_mod.graphics.texture.TextureManager;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.utils.Batcher2D;
 import mchorse.bbs_mod.ui.utils.cells.CellPainter;
@@ -30,6 +31,16 @@ public class TextureCellRenderer
     public static final float READ_ONLY_ALPHA = 0.4F;
 
     private static final int PADDING = 3;
+    private static final long DECODE_BUDGET_NS = 3_000_000L;
+
+    private static long frameStartNs;
+    private static int decodesThisFrame;
+
+    public static void beginFrame()
+    {
+        frameStartNs = System.nanoTime();
+        decodesThisFrame = 0;
+    }
 
     /** Whether a cell this wide carries a name strip at all: a folder always does. */
     public static boolean hasName(TextureEntry entry, int w)
@@ -110,7 +121,14 @@ public class TextureCellRenderer
     private static void renderTexture(UIContext context, TextureEntry entry, int x, int y, int w, int h, CellState state)
     {
         Batcher2D batcher = context.batcher;
-        Texture texture = BBSModClient.getTextures().getTexture(entry.link());
+        TextureManager textures = BBSModClient.getTextures();
+        Texture texture = textures.get(entry.link());
+
+        if (texture == null && (decodesThisFrame == 0 || System.nanoTime() - frameStartNs < DECODE_BUDGET_NS))
+        {
+            decodesThisFrame += 1;
+            texture = textures.getTexture(entry.link());
+        }
         int px = x + PADDING;
         int py = y + PADDING;
         int pw = w - PADDING * 2;
