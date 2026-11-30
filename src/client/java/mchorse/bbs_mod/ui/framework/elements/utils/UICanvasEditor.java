@@ -78,19 +78,31 @@ public abstract class UICanvasEditor extends UICanvas
             return;
         }
 
-        context.batcher.clip(this.area, context);
+        int remX = (this.area.x - area.x) % 16;
+        int remY = (this.area.y - area.y) % 16;
 
-        int ox = (this.area.x - area.x) % 16;
-        int oy = (this.area.y - area.y) % 16;
+        if (remX < 0)
+        {
+            remX += 16;
+        }
 
-        processed.copy(this.area);
-        processed.offsetX(ox < 0 ? 16 + ox : ox);
-        processed.offsetY(oy < 0 ? 16 + oy : oy);
-        processed.clamp(area);
-        this.renderCheckboard(context, area);
+        if (remY < 0)
+        {
+            remY += 16;
+        }
+
+        int startX = Math.max(area.x, this.area.x - remX);
+        int startY = Math.max(area.y, this.area.y - remY);
+        int endX = Math.min(area.ex(), this.area.ex());
+        int endY = Math.min(area.ey(), this.area.ey());
+
+        if (endX > startX && endY > startY)
+        {
+            processed.set(startX, startY, endX - startX, endY - startY);
+            this.renderCheckboard(context, processed);
+        }
+
         this.renderCanvasFrame(context);
-
-        context.batcher.unclip(context);
 
         this.renderForeground(context);
     }

@@ -56,12 +56,12 @@ public class UILayersPanel extends UIElement
 
             if (active != null)
             {
-                /* Merge so a continuous opacity drag collapses into a single undo step. */
-                this.currentEditor.recordLayerChange("opacity", () ->
-                {
-                    active.opacity = v.floatValue() / 100F;
-                    this.currentEditor.dirty();
-                });
+                float nextOpacity = v.floatValue() / 100F;
+
+                /* Merge so a continuous opacity drag collapses into a single undo step without snapshotting pixels. */
+                this.currentEditor.recordOpacityChange(document.activeLayerIndex, active.opacity, nextOpacity);
+                active.opacity = nextOpacity;
+                this.currentEditor.dirty();
             }
         });
         this.opacity.limit(0, 100).integer().setValue(100);

@@ -21,6 +21,7 @@ import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.math.molang.MolangParser;
 import mchorse.bbs_mod.resources.AssetProvider;
 import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.ui.forms.FormThumbnailCache;
 import mchorse.bbs_mod.utils.IOUtils;
 import mchorse.bbs_mod.utils.PNGEncoder;
 import mchorse.bbs_mod.utils.StringUtils;
@@ -69,6 +70,7 @@ public class ModelManager implements IWatchDogListener
      * in {@link #requested} — both sides are touched by the render thread and the loader. */
     public final Map<String, ModelInstance> models = new ConcurrentHashMap<>();
     private final Set<String> requested = ConcurrentHashMap.newKeySet();
+    private final Set<String> pending = ConcurrentHashMap.newKeySet();
     public final List<IModelLoader> loaders = new ArrayList<>();
     public final AssetProvider provider;
     public final MolangParser parser;
@@ -159,44 +161,57 @@ public class ModelManager implements IWatchDogListener
          * is what the old null-in-the-map marker meant. */
         if (this.requested.add(id))
         {
+            this.pending.add(id);
             this.loader.add(id);
         }
 
         return null;
     }
 
+    public boolean isPending(String id)
+    {
+        return this.pending.contains(id);
+    }
+
     public ModelInstance loadModel(String id)
     {
-        ModelInstance model = null;
-        Link modelLink = Link.assets(MODELS_PREFIX + id);
-        Collection<Link> links = this.provider.getLinksFromPath(modelLink, true);
-        MapType config = this.loadConfig(modelLink);
-
-        /* Fresh loaders per load: BOBJModelLoader keeps state between calls, and the shared
-         * set would leak one model's leftovers into the next. */
-        for (IModelLoader loader : createLoaders())
+        try
         {
-            model = loader.load(id, this, modelLink, links, config);
+            ModelInstance model = null;
+            Link modelLink = Link.assets(MODELS_PREFIX + id);
+            Collection<Link> links = this.provider.getLinksFromPath(modelLink, true);
+            MapType config = this.loadConfig(modelLink);
 
-            if (model != null)
+            /* Fresh loaders per load: BOBJModelLoader keeps state between calls, and the shared
+             * set would leak one model's leftovers into the next. */
+            for (IModelLoader loader : createLoaders())
             {
-                break;
+                model = loader.load(id, this, modelLink, links, config);
+
+                if (model != null)
+                {
+                    break;
+                }
             }
-        }
 
-        if (model == null)
+            if (model == null)
+            {
+                System.err.println("Model \"" + id + "\" wasn't loaded properly, or was loaded with no top level groups!");
+            }
+            else
+            {
+                System.out.println("Model \"" + id + "\" was loaded!");
+
+                model.setup();
+                this.models.put(id, model);
+            }
+
+            return model;
+        }
+        finally
         {
-            System.err.println("Model \"" + id + "\" wasn't loaded properly, or was loaded with no top level groups!");
+            this.pending.remove(id);
         }
-        else
-        {
-            System.out.println("Model \"" + id + "\" was loaded!");
-
-            model.setup();
-            this.models.put(id, model);
-        }
-
-        return model;
     }
 
     private MapType loadConfig(Link modelLink)
@@ -495,6 +510,8 @@ public class ModelManager implements IWatchDogListener
         /* Un-mark it too, or the next getModel would treat the key as already queued and
          * the edited model would never reload. */
         this.requested.remove(key);
+        this.pending.remove(key);
+        FormThumbnailCache.markDirty();
 
         if (model != null)
         {

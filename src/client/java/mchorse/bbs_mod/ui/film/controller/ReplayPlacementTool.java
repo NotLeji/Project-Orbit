@@ -13,7 +13,6 @@ import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.entities.StubEntity;
 import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.forms.renderers.utils.RenderFrame;
 import mchorse.bbs_mod.graphics.Draw;
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.settings.values.IValueListener;
@@ -28,6 +27,13 @@ import mchorse.bbs_mod.utils.RayTracing;
 import mchorse.bbs_mod.utils.colors.Colors;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.render.BufferBuilder;
+import net.minecraft.client.render.BufferRenderer;
+import net.minecraft.client.render.BuiltBuffer;
+import net.minecraft.client.render.GameRenderer;
+import net.minecraft.client.render.Tessellator;
+import net.minecraft.client.render.VertexFormat;
+import net.minecraft.client.render.VertexFormats;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
@@ -72,6 +78,33 @@ public class ReplayPlacementTool
     private boolean placeAtCurrentTick;
     private boolean hasTarget;
     private boolean pendingOrbitClick;
+
+    private boolean targetCacheValid;
+    private int cachedMouseX;
+    private int cachedMouseY;
+    private int cachedViewX;
+    private int cachedViewY;
+    private int cachedViewW;
+    private int cachedViewH;
+    private double cachedCamX;
+    private double cachedCamY;
+    private double cachedCamZ;
+    private float cachedCamRotX;
+    private float cachedCamRotY;
+    private float cachedCamRotZ;
+    private float cachedCamFov;
+    private ReplayPlacementMath.BrushMode cachedBrushMode;
+    private float cachedBrushRadius;
+    private int cachedBrushCount;
+    private float cachedBrushSpacing;
+    private boolean cachedSnapToSurface;
+    private float cachedTargetYaw;
+    private long cachedScatterSeed;
+    private boolean cachedBlockSnap;
+    private long cachedWorldBucket = Long.MIN_VALUE;
+
+    private Replay lastGhostTemplateReplay;
+    private int lastGhostTemplateTick = Integer.MIN_VALUE;
 
 
     public ReplayPlacementTool(UIFilmController controller)
@@ -493,6 +526,7 @@ public class ReplayPlacementTool
         {
             this.hasTarget = false;
             this.targetPoints.clear();
+            this.targetCacheValid = false;
 
             return;
         }
@@ -503,6 +537,7 @@ public class ReplayPlacementTool
         {
             this.hasTarget = false;
             this.targetPoints.clear();
+            this.targetCacheValid = false;
 
             return;
         }
@@ -513,11 +548,66 @@ public class ReplayPlacementTool
         {
             this.hasTarget = false;
             this.targetPoints.clear();
+            this.targetCacheValid = false;
 
             return;
         }
 
         Camera camera = this.controller.panel.getCamera();
+        boolean blockSnap = Window.isShiftPressed();
+        long worldBucket = world.getTime() / 5L;
+
+        if (this.targetCacheValid
+            && this.cachedMouseX == context.mouseX
+            && this.cachedMouseY == context.mouseY
+            && this.cachedViewX == viewport.x
+            && this.cachedViewY == viewport.y
+            && this.cachedViewW == viewport.w
+            && this.cachedViewH == viewport.h
+            && this.cachedCamX == camera.position.x
+            && this.cachedCamY == camera.position.y
+            && this.cachedCamZ == camera.position.z
+            && this.cachedCamRotX == camera.rotation.x
+            && this.cachedCamRotY == camera.rotation.y
+            && this.cachedCamRotZ == camera.rotation.z
+            && this.cachedCamFov == camera.fov
+            && this.cachedBrushMode == this.brushMode
+            && this.cachedBrushRadius == this.brushRadius
+            && this.cachedBrushCount == this.brushCount
+            && this.cachedBrushSpacing == this.brushSpacing
+            && this.cachedSnapToSurface == this.snapToSurface
+            && this.cachedTargetYaw == this.targetYaw
+            && this.cachedScatterSeed == this.scatterSeed
+            && this.cachedBlockSnap == blockSnap
+            && this.cachedWorldBucket == worldBucket)
+        {
+            return;
+        }
+
+        this.targetCacheValid = true;
+        this.cachedMouseX = context.mouseX;
+        this.cachedMouseY = context.mouseY;
+        this.cachedViewX = viewport.x;
+        this.cachedViewY = viewport.y;
+        this.cachedViewW = viewport.w;
+        this.cachedViewH = viewport.h;
+        this.cachedCamX = camera.position.x;
+        this.cachedCamY = camera.position.y;
+        this.cachedCamZ = camera.position.z;
+        this.cachedCamRotX = camera.rotation.x;
+        this.cachedCamRotY = camera.rotation.y;
+        this.cachedCamRotZ = camera.rotation.z;
+        this.cachedCamFov = camera.fov;
+        this.cachedBrushMode = this.brushMode;
+        this.cachedBrushRadius = this.brushRadius;
+        this.cachedBrushCount = this.brushCount;
+        this.cachedBrushSpacing = this.brushSpacing;
+        this.cachedSnapToSurface = this.snapToSurface;
+        this.cachedTargetYaw = this.targetYaw;
+        this.cachedScatterSeed = this.scatterSeed;
+        this.cachedBlockSnap = blockSnap;
+        this.cachedWorldBucket = worldBucket;
+
         Vector3f rayOffset = new Vector3f();
         Vector3f rayDirection = CameraUtils.getMouseRay(camera.projection, camera.view, context.mouseX, context.mouseY, viewport.x, viewport.y, viewport.w, viewport.h, rayOffset);
         Vector3d rayOrigin = new Vector3d(camera.position).add(rayOffset.x, rayOffset.y, rayOffset.z);
@@ -533,7 +623,6 @@ public class ReplayPlacementTool
             ? new Vector3d(hit.getPos().x, hit.getPos().y, hit.getPos().z)
             : ReplayPlacementMath.fallbackAirPosition(rayOrigin, rayDirection, AIR_FALLBACK_DISTANCE);
         boolean hitBlock = hit.getType() != HitResult.Type.MISS;
-        boolean blockSnap = Window.isShiftPressed();
 
         this.targetPos.set(ReplayPlacementMath.snapPosition(rawCenter, blockSnap));
         this.targetPoints.clear();
@@ -599,8 +688,15 @@ public class ReplayPlacementTool
 
         if (this.sourceMode == SourceMode.CLONE_REPLAY && this.templateReplay != null)
         {
-            this.templateReplay.properties.applyProperties(this.ghostEntity.getForm(), targetTick);
+            if (this.lastGhostTemplateReplay != this.templateReplay || this.lastGhostTemplateTick != targetTick)
+            {
+                this.templateReplay.properties.applyProperties(this.ghostEntity.getForm(), targetTick);
+                this.lastGhostTemplateReplay = this.templateReplay;
+                this.lastGhostTemplateTick = targetTick;
+            }
         }
+
+        RenderSystem.enableBlend();
 
         for (int i = 0; i < entityCap; i++)
         {
@@ -619,16 +715,11 @@ public class ReplayPlacementTool
             this.ghostEntity.setPitch(this.targetPitch);
             this.ghostEntity.setPrevPitch(this.targetPitch);
 
-            RenderFrame.invalidate();
-            RenderSystem.enableBlend();
-
             FilmEntityRenderer.renderEntity(FilmControllerContext.instance
                 .setup(this.controller.getEntities(), this.ghostEntity, null, context)
                 .color(Colors.setA(0x88DDFF, 0.55F))
                 .transition(0F));
         }
-
-        RenderFrame.invalidate();
     }
 
 
@@ -800,33 +891,53 @@ public class ReplayPlacementTool
 
         this.ghostEntity = new StubEntity(world);
         this.ghostEntity.setForm(FormUtils.copy(form));
+        this.lastGhostTemplateReplay = null;
+        this.lastGhostTemplateTick = Integer.MIN_VALUE;
     }
 
 
     private void renderAnchorMarkers(WorldRenderContext context)
     {
+        if (this.targetPoints.isEmpty())
+        {
+            return;
+        }
+
         net.minecraft.client.render.Camera camera = context.camera();
         MatrixStack stack = context.matrixStack();
+        double camX = camera.getPos().x;
+        double camY = camera.getPos().y;
+        double camZ = camera.getPos().z;
 
         RenderSystem.enableBlend();
+        RenderSystem.setShader(GameRenderer::getPositionColorProgram);
+
+        BufferBuilder builder = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLES, VertexFormats.POSITION_COLOR);
 
         for (Vector3d point : this.targetPoints)
         {
-            double rx = point.x - camera.getPos().x;
-            double ry = point.y - camera.getPos().y;
-            double rz = point.z - camera.getPos().z;
+            double rx = point.x - camX;
+            double ry = point.y - camY;
+            double rz = point.z - camZ;
 
-            Draw.renderBox(stack, rx - 0.3D, ry, rz - 0.3D, 0.6D, 0.02D, 0.6D, 0.45F, 0.85F, 1F, 0.7F, 0.015F);
+            Draw.appendBox(builder, stack, rx - 0.3D, ry, rz - 0.3D, 0.6D, 0.02D, 0.6D, 0.45F, 0.85F, 1F, 0.7F, 0.015F);
         }
 
         if (this.brushMode != ReplayPlacementMath.BrushMode.SINGLE && this.brushMode != ReplayPlacementMath.BrushMode.LINE)
         {
-            double rx = this.targetPos.x - camera.getPos().x;
-            double ry = this.targetPos.y - camera.getPos().y;
-            double rz = this.targetPos.z - camera.getPos().z;
+            double rx = this.targetPos.x - camX;
+            double ry = this.targetPos.y - camY;
+            double rz = this.targetPos.z - camZ;
             double d = this.brushRadius * 2D;
 
-            Draw.renderBox(stack, rx - this.brushRadius, ry, rz - this.brushRadius, d, 0.02D, d, 0.35F, 0.75F, 1F, 0.45F, 0.015F);
+            Draw.appendBox(builder, stack, rx - this.brushRadius, ry, rz - this.brushRadius, d, 0.02D, d, 0.35F, 0.75F, 1F, 0.45F, 0.015F);
+        }
+
+        BuiltBuffer built = builder.endNullable();
+
+        if (built != null)
+        {
+            BufferRenderer.drawWithGlobalProgram(built);
         }
     }
 

@@ -25,6 +25,10 @@ import java.util.Arrays;
  */
 public class UIPlacementPropertiesPanel extends UIElement
 {
+    private static final IKey STEP_15 = IKey.constant("15°");
+    private static final IKey STEP_45 = IKey.constant("45°");
+    private static final IKey STEP_90 = IKey.constant("90°");
+
     private final ReplayPlacementTool placement;
 
     private final UIElement scroll;
@@ -41,6 +45,16 @@ public class UIPlacementPropertiesPanel extends UIElement
     private final UIToggle snapToSurface;
     private final UIButton reseed;
     private ReplayPlacementMath.BrushMode lastVisibleMode;
+
+    private float lastBoundYaw = Float.NaN;
+    private float lastBoundPitch = Float.NaN;
+    private float lastBoundStep = Float.NaN;
+    private ReplayPlacementMath.BrushMode lastBoundMode;
+    private float lastBoundRadius = Float.NaN;
+    private int lastBoundCount = Integer.MIN_VALUE;
+    private float lastBoundSpacing = Float.NaN;
+    private boolean lastBoundSnap;
+    private boolean snapBoundInit;
 
 
     private static Icon brushIcon(ReplayPlacementMath.BrushMode mode)
@@ -83,18 +97,47 @@ public class UIPlacementPropertiesPanel extends UIElement
 
         this.yaw = new UITrackpad((v) -> this.placement.setTargetYaw(v.floatValue()));
         this.yaw.limit(-180D, 180D).tooltip(UIKeys.FILM_PLACEMENT_YAW);
-        this.yaw.valueBinding(() -> this.yaw.setValue(this.placement.getTargetYaw()));
+        this.yaw.valueBinding(() ->
+        {
+            float v = this.placement.getTargetYaw();
+
+            if (this.lastBoundYaw != v)
+            {
+                this.lastBoundYaw = v;
+                this.yaw.setValue(v);
+            }
+        });
 
         this.pitch = new UITrackpad((v) -> this.placement.setTargetPitch(v.floatValue()));
         this.pitch.limit(-90D, 90D).tooltip(UIKeys.FILM_PLACEMENT_PITCH);
-        this.pitch.valueBinding(() -> this.pitch.setValue(this.placement.getTargetPitch()));
+        this.pitch.valueBinding(() ->
+        {
+            float v = this.placement.getTargetPitch();
+
+            if (this.lastBoundPitch != v)
+            {
+                this.lastBoundPitch = v;
+                this.pitch.setValue(v);
+            }
+        });
 
         UIButton rotateCCW = new UIButton(IKey.constant("-"), (b) -> this.placement.stepRotate(false));
         UIButton rotateCW = new UIButton(IKey.constant("+"), (b) -> this.placement.stepRotate(true));
 
         this.stepButton = new UIButton(IKey.EMPTY, (b) -> this.cycleRotationStep());
         this.stepButton.tooltip(UIKeys.FILM_PLACEMENT_ROTATION_STEP);
-        this.stepButton.valueBinding(() -> this.stepButton.label = IKey.constant(((int) this.placement.getRotationStep()) + "°"));
+        this.stepButton.valueBinding(() ->
+        {
+            float step = this.placement.getRotationStep();
+
+            if (this.lastBoundStep != step)
+            {
+                this.lastBoundStep = step;
+                int rounded = (int) step;
+
+                this.stepButton.label = rounded == 15 ? STEP_15 : (rounded == 45 ? STEP_45 : (rounded == 90 ? STEP_90 : IKey.constant(rounded + "°")));
+            }
+        });
 
         UIButton faceCamera = new UIButton(UIKeys.FILM_PLACEMENT_FACE_CAMERA, (b) -> this.placement.faceCamera());
         UIButton resetOrientation = new UIButton(UIKeys.FILM_PLACEMENT_RESET_ORIENTATION, (b) -> this.placement.resetOrientation());
@@ -113,22 +156,68 @@ public class UIPlacementPropertiesPanel extends UIElement
             UIPlacementPropertiesPanel::brushIcon,
             UIPlacementPropertiesPanel::brushLabel
         ).callback(this.placement::setBrushMode);
-        this.brushMode.valueBinding(() -> this.brushMode.setValue(this.placement.getBrushMode()));
+        this.brushMode.valueBinding(() ->
+        {
+            ReplayPlacementMath.BrushMode mode = this.placement.getBrushMode();
+
+            if (this.lastBoundMode != mode)
+            {
+                this.lastBoundMode = mode;
+                this.brushMode.setValue(mode);
+            }
+        });
 
         this.radius = new UITrackpad((v) -> this.placement.setBrushRadius(v.floatValue()));
         this.radius.limit(0.5D, 32D).tooltip(UIKeys.FILM_PLACEMENT_RADIUS);
-        this.radius.valueBinding(() -> this.radius.setValue(this.placement.getBrushRadius()));
+        this.radius.valueBinding(() ->
+        {
+            float v = this.placement.getBrushRadius();
+
+            if (this.lastBoundRadius != v)
+            {
+                this.lastBoundRadius = v;
+                this.radius.setValue(v);
+            }
+        });
 
         this.count = new UITrackpad((v) -> this.placement.setBrushCount(v.intValue()));
         this.count.limit(1D, ReplayPlacementMath.MAX_BRUSH_POINTS).integer().tooltip(UIKeys.FILM_PLACEMENT_COUNT);
-        this.count.valueBinding(() -> this.count.setValue(this.placement.getBrushCount()));
+        this.count.valueBinding(() ->
+        {
+            int v = this.placement.getBrushCount();
+
+            if (this.lastBoundCount != v)
+            {
+                this.lastBoundCount = v;
+                this.count.setValue(v);
+            }
+        });
 
         this.spacing = new UITrackpad((v) -> this.placement.setBrushSpacing(v.floatValue()));
         this.spacing.limit(0.5D, 16D).tooltip(UIKeys.FILM_PLACEMENT_SPACING);
-        this.spacing.valueBinding(() -> this.spacing.setValue(this.placement.getBrushSpacing()));
+        this.spacing.valueBinding(() ->
+        {
+            float v = this.placement.getBrushSpacing();
+
+            if (this.lastBoundSpacing != v)
+            {
+                this.lastBoundSpacing = v;
+                this.spacing.setValue(v);
+            }
+        });
 
         this.snapToSurface = new UIToggle(UIKeys.FILM_PLACEMENT_SNAP_SURFACE, (b) -> this.placement.setSnapToSurface(b.getValue()));
-        this.snapToSurface.valueBinding(() -> this.snapToSurface.setValue(this.placement.isSnapToSurface()));
+        this.snapToSurface.valueBinding(() ->
+        {
+            boolean v = this.placement.isSnapToSurface();
+
+            if (!this.snapBoundInit || this.lastBoundSnap != v)
+            {
+                this.snapBoundInit = true;
+                this.lastBoundSnap = v;
+                this.snapToSurface.setValue(v);
+            }
+        });
 
         this.reseed = new UIButton(UIKeys.FILM_PLACEMENT_RESEED, (b) -> this.placement.reseedScatter());
 

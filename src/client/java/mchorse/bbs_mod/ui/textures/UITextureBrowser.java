@@ -538,6 +538,7 @@ public class UITextureBrowser extends UIElement implements IFolderTreeHost
     /** Relist the folder (or rerun the search) from the disk as it is now. */
     public void refresh()
     {
+        TextureFiles.clearCache();
         this.entries.clear();
         this.entries.addAll(this.isSearching() ? this.searchEntries() : this.folderEntries());
         this.grid.selection.retain((entry) -> this.indexOf(entry.link()) != -1);
@@ -1610,6 +1611,8 @@ public class UITextureBrowser extends UIElement implements IFolderTreeHost
     @Override
     public void render(UIContext context)
     {
+        TextureCellRenderer.beginFrame();
+
         if (this.seenVersion != BBSResources.getAssetsVersion())
         {
             this.refresh();

@@ -52,6 +52,7 @@ import mchorse.bbs_mod.pov.data.HandBoneUtils;
 import mchorse.bbs_mod.pov.hand.PovHandMatrices;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.core.ValuePose;
+import mchorse.bbs_mod.ui.forms.FormThumbnailCache;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.utils.StencilMap;
 import mchorse.bbs_mod.utils.MathUtils;
@@ -152,7 +153,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         float y = y1 + (y2 - y1) * 0.85F;
         float angle = MathUtils.toRad(context.mouseX - (x1 + x2) / 2) + MathUtils.PI;
 
-        if (BBSSettings.freezeModels.get())
+        if (BBSSettings.freezeModels.get() || FormThumbnailCache.isBaking())
         {
             angle = -MathUtils.PI + MathUtils.PI / 8;
         }
@@ -554,10 +555,9 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         /* Render items. The capture allocates ~4 matrices per bone, and its only readers here
          * are the item/armor block right below (skipped in the picking pass entirely) and
          * renderBodyParts afterwards - so a model with neither pays for neither. */
-        boolean hasEquipment = !model.getItemsMain().isEmpty() || !model.getItemsOff().isEmpty() || !model.getArmorSlots().isEmpty();
         boolean hasBodyParts = this.form != null && !this.form.parts.getAllTyped().isEmpty();
 
-        boolean canRenderEquipment = stencilMap == null && !this.renderingArm && target != null && hasEquipment;
+        boolean canRenderEquipment = stencilMap == null && !this.renderingArm && target != null && hasEquippedItems(target, model);
 
         if (hasBodyParts || canRenderEquipment)
         {
@@ -690,6 +690,36 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
     {
         ModelConstraintsRuntime.apply(model);
     }
+
+    private static boolean hasEquippedItems(IEntity target, ModelInstance model)
+    {
+        if (!model.getItemsMain().isEmpty() && !isEmptyStack(target.getEquipmentStack(EquipmentSlot.MAINHAND)))
+        {
+            return true;
+        }
+
+        if (!model.getItemsOff().isEmpty() && !isEmptyStack(target.getEquipmentStack(EquipmentSlot.OFFHAND)))
+        {
+            return true;
+        }
+
+        for (ArmorType type : model.getArmorSlots().keySet())
+        {
+            if (!isEmptyStack(target.getEquipmentStack(type.slot)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+
+    private static boolean isEmptyStack(ItemStack stack)
+    {
+        return stack == null || stack.isEmpty();
+    }
+
 
     private void renderArmor(IEntity target, MatrixStack stack, ArmorType type, ArmorSlot armorSlot, Color color, int overlay, int light)
     {
