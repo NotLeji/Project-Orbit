@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
+import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.film.BaseFilmController;
@@ -24,6 +25,7 @@ import mchorse.bbs_mod.ui.dashboard.textures.UITextureManagerPanel;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.film.controller.ReplayPlacementMath;
 import mchorse.bbs_mod.ui.film.controller.ReplayPlacementTool;
+import mchorse.bbs_mod.ui.forms.FormThumbnailCache;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.ui.model_blocks.UIModelBlockPanel;
@@ -809,10 +811,43 @@ public class BbsClientTools
                     return syncFilmToUiAndWorld(args);
                 case "placement":
                     return controlPlacement(args);
+                case "thumbnail_cache":
+                    return handleThumbnailCache(args);
                 default:
                     throw new IllegalArgumentException("Unsupported bbs_ui action: " + action);
             }
         });
+    }
+
+
+    private static JsonObject handleThumbnailCache(JsonObject args)
+    {
+        String subAction = McpToolHelpers.optionalString(args, "subAction", "stats").toLowerCase(Locale.ROOT);
+        boolean cleared = false;
+        FormThumbnailCache.CacheStats stats;
+
+        if ("clear".equals(subAction))
+        {
+            stats = FormThumbnailCache.clearDiskAndMemory();
+            cleared = true;
+        }
+        else if ("stats".equals(subAction))
+        {
+            stats = FormThumbnailCache.getDiskStats();
+        }
+        else
+        {
+            throw new IllegalArgumentException("Unsupported thumbnail_cache subAction: " + subAction + " (expected stats or clear)");
+        }
+
+        JsonObject out = new JsonObject();
+
+        out.addProperty("cleared", cleared);
+        out.addProperty("files", stats != null ? stats.count : 0);
+        out.addProperty("bytes", stats != null ? stats.bytes : 0L);
+        out.addProperty("diskCacheEnabled", BBSSettings.thumbnailDiskCache != null && BBSSettings.thumbnailDiskCache.get());
+
+        return out;
     }
 
 
@@ -1076,7 +1111,8 @@ public class BbsClientTools
     {
         return MinecraftServerTools.schema(
             new String[] {"action"},
-            "action", "string", "state | open_dashboard | sync | placement | settings_get | settings_set",
+            "action", "string", "state | open_dashboard | sync | placement | settings_get | settings_set | thumbnail_cache",
+            "subAction", "string", "stats | clear (thumbnail_cache)",
             "panel", "string", "Dashboard panel for open_dashboard: film | morphing | model_blocks | particles | model_editor | textures | audio",
             "id", "string", "Optional film ID (sync / open_dashboard film / placement)",
             "openUi", "boolean", "Open film in UIFilmPanel during sync (requires mcpAllowUserControl)",

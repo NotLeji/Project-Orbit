@@ -360,16 +360,10 @@ public class UIValueMap
         {
             UIButton button = new UIButton(UIKeys.GENERAL_EDIT, (b) ->
             {
-                UIOverlayPanel overlay = new UIOverlayPanel(UIValueFactory.getValueLabel(value));
                 UISimpleTransform editor = new UISimpleTransform(null);
 
                 editor.setValue(value);
-
-                UIScrollView view = UI.scrollView(6, 8, editor);
-
-                view.full(overlay.content);
-                overlay.content.add(view);
-                UIOverlay.addOverlay(ui.getContext(), overlay, 260, 175);
+                openOverlayEditor(ui, value, 260, 175, editor);
             });
 
             button.w(90);
@@ -381,22 +375,26 @@ public class UIValueMap
         {
             UIButton button = new UIButton(UIKeys.GENERAL_EDIT, (b) ->
             {
-                UIOverlayPanel overlay = new UIOverlayPanel(UIValueFactory.getValueLabel(value));
                 UIPlacement editor = new UIPlacement(new Placement(), value::set);
 
                 editor.setPlacement(value.get());
-
-                UIScrollView view = UI.scrollView(6, 8, editor.fields());
-
-                view.full(overlay.content);
-                overlay.content.add(view);
-                UIOverlay.addOverlay(ui.getContext(), overlay, 240, 260);
+                openOverlayEditor(ui, value, 240, 260, editor.fields());
             });
 
             button.w(90);
 
             return Arrays.asList(UIValueFactory.column(button, value));
         });
+    }
+
+    private static void openOverlayEditor(UIElement parent, BaseValue value, int width, int height, UIElement... children)
+    {
+        UIOverlayPanel overlay = new UIOverlayPanel(UIValueFactory.getValueLabel(value));
+        UIScrollView view = UI.scrollView(6, 8, children);
+
+        view.full(overlay.content);
+        overlay.content.add(view);
+        UIOverlay.addOverlay(parent.getContext(), overlay, width, height);
     }
 
     private static Link resolveCropTexture(ValueVector4f value)
