@@ -2,7 +2,10 @@ package mchorse.bbs_mod.pov.clip;
 
 import mchorse.bbs_mod.camera.clips.CameraClip;
 import mchorse.bbs_mod.camera.data.Position;
+import mchorse.bbs_mod.l10n.keys.IKey;
+import mchorse.bbs_mod.settings.values.core.ValueLink;
 import mchorse.bbs_mod.settings.values.core.ValueString;
+import mchorse.bbs_mod.settings.values.misc.ValueVector4f;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
@@ -12,6 +15,7 @@ import mchorse.bbs_mod.utils.clips.ClipContext;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 import mchorse.bbs_mod.utils.pose.Transform;
+import org.joml.Vector4f;
 
 /**
  * Camera clip enabling first-person / third-person POV camera, hand, HUD, and overlay playback.
@@ -57,6 +61,8 @@ public class PovClip extends CameraClip
     public final ValueFloat cursorScale = new ValueFloat("cursor_scale", 1F, 0.05F, 10F);
     public final ValueFloat cursorX = new ValueFloat("cursor_x", 0F, -1000F, 1000F);
     public final ValueFloat cursorY = new ValueFloat("cursor_y", 0F, -1000F, 1000F);
+    public final ValueLink cursorTexture = new ValueLink("cursor_texture", null);
+    public final ValueVector4f cursorCrop = new ValueVector4f("cursor_crop", new Vector4f(0F, 0F, 0F, 0F));
 
     public final KeyframeChannel<Float> fovKeyframes = new KeyframeChannel<>("fov_keyframes", KeyframeFactories.FLOAT);
     public final KeyframeChannel<Integer> perspectiveKeyframes = new KeyframeChannel<>("perspective_keyframes", KeyframeFactories.INTEGER);
@@ -139,6 +145,19 @@ public class PovClip extends CameraClip
     {
         super();
 
+        this.perspective.modes(
+            IKey.constant("First-person"),
+            IKey.constant("Third-person Back"),
+            IKey.constant("Third-person Front")
+        );
+        this.hudGameMode.modes(
+            IKey.constant("Auto"),
+            IKey.constant("Survival"),
+            IKey.constant("Creative"),
+            IKey.constant("Hardcore"),
+            IKey.constant("Spectator")
+        );
+
         this.add(this.selector);
         this.add(this.hands);
         this.add(this.hud);
@@ -170,6 +189,8 @@ public class PovClip extends CameraClip
         this.add(this.cursorScale);
         this.add(this.cursorX);
         this.add(this.cursorY);
+        this.add(this.cursorTexture);
+        this.add(this.cursorCrop);
         this.add(this.fovKeyframes);
         this.add(this.perspectiveKeyframes);
         this.add(this.headLookKeyframes);

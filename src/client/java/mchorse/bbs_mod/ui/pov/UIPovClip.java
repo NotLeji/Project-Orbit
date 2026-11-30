@@ -267,14 +267,11 @@ public class UIPovClip extends UIClip<PovClip>
         this.cursorY.tooltip(IKey.constant("Vertical cursor offset in pixels (right-click to reset)"));
         this.cursorTexture = new UIButton(IKey.constant("Texture"), (b) ->
         {
-            Link current = BBSSettings.povCursorTexture != null ? BBSSettings.povCursorTexture.get() : null;
+            Link current = this.resolveCursorTexture();
 
             UITexturePicker.open(this.getContext(), current, (link) ->
             {
-                if (BBSSettings.povCursorTexture != null)
-                {
-                    BBSSettings.povCursorTexture.set(link);
-                }
+                this.editor.editMultiple(this.clip.cursorTexture, (value) -> value.set(link));
             });
         });
         this.cursorTexture.tooltip(IKey.constant("Pick custom POV GUI cursor PNG (right-click to reset)"));
@@ -282,15 +279,12 @@ public class UIPovClip extends UIClip<PovClip>
 
         this.cursorCrop = new UIButton(UIKeys.FORMS_EDITORS_BILLBOARD_EDIT_CROP, (b) ->
         {
-            Link texture = BBSSettings.povCursorTexture != null ? BBSSettings.povCursorTexture.get() : null;
-            Vector4f crop = BBSSettings.povCursorCrop != null ? BBSSettings.povCursorCrop.get() : new Vector4f();
+            Link texture = this.resolveCursorTexture();
+            Vector4f crop = this.resolveCursorCrop();
 
             UIOverlay.addOverlay(this.getContext(), new UICursorCropOverlayPanel(texture, crop, (updated) ->
             {
-                if (BBSSettings.povCursorCrop != null)
-                {
-                    BBSSettings.povCursorCrop.set(updated);
-                }
+                this.editor.editMultiple(this.clip.cursorCrop, (value) -> value.set(updated));
             }), 0.5F, 0.5F);
         });
         this.cursorCrop.tooltip(IKey.constant("Crop custom cursor texture region (right-click to reset)"));
@@ -533,21 +527,41 @@ public class UIPovClip extends UIClip<PovClip>
     }
 
 
+    private Link resolveCursorTexture()
+    {
+        Link clipTexture = this.clip.cursorTexture.get();
+
+        if (clipTexture != null)
+        {
+            return clipTexture;
+        }
+
+        return BBSSettings.povCursorTexture != null ? BBSSettings.povCursorTexture.get() : null;
+    }
+
+
+    private Vector4f resolveCursorCrop()
+    {
+        Vector4f clipCrop = this.clip.cursorCrop.get();
+
+        if (this.clip.cursorTexture.get() != null || clipCrop.lengthSquared() > 0F)
+        {
+            return clipCrop;
+        }
+
+        return BBSSettings.povCursorCrop != null ? BBSSettings.povCursorCrop.get() : new Vector4f();
+    }
+
+
     private void resetCursorTexture()
     {
-        if (BBSSettings.povCursorTexture != null)
-        {
-            BBSSettings.povCursorTexture.set(null);
-        }
+        this.editor.editMultiple(this.clip.cursorTexture, (value) -> value.set(null));
     }
 
 
     private void resetCursorCrop()
     {
-        if (BBSSettings.povCursorCrop != null)
-        {
-            BBSSettings.povCursorCrop.set(new Vector4f(0F, 0F, 0F, 0F));
-        }
+        this.editor.editMultiple(this.clip.cursorCrop, (value) -> value.set(new Vector4f(0F, 0F, 0F, 0F)));
     }
 
 

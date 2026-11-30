@@ -10,13 +10,19 @@ import mchorse.bbs_mod.camera.clips.screen.ColorClip;
 import mchorse.bbs_mod.camera.clips.screen.HalftoneClip;
 import mchorse.bbs_mod.camera.clips.screen.LetterboxClip;
 import mchorse.bbs_mod.camera.clips.screen.VignetteClip;
+import mchorse.bbs_mod.camera.data.Position;
+import mchorse.bbs_mod.camera.values.ValuePoint;
+import mchorse.bbs_mod.camera.values.ValuePosition;
 import mchorse.bbs_mod.l10n.keys.IKey;
-import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.settings.values.core.ValueColor;
 import mchorse.bbs_mod.settings.values.core.ValueGroup;
+import mchorse.bbs_mod.settings.values.core.ValueLink;
+import mchorse.bbs_mod.settings.values.core.ValuePlacement;
 import mchorse.bbs_mod.settings.values.core.ValueString;
+import mchorse.bbs_mod.settings.values.core.ValueTransform;
+import mchorse.bbs_mod.settings.values.misc.ValueVector4f;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueDouble;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
@@ -26,6 +32,7 @@ import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.factory.MapFactory;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
+import org.joml.Vector4f;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -37,7 +44,7 @@ import java.util.Set;
 import java.util.function.Function;
 
 /**
- * Default properties applied to newly created camera clips, exposed as the "Clips panel"
+ * Default properties applied to newly created camera and action clips, exposed as the "Clips panel"
  * settings module below Keybinds.
  */
 public class ClipsPanelSettings
@@ -45,7 +52,7 @@ public class ClipsPanelSettings
     public static final String ID = "clips_panel";
 
     private static final Link POV_LINK = Link.bbs("pov");
-    private static final Set<String> EXCLUDED_IDS = Set.of("enabled", "title", "layer", "tick", "duration", "selector", "active");
+    private static final Set<String> EXCLUDED_IDS = Set.of("title", "layer", "tick", "selector", "active");
     private static final Set<String> ALPHA_COLOR_IDS = Set.of("color", "background");
 
     private static final Map<Link, ValueGroup> CLIP_DEFAULTS = new LinkedHashMap<>();
@@ -54,15 +61,28 @@ public class ClipsPanelSettings
 
     public static void register(SettingsBuilder builder)
     {
-        register(builder, BBSMod.getFactoryCameraClips());
+        register(builder, BBSMod.getFactoryCameraClips(), BBSMod.getFactoryActionClips());
     }
 
 
-    public static void register(SettingsBuilder builder, MapFactory<Clip, ClipFactoryData> factory)
+    public static void register(SettingsBuilder builder, MapFactory<Clip, ClipFactoryData> cameraFactory)
+    {
+        register(builder, cameraFactory, null);
+    }
+
+
+    public static void register(SettingsBuilder builder, MapFactory<Clip, ClipFactoryData> cameraFactory, MapFactory<Clip, ClipFactoryData> actionFactory)
     {
         CLIP_DEFAULTS.clear();
         CATEGORY_CLIP_TYPES.clear();
 
+        registerFactory(builder, cameraFactory, true);
+        registerFactory(builder, actionFactory, false);
+    }
+
+
+    private static void registerFactory(SettingsBuilder builder, MapFactory<Clip, ClipFactoryData> factory, boolean povFirst)
+    {
         if (factory == null)
         {
             return;
@@ -70,14 +90,14 @@ public class ClipsPanelSettings
 
         List<Link> orderedTypes = new ArrayList<>();
 
-        if (factory.getTypeClass(POV_LINK) != null)
+        if (povFirst && factory.getTypeClass(POV_LINK) != null)
         {
             orderedTypes.add(POV_LINK);
         }
 
         for (Link type : factory.getKeys())
         {
-            if (!POV_LINK.equals(type))
+            if (!povFirst || !POV_LINK.equals(type))
             {
                 orderedTypes.add(type);
             }
@@ -108,6 +128,11 @@ public class ClipsPanelSettings
 
             String categoryId = toCategoryId(type);
 
+            if (CATEGORY_CLIP_TYPES.containsKey(categoryId))
+            {
+                categoryId = "action_" + categoryId;
+            }
+
             builder.category(categoryId, data != null && data.icon != null ? data.icon : Icons.FILM);
 
             for (BaseValue value : settingsValues)
@@ -128,7 +153,16 @@ public class ClipsPanelSettings
             return;
         }
 
-        applyDefaults(clip, BBSMod.getFactoryCameraClips());
+        MapFactory<Clip, ClipFactoryData> cameraFactory = BBSMod.getFactoryCameraClips();
+
+        if (cameraFactory != null && cameraFactory.getTypeSilent(clip) != null)
+        {
+            applyDefaults(clip, cameraFactory);
+
+            return;
+        }
+
+        applyDefaults(clip, BBSMod.getFactoryActionClips());
     }
 
 
@@ -174,6 +208,21 @@ public class ClipsPanelSettings
                 }
             }
         }
+    }
+
+
+    public static int getDefaultDuration(Link type)
+    {
+        ValueGroup defaults = type == null ? null : CLIP_DEFAULTS.get(type);
+
+        if (defaults == null)
+        {
+            return 0;
+        }
+
+        BaseValue duration = defaults.get("duration");
+
+        return duration instanceof ValueInt durationInt && durationInt.get() > 0 ? durationInt.get() : 0;
     }
 
 
@@ -323,6 +372,12 @@ public class ClipsPanelSettings
             return new ValueBoolean(id, boolVal.getDefaultValue());
         }
 
+        if (id.equals("duration") && child instanceof ValueInt)
+        {
+            /* 0 keeps global BBSSettings.duration fallback when inserting clips from menu */
+            return new ValueInt("duration", 0, 0, Integer.MAX_VALUE);
+        }
+
         if (child instanceof ValueInt intVal)
         {
             return cloneIntValue(template, intVal);
@@ -362,6 +417,40 @@ public class ClipsPanelSettings
             return new ValueColor(id, colorVal.getDefaultValue().copy());
         }
 
+        if (child instanceof ValueLink linkVal)
+        {
+            return new ValueLink(id, linkVal.getDefaultValue());
+        }
+
+        if (child instanceof ValueVector4f vec4Val)
+        {
+            return new ValueVector4f(id, new Vector4f(vec4Val.getDefaultValue()));
+        }
+
+        if (child instanceof ValuePoint pointVal)
+        {
+            return new ValuePoint(id, pointVal.getDefaultValue().copy());
+        }
+
+        if (child instanceof ValuePosition posVal)
+        {
+            Position copy = new Position();
+
+            copy.set(posVal.get());
+
+            return new ValuePosition(id, copy);
+        }
+
+        if (child instanceof ValueTransform transVal)
+        {
+            return new ValueTransform(id, transVal.getDefaultValue().copy());
+        }
+
+        if (child instanceof ValuePlacement placeVal)
+        {
+            return new ValuePlacement(id, placeVal.getDefaultValue().copy());
+        }
+
         return null;
     }
 
@@ -374,13 +463,9 @@ public class ClipsPanelSettings
         int defaultVal = colorInt && !alphaColor ? intVal.getDefaultValue() & Colors.RGB : intVal.getDefaultValue();
         ValueInt copy = new ValueInt(id, defaultVal, intVal.getMin(), intVal.getMax());
 
-        if (template instanceof PovClip && id.equals("perspective"))
+        if (intVal.getSubtype() == ValueInt.Subtype.MODES && intVal.getLabels() != null && !intVal.getLabels().isEmpty())
         {
-            copy.modes(IKey.constant("First-person"), IKey.constant("Third-person Back"), IKey.constant("Third-person Front"));
-        }
-        else if (template instanceof PovClip && id.equals("hud_game_mode"))
-        {
-            copy.modes(IKey.constant("Auto"), IKey.constant("Survival"), IKey.constant("Creative"), IKey.constant("Hardcore"), IKey.constant("Spectator"));
+            copy.modes(intVal.getLabels().toArray(new IKey[0]));
         }
         else if (template instanceof ProceduralShakeClip && id.equals("preset"))
         {

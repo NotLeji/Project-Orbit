@@ -188,10 +188,7 @@ public class BbsPovMcpTools
             throw new IllegalArgumentException("Unknown clip type: " + type);
         }
 
-        if (pov)
-        {
-            ClipsPanelSettings.applyDefaults(clip);
-        }
+        ClipsPanelSettings.applyDefaults(clip);
 
         clip.tick.set(tick);
         clip.duration.set(Math.max(1, duration));

@@ -1,13 +1,21 @@
 package mchorse.bbs_mod.editor;
 
+import mchorse.bbs_mod.actions.types.AttackActionClip;
 import mchorse.bbs_mod.actions.types.DamageActionClip;
 import mchorse.bbs_mod.camera.clips.ClipFactoryData;
+import mchorse.bbs_mod.camera.clips.misc.ImageClip;
+import mchorse.bbs_mod.camera.clips.modifiers.LookClip;
 import mchorse.bbs_mod.camera.clips.modifiers.ProceduralShakeClip;
 import mchorse.bbs_mod.camera.clips.modifiers.ShakeClip;
 import mchorse.bbs_mod.camera.clips.overwrite.IdleClip;
 import mchorse.bbs_mod.camera.clips.screen.CinematicClip;
 import mchorse.bbs_mod.camera.clips.screen.HalftoneClip;
 import mchorse.bbs_mod.camera.clips.screen.VignetteClip;
+import mchorse.bbs_mod.camera.data.Placement;
+import mchorse.bbs_mod.camera.data.Point;
+import mchorse.bbs_mod.camera.data.Position;
+import mchorse.bbs_mod.camera.values.ValuePoint;
+import mchorse.bbs_mod.camera.values.ValuePosition;
 import mchorse.bbs_mod.cubic.render.vao.Attributes;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.pov.clip.PovClip;
@@ -20,11 +28,16 @@ import mchorse.bbs_mod.settings.SettingsBuilder;
 import mchorse.bbs_mod.settings.SettingsManager;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.settings.values.core.ValueGroup;
+import mchorse.bbs_mod.settings.values.core.ValueLink;
+import mchorse.bbs_mod.settings.values.core.ValuePlacement;
 import mchorse.bbs_mod.settings.values.core.ValueStableList;
 import mchorse.bbs_mod.settings.values.core.ValueString;
+import mchorse.bbs_mod.settings.values.core.ValueTransform;
+import mchorse.bbs_mod.settings.values.misc.ValueVector4f;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
+import mchorse.bbs_mod.utils.pose.Transform;
 import mchorse.bbs_mod.ui.film.controller.ReplayPlacementMath;
 import mchorse.bbs_mod.ui.film.replays.ReplayActions;
 import mchorse.bbs_mod.ui.film.replays.ReplayFactory;
@@ -38,6 +51,7 @@ import mchorse.bbs_mod.utils.resources.PlayerSkins;
 import mchorse.bbs_mod.utils.undo.UndoManager;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -173,6 +187,8 @@ public class EditorToolsTest
         ClipFactory factory = new ClipFactory();
 
         factory.register(Link.bbs("idle"), IdleClip.class, new ClipFactoryData(Icons.FRUSTUM, 0x159e64));
+        factory.register(Link.bbs("look"), LookClip.class, new ClipFactoryData(Icons.VISIBLE, 0x197fff));
+        factory.register(Link.bbs("image"), ImageClip.class, new ClipFactoryData(Icons.PICTURE, 0x2d4fd2));
         factory.register(Link.bbs("shake"), ShakeClip.class, new ClipFactoryData(Icons.EXCHANGE, 0x159e64));
         factory.register(Link.bbs("procedural_shake"), ProceduralShakeClip.class, new ClipFactoryData(Icons.EXCHANGE, 0x950347));
         factory.register(Link.bbs("cinematic"), CinematicClip.class, new ClipFactoryData(Icons.CAMERA, 0xff8800).hidden());
@@ -180,9 +196,14 @@ public class EditorToolsTest
         factory.register(Link.bbs("halftone"), HalftoneClip.class, new ClipFactoryData(Icons.MORE, 0x111111));
         factory.register(Link.bbs("pov"), PovClip.class, new ClipFactoryData(Icons.VISIBLE, 0x55AAFF));
 
+        ClipFactory actionFactory = new ClipFactory();
+
+        actionFactory.register(Link.bbs("attack"), AttackActionClip.class, new ClipFactoryData(Icons.SPHERE, 0xff4444));
+        actionFactory.register(Link.bbs("damage"), DamageActionClip.class, new ClipFactoryData(Icons.CLOSE, 0xaa2222));
+
         SettingsBuilder builder = new SettingsBuilder(Icons.FILM, ClipsPanelSettings.ID, null);
 
-        ClipsPanelSettings.register(builder, factory);
+        ClipsPanelSettings.register(builder, factory, actionFactory);
         manager.modules.put(ClipsPanelSettings.ID, builder.getConfig());
 
         List<String> moduleKeys = new ArrayList<>(manager.modules.keySet());
@@ -194,35 +215,85 @@ public class EditorToolsTest
         check(config.categories.containsKey("pov"), "POV category is registered in Clips panel");
         check(config.categories.containsKey("shake"), "Shake category is registered in Clips panel");
         check(config.categories.containsKey("procedural_shake"), "Procedural shake category is registered in Clips panel");
-        check(!config.categories.containsKey("idle"), "Idle clip with no scalar defaults is skipped");
+        check(config.categories.containsKey("idle"), "Idle clip registers enabled, duration, and position defaults");
+        check(config.categories.containsKey("attack"), "Action clips are registered in Clips panel");
         check(!config.categories.containsKey("cinematic"), "Hidden legacy clip is skipped");
 
         List<String> categoryOrder = new ArrayList<>(config.categories.keySet());
 
         check("pov".equals(categoryOrder.get(0)), "POV appears first in Clips panel sidebar");
         check(config.get("pov", "tick") == null && config.get("pov", "selector") == null, "Per-instance clip fields are excluded");
+        check(config.get("pov", "enabled") != null && config.get("pov", "duration") != null, "Clip lifecycle defaults (enabled, duration) are exposed");
+        check(((ValueInt) config.get("pov", "perspective")).getSubtype() == ValueInt.Subtype.MODES, "POV perspective exposes labeled MODES selector");
+        check(((ValueInt) config.get("pov", "hud_game_mode")).getSubtype() == ValueInt.Subtype.MODES, "POV HUD game mode exposes labeled MODES selector");
+        check(config.get("pov", "cursor_texture") instanceof ValueLink && config.get("pov", "cursor_crop") instanceof ValueVector4f, "POV cursor texture and crop are exposed");
         check(config.get("shake", "autoTrack") == null, "autoTrack is excluded on clips without keyframe tracks");
 
+        ((ValueBoolean) config.get("pov", "enabled")).set(false);
+        ((ValueInt) config.get("pov", "duration")).set(180);
         ((ValueBoolean) config.get("pov", "first_person_model")).set(true);
         ((ValueFloat) config.get("pov", "fov")).set(92F);
+        ((ValueLink) config.get("pov", "cursor_texture")).set(Link.assets("textures/cursor.png"));
+        ((ValueVector4f) config.get("pov", "cursor_crop")).set(new Vector4f(2F, 3F, 4F, 5F));
         ((ValueBoolean) config.get("shake", "noise")).set(true);
+
+        Position idlePos = new Position(10F, 64F, -5F, 45F, 15F, 5F, 55F);
+
+        ((ValuePosition) config.get("idle", "position")).set(idlePos);
+        ((ValuePoint) config.get("look", "block")).set(new Point(1D, 2D, 3D));
+        ((ValueLink) config.get("image", "texture")).set(Link.assets("textures/overlay.png"));
+
+        Placement placement = new Placement();
+
+        placement.offsetX = 12F;
+        placement.scaleX = 2F;
+        ((ValuePlacement) config.get("image", "placement")).set(placement);
+
+        Transform imageTransform = new Transform();
+
+        imageTransform.translate.x = 3F;
+        ((ValueTransform) config.get("image", "transform")).set(imageTransform);
+        ((ValueFloat) config.get("attack", "damage")).set(7.5F);
+        ((ValueBoolean) config.get("attack", "critical")).set(true);
 
         PovClip povClip = new PovClip();
         ShakeClip shakeClip = new ShakeClip();
+        IdleClip idleClip = new IdleClip();
+        LookClip lookClip = new LookClip();
+        ImageClip imageClip = new ImageClip();
+        AttackActionClip attackClip = new AttackActionClip();
 
         ClipsPanelSettings.applyDefaults(povClip, factory);
         ClipsPanelSettings.applyDefaults(shakeClip, factory);
+        ClipsPanelSettings.applyDefaults(idleClip, factory);
+        ClipsPanelSettings.applyDefaults(lookClip, factory);
+        ClipsPanelSettings.applyDefaults(imageClip, factory);
+        ClipsPanelSettings.applyDefaults(attackClip, actionFactory);
 
+        check(!povClip.enabled.get(), "POV default enabled applies to new PovClip");
+        check(povClip.duration.get() == 180, "POV custom default duration applies when > 0");
+        check(ClipsPanelSettings.getDefaultDuration(Link.bbs("pov")) == 180, "getDefaultDuration reports configured POV duration");
+        check(ClipsPanelSettings.getDefaultDuration(Link.bbs("shake")) == 0, "Unmodified duration stays 0 (timeline fallback)");
         check(povClip.firstPersonModel.get(), "POV default firstPersonModel applies to new PovClip");
         check(povClip.fov.get() == 92F, "POV default fov applies to new PovClip");
+        check(Link.assets("textures/cursor.png").equals(povClip.cursorTexture.get()), "POV default cursor_texture applies to new PovClip");
+        check(new Vector4f(2F, 3F, 4F, 5F).equals(povClip.cursorCrop.get()), "POV default cursor_crop applies to new PovClip");
         check(povClip.hands.get(), "Unmodified POV defaults keep constructor values");
         check(shakeClip.noise.get(), "Non-POV Shake clip default applies to new ShakeClip");
+        check(idleClip.position.get().point.x == 10D && idleClip.position.get().angle.fov == 55F, "IdleClip default ValuePosition applies");
+        check(lookClip.block.get().y == 2D && lookClip.block.get().z == 3D, "LookClip default ValuePoint applies");
+        check(Link.assets("textures/overlay.png").equals(imageClip.texture.get()), "ImageClip default ValueLink applies");
+        check(imageClip.placement.get().offsetX == 12F && imageClip.placement.get().scaleX == 2F, "ImageClip default ValuePlacement applies");
+        check(imageClip.transform.get().translate.x == 3F, "ImageClip default ValueTransform applies");
+        check(attackClip.damage.get() == 7.5F && attackClip.critical.get(), "Action clip defaults apply to new AttackActionClip");
 
         BaseType serialized = config.toData();
         ((ValueBoolean) config.get("pov", "first_person_model")).set(false);
+        ((ValueLink) config.get("pov", "cursor_texture")).set(null);
         config.fromData(serialized);
 
         check(((ValueBoolean) config.get("pov", "first_person_model")).get(), "Clips panel defaults round-trip through Settings JSON data");
+        check(Link.assets("textures/cursor.png").equals(((ValueLink) config.get("pov", "cursor_texture")).get()), "POV cursor_texture round-trips through Settings JSON data");
         check(config.get("vignette", "color").isDefault(), "Untouched RGB color setting remains default after JSON round-trip");
         check(config.get("halftone", "inkColor").isDefault(), "Untouched halftone inkColor remains default after JSON round-trip");
 
