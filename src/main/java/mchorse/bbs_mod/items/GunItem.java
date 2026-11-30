@@ -17,20 +17,15 @@ public class GunItem extends Item
 {
     public static Entity actor;
 
-    public GunItem(Settings settings)
-    {
-        super(settings);
-    }
 
-    @Override
-    public TypedActionResult<ItemStack> use(World world, PlayerEntity user, Hand hand)
+    /**
+     * Execute gun firing or launch behavior and return an accepted result so action
+     * recording captures {@code UseItemActionClip} without swinging the player's hand.
+     */
+    public static TypedActionResult<ItemStack> useProperties(World world, Entity owner, ItemStack stack, GunProperties properties)
     {
-        Entity owner = actor == null ? user : actor;
-        ItemStack stack = user.getStackInHand(hand);
-        GunProperties properties = this.getProperties(stack);
-
         /* Launch the player */
-        if (properties.launch)
+        if (properties != null && properties.launch)
         {
             Vec3d rotationVector = owner.getRotationVector().multiply(properties.launchPower);
 
@@ -46,7 +41,7 @@ public class GunItem extends Item
             return new TypedActionResult<>(ActionResult.SUCCESS, stack);
         }
 
-        if (!world.isClient)
+        if (properties != null && world != null && !world.isClient)
         {
             /* Shoot projectiles */
             int projectiles = Math.max(properties.projectiles, 1);
@@ -72,8 +67,25 @@ public class GunItem extends Item
             }
         }
 
-        return new TypedActionResult<>(ActionResult.PASS, stack);
+        return new TypedActionResult<>(ActionResult.CONSUME, stack);
     }
+
+
+    public GunItem(Settings settings)
+    {
+        super(settings);
+    }
+
+
+    @Override
+    public TypedActionResult<ItemStack> use(World world, PlayerEntity user, Hand hand)
+    {
+        Entity owner = actor == null ? user : actor;
+        ItemStack stack = user.getStackInHand(hand);
+
+        return useProperties(world, owner, stack, this.getProperties(stack));
+    }
+
 
     private GunProperties getProperties(ItemStack stack)
     {
