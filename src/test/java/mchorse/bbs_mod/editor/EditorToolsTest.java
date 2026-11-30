@@ -531,6 +531,50 @@ public class EditorToolsTest
         check(hardCircleKernel[12] == 1F && hardCircleKernel[0] == 0F, "Hard 5x5 circle brush kernel has full center and zero corner");
         check(Math.abs(circleKernel[1] - circleKernel[5]) < 1e-6F && Math.abs(circleKernel[7] - circleKernel[35]) < 1e-6F, "Soft circle brush kernel is symmetric");
         check(squareKernel[0] == 1F && squareKernel[24] == 1F, "Hard square brush kernel fills full 5x5 block");
+
+        /* 6. Persistent disk thumbnail cache helpers */
+        String h1 = FormThumbnailCache.hashKey("sample_form|128x128");
+        String h2 = FormThumbnailCache.hashKey("sample_form|128x128");
+        String h3 = FormThumbnailCache.hashKey("sample_form_edited|128x128");
+
+        check(h1.length() == 24 && h1.equals(h2) && !h1.equals(h3), "hashKey produces deterministic 24-char hex keys");
+
+        java.nio.ByteBuffer flipBuf = java.nio.ByteBuffer.allocate(16);
+
+        flipBuf.put(new byte[] {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16});
+        FormThumbnailCache.flipRows(flipBuf, 4, 4);
+        check(flipBuf.get(0) == 13 && flipBuf.get(4) == 9 && flipBuf.get(8) == 5 && flipBuf.get(12) == 1, "flipRows reverses image scanlines vertically");
+
+        try
+        {
+            java.nio.file.Path tempDir = Files.createTempDirectory("bbs-thumb-cache-");
+            File dir = tempDir.toFile();
+            File pngA = new File(dir, "a.png");
+            File pngB = new File(dir, "b.png");
+            File tmpC = new File(dir, "c.png.tmp");
+            File keep = new File(dir, "keep.txt");
+
+            Files.write(pngA.toPath(), new byte[] {1, 2, 3, 4});
+            Files.write(pngB.toPath(), new byte[] {5, 6});
+            Files.write(tmpC.toPath(), new byte[] {7});
+            Files.write(keep.toPath(), new byte[] {8});
+
+            FormThumbnailCache.CacheStats beforeClear = FormThumbnailCache.inspectCacheDirectory(dir);
+
+            check(beforeClear.count == 2 && beforeClear.bytes == 6L, "inspectCacheDirectory counts PNG cache files and bytes");
+            check(FormThumbnailCache.clearCacheDirectory(dir), "clearCacheDirectory deletes cached thumbnails");
+
+            FormThumbnailCache.CacheStats afterClear = FormThumbnailCache.inspectCacheDirectory(dir);
+
+            check(afterClear.count == 0 && afterClear.bytes == 0L && !tmpC.exists() && keep.exists(), "clearCacheDirectory removes .png/.tmp files without touching unrelated files");
+
+            keep.delete();
+            dir.delete();
+        }
+        catch (Exception e)
+        {
+            check(false, "Disk thumbnail cache temp directory check failed: " + e.getMessage());
+        }
     }
 
 

@@ -268,6 +268,7 @@ public class BBSSettings {
 
 	public static ValueBoolean uiAsyncKeys;
 	public static ValueBoolean uiWorldSkip;
+	public static ValueBoolean thumbnailDiskCache;
 
 	public static ValueBoolean separateAudioTracks;
 	public static ValueBoolean openFolderOnImport;
@@ -924,6 +925,7 @@ public class BBSSettings {
 		perfThrottleTicks = builder.getInt("perf_throttle_ticks", 4, 0, 20);
 		uiAsyncKeys = builder.getBoolean("ui_async_keys", true);
 		uiWorldSkip = builder.getBoolean("ui_world_skip", false);
+		thumbnailDiskCache = builder.getBoolean("thumbnail_disk_cache", true);
 
 		builder.category("background", Icons.IMAGE);
 		backgroundImage = builder.getRL("image", null);

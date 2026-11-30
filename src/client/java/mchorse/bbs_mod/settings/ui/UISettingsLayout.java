@@ -72,6 +72,7 @@ public class UISettingsLayout
 
         /* The first-run flags aren't switches to flip but things to bring back */
         register(new OnboardingRow());
+        register(new UIThumbnailCacheRow());
         register(new UIMcpSettingsRow());
     }
 
