@@ -41,6 +41,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -48,6 +49,11 @@ import java.util.function.Supplier;
  */
 public class BbsCommonTools
 {
+    private static final Set<String> BATCH_SERVER_OR_ASYNC_TOOLS = Set.of(
+        "mc_world", "mc_entity", "mc_command", "mc_ai", "mc_interact", "mc_inventory", "mc_record",
+        "bbs_render", "bbs_export"
+    );
+
     private static volatile Supplier<JsonObject> clientSessionSupplier;
 
 
@@ -123,6 +129,47 @@ public class BbsCommonTools
         if ("guide".equals(action) || McpToolHelpers.hasArg(args, "topic"))
         {
             return McpProtocol.textResult(McpGuide.readTopic(McpToolHelpers.optionalString(args, "topic")));
+        }
+
+        if ("task_begin".equals(action))
+        {
+            String label = McpToolHelpers.optionalString(args, "label", "MCP Task");
+
+            McpDispatcher.runOnMain(() ->
+            {
+                if (McpToolHelpers.getFilmBridge() != null)
+                {
+                    McpToolHelpers.getFilmBridge().beginUndoTask(label);
+                }
+
+                return Boolean.TRUE;
+            });
+
+            JsonObject out = new JsonObject();
+            out.addProperty("taskActive", true);
+            out.addProperty("label", label);
+
+            return McpProtocol.textResult(out.toString());
+        }
+
+        if ("task_end".equals(action))
+        {
+            McpDispatcher.runOnMain(() ->
+            {
+                McpToolHelpers.flushBatchSaves();
+
+                if (McpToolHelpers.getFilmBridge() != null)
+                {
+                    McpToolHelpers.getFilmBridge().endUndoTask();
+                }
+
+                return Boolean.TRUE;
+            });
+
+            JsonObject out = new JsonObject();
+            out.addProperty("taskActive", false);
+
+            return McpProtocol.textResult(out.toString());
         }
 
         if (!"status".equals(action))
@@ -274,15 +321,34 @@ public class BbsCommonTools
             throw new IllegalArgumentException("Missing film id");
         }
 
-        boolean saved = BBSMod.getFilms().save(id, map);
+        McpToolHelpers.FilmBridge bridge = McpToolHelpers.getFilmBridge();
+        Film open = bridge != null ? bridge.getOpenFilm(id) : null;
 
-        if (saved && McpToolHelpers.getFilmBridge() != null)
+        if (open != null)
+        {
+            open.preNotify();
+            open.fromData(map);
+            open.setId(id);
+            open.postNotify();
+
+            boolean saved = McpToolHelpers.saveFilm(id, open);
+
+            JsonObject out = new JsonObject();
+            out.addProperty("id", id);
+            out.addProperty("saved", saved);
+
+            return out;
+        }
+
+        boolean saved = McpToolHelpers.writeFilmData(id, map);
+
+        if (saved && bridge != null)
         {
             Film reloaded = BBSMod.getFilms().load(id);
 
             if (reloaded != null)
             {
-                McpToolHelpers.getFilmBridge().onFilmMutated(id, reloaded);
+                bridge.onFilmMutated(id, reloaded);
             }
         }
 
@@ -296,8 +362,10 @@ public class BbsCommonTools
 
     private static JsonObject duplicateFilm(String id, String newId)
     {
+        McpToolHelpers.flushBatchSaves();
+
         Film film = McpToolHelpers.loadFilmOrThrow(id);
-        boolean saved = BBSMod.getFilms().save(newId, film.toData().asMap());
+        boolean saved = McpToolHelpers.writeFilmData(newId, film.toData().asMap());
 
         JsonObject out = new JsonObject();
         out.addProperty("id", id);
@@ -310,6 +378,8 @@ public class BbsCommonTools
 
     private static JsonObject renameFilm(String id, String newId)
     {
+        McpToolHelpers.flushBatchSaves();
+
         boolean renamed = BBSMod.getFilms().rename(id, newId);
 
         if (renamed && McpToolHelpers.getFilmBridge() != null)
@@ -781,46 +851,125 @@ public class BbsCommonTools
 
         boolean readOnly = McpManager.getInstance().getServer().isReadOnly();
         JsonArray steps = args.getAsJsonArray("steps");
-        JsonArray results = new JsonArray();
-        List<JsonObject> stepOutputs = new ArrayList<>();
 
+        if (canRunBatchInlineOnMain(steps))
+        {
+            return McpDispatcher.runOnMain(() ->
+            {
+                try
+                {
+                    return executeBatchSteps(registry, steps, readOnly);
+                }
+                catch (RuntimeException e)
+                {
+                    throw e;
+                }
+                catch (Exception e)
+                {
+                    throw new RuntimeException(e.getMessage(), e);
+                }
+            });
+        }
+
+        return executeBatchSteps(registry, steps, readOnly);
+    }
+
+
+    private static boolean canRunBatchInlineOnMain(JsonArray steps)
+    {
         for (JsonElement el : steps)
         {
             if (!el.isJsonObject())
             {
-                throw new IllegalArgumentException("Each batch step must be an object");
+                return false;
             }
 
             JsonObject step = el.getAsJsonObject();
-            String toolName = MinecraftServerTools.requireString(step, "tool");
+            String toolName = McpToolHelpers.optionalString(step, "tool", "");
 
-            if ("bbs_batch".equals(toolName))
+            if (BATCH_SERVER_OR_ASYNC_TOOLS.contains(toolName))
             {
-                throw new IllegalArgumentException("Recursive bbs_batch call is not allowed");
-            }
-
-            McpTool tool = registry.get(toolName);
-
-            if (tool == null)
-            {
-                throw new IllegalArgumentException("Unknown tool in batch: " + toolName);
-            }
-
-            if (readOnly && tool.isMutating())
-            {
-                throw new IllegalStateException("Read-only mode blocks mutating tool in batch: " + toolName);
+                return false;
             }
 
             JsonObject stepArgs = step.has("arguments") && step.get("arguments").isJsonObject()
-                ? resolveVars(step.getAsJsonObject("arguments"), stepOutputs).getAsJsonObject()
-                : new JsonObject();
-            JsonObject res = tool.getHandler().handle(stepArgs);
-            stepOutputs.add(extractJsonOutput(res));
+                ? step.getAsJsonObject("arguments")
+                : null;
+            String action = McpToolHelpers.optionalString(stepArgs, "action", "").toLowerCase();
 
-            JsonObject item = new JsonObject();
-            item.addProperty("tool", toolName);
-            item.add("result", res);
-            results.add(item);
+            if ("bbs_form".equals(toolName) && action.startsWith("morph_"))
+            {
+                return false;
+            }
+
+            if ("bbs_scene".equals(toolName) && !"assets".equals(action))
+            {
+                return false;
+            }
+
+            if ("bbs_actor".equals(toolName) && "bake".equals(action))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+
+    private static JsonObject executeBatchSteps(McpToolRegistry registry, JsonArray steps, boolean readOnly) throws Exception
+    {
+        JsonArray results = new JsonArray();
+        List<JsonObject> stepOutputs = new ArrayList<>();
+
+        McpToolHelpers.beginBatch();
+        McpToolHelpers.beginMcpMutation();
+
+        try
+        {
+            for (JsonElement el : steps)
+            {
+                if (!el.isJsonObject())
+                {
+                    throw new IllegalArgumentException("Each batch step must be an object");
+                }
+
+                JsonObject step = el.getAsJsonObject();
+                String toolName = MinecraftServerTools.requireString(step, "tool");
+
+                if ("bbs_batch".equals(toolName))
+                {
+                    throw new IllegalArgumentException("Recursive bbs_batch call is not allowed");
+                }
+
+                McpTool tool = registry.get(toolName);
+
+                if (tool == null)
+                {
+                    throw new IllegalArgumentException("Unknown tool in batch: " + toolName);
+                }
+
+                if (readOnly && tool.isMutating())
+                {
+                    throw new IllegalStateException("Read-only mode blocks mutating tool in batch: " + toolName);
+                }
+
+                JsonObject stepArgs = step.has("arguments") && step.get("arguments").isJsonObject()
+                    ? resolveVars(step.getAsJsonObject("arguments"), stepOutputs).getAsJsonObject()
+                    : new JsonObject();
+                JsonObject res = tool.getHandler().handle(stepArgs);
+                stepOutputs.add(extractJsonOutput(res));
+
+                JsonObject item = new JsonObject();
+                item.addProperty("tool", toolName);
+                item.add("result", res);
+                results.add(item);
+            }
+        }
+        finally
+        {
+            McpToolHelpers.endBatch();
+            McpToolHelpers.endMcpMutation();
         }
 
         JsonObject out = new JsonObject();
@@ -996,8 +1145,9 @@ public class BbsCommonTools
     private static JsonObject sessionSchema()
     {
         return MinecraftServerTools.schema(new String[0],
-            "action", "string", "status (default) | guide",
-            "topic", "string", "Guide topic: overview | film-camera-export | actors-animation-pov | world-lights-physics | ai-player-workspace-vision"
+            "action", "string", "status (default) | guide | task_begin | task_end",
+            "topic", "string", "Guide topic: overview | film-camera-export | actors-animation-pov | world-lights-physics | ai-player-workspace-vision",
+            "label", "string", "Optional task label for unified Ctrl+Z undo grouping (task_begin)"
         );
     }
 

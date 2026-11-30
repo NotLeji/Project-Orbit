@@ -26,6 +26,7 @@ import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.film.controller.ReplayPlacementMath;
 import mchorse.bbs_mod.ui.film.controller.ReplayPlacementTool;
 import mchorse.bbs_mod.ui.forms.FormThumbnailCache;
+import mchorse.bbs_mod.ui.forms.editors.UIFormUndoHandler;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.ui.model_blocks.UIModelBlockPanel;
@@ -150,6 +151,38 @@ public class BbsClientTools
             public void onFilmRenamed(String oldId, String newId)
             {
                 executeOnClient(() -> onFilmRenamedOnClient(oldId, newId));
+            }
+
+
+            @Override
+            public void beginUndoTask(String label)
+            {
+                executeOnClient(() ->
+                {
+                    UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
+                    UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
+
+                    if (panel != null && panel.getUndoHandler() != null)
+                    {
+                        panel.getUndoHandler().beginMcpTask();
+                    }
+                });
+            }
+
+
+            @Override
+            public void endUndoTask()
+            {
+                executeOnClient(() ->
+                {
+                    UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
+                    UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
+
+                    if (panel != null && panel.getUndoHandler() != null)
+                    {
+                        panel.getUndoHandler().endMcpTask();
+                    }
+                });
             }
         });
 
@@ -305,24 +338,26 @@ public class BbsClientTools
 
     private static void syncPanelWithFilm(UIFilmPanel panel, Film film)
     {
-        if (film != panel.getData())
-        {
-            int savedCursor = panel.getCursor();
-            int savedPov = panel.getController() != null ? panel.getController().getPovMode() : 0;
-            panel.fill(film);
-            panel.setCursor(savedCursor);
+        UIFormUndoHandler.setBatchLock(true);
 
-            if (panel.getController() != null)
-            {
-                panel.getController().setPov(savedPov);
-            }
-        }
-        else
+        try
         {
-            panel.getRunner().setWork(film.camera);
-            panel.cameraEditor.setClips(film.camera);
+            Film target = panel.getData();
+
+            if (film != target && target != null)
+            {
+                target.preNotify();
+                target.fromData(film.toData());
+                target.setId(film.getId());
+                target.postNotify();
+            }
+
+            Film active = panel.getData() != null ? panel.getData() : film;
+
+            panel.getRunner().setWork(active.camera);
+            panel.cameraEditor.setClips(active.camera);
             panel.cameraEditor.fillData();
-            panel.replayEditor.setFilm(film);
+            panel.replayEditor.setFilm(active);
 
             if (panel.actionEditor != null)
             {
@@ -333,23 +368,27 @@ public class BbsClientTools
 
             if (panel.povEditor != null)
             {
-                panel.povEditor.setFilm(film);
+                panel.povEditor.setFilm(active);
             }
 
             if (panel.getController() != null)
             {
                 panel.getController().createEntities();
             }
-        }
 
-        if (panel.getController() != null && panel.getController().editorController != null)
-        {
-            FilmScenes.onShutdown(panel.getController().editorController);
-        }
+            if (panel.getController() != null && panel.getController().editorController != null)
+            {
+                FilmScenes.onShutdown(panel.getController().editorController);
+            }
 
-        if (panel.preview != null)
+            if (panel.preview != null)
+            {
+                panel.preview.syncFromFilm(active);
+            }
+        }
+        finally
         {
-            panel.preview.syncFromFilm(film);
+            UIFormUndoHandler.setBatchLock(false);
         }
     }
 

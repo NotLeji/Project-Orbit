@@ -95,6 +95,53 @@ public class McpHarnessInstallerTest
             throw new AssertionError("Prompt template missing endpoint or token");
         }
 
+        /* 5. Skill export writes SKILL.md + 4 references and installToPath injects skill into harness */
+        Path skillDir = tmp.resolve("settings/mcp_skill/bbs-mcp");
+        McpHarnessInstaller.exportSkillTo(skillDir);
+
+        String skillMd = Files.readString(skillDir.resolve("SKILL.md"), StandardCharsets.UTF_8);
+
+        if (!skillMd.contains("name: bbs-mcp") || !skillMd.contains("bbs_batch") || !skillMd.contains("task_begin"))
+        {
+            throw new AssertionError("Exported SKILL.md missing expected frontmatter or 23-tool workflow");
+        }
+
+        String[] refs = {
+            "film-camera-export.md",
+            "actors-animation-pov.md",
+            "world-lights-physics.md",
+            "ai-player-workspace-vision.md"
+        };
+
+        for (String ref : refs)
+        {
+            if (!Files.exists(skillDir.resolve("references").resolve(ref)))
+            {
+                throw new AssertionError("Missing exported skill reference: " + ref);
+            }
+        }
+
+        String skillPrompt = McpHarnessInstaller.buildSkillCopyPrompt(skillDir);
+
+        if (!skillPrompt.contains(skillDir.toString()) || !skillPrompt.contains("bbs-mcp"))
+        {
+            throw new AssertionError("Skill copy prompt missing exported path or skill name: " + skillPrompt);
+        }
+
+        Path ocSkillDir = tmp.resolve(".config/opencode/skills/bbs-mcp");
+        McpHarnessInstaller.InstallResult resSkill = McpHarnessInstaller.installToPath(
+            McpHarnessInstaller.Harness.OPENCODE,
+            ocPath,
+            ocSkillDir,
+            3847,
+            "tok3"
+        );
+
+        if (!resSkill.success() || !Files.exists(ocSkillDir.resolve("SKILL.md")))
+        {
+            throw new AssertionError("Expected OpenCode install to also inject SKILL.md");
+        }
+
         System.out.println("McpHarnessInstallerTest PASSED");
     }
 }

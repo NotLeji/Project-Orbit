@@ -27,6 +27,8 @@ All 23 consolidated tools follow a Blender/Roblox-style `action` dispatcher patt
    - Keep default `target="ai_workspace"` / `"ai"`. UI takeover (`bbs_ui(action="open_dashboard")`, `target="user_ui"`, `bbs_render(action="screen")`) requires `mcpAllowUserControl=true`.
 
 3. **Build with exact schemas.**
+   - Wrap multi-tool edits in `bbs_session(action="task_begin", label="...")` ... `bbs_session(action="task_end")` so the user can undo the entire task with a single `Ctrl+Z`.
+   - Pack multiple edits into one `bbs_batch` call (single main-thread pass, coalesced disk save) instead of spamming individual tool calls.
    - Timeline rate is **20 ticks/sec** (`duration = seconds * 20`). Indices (`replayIndex`, `clipIndex`, `index`) are **0-based**.
    - Create a path camera with `bbs_clip(action="add", timeline="camera", type="bbs:path", tick, duration)` first, then add points with `bbs_clip(action="path", clipIndex, subAction="add", ...)`.
    - Set/keyframe actor transforms and form properties with `bbs_keyframe`.
@@ -48,7 +50,7 @@ All 23 consolidated tools follow a Blender/Roblox-style `action` dispatcher patt
 | `mc_world` `set_time` | Pass integer ticks (`12600`) or preset (`"day"`, `"noon"`, `"night"`, `"midnight"`). Numeric string `"6000"` throws. |
 | `data` parameter | Raw SNBT string (e.g. `"{selector:0}"`), NEVER a raw JSON object. Prefer structured `properties` maps where available. |
 | Chat in POV clips | `bbs_clip` with `timeline="actions"` blocks `bbs:chat`. Use `bbs_clip(action="add", timeline="pov_actions", type="chat")` + `clip_keyframe` on `executed_text`. |
-| Batching | `bbs_batch` accepts `steps: [{tool, arguments}]` with `$prev.<key>` and `$step[i].<key>` top-level value substitution. Never mix `bbs_export` into a preview batch. |
+| Batching & Undo | `bbs_batch` accepts `steps: [{tool, arguments}]` with `$prev.<key>` and `$step[i].<key>` top-level value substitution and coalesces film saves into one pass. Wrap multi-call tasks in `bbs_session(action="task_begin")` / `task_end` for unified `Ctrl+Z`. Never mix `bbs_export` into a preview batch. |
 
 ## Minimal Verified Pattern
 

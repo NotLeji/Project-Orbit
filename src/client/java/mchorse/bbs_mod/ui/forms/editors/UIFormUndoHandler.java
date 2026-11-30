@@ -129,7 +129,10 @@ public class UIFormUndoHandler
         {
             ValueChangeUndo change = (ValueChangeUndo) anotherUndo;
 
-            this.uiElement.getRoot().applyAllUndoData(change.getUIData(redo));
+            if (this.uiElement != null && this.uiElement.getRoot() != null && change.getUIData(redo) != null)
+            {
+                this.uiElement.getRoot().applyAllUndoData(change.getUIData(redo));
+            }
         }
     }
 

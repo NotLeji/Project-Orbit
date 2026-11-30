@@ -13,6 +13,7 @@ import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.utils.UILabel;
 import mchorse.bbs_mod.ui.utils.UI;
 
+import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -138,9 +139,23 @@ public class UIMcpSettingsRow implements UISettingsLayout.IValueRow
             feedbackLabel.label = UIKeys.MCP_COPIED;
         });
 
+        UIButton copySkillPromptBtn = new UIButton(UIKeys.MCP_COPY_SKILL_PROMPT, (b) ->
+        {
+            try
+            {
+                Path skillDir = McpHarnessInstaller.exportSkillToSettings();
+                Window.setClipboard(McpHarnessInstaller.buildSkillCopyPrompt(skillDir));
+                feedbackLabel.label = UIKeys.MCP_SKILL_COPIED.format(skillDir.toString());
+            }
+            catch (Exception e)
+            {
+                feedbackLabel.label = IKey.constant("Failed to export skill: " + e.getMessage());
+            }
+        });
+
         elements.add(statusLabel);
         elements.add(regenBtn);
-        elements.add(UI.row(4, 0, 20, copyConfigBtn, copyPromptBtn));
+        elements.add(UI.row(4, 0, 20, copyConfigBtn, copyPromptBtn, copySkillPromptBtn));
         elements.add(UI.label(UIKeys.MCP_AUTO_INSTALL, 0).labelAnchor(0, 0.5F));
         elements.add(UI.row(4, 0, 20, ompBtn, opencodeBtn));
         elements.add(UI.row(4, 0, 20, claudeBtn, antigravityBtn));

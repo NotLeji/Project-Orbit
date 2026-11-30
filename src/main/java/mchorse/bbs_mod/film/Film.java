@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.film;
 
 import mchorse.bbs_mod.BBSMod;
+import mchorse.bbs_mod.camera.clips.ClipFactoryData;
 import mchorse.bbs_mod.data.migration.FilmStableIds;
 import mchorse.bbs_mod.data.migration.SaveVersion;
 import mchorse.bbs_mod.data.types.BaseType;
@@ -14,7 +15,9 @@ import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.settings.values.numeric.ValueLong;
 import mchorse.bbs_mod.utils.categories.Categories;
+import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.Clips;
+import mchorse.bbs_mod.utils.factory.MapFactory;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 
 import java.time.DateTimeException;
@@ -26,8 +29,8 @@ import java.util.Locale;
 
 public class Film extends ValueGroup
 {
-    public final Clips camera = new Clips("camera", BBSMod.getFactoryCameraClips());
-    public final Replays replays = new Replays("replays");
+    public final Clips camera;
+    public final Replays replays;
     /**
      * The replay list's folders: their order, whether they are open, and the empty ones that
      * would otherwise not exist at all. What folder a replay is in is on the replay
@@ -63,7 +66,16 @@ public class Film extends ValueGroup
 
     public Film()
     {
+        this(BBSMod.getFactoryCameraClips(), BBSMod.getFactoryActionClips());
+    }
+
+
+    public Film(MapFactory<Clip, ClipFactoryData> cameraFactory, MapFactory<Clip, ClipFactoryData> actionFactory)
+    {
         super("");
+
+        this.camera = new Clips("camera", cameraFactory);
+        this.replays = new Replays("replays", actionFactory);
 
         /* The server drives the actors from the replays — their keyframes, properties, action
          * clips and flags — so any edit in that subtree has to reach its copy of the film. One

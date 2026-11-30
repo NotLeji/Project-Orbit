@@ -3106,6 +3106,8 @@
 	"bbs.ui.mcp.installed": "Installed",
 	"bbs.ui.mcp.copy_config": "Copy Config",
 	"bbs.ui.mcp.copy_prompt": "Copy Prompt",
+	"bbs.ui.mcp.copy_skill_prompt": "Copy Skill Prompt",
+	"bbs.ui.mcp.skill_copied": "Skill exported to %s and prompt copied",
 	"bbs.ui.mcp.copied": "Copied to clipboard",
 	"bbs.config.pov.title": "POV",
 	"bbs.config.pov.tooltip": "First-person POV recording, playback, and cursor defaults",

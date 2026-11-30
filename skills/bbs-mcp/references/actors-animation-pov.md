@@ -1,75 +1,80 @@
-# BBS MCP Reference: Actors, Replays, Animation, Rigging & POV (26 Tools)
+# BBS MCP Reference: Actors, Keyframes, Forms, Poses & POV (4 Tools)
 
 Conventions across this file:
-- Always address replays by 0-based integer **`replayIndex`** (never `replayId`, which is output-only).
-- Address nested body parts (`formPath`, `parentPath`) by `/`-joined **stable `partId`s** (from `bbs_body_parts(action="list")`), NOT list indices.
-- Rotations in `bbs_pose`, `bbs_body_parts`, and `bbs_ik_constraints` default to **degrees** (`radians=false`).
-- Replay keyframes and form property tracks use **film-absolute** ticks (20 TPS). Camera clip keyframes (`bbs_camera_clip_keyframe`) use **clip-relative** ticks.
+- Always address replays by 0-based integer **`replayIndex`** (default `0` when omitted if a replay exists).
+- Address nested body parts (`formPath`, `parentPath`) by `/`-joined **stable `partId`s** (from `bbs_form(action="parts_list")`), NOT list indices.
+- Rotations in `bbs_form` and `bbs_pose` default to **degrees** (`radians=false`).
+- Film entity & form keyframes use **film-absolute** ticks (20 TPS). Camera/action/POV clip keyframes via `bbs_clip` use **clip-relative** ticks.
 
 ---
 
-## 1. Replays & Entity Keyframes (9 Tools)
+## 1. Replays & Actor Operations (`bbs_actor`)
 
-| Tool | Mode | Parameters (`*` required) | Gotchas |
-|---|---|---|---|
-| `bbs_replay_list` | read | `id*` | Returns 0-based `index`, `label`, `nameTag`, `enabled`, `actor`, `fp`, `povHandPhysics`, `povEnabled`, `formId`. |
-| `bbs_replay_add` | write | `id*`, `formId` (default `"bbs:model"`), `model` (string), `label`, `x`, `y`, `z` (num) | Prefixless `formId` gets `bbs:`. `x/y/z` insert keyframes at tick `0F` only if provided. Returns `replayIndex` + `replayId`. |
-| `bbs_replay_remove` | write | `id*`, `replayIndex*` | 0-based index; shifts later indices! |
-| `bbs_replay_duplicate` | write | `id*`, `replayIndex*` | Deep copies data; appended at `size - 1`. |
-| `bbs_replay_set` | write | `id*`, `replayIndex*`, `label`, `nameTag`, `enabled`, `actor`, `fp`, `povHandPhysics`, `povEnabled`, `povCameraShake` (bool), `formId`, `model` | Passing `model` without `formId` is **silently ignored** if current form is not a `ModelForm`. |
-| `bbs_replay_add_keyframe` | write | `id*`, `replayIndex*`, `channel*`, `tick*` (num), `value*` (primitive), `interp` (opt, strict lowercase) | Accepts `DOUBLE/FLOAT/INTEGER/LONG/BOOLEAN/STRING` primitives only (rejects `ITEM_STACK`, `TRANSFORM`, `POSE`, `bbs:look_at`). Throws on unknown `interp`. |
-| `bbs_keyframes_add_bulk` | write | `id*`, `replayIndex*`, `entries*`: `[{channel*, tick*, value*, interp?}]` | Use `entries` array (NOT `channels` map). Saves once after loop. Strict `interp` validation (throws on typos). |
-| `bbs_keyframe_list` | read | `id*`, `replayIndex*`, `channel` (opt) | Omits empty channels when `channel` omitted. |
-| `bbs_keyframe_delete` | write | `id*`, `replayIndex*`, `channel*`, `index` (int) OR `tick` (num) | `index` checked first. `tick` removes **first** match within `< 0.001F` (returns `removedIndex: -1` if none). |
+- `list`: Lists all replays in the film (`index`, `id`, `label`, `nameTag`, `enabled`, `actor`, `fp`, `povHandPhysics`, `povEnabled`, `formId`).
+- `get`: Inspect detailed replay properties & channel counts at `replayIndex`.
+- `add`: `formId` (default `"bbs:model"`), `model`, `label`, `x/y/z` (insert tick `0F` position keyframes if passed). Returns `replayIndex` + `replayId`.
+- `place`: Headless brush formation placement at `(x, y, z)` (`yaw`, `pitch`, `tick`, `brushMode`: `single | circle | ring | arc | square | grid | line | spiral | scatter`, `radius`, `count`, `spacing`, `seed`). Uses `formId`/`model`/`label`/`category` or clones `replayIndex`. Returns `createdIndices` + `replayIds`.
+- `set`: `replayIndex*`, `label`, `nameTag`, `enabled`, `actor`, `fp`, `povHandPhysics`, `povEnabled`, `povCameraShake`, `formId`, `model`.
+- `batch_set`: Apply property updates (`{label?, nameTag?, enabled?, actor?, fp?, ...}`) to `indices` array (or all replays if omitted).
+- `remove`: `replayIndex*`.
+- `duplicate`: `replayIndex*` — Deep copies replay and `FormUtils.copy(form)`.
+- `bake`: `replayIndex` (default `0`), `mode` (`ik` [default] | `look_at` | `physics`), `targetReplayIndex` (`look_at`), `start`, `end`, `step` (default `1`), `tips` (`ik`), `disable` (`ik`). Saves automatically via `FilmBridge`.
 
-### Supported `ReplayKeyframes` Channels
+---
+
+## 2. Unified Keyframes & Curve Operations (`bbs_keyframe`)
+
+Edits entity channels (`source="replay_entity"`), form property tracks (`source="replay_property"`), or camera clip channels (`source="camera_clip"`):
+- `list`: List keyframes on `channel` (or summary of populated channels if `channel` omitted).
+- `tracks`: List all entity channels and populated `properties` tracks (`TrackId` keys such as `pose.bones.right_arm`, `transform`, `color`, `visible`) on `replayIndex`.
+- `set`: Insert/overwrite a single keyframe at `tick` with `value` and optional lowercase `interp`.
+- `set_bulk`: `entries*`: `[{channel?, property?, tick*, value*, interp?}]` — Bulk insert keyframes cleanly and save once.
+- `delete`: Remove keyframe by `index` (0-based) or `tick`.
+- `curve`: `action` keyframe curve ops via `subAction*` (`set_interp`) — set `interp` and cubic/bezier/shape parameters (`v1..v4`, `lx/ly/rx/ry`, `duration`, `motionShift`, `shape`).
+- `simplify`: Remove redundant collinear keyframes in channel.
+- `shift`: Shift keyframes in channel by `offset` ticks.
+- `insert_space`: Shift keyframes >= `where` by `ticks`.
+- `copy_range`: Copy `[rangeStart..rangeEnd]` keyframes to `destTick`.
+
+### Supported `ReplayKeyframes` Entity Channels
 - Position / Velocity (`DOUBLE`): `x`, `y`, `z`, `vX`, `vY`, `vZ`
-- Rotation (`DOUBLE`, degrees): `yaw`, `pitch`, `headYaw`, `bodyYaw` (North = `-Z`, yaw `180`; South = `+Z`, yaw `0`; East = `+X`, yaw `-90`; West = `-X`, yaw `90`)
+- Rotation (`DOUBLE`, degrees): `yaw`, `pitch`, `headYaw`, `bodyYaw` (North = `-Z` / `180`, South = `+Z` / `0`, East = `+X` / `-90`, West = `-X` / `90`)
 - State flags (`DOUBLE`, `> 0` = on): `sneaking`, `sprinting`, `grounded`, `swimming`, `riding`, `flying`, `gliding`
 - Dynamics (`DOUBLE`): `fall`, `damage`, `leaning`, `roll`
 - LookTrack (`DOUBLE`): `bbs:look_yaw`, `bbs:look_pitch`
-- Hotbar (`INTEGER`): `selected_slot` (`0..8`)
-- POV booleans/strings: `hotbar_visible`, `pov_hand_visible` (`BOOLEAN`), `pov_hand_model` (`STRING`)
-- **Not writable via `bbs_replay_add_keyframe`**: `item_slot_*`, `item_off_hand`, `item_head/chest/legs/feet`, `bbs:look_at`, `hotbar_layout`, `pov_hand_pose`.
+- Hotbar & POV (`INTEGER`/`BOOLEAN`/`STRING`): `selected_slot` (`0..8`), `hotbar_visible`, `pov_hand_visible`, `pov_hand_model`
 
 ---
 
-## 2. Models, Forms, Poses, Body Parts & Property Tracks (11 Tools)
+## 3. Forms, Models, Body Parts & Morphs (`bbs_form`)
 
-| Tool | Mode | Parameters (`*` required) | Gotchas |
-|---|---|---|---|
-| `bbs_form_list_models` | read | *(none)* | Lists all available client model keys. |
-| `bbs_model_search` | read | `query` (opt substring) | Case-insensitive substring search over model keys. |
-| `bbs_model_inspect` | read | `model*` | **Always call before `bbs_pose` / `bbs_body_parts` / `bbs_ik_constraints`.** Returns exact skeleton bone names, rest translations, animations, shape keys, anchor, materials, and default/sneaking pose bones. |
-| `bbs_form_types` | read | `type` (opt) | Lists all form types, or inspects property schema (`valueClass` + default SNBT) of one form type. |
-| `bbs_form_inspect` | read | `id`, `replayIndex` (default `0`) | Full serialized SNBT of replay's form. |
-| `bbs_form_set` | write | `replayIndex*`, `id`, `model`, `color` (hex), `scale` (uniform), `name`, `hp`, `pose` (SNBT), `properties` (object) | `model`/`pose` silently ignored if not `ModelForm`; unknown keys in `properties` silently skipped. |
-| `bbs_form_set_property` | write | `replayIndex*`, `property*`, `value*` (string), `id` | Top-level property on replay form only; parses non-strings via SNBT `DataToString`. |
-| `bbs_form_duplicate` | write | `replayIndex*`, `id` | Duplicates replay with explicit `FormUtils.copy`. |
-| `bbs_pose` | write | `id*`, `replayIndex*`, `action*` (`get\|set_bone\|reset\|keyframe_bone\|keyframe_pose\|list_tracks\|actions_set`), `formPath`, `overlay` (bool), `radians` (bool, default `false`), `bone`, `bones` (map `bone -> {translate\|t, rotate\|r, scale\|s, fix, visible, color, lighting}`, or array of bone names for `reset`), `translate`/`rotate`/`scale`, `tick`, `interp`, `entries` (`[{bone, tick, translate\|t?, rotate\|r?, scale\|s?, fix?, visible?, color?, lighting?, interp?}]`), `fromCurrent` (bool, default `true`), `slot`/`name`/`loop`/`speed`/`fade`/`remove` (`actions_set`) | **Gotchas:** (1) `keyframe_bone` writes `pose.bones.<bone>`, **ignores `overlay`**, and initializes from a blank `PoseTransform`; (2) `keyframe_pose` writes whole `pose` / `pose_overlay`; (3) `actions_set` requires `ModelForm` (fails on `MobForm`); (4) `interp` is **case-sensitive with silent fallback to `linear`** (`cubic_inout`, not `cubic_in_out`!). |
-| `bbs_form_property_keyframe` | write | `id*`, `replayIndex*`, `action*` (`list\|set\|bulk\|delete`), `property*`, `formPath`, `tick` (float), `value` (primitive/object/array/SNBT), `interp`, `entries` (`[{tick, value, interp?}]`), `index` (int, for `delete`) | Targets `[<formPath>/]<property>` only (cannot target `pose.bones.*` — use `bbs_pose`). `interp` silently falls back to `linear`. `delete` uses `index` or `tick` (removes first match). |
-| `bbs_body_parts` | write | `id*`, `replayIndex*`, `action*` (`list\|add\|set\|remove\|reorder`), `parentPath`, `partId` (req `set`/`remove`/`reorder`), `formType` (req `add`), `bone`, `transform` (`{translate\|t, rotate\|r, scale\|s}`), `radians` (default `false`), `useTarget`, `inheritPosition`/`inheritRotation`/`inheritScale` (default `true`), `properties` (object, throws on unknown key), `index` (req `reorder`) | Use returned `partId` for nested `parentPath` / `formPath`. |
+- `types`: List registered form types (`type` optional to inspect property schema & defaults).
+- `models`: List/search installed model keys (`query`, `limit`).
+- `model_inspect`: `model*` — **Always call before `bbs_pose` / IK.** Returns exact bone hierarchy, rest translations, animations, shape keys, anchor, and materials.
+- `inspect`: Inspect replay or BodyPart form properties and child `parts` (`includeRawData` for SNBT).
+- `set`: Replace or edit a replay/BodyPart form (`type`, `model`, `texture`, `visible`, `name`, `color`, `scale`, `transform`, `properties` map, `replace`, or `formData` SNBT string).
+- `parts_list`: List child BodyParts (`parentPath` optional).
+- `part_add`: `formType*` (or `type`), `bone`, `transform` (`{translate|t, rotate|r, scale|s}`), `useTarget`, `inheritPosition`/`inheritRotation`/`inheritScale`, `properties`.
+- `part_set`: `partId*`, plus any `part_add` parameters.
+- `part_remove`: `partId*`.
+- `part_reorder`: `partId*`, `index*`.
+- `morph_get` / `morph_set` (`model` or SNBT `form`) / `morph_clear`: Control morph on `[BBS AI]` player (`target="ai"` default, or `target="user"` if `mcpAllowUserControl=true`).
 
 ---
 
-## 3. IK, Constraints, Baking & Morphs (3 Tools)
+## 4. Poses, Actions, IK & Constraints (`bbs_pose`)
 
-| Tool | Mode | Parameters (`*` required) | Gotchas |
-|---|---|---|---|
-| `bbs_ik_constraints` | write | `action*` (`ik_list\|ik_set\|ik_remove\|constraint_list\|constraint_set\|constraint_remove`), `id*`, `replayIndex` (default `0`), `formPath`, `bone` (req for set/remove), IK: `target*`, `poleTarget`, `chainLength`, `tipRotation`, `stretch`, `squash`, `classic`, `enabled` (default `true`), `pole`, `poleAngle` (deg), `softness` (`0..1`), `weight` (`0..1`); Constraints: `limits` (`[bool,bool,bool]`, **all `true` if omitted!**), `min`/`max` (`[x,y,z]` deg, default `-180`/`180`) | `ModelForm` only. Edits static `mf.bones` config (not keyframe tracks). |
-| `bbs_replay_bake` | write | `replayIndex*`, `id`, `target` (`ai_workspace` [default] \| `user_ui`), `mode` (`ik` [default] \| `look_at`), `targetReplayIndex` (default `0`, for `look_at`), `start` (default `0`), `end` (default camera duration), `step` (default `1`), `tips` (string array, `ik`), `disable` (bool, default `true`, `ik`) | Bakes IK or look-at channels into replay keyframes and saves. |
-| `bbs_morph` | write | `action*` (`get\|set\|clear`), `target` (`ai` [default] \| `user`), `form` (SNBT MapType, priority over `model`), `model` (model key shorthand) | Runs on server thread. Morphs `[BBS AI]` player (or human user if `mcpAllowUserControl=true`). |
+- `get`: Inspect current `pose`, `poseOverlay`, and `actions` slots (`formPath` optional).
+- `set_bone`: Edit one `bone` (`translate`/`rotate`/`scale`, `fix`, `visible`, `lighting`, `color`) or `bones` map (`bone -> {...}`) on `pose` (`overlay=true` for `pose_overlay`).
+- `reset`: Reset specific `bone`, `bones` array, or all pose bones.
+- `keyframe_bone`: Keyframe bone(s) at `tick` (`entries` supported) into `pose.bones.<bone>`.
+- `keyframe_pose`: Snapshot/keyframe full `pose` (or `pose_overlay` when `overlay=true`) at `tick`.
+- `list_tracks`: List all `replay.properties` keyframe tracks.
+- `actions_set`: Configure `ModelForm` action slot (`slot*`, `name`, `loop`, `speed`, `fade`, `tick`, `remove`).
+- `ik_list` / `ik_set` (`bone*`, `target*`, `poleTarget`, `chainLength`, `tipRotation`, `stretch`, `squash`, `classic`, `enabled`, `pole`, `poleAngle`, `softness`, `weight`) / `ik_remove` (`bone*`).
+- `constraint_list` / `constraint_set` (`bone*`, `limits` `[x,y,z]`, `min` `[x,y,z]`, `max` `[x,y,z]`) / `constraint_remove` (`bone*`).
 
----
-
-## 4. Replay Actions, POV Actions & Camera Clip Keyframes (3 Tools)
-
-| Tool | Mode | Parameters (`*` required) | Gotchas |
-|---|---|---|---|
-| `bbs_replay_actions` | write | `id*`, `replayIndex*`, `action*` (`list\|add\|set\|remove`), `clipIndex` (req `set`/`remove`), `type` (req `add`: `command\|place_block\|interact_block\|break_block\|use_item\|use_block_item\|release_use_item\|drop_item\|attack\|damage\|swipe\|bbs_physics:impulse\|bbs_physics:tear`), `tick` (int, req `add`), `duration` (int, default `1`), `layer`, `enabled`, `data` (**string** SNBT), `properties` (object) | **Blocks `bbs:chat`!** Use `bbs_pov_actions(type="chat")` instead. `data` MUST be a string (not a JSON object). No `add_keyframe`. Unknown keys in `properties` are silently ignored; strings in `properties` are quoted as `StringType`. |
-| `bbs_pov_actions` | write | Same as `bbs_replay_actions`, plus `action="add_keyframe"` (`clipIndex*`, `channel*`, `tick*` float, `value*`). `type` values: `gui\|chat\|boss_bar\|toast\|status_effects\|screen_effect\|view_particle\|particle_effect\|menu\|camera_shake` | `data` MUST be a string. For `type="chat"`, set text via `action="add_keyframe"` on `executed_text` (sent HUD/history message) or `chat_text` + `chat_bar_visible` (typing bar) — there is no `message` property. `add_keyframe` has **no `interp`** and **no delete** (inspect full SNBT via `list`). Pass JSON objects/numbers (not quoted SNBT strings) for structured `value`s like `gui_layout`. |
-| `bbs_camera_clip_keyframe` | write | `id*`, `clipIndex*`, `action*` (`list\|add\|delete`), `channel*`, `tick` (**clip-relative** float, req `add`, opt `delete`), `value` (req `add`), `keyframeIndex` (int, opt `delete`) | **Critical traps:** (1) `tick` is **relative to clip start** (`0..duration`), NOT film-absolute; (2) `delete` uses **`keyframeIndex`** (NOT `index`), and `tick` delete removes **all** matching ticks; (3) no `interp` param. |
-
-### `PovClip` Precedence & Channels
-- **Layer precedence**: Overwrite clips (`IdleClip`, non-empty `PathClip`, non-additive `KeyframeClip` with `x/y/z/yaw/pitch` keys) on a **higher or equal** layer override `PovClip`. Put `PovClip` on a **higher `layer`** (e.g. `layer: 1` above `layer: 0` `IdleClip`) to cut away, and set `selector` (int, 0-based `replayIndex`, `-1`=auto) via `data` or `properties`.
-- **Exact `PovClip` 28 channels** (clip-relative ticks): `fov_keyframes`, `perspective_keyframes`, `head_look_keyframes`, `first_person_model_keyframes`, `block_outline_keyframes`, `hands_keyframes`, `hud_keyframes`, `hud_game_mode_keyframes`, `hud_hearts_keyframes`, `hud_food_keyframes`, `hud_armor_keyframes`, `hud_air_keyframes`, `hud_experience_keyframes`, `hud_scale_keyframes`, `hud_x_keyframes`, `hud_y_keyframes`, `gui_keyframes`, `gui_scale_keyframes`, `gui_x_keyframes`, `gui_y_keyframes`, `death_message_keyframes`, `crosshair_keyframes`, `actions_keyframes`, `screen_effects_keyframes`, `cursor_keyframes`, `cursor_scale_keyframes`, `cursor_x_keyframes`, `cursor_y_keyframes`.
+### `PovClip` Precedence & 28 Channels (Edited via `bbs_clip`)
+- Add POV clips with `bbs_clip(action="add", timeline="camera", type="bbs:pov", layer=1, data="{selector:0}")`.
+- Overwrite clips (`IdleClip`, `PathClip`, `KeyframeClip`) on `layer >= PovClip.layer` override `PovClip`.
+- Exact `PovClip` channels (`bbs_clip(action="clip_keyframe")`): `fov_keyframes`, `perspective_keyframes`, `head_look_keyframes`, `first_person_model_keyframes`, `block_outline_keyframes`, `hands_keyframes`, `hud_keyframes`, `hud_game_mode_keyframes`, `hud_hearts_keyframes`, `hud_food_keyframes`, `hud_armor_keyframes`, `hud_air_keyframes`, `hud_experience_keyframes`, `hud_scale_keyframes`, `hud_x_keyframes`, `hud_y_keyframes`, `gui_keyframes`, `gui_scale_keyframes`, `gui_x_keyframes`, `gui_y_keyframes`, `death_message_keyframes`, `crosshair_keyframes`, `actions_keyframes`, `screen_effects_keyframes`, `cursor_keyframes`, `cursor_scale_keyframes`, `cursor_x_keyframes`, `cursor_y_keyframes`.
