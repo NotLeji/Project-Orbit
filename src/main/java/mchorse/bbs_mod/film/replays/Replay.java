@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.film.replays;
 
 import mchorse.bbs_mod.BBSMod;
+import mchorse.bbs_mod.camera.clips.ClipFactoryData;
 import mchorse.bbs_mod.data.migration.FormStableIds;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.actions.SuperFakePlayer;
@@ -25,6 +26,7 @@ import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.utils.categories.CategoryPath;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.Clips;
+import mchorse.bbs_mod.utils.factory.MapFactory;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import net.minecraft.entity.LivingEntity;
@@ -36,7 +38,7 @@ public class Replay extends ValueGroup
     public final ValueForm form = new ValueForm("form");
     public final ReplayKeyframes keyframes = new ReplayKeyframes("keyframes");
     public final FormProperties properties = new FormProperties("properties");
-    public final Clips actions = new Clips("actions", BBSMod.getFactoryActionClips());
+    public final Clips actions;
     public final RecordedPovActions povActions = new RecordedPovActions();
 
     public final ValueBoolean enabled = new ValueBoolean("enabled", true);
@@ -77,7 +79,15 @@ public class Replay extends ValueGroup
 
     public Replay(String id)
     {
+        this(id, BBSMod.getFactoryActionClips());
+    }
+
+
+    public Replay(String id, MapFactory<Clip, ClipFactoryData> actionFactory)
+    {
         super(id);
+
+        this.actions = new Clips("actions", actionFactory);
 
         this.add(this.form);
         this.add(this.keyframes);

@@ -8,6 +8,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -20,6 +21,7 @@ public class McpDispatcher
     private static final AtomicReference<Executor> serverExecutor = new AtomicReference<>();
     private static final AtomicReference<Executor> clientExecutor = new AtomicReference<>();
     private static final AtomicReference<MinecraftServer> serverRef = new AtomicReference<>();
+    private static final AtomicReference<BooleanSupplier> clientThreadCheck = new AtomicReference<>();
 
 
     public static void setServer(MinecraftServer server)
@@ -41,20 +43,42 @@ public class McpDispatcher
     }
 
 
+    public static void setClientThreadCheck(BooleanSupplier check)
+    {
+        clientThreadCheck.set(check);
+    }
+
+
+    private static boolean isOnClientThread()
+    {
+        BooleanSupplier check = clientThreadCheck.get();
+
+        return check != null && check.getAsBoolean();
+    }
+
+
+    private static boolean isOnServerThread()
+    {
+        MinecraftServer server = serverRef.get();
+
+        return server != null && server.isOnThread();
+    }
+
+
     public static <T> T runOnMain(Supplier<T> task)
     {
         Executor client = clientExecutor.get();
 
         if (client != null)
         {
-            return runWithTimeout(client, task, DEFAULT_TIMEOUT_MS);
+            return isOnClientThread() ? task.get() : runWithTimeout(client, task, DEFAULT_TIMEOUT_MS);
         }
 
         Executor server = serverExecutor.get();
 
         if (server != null)
         {
-            return runWithTimeout(server, task, DEFAULT_TIMEOUT_MS);
+            return isOnServerThread() ? task.get() : runWithTimeout(server, task, DEFAULT_TIMEOUT_MS);
         }
 
         return task.get();
@@ -70,7 +94,7 @@ public class McpDispatcher
             throw new IllegalStateException("Minecraft server is not running");
         }
 
-        return runWithTimeout(executor, task, DEFAULT_TIMEOUT_MS);
+        return isOnServerThread() ? task.get() : runWithTimeout(executor, task, DEFAULT_TIMEOUT_MS);
     }
 
 
@@ -83,7 +107,7 @@ public class McpDispatcher
             throw new IllegalStateException("Minecraft client is not available");
         }
 
-        return runWithTimeout(executor, task, DEFAULT_TIMEOUT_MS);
+        return isOnClientThread() ? task.get() : runWithTimeout(executor, task, DEFAULT_TIMEOUT_MS);
     }
 
 

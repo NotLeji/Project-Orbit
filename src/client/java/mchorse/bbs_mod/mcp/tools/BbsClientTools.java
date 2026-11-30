@@ -26,6 +26,7 @@ import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.film.controller.ReplayPlacementMath;
 import mchorse.bbs_mod.ui.film.controller.ReplayPlacementTool;
 import mchorse.bbs_mod.ui.forms.FormThumbnailCache;
+import mchorse.bbs_mod.ui.forms.editors.UIFormUndoHandler;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.ui.model_blocks.UIModelBlockPanel;
@@ -151,6 +152,38 @@ public class BbsClientTools
             {
                 executeOnClient(() -> onFilmRenamedOnClient(oldId, newId));
             }
+
+
+            @Override
+            public void beginUndoTask(String label)
+            {
+                executeOnClient(() ->
+                {
+                    UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
+                    UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
+
+                    if (panel != null && panel.getUndoHandler() != null)
+                    {
+                        panel.getUndoHandler().beginMcpTask();
+                    }
+                });
+            }
+
+
+            @Override
+            public void endUndoTask()
+            {
+                executeOnClient(() ->
+                {
+                    UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
+                    UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
+
+                    if (panel != null && panel.getUndoHandler() != null)
+                    {
+                        panel.getUndoHandler().endMcpTask();
+                    }
+                });
+            }
         });
 
         McpToolHelpers.setClientAssetSupplier(BbsDirectorClientTools::supplyClientAssets);
@@ -178,11 +211,20 @@ public class BbsClientTools
                 return;
             }
 
-            Film film = BBSMod.getFilms().load(filmId);
+            McpToolHelpers.beginMcpMutation();
 
-            if (film != null)
+            try
             {
-                onFilmMutatedOnClient(filmId, film);
+                Film film = BBSMod.getFilms().load(filmId);
+
+                if (film != null)
+                {
+                    onFilmMutatedOnClient(filmId, film);
+                }
+            }
+            finally
+            {
+                McpToolHelpers.endMcpMutation();
             }
         }));
         BbsCommonTools.setClientSessionSupplier(BbsClientExtraTools::getSessionStatus);
@@ -305,51 +347,34 @@ public class BbsClientTools
 
     private static void syncPanelWithFilm(UIFilmPanel panel, Film film)
     {
-        if (film != panel.getData())
-        {
-            int savedCursor = panel.getCursor();
-            int savedPov = panel.getController() != null ? panel.getController().getPovMode() : 0;
-            panel.fill(film);
-            panel.setCursor(savedCursor);
+        UIFormUndoHandler.setBatchLock(true);
+        McpToolHelpers.beginMcpMutation();
 
-            if (panel.getController() != null)
+        try
+        {
+            Film target = panel.getData();
+
+            if (film != target && target != null)
             {
-                panel.getController().setPov(savedPov);
+                target.preNotify();
+                target.fromData(film.toData());
+                target.setId(film.getId());
+                target.postNotify();
+            }
+
+            Film active = panel.getData() != null ? panel.getData() : film;
+
+            panel.syncEditorsFromFilm(active, true);
+
+            if (panel.getController() != null && panel.getController().editorController != null)
+            {
+                FilmScenes.onShutdown(panel.getController().editorController);
             }
         }
-        else
+        finally
         {
-            panel.getRunner().setWork(film.camera);
-            panel.cameraEditor.setClips(film.camera);
-            panel.cameraEditor.fillData();
-            panel.replayEditor.setFilm(film);
-
-            if (panel.actionEditor != null)
-            {
-                Replay selected = panel.replayEditor.getReplay();
-                panel.actionEditor.setClips(selected == null ? null : selected.actions);
-                panel.actionEditor.fillData();
-            }
-
-            if (panel.povEditor != null)
-            {
-                panel.povEditor.setFilm(film);
-            }
-
-            if (panel.getController() != null)
-            {
-                panel.getController().createEntities();
-            }
-        }
-
-        if (panel.getController() != null && panel.getController().editorController != null)
-        {
-            FilmScenes.onShutdown(panel.getController().editorController);
-        }
-
-        if (panel.preview != null)
-        {
-            panel.preview.syncFromFilm(film);
+            McpToolHelpers.endMcpMutation();
+            UIFormUndoHandler.setBatchLock(false);
         }
     }
 

@@ -5,7 +5,9 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import mchorse.bbs_mod.BBSMod;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,12 +16,71 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
 /**
- * Auto-installs BBS MCP server configuration into supported AI harness config files.
+ * Auto-installs BBS MCP server configuration and skill files into supported AI harness config directories.
  */
 public class McpHarnessInstaller
 {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
     private static final DateTimeFormatter TS_FMT = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
+    private static final String[] SKILL_TOPICS = {
+        "film-camera-export",
+        "actors-animation-pov",
+        "world-lights-physics",
+        "ai-player-workspace-vision"
+    };
+
+
+    public static Path getDefaultSettingsSkillPath()
+    {
+        return BBSMod.getSettingsFolder().toPath().resolve("mcp_skill/bbs-mcp");
+    }
+
+
+    public static Path getSkillPath(Harness harness)
+    {
+        Path home = Path.of(System.getProperty("user.home"));
+
+        return switch (harness)
+        {
+            case OMP -> home.resolve(".omp/agent/skills/bbs-mcp");
+            case OPENCODE -> home.resolve(".config/opencode/skills/bbs-mcp");
+            case CLAUDE_CODE -> home.resolve(".claude/skills/bbs-mcp");
+            case ANTIGRAVITY -> home.resolve(".gemini/config/skills/bbs-mcp");
+        };
+    }
+
+
+    public static Path exportSkillToSettings() throws IOException
+    {
+        return exportSkillTo(getDefaultSettingsSkillPath());
+    }
+
+
+    public static Path exportSkillTo(Path targetDir) throws IOException
+    {
+        Path refsDir = targetDir.resolve("references");
+        Files.createDirectories(refsDir);
+
+        String skillMd = "---\n"
+            + "name: bbs-mcp\n"
+            + "description: Use when operating the Minecraft BBS Orbit MCP server to inspect worlds, build films, animate actors, place cameras, lights, or physics, preview frames, or export videos, especially when tempted to guess tool parameters, skip visual inspection, or touch user UI.\n"
+            + "---\n\n"
+            + McpGuide.readTopic("overview")
+            + "\n\n## Bundled References\n"
+            + "- `references/film-camera-export.md`\n"
+            + "- `references/actors-animation-pov.md`\n"
+            + "- `references/world-lights-physics.md`\n"
+            + "- `references/ai-player-workspace-vision.md`\n";
+
+        Files.writeString(targetDir.resolve("SKILL.md"), skillMd, StandardCharsets.UTF_8);
+
+        for (String topic : SKILL_TOPICS)
+        {
+            Files.writeString(refsDir.resolve(topic + ".md"), McpGuide.readTopic(topic), StandardCharsets.UTF_8);
+        }
+
+        return targetDir;
+    }
 
 
     public static Path getConfigPath(Harness harness)
@@ -71,7 +132,8 @@ public class McpHarnessInstaller
 
             JsonObject expected = buildEntry(harness, port, token);
 
-            return expected.equals(container.getAsJsonObject("bbs"));
+            return expected.equals(container.getAsJsonObject("bbs"))
+                && Files.exists(getSkillPath(harness).resolve("SKILL.md"));
         }
         catch (Exception e)
         {
@@ -82,11 +144,17 @@ public class McpHarnessInstaller
 
     public static InstallResult install(Harness harness, int port, String token)
     {
-        return installToPath(harness, getConfigPath(harness), port, token);
+        return installToPath(harness, getConfigPath(harness), getSkillPath(harness), port, token);
     }
 
 
     public static InstallResult installToPath(Harness harness, Path targetPath, int port, String token)
+    {
+        return installToPath(harness, targetPath, null, port, token);
+    }
+
+
+    public static InstallResult installToPath(Harness harness, Path targetPath, Path skillDir, int port, String token)
     {
         try
         {
@@ -139,6 +207,13 @@ public class McpHarnessInstaller
             container.add("bbs", buildEntry(harness, port, token));
             Files.writeString(targetPath, GSON.toJson(root) + "\n", StandardCharsets.UTF_8);
 
+            if (skillDir != null)
+            {
+                exportSkillTo(skillDir);
+
+                return new InstallResult(true, "Installed MCP + bbs-mcp skill to " + targetPath + " & " + skillDir, backupPath);
+            }
+
             return new InstallResult(true, "Installed to " + targetPath, backupPath);
         }
         catch (Exception e)
@@ -177,6 +252,16 @@ public class McpHarnessInstaller
         sb.append(buildGenericConfigJson(port, token)).append("\n");
 
         return sb.toString();
+    }
+
+
+    public static String buildSkillCopyPrompt(Path skillDir)
+    {
+        return "Install the BBS Orbit MCP skill (`bbs-mcp`) from `" + skillDir + "`:\n"
+            + "1. Copy the entire folder `" + skillDir + "` (including `SKILL.md` and `references/`) into your agent's skills directory "
+            + "(for example `~/.omp/agent/skills/bbs-mcp`, `~/.config/opencode/skills/bbs-mcp`, `~/.claude/skills/bbs-mcp`, or `~/.gemini/config/skills/bbs-mcp`).\n"
+            + "2. Read `SKILL.md` and the relevant `references/*.md` files before calling any BBS MCP tools.\n"
+            + "3. Wrap multi-step edits in `bbs_session(action=\"task_begin\")` / `task_end` and batch edits with `bbs_batch`.\n";
     }
 
 

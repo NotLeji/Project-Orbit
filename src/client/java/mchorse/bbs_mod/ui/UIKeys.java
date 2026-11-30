@@ -1958,6 +1958,8 @@ public class UIKeys
     public static final IKey MCP_INSTALLED = L10n.lang("bbs.ui.mcp.installed");
     public static final IKey MCP_COPY_CONFIG = L10n.lang("bbs.ui.mcp.copy_config");
     public static final IKey MCP_COPY_PROMPT = L10n.lang("bbs.ui.mcp.copy_prompt");
+    public static final IKey MCP_COPY_SKILL_PROMPT = L10n.lang("bbs.ui.mcp.copy_skill_prompt");
+    public static final IKey MCP_SKILL_COPIED = L10n.lang("bbs.ui.mcp.skill_copied");
     public static final IKey MCP_COPIED = L10n.lang("bbs.ui.mcp.copied");
 
     /* Key collections */

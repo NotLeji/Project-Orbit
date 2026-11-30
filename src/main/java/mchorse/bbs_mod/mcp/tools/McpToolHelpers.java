@@ -4,14 +4,18 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import mchorse.bbs_mod.BBSMod;
+import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.mcp.McpDispatcher;
 
-import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiPredicate;
 
 /**
  * Shared argument parsing, schema builders, film resolution, and common-to-client bridges
@@ -19,12 +23,145 @@ import java.util.List;
  */
 public final class McpToolHelpers
 {
+    private static final Object BATCH_LOCK = new Object();
+    private static final Map<String, Film> pendingBatchSaves = new LinkedHashMap<>();
+    private static final AtomicInteger mcpMutationDepth = new AtomicInteger(0);
+
+    private static int batchDepth = 0;
+
     private static volatile FilmBridge filmBridge;
+    private static volatile BiPredicate<String, MapType> filmSaver;
     private static volatile ClientAssetSupplier clientAssetSupplier;
     private static volatile ClientModelBridge clientModelBridge;
     private static volatile ClientBakeBridge clientBakeBridge;
     private static volatile ClientPhysicsBridge clientPhysicsBridge;
     private static volatile ClientRecordBridge clientRecordBridge;
+
+
+    public static void setFilmSaver(BiPredicate<String, MapType> saver)
+    {
+        filmSaver = saver;
+    }
+
+
+    public static boolean writeFilmData(String id, MapType data)
+    {
+        BiPredicate<String, MapType> saver = filmSaver;
+
+        if (saver != null)
+        {
+            return saver.test(id, data);
+        }
+
+        return BBSMod.getFilms().save(id, data);
+    }
+
+
+    public static void beginMcpMutation()
+    {
+        mcpMutationDepth.incrementAndGet();
+    }
+
+
+    public static void endMcpMutation()
+    {
+        mcpMutationDepth.updateAndGet((d) -> Math.max(0, d - 1));
+    }
+
+
+    public static boolean isMcpMutationActive()
+    {
+        return mcpMutationDepth.get() > 0;
+    }
+
+
+    public static void beginBatch()
+    {
+        synchronized (BATCH_LOCK)
+        {
+            batchDepth++;
+        }
+    }
+
+
+    public static void endBatch()
+    {
+        flushFilms(drainPendingBatchSaves(true));
+    }
+
+
+    public static void flushBatchSaves()
+    {
+        flushFilms(drainPendingBatchSaves(false));
+    }
+
+
+    private static Map<String, Film> drainPendingBatchSaves(boolean decrementDepth)
+    {
+        synchronized (BATCH_LOCK)
+        {
+            if (decrementDepth && batchDepth > 0)
+            {
+                batchDepth--;
+            }
+
+            if ((decrementDepth && batchDepth != 0) || pendingBatchSaves.isEmpty())
+            {
+                return null;
+            }
+
+            Map<String, Film> toFlush = new LinkedHashMap<>(pendingBatchSaves);
+            pendingBatchSaves.clear();
+
+            return toFlush;
+        }
+    }
+
+
+    public static void dropPendingBatchSave(String id)
+    {
+        if (id == null || id.isEmpty())
+        {
+            return;
+        }
+
+        synchronized (BATCH_LOCK)
+        {
+            pendingBatchSaves.remove(id);
+        }
+    }
+
+
+    private static void flushFilms(Map<String, Film> toFlush)
+    {
+        if (toFlush == null || toFlush.isEmpty())
+        {
+            return;
+        }
+
+        McpDispatcher.runOnMain(() ->
+        {
+            for (Map.Entry<String, Film> entry : toFlush.entrySet())
+            {
+                writeAndNotifyFilm(entry.getKey(), entry.getValue());
+            }
+
+            return Boolean.TRUE;
+        });
+    }
+
+
+    private static boolean writeAndNotifyFilm(String resolvedId, Film film)
+    {
+        boolean saved = writeFilmData(resolvedId, film.toData().asMap());
+
+        if (filmBridge != null)
+        {
+            filmBridge.onFilmMutated(resolvedId, film);
+        }
+
+        return saved;
+    }
 
 
     public static void setFilmBridge(FilmBridge bridge)
@@ -167,14 +304,18 @@ public final class McpToolHelpers
         }
 
         String resolvedId = (id != null && !id.isEmpty()) ? id : film.getId();
-        boolean saved = BBSMod.getFilms().save(resolvedId, film.toData().asMap());
 
-        if (filmBridge != null)
+        synchronized (BATCH_LOCK)
         {
-            filmBridge.onFilmMutated(resolvedId, film);
+            if (batchDepth > 0)
+            {
+                pendingBatchSaves.put(resolvedId, film);
+
+                return true;
+            }
         }
 
-        return saved;
+        return writeAndNotifyFilm(resolvedId, film);
     }
 
 
@@ -337,6 +478,12 @@ public final class McpToolHelpers
         void onFilmDeleted(String id);
 
         void onFilmRenamed(String oldId, String newId);
+
+        default void beginUndoTask(String label)
+        {}
+
+        default void endUndoTask()
+        {}
     }
 
 

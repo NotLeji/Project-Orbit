@@ -19,6 +19,7 @@ import mchorse.bbs_mod.camera.clips.misc.TrackerClientClip;
 import mchorse.bbs_mod.camera.clips.misc.VideoClientClip;
 import mchorse.bbs_mod.fonts.FontManager;
 import mchorse.bbs_mod.mcp.McpDispatcher;
+import mchorse.bbs_mod.mcp.McpHarnessInstaller;
 import mchorse.bbs_mod.mcp.McpManager;
 import mchorse.bbs_mod.mcp.tools.BbsClientTools;
 import mchorse.bbs_mod.mcp.tools.McpAiVisionTools;
@@ -1196,18 +1197,31 @@ public class BBSModClient implements ClientModInitializer
             FormThumbnailCache.delete();
             McpVisionRenderer.destroy();
             McpManager.getInstance().stop();
+            McpDispatcher.setClientThreadCheck(null);
             McpDispatcher.setClientExecutor(null);
         });
         FilmEvents.SHUTDOWN.register((controller) -> ColorGradeRenderer.clearTrail());
         ClientLifecycleEvents.CLIENT_STARTED.register((e) ->
         {
-            McpDispatcher.setClientExecutor(MinecraftClient.getInstance());
+            MinecraftClient client = MinecraftClient.getInstance();
+
+            McpDispatcher.setClientExecutor(client);
+            McpDispatcher.setClientThreadCheck(client::isOnThread);
             MinecraftClientTools.register(McpManager.getInstance().getRegistry());
             BbsClientTools.register(McpManager.getInstance().getRegistry());
             McpAiVisionTools.register(McpManager.getInstance().getRegistry());
             McpAiWorkspaceTools.register(McpManager.getInstance().getRegistry());
             McpWorkspace.installHooks();
             McpManager.getInstance().syncWithSettings();
+
+            try
+            {
+                McpHarnessInstaller.exportSkillToSettings();
+            }
+            catch (Exception ex)
+            {
+                ex.printStackTrace();
+            }
             BBSRendering.setupFramebuffer();
 
             minecraftSourcePack = new MinecraftSourcePack();

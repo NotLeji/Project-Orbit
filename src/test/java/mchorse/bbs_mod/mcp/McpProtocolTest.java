@@ -1,7 +1,17 @@
 package mchorse.bbs_mod.mcp;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import mchorse.bbs_mod.data.types.MapType;
+import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.mcp.tools.BbsCommonTools;
+import mchorse.bbs_mod.mcp.tools.McpToolHelpers;
+import mchorse.bbs_mod.settings.values.core.ValueGroup;
+import mchorse.bbs_mod.ui.film.utils.UIFilmUndoHandler;
+import mchorse.bbs_mod.utils.undo.IUndo;
+import mchorse.bbs_mod.utils.undo.UndoManager;
 
 import java.io.BufferedReader;
 import java.io.InputStream;
@@ -324,8 +334,462 @@ public class McpProtocolTest
         }
 
         testDispatcherTimeout();
+        testDispatcherInlineSameThread();
+        testBatchCoalescingAndTaskHooks();
+        testUnifiedMcpTaskUndo();
+        testMixedBatchMainThreadFlushAndDropPending();
+        testMcpUndoIdleSealsWithoutTimers();
 
         System.out.println("McpProtocolTest PASSED");
+    }
+
+
+    private static void testMixedBatchMainThreadFlushAndDropPending() throws Exception
+    {
+        Film film = new Film(null, null);
+        film.setId("mixed_test");
+        film.replays.addReplay();
+
+        final Thread mainThread = new Thread(() -> {});
+        final Thread[] flushThread = {null};
+        final int[] saveCount = {0};
+
+        McpToolHelpers.FilmBridge prevBridge = McpToolHelpers.getFilmBridge();
+        McpDispatcher.setClientExecutor((r) ->
+        {
+            flushThread[0] = Thread.currentThread();
+            r.run();
+        });
+        McpDispatcher.setClientThreadCheck(() -> false);
+        McpToolHelpers.setFilmSaver((id, data) ->
+        {
+            saveCount[0]++;
+            flushThread[0] = Thread.currentThread();
+
+            return true;
+        });
+        McpToolHelpers.setFilmBridge(new McpToolHelpers.FilmBridge()
+        {
+            @Override
+            public String getActiveFilmId()
+            {
+                return "mixed_test";
+            }
+
+
+            @Override
+            public Film getOpenFilm(String id)
+            {
+                return "mixed_test".equals(id) ? film : null;
+            }
+
+
+            @Override
+            public void onFilmMutated(String id, Film f)
+            {}
+
+
+            @Override
+            public void onFilmOpened(String id, Film f, boolean openUi)
+            {}
+
+
+            @Override
+            public void onFilmClosed(String id)
+            {}
+
+
+            @Override
+            public void onFilmDeleted(String id)
+            {}
+
+
+            @Override
+            public void onFilmRenamed(String oldId, String newId)
+            {}
+        });
+
+        try
+        {
+            McpToolRegistry registry = new McpToolRegistry();
+            BbsCommonTools.register(registry);
+            registry.register(new McpTool("mc_world", "Mock server tool", false, new JsonObject(), (a) -> McpProtocol.textResult("{}")));
+
+            /* Mixed batch (has mc_world) runs on caller thread, but MUST flush via McpDispatcher.runOnMain */
+            final boolean[] ranViaClientExecutor = {false};
+            McpDispatcher.setClientExecutor((r) ->
+            {
+                ranViaClientExecutor[0] = true;
+                r.run();
+            });
+
+            JsonArray steps = new JsonArray();
+            JsonObject kfStep = new JsonObject();
+            kfStep.addProperty("tool", "bbs_keyframe");
+            JsonObject kfArgs = new JsonObject();
+            kfArgs.addProperty("action", "set");
+            kfArgs.addProperty("replayIndex", 0);
+            kfArgs.addProperty("channel", "x");
+            kfArgs.addProperty("tick", 5);
+            kfArgs.addProperty("value", 3D);
+            kfStep.add("arguments", kfArgs);
+            steps.add(kfStep);
+
+            JsonObject worldStep = new JsonObject();
+            worldStep.addProperty("tool", "mc_world");
+            worldStep.add("arguments", new JsonObject());
+            steps.add(worldStep);
+
+            JsonObject batchArgs = new JsonObject();
+            batchArgs.add("steps", steps);
+
+            registry.get("bbs_batch").getHandler().handle(batchArgs);
+
+            if (!ranViaClientExecutor[0] || saveCount[0] != 1)
+            {
+                throw new AssertionError("Expected mixed batch flush to dispatch through runOnMain once");
+            }
+
+            /* dropPendingBatchSave prevents stale deferred write */
+            McpToolHelpers.beginBatch();
+            McpToolHelpers.saveFilm("mixed_test", film);
+            McpToolHelpers.dropPendingBatchSave("mixed_test");
+            McpToolHelpers.endBatch();
+
+            if (saveCount[0] != 1)
+            {
+                throw new AssertionError("Expected dropPendingBatchSave to cancel deferred write, got saveCount=" + saveCount[0]);
+            }
+        }
+        finally
+        {
+            McpDispatcher.setClientThreadCheck(null);
+            McpDispatcher.setClientExecutor(null);
+            McpToolHelpers.setFilmSaver(null);
+            McpToolHelpers.setFilmBridge(prevBridge);
+        }
+    }
+
+
+    private static void testMcpUndoIdleSealsWithoutTimers()
+    {
+        Film film = new Film(null, null);
+        Replay r0 = film.replays.addReplay();
+        r0.label.set("v0");
+
+        final long[] nowMs = {10000L};
+        UIFilmUndoHandler handler = new UIFilmUndoHandler(null)
+        {
+            @Override
+            protected long currentTimeMs()
+            {
+                return nowMs[0];
+            }
+        };
+        film.preCallback((v, f) -> handler.handlePreValuesForFilm(film, v, f));
+
+        McpToolHelpers.beginMcpMutation();
+        try
+        {
+            r0.label.set("v1");
+        }
+        finally
+        {
+            McpToolHelpers.endMcpMutation();
+        }
+
+        /* Simulate 5s passing without UIFilmPanel rendering/calling handleTimers() */
+        nowMs[0] += 5000L;
+
+        McpToolHelpers.beginMcpMutation();
+        try
+        {
+            r0.label.set("v2");
+        }
+        finally
+        {
+            McpToolHelpers.endMcpMutation();
+        }
+
+        handler.sealMcpTaskUndo(film);
+
+        UndoManager<ValueGroup> um = handler.getUndoManager();
+
+        if (um.getTotalUndos() != 2)
+        {
+            throw new AssertionError("Expected 2 separate undo entries after idle gap without timers, got: " + um.getTotalUndos());
+        }
+
+        um.undo(film);
+
+        String revertedLabel = film.replays.getList().get(0).label.get();
+
+        if (!"v1".equals(revertedLabel))
+        {
+            throw new AssertionError("Expected first undo to revert v2 -> v1, got: " + revertedLabel);
+        }
+    }
+
+
+    private static void testUnifiedMcpTaskUndo()
+    {
+        Film film = new Film(null, null);
+        Replay r0 = film.replays.addReplay();
+        r0.label.set("before");
+        r0.keyframes.x.insert(0F, 1D);
+
+        UIFilmUndoHandler handler = new UIFilmUndoHandler(null);
+        film.preCallback((v, f) -> handler.handlePreValuesForFilm(film, v, f));
+
+        handler.beginMcpTask(film);
+
+        /* Simulate Tool Call 1: modify replay 0 */
+        McpToolHelpers.beginMcpMutation();
+        try
+        {
+            r0.label.set("after_step1");
+            r0.keyframes.x.insert(20F, 10D);
+        }
+        finally
+        {
+            McpToolHelpers.endMcpMutation();
+        }
+
+        /* Simulate Tool Call 2: add replay 1 and update description */
+        McpToolHelpers.beginMcpMutation();
+        try
+        {
+            Replay r1 = film.replays.addReplay();
+            r1.label.set("second");
+            film.description.set("edited_by_agent");
+        }
+        finally
+        {
+            McpToolHelpers.endMcpMutation();
+        }
+
+        /* Still zero undo entries mid-task before task_end / flush */
+        UndoManager<ValueGroup> um = handler.getUndoManager();
+
+        if (um.getTotalUndos() != 0)
+        {
+            throw new AssertionError("Expected 0 undo entries mid-task, got: " + um.getTotalUndos());
+        }
+
+        handler.endMcpTask(film);
+
+        if (um.getTotalUndos() != 1)
+        {
+            throw new AssertionError("Expected 1 unified undo entry for entire agent task, got: " + um.getTotalUndos());
+        }
+
+        if (!um.undo(film))
+        {
+            throw new AssertionError("Expected single undo() to succeed");
+        }
+
+        if (film.replays.getList().size() != 1
+            || !"before".equals(film.replays.getList().get(0).label.get())
+            || !"".equals(film.description.get()))
+        {
+            throw new AssertionError("Expected single Ctrl+Z to revert all task edits");
+        }
+
+        if (!um.redo(film))
+        {
+            throw new AssertionError("Expected single redo() to succeed");
+        }
+
+        if (film.replays.getList().size() != 2
+            || !"after_step1".equals(film.replays.getList().get(0).label.get())
+            || !"edited_by_agent".equals(film.description.get()))
+        {
+            throw new AssertionError("Expected single Ctrl+Y to reapply all task edits");
+        }
+    }
+
+
+    private static void testDispatcherInlineSameThread()
+    {
+        try
+        {
+            McpDispatcher.setClientExecutor((r) ->
+            {
+                throw new AssertionError("Should execute inline without queuing when already on target thread");
+            });
+            McpDispatcher.setClientThreadCheck(() -> true);
+
+            String result = McpDispatcher.runOnMain(() -> "inline-ok");
+
+            if (!"inline-ok".equals(result))
+            {
+                throw new AssertionError("Expected inline-ok, got: " + result);
+            }
+        }
+        finally
+        {
+            McpDispatcher.setClientThreadCheck(null);
+            McpDispatcher.setClientExecutor(null);
+        }
+    }
+
+
+    private static void testBatchCoalescingAndTaskHooks() throws Exception
+    {
+        Film film = new Film(null, null);
+        film.setId("batch_test");
+        Replay replay = film.replays.addReplay();
+        final int[] saveCount = {0};
+        final int[] mutatedCount = {0};
+        final int[] taskBegan = {0};
+        final int[] taskEnded = {0};
+
+        McpToolHelpers.FilmBridge prevBridge = McpToolHelpers.getFilmBridge();
+        McpToolHelpers.setFilmSaver((id, data) ->
+        {
+            saveCount[0]++;
+
+            return true;
+        });
+        McpToolHelpers.setFilmBridge(new McpToolHelpers.FilmBridge()
+        {
+            @Override
+            public String getActiveFilmId()
+            {
+                return "batch_test";
+            }
+
+
+            @Override
+            public Film getOpenFilm(String id)
+            {
+                return "batch_test".equals(id) ? film : null;
+            }
+
+
+            @Override
+            public void onFilmMutated(String id, Film f)
+            {
+                mutatedCount[0]++;
+            }
+
+
+            @Override
+            public void onFilmOpened(String id, Film f, boolean openUi)
+            {}
+
+
+            @Override
+            public void onFilmClosed(String id)
+            {}
+
+
+            @Override
+            public void onFilmDeleted(String id)
+            {}
+
+
+            @Override
+            public void onFilmRenamed(String oldId, String newId)
+            {}
+
+
+            @Override
+            public void beginUndoTask(String label)
+            {
+                taskBegan[0]++;
+            }
+
+
+            @Override
+            public void endUndoTask()
+            {
+                taskEnded[0]++;
+            }
+        });
+
+        try
+        {
+            McpToolRegistry registry = new McpToolRegistry();
+            BbsCommonTools.register(registry);
+
+            JsonObject taskBegin = new JsonObject();
+            taskBegin.addProperty("action", "task_begin");
+            taskBegin.addProperty("label", "animate");
+            registry.get("bbs_session").getHandler().handle(taskBegin);
+
+            JsonArray entries = new JsonArray();
+
+            for (int i = 0; i < 10; i++)
+            {
+                JsonObject e = new JsonObject();
+                e.addProperty("channel", "x");
+                e.addProperty("tick", i * 5);
+                e.addProperty("value", i * 2.0D);
+                entries.add(e);
+            }
+
+            JsonObject bulkArgs = new JsonObject();
+            bulkArgs.addProperty("action", "set_bulk");
+            bulkArgs.addProperty("replayIndex", 0);
+            bulkArgs.add("entries", entries);
+
+            JsonArray steps = new JsonArray();
+
+            for (int i = 0; i < 3; i++)
+            {
+                JsonObject kfArgs = new JsonObject();
+                kfArgs.addProperty("action", "set");
+                kfArgs.addProperty("replayIndex", 0);
+                kfArgs.addProperty("channel", "y");
+                kfArgs.addProperty("tick", i * 10);
+                kfArgs.addProperty("value", 64D + i);
+
+                JsonObject step = new JsonObject();
+                step.addProperty("tool", "bbs_keyframe");
+                step.add("arguments", kfArgs);
+                steps.add(step);
+            }
+
+            JsonObject bulkStep = new JsonObject();
+            bulkStep.addProperty("tool", "bbs_keyframe");
+            bulkStep.add("arguments", bulkArgs);
+            steps.add(bulkStep);
+
+            JsonObject batchArgs = new JsonObject();
+            batchArgs.add("steps", steps);
+
+            registry.get("bbs_batch").getHandler().handle(batchArgs);
+
+            JsonObject taskEnd = new JsonObject();
+            taskEnd.addProperty("action", "task_end");
+            registry.get("bbs_session").getHandler().handle(taskEnd);
+
+            if (saveCount[0] != 1)
+            {
+                throw new AssertionError("Expected 1 coalesced disk save for batch, got: " + saveCount[0]);
+            }
+
+            if (mutatedCount[0] != 1)
+            {
+                throw new AssertionError("Expected 1 coalesced onFilmMutated for batch, got: " + mutatedCount[0]);
+            }
+
+            if (replay.keyframes.x.getKeyframes().size() != 10 || replay.keyframes.y.getKeyframes().size() != 3)
+            {
+                throw new AssertionError("Expected 10 x keyframes and 3 y keyframes");
+            }
+
+            if (taskBegan[0] != 1 || taskEnded[0] != 1)
+            {
+                throw new AssertionError("Expected task_begin=1 and task_end=1, got " + taskBegan[0] + "/" + taskEnded[0]);
+            }
+        }
+        finally
+        {
+            McpToolHelpers.setFilmSaver(null);
+            McpToolHelpers.setFilmBridge(prevBridge);
+        }
     }
 
 

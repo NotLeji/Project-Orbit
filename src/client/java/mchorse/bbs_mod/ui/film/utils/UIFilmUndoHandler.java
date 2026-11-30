@@ -1,28 +1,192 @@
 package mchorse.bbs_mod.ui.film.utils;
 
+import mchorse.bbs_mod.data.types.BaseType;
+import mchorse.bbs_mod.data.types.MapType;
+import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.mcp.tools.McpToolHelpers;
 import mchorse.bbs_mod.network.ClientNetwork;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.settings.values.base.BaseValueGroup;
+import mchorse.bbs_mod.settings.values.core.ValueGroup;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.utils.undo.ValueChangeUndo;
 import mchorse.bbs_mod.ui.forms.editors.UIFormUndoHandler;
 import mchorse.bbs_mod.utils.Timer;
+import mchorse.bbs_mod.utils.undo.CompoundUndo;
+import mchorse.bbs_mod.utils.undo.IUndo;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 public class UIFilmUndoHandler extends UIFormUndoHandler
 {
+    private static final long MCP_TASK_IDLE_MS = 4000L;
+
     private Timer actionsTimer = new Timer(100);
     private Set<BaseValue> syncData = new HashSet<>();
+
+    private MapType mcpBeforeData;
+    private MapType mcpUiBefore;
+    private boolean mcpTaskExplicit;
+    private long mcpLastMutationMs;
+
+
+    /**
+     * Build a single unmergeable undo entry covering every changed top-level child of {@code film}
+     * between {@code beforeData} and its current state.
+     */
+    public static IUndo<ValueGroup> buildFilmDiffUndo(ValueGroup film, MapType beforeData, MapType uiBefore, MapType uiAfter)
+    {
+        if (film == null || beforeData == null)
+        {
+            return null;
+        }
+
+        List<ValueChangeUndo> changes = new ArrayList<>();
+
+        for (BaseValue child : film.getAll())
+        {
+            BaseType oldChild = beforeData.get(child.getId());
+            BaseType newChild = child.toData();
+
+            if (oldChild != null && !Objects.equals(oldChild, newChild))
+            {
+                ValueChangeUndo undo = new ValueChangeUndo(child.getPath(), oldChild, newChild);
+
+                undo.cacheBefore(uiBefore);
+                undo.uiAfter = uiAfter;
+                changes.add(undo);
+            }
+        }
+
+        if (changes.isEmpty())
+        {
+            return null;
+        }
+
+        if (changes.size() == 1)
+        {
+            return changes.get(0).noMerging();
+        }
+
+        return new CompoundUndo<>(changes.toArray(new IUndo[0])).noMerging();
+    }
+
 
     public UIFilmUndoHandler(UIFilmPanel panel)
     {
         super(panel);
     }
 
+
+    private Film getPanelFilm()
+    {
+        return this.uiElement instanceof UIFilmPanel panel ? panel.getData() : null;
+    }
+
+
+    public void beginMcpTask()
+    {
+        this.beginMcpTask(this.getPanelFilm());
+    }
+
+
+    public void beginMcpTask(Film film)
+    {
+        this.sealMcpTaskUndo(film);
+        this.mcpTaskExplicit = true;
+        this.mcpLastMutationMs = this.currentTimeMs();
+
+        if (film != null)
+        {
+            this.captureMcpBefore(film);
+        }
+    }
+
+
+    public void endMcpTask()
+    {
+        this.endMcpTask(this.getPanelFilm());
+    }
+
+
+    public void endMcpTask(Film film)
+    {
+        this.mcpTaskExplicit = false;
+        this.sealMcpTaskUndo(film);
+    }
+
+
+    public boolean sealMcpTaskUndo()
+    {
+        return this.sealMcpTaskUndo(this.getPanelFilm());
+    }
+
+
+    public boolean sealMcpTaskUndo(Film film)
+    {
+        if (this.mcpBeforeData == null)
+        {
+            return false;
+        }
+
+        MapType before = this.mcpBeforeData;
+        MapType uiBefore = this.mcpUiBefore;
+
+        this.mcpBeforeData = null;
+        this.mcpUiBefore = null;
+
+        if (film == null)
+        {
+            return false;
+        }
+
+        MapType uiAfter = this.uiElement != null && this.uiElement.getRoot() != null
+            ? this.uiElement.getRoot().collectAllUndoData()
+            : null;
+        IUndo<ValueGroup> undo = buildFilmDiffUndo(film, before, uiBefore, uiAfter);
+
+        if (undo == null)
+        {
+            return false;
+        }
+
+        this.undoManager.pushUndo(undo);
+        this.undoManager.markLastUndoNoMerging();
+
+        return true;
+    }
+
+
+    protected long currentTimeMs()
+    {
+        return System.currentTimeMillis();
+    }
+
+
+    private void captureMcpBefore(Film film)
+    {
+        if (this.mcpBeforeData == null && film != null)
+        {
+            this.mcpBeforeData = film.toData().asMap();
+            this.mcpUiBefore = this.uiElement != null && this.uiElement.getRoot() != null
+                ? this.uiElement.getRoot().collectAllUndoData()
+                : null;
+        }
+    }
+
+
     @Override
     public void handlePreValues(BaseValue baseValue, int flag)
+    {
+        this.handlePreValuesForFilm(this.getPanelFilm(), baseValue, flag);
+    }
+
+
+    public void handlePreValuesForFilm(Film film, BaseValue baseValue, int flag)
     {
         /* time_spent_active is a passive counter updated every second; it should not
          * pollute undo history with dozens of entries per minute */
@@ -38,7 +202,46 @@ public class UIFilmUndoHandler extends UIFormUndoHandler
             return;
         }
 
+        if (McpToolHelpers.isMcpMutationActive())
+        {
+            long now = this.currentTimeMs();
+
+            if (this.mcpBeforeData != null && !this.mcpTaskExplicit
+                && now - this.mcpLastMutationMs >= MCP_TASK_IDLE_MS)
+            {
+                this.sealMcpTaskUndo(film);
+            }
+
+            if (!this.cachedValues.isEmpty())
+            {
+                super.submitUndo(true);
+            }
+
+            this.captureMcpBefore(film);
+            this.mcpLastMutationMs = now;
+
+            return;
+        }
+
+        if (this.mcpBeforeData != null && !this.mcpTaskExplicit)
+        {
+            this.sealMcpTaskUndo(film);
+        }
+
         super.handlePreValues(baseValue, flag);
+    }
+
+
+    @Override
+    public void submitUndo(boolean force)
+    {
+        if (force && this.mcpBeforeData != null)
+        {
+            this.mcpTaskExplicit = false;
+            this.sealMcpTaskUndo();
+        }
+
+        super.submitUndo(force);
     }
 
 
@@ -80,12 +283,26 @@ public class UIFilmUndoHandler extends UIFormUndoHandler
     @Override
     protected void onUndoApplied(List<BaseValue> applied, boolean redo)
     {
+        boolean refreshFilmEditors = false;
+
         for (BaseValue value : applied)
         {
             if (collectSyncedTargets(value, this.syncData))
             {
                 this.actionsTimer.mark();
             }
+
+            String id = value.getId();
+
+            if ("replays".equals(id) || "camera".equals(id) || "replay_categories".equals(id))
+            {
+                refreshFilmEditors = true;
+            }
+        }
+
+        if (refreshFilmEditors && this.uiElement instanceof UIFilmPanel panel && panel.getData() != null)
+        {
+            panel.syncEditorsFromFilm(panel.getData(), false);
         }
     }
 
@@ -135,10 +352,15 @@ public class UIFilmUndoHandler extends UIFormUndoHandler
     {
         super.handleTimers();
 
+        if (this.mcpBeforeData != null && !this.mcpTaskExplicit
+            && this.currentTimeMs() - this.mcpLastMutationMs >= MCP_TASK_IDLE_MS)
+        {
+            this.sealMcpTaskUndo();
+        }
+
         if (this.actionsTimer.checkReset())
         {
             this.flushSyncData();
         }
     }
-
 }

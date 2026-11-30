@@ -7,6 +7,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonSyntaxException;
 import mchorse.bbs_mod.mcp.agent.McpAgentManager;
+import mchorse.bbs_mod.mcp.tools.McpToolHelpers;
 
 /**
  * JSON-RPC 2.0 protocol dispatcher for MCP requests.
@@ -310,6 +311,13 @@ public class McpProtocol
             return errorResponse(id, ERR_READ_ONLY, "MCP AI is paused by user (/bbs mcp resume)");
         }
 
+        boolean trackMutation = tool.isMutating() && !isPausedReadOnlyAction(name, args);
+
+        if (trackMutation)
+        {
+            McpToolHelpers.beginMcpMutation();
+        }
+
         try
         {
             JsonObject toolResult = tool.getHandler().handle(args);
@@ -323,6 +331,13 @@ public class McpProtocol
         catch (Throwable t)
         {
             return serverErrorResponse(id, t);
+        }
+        finally
+        {
+            if (trackMutation)
+            {
+                McpToolHelpers.endMcpMutation();
+            }
         }
     }
 

@@ -604,19 +604,32 @@ public class BbsFilmExtraTools
     private static JsonObject setBulkKeyframes(Film film, String source, JsonObject args)
     {
         JsonArray entries = BbsAnimationMcpTools.requireArray(args, "entries");
+        JsonObject baseArgs = new JsonObject();
+        boolean explicitSource = McpToolHelpers.hasArg(args, "source");
         int inserted = 0;
+
+        for (Map.Entry<String, JsonElement> e : args.entrySet())
+        {
+            if (!"entries".equals(e.getKey()))
+            {
+                baseArgs.add(e.getKey(), e.getValue());
+            }
+        }
 
         for (JsonElement el : entries)
         {
             JsonObject entry = el.getAsJsonObject();
-            JsonObject merged = args.deepCopy();
+            JsonObject merged = baseArgs.deepCopy();
 
             for (Map.Entry<String, JsonElement> e : entry.entrySet())
             {
                 merged.add(e.getKey(), e.getValue());
             }
 
-            KeyframeChannel ch = resolveOrCreateChannel(film, source, merged, true);
+            String entrySource = explicitSource
+                ? source
+                : McpToolHelpers.optionalString(merged, "source", autoDetectSource(merged)).toLowerCase();
+            KeyframeChannel ch = resolveOrCreateChannel(film, entrySource, merged, true);
             float tick = MinecraftServerTools.requireFloat(merged, "tick");
             Object val = BbsAnimationMcpTools.parseFactoryValue(ch.getFactory(), merged.get("value"));
             int idx = ch.insert(tick, val);
