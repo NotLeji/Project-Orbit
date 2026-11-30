@@ -40,6 +40,7 @@ import net.minecraft.item.SpawnEggItem;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.StringNbtReader;
 import net.minecraft.registry.Registries;
+import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.state.property.Property;
 import net.minecraft.text.Text;
@@ -59,6 +60,13 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
     private static final int HEADER_HEIGHT = 20;
     private static final int HOTBAR_HEIGHT = 24;
 
+    private static final int SLOT_SIZE = 20;
+    private static final int SLOT_GAP = 2;
+    private static final int HOTBAR_SLOTS = 9;
+    private static final int INVENTORY_SLOTS = 36;
+    private static final int INVENTORY_ROWS = 4;
+    private static final int INVENTORY_HEIGHT = INVENTORY_ROWS * SLOT_SIZE + (INVENTORY_ROWS - 1) * SLOT_GAP;
+
     private static final List<String> ITEM_IDS = new ArrayList<>();
     private static final List<String> BLOCK_IDS = new ArrayList<>();
     private static final List<String> MOB_IDS = new ArrayList<>();
@@ -76,26 +84,28 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
 
     private static final Map<String, ItemStack> PREVIEW_STACK_CACHE = new HashMap<>();
 
-    static
+    /**
+     * Rebuild the id lists when a picker opens. A static snapshot misses items that mods
+     * register after this class is first loaded, leaving their entries out of the search list.
+     */
+    static void refreshRegistryIds()
     {
-        for (RegistryKey<Item> key : Registries.ITEM.getKeys())
+        collectIds(Registries.ITEM, ITEM_IDS);
+        collectIds(Registries.BLOCK, BLOCK_IDS);
+        collectIds(Registries.ENTITY_TYPE, MOB_IDS);
+    }
+
+
+    static <T> void collectIds(Registry<T> registry, List<String> ids)
+    {
+        ids.clear();
+
+        for (RegistryKey<T> key : registry.getKeys())
         {
-            ITEM_IDS.add(key.getValue().toString());
+            ids.add(key.getValue().toString());
         }
 
-        for (RegistryKey<Block> key : Registries.BLOCK.getKeys())
-        {
-            BLOCK_IDS.add(key.getValue().toString());
-        }
-
-        for (RegistryKey<EntityType<?>> key : Registries.ENTITY_TYPE.getKeys())
-        {
-            MOB_IDS.add(key.getValue().toString());
-        }
-
-        ITEM_IDS.sort(String::compareToIgnoreCase);
-        BLOCK_IDS.sort(String::compareToIgnoreCase);
-        MOB_IDS.sort(String::compareToIgnoreCase);
+        ids.sort(String::compareToIgnoreCase);
     }
 
     /**
@@ -267,6 +277,8 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
     {
         super(titleFor(mode));
 
+        refreshRegistryIds();
+
         this.mode = mode;
         this.itemCallback = itemCallback;
         this.blockCallback = blockCallback;
@@ -382,8 +394,8 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
             UIElement fields = UI.column(5, 6, this.itemName, this.itemCount);
 
             fields.relative(this.itemPanel).y(1F).w(0.5F, -GAP).anchorY(1F);
-            this.hotbar.relative(this.itemPanel).x(0.5F, GAP).y(1F, -HOTBAR_HEIGHT).w(0.5F, -GAP).h(HOTBAR_HEIGHT);
-            this.itemNbt.relative(this.itemPanel).x(0.5F, GAP).y(0).w(0.5F, -GAP).h(1F, -HOTBAR_HEIGHT - GAP);
+            this.hotbar.relative(this.itemPanel).x(0.5F, GAP).y(1F, -INVENTORY_HEIGHT).w(0.5F, -GAP).h(INVENTORY_HEIGHT);
+            this.itemNbt.relative(this.itemPanel).x(0.5F, GAP).y(0).w(0.5F, -GAP).h(1F, -INVENTORY_HEIGHT - GAP);
             this.list.relative(this.itemPanel).xy(0, 0).w(0.5F, -GAP).hTo(fields.area, 0F, -GAP);
 
             this.itemPanel.add(this.itemNbt, fields, this.list, this.hotbar);
@@ -624,9 +636,16 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
 
     private class UIItemHotbar extends UIElement
     {
-        private static final int SLOTS = 9;
-        private static final int SLOT_SIZE = 20;
-        private static final int SLOT_GAP = 2;
+        private int slots()
+        {
+            return UIUnifiedPickOverlayPanel.this.mode == PickerMode.ITEM ? INVENTORY_SLOTS : HOTBAR_SLOTS;
+        }
+
+
+        private int rows()
+        {
+            return UIUnifiedPickOverlayPanel.this.mode == PickerMode.ITEM ? INVENTORY_ROWS : 1;
+        }
 
         @Override
         public boolean subMouseClicked(UIContext context)
@@ -643,22 +662,29 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
                 return false;
             }
 
-            int contentWidth = SLOTS * SLOT_SIZE + (SLOTS - 1) * SLOT_GAP;
+            int slots = this.slots();
+            int columns = slots / this.rows();
+            int contentWidth = columns * SLOT_SIZE + (columns - 1) * SLOT_GAP;
+            int contentHeight = this.rows() * SLOT_SIZE + (this.rows() - 1) * SLOT_GAP;
             int startX = this.area.mx(contentWidth);
-            int y = this.area.my(SLOT_SIZE);
-            int index = (context.mouseX - startX) / (SLOT_SIZE + SLOT_GAP);
+            int startY = this.area.my(contentHeight);
+            int column = (context.mouseX - startX) / (SLOT_SIZE + SLOT_GAP);
+            int row = (context.mouseY - startY) / (SLOT_SIZE + SLOT_GAP);
 
-            if (index < 0 || index >= SLOTS)
+            if (column < 0 || column >= columns || row < 0 || row >= this.rows())
             {
                 return false;
             }
 
-            int slotX = startX + index * (SLOT_SIZE + SLOT_GAP);
+            int slotX = startX + column * (SLOT_SIZE + SLOT_GAP);
+            int slotY = startY + row * (SLOT_SIZE + SLOT_GAP);
 
-            if (context.mouseX < slotX || context.mouseX >= slotX + SLOT_SIZE || context.mouseY < y || context.mouseY >= y + SLOT_SIZE)
+            if (context.mouseX < slotX || context.mouseX >= slotX + SLOT_SIZE || context.mouseY < slotY || context.mouseY >= slotY + SLOT_SIZE)
             {
                 return false;
             }
+
+            int index = row * columns + column;
 
             ItemStack stack = mc.player.getInventory().getStack(index).copy();
 
@@ -696,13 +722,17 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
             }
 
             PlayerInventory inventory = mc.player.getInventory();
-            int contentWidth = SLOTS * SLOT_SIZE + (SLOTS - 1) * SLOT_GAP;
+            int slots = this.slots();
+            int columns = slots / this.rows();
+            int contentWidth = columns * SLOT_SIZE + (columns - 1) * SLOT_GAP;
+            int contentHeight = this.rows() * SLOT_SIZE + (this.rows() - 1) * SLOT_GAP;
             int startX = this.area.mx(contentWidth);
-            int y = this.area.my(SLOT_SIZE);
+            int startY = this.area.my(contentHeight);
 
-            for (int i = 0; i < SLOTS; i++)
+            for (int i = 0; i < slots; i++)
             {
-                int x = startX + i * (SLOT_SIZE + SLOT_GAP);
+                int x = startX + (i % columns) * (SLOT_SIZE + SLOT_GAP);
+                int y = startY + (i / columns) * (SLOT_SIZE + SLOT_GAP);
                 ItemStack stack = inventory.getStack(i);
                 int border = i == inventory.selectedSlot ? Colors.A100 | BBSSettings.primaryColor.get() : Colors.LIGHTER_GRAY;
 
