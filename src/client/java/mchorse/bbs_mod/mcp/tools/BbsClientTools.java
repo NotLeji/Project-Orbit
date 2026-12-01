@@ -12,6 +12,7 @@ import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.PlacementBrush;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.lipsync.mcp.BbsLipSyncMcpTools;
 import mchorse.bbs_mod.mcp.McpDispatcher;
 import mchorse.bbs_mod.mcp.McpProtocol;
 import mchorse.bbs_mod.mcp.McpTool;
@@ -75,6 +76,7 @@ public class BbsClientTools
 
         BbsClientExtraTools.register(registry);
         BbsDirectorClientTools.register(registry);
+        BbsLipSyncMcpTools.register(registry);
     }
 
 

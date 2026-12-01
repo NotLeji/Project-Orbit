@@ -19,6 +19,7 @@ import mchorse.bbs_mod.forms.forms.StructureForm;
 import mchorse.bbs_mod.forms.forms.lights.AreaLightForm;
 import mchorse.bbs_mod.forms.forms.lights.PointLightForm;
 import mchorse.bbs_mod.forms.forms.lights.SpotLightForm;
+import mchorse.bbs_mod.lipsync.mcp.BbsLipSyncMcpTools;
 import mchorse.bbs_mod.mcp.tools.BbsAnimationMcpTools;
 import mchorse.bbs_mod.mcp.tools.BbsCameraVfxMcpTools;
 import mchorse.bbs_mod.mcp.tools.BbsClientExtraTools;
@@ -128,7 +129,7 @@ public class McpToolRegistrationTest
         assertNewToolBehaviors();
         assertUnifiedFilmBridgeResolution();
 
-        System.out.println("McpToolRegistrationTest PASSED (23 consolidated tools)");
+        System.out.println("McpToolRegistrationTest PASSED (24 consolidated tools)");
     }
 
 
@@ -162,14 +163,16 @@ public class McpToolRegistrationTest
         assertTool(registry, "bbs_ui", true);
         assertTool(registry, "bbs_session", false);
         assertTool(registry, "bbs_batch", true);
+        assertTool(registry, "bbs_lipsync", true);
 
-        if (registry.listTools().size() != 23)
+        if (registry.listTools().size() != 24)
         {
-            throw new AssertionError("Expected 23 consolidated MCP tools, got: " + registry.listTools().size());
+            throw new AssertionError("Expected 24 consolidated MCP tools, got: " + registry.listTools().size());
         }
 
         JsonObject actorProps = registry.get("bbs_actor").getInputSchema().getAsJsonObject("properties");
         JsonObject uiProps = registry.get("bbs_ui").getInputSchema().getAsJsonObject("properties");
+        JsonObject lipsyncProps = registry.get("bbs_lipsync").getInputSchema().getAsJsonObject("properties");
 
         if (!actorProps.has("brushMode") || !actorProps.getAsJsonObject("action").get("description").getAsString().contains("place"))
         {
@@ -179,6 +182,12 @@ public class McpToolRegistrationTest
         if (!uiProps.has("brushMode") || !uiProps.getAsJsonObject("action").get("description").getAsString().contains("placement"))
         {
             throw new AssertionError("Expected bbs_ui schema to expose placement action and brushMode");
+        }
+
+        if (!lipsyncProps.has("replayId") || !lipsyncProps.has("audioClip") || !lipsyncProps.has("modelSize")
+            || !lipsyncProps.getAsJsonObject("action").get("description").getAsString().contains("generate_audio"))
+        {
+            throw new AssertionError("Expected bbs_lipsync schema to expose replayId, audioClip, modelSize, and generate_audio");
         }
     }
 
@@ -385,6 +394,14 @@ public class McpToolRegistrationTest
             || BbsClientExtraTools.parseCameraMode(new JsonPrimitive(2)) != UIFilmController.CAMERA_MODE_ORBIT)
         {
             throw new AssertionError("Expected CAMERA_MODE_POV and numeric mode parsing support in BbsClientExtraTools");
+        }
+
+        /* Lip-sync model size parsing */
+        if (BbsLipSyncMcpTools.parseModelSize(new JsonPrimitive("tiny")) != 0
+            || BbsLipSyncMcpTools.parseModelSize(new JsonPrimitive("large-v3-turbo")) != 4
+            || BbsLipSyncMcpTools.parseModelSize(new JsonPrimitive(2)) != 2)
+        {
+            throw new AssertionError("Expected BbsLipSyncMcpTools.parseModelSize to resolve string and numeric model sizes");
         }
 
         /* Multi-module MCP settings access for ClipsPanelSettings */

@@ -1,15 +1,15 @@
-# BBS Orbit MCP Filmmaking (23 Consolidated Tools)
+# BBS Orbit MCP Filmmaking (24 Consolidated Tools)
 
 ## Overview
 
 **Core principle:** Never guess a tool name, parameter key, asset ID, bone name, interpolation key, or world elevation. Every BBS MCP video follows a strict 5-phase loop: **Discover, Open & Sync, Build, Visually Verify, Export Offscreen.**
 
-All 23 consolidated tools follow a Blender/Roblox-style `action` dispatcher pattern and are documented by domain in `bbs_session(action="guide", topic)` / `bbs://guide/*`:
+All 24 consolidated tools follow a Blender/Roblox-style `action` dispatcher pattern and are documented by domain in `bbs_session(action="guide", topic)` / `bbs://guide/*`:
 
 | Domain | Reference Topic | Tools |
 |---|---|---|
 | Film, Clips, Camera, Playback, Render, Export, UI, Session, Batch | `film-camera-export` | `bbs_film`, `bbs_clip`, `bbs_camera`, `bbs_playback`, `bbs_render`, `bbs_export`, `bbs_ui`, `bbs_session`, `bbs_batch` |
-| Actors, Keyframes, Forms, Poses & Rigging | `actors-animation-pov` | `bbs_actor`, `bbs_keyframe`, `bbs_form`, `bbs_pose` |
+| Actors, Keyframes, Forms, Poses, Rigging & Lip Sync | `actors-animation-pov` | `bbs_actor`, `bbs_keyframe`, `bbs_form`, `bbs_pose`, `bbs_lipsync` |
 | World, Entities, Commands, Lights, Physics & Scene | `world-lights-physics` | `mc_world`, `mc_entity`, `mc_command`, `bbs_light`, `bbs_physics`, `bbs_scene` |
 | AI Player, Interaction, Inventory, Recording & Offscreen Vision | `ai-player-workspace-vision` | `mc_ai`, `mc_interact`, `mc_inventory`, `mc_record` |
 

@@ -1,4 +1,4 @@
-# BBS MCP Reference: Actors, Keyframes, Forms, Poses & POV (4 Tools)
+# BBS MCP Reference: Actors, Keyframes, Forms, Poses, Rigging & Lip Sync (5 Tools)
 
 Conventions across this file:
 - Always address replays by 0-based integer **`replayIndex`** (default `0` when omitted if a replay exists).
@@ -78,3 +78,13 @@ Edits entity channels (`source="replay_entity"`), form property tracks (`source=
 - Add POV clips with `bbs_clip(action="add", timeline="camera", type="bbs:pov", layer=1, data="{selector:0}")`.
 - Overwrite clips (`IdleClip`, `PathClip`, `KeyframeClip`) on `layer >= PovClip.layer` override `PovClip`.
 - Exact `PovClip` channels (`bbs_clip(action="clip_keyframe")`): `fov_keyframes`, `perspective_keyframes`, `head_look_keyframes`, `first_person_model_keyframes`, `block_outline_keyframes`, `hands_keyframes`, `hud_keyframes`, `hud_game_mode_keyframes`, `hud_hearts_keyframes`, `hud_food_keyframes`, `hud_armor_keyframes`, `hud_air_keyframes`, `hud_experience_keyframes`, `hud_scale_keyframes`, `hud_x_keyframes`, `hud_y_keyframes`, `gui_keyframes`, `gui_scale_keyframes`, `gui_x_keyframes`, `gui_y_keyframes`, `death_message_keyframes`, `crosshair_keyframes`, `actions_keyframes`, `screen_effects_keyframes`, `cursor_keyframes`, `cursor_scale_keyframes`, `cursor_x_keyframes`, `cursor_y_keyframes`.
+
+---
+
+## 5. Multilingual Lip Sync (`bbs_lipsync`)
+
+- `status`: Check Python + `faster-whisper` availability, current `LipSyncJob` stage/progress, active `language`, `modelSize`, and `modelsFolder`.
+- `languages`: List supported language codes/names (`auto` plus 25 entries) and Whisper model sizes (`tiny`, `base`, `small`, `medium`, `large-v3-turbo`).
+- `generate_audio`: Run background `faster-whisper` transcription and bake viseme keyframes (`id`, `replayId`/`replayIndex`, optional `bone`/sub-model, optional `audioClip`, optional `language`, optional `modelSize`).
+- `generate_text`: Run offline text-to-lip-sync (`id`, `replayId`/`replayIndex`, `text*`, optional `bone`, optional `startTick`, optional `speed` `0.5..2.0`, optional `language`).
+- `cancel`: Cancel an active `LipSyncJob`.
