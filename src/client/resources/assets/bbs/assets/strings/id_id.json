@@ -805,5 +805,17 @@
     "studio.ui.utility.reload_terrain": "Medan",
     "studio.ui.utility.reload_textures": "Tekstur",
     "studio.ui.utility.resize": "Ubah ukuran jendela",
-    "studio.ui.utility.title": "Panel utilitas"
+    "studio.ui.utility.title": "Panel utilitas",
+    "bbs.config.discord_rpc.title": "Discord RPC",
+    "bbs.config.discord_rpc.tooltip": "Integrasi Discord Rich Presence yang menampilkan proyek BBS Orbit aktif, tab, dan timer kerja",
+    "bbs.config.discord_rpc.enabled": "Aktifkan Discord RPC",
+    "bbs.config.discord_rpc.enabled-comment": "Hubungkan ke aplikasi desktop Discord lokal dan tampilkan aktivitas BBS Orbit.",
+    "bbs.config.discord_rpc.show_project_name": "Tampilkan nama proyek",
+    "bbs.config.discord_rpc.show_project_name-comment": "Tampilkan nama film, model, atau partikel yang aktif di status Discord. Matikan untuk proyek privat.",
+    "bbs.config.discord_rpc.show_tab": "Tampilkan tab aktif",
+    "bbs.config.discord_rpc.show_tab-comment": "Tampilkan tab dashboard BBS dan sub-editor yang sedang digunakan.",
+    "bbs.config.discord_rpc.timer_mode": "Mode timer kerja",
+    "bbs.config.discord_rpc.timer_mode-comment": "Pilih apakah timer menghitung seluruh sesi, reset per proyek, atau disembunyikan.",
+    "bbs.config.discord_rpc.show_buttons": "Tampilkan tombol profil",
+    "bbs.config.discord_rpc.show_buttons-comment": "Tampilkan tombol tautan BBS Orbit di kartu aktivitas Discord."
 }

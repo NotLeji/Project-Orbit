@@ -295,6 +295,12 @@ public class BBSSettings {
 	public static ValueString mcpAiName;
 	public static ValueBoolean mcpDedicatedServerEnabled;
 
+	public static ValueBoolean discordRpcEnabled;
+	public static ValueBoolean discordRpcShowProjectName;
+	public static ValueBoolean discordRpcShowTab;
+	public static ValueInt discordRpcTimerMode;
+	public static ValueBoolean discordRpcShowButtons;
+
 	public static BakeToggleAllValue povToggleAll;
 	public static ValueBoolean povBakeActions;
 	public static ValueBoolean povBakeCameraShake;
@@ -1099,6 +1105,17 @@ public class BBSSettings {
 		mcpAiName = builder.getString("ai_name", "[BBS AI]");
 		mcpDedicatedServerEnabled = builder.getBoolean("dedicated_server_enabled", false);
 		mcpDedicatedServerEnabled.postCallback((v, f) -> McpManager.getInstance().syncWithSettings());
+
+		builder.category("discord_rpc", Icons.GLOBE);
+		discordRpcEnabled = builder.getBoolean("enabled", true);
+		discordRpcShowProjectName = builder.getBoolean("show_project_name", true);
+		discordRpcShowTab = builder.getBoolean("show_tab", true);
+		discordRpcTimerMode = builder.getInt("timer_mode", 0, 0, 2).modes(
+			IKey.constant("Session"),
+			IKey.constant("Project"),
+			IKey.constant("Off")
+		);
+		discordRpcShowButtons = builder.getBoolean("show_buttons", true);
 
 		builder.category("pov", Icons.LOOKING);
 		builder.register(povToggleAll = new BakeToggleAllValue("toggle_all"));
