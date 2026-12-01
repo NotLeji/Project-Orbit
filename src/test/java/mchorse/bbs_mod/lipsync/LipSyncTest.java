@@ -1,5 +1,14 @@
 package mchorse.bbs_mod.lipsync;
 
+import mchorse.bbs_mod.BBSModClient;
+import mchorse.bbs_mod.audio.Wave;
+import mchorse.bbs_mod.film.replays.FormProperties;
+import mchorse.bbs_mod.forms.forms.BillboardForm;
+import mchorse.bbs_mod.forms.forms.ModelForm;
+import mchorse.bbs_mod.lipsync.audio.AudioExtractor;
+import mchorse.bbs_mod.lipsync.bake.KeyframeBaker;
+import mchorse.bbs_mod.lipsync.bake.MouthRig;
+import mchorse.bbs_mod.lipsync.bake.PoseLibrary;
 import mchorse.bbs_mod.lipsync.model.Language;
 import mchorse.bbs_mod.lipsync.model.Languages;
 import mchorse.bbs_mod.lipsync.model.WhisperRecognizer;
@@ -8,6 +17,17 @@ import mchorse.bbs_mod.lipsync.phonemes.LetterMap;
 import mchorse.bbs_mod.lipsync.phonemes.TextSpeech;
 import mchorse.bbs_mod.lipsync.phonemes.Viseme;
 import mchorse.bbs_mod.lipsync.phonemes.VisemeTimeline;
+import mchorse.bbs_mod.resources.AssetProvider;
+import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.resources.packs.InternalAssetsSourcePack;
+import mchorse.bbs_mod.settings.values.numeric.ValueInt;
+import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
+import mchorse.bbs_mod.utils.colors.Color;
+import mchorse.bbs_mod.utils.interps.Interpolations;
+import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
+import mchorse.bbs_mod.utils.keyframes.KeyframeShape;
+import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
+import mchorse.bbs_mod.utils.pose.Pose;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -29,6 +49,9 @@ public class LipSyncTest
         testWavGeneration();
         testVisemeTimelineAndTextSpeech();
         testBundledScriptResource();
+        testAudioExtractorResampling();
+        testKeyframeBakerCurvesAndPreservation();
+        testLipSyncTargetGuardsAndBodyParts();
 
         System.out.println("LipSyncTest passed.");
     }
@@ -196,6 +219,162 @@ public class LipSyncTest
         assertTrue(content.contains("--download"), "script supports --download");
         assertTrue(content.contains("--download_root"), "script supports --download_root");
         assertTrue(content.contains("PROGRESS:"), "script emits PROGRESS");
+    }
+
+
+    private static void testAudioExtractorResampling() throws Exception
+    {
+        int sampleRate = 48000;
+        int frames = sampleRate;
+        byte[] pcm = new byte[frames * 4];
+
+        for (int f = 0; f < frames; f++)
+        {
+            short val = (short) (Math.sin(2D * Math.PI * 440D * f / sampleRate) * 16000D);
+            int idx = f * 4;
+
+            pcm[idx] = (byte) (val & 0xff);
+            pcm[idx + 1] = (byte) ((val >> 8) & 0xff);
+            pcm[idx + 2] = pcm[idx];
+            pcm[idx + 3] = pcm[idx + 1];
+        }
+
+        Wave wave = new Wave(1, 2, sampleRate, 16, pcm);
+        float[] extracted = AudioExtractor.resample(wave, 0, 10);
+
+        assertEquals(8000, extracted.length, "10 ticks (0.5s) at 16kHz must produce 8000 samples");
+
+        float peak = 0F;
+
+        for (float s : extracted)
+        {
+            peak = Math.max(peak, Math.abs(s));
+        }
+
+        assertTrue(peak > 0.1F && peak <= 1F, "Downsampled audio must preserve signal amplitude");
+    }
+
+
+    private static void testKeyframeBakerCurvesAndPreservation()
+    {
+        LipSyncSettings.keyframeCurve = new ValueInt("curve", LipSyncSettings.CURVE_CONSTANT);
+
+        FormProperties properties = new FormProperties("properties");
+        KeyframeChannel<Double> channel = new KeyframeChannel<>("test", KeyframeFactories.DOUBLE);
+
+        properties.add(channel);
+
+        MouthRig<Double> rig = new MouthRig<>()
+        {
+            @Override
+            public boolean isUsable()
+            {
+                return true;
+            }
+
+
+            @Override
+            public Double value(Viseme viseme)
+            {
+                return (double) viseme.ordinal();
+            }
+
+
+            @Override
+            public boolean isSmooth()
+            {
+                return true;
+            }
+
+
+            @Override
+            public String source()
+            {
+                return "test";
+            }
+        };
+
+        int userIdx = channel.insert(12F, 99D);
+
+        channel.get(userIdx).getStyle().setColor(Color.rgb(0x112233));
+
+        List<VisemeTimeline.Key> keys = List.of(
+            new VisemeTimeline.Key(Viseme.A, 10F, false),
+            new VisemeTimeline.Key(Viseme.A, 15F, true),
+            new VisemeTimeline.Key(Viseme.IDLE, 18F, false)
+        );
+
+        int written = KeyframeBaker.bake(properties, channel, rig, keys, 10, 20);
+
+        assertEquals(3, written, "Should bake 3 viseme keyframes");
+        assertEquals(4, channel.getKeyframes().size(), "User keyframe must be preserved alongside 3 baked keys");
+        assertEquals(Interpolations.CONST, channel.get(0).getInterpolation().getInterp(), "Constant curve mode");
+        assertEquals(KeyframeShape.DIAMOND, channel.get(2).getStyle().getShape(), "Hold frame uses diamond shape");
+
+        LipSyncSettings.keyframeCurve.set(LipSyncSettings.CURVE_SMOOTH);
+        int rebaked = KeyframeBaker.bake(properties, channel, rig, List.of(new VisemeTimeline.Key(Viseme.O, 10F, false)), 10, 20);
+
+        assertEquals(1, rebaked, "Re-bake replaces only viseme-colored keyframes");
+        assertEquals(2, channel.getKeyframes().size(), "User keyframe still preserved after re-bake");
+        assertEquals(Interpolations.SINE_INOUT, channel.get(0).getInterpolation().getInterp(), "Smooth curve mode");
+
+        LipSyncSettings.keyframeCurve.set(LipSyncSettings.CURVE_LINEAR);
+        channel.removeAll();
+        KeyframeBaker.insert(channel, rig, new VisemeTimeline.Key(Viseme.U, 5F, false), 5F);
+
+        assertEquals(Interpolations.LINEAR, channel.get(0).getInterpolation().getInterp(), "Linear curve mode");
+        LipSyncSettings.keyframeCurve = null;
+    }
+
+
+    private static void testLipSyncTargetGuardsAndBodyParts()
+    {
+        AssetProvider provider = new AssetProvider();
+
+        provider.register(new InternalAssetsSourcePack(Link.ASSETS, "assets/bbs/assets", BBSModClient.class));
+        Bundled.setProvider(provider);
+
+        try
+        {
+            assertEquals(null, LipSyncTarget.of(null), "Null sheet returns null");
+
+            UIKeyframeSheet nullChannelSheet = new UIKeyframeSheet("empty", null, 0, null, null);
+
+            assertEquals(null, LipSyncTarget.of(nullChannelSheet), "Null channel sheet returns null");
+
+            PoseLibrary mouthPoses = PoseLibrary.of("player/mouth");
+
+            assertTrue(mouthPoses.isUsable(), "Bundled player/mouth rig must have usable viseme poses");
+            assertTrue(mouthPoses.value(Viseme.A) != null, "player/mouth must resolve viseme A pose");
+
+            ModelForm model = new ModelForm();
+
+            model.model.set("player/mouth");
+
+            KeyframeChannel<Pose> poseChannel = new KeyframeChannel<>("pose", KeyframeFactories.POSE);
+            UIKeyframeSheet poseSheet = new UIKeyframeSheet("pose", null, 0, poseChannel, model.pose);
+            LipSyncTarget poseTarget = LipSyncTarget.of(List.of(poseSheet), poseSheet);
+
+            assertTrue(poseTarget != null && !poseTarget.textures(), "Model pose sheet resolves to non-texture target");
+            assertEquals(poseChannel, poseTarget.channel(), "Model pose target keeps pose channel");
+
+            BillboardForm billboard = new BillboardForm();
+            KeyframeChannel<Link> texChannel = new KeyframeChannel<>("texture", KeyframeFactories.LINK);
+            UIKeyframeSheet texSheet = new UIKeyframeSheet("texture", null, 0, texChannel, billboard.texture);
+            LipSyncTarget texTarget = LipSyncTarget.of(List.of(texSheet), texSheet);
+
+            assertTrue(texTarget != null && texTarget.textures(), "Billboard texture sheet resolves to texture target");
+            assertEquals(texChannel, texTarget.channel(), "Billboard texture target keeps texture channel");
+
+            KeyframeChannel<Double> otherChannel = new KeyframeChannel<>("x", KeyframeFactories.DOUBLE);
+            UIKeyframeSheet otherSheet = new UIKeyframeSheet("x", null, 0, otherChannel, null);
+
+            assertEquals(null, LipSyncTarget.of(otherSheet), "Non-pose/non-texture track returns null");
+        }
+        finally
+        {
+            Bundled.setProvider(null);
+        }
     }
 
 

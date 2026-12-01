@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.lipsync;
 
 import mchorse.bbs_mod.BBSMod;
+import mchorse.bbs_mod.resources.AssetProvider;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.utils.IOUtils;
 
@@ -15,6 +16,28 @@ public class Bundled
 {
     private static final String ASSET_PREFIX = "lipsync/";
 
+    private static volatile AssetProvider overrideProvider;
+
+
+    public static void setProvider(AssetProvider provider)
+    {
+        overrideProvider = provider;
+    }
+
+
+    public static boolean hasOverrideProvider()
+    {
+        return overrideProvider != null;
+    }
+
+
+    public static AssetProvider provider()
+    {
+        AssetProvider override = overrideProvider;
+
+        return override != null ? override : BBSMod.getProvider();
+    }
+
 
     /**
      * Reads a bundled lip-sync text asset, e.g. {@code letters/id.json}.
@@ -23,7 +46,7 @@ public class Bundled
     {
         Link link = Link.assets(ASSET_PREFIX + path);
 
-        try (InputStream stream = BBSMod.getProvider().getAsset(link))
+        try (InputStream stream = provider().getAsset(link))
         {
             if (stream == null)
             {
