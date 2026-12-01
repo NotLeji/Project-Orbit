@@ -40,7 +40,8 @@ public class WhisperRecognizer
     private static final String PROGRESS_PREFIX = "PROGRESS:";
     private static final long STATUS_CACHE_MS = 10000L;
 
-    private static final String[] MODEL_NAMES = {
+    private static final String[] MODEL_NAMES =
+    {
         "tiny",
         "base",
         "small",

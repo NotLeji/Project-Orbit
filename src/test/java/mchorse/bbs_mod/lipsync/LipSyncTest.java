@@ -1,7 +1,9 @@
 package mchorse.bbs_mod.lipsync;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.audio.Wave;
 import mchorse.bbs_mod.film.replays.FormProperties;
@@ -10,8 +12,10 @@ import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.l10n.L10n;
 import mchorse.bbs_mod.lipsync.audio.AudioExtractor;
 import mchorse.bbs_mod.lipsync.bake.KeyframeBaker;
+import mchorse.bbs_mod.lipsync.bake.MouthProfile;
 import mchorse.bbs_mod.lipsync.bake.MouthRig;
 import mchorse.bbs_mod.lipsync.bake.PoseLibrary;
+import mchorse.bbs_mod.lipsync.mcp.BbsLipSyncMcpTools;
 import mchorse.bbs_mod.lipsync.model.Language;
 import mchorse.bbs_mod.lipsync.model.Languages;
 import mchorse.bbs_mod.lipsync.model.WhisperRecognizer;
@@ -25,6 +29,7 @@ import mchorse.bbs_mod.lipsync.settings.ValueTimingPreset;
 import mchorse.bbs_mod.lipsync.settings.ValueWhisperSetup;
 import mchorse.bbs_mod.resources.AssetProvider;
 import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.resources.packs.ExternalAssetsSourcePack;
 import mchorse.bbs_mod.resources.packs.InternalAssetsSourcePack;
 import mchorse.bbs_mod.settings.SettingsBuilder;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
@@ -45,6 +50,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import sun.misc.Unsafe;
 
 /**
@@ -64,6 +70,7 @@ public class LipSyncTest
         testKeyframeBakerCurvesAndPreservation();
         testLipSyncTargetGuardsAndBodyParts();
         testLipSyncSettingsAndTextPlan();
+        testMouthProfileSidecarAndMcpPayloads();
         testLocalizationBundles();
 
         System.out.println("LipSyncTest passed.");
@@ -465,6 +472,82 @@ public class LipSyncTest
 
         l10nField.setAccessible(true);
         l10nField.set(null, mockL10n);
+    }
+
+
+    private static void testMouthProfileSidecarAndMcpPayloads() throws Exception
+    {
+        File tempAssets = Files.createTempDirectory("lipsync_profile_").toFile();
+        File tempLipsyncDir = Files.createTempDirectory("lipsync_mcp_").toFile();
+        AssetProvider provider = new AssetProvider();
+
+        tempAssets.deleteOnExit();
+        tempLipsyncDir.deleteOnExit();
+        provider.register(new InternalAssetsSourcePack(Link.ASSETS, "assets/bbs/assets", BBSModClient.class));
+        provider.register(new ExternalAssetsSourcePack(Link.ASSETS, tempAssets).providesFiles());
+        Bundled.setProvider(provider);
+        Bundled.setFolder(tempLipsyncDir);
+
+        try
+        {
+            MouthProfile.setPose("demo_mouth", Viseme.A, "smile_a");
+
+            Map<Viseme, String> poses = MouthProfile.poses("demo_mouth");
+
+            assertEquals("smile_a", poses.get(Viseme.A), "MouthProfile pose override roundtrip");
+
+            MouthProfile.setPose("demo_mouth", Viseme.A, "");
+            assertTrue(MouthProfile.poses("demo_mouth").isEmpty(), "Clearing pose override leaves empty poses");
+
+            Link closed = Link.assets("textures/mouth/idle.png");
+            Link open = Link.assets("textures/mouth/a.png");
+
+            MouthProfile.setTexture(closed, Viseme.A, open);
+
+            Map<Viseme, Link> textures = MouthProfile.textures(closed);
+
+            assertEquals(open, textures.get(Viseme.A), "MouthProfile texture override roundtrip");
+
+            MouthProfile.setTexture(closed, Viseme.A, null);
+            assertTrue(MouthProfile.textures(closed).isEmpty(), "Clearing texture override leaves empty textures");
+
+            WhisperRecognizer.resetCache();
+
+            JsonObject status = BbsLipSyncMcpTools.getStatusPayload();
+
+            assertTrue(status.has("available"), "MCP status payload has available");
+            assertTrue(status.has("pythonFound"), "MCP status payload has pythonFound");
+            assertTrue(status.has("modelsFolder"), "MCP status payload has modelsFolder");
+            assertEquals("auto", status.get("language").getAsString(), "MCP status reports language");
+            assertEquals("base", status.get("modelSize").getAsString(), "MCP status reports modelSize");
+
+            JsonObject catalogue = BbsLipSyncMcpTools.listLanguagesAndModels();
+            JsonArray langs = catalogue.getAsJsonArray("languages");
+            JsonArray models = catalogue.getAsJsonArray("models");
+
+            assertTrue(langs.size() >= 25, "MCP languages list populated");
+            assertEquals("auto", langs.get(0).getAsJsonObject().get("code").getAsString(), "First MCP language is auto");
+            assertEquals(5, models.size(), "MCP lists all 5 Whisper model sizes");
+            assertEquals("large-v3-turbo", models.get(4).getAsJsonObject().get("name").getAsString(), "Model 4 matches large-v3-turbo");
+
+            boolean rejectedInvalidModel = false;
+
+            try
+            {
+                BbsLipSyncMcpTools.parseModelSize(new JsonPrimitive("invalid-model"));
+            }
+            catch (IllegalArgumentException expected)
+            {
+                rejectedInvalidModel = true;
+            }
+
+            assertTrue(rejectedInvalidModel, "Invalid Whisper modelSize throws IllegalArgumentException");
+        }
+        finally
+        {
+            Bundled.setProvider(null);
+            Bundled.setFolder(null);
+        }
     }
 
 
