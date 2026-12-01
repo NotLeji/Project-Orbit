@@ -136,6 +136,13 @@ public class DiscordPresenceSampler
                 smallKey = "tab_film";
                 smallText = "Playing";
             }
+            case IN_WORLD_FILM ->
+            {
+                details = safeProject != null ? "Film: " + safeProject : "Working on Film";
+                state = "In World";
+                smallKey = "tab_film";
+                smallText = "Film";
+            }
             case IN_WORLD ->
             {
                 details = "In World";
@@ -148,7 +155,7 @@ public class DiscordPresenceSampler
             }
         }
 
-        String projectKey = kind.name() + ":" + (projectName == null ? "" : projectName);
+        String projectKey = computeProjectKey(kind, projectName);
 
         return new DiscordPresenceState(
             details,
@@ -161,6 +168,29 @@ public class DiscordPresenceSampler
             projectKey,
             showButtons
         );
+    }
+
+
+    /**
+     * Compute a stable project key so toggling between timeline editor, in-world prep,
+     * replay recording, and rendering on the same film does not reset the Project timer.
+     */
+    public static String computeProjectKey(ActivityKind kind, String projectName)
+    {
+        String safeName = projectName == null ? "" : projectName;
+
+        if (!safeName.isEmpty() && (
+            kind == ActivityKind.FILM_PANEL
+            || kind == ActivityKind.IN_WORLD_FILM
+            || kind == ActivityKind.IN_WORLD_PLAYING
+            || kind == ActivityKind.RECORDING_REPLAY
+            || kind == ActivityKind.RENDERING
+        ))
+        {
+            return "FILM:" + safeName;
+        }
+
+        return kind.name() + ":" + safeName;
     }
 
 
@@ -188,32 +218,31 @@ public class DiscordPresenceSampler
 
         VideoRecorder videoRecorder = BBSModClient.getVideoRecorder();
         UIBaseMenu currentMenu = UIScreen.getCurrentMenu();
-        UIDashboard dashboard = currentMenu instanceof UIDashboard ? (UIDashboard) currentMenu : null;
+        UIDashboard openDashboard = currentMenu instanceof UIDashboard ? (UIDashboard) currentMenu : null;
+        UIDashboard builtDashboard = openDashboard != null ? openDashboard : BBSModClient.getBuiltDashboard();
+        UIFilmPanel cachedFilmPanel = builtDashboard != null ? builtDashboard.getPanel(UIFilmPanel.class) : null;
 
         if (videoRecorder != null && videoRecorder.isRecording())
         {
             kind = ActivityKind.RENDERING;
-            projectName = this.readActiveFilmId(dashboard);
+            projectName = this.readActiveFilmId(builtDashboard);
             /* Quantize frame count to multiples of 30 so we avoid spamming Discord every second */
             renderFrame = (videoRecorder.getCounter() / 30) * 30;
         }
-        else if (dashboard != null && dashboard.getPanels() != null && dashboard.getPanels().panel != null)
+        else if (cachedFilmPanel != null && cachedFilmPanel.recorder != null && cachedFilmPanel.recorder.isRecording())
         {
-            UIDashboardPanel panel = dashboard.getPanels().panel;
+            kind = ActivityKind.RECORDING_REPLAY;
+            projectName = this.readDataId(cachedFilmPanel);
+        }
+        else if (openDashboard != null && openDashboard.getPanels() != null && openDashboard.getPanels().panel != null)
+        {
+            UIDashboardPanel panel = openDashboard.getPanels().panel;
 
             if (panel instanceof UIFilmPanel filmPanel)
             {
                 projectName = this.readDataId(filmPanel);
-
-                if (filmPanel.recorder != null && filmPanel.recorder.isRecording())
-                {
-                    kind = ActivityKind.RECORDING_REPLAY;
-                }
-                else
-                {
-                    kind = ActivityKind.FILM_PANEL;
-                    subTab = this.describeFilmSubEditor(filmPanel);
-                }
+                kind = ActivityKind.FILM_PANEL;
+                subTab = this.describeFilmSubEditor(filmPanel);
             }
             else if (panel instanceof UIModelEditorPanel modelPanel)
             {
@@ -250,11 +279,17 @@ public class DiscordPresenceSampler
         else if (client != null && client.world != null)
         {
             String playingFilm = this.readWorldPlayingFilmId();
+            String openFilm = cachedFilmPanel != null ? this.readDataId(cachedFilmPanel) : null;
 
             if (playingFilm != null)
             {
                 kind = ActivityKind.IN_WORLD_PLAYING;
                 projectName = playingFilm;
+            }
+            else if (openFilm != null)
+            {
+                kind = ActivityKind.IN_WORLD_FILM;
+                projectName = openFilm;
             }
             else
             {
@@ -278,7 +313,7 @@ public class DiscordPresenceSampler
 
         if (timerMode == TIMER_PROJECT)
         {
-            String key = kind.name() + ":" + (projectName == null ? "" : projectName);
+            String key = computeProjectKey(kind, projectName);
 
             if (!key.equals(this.lastProjectKey))
             {
@@ -320,9 +355,19 @@ public class DiscordPresenceSampler
 
     private String readActiveFilmId(UIDashboard dashboard)
     {
-        if (dashboard != null && dashboard.getPanels() != null && dashboard.getPanels().panel instanceof UIFilmPanel filmPanel)
+        if (dashboard != null)
         {
-            return this.readDataId(filmPanel);
+            UIFilmPanel filmPanel = dashboard.getPanel(UIFilmPanel.class);
+
+            if (filmPanel != null)
+            {
+                String id = this.readDataId(filmPanel);
+
+                if (id != null)
+                {
+                    return id;
+                }
+            }
         }
 
         return this.readWorldPlayingFilmId();
@@ -379,6 +424,7 @@ public class DiscordPresenceSampler
     {
         MAIN_MENU,
         IN_WORLD,
+        IN_WORLD_FILM,
         IN_WORLD_PLAYING,
         FILM_PANEL,
         RECORDING_REPLAY,

@@ -417,6 +417,12 @@ public class BBSModClient implements ClientModInitializer
         return dashboard;
     }
 
+    /** Returns the dashboard only if it has already been created and fully built. */
+    public static UIDashboard getBuiltDashboard()
+    {
+        return dashboard != null && dashboard.isFullyBuilt() ? dashboard : null;
+    }
+
     public static UIDashboard getDashboard()
     {
         UIDashboard dashboard = getUnfinishedDashboard();

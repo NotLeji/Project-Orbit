@@ -147,6 +147,25 @@ public class DiscordRpcTest
 
         assertEquals("Recording: ep01", recording.details, "recording details");
         assertEquals("status_recording", recording.smallImageKey, "recording icon");
+
+        DiscordPresenceState inWorldFilm = DiscordPresenceSampler.buildState(
+            DiscordPresenceSampler.ActivityKind.IN_WORLD_FILM,
+            "ep01",
+            null,
+            0,
+            true,
+            true,
+            true,
+            1000L
+        );
+
+        assertEquals("Film: ep01", inWorldFilm.details, "in-world film details");
+        assertEquals("In World", inWorldFilm.state, "in-world film state");
+        assertEquals(
+            DiscordPresenceSampler.computeProjectKey(DiscordPresenceSampler.ActivityKind.FILM_PANEL, "ep01"),
+            inWorldFilm.projectKey,
+            "shared film project key across editor and in-world prep"
+        );
     }
 
 
