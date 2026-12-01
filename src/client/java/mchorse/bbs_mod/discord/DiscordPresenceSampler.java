@@ -309,6 +309,15 @@ public class DiscordPresenceSampler
 
 
     /**
+     * Mark the user as active at the given epoch second (e.g. when RPC is enabled).
+     */
+    public void markActive(long nowEpochSeconds)
+    {
+        this.lastActivityEpochSeconds = nowEpochSeconds;
+    }
+
+
+    /**
      * Sample the current Minecraft and BBS client state into a presence snapshot.
      */
     public DiscordPresenceState sample(MinecraftClient client, long nowEpochSeconds)
@@ -318,100 +327,14 @@ public class DiscordPresenceSampler
         boolean showButtons = BBSSettings.discordRpcShowButtons == null || BBSSettings.discordRpcShowButtons.get();
         int timerMode = BBSSettings.discordRpcTimerMode == null ? TIMER_SESSION : BBSSettings.discordRpcTimerMode.get();
 
-        ActivityKind kind = ActivityKind.MAIN_MENU;
-        String projectName = null;
-        String subTab = null;
-        int renderFrame = 0;
-
         VideoRecorder videoRecorder = BBSModClient.getVideoRecorder();
         UIBaseMenu currentMenu = UIScreen.getCurrentMenu();
         UIDashboard openDashboard = currentMenu instanceof UIDashboard ? (UIDashboard) currentMenu : null;
         UIDashboard builtDashboard = openDashboard != null ? openDashboard : BBSModClient.getBuiltDashboard();
         UIFilmPanel cachedFilmPanel = builtDashboard != null ? builtDashboard.getPanel(UIFilmPanel.class) : null;
 
-        if (videoRecorder != null && videoRecorder.isRecording())
-        {
-            kind = ActivityKind.RENDERING;
-            projectName = this.readActiveFilmId(builtDashboard);
-            /* Quantize frame count to multiples of 30 so we avoid spamming Discord every second */
-            renderFrame = (videoRecorder.getCounter() / 30) * 30;
-        }
-        else if (cachedFilmPanel != null && cachedFilmPanel.recorder != null && cachedFilmPanel.recorder.isRecording())
-        {
-            kind = ActivityKind.RECORDING_REPLAY;
-            projectName = this.readDataId(cachedFilmPanel);
-        }
-        else if (openDashboard != null && openDashboard.getPanels() != null && openDashboard.getPanels().panel != null)
-        {
-            UIDashboardPanel panel = openDashboard.getPanels().panel;
-
-            if (panel instanceof UIFilmPanel filmPanel)
-            {
-                projectName = this.readDataId(filmPanel);
-                kind = ActivityKind.FILM_PANEL;
-                subTab = this.describeFilmSubEditor(filmPanel);
-            }
-            else if (panel instanceof UIModelEditorPanel modelPanel)
-            {
-                kind = ActivityKind.MODEL_EDITOR;
-                projectName = this.readDataId(modelPanel);
-            }
-            else if (panel instanceof UIParticleSchemePanel particlePanel)
-            {
-                kind = ActivityKind.PARTICLE_EDITOR;
-                projectName = this.readDataId(particlePanel);
-            }
-            else if (panel instanceof UIModelBlockPanel)
-            {
-                kind = ActivityKind.MODEL_BLOCKS;
-            }
-            else if (panel instanceof UIMorphingPanel)
-            {
-                kind = ActivityKind.MORPHING;
-            }
-            else if (panel instanceof UITextureManagerPanel)
-            {
-                kind = ActivityKind.TEXTURE_MANAGER;
-            }
-            else if (panel instanceof UIAudioEditorPanel)
-            {
-                kind = ActivityKind.AUDIO_EDITOR;
-            }
-            else
-            {
-                kind = ActivityKind.ADDON_PANEL;
-                subTab = panel.getClass().getSimpleName();
-            }
-        }
-        else if (client != null && client.world != null)
-        {
-            String playingFilm = this.readWorldPlayingFilmId();
-            String openFilm = cachedFilmPanel != null ? this.readDataId(cachedFilmPanel) : null;
-            boolean pauseMenu = client.currentScreen instanceof GameMenuScreen
-                || (client.isPaused() && client.currentScreen != null && !(client.currentScreen instanceof UIScreen));
-
-            if (pauseMenu)
-            {
-                kind = ActivityKind.PAUSED;
-                projectName = openFilm != null ? openFilm : playingFilm;
-            }
-            else if (playingFilm != null)
-            {
-                kind = ActivityKind.IN_WORLD_PLAYING;
-                projectName = playingFilm;
-            }
-            else if (openFilm != null)
-            {
-                kind = ActivityKind.IN_WORLD_FILM;
-                projectName = openFilm;
-            }
-            else
-            {
-                kind = ActivityKind.IN_WORLD;
-                subTab = client.isInSingleplayer() ? "Singleplayer" : "Multiplayer";
-            }
-        }
-
+        SampledActivity sampled = this.sampleActivity(client, videoRecorder, openDashboard, builtDashboard, cachedFilmPanel);
+        ActivityKind kind = sampled.kind();
         boolean busyTask = kind == ActivityKind.RENDERING
             || kind == ActivityKind.RECORDING_REPLAY
             || kind == ActivityKind.IN_WORLD_PLAYING
@@ -431,9 +354,111 @@ public class DiscordPresenceSampler
             }
         }
 
-        long timestamp = this.resolveStartTimestamp(timerMode, kind, projectName, nowEpochSeconds);
+        long timestamp = this.resolveStartTimestamp(timerMode, kind, sampled.projectName(), nowEpochSeconds);
 
-        return buildState(kind, projectName, subTab, renderFrame, showProject, showTab, showButtons, timestamp);
+        return buildState(kind, sampled.projectName(), sampled.subTab(), sampled.renderFrame(), showProject, showTab, showButtons, timestamp);
+    }
+
+
+    private SampledActivity sampleActivity(
+        MinecraftClient client,
+        VideoRecorder videoRecorder,
+        UIDashboard openDashboard,
+        UIDashboard builtDashboard,
+        UIFilmPanel cachedFilmPanel
+    )
+    {
+        if (videoRecorder != null && videoRecorder.isRecording())
+        {
+            /* Quantize frame count to multiples of 30 so we avoid spamming Discord every second */
+            int frame = (videoRecorder.getCounter() / 30) * 30;
+
+            return new SampledActivity(ActivityKind.RENDERING, this.readActiveFilmId(builtDashboard), null, frame);
+        }
+
+        if (cachedFilmPanel != null && cachedFilmPanel.recorder != null && cachedFilmPanel.recorder.isRecording())
+        {
+            return new SampledActivity(ActivityKind.RECORDING_REPLAY, this.readDataId(cachedFilmPanel), null, 0);
+        }
+
+        if (openDashboard != null && openDashboard.getPanels() != null && openDashboard.getPanels().panel != null)
+        {
+            return this.sampleDashboardPanel(openDashboard.getPanels().panel);
+        }
+
+        if (client != null && client.world != null)
+        {
+            return this.sampleWorld(client, cachedFilmPanel);
+        }
+
+        return new SampledActivity(ActivityKind.MAIN_MENU, null, null, 0);
+    }
+
+
+    private SampledActivity sampleDashboardPanel(UIDashboardPanel panel)
+    {
+        if (panel instanceof UIFilmPanel filmPanel)
+        {
+            return new SampledActivity(ActivityKind.FILM_PANEL, this.readDataId(filmPanel), this.describeFilmSubEditor(filmPanel), 0);
+        }
+
+        if (panel instanceof UIModelEditorPanel modelPanel)
+        {
+            return new SampledActivity(ActivityKind.MODEL_EDITOR, this.readDataId(modelPanel), null, 0);
+        }
+
+        if (panel instanceof UIParticleSchemePanel particlePanel)
+        {
+            return new SampledActivity(ActivityKind.PARTICLE_EDITOR, this.readDataId(particlePanel), null, 0);
+        }
+
+        if (panel instanceof UIModelBlockPanel)
+        {
+            return new SampledActivity(ActivityKind.MODEL_BLOCKS, null, null, 0);
+        }
+
+        if (panel instanceof UIMorphingPanel)
+        {
+            return new SampledActivity(ActivityKind.MORPHING, null, null, 0);
+        }
+
+        if (panel instanceof UITextureManagerPanel)
+        {
+            return new SampledActivity(ActivityKind.TEXTURE_MANAGER, null, null, 0);
+        }
+
+        if (panel instanceof UIAudioEditorPanel)
+        {
+            return new SampledActivity(ActivityKind.AUDIO_EDITOR, null, null, 0);
+        }
+
+        return new SampledActivity(ActivityKind.ADDON_PANEL, null, panel.getClass().getSimpleName(), 0);
+    }
+
+
+    private SampledActivity sampleWorld(MinecraftClient client, UIFilmPanel cachedFilmPanel)
+    {
+        String playingFilm = this.readWorldPlayingFilmId();
+        String openFilm = cachedFilmPanel != null ? this.readDataId(cachedFilmPanel) : null;
+        boolean pauseMenu = client.currentScreen instanceof GameMenuScreen
+            || (client.isPaused() && client.currentScreen != null && !(client.currentScreen instanceof UIScreen));
+
+        if (pauseMenu)
+        {
+            return new SampledActivity(ActivityKind.PAUSED, openFilm != null ? openFilm : playingFilm, null, 0);
+        }
+
+        if (playingFilm != null)
+        {
+            return new SampledActivity(ActivityKind.IN_WORLD_PLAYING, playingFilm, null, 0);
+        }
+
+        if (openFilm != null)
+        {
+            return new SampledActivity(ActivityKind.IN_WORLD_FILM, openFilm, null, 0);
+        }
+
+        return new SampledActivity(ActivityKind.IN_WORLD, null, client.isInSingleplayer() ? "Singleplayer" : "Multiplayer", 0);
     }
 
 
@@ -548,6 +573,10 @@ public class DiscordPresenceSampler
 
         return id != null && !id.isEmpty() ? id : null;
     }
+
+
+    private record SampledActivity(ActivityKind kind, String projectName, String subTab, int renderFrame)
+    {}
 
 
     /**

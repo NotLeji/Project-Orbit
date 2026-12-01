@@ -165,10 +165,6 @@ public class DiscordRpcClient
                     this.waitQuietly(WORKER_POLL_MS);
                 }
             }
-            catch (IOException e)
-            {
-                this.handleDisconnect();
-            }
             catch (Exception e)
             {
                 this.handleDisconnect();

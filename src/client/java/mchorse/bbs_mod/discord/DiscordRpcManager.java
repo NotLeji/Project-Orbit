@@ -91,6 +91,7 @@ public class DiscordRpcManager
 
         if (enabled)
         {
+            this.sampler.markActive(System.currentTimeMillis() / 1000L);
             this.client.start();
             this.forceRefresh();
         }
