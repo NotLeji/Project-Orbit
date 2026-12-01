@@ -36,6 +36,7 @@ import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.l10n.L10n;
 import mchorse.bbs_mod.l10n.keys.IKey;
+import mchorse.bbs_mod.lipsync.ui.LipSyncTimeline;
 import mchorse.bbs_mod.pov.hand.PovHandPicking;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.UIKeys;
@@ -761,6 +762,11 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
         /* Category bar + actions toggle on top so they overlay the track names column. */
         this.bringBarToFront();
         this.updateTimelineModeVisibility();
+
+        if (this.externalKeyframeEditor == null)
+        {
+            LipSyncTimeline.attach(this, editor);
+        }
     }
 
 

@@ -146,7 +146,16 @@ import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.film.UIFilmPreview;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
 import mchorse.bbs_mod.ui.film.replays.UIReplayPropertiesPanel;
+import mchorse.bbs_mod.lipsync.LipSyncKeys;
+import mchorse.bbs_mod.lipsync.LipSyncSettings;
+import mchorse.bbs_mod.lipsync.settings.ValueSpeechLanguage;
+import mchorse.bbs_mod.lipsync.settings.ValueTimingPreset;
+import mchorse.bbs_mod.lipsync.settings.ValueWhisperSetup;
+import mchorse.bbs_mod.lipsync.ui.UILipSyncFormPanel;
+import mchorse.bbs_mod.ui.forms.editors.forms.UIBillboardForm;
+import mchorse.bbs_mod.ui.forms.editors.forms.UIExtrudedForm;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIForm;
+import mchorse.bbs_mod.ui.forms.editors.forms.UIModelForm;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.ui.model_blocks.UIModelBlockEditorMenu;
@@ -725,6 +734,7 @@ public class BBSModClient implements ClientModInitializer
 
         BBSMod.setupConfig(Icons.KEY_CAP, "keybinds", new File(BBSMod.getSettingsFolder(), "keybinds.json"), KeybindSettings::register);
         BBSMod.setupConfig(Icons.FILM, ClipsPanelSettings.ID, new File(BBSMod.getSettingsFolder(), "clips_panel.json"), ClipsPanelSettings::register);
+        BBSMod.setupConfig(Icons.VOICE, "lipsync", new File(BBSMod.getSettingsFolder(), "lipsync.json"), LipSyncSettings::register);
 
         return provider;
     }
@@ -845,6 +855,7 @@ public class BBSModClient implements ClientModInitializer
         UIFormEditor.register(ChainForm.class, () -> new UISoftForm<>(UIChainFormPanel::new, PhysicsKeys.CHAIN_TITLE, Icons.CURVES));
         BBSMod.events.post(new RegisterFormEditorsEvent());
         this.registerPhysicsFormPanels();
+        this.registerLipSyncFormPanels();
         BBSMod.events.post(new RegisterFormPanelsEvent());
         UIReplayPropertiesPanel.registerAction(FilmBake::button);
         BBSMod.events.post(new RegisterReplayActionsEvent());
@@ -860,6 +871,9 @@ public class BBSModClient implements ClientModInitializer
         BBSMod.events.post(new RegisterKeyframeEditorsEvent());
 
         UIValueMap.setup();
+        UIValueMap.register(ValueSpeechLanguage.class, ValueSpeechLanguage::widget);
+        UIValueMap.register(ValueTimingPreset.class, ValueTimingPreset::widget);
+        UIValueMap.register(ValueWhisperSetup.class, ValueWhisperSetup::widget);
         BBSMod.events.post(new RegisterValueWidgetsEvent());
 
         UIClipRenderers.setup();
@@ -896,6 +910,21 @@ public class BBSModClient implements ClientModInitializer
 
             raw.registerPanel(new UICollisionFormPanel(raw), PhysicsKeys.COLLISION_TITLE, Icons.SHAPES);
             raw.registerPanel(new UIPhysicsFormPanel(raw), PhysicsKeys.PHYSICS_TITLE, Icons.PHYSICS);
+        });
+    }
+
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private void registerLipSyncFormPanels()
+    {
+        UIForm.registerPanelExtension((editor) ->
+        {
+            if (editor instanceof UIModelForm || editor instanceof UIBillboardForm || editor instanceof UIExtrudedForm)
+            {
+                UIForm raw = editor;
+
+                raw.registerPanel(new UILipSyncFormPanel(raw), LipSyncKeys.FORM_TITLE, Icons.VOICE);
+            }
         });
     }
 

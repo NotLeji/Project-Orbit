@@ -1,10 +1,13 @@
 package mchorse.bbs_mod.lipsync;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.audio.Wave;
 import mchorse.bbs_mod.film.replays.FormProperties;
 import mchorse.bbs_mod.forms.forms.BillboardForm;
 import mchorse.bbs_mod.forms.forms.ModelForm;
+import mchorse.bbs_mod.l10n.L10n;
 import mchorse.bbs_mod.lipsync.audio.AudioExtractor;
 import mchorse.bbs_mod.lipsync.bake.KeyframeBaker;
 import mchorse.bbs_mod.lipsync.bake.MouthRig;
@@ -17,11 +20,16 @@ import mchorse.bbs_mod.lipsync.phonemes.LetterMap;
 import mchorse.bbs_mod.lipsync.phonemes.TextSpeech;
 import mchorse.bbs_mod.lipsync.phonemes.Viseme;
 import mchorse.bbs_mod.lipsync.phonemes.VisemeTimeline;
+import mchorse.bbs_mod.lipsync.settings.ValueSpeechLanguage;
+import mchorse.bbs_mod.lipsync.settings.ValueTimingPreset;
+import mchorse.bbs_mod.lipsync.settings.ValueWhisperSetup;
 import mchorse.bbs_mod.resources.AssetProvider;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.resources.packs.InternalAssetsSourcePack;
+import mchorse.bbs_mod.settings.SettingsBuilder;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
+import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.interps.Interpolations;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
@@ -32,9 +40,12 @@ import mchorse.bbs_mod.utils.pose.Pose;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.HashMap;
 import java.util.List;
+import sun.misc.Unsafe;
 
 /**
  * Headless verification suite for BBS Orbit native lip sync core, audio, and baking.
@@ -52,6 +63,8 @@ public class LipSyncTest
         testAudioExtractorResampling();
         testKeyframeBakerCurvesAndPreservation();
         testLipSyncTargetGuardsAndBodyParts();
+        testLipSyncSettingsAndTextPlan();
+        testLocalizationBundles();
 
         System.out.println("LipSyncTest passed.");
     }
@@ -375,6 +388,118 @@ public class LipSyncTest
         {
             Bundled.setProvider(null);
         }
+    }
+
+
+    private static void testLipSyncSettingsAndTextPlan() throws Exception
+    {
+        ensureMockL10n();
+
+        AssetProvider provider = new AssetProvider();
+        File tempSettings = File.createTempFile("lipsync_settings_", ".json");
+        File tempLipsyncDir = Files.createTempDirectory("lipsync_dir_").toFile();
+
+        tempSettings.deleteOnExit();
+        tempLipsyncDir.deleteOnExit();
+        provider.register(new InternalAssetsSourcePack(Link.ASSETS, "assets/bbs/assets", BBSModClient.class));
+        Bundled.setProvider(provider);
+        Bundled.setFolder(tempLipsyncDir);
+
+        try
+        {
+            SettingsBuilder builder = new SettingsBuilder(Icons.VOICE, "lipsync", tempSettings);
+
+            LipSyncSettings.register(builder);
+
+            assertTrue(LipSyncSettings.language instanceof ValueSpeechLanguage, "language must be ValueSpeechLanguage");
+            assertEquals("auto", LipSyncSettings.language(), "default language must be auto");
+            assertEquals(LipSyncSettings.MODEL_BASE, LipSyncSettings.modelSize(), "default model size must be base");
+            assertEquals(LipSyncSettings.CURVE_CONSTANT, LipSyncSettings.keyframeCurve(), "default curve must be constant");
+            assertTrue(LipSyncSettings.whisperSetup instanceof ValueWhisperSetup, "whisper_setup must be ValueWhisperSetup");
+            assertTrue(LipSyncSettings.timingPreset instanceof ValueTimingPreset, "preset must be ValueTimingPreset");
+            assertTrue(!LipSyncSettings.textSpeed.isVisible(), "text_speed must stay invisible");
+
+            ValueTimingPreset.Preset.FAST.apply();
+            assertEquals(ValueTimingPreset.Preset.FAST, ValueTimingPreset.current(), "FAST preset should match sliders");
+            LipSyncSettings.minPause.set(22F);
+            assertEquals(null, ValueTimingPreset.current(), "Custom slider value should return null preset");
+            ValueTimingPreset.Preset.NORMAL.apply();
+
+            TextLipSync.Plan plan = TextLipSync.plan("Halo teman!", 1F, new TextLipSync.Tables());
+
+            assertTrue(plan.hasSpeech(), "TextLipSync.plan should skip auto empty letters and generate speech");
+            assertTrue(plan.ticks() > 0, "TextLipSync.plan should compute positive tick duration");
+
+            File extractedScript = WhisperRecognizer.ensureScript();
+
+            assertTrue(extractedScript.isFile(), "WhisperRecognizer.ensureScript must extract script file");
+        }
+        finally
+        {
+            Bundled.setProvider(null);
+            Bundled.setFolder(null);
+            tempSettings.delete();
+        }
+    }
+
+
+    private static void ensureMockL10n() throws Exception
+    {
+        if (BBSModClient.getL10n() != null)
+        {
+            return;
+        }
+
+        Field f = Unsafe.class.getDeclaredField("theUnsafe");
+
+        f.setAccessible(true);
+
+        Unsafe unsafe = (Unsafe) f.get(null);
+        L10n mockL10n = (L10n) unsafe.allocateInstance(L10n.class);
+        Field stringsField = L10n.class.getDeclaredField("strings");
+
+        stringsField.setAccessible(true);
+        stringsField.set(mockL10n, new HashMap<>());
+
+        Field l10nField = BBSModClient.class.getDeclaredField("l10n");
+
+        l10nField.setAccessible(true);
+        l10nField.set(null, mockL10n);
+    }
+
+
+    private static void testLocalizationBundles() throws Exception
+    {
+        for (String locale : List.of("en_us", "id_id", "ru_ru"))
+        {
+            String raw = readResourceText("/assets/bbs/assets/strings/" + locale + ".json");
+
+            assertTrue(raw != null && !raw.isEmpty(), "Missing locale file " + locale);
+
+            JsonObject obj = JsonParser.parseString(raw).getAsJsonObject();
+
+            assertTrue(obj.has("lipsync.config.title"), locale + " missing lipsync.config.title");
+            assertTrue(obj.has("lipsync.config.speech.whisper_setup"), locale + " missing whisper_setup key");
+            assertTrue(obj.has("lipsync.ui.setup.title"), locale + " missing lipsync.ui.setup.title");
+            assertTrue(!obj.has("bbs_lip_sync.config.title"), locale + " should not have legacy addon prefix");
+        }
+    }
+
+
+    private static String readResourceText(String classpath)
+    {
+        try (InputStream stream = LipSyncTest.class.getResourceAsStream(classpath))
+        {
+            if (stream != null)
+            {
+                return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            }
+        }
+        catch (Exception ignored)
+        {
+        }
+
+        return null;
     }
 
 

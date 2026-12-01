@@ -17,11 +17,18 @@ public class Bundled
     private static final String ASSET_PREFIX = "lipsync/";
 
     private static volatile AssetProvider overrideProvider;
+    private static volatile File overrideFolder;
 
 
     public static void setProvider(AssetProvider provider)
     {
         overrideProvider = provider;
+    }
+
+
+    public static void setFolder(File folder)
+    {
+        overrideFolder = folder;
     }
 
 
@@ -63,6 +70,8 @@ public class Bundled
      */
     public static File folder()
     {
-        return new File(BBSMod.getSettingsFolder().getParentFile(), "lipsync");
+        File override = overrideFolder;
+
+        return override != null ? override : new File(BBSMod.getSettingsFolder().getParentFile(), "lipsync");
     }
 }
