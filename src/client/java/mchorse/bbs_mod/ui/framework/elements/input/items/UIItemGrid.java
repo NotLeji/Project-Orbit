@@ -166,17 +166,16 @@ public abstract class UIItemGrid<T> extends UIItems<T>
     {
         int width = Math.max(this.cellSize, this.area.w);
         int count = this.visible().size();
+        boolean layoutChanged = this.lastRelayoutWidth != width || this.lastRelayoutCellSize != this.cellSize || this.lastRelayoutCount != count;
 
-        if (this.lastRelayoutWidth == width && this.lastRelayoutCellSize == this.cellSize && this.lastRelayoutCount == count)
+        if (layoutChanged)
         {
-            return;
+            this.lastRelayoutWidth = width;
+            this.lastRelayoutCellSize = this.cellSize;
+            this.lastRelayoutCount = count;
+
+            this.layout.set(width, this.cellSize, count);
         }
-
-        this.lastRelayoutWidth = width;
-        this.lastRelayoutCellSize = this.cellSize;
-        this.lastRelayoutCount = count;
-
-        this.layout.set(width, this.cellSize, count);
 
         int h = this.contentSize();
 
@@ -184,7 +183,7 @@ public abstract class UIItemGrid<T> extends UIItems<T>
         {
             this.syncHeight(h);
         }
-        else
+        else if (layoutChanged || this.scroll.scrollSize != h)
         {
             this.scroll.scrollSize = h;
             this.scroll.clamp();
