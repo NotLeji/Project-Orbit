@@ -68,6 +68,11 @@ public class DiscordRpcManager
             BBSSettings.discordRpcTimerMode.postCallback((v, f) -> this.forceRefresh());
         }
 
+        if (BBSSettings.discordRpcIdleMinutes != null)
+        {
+            BBSSettings.discordRpcIdleMinutes.postCallback((v, f) -> this.forceRefresh());
+        }
+
         if (BBSSettings.discordRpcShowButtons != null)
         {
             BBSSettings.discordRpcShowButtons.postCallback((v, f) -> this.forceRefresh());
@@ -82,7 +87,7 @@ public class DiscordRpcManager
      */
     public void syncWithSettings()
     {
-        boolean enabled = BBSSettings.discordRpcEnabled == null || BBSSettings.discordRpcEnabled.get();
+        boolean enabled = BBSSettings.discordRpcEnabled != null && BBSSettings.discordRpcEnabled.get();
 
         if (enabled)
         {
@@ -106,6 +111,7 @@ public class DiscordRpcManager
             return;
         }
 
+        this.sampler.observeInput(mc, System.currentTimeMillis() / 1000L);
         this.tickCounter++;
 
         if (this.tickCounter < SAMPLE_INTERVAL_TICKS)

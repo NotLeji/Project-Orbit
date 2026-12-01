@@ -19,6 +19,8 @@ import mchorse.bbs_mod.ui.particles.UIParticleSchemePanel;
 import mchorse.bbs_mod.ui.utility.audio.UIAudioEditorPanel;
 import mchorse.bbs_mod.utils.VideoRecorder;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.network.ClientPlayerEntity;
 
 import java.util.List;
 
@@ -32,11 +34,37 @@ public class DiscordPresenceSampler
     public static final int TIMER_OFF = 2;
 
     private static final String LARGE_TEXT = "BBS Orbit";
+    private static final int DEFAULT_IDLE_MINUTES = 5;
 
     private final long sessionStartEpochSeconds;
 
     private String lastProjectKey = "";
     private long projectStartEpochSeconds;
+    private long lastActivityEpochSeconds;
+
+    private boolean hasInputBaseline;
+    private double lastMouseX;
+    private double lastMouseY;
+    private double lastPlayerX;
+    private double lastPlayerY;
+    private double lastPlayerZ;
+    private float lastPlayerYaw;
+    private float lastPlayerPitch;
+    private Screen lastScreen;
+
+
+    /**
+     * Check whether the user has been inactive for at least {@code idleMinutes}.
+     */
+    public static boolean isIdle(long lastActivityEpochSeconds, long nowEpochSeconds, int idleMinutes)
+    {
+        if (idleMinutes <= 0)
+        {
+            return false;
+        }
+
+        return nowEpochSeconds - lastActivityEpochSeconds >= idleMinutes * 60L;
+    }
 
 
     /**
@@ -132,16 +160,23 @@ public class DiscordPresenceSampler
             case IN_WORLD_PLAYING ->
             {
                 details = safeProject != null ? "Playing Film: " + safeProject : "Playing Film";
-                state = "In World";
+                state = "Playback";
                 smallKey = "tab_film";
                 smallText = "Playing";
             }
             case IN_WORLD_FILM ->
             {
-                details = safeProject != null ? "Film: " + safeProject : "Working on Film";
-                state = "In World";
+                details = safeProject != null ? "Film: " + safeProject : "Film Editor";
+                state = showTab ? "Preparing Film" : "Editing Film";
                 smallKey = "tab_film";
                 smallText = "Film";
+            }
+            case IDLE ->
+            {
+                details = safeProject != null ? "Film: " + safeProject : "Idle";
+                state = safeProject != null ? "Idle" : "BBS Orbit";
+                smallKey = "status_idle";
+                smallText = "Idle";
             }
             case IN_WORLD ->
             {
@@ -185,6 +220,7 @@ public class DiscordPresenceSampler
             || kind == ActivityKind.IN_WORLD_PLAYING
             || kind == ActivityKind.RECORDING_REPLAY
             || kind == ActivityKind.RENDERING
+            || kind == ActivityKind.IDLE
         ))
         {
             return "FILM:" + safeName;
@@ -198,6 +234,68 @@ public class DiscordPresenceSampler
     {
         this.sessionStartEpochSeconds = sessionStartEpochSeconds;
         this.projectStartEpochSeconds = sessionStartEpochSeconds;
+        this.lastActivityEpochSeconds = sessionStartEpochSeconds;
+    }
+
+
+    /**
+     * Track mouse, player movement, and screen changes to keep idle detection accurate.
+     */
+    public void observeInput(MinecraftClient client, long nowEpochSeconds)
+    {
+        if (client == null)
+        {
+            return;
+        }
+
+        double mouseX = client.mouse != null ? client.mouse.getX() : 0D;
+        double mouseY = client.mouse != null ? client.mouse.getY() : 0D;
+        boolean mousePressed = client.mouse != null && (client.mouse.wasLeftButtonClicked() || client.mouse.wasRightButtonClicked());
+        ClientPlayerEntity player = client.player;
+        double px = player != null ? player.getX() : 0D;
+        double py = player != null ? player.getY() : 0D;
+        double pz = player != null ? player.getZ() : 0D;
+        float yaw = player != null ? player.getYaw() : 0F;
+        float pitch = player != null ? player.getPitch() : 0F;
+        Screen screen = client.currentScreen;
+
+        if (!this.hasInputBaseline)
+        {
+            this.hasInputBaseline = true;
+            this.lastMouseX = mouseX;
+            this.lastMouseY = mouseY;
+            this.lastPlayerX = px;
+            this.lastPlayerY = py;
+            this.lastPlayerZ = pz;
+            this.lastPlayerYaw = yaw;
+            this.lastPlayerPitch = pitch;
+            this.lastScreen = screen;
+
+            return;
+        }
+
+        boolean moved = mousePressed
+            || mouseX != this.lastMouseX
+            || mouseY != this.lastMouseY
+            || px != this.lastPlayerX
+            || py != this.lastPlayerY
+            || pz != this.lastPlayerZ
+            || yaw != this.lastPlayerYaw
+            || pitch != this.lastPlayerPitch
+            || screen != this.lastScreen;
+
+        if (moved)
+        {
+            this.lastActivityEpochSeconds = nowEpochSeconds;
+            this.lastMouseX = mouseX;
+            this.lastMouseY = mouseY;
+            this.lastPlayerX = px;
+            this.lastPlayerY = py;
+            this.lastPlayerZ = pz;
+            this.lastPlayerYaw = yaw;
+            this.lastPlayerPitch = pitch;
+            this.lastScreen = screen;
+        }
     }
 
 
@@ -295,6 +393,25 @@ public class DiscordPresenceSampler
             {
                 kind = ActivityKind.IN_WORLD;
                 subTab = client.isInSingleplayer() ? "Singleplayer" : "Multiplayer";
+            }
+        }
+
+        boolean busyTask = kind == ActivityKind.RENDERING
+            || kind == ActivityKind.RECORDING_REPLAY
+            || kind == ActivityKind.IN_WORLD_PLAYING
+            || (cachedFilmPanel != null && cachedFilmPanel.isRunning());
+
+        if (busyTask)
+        {
+            this.lastActivityEpochSeconds = nowEpochSeconds;
+        }
+        else
+        {
+            int idleMinutes = BBSSettings.discordRpcIdleMinutes == null ? DEFAULT_IDLE_MINUTES : BBSSettings.discordRpcIdleMinutes.get();
+
+            if (isIdle(this.lastActivityEpochSeconds, nowEpochSeconds, idleMinutes))
+            {
+                kind = ActivityKind.IDLE;
             }
         }
 
@@ -423,6 +540,7 @@ public class DiscordPresenceSampler
     public enum ActivityKind
     {
         MAIN_MENU,
+        IDLE,
         IN_WORLD,
         IN_WORLD_FILM,
         IN_WORLD_PLAYING,

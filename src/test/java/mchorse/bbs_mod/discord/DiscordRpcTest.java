@@ -160,12 +160,45 @@ public class DiscordRpcTest
         );
 
         assertEquals("Film: ep01", inWorldFilm.details, "in-world film details");
-        assertEquals("In World", inWorldFilm.state, "in-world film state");
+        assertEquals("Preparing Film", inWorldFilm.state, "in-world film state");
         assertEquals(
             DiscordPresenceSampler.computeProjectKey(DiscordPresenceSampler.ActivityKind.FILM_PANEL, "ep01"),
             inWorldFilm.projectKey,
             "shared film project key across editor and in-world prep"
         );
+
+        assertTrue(!DiscordPresenceSampler.isIdle(1000L, 1299L, 5), "not idle before 5 min");
+        assertTrue(DiscordPresenceSampler.isIdle(1000L, 1300L, 5), "idle at 5 min");
+        assertTrue(!DiscordPresenceSampler.isIdle(1000L, 99999L, 0), "idle disabled when 0");
+
+        DiscordPresenceState idleWithFilm = DiscordPresenceSampler.buildState(
+            DiscordPresenceSampler.ActivityKind.IDLE,
+            "ep01",
+            null,
+            0,
+            true,
+            true,
+            true,
+            1000L
+        );
+
+        assertEquals("Film: ep01", idleWithFilm.details, "idle film details");
+        assertEquals("Idle", idleWithFilm.state, "idle film state");
+        assertEquals("status_idle", idleWithFilm.smallImageKey, "idle icon");
+
+        DiscordPresenceState idlePlain = DiscordPresenceSampler.buildState(
+            DiscordPresenceSampler.ActivityKind.IDLE,
+            null,
+            null,
+            0,
+            true,
+            true,
+            true,
+            1000L
+        );
+
+        assertEquals("Idle", idlePlain.details, "idle plain details");
+        assertEquals("BBS Orbit", idlePlain.state, "idle plain state");
     }
 
 

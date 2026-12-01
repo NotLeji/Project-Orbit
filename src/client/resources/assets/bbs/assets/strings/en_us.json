@@ -3104,6 +3104,8 @@
 	"bbs.config.discord_rpc.show_tab-comment": "Display which BBS dashboard tab and sub-editor you are currently using.",
 	"bbs.config.discord_rpc.timer_mode": "Elapsed timer mode",
 	"bbs.config.discord_rpc.timer_mode-comment": "Choose whether the work timer tracks the whole session, resets per project, or is hidden.",
+	"bbs.config.discord_rpc.idle_minutes": "Idle timeout (minutes)",
+	"bbs.config.discord_rpc.idle_minutes-comment": "Show Idle status after this many minutes without input (0 to disable).",
 	"bbs.config.discord_rpc.show_buttons": "Show profile button",
 	"bbs.config.discord_rpc.show_buttons-comment": "Attach a BBS Orbit link button to your Discord activity card.",
 	"bbs.ui.mcp.status_running": "Running: http://127.0.0.1:%s/mcp",
