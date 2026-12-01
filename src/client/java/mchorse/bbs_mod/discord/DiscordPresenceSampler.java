@@ -19,6 +19,7 @@ import mchorse.bbs_mod.ui.particles.UIParticleSchemePanel;
 import mchorse.bbs_mod.ui.utility.audio.UIAudioEditorPanel;
 import mchorse.bbs_mod.utils.VideoRecorder;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.GameMenuScreen;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.network.ClientPlayerEntity;
 
@@ -178,6 +179,13 @@ public class DiscordPresenceSampler
                 smallKey = "status_idle";
                 smallText = "Idle";
             }
+            case PAUSED ->
+            {
+                details = safeProject != null ? "Film: " + safeProject : "Pause Menu";
+                state = safeProject != null ? "Pause Menu" : "BBS Orbit";
+                smallKey = "status_paused";
+                smallText = "Paused";
+            }
             case IN_WORLD ->
             {
                 details = "In World";
@@ -221,6 +229,7 @@ public class DiscordPresenceSampler
             || kind == ActivityKind.RECORDING_REPLAY
             || kind == ActivityKind.RENDERING
             || kind == ActivityKind.IDLE
+            || kind == ActivityKind.PAUSED
         ))
         {
             return "FILM:" + safeName;
@@ -378,8 +387,15 @@ public class DiscordPresenceSampler
         {
             String playingFilm = this.readWorldPlayingFilmId();
             String openFilm = cachedFilmPanel != null ? this.readDataId(cachedFilmPanel) : null;
+            boolean pauseMenu = client.currentScreen instanceof GameMenuScreen
+                || (client.isPaused() && client.currentScreen != null && !(client.currentScreen instanceof UIScreen));
 
-            if (playingFilm != null)
+            if (pauseMenu)
+            {
+                kind = ActivityKind.PAUSED;
+                projectName = openFilm != null ? openFilm : playingFilm;
+            }
+            else if (playingFilm != null)
             {
                 kind = ActivityKind.IN_WORLD_PLAYING;
                 projectName = playingFilm;
@@ -541,6 +557,7 @@ public class DiscordPresenceSampler
     {
         MAIN_MENU,
         IDLE,
+        PAUSED,
         IN_WORLD,
         IN_WORLD_FILM,
         IN_WORLD_PLAYING,

@@ -199,6 +199,39 @@ public class DiscordRpcTest
 
         assertEquals("Idle", idlePlain.details, "idle plain details");
         assertEquals("BBS Orbit", idlePlain.state, "idle plain state");
+
+        DiscordPresenceState pausedWithFilm = DiscordPresenceSampler.buildState(
+            DiscordPresenceSampler.ActivityKind.PAUSED,
+            "ep01",
+            null,
+            0,
+            true,
+            true,
+            true,
+            1000L
+        );
+
+        assertEquals("Film: ep01", pausedWithFilm.details, "paused film details");
+        assertEquals("Pause Menu", pausedWithFilm.state, "paused film state");
+        assertEquals(
+            DiscordPresenceSampler.computeProjectKey(DiscordPresenceSampler.ActivityKind.FILM_PANEL, "ep01"),
+            pausedWithFilm.projectKey,
+            "paused preserves film project key"
+        );
+
+        DiscordPresenceState pausedPlain = DiscordPresenceSampler.buildState(
+            DiscordPresenceSampler.ActivityKind.PAUSED,
+            null,
+            null,
+            0,
+            true,
+            true,
+            true,
+            1000L
+        );
+
+        assertEquals("Pause Menu", pausedPlain.details, "paused plain details");
+        assertEquals("BBS Orbit", pausedPlain.state, "paused plain state");
     }
 
 
