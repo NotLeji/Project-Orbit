@@ -75,6 +75,7 @@ import mchorse.bbs_mod.ui.film.clips.UIClip;
 import mchorse.bbs_mod.ui.forms.editors.UIFormEditor;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.UIKeyframeFactory;
 import mchorse.bbs_mod.api.client.events.RegisterL10nEvent;
+import mchorse.bbs_mod.discord.DiscordRpcManager;
 import mchorse.bbs_mod.film.Films;
 import mchorse.bbs_mod.film.Recorder;
 import mchorse.bbs_mod.film.WorldVideoExportSession;
@@ -414,6 +415,12 @@ public class BBSModClient implements ClientModInitializer
         }
 
         return dashboard;
+    }
+
+    /** Returns the dashboard only if it has already been created and fully built. */
+    public static UIDashboard getBuiltDashboard()
+    {
+        return dashboard != null && dashboard.isFullyBuilt() ? dashboard : null;
     }
 
     public static UIDashboard getDashboard()
@@ -1108,6 +1115,7 @@ public class BBSModClient implements ClientModInitializer
              * opens one that is already there */
             DashboardWarmup.tick(mc);
             PovPlaybackInput.tick(mc);
+            DiscordRpcManager.getInstance().tick(mc);
 
             while (keyDashboard.wasPressed()) UIScreen.open(getDashboard());
             while (keyItemEditor.wasPressed()) this.keyOpenModelBlockEditor(mc);
@@ -1197,6 +1205,7 @@ public class BBSModClient implements ClientModInitializer
             FormThumbnailCache.delete();
             McpVisionRenderer.destroy();
             McpManager.getInstance().stop();
+            DiscordRpcManager.getInstance().shutdown();
             McpDispatcher.setClientThreadCheck(null);
             McpDispatcher.setClientExecutor(null);
         });
@@ -1213,6 +1222,7 @@ public class BBSModClient implements ClientModInitializer
             McpAiWorkspaceTools.register(McpManager.getInstance().getRegistry());
             McpWorkspace.installHooks();
             McpManager.getInstance().syncWithSettings();
+            DiscordRpcManager.getInstance().init();
 
             try
             {
