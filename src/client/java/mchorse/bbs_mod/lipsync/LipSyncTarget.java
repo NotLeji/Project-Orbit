@@ -120,7 +120,7 @@ public record LipSyncTarget(KeyframeChannel channel, Form form, boolean textures
             return null;
         }
 
-        Form start = formPath == null || formPath.isBlank() ? root : FormUtils.getForm(root, formPath);
+        Form start = findStrictForm(root, formPath);
 
         if (start == null)
         {
@@ -135,6 +135,29 @@ public record LipSyncTarget(KeyframeChannel channel, Form form, boolean textures
         }
 
         return findNestedReplayTarget(root, properties, start);
+    }
+
+
+    private static Form findStrictForm(Form root, String formPath)
+    {
+        if (formPath == null || formPath.isBlank())
+        {
+            return root;
+        }
+
+        Form current = root;
+
+        for (String segment : formPath.split(FormUtils.PATH_SEPARATOR, -1))
+        {
+            if (segment.isEmpty() || !(current.parts.get(segment) instanceof BodyPart part) || part.getForm() == null)
+            {
+                return null;
+            }
+
+            current = part.getForm();
+        }
+
+        return current;
     }
 
 

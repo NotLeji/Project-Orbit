@@ -15,6 +15,7 @@ import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIMessageOverlayPanel;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
+import net.minecraft.client.MinecraftClient;
 
 import java.util.List;
 
@@ -47,21 +48,37 @@ public class LipSyncController
 
         AudioClipPicker.pick(film, panel.getCursor(), context, (clip) ->
         {
-            if (WhisperRecognizer.isAvailable())
+            Thread checkThread = new Thread(() ->
             {
-                start(editor, panel, replay, target.channel(), rig, clip);
-            }
-            else
-            {
-                UIOverlay.addOverlay(context, new UIWhisperSetupOverlayPanel());
-            }
+                boolean available = WhisperRecognizer.isAvailable();
+
+                MinecraftClient.getInstance().execute(() ->
+                {
+                    if (panel.getData() != film || editor.getReplay() != replay || editor.getContext() == null)
+                    {
+                        return;
+                    }
+
+                    if (available)
+                    {
+                        start(editor, panel, film, replay, target.channel(), rig, clip);
+                    }
+                    else
+                    {
+                        UIOverlay.addOverlay(editor.getContext(), new UIWhisperSetupOverlayPanel());
+                    }
+                });
+            }, "BBS-Whisper-Preflight");
+
+            checkThread.setDaemon(true);
+            checkThread.start();
         });
     }
 
 
-    private static void start(UIReplaysEditor editor, UIFilmPanel panel, Replay replay, KeyframeChannel channel, MouthRig<?> rig, AudioClip clip)
+    private static void start(UIReplaysEditor editor, UIFilmPanel panel, Film film, Replay replay, KeyframeChannel channel, MouthRig<?> rig, AudioClip clip)
     {
-        if (LipSyncJob.isBusy() || clip.audio.get() == null || !WhisperRecognizer.isAvailable())
+        if (LipSyncJob.isBusy() || clip.audio.get() == null)
         {
             return;
         }
@@ -70,7 +87,16 @@ public class LipSyncController
 
         Runnable onBaked = () ->
         {
-            panel.getUndoHandler().getUndoManager().markLastUndoNoMerging();
+            if (panel.getData() != film)
+            {
+                return;
+            }
+
+            if (panel.getUndoHandler() != null)
+            {
+                panel.getUndoHandler().getUndoManager().markLastUndoNoMerging();
+            }
+
             editor.updateChannelsList();
         };
 

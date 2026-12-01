@@ -21,12 +21,6 @@ import java.util.List;
  */
 public class LipSyncTimeline
 {
-    public static void attach(UIReplaysEditor editor)
-    {
-        attach(editor, editor == null ? null : editor.keyframeEditor);
-    }
-
-
     public static void attach(UIReplaysEditor editor, UIKeyframeEditor keyframeEditor)
     {
         if (editor == null || keyframeEditor == null)

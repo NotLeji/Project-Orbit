@@ -50,6 +50,7 @@ public class WhisperRecognizer
     };
 
     private static final int[] MODEL_SIZES_MB = {75, 145, 465, 1500, 1600};
+    private static final Object STATUS_LOCK = new Object();
 
     private static volatile Status cachedStatus;
     private static volatile long lastCheckTime;
@@ -114,7 +115,14 @@ public class WhisperRecognizer
         {
             Process process = new ProcessBuilder(command, "--version").start();
 
-            return process.waitFor(2, TimeUnit.SECONDS) && process.exitValue() == 0;
+            if (!process.waitFor(2, TimeUnit.SECONDS))
+            {
+                process.destroyForcibly();
+
+                return false;
+            }
+
+            return process.exitValue() == 0;
         }
         catch (Exception e)
         {
@@ -125,20 +133,23 @@ public class WhisperRecognizer
 
     public static Status checkStatus()
     {
-        long now = System.currentTimeMillis();
-        Status cached = cachedStatus;
-
-        if (cached != null && (now - lastCheckTime) < STATUS_CACHE_MS)
+        synchronized (STATUS_LOCK)
         {
-            return cached;
+            long now = System.currentTimeMillis();
+            Status cached = cachedStatus;
+
+            if (cached != null && (now - lastCheckTime) < STATUS_CACHE_MS)
+            {
+                return cached;
+            }
+
+            Status fresh = probeStatus();
+
+            cachedStatus = fresh;
+            lastCheckTime = now;
+
+            return fresh;
         }
-
-        Status fresh = probeStatus();
-
-        cachedStatus = fresh;
-        lastCheckTime = now;
-
-        return fresh;
     }
 
 
@@ -157,9 +168,11 @@ public class WhisperRecognizer
 
     private static Status probeStatus()
     {
-        String python = findPython();
+        String configured = LipSyncSettings.pythonPath();
+        boolean hasConfigured = configured != null && !configured.trim().isEmpty();
+        String python = hasConfigured ? configured.trim() : findPython();
 
-        if (python == null || !isPythonExecutable(python))
+        if (python == null || (hasConfigured && !isPythonExecutable(python)))
         {
             return new Status(false, false, python == null ? "" : python, "Python executable not found");
         }
@@ -196,7 +209,7 @@ public class WhisperRecognizer
     /**
      * Extracts {@code transcribe_whisper.py} to {@code config/bbs/lipsync/scripts/}.
      */
-    public static File ensureScript() throws IOException
+    public static synchronized File ensureScript() throws IOException
     {
         File scriptsDir = new File(Bundled.folder(), "scripts");
         File scriptFile = new File(scriptsDir, "transcribe_whisper.py");
@@ -225,7 +238,12 @@ public class WhisperRecognizer
 
         if (content != null && !content.isEmpty())
         {
-            Files.writeString(scriptFile.toPath(), content, StandardCharsets.UTF_8);
+            boolean same = scriptFile.isFile() && content.equals(Files.readString(scriptFile.toPath(), StandardCharsets.UTF_8));
+
+            if (!same)
+            {
+                Files.writeString(scriptFile.toPath(), content, StandardCharsets.UTF_8);
+            }
         }
         else if (!scriptFile.exists())
         {

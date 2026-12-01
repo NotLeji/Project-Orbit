@@ -46,10 +46,12 @@ public class UIWhisperSetupOverlayPanel extends UIOverlayPanel
     private final UIIcon copyCommand;
 
     private WhisperRecognizer.Status status;
+    private volatile boolean checking;
     private volatile boolean downloading;
     private volatile boolean cancelled;
     private volatile int downloadProgress;
     private volatile String downloadMessage = "";
+    private int checkSequence;
 
 
     public UIWhisperSetupOverlayPanel()
@@ -90,10 +92,33 @@ public class UIWhisperSetupOverlayPanel extends UIOverlayPanel
 
     private void recheck()
     {
-        WhisperRecognizer.resetCache();
-        this.status = WhisperRecognizer.checkStatus();
+        this.checking = true;
+        this.checkSequence++;
+        int seq = this.checkSequence;
+
         this.downloadMessage = "";
         this.refreshWidgets();
+
+        Thread thread = new Thread(() ->
+        {
+            WhisperRecognizer.resetCache();
+            WhisperRecognizer.Status fresh = WhisperRecognizer.checkStatus();
+
+            MinecraftClient.getInstance().execute(() ->
+            {
+                if (seq != this.checkSequence)
+                {
+                    return;
+                }
+
+                this.checking = false;
+                this.status = fresh;
+                this.refreshWidgets();
+            });
+        }, "BBS-Whisper-Check");
+
+        thread.setDaemon(true);
+        thread.start();
     }
 
 
@@ -101,8 +126,15 @@ public class UIWhisperSetupOverlayPanel extends UIOverlayPanel
     {
         boolean ready = this.status != null && this.status.available();
         boolean active = this.downloading;
+        boolean probing = this.checking;
 
-        if (ready)
+        if (probing)
+        {
+            this.statusText.text(LipSyncKeys.PROGRESS_LOADING);
+            this.statusText.color(Colors.WHITE, false);
+            this.hintText.text(LipSyncKeys.SETUP_HINT);
+        }
+        else if (ready)
         {
             this.statusText.text(LipSyncKeys.SETUP_STATUS_READY.format(this.status.python()));
             this.statusText.color(Colors.WHITE, false);
@@ -130,8 +162,8 @@ public class UIWhisperSetupOverlayPanel extends UIOverlayPanel
         }
 
         this.progressBar.setVisible(active);
-        this.download.setVisible(ready && !active);
-        this.checkAgain.setVisible(!ready && !active);
+        this.download.setVisible(ready && !active && !probing);
+        this.checkAgain.setVisible(!ready && !active && !probing);
         this.cancelDownload.setVisible(active);
         this.close.setVisible(!active);
 
@@ -267,6 +299,16 @@ public class UIWhisperSetupOverlayPanel extends UIOverlayPanel
         super.onAdd(parent);
 
         this.layoutButtons();
+    }
+
+
+    @Override
+    public void onClose()
+    {
+        super.onClose();
+
+        this.cancelled = true;
+        this.checkSequence++;
     }
 
 

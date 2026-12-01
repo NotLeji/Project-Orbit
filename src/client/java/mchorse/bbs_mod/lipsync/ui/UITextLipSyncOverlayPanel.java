@@ -20,6 +20,7 @@ import mchorse.bbs_mod.ui.utils.UIConstants;
 import mchorse.bbs_mod.utils.colors.Colors;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 
 /**
@@ -180,7 +181,7 @@ public class UITextLipSyncOverlayPanel extends UIOverlayPanel
         }
 
         String summary = blank ? ""
-            : currentPlan.hasSpeech() ? LipSyncKeys.TEXT_DURATION.format(String.format("%.1f", currentPlan.ticks() / VisemeTimeline.TPS), String.valueOf(currentPlan.ticks())).get()
+            : currentPlan.hasSpeech() ? LipSyncKeys.TEXT_DURATION.format(String.format(Locale.ROOT, "%.1f", currentPlan.ticks() / VisemeTimeline.TPS), String.valueOf(currentPlan.ticks())).get()
             : LipSyncKeys.TEXT_NO_LETTERS.get();
         int left = this.content.area.x + PADDING;
 

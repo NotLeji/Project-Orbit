@@ -762,11 +762,7 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
         /* Category bar + actions toggle on top so they overlay the track names column. */
         this.bringBarToFront();
         this.updateTimelineModeVisibility();
-
-        if (this.externalKeyframeEditor == null)
-        {
-            LipSyncTimeline.attach(this, editor);
-        }
+        LipSyncTimeline.attach(this, editor);
     }
 
 

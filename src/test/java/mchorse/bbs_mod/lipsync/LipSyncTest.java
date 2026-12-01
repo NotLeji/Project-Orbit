@@ -8,6 +8,7 @@ import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.audio.Wave;
 import mchorse.bbs_mod.film.replays.FormProperties;
 import mchorse.bbs_mod.forms.forms.BillboardForm;
+import mchorse.bbs_mod.forms.forms.BodyPart;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.l10n.L10n;
 import mchorse.bbs_mod.lipsync.audio.AudioExtractor;
@@ -32,6 +33,8 @@ import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.resources.packs.ExternalAssetsSourcePack;
 import mchorse.bbs_mod.resources.packs.InternalAssetsSourcePack;
 import mchorse.bbs_mod.settings.SettingsBuilder;
+import mchorse.bbs_mod.settings.values.base.BaseValue;
+import mchorse.bbs_mod.settings.values.core.ValueGroup;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
@@ -49,6 +52,7 @@ import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import sun.misc.Unsafe;
@@ -71,6 +75,7 @@ public class LipSyncTest
         testLipSyncTargetGuardsAndBodyParts();
         testLipSyncSettingsAndTextPlan();
         testMouthProfileSidecarAndMcpPayloads();
+        testLipSyncJobRetentionAndStartGuard();
         testLocalizationBundles();
 
         System.out.println("LipSyncTest passed.");
@@ -347,7 +352,7 @@ public class LipSyncTest
     }
 
 
-    private static void testLipSyncTargetGuardsAndBodyParts()
+    private static void testLipSyncTargetGuardsAndBodyParts() throws Exception
     {
         AssetProvider provider = new AssetProvider();
 
@@ -390,6 +395,22 @@ public class LipSyncTest
             UIKeyframeSheet otherSheet = new UIKeyframeSheet("x", null, 0, otherChannel, null);
 
             assertEquals(null, LipSyncTarget.of(otherSheet), "Non-pose/non-texture track returns null");
+
+            FormProperties props = new FormProperties("properties");
+            ModelForm parentForm = new ModelForm();
+            BodyPart part = allocateBodyPart(model);
+
+            parentForm.parts.addBodyPart(part);
+
+            String partId = part.getId();
+            LipSyncTarget nestedAuto = LipSyncTarget.resolve(parentForm, props, null);
+            LipSyncTarget nestedDirect = LipSyncTarget.resolve(parentForm, props, partId);
+
+            assertTrue(nestedAuto != null && nestedAuto.form() == model, "Blank formPath resolves nested BodyPart mouth");
+            assertTrue(nestedDirect != null && nestedDirect.form() == model, "Exact BodyPart formPath resolves nested mouth");
+            assertEquals(null, LipSyncTarget.resolve(parentForm, props, "missing_part"), "Missing formPath must return null");
+            assertEquals(null, LipSyncTarget.resolve(parentForm, props, partId + "/missing"), "Missing nested segment must return null");
+            assertEquals(null, LipSyncTarget.resolve(parentForm, props, "/" + partId), "Leading slash invalid formPath must return null");
         }
         finally
         {
@@ -542,12 +563,102 @@ public class LipSyncTest
             }
 
             assertTrue(rejectedInvalidModel, "Invalid Whisper modelSize throws IllegalArgumentException");
+
+            LipSyncSettings.pythonPath.set("/nonexistent/bbs_lipsync_python");
+
+            WhisperRecognizer.Status missingPy = WhisperRecognizer.checkStatus();
+
+            assertTrue(!missingPy.available() && !missingPy.pythonFound(), "Setting pythonPath invalidates Whisper cache and reports missing Python");
         }
         finally
         {
+            LipSyncSettings.pythonPath.set("");
+            WhisperRecognizer.resetCache();
             Bundled.setProvider(null);
             Bundled.setFolder(null);
         }
+    }
+
+
+    private static void testLipSyncJobRetentionAndStartGuard() throws Exception
+    {
+        File tempLipsyncDir = Files.createTempDirectory("lipsync_job_").toFile();
+        AssetProvider provider = new AssetProvider();
+
+        tempLipsyncDir.deleteOnExit();
+        provider.register(new InternalAssetsSourcePack(Link.ASSETS, "assets/bbs/assets", BBSModClient.class));
+        Bundled.setProvider(provider);
+        Bundled.setFolder(tempLipsyncDir);
+
+        KeyframeChannel<Pose> channel = new KeyframeChannel<>("pose", KeyframeFactories.POSE);
+        LipSyncJob first = new LipSyncJob(null, channel, null, "auto", "base", null, 0, 0, 20, null, null);
+        LipSyncJob second = new LipSyncJob(null, channel, null, "auto", "base", null, 0, 0, 20, null, null);
+
+        Field currentField = LipSyncJob.class.getDeclaredField("current");
+        Field latestField = LipSyncJob.class.getDeclaredField("latest");
+        Field stageField = LipSyncJob.class.getDeclaredField("stage");
+        Field finishedAtField = LipSyncJob.class.getDeclaredField("finishedAt");
+        Field writtenField = LipSyncJob.class.getDeclaredField("written");
+
+        currentField.setAccessible(true);
+        latestField.setAccessible(true);
+        stageField.setAccessible(true);
+        finishedAtField.setAccessible(true);
+        writtenField.setAccessible(true);
+
+        try
+        {
+            currentField.set(null, first);
+            latestField.set(null, first);
+            stageField.set(first, LipSyncJob.Stage.RECOGNIZING);
+
+            assertTrue(LipSyncJob.isBusy(), "Running job marks LipSyncJob busy");
+            assertTrue(!second.start(), "Concurrent start() must fail while another job is running");
+
+            stageField.set(first, LipSyncJob.Stage.DONE);
+            writtenField.setInt(first, 14);
+            finishedAtField.setLong(first, System.currentTimeMillis() - 10000L);
+
+            assertEquals(null, LipSyncJob.current(), "Timeline current() expires after linger window");
+            assertEquals(first, LipSyncJob.latest(), "MCP latest() retains finished job past linger window");
+
+            JsonObject status = BbsLipSyncMcpTools.getStatusPayload();
+
+            assertTrue(status.has("job"), "MCP status retains finished job after timeline linger");
+            assertEquals("done", status.getAsJsonObject("job").get("stage").getAsString(), "Retained job stage");
+            assertEquals(14, status.getAsJsonObject("job").get("written").getAsInt(), "Retained job written count");
+        }
+        finally
+        {
+            currentField.set(null, null);
+            latestField.set(null, null);
+            Bundled.setProvider(null);
+            Bundled.setFolder(null);
+        }
+    }
+
+
+    private static BodyPart allocateBodyPart(ModelForm child) throws Exception
+    {
+        Field unsafeField = Unsafe.class.getDeclaredField("theUnsafe");
+
+        unsafeField.setAccessible(true);
+
+        Unsafe unsafe = (Unsafe) unsafeField.get(null);
+        BodyPart part = (BodyPart) unsafe.allocateInstance(BodyPart.class);
+        Field visibleField = BaseValue.class.getDeclaredField("visible");
+        Field childrenField = ValueGroup.class.getDeclaredField("children");
+        Field formField = BodyPart.class.getDeclaredField("form");
+
+        visibleField.setAccessible(true);
+        childrenField.setAccessible(true);
+        formField.setAccessible(true);
+        visibleField.setBoolean(part, true);
+        childrenField.set(part, new LinkedHashMap<>());
+        formField.set(part, child);
+        child.setParent(part);
+
+        return part;
     }
 
 

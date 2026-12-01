@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.lipsync;
 
+import mchorse.bbs_mod.lipsync.model.WhisperRecognizer;
 import mchorse.bbs_mod.lipsync.phonemes.TextSpeech;
 import mchorse.bbs_mod.lipsync.settings.ValueSpeechLanguage;
 import mchorse.bbs_mod.lipsync.settings.ValueTimingPreset;
@@ -52,6 +53,7 @@ public class LipSyncSettings
             LipSyncKeys.CONFIG_MODEL_LARGE_TURBO
         );
         pythonPath = builder.getString("python_path", "");
+        pythonPath.postCallback((v, f) -> WhisperRecognizer.resetCache());
         whisperSetup = new ValueWhisperSetup("whisper_setup");
         builder.register(whisperSetup);
 

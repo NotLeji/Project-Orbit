@@ -26,6 +26,7 @@ public class LipSyncJob
     private static final long LINGER = 4000L;
 
     private static volatile LipSyncJob current;
+    private static volatile LipSyncJob latest;
 
     public final KeyframeChannel channel;
     public final int clipTick;
@@ -52,7 +53,7 @@ public class LipSyncJob
     /**
      * Returns the running job or a recently finished job during its linger window.
      */
-    public static LipSyncJob current()
+    public static synchronized LipSyncJob current()
     {
         LipSyncJob job = current;
 
@@ -67,7 +68,16 @@ public class LipSyncJob
     }
 
 
-    public static boolean isBusy()
+    /**
+     * Returns the most recently started job even after the timeline linger window expires.
+     */
+    public static LipSyncJob latest()
+    {
+        return latest;
+    }
+
+
+    public static synchronized boolean isBusy()
     {
         LipSyncJob job = current();
 
@@ -172,14 +182,25 @@ public class LipSyncJob
     }
 
 
-    public void start()
+    public boolean start()
     {
-        current = this;
+        synchronized (LipSyncJob.class)
+        {
+            if (isBusy())
+            {
+                return false;
+            }
+
+            current = this;
+            latest = this;
+        }
 
         Thread thread = new Thread(this::run, "BBS-LipSync");
 
         thread.setDaemon(true);
         thread.start();
+
+        return true;
     }
 
 

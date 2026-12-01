@@ -52,7 +52,7 @@ public class LipSyncProgressPainter
         int y = dope.getDopeSheetY(sheet);
         int h = dope.getTrackHeight(sheet);
 
-        if (y + h <= area.y || y >= area.ey())
+        if (dope.getSheet(y + h / 2) != sheet || y + h <= area.y || y >= area.ey())
         {
             return;
         }

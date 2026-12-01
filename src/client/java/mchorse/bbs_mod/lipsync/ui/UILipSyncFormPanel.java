@@ -71,15 +71,6 @@ public class UILipSyncFormPanel <T extends Form> extends UIFormPanel<T>
     private Playback playback;
 
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    public static <F extends UIForm> F attach(F editor)
-    {
-        editor.registerPanel(new UILipSyncFormPanel(editor), LipSyncKeys.FORM_TITLE, Icons.VOICE);
-
-        return editor;
-    }
-
-
     public UILipSyncFormPanel(UIForm editor)
     {
         super(editor);

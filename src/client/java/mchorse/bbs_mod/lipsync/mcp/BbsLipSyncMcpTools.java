@@ -75,7 +75,7 @@ public class BbsLipSyncMcpTools
     public static JsonObject getStatusPayload()
     {
         WhisperRecognizer.Status status = WhisperRecognizer.checkStatus();
-        LipSyncJob job = LipSyncJob.current();
+        LipSyncJob job = LipSyncJob.latest();
         JsonObject out = new JsonObject();
 
         out.addProperty("available", status.available());
@@ -155,6 +155,16 @@ public class BbsLipSyncMcpTools
             return McpProtocol.textResult(listLanguagesAndModels().toString());
         }
 
+        if ("generate_audio".equals(action))
+        {
+            WhisperRecognizer.Status status = WhisperRecognizer.checkStatus();
+
+            if (!status.available())
+            {
+                throw new IllegalStateException("faster-whisper is not ready (" + status.message() + "). Run: " + WhisperRecognizer.PIP_INSTALL_COMMAND);
+            }
+        }
+
         return McpProtocol.textResult(McpDispatcher.runOnClient(() -> handleClientAction(action, args)).toString());
     }
 
@@ -178,13 +188,6 @@ public class BbsLipSyncMcpTools
             throw new IllegalStateException("A lip-sync job is already running");
         }
 
-        WhisperRecognizer.Status status = WhisperRecognizer.checkStatus();
-
-        if (!status.available())
-        {
-            throw new IllegalStateException("faster-whisper is not ready (" + status.message() + "). Run: " + WhisperRecognizer.PIP_INSTALL_COMMAND);
-        }
-
         Film film = McpWorkspace.getDefault().resolveOrOpenFilm(args);
         Replay replay = resolveReplay(film, args);
         LipSyncTarget target = resolveUsableTarget(replay, args);
@@ -194,7 +197,7 @@ public class BbsLipSyncMcpTools
         int modelIndex = parseModelSize(args.get("modelSize"));
         String modelName = WhisperRecognizer.modelName(modelIndex);
 
-        new LipSyncJob(
+        LipSyncJob job = new LipSyncJob(
             replay,
             target.channel(),
             rig,
@@ -206,7 +209,12 @@ public class BbsLipSyncMcpTools
             clip.duration.get(),
             () -> McpToolHelpers.saveFilm(film.getId(), film),
             null
-        ).start();
+        );
+
+        if (!job.start())
+        {
+            throw new IllegalStateException("A lip-sync job is already running");
+        }
 
         JsonObject out = new JsonObject();
 
