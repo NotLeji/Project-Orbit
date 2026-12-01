@@ -119,7 +119,6 @@ public abstract class UIItemGrid<T> extends UIItems<T>
     public void setCellSize(int size)
     {
         this.cellSize = Math.max(1, size);
-        this.lastRelayoutCellSize = -1;
         this.relayout();
     }
 
