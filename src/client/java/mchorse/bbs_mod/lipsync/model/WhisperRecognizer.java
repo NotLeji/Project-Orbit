@@ -40,16 +40,6 @@ public class WhisperRecognizer
     private static final String PROGRESS_PREFIX = "PROGRESS:";
     private static final long STATUS_CACHE_MS = 10000L;
 
-    private static final String[] MODEL_NAMES =
-    {
-        "tiny",
-        "base",
-        "small",
-        "medium",
-        "large-v3-turbo"
-    };
-
-    private static final int[] MODEL_SIZES_MB = {75, 145, 465, 1500, 1600};
     private static final Object STATUS_LOCK = new Object();
 
     private static volatile Status cachedStatus;
@@ -58,29 +48,19 @@ public class WhisperRecognizer
 
     public static String modelName(int sizeIndex)
     {
-        if (sizeIndex < 0 || sizeIndex >= MODEL_NAMES.length)
-        {
-            return MODEL_NAMES[LipSyncSettings.MODEL_BASE];
-        }
-
-        return MODEL_NAMES[sizeIndex];
+        return ModelStore.spec(sizeIndex).name();
     }
 
 
     public static int modelSizeMb(int sizeIndex)
     {
-        if (sizeIndex < 0 || sizeIndex >= MODEL_SIZES_MB.length)
-        {
-            return MODEL_SIZES_MB[LipSyncSettings.MODEL_BASE];
-        }
-
-        return MODEL_SIZES_MB[sizeIndex];
+        return ModelStore.spec(sizeIndex).megabytes();
     }
 
 
     public static File modelsFolder()
     {
-        return new File(Bundled.folder(), "models");
+        return ModelStore.folder();
     }
 
 
@@ -150,6 +130,12 @@ public class WhisperRecognizer
 
             return fresh;
         }
+    }
+
+
+    public static Status cachedStatus()
+    {
+        return cachedStatus;
     }
 
 
@@ -255,36 +241,6 @@ public class WhisperRecognizer
 
 
     /**
-     * Pre-downloads the specified CTranslate2 Whisper model into {@code config/bbs/lipsync/models}.
-     */
-    public static boolean downloadModel(String modelName, IntConsumer progress, BooleanSupplier cancelled) throws Exception
-    {
-        if (cancelled != null && cancelled.getAsBoolean())
-        {
-            return false;
-        }
-
-        File script = ensureScript();
-        String python = requirePython();
-        File modelsDir = modelsFolder();
-
-        modelsDir.mkdirs();
-
-        List<String> command = List.of(
-            python,
-            script.getAbsolutePath(),
-            "--download",
-            "--model", normalizeModelName(modelName),
-            "--download_root", modelsDir.getAbsolutePath()
-        );
-
-        String stdout = runPythonProcess(command, progress, cancelled);
-
-        return stdout != null;
-    }
-
-
-    /**
      * Transcribes 16 kHz mono samples via faster-whisper and returns detected language plus words.
      */
     public static Result recognize(
@@ -303,6 +259,9 @@ public class WhisperRecognizer
         File script = ensureScript();
         String python = requirePython();
         File modelsDir = modelsFolder();
+        String normalizedModel = normalizeModelName(modelName);
+        File localModelDir = ModelStore.dir(normalizedModel);
+        boolean useLocalDir = ModelStore.isModelDirReady(localModelDir);
         File tempWav = File.createTempFile("bbs_whisper_", ".wav");
 
         modelsDir.mkdirs();
@@ -329,9 +288,17 @@ public class WhisperRecognizer
             command.add("--audio");
             command.add(tempWav.getAbsolutePath());
             command.add("--model");
-            command.add(normalizeModelName(modelName));
-            command.add("--download_root");
-            command.add(modelsDir.getAbsolutePath());
+            command.add(useLocalDir ? localModelDir.getAbsolutePath() : normalizedModel);
+
+            if (useLocalDir)
+            {
+                command.add("--local_files_only");
+            }
+            else
+            {
+                command.add("--download_root");
+                command.add(modelsDir.getAbsolutePath());
+            }
 
             if (language != null && !language.isBlank() && !Language.AUTO_CODE.equalsIgnoreCase(language.trim()))
             {
@@ -531,39 +498,7 @@ public class WhisperRecognizer
 
     public static String normalizeModelName(String name)
     {
-        if (name == null || name.isBlank())
-        {
-            return MODEL_NAMES[LipSyncSettings.MODEL_BASE];
-        }
-
-        String lower = name.trim().toLowerCase(Locale.ROOT);
-
-        if (lower.contains("tiny"))
-        {
-            return "tiny";
-        }
-
-        if (lower.contains("base"))
-        {
-            return "base";
-        }
-
-        if (lower.contains("small"))
-        {
-            return "small";
-        }
-
-        if (lower.contains("medium"))
-        {
-            return "medium";
-        }
-
-        if (lower.contains("large"))
-        {
-            return "large-v3-turbo";
-        }
-
-        return name.trim();
+        return ModelStore.normalizeModelName(name);
     }
 
 

@@ -57,19 +57,36 @@ public class LipSyncKeys
     public static final IKey PROGRESS_NO_SPEECH = L10n.lang("lipsync.ui.progress.no_speech");
     public static final IKey PROGRESS_CANCELLED = L10n.lang("lipsync.ui.progress.cancelled");
 
-    public static final IKey SETUP_TITLE = L10n.lang("lipsync.ui.setup.title");
-    public static final IKey SETUP_STATUS_READY = L10n.lang("lipsync.ui.setup.status_ready");
-    public static final IKey SETUP_STATUS_MISSING_PYTHON = L10n.lang("lipsync.ui.setup.status_missing_python");
-    public static final IKey SETUP_STATUS_MISSING_WHISPER = L10n.lang("lipsync.ui.setup.status_missing_whisper");
-    public static final IKey SETUP_HINT = L10n.lang("lipsync.ui.setup.hint");
-    public static final IKey SETUP_MODEL_INFO = L10n.lang("lipsync.ui.setup.model_info");
-    public static final IKey SETUP_DOWNLOAD_MODEL = L10n.lang("lipsync.ui.setup.download_model");
-    public static final IKey SETUP_DOWNLOADING = L10n.lang("lipsync.ui.setup.downloading");
-    public static final IKey SETUP_DOWNLOAD_DONE = L10n.lang("lipsync.ui.setup.download_done");
-    public static final IKey SETUP_CHECK_AGAIN = L10n.lang("lipsync.ui.setup.check_again");
-    public static final IKey SETUP_COPY_COMMAND = L10n.lang("lipsync.ui.setup.copy_command");
-    public static final IKey SETUP_OPEN_FOLDER = L10n.lang("lipsync.ui.setup.open_folder");
-    public static final IKey SETUP_CANCEL = L10n.lang("lipsync.ui.setup.cancel");
+    public static final IKey MODEL_TITLE = L10n.lang("lipsync.ui.model.title");
+    public static final IKey MODEL_MESSAGE = L10n.lang("lipsync.ui.model.message");
+    public static final IKey MODEL_DOWNLOAD = L10n.lang("lipsync.ui.model.download");
+    public static final IKey MODEL_DOWNLOAD_SIZE = L10n.lang("lipsync.ui.model.download_size");
+    public static final IKey MODEL_REDOWNLOAD = L10n.lang("lipsync.ui.model.redownload");
+    public static final IKey MODEL_LATER = L10n.lang("lipsync.ui.model.later");
+    public static final IKey MODEL_LANGUAGE = L10n.lang("lipsync.ui.model.language");
+    public static final IKey MODEL_DOWNLOADING_HINT = L10n.lang("lipsync.ui.model.downloading_hint");
+    public static final IKey MODEL_EXTRACTING = L10n.lang("lipsync.ui.model.extracting");
+    public static final IKey MODEL_PROGRESS = L10n.lang("lipsync.ui.model.progress");
+    public static final IKey MODEL_PROGRESS_UNKNOWN = L10n.lang("lipsync.ui.model.progress_unknown");
+    public static final IKey MODEL_SPEED = L10n.lang("lipsync.ui.model.speed");
+    public static final IKey MODEL_HIDE = L10n.lang("lipsync.ui.model.hide");
+    public static final IKey MODEL_CANCEL = L10n.lang("lipsync.ui.model.cancel");
+    public static final IKey MODEL_RETRY = L10n.lang("lipsync.ui.model.retry");
+    public static final IKey MODEL_COPY_LINK = L10n.lang("lipsync.ui.model.copy_link");
+    public static final IKey MODEL_COPY_COMMAND = L10n.lang("lipsync.ui.model.copy_command");
+    public static final IKey MODEL_OPEN_FOLDER = L10n.lang("lipsync.ui.model.open_folder");
+    public static final IKey MODEL_ERROR_NETWORK = L10n.lang("lipsync.ui.model.error_network");
+    public static final IKey MODEL_ERROR_CORRUPT = L10n.lang("lipsync.ui.model.error_corrupt");
+    public static final IKey MODEL_ERROR_DISK = L10n.lang("lipsync.ui.model.error_disk");
+    public static final IKey MODEL_ERROR_HINT = L10n.lang("lipsync.ui.model.error_hint");
+    public static final IKey MODEL_WHISPER_HINT = L10n.lang("lipsync.ui.model.whisper_hint");
+    public static final IKey MODEL_CHECK_AGAIN = L10n.lang("lipsync.ui.model.check_again");
+    public static final IKey SIZE_MB = L10n.lang("lipsync.ui.size.mb");
+    public static final IKey SIZE_GB = L10n.lang("lipsync.ui.size.gb");
+
+    public static final IKey NOTIFICATION_NO_MODEL_TITLE = L10n.lang("lipsync.ui.no_model.title");
+    public static final IKey NOTIFICATION_NO_MODEL_MESSAGE = L10n.lang("lipsync.ui.no_model.message");
+    public static final IKey NOTIFICATION_OPEN_SETTINGS = L10n.lang("lipsync.ui.no_model.open_settings");
 
     public static final IKey CONFIG_LANGUAGE_AUTO = L10n.lang("lipsync.config.speech.language.auto");
     public static final IKey CONFIG_MODEL_TINY = L10n.lang("lipsync.config.speech.model_size.tiny");
@@ -77,12 +94,27 @@ public class LipSyncKeys
     public static final IKey CONFIG_MODEL_SMALL = L10n.lang("lipsync.config.speech.model_size.small");
     public static final IKey CONFIG_MODEL_MEDIUM = L10n.lang("lipsync.config.speech.model_size.medium");
     public static final IKey CONFIG_MODEL_LARGE_TURBO = L10n.lang("lipsync.config.speech.model_size.large_v3_turbo");
-    public static final IKey CONFIG_WHISPER_SETUP_BUTTON = L10n.lang("lipsync.config.speech.whisper_setup.button");
+    public static final IKey CONFIG_MODEL_STATUS_READY = L10n.lang("lipsync.config.speech.model_status_ready");
+    public static final IKey CONFIG_MODEL_OPEN_MANAGER = L10n.lang("lipsync.config.speech.open_manager");
 
     public static final IKey CONFIG_CURVE_CONSTANT = L10n.lang("lipsync.config.timing.curve.constant");
     public static final IKey CONFIG_CURVE_SMOOTH = L10n.lang("lipsync.config.timing.curve.smooth");
     public static final IKey CONFIG_CURVE_LINEAR = L10n.lang("lipsync.config.timing.curve.linear");
     public static final IKey TIMING_CUSTOM = L10n.lang("lipsync.config.timing.preset.custom");
+
+
+    /**
+     * Formats a model size in megabytes as MB or GB using localized unit strings.
+     */
+    public static IKey size(int megabytes)
+    {
+        if (megabytes >= 1000)
+        {
+            return SIZE_GB.format(String.format(Locale.ROOT, "%.1f", megabytes / 1000D));
+        }
+
+        return SIZE_MB.format(megabytes);
+    }
 
 
     public static IKey timingPreset(String id)

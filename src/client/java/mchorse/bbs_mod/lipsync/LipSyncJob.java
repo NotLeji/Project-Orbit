@@ -14,6 +14,7 @@ import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import net.minecraft.client.MinecraftClient;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
@@ -238,7 +239,16 @@ public class LipSyncJob
             this.detectedLanguage = result.language();
             this.stage = Stage.BAKING;
 
-            LetterMap letters = Languages.resolveLetterMap(this.languageCode, result.language(), result.words());
+            LetterMap letters;
+
+            try
+            {
+                letters = Languages.resolveLetterMap(this.languageCode, result.language(), result.words());
+            }
+            catch (IOException e)
+            {
+                throw new LipSyncException(LipSyncKeys.ERROR_LETTERS.format(this.languageCode), e);
+            }
             List<VisemeTimeline.Segment> segments = VisemeTimeline.segments(
                 result.words(),
                 letters,

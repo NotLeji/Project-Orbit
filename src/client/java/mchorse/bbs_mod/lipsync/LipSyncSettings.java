@@ -2,9 +2,9 @@ package mchorse.bbs_mod.lipsync;
 
 import mchorse.bbs_mod.lipsync.model.WhisperRecognizer;
 import mchorse.bbs_mod.lipsync.phonemes.TextSpeech;
+import mchorse.bbs_mod.lipsync.settings.ValueModelManager;
 import mchorse.bbs_mod.lipsync.settings.ValueSpeechLanguage;
 import mchorse.bbs_mod.lipsync.settings.ValueTimingPreset;
-import mchorse.bbs_mod.lipsync.settings.ValueWhisperSetup;
 import mchorse.bbs_mod.settings.SettingsBuilder;
 import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
@@ -28,8 +28,8 @@ public class LipSyncSettings
 
     public static ValueString language;
     public static ValueInt modelSize;
+    public static ValueModelManager manageModels;
     public static ValueString pythonPath;
-    public static ValueString whisperSetup;
 
     public static ValueInt timingPreset;
     public static ValueInt keyframeCurve;
@@ -52,10 +52,10 @@ public class LipSyncSettings
             LipSyncKeys.CONFIG_MODEL_MEDIUM,
             LipSyncKeys.CONFIG_MODEL_LARGE_TURBO
         );
+        manageModels = new ValueModelManager("manage_models");
+        builder.register(manageModels);
         pythonPath = builder.getString("python_path", "");
         pythonPath.postCallback((v, f) -> WhisperRecognizer.resetCache());
-        whisperSetup = new ValueWhisperSetup("whisper_setup");
-        builder.register(whisperSetup);
 
         builder.category("timing", Icons.STOPWATCH);
         timingPreset = new ValueTimingPreset("preset");

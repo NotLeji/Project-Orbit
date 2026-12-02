@@ -53,7 +53,7 @@ public class LipSyncTimeline
             }
 
             Language language = Languages.current();
-            String name = language == null ? "?" : language.label();
+            String name = language == null ? "?" : language.name();
 
             menu.action(Icons.VOICE, LipSyncKeys.GENERATE, () -> LipSyncController.generate(editor, sheet));
             menu.action(Icons.FONT, LipSyncKeys.TEXT_GENERATE, () -> TextLipSync.open(editor, sheet));

@@ -148,9 +148,9 @@ import mchorse.bbs_mod.ui.film.controller.UIFilmController;
 import mchorse.bbs_mod.ui.film.replays.UIReplayPropertiesPanel;
 import mchorse.bbs_mod.lipsync.LipSyncKeys;
 import mchorse.bbs_mod.lipsync.LipSyncSettings;
+import mchorse.bbs_mod.lipsync.settings.ValueModelManager;
 import mchorse.bbs_mod.lipsync.settings.ValueSpeechLanguage;
 import mchorse.bbs_mod.lipsync.settings.ValueTimingPreset;
-import mchorse.bbs_mod.lipsync.settings.ValueWhisperSetup;
 import mchorse.bbs_mod.lipsync.ui.UILipSyncFormPanel;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIBillboardForm;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIExtrudedForm;
@@ -873,7 +873,7 @@ public class BBSModClient implements ClientModInitializer
         UIValueMap.setup();
         UIValueMap.register(ValueSpeechLanguage.class, ValueSpeechLanguage::widget);
         UIValueMap.register(ValueTimingPreset.class, ValueTimingPreset::widget);
-        UIValueMap.register(ValueWhisperSetup.class, ValueWhisperSetup::widget);
+        UIValueMap.register(ValueModelManager.class, ValueModelManager::widget);
         BBSMod.events.post(new RegisterValueWidgetsEvent());
 
         UIClipRenderers.setup();

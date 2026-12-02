@@ -83,8 +83,9 @@ Edits entity channels (`source="replay_entity"`), form property tracks (`source=
 
 ## 5. Multilingual Lip Sync (`bbs_lipsync`)
 
-- `status`: Check Python + `faster-whisper` availability, current `LipSyncJob` stage/progress, active `language`, `modelSize`, and `modelsFolder`.
-- `languages`: List supported language codes/names (`auto` plus 25 entries) and Whisper model sizes (`tiny`, `base`, `small`, `medium`, `large-v3-turbo`).
+- `status`: Check Python + `faster-whisper` availability, `modelDownloaded`/`modelDownloadState`, current `LipSyncJob` stage/progress, active `language`, `modelSize`, and `modelsFolder`.
+- `languages`: List supported language codes/names (`auto` plus 25 entries) and Whisper model sizes (`tiny`, `base`, `small`, `medium`, `large-v3-turbo`) with HuggingFace repo and download status.
+- `download_model`: Start background direct download of a `faster-whisper` CTranslate2 model into `config/bbs/lipsync/models/<model>/` (optional `modelSize`).
 - `generate_audio`: Run background `faster-whisper` transcription and bake viseme keyframes (`id`, `replayId`/`replayIndex`, optional `bone`/sub-model, optional `audioClip`, optional `language`, optional `modelSize`).
 - `generate_text`: Run offline text-to-lip-sync (`id`, `replayId`/`replayIndex`, `text*`, optional `bone`, optional `startTick`, optional `speed` `0.5..2.0`, optional `language`).
 - `cancel`: Cancel an active `LipSyncJob`.

@@ -19,15 +19,16 @@ import mchorse.bbs_mod.lipsync.bake.PoseLibrary;
 import mchorse.bbs_mod.lipsync.mcp.BbsLipSyncMcpTools;
 import mchorse.bbs_mod.lipsync.model.Language;
 import mchorse.bbs_mod.lipsync.model.Languages;
+import mchorse.bbs_mod.lipsync.model.ModelStore;
 import mchorse.bbs_mod.lipsync.model.WhisperRecognizer;
 import mchorse.bbs_mod.lipsync.model.Word;
 import mchorse.bbs_mod.lipsync.phonemes.LetterMap;
 import mchorse.bbs_mod.lipsync.phonemes.TextSpeech;
 import mchorse.bbs_mod.lipsync.phonemes.Viseme;
 import mchorse.bbs_mod.lipsync.phonemes.VisemeTimeline;
+import mchorse.bbs_mod.lipsync.settings.ValueModelManager;
 import mchorse.bbs_mod.lipsync.settings.ValueSpeechLanguage;
 import mchorse.bbs_mod.lipsync.settings.ValueTimingPreset;
-import mchorse.bbs_mod.lipsync.settings.ValueWhisperSetup;
 import mchorse.bbs_mod.resources.AssetProvider;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.resources.packs.ExternalAssetsSourcePack;
@@ -74,6 +75,7 @@ public class LipSyncTest
         testKeyframeBakerCurvesAndPreservation();
         testLipSyncTargetGuardsAndBodyParts();
         testLipSyncSettingsAndTextPlan();
+        testModelStoreManifestAndLocalReadiness();
         testMouthProfileSidecarAndMcpPayloads();
         testLipSyncJobRetentionAndStartGuard();
         testLocalizationBundles();
@@ -443,7 +445,7 @@ public class LipSyncTest
             assertEquals("auto", LipSyncSettings.language(), "default language must be auto");
             assertEquals(LipSyncSettings.MODEL_BASE, LipSyncSettings.modelSize(), "default model size must be base");
             assertEquals(LipSyncSettings.CURVE_CONSTANT, LipSyncSettings.keyframeCurve(), "default curve must be constant");
-            assertTrue(LipSyncSettings.whisperSetup instanceof ValueWhisperSetup, "whisper_setup must be ValueWhisperSetup");
+            assertTrue(LipSyncSettings.manageModels instanceof ValueModelManager, "manage_models must be ValueModelManager");
             assertTrue(LipSyncSettings.timingPreset instanceof ValueTimingPreset, "preset must be ValueTimingPreset");
             assertTrue(!LipSyncSettings.textSpeed.isVisible(), "text_speed must stay invisible");
 
@@ -539,6 +541,8 @@ public class LipSyncTest
             assertTrue(status.has("available"), "MCP status payload has available");
             assertTrue(status.has("pythonFound"), "MCP status payload has pythonFound");
             assertTrue(status.has("modelsFolder"), "MCP status payload has modelsFolder");
+            assertTrue(status.has("modelDownloaded"), "MCP status payload has modelDownloaded");
+            assertTrue(status.has("modelDownloadState"), "MCP status payload has modelDownloadState");
             assertEquals("auto", status.get("language").getAsString(), "MCP status reports language");
             assertEquals("base", status.get("modelSize").getAsString(), "MCP status reports modelSize");
 
@@ -550,6 +554,8 @@ public class LipSyncTest
             assertEquals("auto", langs.get(0).getAsJsonObject().get("code").getAsString(), "First MCP language is auto");
             assertEquals(5, models.size(), "MCP lists all 5 Whisper model sizes");
             assertEquals("large-v3-turbo", models.get(4).getAsJsonObject().get("name").getAsString(), "Model 4 matches large-v3-turbo");
+            assertEquals("mobiuslabsgmbh/faster-whisper-large-v3-turbo", models.get(4).getAsJsonObject().get("repo").getAsString(), "Model 4 reports HF repo");
+            assertTrue(models.get(4).getAsJsonObject().has("downloaded"), "Model entry reports downloaded flag");
 
             boolean rejectedInvalidModel = false;
 
@@ -662,6 +668,64 @@ public class LipSyncTest
     }
 
 
+    private static void testModelStoreManifestAndLocalReadiness() throws Exception
+    {
+        String sampleTree = "["
+            + "{\"type\":\"file\",\"path\":\"README.md\",\"size\":1024},"
+            + "{\"type\":\"file\",\"path\":\"config.json\",\"size\":2048},"
+            + "{\"type\":\"file\",\"path\":\"model.bin\",\"size\":134,\"lfs\":{\"size\":145000000}},"
+            + "{\"type\":\"file\",\"path\":\"tokenizer.json\",\"size\":2400000},"
+            + "{\"type\":\"file\",\"path\":\"vocabulary.json\",\"size\":512000},"
+            + "{\"type\":\"file\",\"path\":\"preprocessor_config.json\",\"size\":340},"
+            + "{\"type\":\"file\",\"path\":\"../evil.bin\",\"size\":99},"
+            + "{\"type\":\"directory\",\"path\":\"subdir\"}"
+            + "]";
+
+        List<ModelStore.RemoteFile> files = ModelStore.parseTreeManifest(sampleTree);
+
+        assertEquals(5, files.size(), "Manifest filters strictly to faster-whisper model files");
+        assertEquals(145000000L, files.get(1).size(), "LFS size overrides git pointer size");
+        assertTrue(!ModelStore.isModelFile("../evil.bin"), "Path traversal must be rejected");
+        assertTrue(!ModelStore.isModelFile("sub/model.bin"), "Nested path must be rejected");
+        assertEquals("large-v3-turbo", ModelStore.normalizeModelName("turbo"), "turbo normalizes to large-v3-turbo");
+        assertEquals("Systran/faster-whisper-base", ModelStore.spec(LipSyncSettings.MODEL_BASE).repoId(), "base spec repo");
+
+        File tempDir = Files.createTempDirectory("lipsync_model_store_").toFile();
+
+        tempDir.deleteOnExit();
+        Bundled.setFolder(tempDir);
+
+        try
+        {
+            ModelStore.Spec base = ModelStore.spec(LipSyncSettings.MODEL_BASE);
+            File modelDir = ModelStore.dir(base);
+
+            assertTrue(!ModelStore.isDownloaded(base), "Missing model directory is not downloaded");
+            assertTrue(modelDir.mkdirs(), "Create test model directory");
+
+            Files.writeString(new File(modelDir, "config.json").toPath(), "{}", StandardCharsets.UTF_8);
+            Files.write(new File(modelDir, "model.bin").toPath(), new byte[] {1, 2, 3, 4});
+            assertTrue(!ModelStore.isDownloaded(base), "Model missing vocabulary file is not ready");
+
+            Files.writeString(new File(modelDir, "vocabulary.txt").toPath(), "a\nb\n", StandardCharsets.UTF_8);
+            assertTrue(ModelStore.isDownloaded(base), "Model with model.bin + config.json + vocabulary.txt is ready");
+            assertTrue(ModelStore.delete(base), "delete() removes downloaded model folder");
+            assertTrue(!ModelStore.isDownloaded(base), "Deleted model is no longer downloaded");
+        }
+        finally
+        {
+            Bundled.setFolder(null);
+        }
+
+        LetterMap jaMap = LetterMap.fromJson("ja", LipSyncTest::readLetterResource);
+
+        assertEquals(Viseme.A, jaMap.viseme('あ'), "Japanese hiragana あ -> A");
+        assertEquals(Viseme.O, jaMap.viseme('こ'), "Japanese hiragana こ -> O");
+        assertEquals(Viseme.B, jaMap.viseme('ん'), "Japanese hiragana ん -> B");
+        assertEquals(Viseme.U, jaMap.viseme('ク'), "Japanese katakana ク -> U");
+    }
+
+
     private static void testLocalizationBundles() throws Exception
     {
         for (String locale : List.of("en_us", "id_id", "ru_ru"))
@@ -673,8 +737,11 @@ public class LipSyncTest
             JsonObject obj = JsonParser.parseString(raw).getAsJsonObject();
 
             assertTrue(obj.has("lipsync.config.title"), locale + " missing lipsync.config.title");
-            assertTrue(obj.has("lipsync.config.speech.whisper_setup"), locale + " missing whisper_setup key");
-            assertTrue(obj.has("lipsync.ui.setup.title"), locale + " missing lipsync.ui.setup.title");
+            assertTrue(obj.has("lipsync.config.speech.manage_models"), locale + " missing manage_models key");
+            assertTrue(obj.has("lipsync.ui.model.title"), locale + " missing lipsync.ui.model.title");
+            assertTrue(obj.has("lipsync.ui.no_model.title"), locale + " missing lipsync.ui.no_model.title");
+            assertTrue(obj.has("lipsync.ui.size.gb"), locale + " missing lipsync.ui.size.gb");
+            assertTrue(!obj.has("lipsync.ui.setup.title"), locale + " should not keep obsolete setup keys");
             assertTrue(!obj.has("bbs_lip_sync.config.title"), locale + " should not have legacy addon prefix");
         }
     }

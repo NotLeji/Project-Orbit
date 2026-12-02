@@ -5,9 +5,12 @@ import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.lipsync.bake.MouthRig;
+import mchorse.bbs_mod.lipsync.model.Language;
+import mchorse.bbs_mod.lipsync.model.Languages;
+import mchorse.bbs_mod.lipsync.model.ModelStore;
 import mchorse.bbs_mod.lipsync.model.WhisperRecognizer;
 import mchorse.bbs_mod.lipsync.ui.AudioClipPicker;
-import mchorse.bbs_mod.lipsync.ui.UIWhisperSetupOverlayPanel;
+import mchorse.bbs_mod.lipsync.ui.UINoModelOverlayPanel;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
 import mchorse.bbs_mod.ui.framework.UIContext;
@@ -50,7 +53,9 @@ public class LipSyncController
         {
             Thread checkThread = new Thread(() ->
             {
-                boolean available = WhisperRecognizer.isAvailable();
+                ModelStore.Spec spec = ModelStore.spec(LipSyncSettings.modelSize());
+                boolean downloaded = ModelStore.isDownloaded(spec);
+                boolean runtimeAvailable = WhisperRecognizer.isAvailable();
 
                 MinecraftClient.getInstance().execute(() ->
                 {
@@ -59,13 +64,26 @@ public class LipSyncController
                         return;
                     }
 
-                    if (available)
+                    Runnable start = () ->
                     {
+                        if (panel.getData() != film || editor.getReplay() != replay)
+                        {
+                            return;
+                        }
+
                         start(editor, panel, film, replay, target.channel(), rig, clip);
+                    };
+
+                    if (downloaded && runtimeAvailable)
+                    {
+                        start.run();
                     }
                     else
                     {
-                        UIOverlay.addOverlay(editor.getContext(), new UIWhisperSetupOverlayPanel());
+                        Language language = Languages.current();
+
+                        ModelStore.onceReady(start);
+                        UIOverlay.addOverlay(editor.getContext(), new UINoModelOverlayPanel(language, spec));
                     }
                 });
             }, "BBS-Whisper-Preflight");

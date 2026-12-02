@@ -14,6 +14,7 @@ import mchorse.bbs_mod.lipsync.TextLipSync;
 import mchorse.bbs_mod.lipsync.bake.MouthRig;
 import mchorse.bbs_mod.lipsync.model.Language;
 import mchorse.bbs_mod.lipsync.model.Languages;
+import mchorse.bbs_mod.lipsync.model.ModelStore;
 import mchorse.bbs_mod.lipsync.model.WhisperRecognizer;
 import mchorse.bbs_mod.lipsync.phonemes.TextSpeech;
 import mchorse.bbs_mod.mcp.McpDispatcher;
@@ -76,6 +77,7 @@ public class BbsLipSyncMcpTools
     {
         WhisperRecognizer.Status status = WhisperRecognizer.checkStatus();
         LipSyncJob job = LipSyncJob.latest();
+        ModelStore.Spec activeSpec = ModelStore.spec(LipSyncSettings.modelSize());
         JsonObject out = new JsonObject();
 
         out.addProperty("available", status.available());
@@ -83,7 +85,9 @@ public class BbsLipSyncMcpTools
         out.addProperty("python", status.python());
         out.addProperty("statusMessage", status.message());
         out.addProperty("language", LipSyncSettings.language());
-        out.addProperty("modelSize", WhisperRecognizer.modelName(LipSyncSettings.modelSize()));
+        out.addProperty("modelSize", activeSpec.name());
+        out.addProperty("modelDownloaded", ModelStore.isDownloaded(activeSpec));
+        out.addProperty("modelDownloadState", ModelStore.state().name().toLowerCase(Locale.ROOT));
         out.addProperty("modelsFolder", WhisperRecognizer.modelsFolder().getAbsolutePath());
         out.addProperty("busy", LipSyncJob.isBusy());
 
@@ -126,11 +130,14 @@ public class BbsLipSyncMcpTools
 
         for (int i = LipSyncSettings.MODEL_TINY; i <= LipSyncSettings.MODEL_LARGE_TURBO; i++)
         {
+            ModelStore.Spec spec = ModelStore.spec(i);
             JsonObject model = new JsonObject();
 
             model.addProperty("index", i);
-            model.addProperty("name", WhisperRecognizer.modelName(i));
-            model.addProperty("approxMb", WhisperRecognizer.modelSizeMb(i));
+            model.addProperty("name", spec.name());
+            model.addProperty("repo", spec.repoId());
+            model.addProperty("approxMb", spec.megabytes());
+            model.addProperty("downloaded", ModelStore.isDownloaded(spec));
             models.add(model);
         }
 
@@ -153,6 +160,22 @@ public class BbsLipSyncMcpTools
         if ("languages".equals(action))
         {
             return McpProtocol.textResult(listLanguagesAndModels().toString());
+        }
+
+        if ("download_model".equals(action))
+        {
+            int modelIndex = parseModelSize(args.get("modelSize"));
+            ModelStore.Spec spec = ModelStore.spec(modelIndex);
+            boolean started = ModelStore.download(spec);
+            JsonObject out = new JsonObject();
+
+            out.addProperty("started", started);
+            out.addProperty("model", spec.name());
+            out.addProperty("repo", spec.repoId());
+            out.addProperty("alreadyDownloaded", ModelStore.isDownloaded(spec));
+            out.addProperty("state", ModelStore.state().name().toLowerCase(Locale.ROOT));
+
+            return McpProtocol.textResult(out.toString());
         }
 
         if ("generate_audio".equals(action))
@@ -417,7 +440,7 @@ public class BbsLipSyncMcpTools
     {
         return MinecraftServerTools.schema(
             new String[] {"action"},
-            "action", "string", "Action: status, languages, generate_audio, generate_text, or cancel",
+            "action", "string", "Action: status, languages, download_model, generate_audio, generate_text, or cancel",
             "id", "string", "Optional film id (uses active film when omitted)",
             "replayId", "string", "Target replay stable id (optional, alternative to replayIndex)",
             "replayIndex", "integer", "0-based replay index (default 0)",

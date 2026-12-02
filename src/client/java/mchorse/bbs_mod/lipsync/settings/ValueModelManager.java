@@ -1,7 +1,9 @@
 package mchorse.bbs_mod.lipsync.settings;
 
 import mchorse.bbs_mod.lipsync.LipSyncKeys;
-import mchorse.bbs_mod.lipsync.ui.UIWhisperSetupOverlayPanel;
+import mchorse.bbs_mod.lipsync.model.Language;
+import mchorse.bbs_mod.lipsync.model.Languages;
+import mchorse.bbs_mod.lipsync.ui.UIModelDownloadOverlayPanel;
 import mchorse.bbs_mod.settings.ui.UIValueFactory;
 import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
@@ -13,17 +15,19 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Action button setting row that opens {@link UIWhisperSetupOverlayPanel}.
+ * Settings row that opens {@link UIModelDownloadOverlayPanel} in management mode.
  */
-public class ValueWhisperSetup extends ValueString
+public class ValueModelManager extends ValueString
 {
-    public static List<UIElement> widget(ValueWhisperSetup value, UIElement ui)
+    public static List<UIElement> widget(ValueModelManager value, UIElement ui)
     {
-        UIButton button = new UIButton(LipSyncKeys.CONFIG_WHISPER_SETUP_BUTTON, (b) ->
+        UIButton button = new UIButton(LipSyncKeys.CONFIG_MODEL_OPEN_MANAGER, (b) ->
         {
             if (b.getContext() != null)
             {
-                UIOverlay.addOverlay(b.getContext(), new UIWhisperSetupOverlayPanel());
+                Language current = Languages.current();
+
+                UIOverlay.addOverlay(b.getContext(), new UIModelDownloadOverlayPanel(current, true));
             }
         });
 
@@ -33,7 +37,7 @@ public class ValueWhisperSetup extends ValueString
     }
 
 
-    public ValueWhisperSetup(String id)
+    public ValueModelManager(String id)
     {
         super(id, "");
     }
