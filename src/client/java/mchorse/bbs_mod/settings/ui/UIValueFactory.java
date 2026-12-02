@@ -133,6 +133,7 @@ public class UIValueFactory
             callback.accept(toggle);
         });
 
+        booleanToogle.valueBinding(() -> booleanToogle.setValue(value.get()));
         booleanToogle.tooltip(getValueComment(value));
 
         return booleanToogle;
