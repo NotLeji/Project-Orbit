@@ -83,9 +83,10 @@ Edits entity channels (`source="replay_entity"`), form property tracks (`source=
 
 ## 5. Multilingual Lip Sync (`bbs_lipsync`)
 
-- `status`: Check Python + `faster-whisper` availability, `modelDownloaded`/`modelDownloadState`, current `LipSyncJob` stage/progress, active `language`, `modelSize`, and `modelsFolder`.
+- `status`: Check Python + `faster-whisper` availability, `venvReady`/`runtimeInstallState`, `modelDownloaded`/`modelDownloadState`, current `LipSyncJob` stage/progress, active `language`, `modelSize`, and `modelsFolder`.
 - `languages`: List supported language codes/names (`auto` plus 25 entries) and Whisper model sizes (`tiny`, `base`, `small`, `medium`, `large-v3-turbo`) with HuggingFace repo and download status.
 - `download_model`: Start background direct download of a `faster-whisper` CTranslate2 model into `config/bbs/lipsync/models/<model>/` (optional `modelSize`).
-- `generate_audio`: Run background `faster-whisper` transcription and bake viseme keyframes (`id`, `replayId`/`replayIndex`, optional `bone`/sub-model, optional `audioClip`, optional `language`, optional `modelSize`).
-- `generate_text`: Run offline text-to-lip-sync (`id`, `replayId`/`replayIndex`, `text*`, optional `bone`, optional `startTick`, optional `speed` `0.5..2.0`, optional `language`).
-- `cancel`: Cancel an active `LipSyncJob`.
+- `install_runtime`: Start background installation of `faster-whisper` into the isolated managed venv (`config/bbs/lipsync/venv`, preferring `uv` with Python 3.12 and falling back to `python -m venv` + `pip`).
+- `generate_audio`: Run background `faster-whisper` transcription and bake viseme ID keyframes (`idle`, `a`, `o`, `u`, `ee`, `b`, `f`, `d`, `l`) onto the dedicated `lipsync` string track (`id`, `replayId`/`replayIndex`, optional `bone`/sub-model, optional `audioClip`, optional `language`, optional `modelSize`).
+- `generate_text`: Run offline text-to-lip-sync onto the dedicated `lipsync` string track (`id`, `replayId`/`replayIndex`, `text*`, optional `bone`, optional `startTick`, optional `speed` `0.5..2.0`, optional `language`). Individual viseme keyframes on `lipsync` (or `<part>/lipsync`) can also be edited directly via `bbs_keyframe`.
+- `cancel`: Cancel an active `LipSyncJob`, model download, or runtime install.

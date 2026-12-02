@@ -655,6 +655,8 @@ public class LipSyncTest
 
             assertTrue(status.has("available"), "MCP status payload has available");
             assertTrue(status.has("pythonFound"), "MCP status payload has pythonFound");
+            assertTrue(status.has("venvReady"), "MCP status payload has venvReady");
+            assertTrue(status.has("runtimeInstallState"), "MCP status payload has runtimeInstallState");
             assertTrue(status.has("modelsFolder"), "MCP status payload has modelsFolder");
             assertTrue(status.has("modelDownloaded"), "MCP status payload has modelDownloaded");
             assertTrue(status.has("modelDownloadState"), "MCP status payload has modelDownloadState");
@@ -858,8 +860,9 @@ public class LipSyncTest
             assertTrue(obj.has("lipsync.ui.model.title"), locale + " missing lipsync.ui.model.title");
             assertTrue(obj.has("lipsync.ui.model.install"), locale + " missing lipsync.ui.model.install");
             assertTrue(obj.has("lipsync.ui.model.whisper_missing_runtime"), locale + " missing lipsync.ui.model.whisper_missing_runtime");
-            assertTrue(obj.has("lipsync.ui.no_runtime.title"), locale + " missing lipsync.ui.no_runtime.title");
-            assertTrue(obj.has("lipsync.ui.no_model.title"), locale + " missing lipsync.ui.no_model.title");
+            assertTrue(obj.has("lipsync.ui.no_model.open_settings"), locale + " missing lipsync.ui.no_model.open_settings");
+            assertTrue(!obj.has("lipsync.ui.no_runtime.title"), locale + " should not keep orphaned no_runtime keys");
+            assertTrue(!obj.has("lipsync.ui.no_model.title"), locale + " should not keep orphaned no_model keys");
             assertTrue(obj.has("lipsync.ui.size.gb"), locale + " missing lipsync.ui.size.gb");
             assertTrue(!obj.has("lipsync.ui.setup.title"), locale + " should not keep obsolete setup keys");
             assertTrue(!obj.has("bbs_lip_sync.config.title"), locale + " should not have legacy addon prefix");

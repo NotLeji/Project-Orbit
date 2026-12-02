@@ -39,7 +39,7 @@ public class BbsLipSyncMcpTools
     {
         registry.register(new McpTool(
             "bbs_lipsync",
-            "Multilingual lip-sync generator (faster-whisper audio or offline text): inspect environment status, list languages/models, generate audio or text lip-sync keyframes, or cancel active jobs.",
+            "Multilingual lip-sync generator (faster-whisper audio or offline text): inspect environment status, list languages/models, download models, install managed faster-whisper runtime, generate audio or text lip-sync keyframes on the dedicated lipsync track, or cancel active jobs.",
             true,
             toolSchema(),
             BbsLipSyncMcpTools::dispatch
@@ -83,6 +83,19 @@ public class BbsLipSyncMcpTools
         out.addProperty("available", status.available());
         out.addProperty("pythonFound", status.pythonFound());
         out.addProperty("python", status.python());
+        out.addProperty("venvReady", WhisperRecognizer.venvPython().isFile());
+        out.addProperty("runtimeInstallState", WhisperRecognizer.installState().name().toLowerCase(Locale.ROOT));
+
+        if (!WhisperRecognizer.installMessage().isEmpty())
+        {
+            out.addProperty("runtimeInstallMessage", WhisperRecognizer.installMessage());
+        }
+
+        if (!WhisperRecognizer.installError().isEmpty())
+        {
+            out.addProperty("runtimeInstallError", WhisperRecognizer.installError());
+        }
+
         out.addProperty("statusMessage", status.message());
         out.addProperty("language", LipSyncSettings.language());
         out.addProperty("modelSize", activeSpec.name());
@@ -174,6 +187,28 @@ public class BbsLipSyncMcpTools
             out.addProperty("repo", spec.repoId());
             out.addProperty("alreadyDownloaded", ModelStore.isDownloaded(spec));
             out.addProperty("state", ModelStore.state().name().toLowerCase(Locale.ROOT));
+
+            return McpProtocol.textResult(out.toString());
+        }
+
+        if ("install_runtime".equals(action))
+        {
+            boolean started = WhisperRecognizer.installRuntime();
+            JsonObject out = new JsonObject();
+
+            out.addProperty("started", started);
+            out.addProperty("venvReady", WhisperRecognizer.venvPython().isFile());
+            out.addProperty("state", WhisperRecognizer.installState().name().toLowerCase(Locale.ROOT));
+
+            if (!WhisperRecognizer.installMessage().isEmpty())
+            {
+                out.addProperty("message", WhisperRecognizer.installMessage());
+            }
+
+            if (!WhisperRecognizer.installError().isEmpty())
+            {
+                out.addProperty("error", WhisperRecognizer.installError());
+            }
 
             return McpProtocol.textResult(out.toString());
         }
@@ -306,18 +341,31 @@ public class BbsLipSyncMcpTools
     private static JsonObject cancelJob()
     {
         LipSyncJob job = LipSyncJob.current();
+        boolean jobCancelled = false;
+        boolean downloadCancelled = ModelStore.state() == ModelStore.State.DOWNLOADING;
+        boolean installCancelled = WhisperRecognizer.installState() == WhisperRecognizer.InstallState.INSTALLING;
         JsonObject out = new JsonObject();
 
         if (job != null && !job.isFinished())
         {
             job.cancel();
-            out.addProperty("cancelled", true);
+            jobCancelled = true;
             out.addProperty("stage", job.stage().name().toLowerCase(Locale.ROOT));
         }
-        else
+
+        if (downloadCancelled)
         {
-            out.addProperty("cancelled", false);
+            ModelStore.cancelDownload();
         }
+
+        if (installCancelled)
+        {
+            WhisperRecognizer.cancelInstall();
+        }
+
+        out.addProperty("cancelled", jobCancelled || downloadCancelled || installCancelled);
+        out.addProperty("downloadCancelled", downloadCancelled);
+        out.addProperty("installCancelled", installCancelled);
 
         return out;
     }
@@ -440,7 +488,7 @@ public class BbsLipSyncMcpTools
     {
         return MinecraftServerTools.schema(
             new String[] {"action"},
-            "action", "string", "Action: status, languages, download_model, generate_audio, generate_text, or cancel",
+            "action", "string", "Action: status, languages, download_model, install_runtime, generate_audio, generate_text, or cancel",
             "id", "string", "Optional film id (uses active film when omitted)",
             "replayId", "string", "Target replay stable id (optional, alternative to replayIndex)",
             "replayIndex", "integer", "0-based replay index (default 0)",
