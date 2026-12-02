@@ -13,6 +13,7 @@ import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.Replays;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.FormUtilsClient;
+import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.graphics.window.Window;
@@ -29,6 +30,7 @@ import mchorse.bbs_mod.forms.structure.StructureCut;
 import mchorse.bbs_mod.forms.structure.StructureManager;
 import mchorse.bbs_mod.forms.structure.StructureSelection;
 import mchorse.bbs_mod.ui.UIKeys;
+import mchorse.bbs_mod.ui.film.UIFilmMoveOverlayPanel;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.forms.UIFormPalette;
 import mchorse.bbs_mod.ui.framework.UIContext;
@@ -197,6 +199,7 @@ public class UIReplayList extends UIList<ReplayListEntry>
         }
 
         menu.action(Icons.ALL_DIRECTIONS, UIKeys.SCENE_REPLAYS_CONTEXT_PROCESS, this::processReplays);
+        menu.action(Icons.ARROW_RIGHT, UIKeys.SCENE_REPLAYS_CONTEXT_MOVE_ALL_KEYFRAMES, this::moveAllKeyframesSelected);
         menu.action(Icons.TIME, UIKeys.SCENE_REPLAYS_CONTEXT_OFFSET_TIME, this::offsetTimeReplays);
 
         if (this.getSelectedReplays().size() > 1)
@@ -615,6 +618,97 @@ public class UIReplayList extends UIList<ReplayListEntry>
     public boolean hasReplaySelection()
     {
         return this.getSelectedReplayFirst() != null;
+    }
+
+
+    public boolean isReplaySelected(Replay replay)
+    {
+        return replay != null && CollectionUtils.getIndex(this.getSelectedReplays(), replay) != -1;
+    }
+
+
+    /**
+     * Adds or removes {@code replay} from the multi-selection while keeping all other
+     * selected replays intact, expanding its category folder if needed so the row exists.
+     */
+    public void toggleReplaySelection(Replay replay)
+    {
+        if (replay == null)
+        {
+            return;
+        }
+
+        List<Replay> selected = new ArrayList<>(this.getSelectedReplays());
+        int existing = CollectionUtils.getIndex(selected, replay);
+
+        if (existing != -1)
+        {
+            selected.remove(existing);
+            this.selectReplays(selected);
+
+            return;
+        }
+
+        this.expandTo(Replay.normalizeCategory(replay.category.get()));
+        this.refreshReplayList();
+
+        selected.add(replay);
+        this.selectReplays(selected);
+    }
+
+
+    private void moveAllKeyframesSelected()
+    {
+        List<Replay> selected = new ArrayList<>(this.getSelectedReplays());
+
+        if (selected.isEmpty() || this.panel == null)
+        {
+            return;
+        }
+
+        UIFilmMoveOverlayPanel overlay = new UIFilmMoveOverlayPanel((vector) ->
+        {
+            this.panel.replayEditor.shiftSelectedAllKeyframes(selected, vector.x, vector.y, vector.z);
+        });
+
+        overlay.difference((round) -> this.getSelectionMoveToPlayerOffset(selected, round));
+        UIOverlay.addOverlay(this.getContext(), overlay, 240, 140);
+    }
+
+
+    private Vector3d getSelectionMoveToPlayerOffset(List<Replay> selected, boolean round)
+    {
+        MinecraftClient client = MinecraftClient.getInstance();
+
+        if (client.player == null || this.panel == null)
+        {
+            return new Vector3d();
+        }
+
+        Map<String, IEntity> entities = this.panel.getController().getEntities();
+        List<Vector3d> positions = new ArrayList<>();
+
+        for (Replay item : selected)
+        {
+            IEntity entity = entities.get(item.getId());
+
+            if (entity != null)
+            {
+                positions.add(new Vector3d(entity.getX(), entity.getY(), entity.getZ()));
+            }
+        }
+
+        if (positions.isEmpty())
+        {
+            return new Vector3d();
+        }
+
+        Vector3d centroid = ReplayMultiTransform.computeCentroid(positions);
+        double px = round ? Math.floor(client.player.getX()) + 0.5D : client.player.getX();
+        double py = round ? Math.round(client.player.getY()) : client.player.getY();
+        double pz = round ? Math.floor(client.player.getZ()) + 0.5D : client.player.getZ();
+
+        return new Vector3d(px - centroid.x, py - centroid.y, pz - centroid.z);
     }
 
     /**

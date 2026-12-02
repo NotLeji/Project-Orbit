@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
+import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
@@ -47,7 +48,9 @@ import mchorse.bbs_mod.ui.Keys;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.PreviewHud;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.replays.ReplayMultiTransform;
 import mchorse.bbs_mod.ui.film.replays.UIReplayList;
+import mchorse.bbs_mod.ui.film.replays.UIReplayPropTransform;
 import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
 import mchorse.bbs_mod.ui.film.replays.UIReplaysEditorUtils;
 import mchorse.bbs_mod.ui.forms.UIFormPalette;
@@ -57,6 +60,7 @@ import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.context.UISimpleContextMenu;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeEditor;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
+import mchorse.bbs_mod.ui.framework.elements.utils.StencilMap;
 import mchorse.bbs_mod.ui.utils.Area;
 import mchorse.bbs_mod.ui.utils.Gizmo;
 import mchorse.bbs_mod.ui.utils.GizmoInteraction;
@@ -67,9 +71,12 @@ import mchorse.bbs_mod.ui.utils.context.UIChoiceMenu;
 import mchorse.bbs_mod.ui.utils.icons.Icon;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.ui.utils.keys.KeyAction;
+import mchorse.bbs_mod.utils.AABB;
 import mchorse.bbs_mod.utils.CollectionUtils;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.Pair;
+import mchorse.bbs_mod.utils.colors.Color;
+import mchorse.bbs_mod.utils.interps.Lerps;
 import mchorse.bbs_mod.utils.profiler.BBSProfiler;
 import mchorse.bbs_mod.utils.PlayerUtils;
 import mchorse.bbs_mod.utils.RayTracing;
@@ -343,6 +350,90 @@ public class UIFilmController extends UIElement implements GizmoViewport
         Replay replay = this.getReplay();
 
         return replay == null ? null : this.getEntities().get(replay.getId());
+    }
+
+
+    public List<Replay> getSelectedReplays()
+    {
+        if (this.panel == null || this.panel.replayEditor == null || this.panel.replayEditor.replaysList == null)
+        {
+            return Collections.emptyList();
+        }
+
+        return this.panel.replayEditor.replaysList.replays.getSelectedReplays();
+    }
+
+
+    public boolean isReplaySelected(Replay replay)
+    {
+        if (replay == null || this.panel == null || this.panel.replayEditor == null || this.panel.replayEditor.replaysList == null)
+        {
+            return false;
+        }
+
+        return this.panel.replayEditor.replaysList.replays.isReplaySelected(replay);
+    }
+
+
+    /**
+     * Whether the editor is currently editing the root placement of two or more live replays
+     * simultaneously, which moves the ROOT gizmo to their shared centroid.
+     */
+    public boolean isMultiReplayRootEdit()
+    {
+        if (!this.getEditTarget().is(FilmTarget.Kind.ROOT))
+        {
+            return false;
+        }
+
+        List<Replay> selected = this.getSelectedReplays();
+
+        if (selected.size() < 2)
+        {
+            return false;
+        }
+
+        int liveCount = 0;
+
+        for (Replay replay : selected)
+        {
+            IEntity entity = this.getEntities().get(replay.getId());
+
+            if (entity != null && replay.enabled.get())
+            {
+                liveCount += 1;
+
+                if (liveCount >= 2)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+
+    public Vector3d getMultiReplayCentroid(float transition)
+    {
+        List<Replay> selected = this.getSelectedReplays();
+        List<Vector3d> positions = new ArrayList<>();
+
+        for (Replay replay : selected)
+        {
+            IEntity entity = this.getEntities().get(replay.getId());
+
+            if (entity != null && replay.enabled.get())
+            {
+                positions.add(new Vector3d(
+                    Lerps.lerp(entity.getPrevX(), entity.getX(), transition),
+                    Lerps.lerp(entity.getPrevY(), entity.getY(), transition),
+                    Lerps.lerp(entity.getPrevZ(), entity.getZ(), transition)
+                ));
+            }
+        }
+
+        return positions.isEmpty() ? null : ReplayMultiTransform.computeCentroid(positions);
     }
 
     public int getPovMode()
@@ -743,10 +834,17 @@ public class UIFilmController extends UIElement implements GizmoViewport
             return true;
         }
 
-        /* Alt pick the replay */
+        /* Shift or Alt pick the replay */
         if (context.mouseButton == 0 && this.picker.getHoveredReplayIndex() >= 0)
         {
-            this.pickReplay(this.picker.getHoveredReplayIndex());
+            if (Window.isShiftPressed())
+            {
+                this.togglePickReplay(this.picker.getHoveredReplayIndex());
+            }
+            else
+            {
+                this.pickReplay(this.picker.getHoveredReplayIndex());
+            }
 
             return true;
         }
@@ -818,6 +916,28 @@ public class UIFilmController extends UIElement implements GizmoViewport
         {
             this.panel.showPanel(this.panel.replayEditor);
         }
+    }
+
+
+    private void togglePickReplay(int index)
+    {
+        List<Replay> replays = this.panel.getData().replays.getList();
+
+        if (index < 0 || index >= replays.size())
+        {
+            return;
+        }
+
+        Replay replay = replays.get(index);
+
+        this.panel.replayEditor.replaysList.replays.toggleReplaySelection(replay);
+
+        if (!this.panel.replayEditor.isVisible())
+        {
+            this.panel.showPanel(this.panel.replayEditor);
+        }
+
+        UIUtils.playClick();
     }
 
     public void stopGizmoInteraction()
@@ -1208,6 +1328,16 @@ public class UIFilmController extends UIElement implements GizmoViewport
         {
             this.renderOrbitCenterMarker(context);
 
+            if (!this.isRecording() && !this.isCovered() && !BBSRendering.isIrisShadowPass())
+            {
+                this.renderMultiSelectionHighlights(context);
+
+                if (this.isMultiReplayRootEdit() && UIBaseMenu.shouldRenderAxes() && this.canShowGizmo())
+                {
+                    this.renderMultiReplayGizmo(context, null);
+                }
+            }
+
             ValueMotionPath motionPath = this.getMotionPath();
 
             if (motionPath.enabled.get() && !this.isRecording())
@@ -1264,6 +1394,91 @@ public class UIFilmController extends UIElement implements GizmoViewport
         stack.pop();
 
         RenderSystem.enableDepthTest();
+    }
+
+
+    /**
+     * Draws lightweight wireframe boxes around every selected replay when two or more replays
+     * are selected, so the active group is immediately visible in the viewport.
+     */
+    private void renderMultiSelectionHighlights(WorldRenderContext context)
+    {
+        List<Replay> selected = this.getSelectedReplays();
+
+        if (selected.size() < 2)
+        {
+            return;
+        }
+
+        float transition = this.isPlaying() ? context.tickCounter().getTickDelta(false) : 0F;
+        net.minecraft.client.render.Camera camera = context.camera();
+        double cx = camera.getPos().x;
+        double cy = camera.getPos().y;
+        double cz = camera.getPos().z;
+        Color accent = Color.rgb(BBSSettings.primaryColor.get());
+        MatrixStack stack = context.matrixStack();
+
+        for (Replay replay : selected)
+        {
+            IEntity entity = this.getEntities().get(replay.getId());
+
+            if (entity == null || !replay.enabled.get())
+            {
+                continue;
+            }
+
+            double x = Lerps.lerp(entity.getPrevX(), entity.getX(), transition) - cx;
+            double y = Lerps.lerp(entity.getPrevY(), entity.getY(), transition) - cy;
+            double z = Lerps.lerp(entity.getPrevZ(), entity.getZ(), transition) - cz;
+            AABB box = entity.getPickingHitbox();
+            double w = Math.max(0.4D, box.w);
+            double h = Math.max(0.4D, box.h);
+            double d = Math.max(0.4D, box.d);
+
+            Draw.renderBox(stack, x - w / 2D, y, z - d / 2D, w, h, d, accent.r, accent.g, accent.b, 0.85F);
+        }
+
+        RenderSystem.enableDepthTest();
+    }
+
+
+    /**
+     * Draws (or stencil-picks) the shared ROOT transform gizmo at the centroid of all selected
+     * replays. Uses world-aligned axes so dragging translates cleanly along world X/Y/Z and
+     * rotates the group around vertical Y.
+     */
+    void renderMultiReplayGizmo(WorldRenderContext context, StencilMap stencilMap)
+    {
+        float transition = this.isPlaying() ? context.tickCounter().getTickDelta(false) : 0F;
+        Vector3d centroid = this.getMultiReplayCentroid(transition);
+
+        if (centroid == null)
+        {
+            return;
+        }
+
+        net.minecraft.client.render.Camera camera = context.camera();
+        MatrixStack stack = context.matrixStack();
+        Matrix4f gizmoView = new Matrix4f(RenderSystem.getModelViewMatrix()).mul(stack.peek().getPositionMatrix());
+        TransformSpace space = this.panel.replayEditor.replayTransform.getSpace();
+
+        Gizmo.INSTANCE.setViewportHeight(this.panel.preview.getViewport().h);
+
+        stack.push();
+        stack.translate(centroid.x - camera.getPos().x, centroid.y - camera.getPos().y, centroid.z - camera.getPos().z);
+        Gizmo.INSTANCE.reorientForSpace(stack, space, gizmoView, new Matrix3f());
+
+        if (stencilMap == null)
+        {
+            Gizmo.INSTANCE.captureVisual(stack, UIReplayPropTransform.MULTI_MASK);
+        }
+        else
+        {
+            Gizmo.INSTANCE.renderStencil(stack, UIReplayPropTransform.MULTI_MASK);
+        }
+
+        RenderSystem.enableDepthTest();
+        stack.pop();
     }
 
     private float getCurrentTransition()

@@ -63,6 +63,7 @@ import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.settings.values.base.BaseValueBasic;
 import mchorse.bbs_mod.utils.pose.Pose;
 import mchorse.bbs_mod.utils.pose.PoseTransform;
+import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -433,16 +434,25 @@ public class UIReplaysEditorUtils
         {
             UIReplayPropTransform replayTransform = panel.replayEditor.replayTransform;
 
-            replayTransform.syncFromReplay(
-                panel.replayEditor.getReplay(),
-                panel.getController().getCurrentEntity(),
-                panel.getKeyframeCursor(transition)
-            );
+            syncReplayTransform(panel, replayTransform, transition);
 
             return replayTransform;
         }
 
         return getEditableTransform(panel.replayEditor.keyframeEditor);
+    }
+
+
+    private static void syncReplayTransform(UIFilmPanel panel, UIReplayPropTransform replayTransform, float transition)
+    {
+        replayTransform.syncFromReplays(
+            panel.getData() == null ? null : panel.getData().replays,
+            panel.getController().getSelectedReplays(),
+            panel.getController().getEntities(),
+            panel.replayEditor.getReplay(),
+            panel.getController().getCurrentEntity(),
+            panel.getKeyframeCursor(transition)
+        );
     }
 
     public static boolean startFilmGizmo(UIFilmPanel panel, UIContext context, int stencilIndex, float gizmoTransition)
@@ -485,11 +495,7 @@ public class UIReplaysEditorUtils
          * gizmo (a form-transform property track), and that one must keep its wiring. */
         UIReplayPropTransform replayTransform = panel.replayEditor.replayTransform;
 
-        replayTransform.syncFromReplay(
-            panel.replayEditor.getReplay(),
-            panel.getController().getCurrentEntity(),
-            panel.getKeyframeCursor(transition)
-        );
+        syncReplayTransform(panel, replayTransform, transition);
         replayTransform.hotkeyDrag(() -> buildFilmGizmoDrag(
             panel,
             panel.getCamera(),
@@ -596,11 +602,25 @@ public class UIReplaysEditorUtils
             return drag;
         }
 
-        if (transform instanceof UIReplayPropTransform && entity != null)
+        if (transform instanceof UIReplayPropTransform replayTransform)
         {
-            buildReplayGizmoDrag(camera, drag, entity, transition);
+            if (replayTransform.isMultiMode())
+            {
+                Matrix4f identity = new Matrix4f();
 
-            return drag;
+                drag.setGlobalAxes(new Matrix3f());
+                drag.setRotateAxes(drag.gizmoWorldAxes);
+                drag.setFrameAxes(identity, identity);
+
+                return drag;
+            }
+
+            if (entity != null)
+            {
+                buildReplayGizmoDrag(camera, drag, entity, transition);
+
+                return drag;
+            }
         }
 
         UIKeyframeEditor keyframeEditor = panel.replayEditor.keyframeEditor;

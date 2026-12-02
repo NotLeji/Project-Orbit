@@ -2,6 +2,7 @@ package mchorse.bbs_mod.ui.film.replays;
 
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.Replays;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.settings.values.IValueListener;
 import mchorse.bbs_mod.ui.framework.elements.input.UIPropTransform;
@@ -9,8 +10,12 @@ import mchorse.bbs_mod.ui.utils.Gizmo;
 import mchorse.bbs_mod.utils.Axis;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.pose.Transform;
+import org.joml.Vector3d;
 
+import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
 
 /**
  * The gizmo target for a replay's own placement in the world &mdash; where the actor
@@ -54,7 +59,20 @@ public class UIReplayPropTransform extends UIPropTransform
         EnumSet.of(Axis.X, Axis.Y)
     );
 
+    /**
+     * What a multi-replay group can be driven by: move bars, planes, screen cube, and the
+     * vertical Y rotation ring (orbiting all selected replays around their shared centroid).
+     */
+    public static final Gizmo.HandleMask MULTI_MASK = Gizmo.HandleMask.of(
+        EnumSet.of(Gizmo.Op.MOVE, Gizmo.Op.SCREEN, Gizmo.Op.ROTATE),
+        EnumSet.of(Axis.Y)
+    );
+
     private final Transform scratch = new Transform();
+
+    private Replays replaysGroup;
+    private final List<ReplaySnapshot> multiTargets = new ArrayList<>();
+    private final Vector3d startCentroid = new Vector3d();
 
     private Replay replay;
     private IEntity entity;
@@ -68,29 +86,117 @@ public class UIReplayPropTransform extends UIPropTransform
     public UIReplayPropTransform()
     {
         /* One undo entry per gesture rather than per written channel: every write is
-         * bracketed on the whole keyframes group, and the gesture's end closes the block
-         * so consecutive drags stay separately undoable. This is also what tells
-         * UIFilmUndoHandler to sync the change to the server. */
+         * bracketed on the whole keyframes group (or film.replays for multi-select), and
+         * the gesture's end closes the block so consecutive drags stay separately undoable.
+         * This is also what tells UIFilmUndoHandler to sync the change to the server. */
         this.callbacks(
-            () -> this.notifyKeyframes(0),
-            () -> { if (this.replay != null) this.replay.keyframes.postNotify(); },
-            () -> this.notifyKeyframes(IValueListener.FLAG_UNMERGEABLE)
+            () -> this.notifyPre(0),
+            this::notifyPost,
+            () -> this.notifyPre(IValueListener.FLAG_UNMERGEABLE)
         );
 
         this.setVisible(false);
     }
 
-    private void notifyKeyframes(int flag)
+    private void notifyPre(int flag)
     {
-        if (this.replay != null)
+        if (this.isMultiMode() && this.replaysGroup != null)
+        {
+            this.replaysGroup.preNotify(flag);
+        }
+        else if (this.replay != null)
         {
             this.replay.keyframes.preNotify(flag);
         }
     }
 
+
+    private void notifyPost()
+    {
+        if (this.isMultiMode() && this.replaysGroup != null)
+        {
+            this.replaysGroup.postNotify();
+        }
+        else if (this.replay != null)
+        {
+            this.replay.keyframes.postNotify();
+        }
+    }
+
+
+    public boolean isMultiMode()
+    {
+        return this.multiTargets.size() >= 2;
+    }
+
+
     public Replay getReplay()
     {
         return this.replay;
+    }
+
+
+    /**
+     * Synchronizes this transform from either a multi-replay selection (placing the gizmo at
+     * the group centroid) or a single replay when fewer than two live replays are selected.
+     */
+    public void syncFromReplays(Replays replaysGroup, List<Replay> selected, Map<String, IEntity> entities, Replay primaryReplay, IEntity primaryEntity, float tick)
+    {
+        if (this.isEditing())
+        {
+            return;
+        }
+
+        this.replaysGroup = replaysGroup;
+        this.multiTargets.clear();
+
+        if (selected != null && selected.size() >= 2 && entities != null)
+        {
+            List<Vector3d> positions = new ArrayList<>();
+
+            for (Replay item : selected)
+            {
+                IEntity itemEntity = entities.get(item.getId());
+
+                if (itemEntity == null || !item.enabled.get())
+                {
+                    continue;
+                }
+
+                this.multiTargets.add(new ReplaySnapshot(
+                    item,
+                    itemEntity,
+                    itemEntity.getX(),
+                    itemEntity.getY(),
+                    itemEntity.getZ(),
+                    itemEntity.getYaw(),
+                    itemEntity.getHeadYaw(),
+                    itemEntity.getBodyYaw()
+                ));
+                positions.add(new Vector3d(itemEntity.getX(), itemEntity.getY(), itemEntity.getZ()));
+            }
+
+            if (this.multiTargets.size() >= 2)
+            {
+                this.replay = primaryReplay;
+                this.entity = primaryEntity;
+                this.tick = tick;
+                this.startCentroid.set(ReplayMultiTransform.computeCentroid(positions));
+
+                this.scratch.rotationMode = Transform.RotationMode.EULER;
+                this.scratch.translate.set((float) this.startCentroid.x, (float) this.startCentroid.y, (float) this.startCentroid.z);
+                this.scratch.rotate.set(0F, 0F, 0F);
+                this.scratch.scale.set(1F, 1F, 1F);
+
+                this.setTransform(this.scratch);
+
+                return;
+            }
+
+            this.multiTargets.clear();
+        }
+
+        this.syncFromReplay(primaryReplay, primaryEntity, tick);
     }
 
     /**
@@ -176,12 +282,24 @@ public class UIReplayPropTransform extends UIPropTransform
     @Override
     public String readoutPrefix()
     {
+        if (this.isMultiMode())
+        {
+            return this.multiTargets.size() + " replays: ";
+        }
+
         return this.replay == null ? null : this.replay.getName() + ": ";
     }
 
     @Override
     public void setT(Axis axis, double x, double y, double z)
     {
+        if (this.isMultiMode())
+        {
+            this.setMultiT(x, y, z);
+
+            return;
+        }
+
         if (this.replay == null)
         {
             return;
@@ -213,6 +331,39 @@ public class UIReplayPropTransform extends UIPropTransform
         this.postCallback();
     }
 
+
+    private void setMultiT(double x, double y, double z)
+    {
+        this.preCallback();
+
+        this.scratch.translate.set((float) x, (float) y, (float) z);
+
+        double dx = x - this.startCentroid.x;
+        double dy = y - this.startCentroid.y;
+        double dz = z - this.startCentroid.z;
+
+        for (ReplaySnapshot target : this.multiTargets)
+        {
+            double nx = target.x + dx;
+            double ny = target.y + dy;
+            double nz = target.z + dz;
+            float tick = ReplayMultiTransform.writeTick(target.replay, this.tick);
+            ReplayKeyframes keyframes = target.replay.keyframes;
+
+            keyframes.x.insert(tick, nx);
+            keyframes.y.insert(tick, ny);
+            keyframes.z.insert(tick, nz);
+
+            target.entity.setPosition(nx, ny, nz);
+            target.entity.setPrevX(nx);
+            target.entity.setPrevY(ny);
+            target.entity.setPrevZ(nz);
+        }
+
+        this.postCallback();
+    }
+
+
     @Override
     public void setS(Axis axis, double x, double y, double z)
     {
@@ -222,6 +373,13 @@ public class UIReplayPropTransform extends UIPropTransform
     @Override
     public void setR(Axis axis, double x, double y, double z)
     {
+        if (this.isMultiMode())
+        {
+            this.setMultiR(y);
+
+            return;
+        }
+
         if (this.replay == null)
         {
             return;
@@ -256,4 +414,61 @@ public class UIReplayPropTransform extends UIPropTransform
 
         this.postCallback();
     }
+
+
+    private void setMultiR(double y)
+    {
+        this.preCallback();
+
+        this.scratch.rotate.set(0F, MathUtils.toRad((float) y), 0F);
+
+        double deltaYaw = -y;
+
+        for (ReplaySnapshot target : this.multiTargets)
+        {
+            Vector3d rotated = ReplayMultiTransform.rotateAroundPivot(
+                new Vector3d(target.x, target.y, target.z),
+                this.startCentroid,
+                deltaYaw
+            );
+            float tick = ReplayMultiTransform.writeTick(target.replay, this.tick);
+            ReplayKeyframes keyframes = target.replay.keyframes;
+            double yaw = target.yaw + deltaYaw;
+            double headYaw = target.headYaw + deltaYaw;
+            double bodyYaw = target.bodyYaw + deltaYaw;
+
+            keyframes.x.insert(tick, rotated.x);
+            keyframes.y.insert(tick, rotated.y);
+            keyframes.z.insert(tick, rotated.z);
+            keyframes.yaw.insert(tick, yaw);
+            keyframes.headYaw.insert(tick, headYaw);
+            keyframes.bodyYaw.insert(tick, bodyYaw);
+
+            target.entity.setPosition(rotated.x, rotated.y, rotated.z);
+            target.entity.setPrevX(rotated.x);
+            target.entity.setPrevY(rotated.y);
+            target.entity.setPrevZ(rotated.z);
+            target.entity.setYaw((float) yaw);
+            target.entity.setHeadYaw((float) headYaw);
+            target.entity.setBodyYaw((float) bodyYaw);
+            target.entity.setPrevYaw((float) yaw);
+            target.entity.setPrevHeadYaw((float) headYaw);
+            target.entity.setPrevBodyYaw((float) bodyYaw);
+        }
+
+        this.postCallback();
+    }
+
+
+    private record ReplaySnapshot(
+        Replay replay,
+        IEntity entity,
+        double x,
+        double y,
+        double z,
+        double yaw,
+        double headYaw,
+        double bodyYaw
+    )
+    {}
 }

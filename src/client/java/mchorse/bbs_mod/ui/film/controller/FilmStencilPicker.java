@@ -65,10 +65,12 @@ public class FilmStencilPicker
     private int lastPickMouseX = Integer.MIN_VALUE;
     private int lastPickMouseY;
     private boolean lastPickAlt;
+    private boolean lastPickMultiSelect;
     private int lastPickCursor;
     private int lastPickReplayIndex;
     private FilmTarget lastPickTarget;
     private int lastPickReplayCount;
+    private int lastPickSelectionCount;
     private int framesSincePick;
 
     /** Repick at least this often (in frames) even when no tracked input changed. */
@@ -169,6 +171,23 @@ public class FilmStencilPicker
         return this.hoveredReplayIndex;
     }
 
+
+    /**
+     * Whether Shift-clicking in the viewport toggles replays in the multi-selection.
+     * While editing a bone, Shift+Click stays reserved for the bone hierarchy menu and
+     * Alt+Shift+Click is used instead.
+     */
+    public boolean isMultiSelectMode()
+    {
+        if (this.isPickingTarget() || !Window.isShiftPressed())
+        {
+            return false;
+        }
+
+        return Window.isAltPressed() || !this.controller.getEditTarget().is(FilmTarget.Kind.BONE);
+    }
+
+
     /**
      * The picking pass of a rendered frame: draw the scene into the pick buffer, read what is
      * under the cursor, then paint the hover highlight and its label back over the viewport.
@@ -181,6 +200,7 @@ public class FilmStencilPicker
         }
 
         boolean altPressed = Window.isAltPressed() && !this.isPickingTarget();
+        boolean multiSelect = this.isMultiSelectMode();
 
         RenderSystem.depthFunc(GL11.GL_LESS);
 
@@ -196,7 +216,7 @@ public class FilmStencilPicker
         worldStack.push();
         worldStack.loadIdentity();
         MatrixStackUtils.multiply(worldStack, this.controller.panel.lastView);
-        this.renderStencil(this.controller.worldRenderContext(), this.controller.getContext(), altPressed);
+        this.renderStencil(this.controller.worldRenderContext(), this.controller.getContext(), altPressed, multiSelect);
         worldStack.pop();
 
         /* Return back to orthographic projection */
@@ -223,7 +243,22 @@ public class FilmStencilPicker
 
         this.stencil.renderPreview(context, area);
 
-        if (altPressed)
+        if (multiSelect)
+        {
+            List<Replay> replays = this.controller.panel.getData().replays.getList();
+            int stencilIndex = index - REPLAY_STENCIL_OFFSET;
+
+            if (stencilIndex >= 0 && stencilIndex < replays.size())
+            {
+                this.hoveredReplayIndex = stencilIndex;
+
+                Replay hovered = replays.get(stencilIndex);
+                String prefix = this.controller.isReplaySelected(hovered) ? "- " : "+ ";
+
+                context.batcher.textCard(prefix + hovered.getName(), context.mouseX + 12, context.mouseY + 8);
+            }
+        }
+        else if (altPressed)
         {
             int selectedReplayIndex = this.controller.getCurrentReplayIndex();
             int stencilIndex = index - REPLAY_STENCIL_OFFSET;
@@ -269,7 +304,7 @@ public class FilmStencilPicker
     }
 
 
-    private void renderStencil(WorldRenderContext renderContext, UIContext context, boolean altPressed)
+    private void renderStencil(WorldRenderContext renderContext, UIContext context, boolean altPressed, boolean multiSelect)
     {
         Area viewport = this.controller.panel.preview.getViewport();
 
@@ -290,8 +325,9 @@ public class FilmStencilPicker
         Replay currentReplay = this.controller.panel.replayEditor.getReplay();
         boolean povHandPick = PovHandPicking.isPovGizmoActive(this.controller.panel);
         boolean hideCurrent = this.isReplayHidden(currentReplay, entity);
+        boolean multiGizmo = this.controller.isMultiReplayRootEdit();
 
-        if ((entity == null || (hideCurrent && !povHandPick)) && !altPressed && !this.isPickingTarget())
+        if ((entity == null || (hideCurrent && !povHandPick)) && !altPressed && !multiSelect && !multiGizmo && !this.isPickingTarget())
         {
             this.stencil.clearPicking();
             this.lastPickMouseX = Integer.MIN_VALUE;
@@ -299,7 +335,7 @@ public class FilmStencilPicker
             return;
         }
 
-        if (!this.needsRepick(context, altPressed))
+        if (!this.needsRepick(context, altPressed, multiSelect))
         {
             return;
         }
@@ -339,47 +375,9 @@ public class FilmStencilPicker
                     .relative(replay.relative.get()));
             }
         }
-        else if (altPressed)
+        else if (multiSelect || altPressed)
         {
-            List<Replay> replays = this.controller.panel.getData().replays.getList();
-            int selectedReplayIndex = this.controller.getCurrentReplayIndex();
-            FilmTarget target = this.controller.getEditTarget();
-
-            /* Walked by list position, not by the entity map: the stencil object index IS the
-             * replay's position in the film, which is what the pick reads back. */
-            for (int i = 0; i < replays.size(); i++)
-            {
-                Replay replay = replays.get(i);
-                IEntity replayEntity = this.controller.getEntities().get(replay.getId());
-
-                if (replayEntity == null || this.isReplayHidden(replay, replayEntity))
-                {
-                    continue;
-                }
-
-                FilmControllerContext filmContext = FilmControllerContext.instance
-                    .setup(this.controller.getEntities(), replayEntity, replay, renderContext)
-                    .transition(isPlaying ? renderContext.tickCounter().getTickDelta(false) : 0)
-                    .stencil(this.stencilMap)
-                    .relative(replay.relative.get());
-
-                if (i == selectedReplayIndex)
-                {
-                    this.stencilMap.objectIndex = replays.size() + REPLAY_STENCIL_OFFSET;
-                    this.stencilMap.setIncrement(true);
-
-                    filmContext
-                        .gizmoTarget(target)
-                        .gizmoView(new Matrix4f(RenderSystem.getModelViewMatrix()).mul(renderContext.matrixStack().peek().getPositionMatrix()));
-                }
-                else
-                {
-                    this.stencilMap.objectIndex = i + REPLAY_STENCIL_OFFSET;
-                    this.stencilMap.setIncrement(false);
-                }
-
-                FilmEntityRenderer.renderEntity(filmContext);
-            }
+            this.renderAllReplaysStencil(renderContext, isPlaying, multiSelect, multiGizmo);
         }
         else if (povHandPick)
         {
@@ -392,13 +390,21 @@ public class FilmStencilPicker
 
             this.stencilMap.setIncrement(true);
 
-            FilmEntityRenderer.renderEntity(FilmControllerContext.instance
-                .setup(this.controller.getEntities(), entity, replay, renderContext)
-                .transition(isPlaying ? renderContext.tickCounter().getTickDelta(false) : 0)
-                .stencil(this.stencilMap)
-                .relative(replay.relative.get())
-                .gizmoTarget(this.controller.getEditTarget())
-                .gizmoView(new Matrix4f(RenderSystem.getModelViewMatrix()).mul(renderContext.matrixStack().peek().getPositionMatrix())));
+            if (entity != null && !hideCurrent)
+            {
+                FilmEntityRenderer.renderEntity(FilmControllerContext.instance
+                    .setup(this.controller.getEntities(), entity, replay, renderContext)
+                    .transition(isPlaying ? renderContext.tickCounter().getTickDelta(false) : 0)
+                    .stencil(this.stencilMap)
+                    .relative(replay.relative.get())
+                    .gizmoTarget(multiGizmo ? FilmTarget.NONE : this.controller.getEditTarget())
+                    .gizmoView(new Matrix4f(RenderSystem.getModelViewMatrix()).mul(renderContext.matrixStack().peek().getPositionMatrix())));
+            }
+
+            if (multiGizmo && this.controller.canShowGizmo())
+            {
+                this.controller.renderMultiReplayGizmo(renderContext, this.stencilMap);
+            }
         }
 
         int x = (int) ((context.mouseX - viewport.x) / (float) viewport.w * mainTexture.width);
@@ -413,12 +419,69 @@ public class FilmStencilPicker
         BBSProfiler.end(BBSProfiler.Timer.STENCIL_PASS);
     }
 
+
+    private void renderAllReplaysStencil(WorldRenderContext renderContext, boolean isPlaying, boolean multiSelect, boolean multiGizmo)
+    {
+        List<Replay> replays = this.controller.panel.getData().replays.getList();
+        int selectedReplayIndex = this.controller.getCurrentReplayIndex();
+        FilmTarget target = multiGizmo ? FilmTarget.NONE : this.controller.getEditTarget();
+
+        /* Walked by list position, not by the entity map: the stencil object index IS the
+         * replay's position in the film, which is what the pick reads back. */
+        for (int i = 0; i < replays.size(); i++)
+        {
+            Replay replay = replays.get(i);
+            IEntity replayEntity = this.controller.getEntities().get(replay.getId());
+
+            if (replayEntity == null || this.isReplayHidden(replay, replayEntity))
+            {
+                continue;
+            }
+
+            FilmControllerContext filmContext = FilmControllerContext.instance
+                .setup(this.controller.getEntities(), replayEntity, replay, renderContext)
+                .transition(isPlaying ? renderContext.tickCounter().getTickDelta(false) : 0)
+                .stencil(this.stencilMap)
+                .relative(replay.relative.get());
+
+            if (i == selectedReplayIndex && !multiSelect)
+            {
+                this.stencilMap.objectIndex = replays.size() + REPLAY_STENCIL_OFFSET;
+                this.stencilMap.setIncrement(true);
+
+                filmContext
+                    .gizmoTarget(target)
+                    .gizmoView(new Matrix4f(RenderSystem.getModelViewMatrix()).mul(renderContext.matrixStack().peek().getPositionMatrix()));
+            }
+            else
+            {
+                this.stencilMap.objectIndex = i + REPLAY_STENCIL_OFFSET;
+                this.stencilMap.setIncrement(false);
+
+                if (i == selectedReplayIndex && !multiGizmo && this.controller.canShowGizmo())
+                {
+                    filmContext
+                        .gizmoTarget(target)
+                        .gizmoView(new Matrix4f(RenderSystem.getModelViewMatrix()).mul(renderContext.matrixStack().peek().getPositionMatrix()));
+                }
+            }
+
+            FilmEntityRenderer.renderEntity(filmContext);
+        }
+
+        if (multiGizmo && this.controller.canShowGizmo())
+        {
+            this.controller.renderMultiReplayGizmo(renderContext, this.stencilMap);
+        }
+    }
+
+
     /**
      * True when any input the pick depends on changed since the buffer was last drawn — or when
      * the heartbeat expires. Doubt resolves toward repicking: a spare pass costs what every
      * frame used to cost, a missed one costs a stale highlight.
      */
-    private boolean needsRepick(UIContext context, boolean altPressed)
+    private boolean needsRepick(UIContext context, boolean altPressed, boolean multiSelect)
     {
         this.framesSincePick += 1;
 
@@ -426,16 +489,19 @@ public class FilmStencilPicker
         int replayIndex = this.controller.getCurrentReplayIndex();
         FilmTarget target = this.controller.getEditTarget();
         int replayCount = this.controller.panel.getData().replays.getList().size();
+        int selectionCount = this.controller.getSelectedReplays().size();
 
         boolean unchanged = !this.controller.isPlaying()
             && this.framesSincePick < PICK_HEARTBEAT
             && context.mouseX == this.lastPickMouseX
             && context.mouseY == this.lastPickMouseY
             && altPressed == this.lastPickAlt
+            && multiSelect == this.lastPickMultiSelect
             && cursor == this.lastPickCursor
             && replayIndex == this.lastPickReplayIndex
             && target.equals(this.lastPickTarget)
             && replayCount == this.lastPickReplayCount
+            && selectionCount == this.lastPickSelectionCount
             && this.controller.panel.lastView.equals(this.lastPickView)
             && this.controller.panel.lastProjection.equals(this.lastPickProjection);
 
@@ -448,10 +514,12 @@ public class FilmStencilPicker
         this.lastPickMouseX = context.mouseX;
         this.lastPickMouseY = context.mouseY;
         this.lastPickAlt = altPressed;
+        this.lastPickMultiSelect = multiSelect;
         this.lastPickCursor = cursor;
         this.lastPickReplayIndex = replayIndex;
         this.lastPickTarget = target;
         this.lastPickReplayCount = replayCount;
+        this.lastPickSelectionCount = selectionCount;
         this.lastPickView.set(this.controller.panel.lastView);
         this.lastPickProjection.set(this.controller.panel.lastProjection);
 
