@@ -9,7 +9,6 @@ import mchorse.bbs_mod.camera.controller.CameraController;
 import mchorse.bbs_mod.camera.controller.ICameraController;
 import mchorse.bbs_mod.camera.controller.PlayCameraController;
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.client.NightVision;
 import mchorse.bbs_mod.client.PixelArt;
 import mchorse.bbs_mod.client.PreviewSnap;
 import mchorse.bbs_mod.mcp.vision.McpCameraPose;
@@ -64,20 +63,9 @@ public class GameRendererMixin
         }
     }
 
-    /**
-     * Full strength the moment the editor's fullbright is on, instead of the vanilla ramp that
-     * fades in and out around the effect.
-     */
     @Inject(method = "getNightVisionStrength(Lnet/minecraft/entity/LivingEntity;F)F", at = @At("HEAD"), cancellable = true)
     private static void bbs$nightVisionStrength(LivingEntity entity, float delta, CallbackInfoReturnable<Float> cir)
     {
-        if (NightVision.isEnabled() && entity == MinecraftClient.getInstance().player)
-        {
-            cir.setReturnValue(1F);
-
-            return;
-        }
-
         if (PovDarknessHelper.getNightVisionStrength() > 0F && entity == MinecraftClient.getInstance().player)
         {
             cir.setReturnValue(PovDarknessHelper.getNightVisionStrength());
