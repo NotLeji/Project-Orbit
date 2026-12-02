@@ -11,8 +11,11 @@ import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.registry.entry.RegistryEntry;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
@@ -21,6 +24,30 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(LightmapTextureManager.class)
 public class LightmapTextureManagerPovMixin
 {
+    @Shadow
+    private boolean dirty;
+
+    @Unique
+    private boolean bbs$lastEditorNightVision;
+
+
+    /**
+     * Marks lightmap dirty whenever editor night vision flips, even if a caching mod cancels
+     * {@code tick()} or the setting changed from the UI without calling {@code tick()}.
+     */
+    @Inject(method = "update(F)V", at = @At("HEAD"))
+    private void bbs$dirtyOnNightVisionChange(float delta, CallbackInfo ci)
+    {
+        boolean enabled = NightVision.isEnabled();
+
+        if (enabled != this.bbs$lastEditorNightVision)
+        {
+            this.bbs$lastEditorNightVision = enabled;
+            this.dirty = true;
+        }
+    }
+
+
     /**
      * Scopes editor fullbright to the world lightmap so sky and fog colors in
      * {@code BackgroundRenderer} stay dark at night.
