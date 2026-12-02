@@ -737,7 +737,6 @@ public class BBSRendering
     {
         if (McpVisionRenderer.isRendering())
         {
-            NightVision.applyShaderPass();
             VolumetricPass.renderPost();
             renderingWorld = false;
 
@@ -746,7 +745,6 @@ public class BBSRendering
 
         MinecraftClient mc = MinecraftClient.getInstance();
 
-        NightVision.applyShaderPass();
         PovRecordingSession.sampleCursor(mc.getRenderTickCounter().getTickDelta(false));
         PovOverlayRenderer.renderWorldEnd();
 

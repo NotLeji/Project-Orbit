@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.mixin.client.iris;
 
 import mchorse.bbs_mod.BBSModClient;
+import mchorse.bbs_mod.client.NightVision;
 import mchorse.bbs_mod.pov.camera.PovPlaybackContext;
 import net.irisshaders.iris.uniforms.CommonUniforms;
 import net.minecraft.client.MinecraftClient;
@@ -41,5 +42,19 @@ public class EyeBrightnessPovMixin
         int sky = mc.world.getLightLevel(LightType.SKY, pos);
 
         cir.setReturnValue(new Vector2i(block * 16, sky * 16));
+    }
+
+
+    /**
+     * Feeds editor night vision into Iris's {@code nightVision} uniform so shaderpacks use their
+     * own linear-space night vision on the world while {@code BackgroundRenderer} keeps fog/sky dark.
+     */
+    @Inject(method = "getNightVision", at = @At("HEAD"), cancellable = true)
+    private static void bbs$editorNightVision(CallbackInfoReturnable<Float> cir)
+    {
+        if (NightVision.isEnabled())
+        {
+            cir.setReturnValue(1F);
+        }
     }
 }
