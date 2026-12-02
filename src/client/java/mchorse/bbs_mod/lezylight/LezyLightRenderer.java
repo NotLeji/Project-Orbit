@@ -2,6 +2,7 @@ package mchorse.bbs_mod.lezylight;
 
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
+import mchorse.bbs_mod.client.NightVision;
 import mchorse.bbs_mod.film.VideoExportSession;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.forms.lights.AmbientLightForm;
@@ -182,6 +183,8 @@ public final class LezyLightRenderer
 
     private static void onWorldRenderLast(WorldRenderContext context)
     {
+        NightVision.captureDepth();
+
         if (!LezyLightAPI.isEnabled() || LightRegistry.getLights().isEmpty())
         {
             CharacterMask.clearIfDirty();
