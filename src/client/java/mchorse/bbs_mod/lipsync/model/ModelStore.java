@@ -475,7 +475,7 @@ public class ModelStore
             state = State.IDLE;
             speed = 0L;
 
-            if (WhisperRecognizer.isAvailable())
+            if (WhisperRecognizer.installState() == WhisperRecognizer.InstallState.IDLE && WhisperRecognizer.isAvailable())
             {
                 fireReady();
             }

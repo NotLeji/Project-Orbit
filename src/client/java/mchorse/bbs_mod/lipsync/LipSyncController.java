@@ -10,7 +10,7 @@ import mchorse.bbs_mod.lipsync.model.Languages;
 import mchorse.bbs_mod.lipsync.model.ModelStore;
 import mchorse.bbs_mod.lipsync.model.WhisperRecognizer;
 import mchorse.bbs_mod.lipsync.ui.AudioClipPicker;
-import mchorse.bbs_mod.lipsync.ui.UINoModelOverlayPanel;
+import mchorse.bbs_mod.lipsync.ui.UIModelDownloadOverlayPanel;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
 import mchorse.bbs_mod.ui.framework.UIContext;
@@ -83,7 +83,7 @@ public class LipSyncController
                         Language language = Languages.current();
 
                         ModelStore.onceReady(start);
-                        UIOverlay.addOverlay(editor.getContext(), new UINoModelOverlayPanel(language, spec));
+                        UIOverlay.addOverlay(editor.getContext(), new UIModelDownloadOverlayPanel(language, false));
                     }
                 });
             }, "BBS-Whisper-Preflight");

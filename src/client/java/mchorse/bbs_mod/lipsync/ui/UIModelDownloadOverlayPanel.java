@@ -7,11 +7,13 @@ import mchorse.bbs_mod.lipsync.LipSyncSettings;
 import mchorse.bbs_mod.lipsync.model.Language;
 import mchorse.bbs_mod.lipsync.model.ModelStore;
 import mchorse.bbs_mod.lipsync.model.WhisperRecognizer;
+import mchorse.bbs_mod.settings.ui.UISettingsOverlayPanel;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
+import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlayPanel;
 import mchorse.bbs_mod.ui.framework.elements.utils.Batcher2D;
 import mchorse.bbs_mod.ui.framework.elements.utils.FontRenderer;
@@ -53,6 +55,7 @@ public class UIModelDownloadOverlayPanel extends UIOverlayPanel
     private final UIButton retry;
     private final UIButton changeLanguage;
     private final UIIcon folder;
+    private final UIIcon settings;
     private final UIIcon copyLink;
     private final UIIcon copyCommand;
 
@@ -130,13 +133,19 @@ public class UIModelDownloadOverlayPanel extends UIOverlayPanel
         this.folder.tooltip(LipSyncKeys.MODEL_OPEN_FOLDER);
         this.folder.relative(this.content).x(PADDING).y(1F, -PADDING).wh(UIConstants.CONTROL_HEIGHT, UIConstants.CONTROL_HEIGHT).anchorY(1F);
 
+        this.settings = new UIIcon(Icons.GEAR, (b) -> this.openSettings());
+        this.settings.tooltip(LipSyncKeys.MODEL_OPEN_SETTINGS);
+        this.settings.relative(this.folder).x(1F, UIConstants.MARGIN).y(0).wh(UIConstants.CONTROL_HEIGHT, UIConstants.CONTROL_HEIGHT);
+
+        UIElement iconAnchor = this.manageMode ? this.folder : this.settings;
+
         this.copyLink = new UIIcon(Icons.LINK, (b) -> this.copyLink());
         this.copyLink.tooltip(LipSyncKeys.MODEL_COPY_LINK);
-        this.copyLink.relative(this.folder).x(1F, UIConstants.MARGIN).y(0).wh(UIConstants.CONTROL_HEIGHT, UIConstants.CONTROL_HEIGHT);
+        this.copyLink.relative(iconAnchor).x(1F, UIConstants.MARGIN).y(0).wh(UIConstants.CONTROL_HEIGHT, UIConstants.CONTROL_HEIGHT);
 
         this.copyCommand = new UIIcon(Icons.COPY, (b) -> this.copyCommand());
         this.copyCommand.tooltip(LipSyncKeys.MODEL_COPY_COMMAND);
-        this.copyCommand.relative(this.folder).x(1F, UIConstants.MARGIN).y(0).wh(UIConstants.CONTROL_HEIGHT, UIConstants.CONTROL_HEIGHT);
+        this.copyCommand.relative(iconAnchor).x(1F, UIConstants.MARGIN).y(0).wh(UIConstants.CONTROL_HEIGHT, UIConstants.CONTROL_HEIGHT);
 
         this.content.add(
             column,
@@ -148,6 +157,7 @@ public class UIModelDownloadOverlayPanel extends UIOverlayPanel
             this.later,
             this.cancel,
             this.folder,
+            this.settings,
             this.copyLink,
             this.copyCommand
         );
@@ -222,6 +232,12 @@ public class UIModelDownloadOverlayPanel extends UIOverlayPanel
         {
             ModelStore.download(spec);
         }
+
+        /* Install faster-whisper in parallel so first-time setup takes one click. */
+        if (!this.isRuntimeReady() && WhisperRecognizer.installState() != WhisperRecognizer.InstallState.INSTALLING)
+        {
+            WhisperRecognizer.installRuntime();
+        }
     }
 
 
@@ -233,7 +249,11 @@ public class UIModelDownloadOverlayPanel extends UIOverlayPanel
 
     private void retryAction()
     {
-        if (WhisperRecognizer.installState() == WhisperRecognizer.InstallState.ERROR)
+        if (ModelStore.state() == ModelStore.State.ERROR)
+        {
+            this.startDownload();
+        }
+        else if (WhisperRecognizer.installState() == WhisperRecognizer.InstallState.ERROR)
         {
             WhisperRecognizer.installRuntime();
         }
@@ -246,13 +266,23 @@ public class UIModelDownloadOverlayPanel extends UIOverlayPanel
 
     private void cancelActive()
     {
-        if (WhisperRecognizer.installState() == WhisperRecognizer.InstallState.INSTALLING)
+        ModelStore.cancelDownload();
+        WhisperRecognizer.cancelInstall();
+    }
+
+
+    private void openSettings()
+    {
+        UIContext context = this.getContext();
+
+        this.close();
+
+        if (context != null)
         {
-            WhisperRecognizer.cancelInstall();
-        }
-        else
-        {
-            ModelStore.cancelDownload();
+            UISettingsOverlayPanel panel = new UISettingsOverlayPanel();
+
+            panel.showCategory("lipsync", "speech");
+            UIOverlay.addOverlay(context, panel, 430, 400);
         }
     }
 
@@ -457,6 +487,7 @@ public class UIModelDownloadOverlayPanel extends UIOverlayPanel
         this.later.setVisible(!installing);
         this.later.label = this.manageMode ? UIKeys.GENERAL_CLOSE : LipSyncKeys.MODEL_LATER;
         this.folder.setVisible(!installing);
+        this.settings.setVisible(!installing && !this.manageMode);
         this.copyLink.setVisible(false);
         this.copyCommand.setVisible(!installing);
 
@@ -487,6 +518,7 @@ public class UIModelDownloadOverlayPanel extends UIOverlayPanel
         this.cancel.setVisible(false);
         this.retry.setVisible(false);
         this.folder.setVisible(true);
+        this.settings.setVisible(!this.manageMode);
         this.later.setVisible(true);
         this.later.label = this.manageMode ? UIKeys.GENERAL_CLOSE : LipSyncKeys.MODEL_LATER;
 
@@ -571,6 +603,7 @@ public class UIModelDownloadOverlayPanel extends UIOverlayPanel
         this.later.setVisible(failed);
         this.later.label = this.manageMode ? UIKeys.GENERAL_CLOSE : LipSyncKeys.MODEL_LATER;
         this.folder.setVisible(failed);
+        this.settings.setVisible(failed && !this.manageMode);
         this.copyLink.setVisible(failed);
         this.copyCommand.setVisible(false);
         this.message.color(Colors.LIGHTEST_GRAY, false);

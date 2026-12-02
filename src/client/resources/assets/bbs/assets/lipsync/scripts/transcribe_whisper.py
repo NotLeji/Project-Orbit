@@ -8,6 +8,7 @@ import argparse
 import json
 import os
 import sys
+import wave
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -23,6 +24,7 @@ def emit_progress(pct):
 def check_environment():
     try:
         import faster_whisper  # noqa: F401
+        import numpy  # noqa: F401
         print("OK")
         return 0
     except ImportError as exc:
@@ -30,9 +32,47 @@ def check_environment():
         return 2
 
 
+def resolve_device_and_compute(device, compute_type):
+    if device == "auto":
+        try:
+            import ctranslate2
+            has_cuda = ctranslate2.get_cuda_device_count() > 0
+        except Exception:
+            has_cuda = False
+
+        if not has_cuda:
+            return "cpu", "int8" if compute_type == "default" else compute_type
+
+    if device == "cpu" and compute_type == "default":
+        return "cpu", "int8"
+
+    return device, compute_type
+
+
+def load_pcm16_wav(audio_path):
+    """Read our 16 kHz mono 16-bit PCM WAV directly into float32 numpy array, bypassing PyAV."""
+    import numpy as np
+
+    with wave.open(audio_path, "rb") as wf:
+        channels = wf.getnchannels()
+        sampwidth = wf.getsampwidth()
+        frames = wf.readframes(wf.getnframes())
+
+    if sampwidth != 2:
+        raise ValueError(f"Expected 16-bit PCM WAV, got {sampwidth * 8}-bit")
+
+    samples = np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
+
+    if channels > 1:
+        samples = samples.reshape(-1, channels).mean(axis=1)
+
+    return samples
+
+
 def load_model(args, device, compute_type):
     from faster_whisper import WhisperModel
 
+    resolved_device, resolved_compute = resolve_device_and_compute(device, compute_type)
     kwargs = {}
     is_local_dir = os.path.isdir(args.model)
 
@@ -43,7 +83,7 @@ def load_model(args, device, compute_type):
         kwargs["download_root"] = args.download_root
 
     try:
-        return WhisperModel(args.model, device=device, compute_type=compute_type, **kwargs), device
+        return WhisperModel(args.model, device=resolved_device, compute_type=resolved_compute, **kwargs), resolved_device
     except Exception:
         try:
             return WhisperModel(args.model, device="cpu", compute_type="int8", **kwargs), "cpu"
@@ -65,9 +105,9 @@ def download_model(args):
     print(json.dumps({"downloaded": args.model}))
 
 
-def run_transcribe(model, audio_path, lang):
+def run_transcribe(model, audio_input, lang):
     segments, info = model.transcribe(
-        audio_path,
+        audio_input,
         language=lang,
         word_timestamps=True,
         vad_filter=True,
@@ -98,23 +138,25 @@ def run_transcribe(model, audio_path, lang):
 def transcribe(args):
     try:
         import faster_whisper  # noqa: F401
+        import numpy  # noqa: F401
     except ImportError as exc:
         print(f"ERROR: faster-whisper not installed ({exc})", file=sys.stderr)
         sys.exit(2)
 
     emit_progress(5)
+    audio_input = load_pcm16_wav(args.audio)
     model, active_device = load_model(args, args.device, args.compute_type)
     emit_progress(10)
 
     lang = None if not args.language or args.language == "auto" else args.language
 
     try:
-        detected, words = run_transcribe(model, args.audio, lang)
+        detected, words = run_transcribe(model, audio_input, lang)
     except Exception as exc:
         if active_device != "cpu":
             try:
                 model, _ = load_model(args, "cpu", "int8")
-                detected, words = run_transcribe(model, args.audio, lang)
+                detected, words = run_transcribe(model, audio_input, lang)
             except Exception as cpu_exc:
                 print(f"ERROR transcribing audio: {cpu_exc}", file=sys.stderr)
                 sys.exit(4)

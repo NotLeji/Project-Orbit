@@ -381,7 +381,8 @@ public class WhisperRecognizer
             installMessage = "";
             installError = "";
 
-            if (ModelStore.isDownloaded(ModelStore.spec(LipSyncSettings.modelSize())))
+            if (ModelStore.state() == ModelStore.State.IDLE
+                && ModelStore.isDownloaded(ModelStore.spec(LipSyncSettings.modelSize())))
             {
                 ModelStore.fireReady();
             }

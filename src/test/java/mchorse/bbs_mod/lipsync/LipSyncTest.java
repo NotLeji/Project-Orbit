@@ -252,6 +252,9 @@ public class LipSyncTest
         assertTrue(content != null && !content.isEmpty(), "transcribe_whisper.py must exist on classpath");
         assertTrue(content.contains("--download"), "script supports --download");
         assertTrue(content.contains("--download_root"), "script supports --download_root");
+        assertTrue(content.contains("--local_files_only"), "script supports --local_files_only");
+        assertTrue(content.contains("load_pcm16_wav"), "script decodes PCM16 WAV via stdlib wave + numpy instead of PyAV");
+        assertTrue(content.contains("resolve_device_and_compute"), "script auto-selects CPU int8 when CUDA is absent");
         assertTrue(content.contains("PROGRESS:"), "script emits PROGRESS");
     }
 
