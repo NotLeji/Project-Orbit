@@ -26,11 +26,12 @@ public class UINoModelOverlayPanel extends UIMessageOverlayPanel
     public UINoModelOverlayPanel(Language language, ModelStore.Spec spec)
     {
         super(
-            LipSyncKeys.NOTIFICATION_NO_MODEL_TITLE,
-            LipSyncKeys.NOTIFICATION_NO_MODEL_MESSAGE.format(spec != null ? spec.name() : (language != null ? language.name() : ""))
+            ModelStore.isDownloaded(spec) ? LipSyncKeys.NOTIFICATION_NO_RUNTIME_TITLE : LipSyncKeys.NOTIFICATION_NO_MODEL_TITLE,
+            (ModelStore.isDownloaded(spec) ? LipSyncKeys.NOTIFICATION_NO_RUNTIME_MESSAGE : LipSyncKeys.NOTIFICATION_NO_MODEL_MESSAGE)
+                .format(spec != null ? spec.name() : (language != null ? language.name() : ""))
         );
 
-        this.download = new UIButton(LipSyncKeys.MODEL_DOWNLOAD, (b) ->
+        this.download = new UIButton(ModelStore.isDownloaded(spec) ? LipSyncKeys.MODEL_INSTALL : LipSyncKeys.MODEL_DOWNLOAD, (b) ->
         {
             UIContext context = this.getContext();
 

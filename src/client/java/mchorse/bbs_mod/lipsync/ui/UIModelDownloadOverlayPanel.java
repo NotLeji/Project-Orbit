@@ -32,7 +32,7 @@ import java.util.Locale;
  */
 public class UIModelDownloadOverlayPanel extends UIOverlayPanel
 {
-    private static final int WIDTH = 310;
+    private static final int WIDTH = 360;
     private static final int PADDING = 10;
     private static final int GAP = UIConstants.SCROLL_PADDING;
     private static final int CARD_HEIGHT = 32;
@@ -45,6 +45,7 @@ public class UIModelDownloadOverlayPanel extends UIOverlayPanel
     private final UIText hint;
 
     private final UIButton download;
+    private final UIButton install;
     private final UIButton checkAgain;
     private final UIButton later;
     private final UIButton hide;
@@ -64,6 +65,8 @@ public class UIModelDownloadOverlayPanel extends UIOverlayPanel
 
     private ModelStore.State shown;
     private ModelStore.Error shownError;
+    private WhisperRecognizer.InstallState shownInstall;
+    private String shownInstallMessage = "";
     private Language shownLanguage;
     private String shownModelName;
     private boolean shownDownloaded;
@@ -112,11 +115,12 @@ public class UIModelDownloadOverlayPanel extends UIOverlayPanel
         column.relative(this.content).x(PADDING).y(PADDING).w(1F, -PADDING * 2);
 
         this.download = new UIButton(LipSyncKeys.MODEL_DOWNLOAD, (b) -> this.startDownload());
-        this.checkAgain = new UIButton(LipSyncKeys.MODEL_CHECK_AGAIN, (b) -> this.recheckRuntime(true));
-        this.retry = new UIButton(LipSyncKeys.MODEL_RETRY, (b) -> this.startDownload());
+        this.install = new UIButton(LipSyncKeys.MODEL_INSTALL, (b) -> this.startRuntimeInstall());
+        this.checkAgain = new UIFlatButton(LipSyncKeys.MODEL_CHECK_AGAIN, (b) -> this.recheckRuntime(true));
+        this.retry = new UIButton(LipSyncKeys.MODEL_RETRY, (b) -> this.retryAction());
         this.hide = new UIButton(LipSyncKeys.MODEL_HIDE, (b) -> this.close());
         this.later = new UIFlatButton(LipSyncKeys.MODEL_LATER, (b) -> this.close());
-        this.cancel = new UIFlatButton(LipSyncKeys.MODEL_CANCEL, (b) -> ModelStore.cancelDownload());
+        this.cancel = new UIFlatButton(LipSyncKeys.MODEL_CANCEL, (b) -> this.cancelActive());
 
         this.changeLanguage = new UIFlatButton(LipSyncKeys.MODEL_LANGUAGE, (b) -> this.pickLanguage());
         this.changeLanguage.relative(this.card).x(1F, -UIConstants.SCROLL_PADDING).y(0.5F).w(width(this.changeLanguage.label, false)).anchor(1F, 0.5F);
@@ -132,11 +136,12 @@ public class UIModelDownloadOverlayPanel extends UIOverlayPanel
 
         this.copyCommand = new UIIcon(Icons.COPY, (b) -> this.copyCommand());
         this.copyCommand.tooltip(LipSyncKeys.MODEL_COPY_COMMAND);
-        this.copyCommand.relative(this.copyLink).x(1F, UIConstants.MARGIN).y(0).wh(UIConstants.CONTROL_HEIGHT, UIConstants.CONTROL_HEIGHT);
+        this.copyCommand.relative(this.folder).x(1F, UIConstants.MARGIN).y(0).wh(UIConstants.CONTROL_HEIGHT, UIConstants.CONTROL_HEIGHT);
 
         this.content.add(
             column,
             this.download,
+            this.install,
             this.checkAgain,
             this.retry,
             this.hide,
@@ -148,6 +153,7 @@ public class UIModelDownloadOverlayPanel extends UIOverlayPanel
         );
 
         ModelStore.clearError();
+        WhisperRecognizer.clearInstallError();
         this.recheckRuntime(false);
         this.apply(ModelStore.state(), ModelStore.error());
     }
@@ -215,6 +221,38 @@ public class UIModelDownloadOverlayPanel extends UIOverlayPanel
         if (spec != null)
         {
             ModelStore.download(spec);
+        }
+    }
+
+
+    private void startRuntimeInstall()
+    {
+        WhisperRecognizer.installRuntime();
+    }
+
+
+    private void retryAction()
+    {
+        if (WhisperRecognizer.installState() == WhisperRecognizer.InstallState.ERROR)
+        {
+            WhisperRecognizer.installRuntime();
+        }
+        else
+        {
+            this.startDownload();
+        }
+    }
+
+
+    private void cancelActive()
+    {
+        if (WhisperRecognizer.installState() == WhisperRecognizer.InstallState.INSTALLING)
+        {
+            WhisperRecognizer.cancelInstall();
+        }
+        else
+        {
+            ModelStore.cancelDownload();
         }
     }
 
@@ -290,9 +328,17 @@ public class UIModelDownloadOverlayPanel extends UIOverlayPanel
     @Override
     public void confirm()
     {
-        if (this.download.isVisible() || this.retry.isVisible())
+        if (this.download.isVisible())
         {
             this.startDownload();
+        }
+        else if (this.install.isVisible())
+        {
+            this.startRuntimeInstall();
+        }
+        else if (this.retry.isVisible())
+        {
+            this.retryAction();
         }
         else if (this.checkAgain.isVisible())
         {
@@ -309,11 +355,24 @@ public class UIModelDownloadOverlayPanel extends UIOverlayPanel
     public void render(UIContext context)
     {
         ModelStore.State state = ModelStore.state();
+        WhisperRecognizer.InstallState installState = WhisperRecognizer.installState();
+        String installMsg = WhisperRecognizer.installMessage();
         ModelStore.Spec spec = this.spec();
         boolean downloaded = ModelStore.isDownloaded(spec);
+        WhisperRecognizer.Status cached = WhisperRecognizer.cachedStatus();
+
+        if (cached != null)
+        {
+            this.runtimeStatus = cached;
+        }
+
         boolean runtimeReady = this.isRuntimeReady();
 
-        if (!this.manageMode && state == ModelStore.State.IDLE && downloaded && runtimeReady)
+        if (!this.manageMode
+            && state == ModelStore.State.IDLE
+            && installState == WhisperRecognizer.InstallState.IDLE
+            && downloaded
+            && runtimeReady)
         {
             /* Close after render pass finishes. */
             MinecraftClient.getInstance().send(this::close);
@@ -323,6 +382,8 @@ public class UIModelDownloadOverlayPanel extends UIOverlayPanel
 
         boolean changed = state != this.shown
             || ModelStore.error() != this.shownError
+            || installState != this.shownInstall
+            || !installMsg.equals(this.shownInstallMessage)
             || this.current != this.shownLanguage
             || !spec.name().equals(this.shownModelName)
             || downloaded != this.shownDownloaded
@@ -343,22 +404,29 @@ public class UIModelDownloadOverlayPanel extends UIOverlayPanel
         ModelStore.Spec spec = this.spec();
         boolean downloaded = ModelStore.isDownloaded(spec);
         boolean runtimeReady = this.isRuntimeReady();
+        WhisperRecognizer.InstallState installState = WhisperRecognizer.installState();
 
         this.shown = state;
         this.shownError = error;
+        this.shownInstall = installState;
+        this.shownInstallMessage = WhisperRecognizer.installMessage();
         this.shownLanguage = this.current;
         this.shownModelName = spec.name();
         this.shownDownloaded = downloaded;
         this.shownRuntimeReady = runtimeReady;
         this.shownChecking = this.checkingRuntime;
 
-        if (state == ModelStore.State.IDLE)
+        if (state != ModelStore.State.IDLE)
         {
-            this.applyIdle(spec, downloaded, runtimeReady);
+            this.applyBusyOrError(state, error);
+        }
+        else if (installState != WhisperRecognizer.InstallState.IDLE)
+        {
+            this.applyRuntimeInstall(installState);
         }
         else
         {
-            this.applyBusyOrError(state, error);
+            this.applyIdle(spec, downloaded, runtimeReady);
         }
 
         UIElement parent = this.getParent();
@@ -374,6 +442,43 @@ public class UIModelDownloadOverlayPanel extends UIOverlayPanel
     }
 
 
+    private void applyRuntimeInstall(WhisperRecognizer.InstallState installState)
+    {
+        boolean installing = installState == WhisperRecognizer.InstallState.INSTALLING;
+
+        this.changeLanguage.setVisible(!installing);
+        this.progress.setVisible(installing);
+        this.download.setVisible(false);
+        this.install.setVisible(false);
+        this.checkAgain.setVisible(!installing);
+        this.hide.setVisible(installing);
+        this.cancel.setVisible(installing);
+        this.retry.setVisible(!installing);
+        this.later.setVisible(!installing);
+        this.later.label = this.manageMode ? UIKeys.GENERAL_CLOSE : LipSyncKeys.MODEL_LATER;
+        this.folder.setVisible(!installing);
+        this.copyLink.setVisible(false);
+        this.copyCommand.setVisible(!installing);
+
+        if (installing)
+        {
+            this.message.color(Colors.LIGHTEST_GRAY, false);
+            this.message.text(LipSyncKeys.MODEL_INSTALLING);
+            this.hint.setVisible(!this.shownInstallMessage.isEmpty());
+            this.hint.text(IKey.constant(this.shownInstallMessage));
+            this.placeRight(this.hide, this.cancel);
+        }
+        else
+        {
+            this.message.color(ERROR_COLOR, false);
+            this.message.text(IKey.constant(WhisperRecognizer.installError()));
+            this.hint.setVisible(true);
+            this.hint.text(LipSyncKeys.MODEL_WHISPER_HINT);
+            this.placeRight(this.retry, this.checkAgain, this.later);
+        }
+    }
+
+
     private void applyIdle(ModelStore.Spec spec, boolean downloaded, boolean runtimeReady)
     {
         this.changeLanguage.setVisible(true);
@@ -382,15 +487,16 @@ public class UIModelDownloadOverlayPanel extends UIOverlayPanel
         this.cancel.setVisible(false);
         this.retry.setVisible(false);
         this.folder.setVisible(true);
-        this.copyLink.setVisible(true);
-        this.copyCommand.setVisible(!runtimeReady && !this.checkingRuntime);
         this.later.setVisible(true);
         this.later.label = this.manageMode ? UIKeys.GENERAL_CLOSE : LipSyncKeys.MODEL_LATER;
 
         if (downloaded && runtimeReady)
         {
             this.hint.setVisible(false);
+            this.install.setVisible(false);
             this.checkAgain.setVisible(false);
+            this.copyLink.setVisible(true);
+            this.copyCommand.setVisible(false);
             this.download.setVisible(true);
             this.download.label = LipSyncKeys.MODEL_REDOWNLOAD;
             this.message.color(Colors.ACTIVE, false);
@@ -402,8 +508,10 @@ public class UIModelDownloadOverlayPanel extends UIOverlayPanel
 
         if (downloaded)
         {
-            this.download.setVisible(this.manageMode);
-            this.download.label = LipSyncKeys.MODEL_REDOWNLOAD;
+            this.download.setVisible(false);
+            this.copyLink.setVisible(false);
+            this.copyCommand.setVisible(!this.checkingRuntime);
+            this.install.setVisible(!this.checkingRuntime);
             this.checkAgain.setVisible(!this.checkingRuntime);
             this.hint.setVisible(true);
 
@@ -416,24 +524,23 @@ public class UIModelDownloadOverlayPanel extends UIOverlayPanel
             }
             else
             {
-                this.message.color(ERROR_COLOR, false);
-                this.message.text(LipSyncKeys.MODEL_WHISPER_HINT);
-                this.hint.text(IKey.constant(WhisperRecognizer.PIP_INSTALL_COMMAND));
+                String detail = this.runtimeStatus != null && !this.runtimeStatus.message().isEmpty()
+                    ? this.runtimeStatus.message()
+                    : WhisperRecognizer.PIP_INSTALL_COMMAND;
 
-                if (this.manageMode)
-                {
-                    this.placeRight(this.checkAgain, this.download, this.later);
-                }
-                else
-                {
-                    this.placeRight(this.checkAgain, this.later);
-                }
+                this.message.color(ERROR_COLOR, false);
+                this.message.text(LipSyncKeys.MODEL_WHISPER_MISSING_RUNTIME.format(spec.name()));
+                this.hint.text(IKey.constant(detail));
+                this.placeRight(this.install, this.checkAgain, this.later);
             }
 
             return;
         }
 
+        this.install.setVisible(false);
         this.checkAgain.setVisible(false);
+        this.copyLink.setVisible(true);
+        this.copyCommand.setVisible(false);
         this.download.setVisible(true);
         this.download.label = spec.megabytes() > 0
             ? LipSyncKeys.MODEL_DOWNLOAD_SIZE.format(LipSyncKeys.size(spec.megabytes()))
@@ -456,6 +563,7 @@ public class UIModelDownloadOverlayPanel extends UIOverlayPanel
         this.progress.setVisible(downloading || verifying);
         this.hint.setVisible(failed);
         this.download.setVisible(false);
+        this.install.setVisible(false);
         this.checkAgain.setVisible(false);
         this.hide.setVisible(downloading || verifying);
         this.cancel.setVisible(downloading);
@@ -547,6 +655,21 @@ public class UIModelDownloadOverlayPanel extends UIOverlayPanel
             int x = this.area.x;
             int w = this.area.w;
             int y = this.area.y;
+            boolean installing = WhisperRecognizer.installState() == WhisperRecognizer.InstallState.INSTALLING;
+
+            if (installing)
+            {
+                float pulse = (float) ((System.currentTimeMillis() % 1800L) / 1800D);
+                int barW = Math.max(24, w / 3);
+                int startX = x + (int) ((w - barW) * pulse);
+
+                context.batcher.box(x, y, x + w, y + 4, BBSSettings.deepSurface() | Colors.A100);
+                context.batcher.box(startX, y, startX + barW, y + 4, BBSSettings.primaryColor(Colors.A100));
+                super.render(context);
+
+                return;
+            }
+
             boolean verifying = ModelStore.state() == ModelStore.State.VERIFYING;
             long received = ModelStore.received();
             long total = ModelStore.total();

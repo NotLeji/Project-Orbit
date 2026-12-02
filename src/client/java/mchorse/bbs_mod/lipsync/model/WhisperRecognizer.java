@@ -44,6 +44,11 @@ public class WhisperRecognizer
 
     private static volatile Status cachedStatus;
     private static volatile long lastCheckTime;
+    private static volatile InstallState installState = InstallState.IDLE;
+    private static volatile String installMessage = "";
+    private static volatile String installError = "";
+    private static volatile boolean installCancel;
+    private static volatile Process installProcess;
 
 
     public static String modelName(int sizeIndex)
@@ -64,6 +69,61 @@ public class WhisperRecognizer
     }
 
 
+    public static File venvDir()
+    {
+        return new File(Bundled.folder(), "venv");
+    }
+
+
+    public static File venvPython()
+    {
+        boolean windows = isWindows();
+
+        return new File(venvDir(), windows ? "Scripts/python.exe" : "bin/python");
+    }
+
+
+    private static boolean isWindows()
+    {
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+    }
+
+
+    public static String findUv()
+    {
+        String home = System.getProperty("user.home", "");
+        List<String> candidates = new ArrayList<>();
+
+        candidates.add("uv");
+
+        if (!home.isEmpty())
+        {
+            if (isWindows())
+            {
+                candidates.add(new File(home, ".local/bin/uv.exe").getAbsolutePath());
+                candidates.add(new File(home, ".cargo/bin/uv.exe").getAbsolutePath());
+            }
+            else
+            {
+                candidates.add(new File(home, ".local/bin/uv").getAbsolutePath());
+                candidates.add(new File(home, ".cargo/bin/uv").getAbsolutePath());
+                candidates.add("/usr/local/bin/uv");
+                candidates.add("/usr/bin/uv");
+            }
+        }
+
+        for (String candidate : candidates)
+        {
+            if (isCommandExecutable(candidate, "--version"))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+
     public static String findPython()
     {
         String configured = LipSyncSettings.pythonPath();
@@ -73,7 +133,20 @@ public class WhisperRecognizer
             return configured.trim();
         }
 
-        String[] candidates = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")
+        File managed = venvPython();
+
+        if (managed.isFile() && isPythonExecutable(managed.getAbsolutePath()))
+        {
+            return managed.getAbsolutePath();
+        }
+
+        return findSystemPython();
+    }
+
+
+    public static String findSystemPython()
+    {
+        String[] candidates = isWindows()
             ? new String[] {"python", "py", "python3"}
             : new String[] {"python3", "python"};
 
@@ -91,9 +164,15 @@ public class WhisperRecognizer
 
     private static boolean isPythonExecutable(String command)
     {
+        return isCommandExecutable(command, "--version");
+    }
+
+
+    private static boolean isCommandExecutable(String command, String arg)
+    {
         try
         {
-            Process process = new ProcessBuilder(command, "--version").start();
+            Process process = new ProcessBuilder(command, arg).start();
 
             if (!process.waitFor(2, TimeUnit.SECONDS))
             {
@@ -108,6 +187,291 @@ public class WhisperRecognizer
         {
             return false;
         }
+    }
+
+
+    public static InstallState installState()
+    {
+        return installState;
+    }
+
+
+    public static String installMessage()
+    {
+        return installMessage;
+    }
+
+
+    public static String installError()
+    {
+        return installError;
+    }
+
+
+    public static void clearInstallError()
+    {
+        if (installState == InstallState.ERROR)
+        {
+            installState = InstallState.IDLE;
+            installError = "";
+        }
+    }
+
+
+    public static void cancelInstall()
+    {
+        installCancel = true;
+
+        Process process = installProcess;
+
+        if (process != null)
+        {
+            process.destroyForcibly();
+        }
+    }
+
+
+    /**
+     * Installs {@code faster-whisper} into an isolated virtual environment at {@code config/bbs/lipsync/venv}.
+     * Uses {@code uv} with Python 3.12 when available (avoids PEP 668 and Python 3.14 wheel gaps),
+     * falling back to standard {@code python -m venv} + {@code pip}.
+     */
+    public static synchronized boolean installRuntime()
+    {
+        if (installState == InstallState.INSTALLING)
+        {
+            return false;
+        }
+
+        installState = InstallState.INSTALLING;
+        installError = "";
+        installMessage = "Preparing Python environment...";
+        installCancel = false;
+
+        Thread thread = new Thread(WhisperRecognizer::runInstallRuntime, "BBS lipsync runtime install");
+
+        thread.setDaemon(true);
+        thread.start();
+
+        return true;
+    }
+
+
+    private static void runInstallRuntime()
+    {
+        try
+        {
+            File venv = venvDir();
+            File managedPython = venvPython();
+            String uv = findUv();
+
+            venv.getParentFile().mkdirs();
+
+            if (uv != null)
+            {
+                installMessage = "Creating Python 3.12 environment (uv)...";
+
+                int venvExit = runInstallStep(List.of(uv, "venv", "--python", "3.12", "--clear", venv.getAbsolutePath()));
+
+                if (installCancel)
+                {
+                    finishInstallCancelled();
+
+                    return;
+                }
+
+                if (venvExit != 0)
+                {
+                    venvExit = runInstallStep(List.of(uv, "venv", "--clear", venv.getAbsolutePath()));
+                }
+
+                if (installCancel)
+                {
+                    finishInstallCancelled();
+
+                    return;
+                }
+
+                if (venvExit != 0 || !managedPython.isFile())
+                {
+                    failInstall("Could not create virtual environment with uv.");
+
+                    return;
+                }
+
+                installMessage = "Installing faster-whisper (uv)...";
+
+                int pipExit = runInstallStep(List.of(uv, "pip", "install", "--python", managedPython.getAbsolutePath(), "faster-whisper"));
+
+                if (installCancel)
+                {
+                    finishInstallCancelled();
+
+                    return;
+                }
+
+                if (pipExit != 0)
+                {
+                    failInstall(installError.isEmpty() ? "uv pip install faster-whisper failed (exit " + pipExit + ")" : installError);
+
+                    return;
+                }
+            }
+            else
+            {
+                String sysPython = findSystemPython();
+
+                if (sysPython == null)
+                {
+                    failInstall("Python 3.9-3.13 or uv not found on PATH.");
+
+                    return;
+                }
+
+                installMessage = "Creating Python virtual environment...";
+
+                int venvExit = runInstallStep(List.of(sysPython, "-m", "venv", venv.getAbsolutePath()));
+
+                if (installCancel)
+                {
+                    finishInstallCancelled();
+
+                    return;
+                }
+
+                if (venvExit != 0 || !managedPython.isFile())
+                {
+                    failInstall(installError.isEmpty() ? "python -m venv failed (exit " + venvExit + ")" : installError);
+
+                    return;
+                }
+
+                installMessage = "Installing faster-whisper (pip)...";
+
+                int pipExit = runInstallStep(List.of(managedPython.getAbsolutePath(), "-m", "pip", "install", "--upgrade", "faster-whisper"));
+
+                if (installCancel)
+                {
+                    finishInstallCancelled();
+
+                    return;
+                }
+
+                if (pipExit != 0)
+                {
+                    failInstall(installError.isEmpty() ? "pip install faster-whisper failed (exit " + pipExit + ")" : installError);
+
+                    return;
+                }
+            }
+
+            installMessage = "Verifying faster-whisper...";
+            resetCache();
+
+            Status verified = checkStatus();
+
+            if (!verified.available())
+            {
+                failInstall(verified.message());
+
+                return;
+            }
+
+            installState = InstallState.IDLE;
+            installMessage = "";
+            installError = "";
+
+            if (ModelStore.isDownloaded(ModelStore.spec(LipSyncSettings.modelSize())))
+            {
+                ModelStore.fireReady();
+            }
+        }
+        catch (Exception e)
+        {
+            failInstall(String.valueOf(e.getMessage()));
+        }
+        finally
+        {
+            installProcess = null;
+        }
+    }
+
+
+    private static int runInstallStep(List<String> command) throws IOException, InterruptedException
+    {
+        ProcessBuilder pb = new ProcessBuilder(command);
+
+        pb.redirectErrorStream(true);
+
+        Process process = pb.start();
+
+        installProcess = process;
+
+        StringBuilder lastError = new StringBuilder();
+        Thread reader = new Thread(() ->
+        {
+            try (BufferedReader in = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8)))
+            {
+                String line;
+
+                while ((line = in.readLine()) != null)
+                {
+                    String trimmed = line.trim();
+
+                    if (!trimmed.isEmpty())
+                    {
+                        installMessage = trimmed;
+                        lastError.setLength(0);
+                        lastError.append(trimmed);
+                    }
+                }
+            }
+            catch (IOException ignored)
+            {
+            }
+        }, "BBS-Whisper-Install-Log");
+
+        reader.setDaemon(true);
+        reader.start();
+
+        while (process.isAlive())
+        {
+            if (installCancel)
+            {
+                process.destroyForcibly();
+
+                return -1;
+            }
+
+            process.waitFor(100, TimeUnit.MILLISECONDS);
+        }
+
+        reader.join(2000L);
+
+        int exit = process.exitValue();
+
+        if (exit != 0 && lastError.length() > 0)
+        {
+            installError = lastError.toString();
+        }
+
+        return exit;
+    }
+
+
+    private static void finishInstallCancelled()
+    {
+        installState = InstallState.IDLE;
+        installMessage = "";
+        installError = "";
+    }
+
+
+    private static void failInstall(String reason)
+    {
+        installError = reason == null ? "Install failed" : reason;
+        installMessage = "";
+        installState = InstallState.ERROR;
     }
 
 
@@ -167,7 +531,7 @@ public class WhisperRecognizer
         {
             File script = ensureScript();
             Process process = new ProcessBuilder(python, script.getAbsolutePath(), "--check").start();
-            boolean finished = process.waitFor(5, TimeUnit.SECONDS);
+            boolean finished = process.waitFor(15, TimeUnit.SECONDS);
 
             if (!finished)
             {
@@ -537,6 +901,12 @@ public class WhisperRecognizer
                 out.writeShort(Short.reverseBytes(val));
             }
         }
+    }
+
+
+    public enum InstallState
+    {
+        IDLE, INSTALLING, ERROR
     }
 
 

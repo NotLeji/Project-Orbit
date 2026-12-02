@@ -853,6 +853,9 @@ public class LipSyncTest
             assertTrue(obj.has("lipsync.ui.track"), locale + " missing lipsync.ui.track");
             assertTrue(obj.has("lipsync.ui.panel.shapes"), locale + " missing lipsync.ui.panel.shapes");
             assertTrue(obj.has("lipsync.ui.model.title"), locale + " missing lipsync.ui.model.title");
+            assertTrue(obj.has("lipsync.ui.model.install"), locale + " missing lipsync.ui.model.install");
+            assertTrue(obj.has("lipsync.ui.model.whisper_missing_runtime"), locale + " missing lipsync.ui.model.whisper_missing_runtime");
+            assertTrue(obj.has("lipsync.ui.no_runtime.title"), locale + " missing lipsync.ui.no_runtime.title");
             assertTrue(obj.has("lipsync.ui.no_model.title"), locale + " missing lipsync.ui.no_model.title");
             assertTrue(obj.has("lipsync.ui.size.gb"), locale + " missing lipsync.ui.size.gb");
             assertTrue(!obj.has("lipsync.ui.setup.title"), locale + " should not keep obsolete setup keys");

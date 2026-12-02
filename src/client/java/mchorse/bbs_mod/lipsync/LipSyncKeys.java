@@ -87,12 +87,17 @@ public class LipSyncKeys
     public static final IKey MODEL_ERROR_DISK = L10n.lang("lipsync.ui.model.error_disk");
     public static final IKey MODEL_ERROR_HINT = L10n.lang("lipsync.ui.model.error_hint");
     public static final IKey MODEL_WHISPER_HINT = L10n.lang("lipsync.ui.model.whisper_hint");
+    public static final IKey MODEL_WHISPER_MISSING_RUNTIME = L10n.lang("lipsync.ui.model.whisper_missing_runtime");
+    public static final IKey MODEL_INSTALL = L10n.lang("lipsync.ui.model.install");
+    public static final IKey MODEL_INSTALLING = L10n.lang("lipsync.ui.model.installing");
     public static final IKey MODEL_CHECK_AGAIN = L10n.lang("lipsync.ui.model.check_again");
     public static final IKey SIZE_MB = L10n.lang("lipsync.ui.size.mb");
     public static final IKey SIZE_GB = L10n.lang("lipsync.ui.size.gb");
 
     public static final IKey NOTIFICATION_NO_MODEL_TITLE = L10n.lang("lipsync.ui.no_model.title");
     public static final IKey NOTIFICATION_NO_MODEL_MESSAGE = L10n.lang("lipsync.ui.no_model.message");
+    public static final IKey NOTIFICATION_NO_RUNTIME_TITLE = L10n.lang("lipsync.ui.no_runtime.title");
+    public static final IKey NOTIFICATION_NO_RUNTIME_MESSAGE = L10n.lang("lipsync.ui.no_runtime.message");
     public static final IKey NOTIFICATION_OPEN_SETTINGS = L10n.lang("lipsync.ui.no_model.open_settings");
 
     public static final IKey CONFIG_LANGUAGE_AUTO = L10n.lang("lipsync.config.speech.language.auto");
