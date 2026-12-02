@@ -17,6 +17,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * Evaluates a form's dedicated {@code lipsync} viseme track into a non-destructive mouth pose
@@ -300,19 +301,7 @@ public class LipSyncEvaluator
             return null;
         }
 
-        long now = System.currentTimeMillis();
-        CachedEntry<PoseLibrary> cached = POSE_CACHE.get(modelId);
-
-        if (cached != null && (now - cached.loadedAt()) < CACHE_TTL_MS)
-        {
-            return cached.value();
-        }
-
-        PoseLibrary fresh = PoseLibrary.of(modelId);
-
-        POSE_CACHE.put(modelId, new CachedEntry<>(fresh, now));
-
-        return fresh;
+        return cached(POSE_CACHE, modelId, PoseLibrary::of);
     }
 
 
@@ -323,17 +312,23 @@ public class LipSyncEvaluator
             return null;
         }
 
-        long now = System.currentTimeMillis();
-        CachedEntry<TextureLibrary> cached = TEXTURE_CACHE.get(closed);
+        return cached(TEXTURE_CACHE, closed, TextureLibrary::of);
+    }
 
-        if (cached != null && (now - cached.loadedAt()) < CACHE_TTL_MS)
+
+    private static <K, V> V cached(Map<K, CachedEntry<V>> cache, K key, Function<K, V> loader)
+    {
+        long now = System.currentTimeMillis();
+        CachedEntry<V> entry = cache.get(key);
+
+        if (entry != null && (now - entry.loadedAt()) < CACHE_TTL_MS)
         {
-            return cached.value();
+            return entry.value();
         }
 
-        TextureLibrary fresh = TextureLibrary.of(closed);
+        V fresh = loader.apply(key);
 
-        TEXTURE_CACHE.put(closed, new CachedEntry<>(fresh, now));
+        cache.put(key, new CachedEntry<>(fresh, now));
 
         return fresh;
     }

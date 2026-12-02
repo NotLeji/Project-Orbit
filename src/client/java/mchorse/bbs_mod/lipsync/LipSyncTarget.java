@@ -166,19 +166,11 @@ public record LipSyncTarget(KeyframeChannel channel, Form form, boolean textures
 
     private static LipSyncTarget targetForLipSyncChannel(KeyframeChannel channel, Form form)
     {
-        if (form instanceof ModelForm modelForm && PoseLibrary.of(modelForm.model.get()).isUsable())
-        {
-            return new LipSyncTarget(channel, modelForm, false);
-        }
+        LipSyncTarget direct = matchUsableOnChannel(channel, form);
 
-        if (isTextureForm(form))
+        if (direct != null)
         {
-            Link closed = TextureLibrary.closedTexture(form);
-
-            if (closed != null && TextureLibrary.of(closed).isUsable())
-            {
-                return new LipSyncTarget(channel, form, true);
-            }
+            return direct;
         }
 
         LipSyncTarget nested = findNestedRigOnChannel(channel, form);
@@ -199,25 +191,28 @@ public record LipSyncTarget(KeyframeChannel channel, Form form, boolean textures
 
     private static LipSyncTarget findNestedRigOnChannel(KeyframeChannel channel, Form parent)
     {
-        return walkBodyParts(parent, (partForm) ->
+        return walkBodyParts(parent, (partForm) -> matchUsableOnChannel(channel, partForm));
+    }
+
+
+    private static LipSyncTarget matchUsableOnChannel(KeyframeChannel channel, Form form)
+    {
+        if (form instanceof ModelForm modelForm && PoseLibrary.of(modelForm.model.get()).isUsable())
         {
-            if (partForm instanceof ModelForm modelPart && PoseLibrary.of(modelPart.model.get()).isUsable())
+            return new LipSyncTarget(channel, modelForm, false);
+        }
+
+        if (isTextureForm(form))
+        {
+            Link closed = TextureLibrary.closedTexture(form);
+
+            if (closed != null && TextureLibrary.of(closed).isUsable())
             {
-                return new LipSyncTarget(channel, modelPart, false);
+                return new LipSyncTarget(channel, form, true);
             }
+        }
 
-            if (isTextureForm(partForm))
-            {
-                Link closed = TextureLibrary.closedTexture(partForm);
-
-                if (closed != null && TextureLibrary.of(closed).isUsable())
-                {
-                    return new LipSyncTarget(channel, partForm, true);
-                }
-            }
-
-            return null;
-        });
+        return null;
     }
 
 

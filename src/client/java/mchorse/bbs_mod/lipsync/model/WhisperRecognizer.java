@@ -267,102 +267,13 @@ public class WhisperRecognizer
 
             venv.getParentFile().mkdirs();
 
-            if (uv != null)
+            boolean installed = uv != null
+                ? installWithUv(venv, managedPython, uv)
+                : installWithSystemPython(venv, managedPython);
+
+            if (!installed)
             {
-                installMessage = "Creating Python 3.12 environment (uv)...";
-
-                int venvExit = runInstallStep(List.of(uv, "venv", "--python", "3.12", "--clear", venv.getAbsolutePath()));
-
-                if (installCancel)
-                {
-                    finishInstallCancelled();
-
-                    return;
-                }
-
-                if (venvExit != 0)
-                {
-                    venvExit = runInstallStep(List.of(uv, "venv", "--clear", venv.getAbsolutePath()));
-                }
-
-                if (installCancel)
-                {
-                    finishInstallCancelled();
-
-                    return;
-                }
-
-                if (venvExit != 0 || !managedPython.isFile())
-                {
-                    failInstall("Could not create virtual environment with uv.");
-
-                    return;
-                }
-
-                installMessage = "Installing faster-whisper (uv)...";
-
-                int pipExit = runInstallStep(List.of(uv, "pip", "install", "--python", managedPython.getAbsolutePath(), "faster-whisper"));
-
-                if (installCancel)
-                {
-                    finishInstallCancelled();
-
-                    return;
-                }
-
-                if (pipExit != 0)
-                {
-                    failInstall(installError.isEmpty() ? "uv pip install faster-whisper failed (exit " + pipExit + ")" : installError);
-
-                    return;
-                }
-            }
-            else
-            {
-                String sysPython = findSystemPython();
-
-                if (sysPython == null)
-                {
-                    failInstall("Python 3.9-3.13 or uv not found on PATH.");
-
-                    return;
-                }
-
-                installMessage = "Creating Python virtual environment...";
-
-                int venvExit = runInstallStep(List.of(sysPython, "-m", "venv", venv.getAbsolutePath()));
-
-                if (installCancel)
-                {
-                    finishInstallCancelled();
-
-                    return;
-                }
-
-                if (venvExit != 0 || !managedPython.isFile())
-                {
-                    failInstall(installError.isEmpty() ? "python -m venv failed (exit " + venvExit + ")" : installError);
-
-                    return;
-                }
-
-                installMessage = "Installing faster-whisper (pip)...";
-
-                int pipExit = runInstallStep(List.of(managedPython.getAbsolutePath(), "-m", "pip", "install", "--upgrade", "faster-whisper"));
-
-                if (installCancel)
-                {
-                    finishInstallCancelled();
-
-                    return;
-                }
-
-                if (pipExit != 0)
-                {
-                    failInstall(installError.isEmpty() ? "pip install faster-whisper failed (exit " + pipExit + ")" : installError);
-
-                    return;
-                }
+                return;
             }
 
             installMessage = "Verifying faster-whisper...";
@@ -395,6 +306,111 @@ public class WhisperRecognizer
         {
             installProcess = null;
         }
+    }
+
+
+    private static boolean installWithUv(File venv, File managedPython, String uv) throws IOException, InterruptedException
+    {
+        installMessage = "Creating Python 3.12 environment (uv)...";
+
+        int venvExit = runInstallStep(List.of(uv, "venv", "--python", "3.12", "--clear", venv.getAbsolutePath()));
+
+        if (installCancel)
+        {
+            finishInstallCancelled();
+
+            return false;
+        }
+
+        if (venvExit != 0)
+        {
+            venvExit = runInstallStep(List.of(uv, "venv", "--clear", venv.getAbsolutePath()));
+        }
+
+        if (installCancel)
+        {
+            finishInstallCancelled();
+
+            return false;
+        }
+
+        if (venvExit != 0 || !managedPython.isFile())
+        {
+            failInstall("Could not create virtual environment with uv.");
+
+            return false;
+        }
+
+        installMessage = "Installing faster-whisper (uv)...";
+
+        int pipExit = runInstallStep(List.of(uv, "pip", "install", "--python", managedPython.getAbsolutePath(), "faster-whisper"));
+
+        if (installCancel)
+        {
+            finishInstallCancelled();
+
+            return false;
+        }
+
+        if (pipExit != 0)
+        {
+            failInstall(installError.isEmpty() ? "uv pip install faster-whisper failed (exit " + pipExit + ")" : installError);
+
+            return false;
+        }
+
+        return true;
+    }
+
+
+    private static boolean installWithSystemPython(File venv, File managedPython) throws IOException, InterruptedException
+    {
+        String sysPython = findSystemPython();
+
+        if (sysPython == null)
+        {
+            failInstall("Python 3.9-3.13 or uv not found on PATH.");
+
+            return false;
+        }
+
+        installMessage = "Creating Python virtual environment...";
+
+        int venvExit = runInstallStep(List.of(sysPython, "-m", "venv", venv.getAbsolutePath()));
+
+        if (installCancel)
+        {
+            finishInstallCancelled();
+
+            return false;
+        }
+
+        if (venvExit != 0 || !managedPython.isFile())
+        {
+            failInstall(installError.isEmpty() ? "python -m venv failed (exit " + venvExit + ")" : installError);
+
+            return false;
+        }
+
+        installMessage = "Installing faster-whisper (pip)...";
+
+        int pipExit = runInstallStep(List.of(managedPython.getAbsolutePath(), "-m", "pip", "install", "--upgrade", "faster-whisper"));
+
+        if (installCancel)
+        {
+            finishInstallCancelled();
+
+            return false;
+        }
+
+        if (pipExit != 0)
+        {
+            failInstall(installError.isEmpty() ? "pip install faster-whisper failed (exit " + pipExit + ")" : installError);
+
+            return false;
+        }
+
+        return true;
     }
 
 
