@@ -7,6 +7,7 @@ import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.BBSShaders;
+import mchorse.bbs_mod.lipsync.bake.LipSyncEvaluator;
 import mchorse.bbs_mod.client.renderer.ItemPredicateDonor;
 import mchorse.bbs_mod.client.renderer.ThirdPersonItemUse;
 import mchorse.bbs_mod.client.renderer.entity.ActorEntityRenderer;
@@ -169,7 +170,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
     public static ModelInstance getModel(ModelForm form)
     {
-        return BBSModClient.getModels().getModel(form.model.get());
+        return BBSModClient.getModels() == null ? null : BBSModClient.getModels().getModel(form.model.get());
     }
 
     public ModelFormRenderer(ModelForm form)
@@ -210,7 +211,22 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
             this.applyPose(pose, newPose.get());
         }
 
+        Pose lipSyncPose = LipSyncEvaluator.resolvePose(this.form);
+
+        if (lipSyncPose != null)
+        {
+            this.applyPose(pose, lipSyncPose);
+        }
+
         return pose;
+    }
+
+    private Link resolveDefaultTexture(ModelInstance model)
+    {
+        Link link = this.form.texture.get();
+        Link base = link == null ? model.getTexture() : link;
+
+        return LipSyncEvaluator.resolveTexture(this.form, base);
     }
 
     private void applyPose(Pose targetPose, Pose pose)
@@ -396,8 +412,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
             this.applyTransforms(uiMatrix, context.getTransition());
 
-            Link link = this.form.texture.get();
-            Link texture = link == null ? model.getTexture() : link;
+            Link texture = this.resolveDefaultTexture(model);
             Color contextColor = Color.white();
             Color formColor = this.form.color.get();
             float scale = this.form.uiScale.get() * model.getUiScale();
@@ -474,12 +489,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         /* Default texture for materials without their own: the form's texture override, else the
          * model's default. Per-material textures (folder defaults now, animation tracks later)
          * layer on top via the resolver. */
-        Link defaultTexture = this.form.texture.get();
-
-        if (defaultTexture == null)
-        {
-            defaultTexture = model.getTexture();
-        }
+        Link defaultTexture = this.resolveDefaultTexture(model);
 
         final Link resolvedDefault = defaultTexture;
 
@@ -883,8 +893,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
                 return false;
             }
 
-            Link link = this.form.texture.get();
-            Link texture = link == null ? model.getTexture() : link;
+            Link texture = this.resolveDefaultTexture(model);
             Color contextColor = Color.white();
             Color formColor = this.form.color.get();
 
@@ -1064,8 +1073,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         String groupId = this.resolveArmGroupId(model, slot, fallbackBone);
         boolean hasArmBranch = groupId != null && this.isolateBranchVisibility(model, groupId);
 
-        Link link = this.form.texture.get();
-        Link texture = link == null ? model.getTexture() : link;
+        Link texture = this.resolveDefaultTexture(model);
         Color contextColor = tint != null ? tint : Color.white();
         Color formColor = this.form.color.get();
 
@@ -1267,8 +1275,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
         if (this.animator != null && model != null)
         {
-            Link link = this.form.texture.get();
-            Link texture = link == null ? model.getTexture() : link;
+            Link texture = this.resolveDefaultTexture(model);
             Color contextColor = new Color().set(context.color, true);
             Color formColor = this.form.color.get();
 

@@ -94,6 +94,9 @@ public abstract class Form extends ValueGroup implements IPhysicsForm
     public final List<ValueTransform> additionalTransforms = new ArrayList<>();
     public final List<ValuePose> additionalOverlays = new ArrayList<>();
 
+    public transient String lipsyncNext = "";
+    public transient float lipsyncBlend;
+
     /* Hitbox properties */
     public final ValueBoolean hitbox = new ValueBoolean("hitbox", false);
     public final ValueFloat hitboxWidth = new ValueFloat("hitboxWidth", 0.5F);

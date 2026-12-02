@@ -139,6 +139,16 @@ public class TrackCatalog
                 }
 
                 if (appended.add(track.id())) append(track, children, out);
+
+                if (track.kind() == TrackKind.PROPERTY && track.id().subject().equals("transform"))
+                {
+                    TrackDescriptor lipsync = present.get(TrackId.property(track.id().formPath(), FormProperties.LIPSYNC_PROPERTY));
+
+                    if (lipsync != null && lipsync.parent() == null && appended.add(lipsync.id()))
+                    {
+                        append(lipsync, children, out);
+                    }
+                }
             }
         }
 

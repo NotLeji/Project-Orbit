@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.film.replays.tracks.behaviours;
 
+import mchorse.bbs_mod.film.replays.FormProperties;
 import mchorse.bbs_mod.film.replays.tracks.TrackBehaviour;
 import mchorse.bbs_mod.film.replays.tracks.TrackBlend;
 import mchorse.bbs_mod.film.replays.tracks.TrackContext;
@@ -32,10 +33,12 @@ public class PropertyTrack implements TrackBehaviour
         if (segment != null)
         {
             property.setRuntimeValue(TrackBlend.value(channel, property.get(), segment, blend));
+            updateLipSyncBlend(track, property, segment);
         }
         else if (blend >= 1F)
         {
             property.setRuntimeValue(null);
+            clearLipSyncBlend(track, property);
         }
     }
 
@@ -49,6 +52,37 @@ public class PropertyTrack implements TrackBehaviour
         if (property != null)
         {
             property.setRuntimeValue(null);
+            clearLipSyncBlend(track, property);
+        }
+    }
+
+    private static void updateLipSyncBlend(TrackId track, BaseValueBasic property, KeyframeSegment segment)
+    {
+        if (!FormProperties.LIPSYNC_PROPERTY.equals(track.subject()) || !(property.getParent() instanceof Form form))
+        {
+            return;
+        }
+
+        if (segment.isSame() || segment.a == null || segment.b == null)
+        {
+            form.lipsyncNext = "";
+            form.lipsyncBlend = 0F;
+
+            return;
+        }
+
+        float factor = (float) segment.a.getInterpolation().interpolate(0D, 1D, segment.x);
+
+        form.lipsyncNext = segment.b.getValue() == null ? "" : String.valueOf(segment.b.getValue());
+        form.lipsyncBlend = Math.max(0F, Math.min(1F, factor));
+    }
+
+    private static void clearLipSyncBlend(TrackId track, BaseValueBasic property)
+    {
+        if (FormProperties.LIPSYNC_PROPERTY.equals(track.subject()) && property.getParent() instanceof Form form)
+        {
+            form.lipsyncNext = "";
+            form.lipsyncBlend = 0F;
         }
     }
 }

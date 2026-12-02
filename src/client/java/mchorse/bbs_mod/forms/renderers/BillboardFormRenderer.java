@@ -6,6 +6,7 @@ import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.BBSShaders;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
 import mchorse.bbs_mod.forms.forms.BillboardForm;
+import mchorse.bbs_mod.lipsync.bake.LipSyncEvaluator;
 import mchorse.bbs_mod.forms.renderers.utils.FormColorBlend;
 import mchorse.bbs_mod.forms.renderers.utils.FormOverlay;
 import mchorse.bbs_mod.forms.renderers.utils.FramebufferDebug;
@@ -102,7 +103,7 @@ public class BillboardFormRenderer <T extends BillboardForm> extends FormRendere
      */
     protected Texture getTexture()
     {
-        Link t = this.form.texture.get();
+        Link t = LipSyncEvaluator.resolveTexture(this.form, this.form.texture.get());
 
         return t == null ? null : BBSModClient.getTextures().getTexture(t);
     }

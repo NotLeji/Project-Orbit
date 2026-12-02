@@ -8,6 +8,7 @@ import mchorse.bbs_mod.cubic.render.vao.ModelVAO;
 import mchorse.bbs_mod.cubic.render.vao.ModelVAORenderer;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
 import mchorse.bbs_mod.forms.forms.ExtrudedForm;
+import mchorse.bbs_mod.lipsync.bake.LipSyncEvaluator;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.forms.renderers.utils.FormColorBlend;
 import mchorse.bbs_mod.resources.Link;
@@ -91,7 +92,7 @@ public class ExtrudedFormRenderer extends FormRenderer<ExtrudedForm>
 
     private void renderModel(Supplier<ShaderProgram> shader, MatrixStack matrices, int overlay, int light, int overlayColor, float transition, boolean defer)
     {
-        Link texture = this.form.texture.get();
+        Link texture = LipSyncEvaluator.resolveTexture(this.form, this.form.texture.get());
         ModelVAO data = BBSModClient.getTextures().getExtruder().get(texture);
 
         if (data != null)

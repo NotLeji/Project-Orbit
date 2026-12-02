@@ -16,7 +16,7 @@ import java.util.Locale;
 public class McpGuide
 {
     public static final String SERVER_INSTRUCTIONS = String.join("\n",
-        "BBS Orbit MCP Server (Minecraft 1.21.1, 20 ticks/sec, 23 consolidated Blender/Roblox-style tools).",
+        "BBS Orbit MCP Server (Minecraft 1.21.1, 20 ticks/sec, 24 consolidated Blender/Roblox-style tools).",
         "Follow this 5-phase filmmaking workflow and NEVER guess tool names, parameter keys, models, bones, or world heights:",
         "1. Discover: call bbs_session(action='status'), mc_world(action='heightmap'), bbs_form(action='models') + bbs_form(action='model_inspect') before placing actors, cameras, or poses.",
         "2. Open & Sync: call bbs_film(action='create'|'open', id). Structured mutators auto-save and live-sync McpWorkspace, UIFilmPanel, and active world film controllers; after creating a film, id is active everywhere. Never open UI or pass target='user_ui'/'user_screen' unless mcpAllowUserControl is enabled.",
@@ -32,7 +32,7 @@ public class McpGuide
             "overview",
             "bbs://guide/overview",
             "BBS MCP Overview & Workflow",
-            "5-phase filmmaking workflow across 23 unified tools, live sync rules, high-impact traps, and minimal pattern.",
+            "5-phase filmmaking workflow across 24 unified tools, live sync rules, high-impact traps, and minimal pattern.",
             "overview.md",
             List.of("start", "workflow", "skill", "main", "index")
         ),
@@ -48,9 +48,9 @@ public class McpGuide
             "actors-animation-pov",
             "bbs://guide/actors-animation-pov",
             "Actors, Keyframes, Forms, Poses, Rigging & POV Reference",
-            "bbs_actor, bbs_keyframe, bbs_form, bbs_pose, body parts, IK/constraints, morphs, replay actions, and POV clips.",
+            "bbs_actor, bbs_keyframe, bbs_form, bbs_pose, bbs_lipsync, body parts, IK/constraints, morphs, replay actions, and POV clips.",
             "actors-animation-pov.md",
-            List.of("actors", "actor", "replay", "replays", "animation", "pose", "rig", "ik", "morph", "pov", "keyframe", "form")
+            List.of("actors", "actor", "replay", "replays", "animation", "pose", "rig", "ik", "morph", "pov", "keyframe", "form", "lipsync")
         ),
         new GuideEntry(
             "world-lights-physics",
