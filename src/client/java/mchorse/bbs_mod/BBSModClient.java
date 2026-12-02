@@ -79,6 +79,7 @@ import mchorse.bbs_mod.discord.DiscordRpcManager;
 import mchorse.bbs_mod.film.Films;
 import mchorse.bbs_mod.film.Recorder;
 import mchorse.bbs_mod.film.WorldVideoExportSession;
+import mchorse.bbs_mod.film.replays.FormProperties;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.lod.LodEngine;
 import mchorse.bbs_mod.film.perf.PerfPolicy;
@@ -152,6 +153,7 @@ import mchorse.bbs_mod.lipsync.settings.ValueModelManager;
 import mchorse.bbs_mod.lipsync.settings.ValueSpeechLanguage;
 import mchorse.bbs_mod.lipsync.settings.ValueTimingPreset;
 import mchorse.bbs_mod.lipsync.ui.UILipSyncFormPanel;
+import mchorse.bbs_mod.lipsync.ui.UILipSyncKeyframeFactory;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIBillboardForm;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIExtrudedForm;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIForm;
@@ -866,6 +868,7 @@ public class BBSModClient implements ClientModInitializer
         BBSMod.events.post(new RegisterClipPanelsEvent());
 
         UIKeyframeFactory.setup();
+        UIKeyframeFactory.registerProperty(FormProperties.LIPSYNC_PROPERTY, UILipSyncKeyframeFactory::new);
         LezyLightRenderer.register();
         PovHeadLookEvaluator.register();
         BBSMod.events.post(new RegisterKeyframeEditorsEvent());
@@ -880,6 +883,8 @@ public class BBSModClient implements ClientModInitializer
         BBSMod.events.post(new RegisterClipRenderersEvent());
 
         TrackStyle.setup();
+        TrackStyle.register(FormProperties.LIPSYNC_PROPERTY, Icons.VOICE, 0xf06292);
+        TrackStyle.registerLabel(FormProperties.LIPSYNC_PROPERTY, LipSyncKeys.TRACK_LIPSYNC);
         this.registerPhysicsTrackStyles();
         BBSMod.events.post(new RegisterTrackStylesEvent());
 

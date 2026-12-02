@@ -48,6 +48,7 @@ public class ModelForm extends Form implements IPosedForm, IModelPhysicsForm
     public final ValueString model = new ValueString("model", "");
     public final ValuePose pose = new ValuePose("pose", new Pose());
     public final ValuePose poseOverlay = new ValuePose("pose_overlay", new Pose());
+    public final ValueString lipsync = new ValueString("lipsync", "");
     public final ValueActionsConfig actions = new ValueActionsConfig("actions", new ActionsConfig());
     public final ValueColor color = new ValueColor("color", Color.white());
     public final ValueMaterials materials = new ValueMaterials("materials");
@@ -125,6 +126,7 @@ public class ModelForm extends Form implements IPosedForm, IModelPhysicsForm
         this.add(this.poseOverlay);
 
         this.syncOverlayTracks();
+        this.add(this.lipsync);
 
         this.add(this.actions);
         this.add(this.color);

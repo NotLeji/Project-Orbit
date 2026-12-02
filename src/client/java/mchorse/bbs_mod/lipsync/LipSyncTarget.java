@@ -15,6 +15,7 @@ import mchorse.bbs_mod.lipsync.bake.PoseLibrary;
 import mchorse.bbs_mod.lipsync.bake.TextureLibrary;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.core.ValueLink;
+import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIMessageOverlayPanel;
@@ -37,7 +38,8 @@ public record LipSyncTarget(KeyframeChannel channel, Form form, boolean textures
 
 
     /**
-     * Resolves a clicked timeline row to a pose or texture target, falling back to a mouth body part.
+     * Resolves a clicked timeline row ({@code lipsync}, {@code pose}, or {@code texture}) to a lip-sync
+     * target, preferring the dedicated {@code lipsync} channel and falling back to nested mouth body parts.
      */
     public static LipSyncTarget of(List<UIKeyframeSheet> allSheets, UIKeyframeSheet sheet)
     {
@@ -46,13 +48,25 @@ public record LipSyncTarget(KeyframeChannel channel, Form form, boolean textures
             return null;
         }
 
+        if (isLipSyncSheet(sheet))
+        {
+            Form form = FormUtils.getForm(sheet.property);
+
+            if (form != null)
+            {
+                return targetForLipSyncChannel(sheet.channel, form);
+            }
+        }
+
         ModelForm posed = sheet.getPoseForm();
 
         if (posed != null)
         {
+            KeyframeChannel preferred = findSiblingLipSyncChannel(allSheets, posed, sheet.channel);
+
             if (PoseLibrary.of(posed.model.get()).isUsable())
             {
-                return new LipSyncTarget(sheet.channel, posed, false);
+                return new LipSyncTarget(preferred, posed, false);
             }
 
             if (allSheets != null)
@@ -65,7 +79,14 @@ public record LipSyncTarget(KeyframeChannel channel, Form form, boolean textures
                 }
             }
 
-            return new LipSyncTarget(sheet.channel, posed, false);
+            LipSyncTarget nestedOnSameChannel = findNestedRigOnChannel(preferred, posed);
+
+            if (nestedOnSameChannel != null && preferred != sheet.channel)
+            {
+                return nestedOnSameChannel;
+            }
+
+            return new LipSyncTarget(preferred, posed, false);
         }
 
         if (sheet.property instanceof ValueLink && "texture".equals(sheet.property.getId()) && sheet.channel.getFactory() == KeyframeFactories.LINK)
@@ -74,11 +95,12 @@ public record LipSyncTarget(KeyframeChannel channel, Form form, boolean textures
 
             if (isTextureForm(form))
             {
+                KeyframeChannel preferred = findSiblingLipSyncChannel(allSheets, form, sheet.channel);
                 Link closed = TextureLibrary.closedTexture(form);
 
                 if (closed != null && TextureLibrary.of(closed).isUsable())
                 {
-                    return new LipSyncTarget(sheet.channel, form, true);
+                    return new LipSyncTarget(preferred, form, true);
                 }
 
                 if (allSheets != null)
@@ -91,11 +113,111 @@ public record LipSyncTarget(KeyframeChannel channel, Form form, boolean textures
                     }
                 }
 
-                return new LipSyncTarget(sheet.channel, form, true);
+                return new LipSyncTarget(preferred, form, true);
             }
         }
 
         return null;
+    }
+
+
+    /**
+     * Detects the active mouth rig (pose or texture) on {@code form} or its nested body parts.
+     */
+    public static MouthRig<?> detectRig(Form form)
+    {
+        if (form == null)
+        {
+            return null;
+        }
+
+        LipSyncTarget dummy = targetForLipSyncChannel(null, form);
+
+        return dummy == null ? null : dummy.rig();
+    }
+
+
+    private static boolean isLipSyncSheet(UIKeyframeSheet sheet)
+    {
+        return sheet.property instanceof ValueString
+            && FormProperties.LIPSYNC_PROPERTY.equals(sheet.property.getId())
+            && sheet.channel.getFactory() == KeyframeFactories.STRING;
+    }
+
+
+    private static KeyframeChannel findSiblingLipSyncChannel(List<UIKeyframeSheet> allSheets, Form form, KeyframeChannel fallback)
+    {
+        if (allSheets == null || form == null)
+        {
+            return fallback;
+        }
+
+        for (UIKeyframeSheet candidate : allSheets)
+        {
+            if (candidate != null && candidate.channel != null && isLipSyncSheet(candidate) && FormUtils.getForm(candidate.property) == form)
+            {
+                return candidate.channel;
+            }
+        }
+
+        return fallback;
+    }
+
+
+    private static LipSyncTarget targetForLipSyncChannel(KeyframeChannel channel, Form form)
+    {
+        if (form instanceof ModelForm modelForm && PoseLibrary.of(modelForm.model.get()).isUsable())
+        {
+            return new LipSyncTarget(channel, modelForm, false);
+        }
+
+        if (isTextureForm(form))
+        {
+            Link closed = TextureLibrary.closedTexture(form);
+
+            if (closed != null && TextureLibrary.of(closed).isUsable())
+            {
+                return new LipSyncTarget(channel, form, true);
+            }
+        }
+
+        LipSyncTarget nested = findNestedRigOnChannel(channel, form);
+
+        if (nested != null)
+        {
+            return nested;
+        }
+
+        if (form instanceof ModelForm)
+        {
+            return new LipSyncTarget(channel, form, false);
+        }
+
+        return isTextureForm(form) ? new LipSyncTarget(channel, form, true) : null;
+    }
+
+
+    private static LipSyncTarget findNestedRigOnChannel(KeyframeChannel channel, Form parent)
+    {
+        return walkBodyParts(parent, (partForm) ->
+        {
+            if (partForm instanceof ModelForm modelPart && PoseLibrary.of(modelPart.model.get()).isUsable())
+            {
+                return new LipSyncTarget(channel, modelPart, false);
+            }
+
+            if (isTextureForm(partForm))
+            {
+                Link closed = TextureLibrary.closedTexture(partForm);
+
+                if (closed != null && TextureLibrary.of(closed).isUsable())
+                {
+                    return new LipSyncTarget(channel, partForm, true);
+                }
+            }
+
+            return null;
+        });
     }
 
 
@@ -165,7 +287,7 @@ public record LipSyncTarget(KeyframeChannel channel, Form form, boolean textures
     {
         if (form instanceof ModelForm modelForm && PoseLibrary.of(modelForm.model.get()).isUsable())
         {
-            KeyframeChannel channel = properties.getOrCreate(root, TrackId.property(FormUtils.getPath(form), "pose"));
+            KeyframeChannel channel = properties.getOrCreate(root, TrackId.property(FormUtils.getPath(form), FormProperties.LIPSYNC_PROPERTY));
 
             return channel == null ? null : new LipSyncTarget(channel, form, false);
         }
@@ -176,7 +298,7 @@ public record LipSyncTarget(KeyframeChannel channel, Form form, boolean textures
 
             if (closed != null && TextureLibrary.of(closed).isUsable())
             {
-                KeyframeChannel channel = properties.getOrCreate(root, TrackId.property(FormUtils.getPath(form), "texture"));
+                KeyframeChannel channel = properties.getOrCreate(root, TrackId.property(FormUtils.getPath(form), FormProperties.LIPSYNC_PROPERTY));
 
                 return channel == null ? null : new LipSyncTarget(channel, form, true);
             }

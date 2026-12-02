@@ -45,6 +45,9 @@ public class FormProperties extends ValueGroup
     /** Id of the form property holding the whole pose — the track a form's bone tracks hang under. */
     public static final String POSE_PROPERTY = "pose";
 
+    /** Id of the dedicated lip-sync viseme track placed directly under pose and transform. */
+    public static final String LIPSYNC_PROPERTY = "lipsync";
+
     /**
      * Saved-data key of the track list. Its presence is what tells the new format from the old one,
      * which was a map of channel id to channel.

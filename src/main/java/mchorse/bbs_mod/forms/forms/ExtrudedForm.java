@@ -3,6 +3,7 @@ package mchorse.bbs_mod.forms.forms;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.ui.utils.icons.Icon;
 import mchorse.bbs_mod.settings.values.core.ValueColor;
+import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.core.ValueLink;
@@ -14,6 +15,7 @@ public class ExtrudedForm extends Form
     public static final Icon ICON = Icons.MATERIAL;
 
     public final ValueLink texture = new ValueLink("texture", null);
+    public final ValueString lipsync = new ValueString("lipsync", "");
     public final ValueColor color = new ValueColor("color", Color.white());
     public final ValueBoolean billboard = new ValueBoolean("billboard", false);
     public final ValueBoolean shading = new ValueBoolean("shading", true);
@@ -23,6 +25,7 @@ public class ExtrudedForm extends Form
         super();
 
         this.add(this.texture);
+        this.add(this.lipsync);
         this.add(this.color);
         this.add(this.billboard);
         this.add(this.shading);

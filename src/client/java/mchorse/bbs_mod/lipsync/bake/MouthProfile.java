@@ -62,6 +62,7 @@ public class MouthProfile
 
         put(data, POSES, section);
         write(file, data);
+        LipSyncEvaluator.invalidateCache();
     }
 
 
@@ -103,6 +104,7 @@ public class MouthProfile
         put(textures, fileName(closed), section);
         put(data, TEXTURES, textures);
         write(file, data);
+        LipSyncEvaluator.invalidateCache();
     }
 
 

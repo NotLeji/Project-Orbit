@@ -3,6 +3,7 @@ package mchorse.bbs_mod.forms.forms;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.ui.utils.icons.Icon;
 import mchorse.bbs_mod.settings.values.core.ValueColor;
+import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.settings.values.misc.ValueVector4f;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
@@ -17,6 +18,7 @@ public class BillboardForm extends Form
     public static final Icon ICON = Icons.MATERIAL;
 
     public final ValueLink texture = new ValueLink("texture", null);
+    public final ValueString lipsync = new ValueString("lipsync", "");
     public final ValueBoolean billboard = new ValueBoolean("billboard", false);
     public final ValueBoolean linear = new ValueBoolean("linear", false);
     public final ValueBoolean mipmap = new ValueBoolean("mipmap", false);
@@ -38,6 +40,7 @@ public class BillboardForm extends Form
         this.shading.invisible();
 
         this.add(this.texture);
+        this.add(this.lipsync);
         this.add(this.billboard);
         this.add(this.linear);
         this.add(this.mipmap);

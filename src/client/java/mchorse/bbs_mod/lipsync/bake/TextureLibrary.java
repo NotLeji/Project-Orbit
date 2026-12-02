@@ -146,6 +146,13 @@ public class TextureLibrary implements MouthRig<Link>
     }
 
 
+    @Override
+    public int mappedCount()
+    {
+        return this.own.size();
+    }
+
+
     public Link closed()
     {
         return this.closed;

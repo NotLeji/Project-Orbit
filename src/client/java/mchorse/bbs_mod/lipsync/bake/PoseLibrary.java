@@ -155,6 +155,13 @@ public class PoseLibrary implements MouthRig<Pose>
     }
 
 
+    @Override
+    public int mappedCount()
+    {
+        return this.names.size();
+    }
+
+
     public String name(Viseme viseme)
     {
         return this.names.get(viseme);

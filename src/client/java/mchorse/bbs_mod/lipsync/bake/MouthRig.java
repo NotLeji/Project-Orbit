@@ -17,4 +17,20 @@ public interface MouthRig <T>
 
 
     String source();
+
+
+    default int mappedCount()
+    {
+        int count = 0;
+
+        for (Viseme viseme : Viseme.values())
+        {
+            if (this.value(viseme) != null)
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
 }

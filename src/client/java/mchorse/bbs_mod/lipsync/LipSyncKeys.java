@@ -11,6 +11,13 @@ import java.util.Locale;
  */
 public class LipSyncKeys
 {
+    public static final IKey TRACK_LIPSYNC = L10n.lang("lipsync.ui.track");
+    public static final IKey PANEL_SHAPES = L10n.lang("lipsync.ui.panel.shapes");
+    public static final IKey PANEL_NONE = L10n.lang("lipsync.ui.panel.none");
+    public static final IKey PANEL_ACTIONS = L10n.lang("lipsync.ui.panel.actions");
+    public static final IKey PANEL_RIG_READY = L10n.lang("lipsync.ui.panel.rig_ready");
+    public static final IKey PANEL_RIG_MISSING = L10n.lang("lipsync.ui.panel.rig_missing");
+
     public static final IKey GENERATE = L10n.lang("lipsync.ui.generate");
     public static final IKey CANCEL = L10n.lang("lipsync.ui.cancel");
     public static final IKey LANGUAGE = L10n.lang("lipsync.ui.language");

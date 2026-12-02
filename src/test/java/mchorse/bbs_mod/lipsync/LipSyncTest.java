@@ -5,14 +5,20 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import mchorse.bbs_mod.BBSModClient;
+import mchorse.bbs_mod.api.client.editor.TrackCategories;
+import mchorse.bbs_mod.api.client.editor.TrackCategory;
 import mchorse.bbs_mod.audio.Wave;
 import mchorse.bbs_mod.film.replays.FormProperties;
+import mchorse.bbs_mod.film.replays.tracks.TrackCatalog;
+import mchorse.bbs_mod.film.replays.tracks.TrackDescriptor;
+import mchorse.bbs_mod.film.replays.tracks.TrackId;
 import mchorse.bbs_mod.forms.forms.BillboardForm;
 import mchorse.bbs_mod.forms.forms.BodyPart;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.l10n.L10n;
 import mchorse.bbs_mod.lipsync.audio.AudioExtractor;
 import mchorse.bbs_mod.lipsync.bake.KeyframeBaker;
+import mchorse.bbs_mod.lipsync.bake.LipSyncEvaluator;
 import mchorse.bbs_mod.lipsync.bake.MouthProfile;
 import mchorse.bbs_mod.lipsync.bake.MouthRig;
 import mchorse.bbs_mod.lipsync.bake.PoseLibrary;
@@ -74,6 +80,7 @@ public class LipSyncTest
         testAudioExtractorResampling();
         testKeyframeBakerCurvesAndPreservation();
         testLipSyncTargetGuardsAndBodyParts();
+        testDedicatedLipSyncTrackAndEvaluator();
         testLipSyncSettingsAndTextPlan();
         testModelStoreManifestAndLocalReadiness();
         testMouthProfileSidecarAndMcpPayloads();
@@ -410,12 +417,117 @@ public class LipSyncTest
 
             assertTrue(nestedAuto != null && nestedAuto.form() == model, "Blank formPath resolves nested BodyPart mouth");
             assertTrue(nestedDirect != null && nestedDirect.form() == model, "Exact BodyPart formPath resolves nested mouth");
+            assertEquals(partId + "/lipsync", nestedAuto.channel().getId(), "Headless resolve targets dedicated lipsync track");
             assertEquals(null, LipSyncTarget.resolve(parentForm, props, "missing_part"), "Missing formPath must return null");
             assertEquals(null, LipSyncTarget.resolve(parentForm, props, partId + "/missing"), "Missing nested segment must return null");
             assertEquals(null, LipSyncTarget.resolve(parentForm, props, "/" + partId), "Leading slash invalid formPath must return null");
         }
         finally
         {
+            Bundled.setProvider(null);
+        }
+    }
+
+
+    private static void testDedicatedLipSyncTrackAndEvaluator() throws Exception
+    {
+        AssetProvider provider = new AssetProvider();
+
+        provider.register(new InternalAssetsSourcePack(Link.ASSETS, "assets/bbs/assets", BBSModClient.class));
+        Bundled.setProvider(provider);
+        LipSyncEvaluator.invalidateCache();
+
+        try
+        {
+            assertEquals(TrackCategory.POSE, TrackCategories.categoryOf(TrackId.property("", FormProperties.LIPSYNC_PROPERTY), true), "lipsync track lands in POSE category");
+
+            ModelForm mouth = new ModelForm();
+            FormProperties props = new FormProperties("properties");
+
+            assertTrue(mouth.get(FormProperties.LIPSYNC_PROPERTY) == mouth.lipsync, "ModelForm registers visible lipsync property");
+            assertTrue(mouth.lipsync.isVisible(), "lipsync property is visible for timeline catalog");
+
+            List<TrackDescriptor> raw = List.of(
+                new TrackDescriptor(TrackId.property("", "transform"), null, mouth, null, null, 0, mouth.transform),
+                new TrackDescriptor(TrackId.property("", "color"), null, mouth, null, null, 0, mouth.color),
+                new TrackDescriptor(TrackId.property("", FormProperties.POSE_PROPERTY), null, mouth, null, null, 0, mouth.pose),
+                new TrackDescriptor(TrackId.property("", FormProperties.LIPSYNC_PROPERTY), null, mouth, null, null, 0, mouth.lipsync)
+            );
+            List<TrackDescriptor> ordered = TrackCatalog.ordered(raw);
+
+            mouth.model.set("player/mouth");
+            int poseIdx = -1;
+            int transformIdx = -1;
+            int lipsyncIdx = -1;
+
+            for (int i = 0; i < ordered.size(); i++)
+            {
+                String subject = ordered.get(i).id().subject();
+
+                if ("pose".equals(subject))
+                {
+                    poseIdx = i;
+                }
+                else if ("transform".equals(subject))
+                {
+                    transformIdx = i;
+                }
+                else if (FormProperties.LIPSYNC_PROPERTY.equals(subject))
+                {
+                    lipsyncIdx = i;
+                }
+            }
+
+            assertTrue(poseIdx >= 0 && transformIdx > poseIdx, "Pose precedes Transform in TrackCatalog");
+            assertEquals(transformIdx + 1, lipsyncIdx, "Lip Sync track sits immediately under Pose and Transform");
+
+            KeyframeChannel<String> lipSyncChannel = props.getOrCreate(mouth, TrackId.property("", FormProperties.LIPSYNC_PROPERTY));
+            KeyframeChannel<Pose> poseChannel = props.getOrCreate(mouth, TrackId.property("", FormProperties.POSE_PROPERTY));
+            UIKeyframeSheet poseSheet = new UIKeyframeSheet("pose", null, 0, poseChannel, mouth.pose);
+            UIKeyframeSheet lipSyncSheet = new UIKeyframeSheet("lipsync", null, 0, lipSyncChannel, mouth.lipsync);
+
+            LipSyncTarget directTarget = LipSyncTarget.of(List.of(poseSheet, lipSyncSheet), lipSyncSheet);
+            LipSyncTarget fromPoseTarget = LipSyncTarget.of(List.of(poseSheet, lipSyncSheet), poseSheet);
+
+            assertEquals(lipSyncChannel, directTarget.channel(), "Direct lipsync sheet uses lipsync channel");
+            assertEquals(lipSyncChannel, fromPoseTarget.channel(), "Pose sheet routes to sibling lipsync channel when present");
+
+            LipSyncSettings.keyframeCurve = new ValueInt("curve", LipSyncSettings.CURVE_LINEAR);
+
+            MouthRig<Pose> mouthRig = PoseLibrary.of("player/mouth");
+            List<VisemeTimeline.Key> keys = List.of(
+                new VisemeTimeline.Key(Viseme.IDLE, 0F, true),
+                new VisemeTimeline.Key(Viseme.A, 10F, false)
+            );
+            int written = KeyframeBaker.bake((BaseValue) null, lipSyncChannel, (MouthRig) mouthRig, keys, 0, 20);
+
+            assertEquals(2, written, "KeyframeBaker writes 2 viseme ID keyframes onto string lipsync track");
+            assertEquals("idle", lipSyncChannel.get(0).getValue(), "First baked keyframe stores idle viseme id");
+            assertEquals("a", lipSyncChannel.get(1).getValue(), "Second baked keyframe stores a viseme id");
+            assertTrue(poseChannel.isEmpty(), "Main pose track remains untouched after lipsync bake");
+
+            props.applyProperties(mouth, 5F, 1F);
+            assertEquals("idle", mouth.lipsync.get(), "Runtime value at tick 5 is idle");
+            assertEquals("a", mouth.lipsyncNext, "Next viseme at tick 5 is a");
+            assertTrue(Math.abs(mouth.lipsyncBlend - 0.5F) < 0.01F, "Linear blend factor at midpoint is 0.5");
+            assertTrue(LipSyncEvaluator.resolvePose(mouth) != null, "LipSyncEvaluator resolves blended pose at midpoint");
+
+            props.resetProperties(mouth);
+            assertEquals("", mouth.lipsync.get(), "Reset clears runtime lipsync value");
+            assertEquals(null, LipSyncEvaluator.resolvePose(mouth), "Empty lipsync value bypasses pose override");
+
+            ModelForm parentActor = new ModelForm();
+            BodyPart mouthPart = allocateBodyPart(mouth);
+
+            parentActor.parts.addBodyPart(mouthPart);
+            parentActor.lipsync.set("a");
+            assertTrue(LipSyncEvaluator.resolvePose(mouth) != null, "Nested mouth inherits parent actor lipsync viseme");
+            parentActor.lipsync.set("");
+        }
+        finally
+        {
+            LipSyncSettings.keyframeCurve = null;
+            LipSyncEvaluator.invalidateCache();
             Bundled.setProvider(null);
         }
     }
@@ -738,6 +850,8 @@ public class LipSyncTest
 
             assertTrue(obj.has("lipsync.config.title"), locale + " missing lipsync.config.title");
             assertTrue(obj.has("lipsync.config.speech.manage_models"), locale + " missing manage_models key");
+            assertTrue(obj.has("lipsync.ui.track"), locale + " missing lipsync.ui.track");
+            assertTrue(obj.has("lipsync.ui.panel.shapes"), locale + " missing lipsync.ui.panel.shapes");
             assertTrue(obj.has("lipsync.ui.model.title"), locale + " missing lipsync.ui.model.title");
             assertTrue(obj.has("lipsync.ui.no_model.title"), locale + " missing lipsync.ui.no_model.title");
             assertTrue(obj.has("lipsync.ui.size.gb"), locale + " missing lipsync.ui.size.gb");

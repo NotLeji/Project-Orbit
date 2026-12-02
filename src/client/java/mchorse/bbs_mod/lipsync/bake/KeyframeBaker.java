@@ -13,6 +13,7 @@ import mchorse.bbs_mod.utils.keyframes.Keyframe;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.keyframes.KeyframeShape;
 import mchorse.bbs_mod.utils.keyframes.KeyframeStyle;
+import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 
 import java.util.List;
 
@@ -96,9 +97,13 @@ public class KeyframeBaker
     /**
      * Inserts one styled and eased viseme keyframe onto {@code channel}.
      */
+    @SuppressWarnings("unchecked")
     public static <T> void insert(KeyframeChannel<T> channel, MouthRig<T> rig, VisemeTimeline.Key key, float tick)
     {
-        int index = channel.insert(tick, channel.getFactory().copy(rig.value(key.viseme())));
+        T value = channel.getFactory() == KeyframeFactories.STRING
+            ? (T) key.viseme().id
+            : channel.getFactory().copy(rig.value(key.viseme()));
+        int index = channel.insert(tick, value);
         Keyframe<T> keyframe = channel.get(index);
         KeyframeStyle style = keyframe.getStyle();
         IInterp interp;
