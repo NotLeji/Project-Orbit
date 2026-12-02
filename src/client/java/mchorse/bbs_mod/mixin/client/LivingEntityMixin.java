@@ -40,8 +40,8 @@ public abstract class LivingEntityMixin extends Entity implements ISelectorOwner
     }
 
     /**
-     * The editor's fullbright, for the paths that ask the player directly: the player and the
-     * entity the camera is on can see in the dark, and nothing has been added to either.
+     * Applies POV status-effect overrides and suppresses darkness when editor fullbright is on.
+     * Editor fullbright itself is scoped to {@code LightmapTextureManager} so sky/fog stays dark.
      */
     @Inject(method = "hasStatusEffect", at = @At("HEAD"), cancellable = true)
     private void bbs$hasNightVision(RegistryEntry<StatusEffect> effect, CallbackInfoReturnable<Boolean> cir)
@@ -60,16 +60,7 @@ public abstract class LivingEntityMixin extends Entity implements ISelectorOwner
             return;
         }
 
-        if (!NightVision.isEnabled() || !this.bbs$isCameraSubject())
-        {
-            return;
-        }
-
-        if (effect == StatusEffects.NIGHT_VISION)
-        {
-            cir.setReturnValue(true);
-        }
-        else if (effect == StatusEffects.DARKNESS)
+        if (effect == StatusEffects.DARKNESS && NightVision.isEnabled() && this.bbs$isCameraSubject())
         {
             cir.setReturnValue(false);
         }

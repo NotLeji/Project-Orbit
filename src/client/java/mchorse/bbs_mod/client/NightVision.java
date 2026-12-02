@@ -5,12 +5,11 @@ import net.minecraft.client.MinecraftClient;
 
 /**
  * Client-side night vision: maximum world brightness without a status effect, its potion swirl
- * particles or its HUD icon.
+ * particles, its HUD icon or brightening the night sky/fog.
  *
- * <p>Nothing is ever added to the player — the render paths that ask whether the player can see in
- * the dark are told "yes" instead (see the living entity and game renderer hooks), so the effect
- * cannot leak into gameplay, damage or the player's saved state; it is only an answer to those
- * questions, and it stops the moment the setting does.</p>
+ * <p>Nothing is ever added to the player — only {@code LightmapTextureManager} receives the night
+ * vision boost so world blocks and entities are bright while {@code BackgroundRenderer} keeps the
+ * sky and fog dark.</p>
  */
 public final class NightVision
 {
