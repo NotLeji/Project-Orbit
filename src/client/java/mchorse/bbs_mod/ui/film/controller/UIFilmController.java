@@ -376,16 +376,24 @@ public class UIFilmController extends UIElement implements GizmoViewport
 
 
     /**
-     * Whether the editor is currently editing the root placement of two or more live replays
-     * simultaneously, which moves the ROOT gizmo to their shared centroid.
+     * Whether {@code replay} is enabled, has a live entity, and is visible in the focused pane.
      */
-    public boolean isMultiReplayRootEdit()
+    private boolean isReplayLiveInFocusedPane(Replay replay, IEntity entity)
     {
-        if (!this.getEditTarget().is(FilmTarget.Kind.ROOT))
+        if (replay == null || entity == null || !replay.enabled.get())
         {
             return false;
         }
 
+        return this.editorController == null || !this.editorController.isReplayHiddenInFocusedPane(replay, entity);
+    }
+
+
+    /**
+     * Whether two or more selected replays are currently enabled and visible in the focused pane.
+     */
+    public boolean hasMultipleLiveSelectedReplays()
+    {
         List<Replay> selected = this.getSelectedReplays();
 
         if (selected.size() < 2)
@@ -399,7 +407,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
         {
             IEntity entity = this.getEntities().get(replay.getId());
 
-            if (entity != null && replay.enabled.get())
+            if (this.isReplayLiveInFocusedPane(replay, entity))
             {
                 liveCount += 1;
 
@@ -414,6 +422,16 @@ public class UIFilmController extends UIElement implements GizmoViewport
     }
 
 
+    /**
+     * Whether the editor is currently editing the root placement of two or more live replays
+     * simultaneously, which moves the ROOT gizmo to their shared centroid.
+     */
+    public boolean isMultiReplayRootEdit()
+    {
+        return this.getEditTarget().is(FilmTarget.Kind.ROOT) && this.hasMultipleLiveSelectedReplays();
+    }
+
+
     public Vector3d getMultiReplayCentroid(float transition)
     {
         List<Replay> selected = this.getSelectedReplays();
@@ -423,7 +441,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
         {
             IEntity entity = this.getEntities().get(replay.getId());
 
-            if (entity != null && replay.enabled.get())
+            if (this.isReplayLiveInFocusedPane(replay, entity))
             {
                 positions.add(new Vector3d(
                     Lerps.lerp(entity.getPrevX(), entity.getX(), transition),
@@ -434,6 +452,12 @@ public class UIFilmController extends UIElement implements GizmoViewport
         }
 
         return positions.isEmpty() ? null : ReplayMultiTransform.computeCentroid(positions);
+    }
+
+
+    public void clearPickCache()
+    {
+        this.picker.clearCache();
     }
 
     public int getPovMode()
@@ -931,6 +955,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
         Replay replay = replays.get(index);
 
         this.panel.replayEditor.replaysList.replays.toggleReplaySelection(replay);
+        this.picker.clearCache();
 
         if (!this.panel.replayEditor.isVisible())
         {
@@ -1328,11 +1353,11 @@ public class UIFilmController extends UIElement implements GizmoViewport
         {
             this.renderOrbitCenterMarker(context);
 
-            if (!this.isRecording() && !this.isCovered() && !BBSRendering.isIrisShadowPass())
+            if (!this.isRecording() && !this.isCovered() && !BBSRendering.isIrisShadowPass() && UIBaseMenu.shouldRenderAxes())
             {
                 this.renderMultiSelectionHighlights(context);
 
-                if (this.isMultiReplayRootEdit() && UIBaseMenu.shouldRenderAxes() && this.canShowGizmo())
+                if (this.isMultiReplayRootEdit() && this.canShowGizmo())
                 {
                     this.renderMultiReplayGizmo(context, null);
                 }
@@ -1422,7 +1447,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
         {
             IEntity entity = this.getEntities().get(replay.getId());
 
-            if (entity == null || !replay.enabled.get())
+            if (!this.isReplayLiveInFocusedPane(replay, entity))
             {
                 continue;
             }
@@ -1548,6 +1573,13 @@ public class UIFilmController extends UIElement implements GizmoViewport
             return FilmTarget.NONE;
         }
 
+        UIReplaysEditor editor = this.panel.replayEditor;
+
+        if (editor != null && this.panel.isReplayEditorSelected() && this.hasMultipleLiveSelectedReplays())
+        {
+            return FilmTarget.root(editor.replayTransform.getSpace());
+        }
+
         Pair<String, TransformSpace> bone = this.getBone();
 
         if (bone != null)
@@ -1560,7 +1592,6 @@ public class UIFilmController extends UIElement implements GizmoViewport
             return FilmTarget.anchor(this.getAnchorSpace());
         }
 
-        UIReplaysEditor editor = this.panel.replayEditor;
         Replay replay = editor == null ? null : editor.getReplay();
 
         if (editor != null
@@ -1620,7 +1651,9 @@ public class UIFilmController extends UIElement implements GizmoViewport
             return true;
         }
 
-        if (this.editorController != null && this.editorController.isReplayHiddenInFocusedPane(this.getReplay(), this.getCurrentEntity()))
+        if (!this.isMultiReplayRootEdit()
+            && this.editorController != null
+            && this.editorController.isReplayHiddenInFocusedPane(this.getReplay(), this.getCurrentEntity()))
         {
             return false;
         }

@@ -686,17 +686,31 @@ public class UIReplayList extends UIList<ReplayListEntry>
         }
 
         Map<String, IEntity> entities = this.panel.getController().getEntities();
-        List<Vector3d> positions = new ArrayList<>();
+        List<Vector3d> enabledPositions = new ArrayList<>();
+        List<Vector3d> fallbackPositions = new ArrayList<>();
 
         for (Replay item : selected)
         {
             IEntity entity = entities.get(item.getId());
 
-            if (entity != null)
+            if (entity == null)
             {
-                positions.add(new Vector3d(entity.getX(), entity.getY(), entity.getZ()));
+                continue;
+            }
+
+            Vector3d pos = new Vector3d(entity.getX(), entity.getY(), entity.getZ());
+
+            if (item.enabled.get())
+            {
+                enabledPositions.add(pos);
+            }
+            else
+            {
+                fallbackPositions.add(pos);
             }
         }
+
+        List<Vector3d> positions = enabledPositions.isEmpty() ? fallbackPositions : enabledPositions;
 
         if (positions.isEmpty())
         {

@@ -40,7 +40,6 @@ import mchorse.bbs_mod.lipsync.ui.LipSyncTimeline;
 import mchorse.bbs_mod.pov.hand.PovHandPicking;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.IValueListener;
-import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.UIClipsPanel;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
@@ -636,7 +635,7 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
             {
                 IEntity entity = entities.get(item.getId());
 
-                if (entity != null)
+                if (entity != null && item.enabled.get())
                 {
                     targets.add(item);
                     positions.add(new Vector3d(entity.getX(), entity.getY(), entity.getZ()));
@@ -653,12 +652,40 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
 
                 this.filmPanel.flushUndo();
 
-                BaseValue.edit(this.film.replays, IValueListener.FLAG_UNMERGEABLE, (replays) ->
+                for (Replay target : targets)
                 {
-                    ReplayMultiTransform.moveGroupAtTick(targets, positions, targetCenter, cursor);
-                });
+                    target.keyframes.preNotify(IValueListener.FLAG_UNMERGEABLE);
+                }
+
+                ReplayMultiTransform.moveGroupAtTick(targets, positions, targetCenter, cursor);
+
+                for (Replay target : targets)
+                {
+                    target.keyframes.postNotify();
+                }
 
                 this.shiftLiveEntities(targets, dx, dy, dz);
+                this.filmPanel.getController().clearPickCache();
+
+                return;
+            }
+
+            if (targets.size() == 1)
+            {
+                Replay single = targets.get(0);
+                Vector3d start = positions.get(0);
+                float tick = ReplayMultiTransform.writeTick(single, cursor);
+
+                this.filmPanel.flushUndo();
+
+                single.keyframes.preNotify(IValueListener.FLAG_UNMERGEABLE);
+                single.keyframes.x.insert(tick, x);
+                single.keyframes.y.insert(tick, y);
+                single.keyframes.z.insert(tick, z);
+                single.keyframes.postNotify();
+
+                this.shiftLiveEntities(targets, x - start.x, y - start.y, z - start.z);
+                this.filmPanel.getController().clearPickCache();
 
                 return;
             }
@@ -671,6 +698,7 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
             this.replay.keyframes.x.insert(tick, x);
             this.replay.keyframes.y.insert(tick, y);
             this.replay.keyframes.z.insert(tick, z);
+            this.filmPanel.getController().clearPickCache();
         }
     }
 
@@ -698,18 +726,7 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
             return;
         }
 
-        Map<String, IEntity> entities = this.filmPanel.getController().getEntities();
-        List<Vector3d> positions = new ArrayList<>();
-
-        for (Replay item : selected)
-        {
-            IEntity entity = entities.get(item.getId());
-
-            if (entity != null)
-            {
-                positions.add(new Vector3d(entity.getX(), entity.getY(), entity.getZ()));
-            }
-        }
+        List<Vector3d> positions = this.collectSelectionPositions(selected);
 
         if (positions.isEmpty())
         {
@@ -737,12 +754,53 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
 
         this.filmPanel.flushUndo();
 
-        BaseValue.edit(this.film.replays, IValueListener.FLAG_UNMERGEABLE, (replays) ->
+        for (Replay item : selected)
         {
-            ReplayMultiTransform.shiftAllKeyframes(selected, dx, dy, dz, cursor);
-        });
+            item.keyframes.preNotify(IValueListener.FLAG_UNMERGEABLE);
+            item.actions.preNotify(IValueListener.FLAG_UNMERGEABLE);
+        }
+
+        ReplayMultiTransform.shiftAllKeyframes(selected, dx, dy, dz, cursor);
+
+        for (Replay item : selected)
+        {
+            item.keyframes.postNotify();
+            item.actions.postNotify();
+        }
 
         this.shiftLiveEntities(selected, dx, dy, dz);
+        this.filmPanel.getController().clearPickCache();
+    }
+
+
+    private List<Vector3d> collectSelectionPositions(List<Replay> selected)
+    {
+        Map<String, IEntity> entities = this.filmPanel.getController().getEntities();
+        List<Vector3d> enabledPositions = new ArrayList<>();
+        List<Vector3d> fallbackPositions = new ArrayList<>();
+
+        for (Replay item : selected)
+        {
+            IEntity entity = entities.get(item.getId());
+
+            if (entity == null)
+            {
+                continue;
+            }
+
+            Vector3d pos = new Vector3d(entity.getX(), entity.getY(), entity.getZ());
+
+            if (item.enabled.get())
+            {
+                enabledPositions.add(pos);
+            }
+            else
+            {
+                fallbackPositions.add(pos);
+            }
+        }
+
+        return enabledPositions.isEmpty() ? fallbackPositions : enabledPositions;
     }
 
 

@@ -49,6 +49,8 @@ import mchorse.bbs_mod.ui.film.replays.ReplayMultiTransform;
 import mchorse.bbs_mod.ui.film.utils.UIFilmUndoHandler;
 import mchorse.bbs_mod.ui.film.utils.undo.ValueChangeUndo;
 import mchorse.bbs_mod.ui.forms.FormThumbnailCache;
+import mchorse.bbs_mod.ui.forms.editors.UIFormUndoHandler;
+import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.categories.Categories;
 import mchorse.bbs_mod.utils.clips.Clip;
@@ -759,6 +761,50 @@ public class EditorToolsTest
             && Math.abs(staticReplay.y.interpolate(5F) + 2D) < 1e-6D
             && Math.abs(staticReplay.z.interpolate(5F) - 4D) < 1e-6D,
             "shiftPositionKeyframes inserts fallback keyframe when a replay has empty channels");
+
+        /* 5. Per-replay value notifications merge into one CompoundUndo across drag frames */
+        ValueGroup root = new ValueGroup("film");
+        ValueGroup replays = new ValueGroup("replays");
+        ValueGroup a = new ValueGroup("a");
+        ValueGroup b = new ValueGroup("b");
+        ValueGroup untouched = new ValueGroup("untouched");
+        ValueFloat ax = new ValueFloat("x", 1F);
+        ValueFloat bx = new ValueFloat("x", 5F);
+        ValueFloat ux = new ValueFloat("x", 99F);
+
+        a.add(ax);
+        b.add(bx);
+        untouched.add(ux);
+        replays.add(a);
+        replays.add(b);
+        replays.add(untouched);
+        root.add(replays);
+
+        UIFormUndoHandler undoHandler = new UIFormUndoHandler(new UIElement());
+
+        /* Frame 1 of drag */
+        undoHandler.handlePreValues(a, 0);
+        undoHandler.handlePreValues(b, 0);
+        ax.set(3F);
+        bx.set(7F);
+        undoHandler.submitUndo();
+
+        /* Frame 2 of drag (should merge into same CompoundUndo) */
+        undoHandler.handlePreValues(a, 0);
+        undoHandler.handlePreValues(b, 0);
+        ax.set(6F);
+        bx.set(10F);
+        undoHandler.submitUndo();
+
+        check(undoHandler.getUndoManager().getTotalUndos() == 1,
+            "consecutive multi-replay drag frames merge into a single CompoundUndo");
+
+        undoHandler.getUndoManager().undo(root);
+
+        check(Math.abs(ax.get() - 1F) < 1e-6F
+            && Math.abs(bx.get() - 5F) < 1e-6F
+            && Math.abs(ux.get() - 99F) < 1e-6F,
+            "single undo restores all dragged replays to their pre-drag positions");
     }
 
 

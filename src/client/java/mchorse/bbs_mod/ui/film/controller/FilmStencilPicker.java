@@ -70,7 +70,7 @@ public class FilmStencilPicker
     private int lastPickReplayIndex;
     private FilmTarget lastPickTarget;
     private int lastPickReplayCount;
-    private int lastPickSelectionCount;
+    private int lastPickSelectionHash;
     private int framesSincePick;
 
     /** Repick at least this often (in frames) even when no tracked input changed. */
@@ -180,6 +180,11 @@ public class FilmStencilPicker
     public boolean isMultiSelectMode()
     {
         if (this.isPickingTarget() || !Window.isShiftPressed())
+        {
+            return false;
+        }
+
+        if (this.controller.panel.replayEditor != null && this.controller.panel.replayEditor.replayTransform.isEditing())
         {
             return false;
         }
@@ -489,7 +494,7 @@ public class FilmStencilPicker
         int replayIndex = this.controller.getCurrentReplayIndex();
         FilmTarget target = this.controller.getEditTarget();
         int replayCount = this.controller.panel.getData().replays.getList().size();
-        int selectionCount = this.controller.getSelectedReplays().size();
+        int selectionHash = this.computeSelectionHash(this.controller.getSelectedReplays());
 
         boolean unchanged = !this.controller.isPlaying()
             && this.framesSincePick < PICK_HEARTBEAT
@@ -501,7 +506,7 @@ public class FilmStencilPicker
             && replayIndex == this.lastPickReplayIndex
             && target.equals(this.lastPickTarget)
             && replayCount == this.lastPickReplayCount
-            && selectionCount == this.lastPickSelectionCount
+            && selectionHash == this.lastPickSelectionHash
             && this.controller.panel.lastView.equals(this.lastPickView)
             && this.controller.panel.lastProjection.equals(this.lastPickProjection);
 
@@ -519,11 +524,24 @@ public class FilmStencilPicker
         this.lastPickReplayIndex = replayIndex;
         this.lastPickTarget = target;
         this.lastPickReplayCount = replayCount;
-        this.lastPickSelectionCount = selectionCount;
+        this.lastPickSelectionHash = selectionHash;
         this.lastPickView.set(this.controller.panel.lastView);
         this.lastPickProjection.set(this.controller.panel.lastProjection);
 
         return true;
+    }
+
+
+    private int computeSelectionHash(List<Replay> selected)
+    {
+        int hash = selected.size();
+
+        for (Replay replay : selected)
+        {
+            hash = 31 * hash + System.identityHashCode(replay);
+        }
+
+        return hash;
     }
 
     private boolean isReplayHidden(Replay replay, IEntity entity)

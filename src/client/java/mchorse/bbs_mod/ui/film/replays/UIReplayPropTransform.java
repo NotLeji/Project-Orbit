@@ -2,7 +2,6 @@ package mchorse.bbs_mod.ui.film.replays;
 
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
-import mchorse.bbs_mod.film.replays.Replays;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.settings.values.IValueListener;
 import mchorse.bbs_mod.ui.framework.elements.input.UIPropTransform;
@@ -70,7 +69,6 @@ public class UIReplayPropTransform extends UIPropTransform
 
     private final Transform scratch = new Transform();
 
-    private Replays replaysGroup;
     private final List<ReplaySnapshot> multiTargets = new ArrayList<>();
     private final Vector3d startCentroid = new Vector3d();
 
@@ -86,8 +84,9 @@ public class UIReplayPropTransform extends UIPropTransform
     public UIReplayPropTransform()
     {
         /* One undo entry per gesture rather than per written channel: every write is
-         * bracketed on the whole keyframes group (or film.replays for multi-select), and
-         * the gesture's end closes the block so consecutive drags stay separately undoable.
+         * bracketed on the affected replay keyframes (producing a single mergeable
+         * CompoundUndo in multi-select without serializing untouched replays), and the
+         * gesture's end closes the block so consecutive drags stay separately undoable.
          * This is also what tells UIFilmUndoHandler to sync the change to the server. */
         this.callbacks(
             () -> this.notifyPre(0),
@@ -100,9 +99,12 @@ public class UIReplayPropTransform extends UIPropTransform
 
     private void notifyPre(int flag)
     {
-        if (this.isMultiMode() && this.replaysGroup != null)
+        if (this.isMultiMode())
         {
-            this.replaysGroup.preNotify(flag);
+            for (ReplaySnapshot target : this.multiTargets)
+            {
+                target.replay.keyframes.preNotify(flag);
+            }
         }
         else if (this.replay != null)
         {
@@ -113,9 +115,12 @@ public class UIReplayPropTransform extends UIPropTransform
 
     private void notifyPost()
     {
-        if (this.isMultiMode() && this.replaysGroup != null)
+        if (this.isMultiMode())
         {
-            this.replaysGroup.postNotify();
+            for (ReplaySnapshot target : this.multiTargets)
+            {
+                target.replay.keyframes.postNotify();
+            }
         }
         else if (this.replay != null)
         {
@@ -140,14 +145,13 @@ public class UIReplayPropTransform extends UIPropTransform
      * Synchronizes this transform from either a multi-replay selection (placing the gizmo at
      * the group centroid) or a single replay when fewer than two live replays are selected.
      */
-    public void syncFromReplays(Replays replaysGroup, List<Replay> selected, Map<String, IEntity> entities, Replay primaryReplay, IEntity primaryEntity, float tick)
+    public void syncFromReplays(List<Replay> selected, Map<String, IEntity> entities, Replay primaryReplay, IEntity primaryEntity, float tick)
     {
         if (this.isEditing())
         {
             return;
         }
 
-        this.replaysGroup = replaysGroup;
         this.multiTargets.clear();
 
         if (selected != null && selected.size() >= 2 && entities != null)

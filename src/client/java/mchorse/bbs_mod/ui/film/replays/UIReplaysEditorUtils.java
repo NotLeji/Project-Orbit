@@ -446,7 +446,6 @@ public class UIReplaysEditorUtils
     private static void syncReplayTransform(UIFilmPanel panel, UIReplayPropTransform replayTransform, float transition)
     {
         replayTransform.syncFromReplays(
-            panel.getData() == null ? null : panel.getData().replays,
             panel.getController().getSelectedReplays(),
             panel.getController().getEntities(),
             panel.replayEditor.getReplay(),
