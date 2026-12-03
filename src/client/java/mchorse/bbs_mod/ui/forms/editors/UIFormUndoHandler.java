@@ -15,8 +15,8 @@ import mchorse.bbs_mod.utils.undo.IUndo;
 import mchorse.bbs_mod.utils.undo.UndoManager;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -34,7 +34,7 @@ public class UIFormUndoHandler
 
     protected UndoManager<ValueGroup> undoManager;
 
-    protected Map<BaseValue, BaseType> cachedValues = new HashMap<>();
+    protected Map<BaseValue, BaseType> cachedValues = new LinkedHashMap<>();
     protected boolean cacheMarkLastUndoNoMerging;
     protected MapType uiData;
 

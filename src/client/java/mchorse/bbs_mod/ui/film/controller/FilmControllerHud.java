@@ -94,7 +94,11 @@ public class FilmControllerHud
                 hud.inset(PreviewHud.Anchor.TOP_RIGHT, FORM_SIZE + PreviewHud.GAP);
             }
 
-            Area block = hud.text(context, PreviewHud.Anchor.TOP_RIGHT, replay.getName(), Colors.WHITE);
+            int selectedCount = this.controller.getSelectedReplays().size();
+            String replayLabel = selectedCount > 1
+                ? UIKeys.FILM_CONTROLLER_MULTI_SELECTED.format(replay.getName(), selectedCount - 1).get()
+                : replay.getName();
+            Area block = hud.text(context, PreviewHud.Anchor.TOP_RIGHT, replayLabel, Colors.WHITE);
             Area last = block;
 
             /* What the gizmo is on, under the actor's name — the gizmo's position in the scene

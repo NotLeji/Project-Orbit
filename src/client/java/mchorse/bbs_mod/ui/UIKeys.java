@@ -347,6 +347,7 @@ public class UIKeys
     public static final IKey FILM_CONTROLLER_RECORD_TITLE = L10n.lang("bbs.ui.film.controller.record-title");
     public static final IKey FILM_CONTROLLER_SERVER_WARNING = L10n.lang("bbs.ui.film.controller.server_warning");
     public static final IKey FILM_CONTROLLER_SPEED = L10n.lang("bbs.ui.film.controller.speed");
+    public static final IKey FILM_CONTROLLER_MULTI_SELECTED = L10n.lang("bbs.ui.film.controller.multi_selected");
     public static final IKey FILM_CONTROLLER_TICKS = L10n.lang("bbs.ui.film.controller.ticks");
     public static final IKey FILM_GROUPS_ALL = L10n.lang("bbs.ui.film.groups.all");
     public static final IKey FILM_GROUPS_EXTRA_1 = L10n.lang("bbs.ui.film.groups.extra_1");
@@ -488,6 +489,7 @@ public class UIKeys
     public static final IKey FILM_REPLAY_CONTEXT_POSES_TO_LIMBS = L10n.lang("bbs.ui.film.replay.context.poses_to_limbs");
     public static final IKey FILM_REPLAY_CONTEXT_CLEAR_IK = L10n.lang("bbs.ui.film.replay.context.clear_ik");
     public static final IKey FILM_REPLAY_CONTEXT_BAKE_IK = L10n.lang("bbs.ui.film.replay.context.bake_ik");
+    public static final IKey FILM_REPLAY_CONTEXT_MOVE_ALL_HERE = L10n.lang("bbs.ui.film.replay.context.move_all_here");
     public static final IKey FILM_REPLAY_CONTEXT_MOVE_HERE = L10n.lang("bbs.ui.film.replay.context.move_here");
     public static final IKey FILM_REPLAY_FILTER_SHEETS = L10n.lang("bbs.ui.film.replay.filter_sheets");
     public static final IKey FILM_REPLAY_FILTER_SHEETS_TITLE = L10n.lang("bbs.ui.film.replay.filter_sheets-title");
@@ -1405,6 +1407,7 @@ public class UIKeys
     public static final IKey SCENE_REPLAYS_CONTEXT_FROM_MODEL_BLOCK = L10n.lang("bbs.ui.scene.replays.context.from_model_block");
     public static final IKey SCENE_REPLAYS_CONTEXT_FROM_MODEL_BLOCK_DESCRIPTION = L10n.lang("bbs.ui.scene.replays.context.from_model_block-description");
     public static final IKey SCENE_REPLAYS_CONTEXT_FROM_MODEL_BLOCK_TITLE = L10n.lang("bbs.ui.scene.replays.context.from_model_block-title");
+    public static final IKey SCENE_REPLAYS_CONTEXT_MOVE_ALL_KEYFRAMES = L10n.lang("bbs.ui.scene.replays.context.move_all_keyframes");
     public static final IKey SCENE_REPLAYS_CONTEXT_OFFSET_TIME = L10n.lang("bbs.ui.scene.replays.context.offset_time");
     public static final IKey SCENE_REPLAYS_CONTEXT_OFFSET_TIME_DESCRIPTION = L10n.lang("bbs.ui.scene.replays.context.offset_time-description");
     public static final IKey SCENE_REPLAYS_CONTEXT_OFFSET_TIME_EXPRESSION_TOOLTIP = L10n.lang("bbs.ui.scene.replays.context.offset_time.expression-tooltip");

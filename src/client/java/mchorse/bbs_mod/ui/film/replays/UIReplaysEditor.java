@@ -39,6 +39,7 @@ import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.lipsync.ui.LipSyncTimeline;
 import mchorse.bbs_mod.pov.hand.PovHandPicking;
 import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.settings.values.IValueListener;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.UIClipsPanel;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
@@ -573,6 +574,13 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
             return;
         }
 
+        /* Toggling additional replays into a multi-selection keeps the same primary replay,
+         * so skip rebuilding the timeline when nothing about the primary selection changed. */
+        if (!select && replay != null && replay == this.replay)
+        {
+            return;
+        }
+
         this.settingReplay = true;
 
         try
@@ -613,14 +621,208 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
 
     public void moveReplay(double x, double y, double z)
     {
+        List<Replay> selected = this.replaysList.replays.getSelectedReplays();
+        UIContext context = this.getContext();
+        float cursor = this.filmPanel.getKeyframeCursor(context == null ? 0F : context.getTransition());
+
+        if (selected.size() > 1 && this.film != null)
+        {
+            List<Replay> targets = new ArrayList<>();
+            List<Vector3d> positions = new ArrayList<>();
+            Map<String, IEntity> entities = this.filmPanel.getController().getEntities();
+
+            for (Replay item : selected)
+            {
+                IEntity entity = entities.get(item.getId());
+
+                if (entity != null && item.enabled.get())
+                {
+                    targets.add(item);
+                    positions.add(new Vector3d(entity.getX(), entity.getY(), entity.getZ()));
+                }
+            }
+
+            if (targets.size() > 1)
+            {
+                Vector3d targetCenter = new Vector3d(x, y, z);
+                Vector3d centroid = ReplayMultiTransform.computeCentroid(positions);
+                double dx = targetCenter.x - centroid.x;
+                double dy = targetCenter.y - centroid.y;
+                double dz = targetCenter.z - centroid.z;
+
+                this.filmPanel.flushUndo();
+
+                for (Replay target : targets)
+                {
+                    target.keyframes.preNotify(IValueListener.FLAG_UNMERGEABLE);
+                }
+
+                ReplayMultiTransform.moveGroupAtTick(targets, positions, targetCenter, cursor);
+
+                for (Replay target : targets)
+                {
+                    target.keyframes.postNotify();
+                }
+
+                this.shiftLiveEntities(targets, dx, dy, dz);
+                this.filmPanel.getController().clearPickCache();
+
+                return;
+            }
+
+            if (targets.size() == 1)
+            {
+                Replay single = targets.get(0);
+                Vector3d start = positions.get(0);
+                float tick = ReplayMultiTransform.writeTick(single, cursor);
+
+                this.filmPanel.flushUndo();
+
+                single.keyframes.preNotify(IValueListener.FLAG_UNMERGEABLE);
+                single.keyframes.x.insert(tick, x);
+                single.keyframes.y.insert(tick, y);
+                single.keyframes.z.insert(tick, z);
+                single.keyframes.postNotify();
+
+                this.shiftLiveEntities(targets, x - start.x, y - start.y, z - start.z);
+                this.filmPanel.getController().clearPickCache();
+
+                return;
+            }
+        }
+
         if (this.replay != null)
         {
-            UIContext context = this.getContext();
-            float cursor = this.filmPanel.getKeyframeCursor(context == null ? 0F : context.getTransition());
+            float tick = ReplayMultiTransform.writeTick(this.replay, cursor);
 
-            this.replay.keyframes.x.insert(cursor, x);
-            this.replay.keyframes.y.insert(cursor, y);
-            this.replay.keyframes.z.insert(cursor, z);
+            this.replay.keyframes.x.insert(tick, x);
+            this.replay.keyframes.y.insert(tick, y);
+            this.replay.keyframes.z.insert(tick, z);
+            this.filmPanel.getController().clearPickCache();
+        }
+    }
+
+
+    /**
+     * Shifts every x/y/z keyframe (and action clip) of all selected replays so their group
+     * centroid lands on {@code (x, y, z)}.
+     */
+    public void moveSelectedAllKeyframesTo(double x, double y, double z)
+    {
+        if (this.film == null)
+        {
+            return;
+        }
+
+        List<Replay> selected = this.replaysList.replays.getSelectedReplays();
+
+        if (selected.isEmpty() && this.replay != null)
+        {
+            selected = Collections.singletonList(this.replay);
+        }
+
+        if (selected.isEmpty())
+        {
+            return;
+        }
+
+        List<Vector3d> positions = this.collectSelectionPositions(selected);
+
+        if (positions.isEmpty())
+        {
+            return;
+        }
+
+        Vector3d centroid = ReplayMultiTransform.computeCentroid(positions);
+        double dx = x - centroid.x;
+        double dy = y - centroid.y;
+        double dz = z - centroid.z;
+
+        this.shiftSelectedAllKeyframes(selected, dx, dy, dz);
+    }
+
+
+    public void shiftSelectedAllKeyframes(List<Replay> selected, double dx, double dy, double dz)
+    {
+        if (this.film == null || selected == null || selected.isEmpty())
+        {
+            return;
+        }
+
+        UIContext context = this.getContext();
+        float cursor = this.filmPanel.getKeyframeCursor(context == null ? 0F : context.getTransition());
+
+        this.filmPanel.flushUndo();
+
+        for (Replay item : selected)
+        {
+            item.keyframes.preNotify(IValueListener.FLAG_UNMERGEABLE);
+            item.actions.preNotify(IValueListener.FLAG_UNMERGEABLE);
+        }
+
+        ReplayMultiTransform.shiftAllKeyframes(selected, dx, dy, dz, cursor);
+
+        for (Replay item : selected)
+        {
+            item.keyframes.postNotify();
+            item.actions.postNotify();
+        }
+
+        this.shiftLiveEntities(selected, dx, dy, dz);
+        this.filmPanel.getController().clearPickCache();
+    }
+
+
+    private List<Vector3d> collectSelectionPositions(List<Replay> selected)
+    {
+        Map<String, IEntity> entities = this.filmPanel.getController().getEntities();
+        List<Vector3d> enabledPositions = new ArrayList<>();
+        List<Vector3d> fallbackPositions = new ArrayList<>();
+
+        for (Replay item : selected)
+        {
+            IEntity entity = entities.get(item.getId());
+
+            if (entity == null)
+            {
+                continue;
+            }
+
+            Vector3d pos = new Vector3d(entity.getX(), entity.getY(), entity.getZ());
+
+            if (item.enabled.get())
+            {
+                enabledPositions.add(pos);
+            }
+            else
+            {
+                fallbackPositions.add(pos);
+            }
+        }
+
+        return enabledPositions.isEmpty() ? fallbackPositions : enabledPositions;
+    }
+
+
+    private void shiftLiveEntities(List<Replay> replays, double dx, double dy, double dz)
+    {
+        Map<String, IEntity> entities = this.filmPanel.getController().getEntities();
+
+        for (Replay item : replays)
+        {
+            IEntity entity = entities.get(item.getId());
+
+            if (entity != null)
+            {
+                double nx = entity.getX() + dx;
+                double ny = entity.getY() + dy;
+                double nz = entity.getZ() + dz;
+
+                entity.setPosition(nx, ny, nz);
+                entity.setPrevX(nx);
+                entity.setPrevY(ny);
+                entity.setPrevZ(nz);
+            }
         }
     }
 
@@ -1234,6 +1436,11 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
 
                     menu.icon(MenuVerb.ADD, () -> this.replaysList.replays.addReplay(finalVec, pitch, yaw)).label(UIKeys.FILM_REPLAY_CONTEXT_ADD);
                     menu.action(Icons.POINTER, UIKeys.FILM_REPLAY_CONTEXT_MOVE_HERE, () -> this.moveReplay(finalVec.x, finalVec.y, finalVec.z));
+
+                    if (this.replaysList.replays.hasReplaySelection() || this.replay != null)
+                    {
+                        menu.action(Icons.ARROW_RIGHT, UIKeys.FILM_REPLAY_CONTEXT_MOVE_ALL_HERE, () -> this.moveSelectedAllKeyframesTo(finalVec.x, finalVec.y, finalVec.z));
+                    }
                 });
 
                 return true;

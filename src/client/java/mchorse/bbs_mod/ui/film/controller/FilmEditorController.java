@@ -201,11 +201,12 @@ public class FilmEditorController extends BaseFilmController
     public boolean protectsFromEvaluationBudget(Replay replay, IEntity entity)
     {
         /* The controlled actor is driven by the player, and while recording by the recorder's
-         * keyframe sampling. The selected replay in the editor (which Orbit View follows) and
-         * paused timeline scrubs must also keep evaluating so they never freeze out of sight. */
+         * keyframe sampling. The selected replay(s) in the editor (which Orbit View or mass-move
+         * follow) and paused timeline scrubs must also keep evaluating so they never freeze out of sight. */
         return this.controller.isRecording()
             || entity == this.controller.getControlled()
             || entity == this.controller.getCurrentEntity()
+            || this.controller.isReplaySelected(replay)
             || (!this.controller.isPlaying() && this.getTick() != this.lastTick);
     }
 
@@ -363,8 +364,9 @@ public class FilmEditorController extends BaseFilmController
 
         /* One question, asked once. The gizmo only ever belongs to the replay being edited,
          * and only on the focused dual-preview pane so the unfocused pane never overwrites
-         * Gizmo.INSTANCE or draws a stray gizmo. */
-        FilmTarget target = this.isCurrent(entity) && !recording && this.controller.isRenderingFocusedPane()
+         * Gizmo.INSTANCE or draws a stray gizmo. When multiple replays are edited together
+         * at root level, UIFilmController renders one shared gizmo at the group centroid. */
+        FilmTarget target = this.isCurrent(entity) && !recording && this.controller.isRenderingFocusedPane() && !this.controller.isMultiReplayRootEdit()
             ? this.controller.getEditTarget()
             : FilmTarget.NONE;
 

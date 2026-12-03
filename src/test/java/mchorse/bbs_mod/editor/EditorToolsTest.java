@@ -45,9 +45,12 @@ import mchorse.bbs_mod.utils.pose.Transform;
 import mchorse.bbs_mod.ui.film.controller.ReplayPlacementMath;
 import mchorse.bbs_mod.ui.film.replays.ReplayActions;
 import mchorse.bbs_mod.ui.film.replays.ReplayFactory;
+import mchorse.bbs_mod.ui.film.replays.ReplayMultiTransform;
 import mchorse.bbs_mod.ui.film.utils.UIFilmUndoHandler;
 import mchorse.bbs_mod.ui.film.utils.undo.ValueChangeUndo;
 import mchorse.bbs_mod.ui.forms.FormThumbnailCache;
+import mchorse.bbs_mod.ui.forms.editors.UIFormUndoHandler;
+import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.categories.Categories;
 import mchorse.bbs_mod.utils.clips.Clip;
@@ -89,6 +92,7 @@ public class EditorToolsTest
         testIrisShadowAttributes();
         testDuplicateToTotalAndSync();
         testReplayPlacement();
+        testReplayMultiTransform();
         testPerformanceOptimizations();
         mchorse.bbs_mod.camera.clips.ProceduralShakeClipTest.main(args);
         mchorse.bbs_mod.camera.clips.ScreenClipsTest.main(args);
@@ -680,6 +684,127 @@ public class EditorToolsTest
         }
 
         return points;
+    }
+
+
+    private static void testReplayMultiTransform()
+    {
+        /* 1. Centroid computation */
+        Vector3d emptyCentroid = ReplayMultiTransform.computeCentroid(List.of());
+
+        check(emptyCentroid.lengthSquared() < 1e-9D, "computeCentroid returns origin for empty list");
+
+        Vector3d centroid = ReplayMultiTransform.computeCentroid(List.of(
+            new Vector3d(-2D, 4D, 6D),
+            new Vector3d(6D, 8D, -2D)
+        ));
+
+        check(Math.abs(centroid.x - 2D) < 1e-6D && Math.abs(centroid.y - 6D) < 1e-6D && Math.abs(centroid.z - 2D) < 1e-6D,
+            "computeCentroid averages positions across negative and positive coordinates");
+
+        /* 2. Y-axis orbit rotation around pivot matching Minecraft rotateY(-yaw) */
+        Vector3d pivot = new Vector3d(10D, 5D, 10D);
+        Vector3d south = new Vector3d(10D, 7D, 12D);
+        Vector3d rot90 = ReplayMultiTransform.rotateAroundPivot(south, pivot, 90D);
+        Vector3d rotNeg90 = ReplayMultiTransform.rotateAroundPivot(south, pivot, -90D);
+        Vector3d rot180 = ReplayMultiTransform.rotateAroundPivot(south, pivot, 180D);
+        Vector3d rot360 = ReplayMultiTransform.rotateAroundPivot(south, pivot, 360D);
+
+        check(Math.abs(rot90.x - 8D) < 1e-6D && Math.abs(rot90.y - 7D) < 1e-6D && Math.abs(rot90.z - 10D) < 1e-6D,
+            "rotateAroundPivot +90 deg swings +Z toward -X while preserving Y");
+        check(Math.abs(rotNeg90.x - 12D) < 1e-6D && Math.abs(rotNeg90.z - 10D) < 1e-6D,
+            "rotateAroundPivot -90 deg swings +Z toward +X");
+        check(Math.abs(rot180.x - 10D) < 1e-6D && Math.abs(rot180.z - 8D) < 1e-6D,
+            "rotateAroundPivot 180 deg mirrors across pivot");
+        check(rot360.distance(south) < 1e-6D, "rotateAroundPivot 360 deg returns original position");
+
+        /* 3. Move group at current tick preserves relative formation and per-replay ticks */
+        ReplayKeyframes r1 = new ReplayKeyframes("r1");
+        ReplayKeyframes r2 = new ReplayKeyframes("r2");
+
+        ReplayMultiTransform.moveGroupKeyframesAtTick(
+            List.of(r1, r2),
+            List.of(new Vector3d(0D, 0D, 0D), new Vector3d(4D, 2D, 0D)),
+            new Vector3d(10D, 5D, 6D),
+            new float[] {15F, 5F}
+        );
+
+        check(Math.abs(r1.x.interpolate(15F) - 8D) < 1e-6D
+            && Math.abs(r1.y.interpolate(15F) - 4D) < 1e-6D
+            && Math.abs(r1.z.interpolate(15F) - 6D) < 1e-6D,
+            "moveGroupKeyframesAtTick shifts first replay relative to centroid");
+        check(Math.abs(r2.x.interpolate(5F) - 12D) < 1e-6D
+            && Math.abs(r2.y.interpolate(5F) - 6D) < 1e-6D
+            && Math.abs(r2.z.interpolate(5F) - 6D) < 1e-6D,
+            "moveGroupKeyframesAtTick writes second replay at its wrapped tick while preserving offset");
+
+        /* 4. Shift all keyframes moves multi-keyframe animation paths and static replays */
+        ReplayKeyframes animated = new ReplayKeyframes("animated");
+
+        animated.x.insert(0F, 1D);
+        animated.x.insert(20F, 5D);
+        animated.y.insert(0F, 2D);
+        animated.z.insert(0F, 3D);
+        animated.z.insert(20F, -1D);
+
+        ReplayKeyframes staticReplay = new ReplayKeyframes("static");
+
+        ReplayMultiTransform.shiftPositionKeyframes(animated, 10D, -2D, 4D, 5F);
+        ReplayMultiTransform.shiftPositionKeyframes(staticReplay, 10D, -2D, 4D, 5F);
+
+        check(Math.abs(animated.x.interpolate(0F) - 11D) < 1e-6D
+            && Math.abs(animated.x.interpolate(20F) - 15D) < 1e-6D
+            && Math.abs(animated.y.interpolate(0F) - 0D) < 1e-6D
+            && Math.abs(animated.z.interpolate(20F) - 3D) < 1e-6D,
+            "shiftPositionKeyframes shifts every x/y/z keyframe across the animation");
+        check(Math.abs(staticReplay.x.interpolate(5F) - 10D) < 1e-6D
+            && Math.abs(staticReplay.y.interpolate(5F) + 2D) < 1e-6D
+            && Math.abs(staticReplay.z.interpolate(5F) - 4D) < 1e-6D,
+            "shiftPositionKeyframes inserts fallback keyframe when a replay has empty channels");
+
+        /* 5. Per-replay value notifications merge into one CompoundUndo across drag frames */
+        ValueGroup root = new ValueGroup("film");
+        ValueGroup replays = new ValueGroup("replays");
+        ValueGroup a = new ValueGroup("a");
+        ValueGroup b = new ValueGroup("b");
+        ValueGroup untouched = new ValueGroup("untouched");
+        ValueFloat ax = new ValueFloat("x", 1F);
+        ValueFloat bx = new ValueFloat("x", 5F);
+        ValueFloat ux = new ValueFloat("x", 99F);
+
+        a.add(ax);
+        b.add(bx);
+        untouched.add(ux);
+        replays.add(a);
+        replays.add(b);
+        replays.add(untouched);
+        root.add(replays);
+
+        UIFormUndoHandler undoHandler = new UIFormUndoHandler(new UIElement());
+
+        /* Frame 1 of drag */
+        undoHandler.handlePreValues(a, 0);
+        undoHandler.handlePreValues(b, 0);
+        ax.set(3F);
+        bx.set(7F);
+        undoHandler.submitUndo();
+
+        /* Frame 2 of drag (should merge into same CompoundUndo) */
+        undoHandler.handlePreValues(a, 0);
+        undoHandler.handlePreValues(b, 0);
+        ax.set(6F);
+        bx.set(10F);
+        undoHandler.submitUndo();
+
+        check(undoHandler.getUndoManager().getTotalUndos() == 1,
+            "consecutive multi-replay drag frames merge into a single CompoundUndo");
+
+        undoHandler.getUndoManager().undo(root);
+
+        check(Math.abs(ax.get() - 1F) < 1e-6F
+            && Math.abs(bx.get() - 5F) < 1e-6F
+            && Math.abs(ux.get() - 99F) < 1e-6F,
+            "single undo restores all dragged replays to their pre-drag positions");
     }
 
 
