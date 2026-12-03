@@ -266,9 +266,7 @@ public class UIReplayPropTransform extends UIPropTransform
      *  will look, not to the raw playhead. */
     private float writeTick()
     {
-        int whole = (int) this.tick;
-
-        return this.replay.getTick(whole) + (this.tick - whole);
+        return ReplayMultiTransform.writeTick(this.replay, this.tick);
     }
 
     @Override
@@ -324,13 +322,7 @@ public class UIReplayPropTransform extends UIPropTransform
         keyframes.y.insert(tick, y);
         keyframes.z.insert(tick, z);
 
-        if (this.entity != null)
-        {
-            this.entity.setPosition(x, y, z);
-            this.entity.setPrevX(x);
-            this.entity.setPrevY(y);
-            this.entity.setPrevZ(z);
-        }
+        ReplayMultiTransform.applyEntityPosition(this.entity, x, y, z);
 
         this.postCallback();
     }
@@ -358,10 +350,7 @@ public class UIReplayPropTransform extends UIPropTransform
             keyframes.y.insert(tick, ny);
             keyframes.z.insert(tick, nz);
 
-            target.entity.setPosition(nx, ny, nz);
-            target.entity.setPrevX(nx);
-            target.entity.setPrevY(ny);
-            target.entity.setPrevZ(nz);
+            ReplayMultiTransform.applyEntityPosition(target.entity, nx, ny, nz);
         }
 
         this.postCallback();
@@ -448,10 +437,7 @@ public class UIReplayPropTransform extends UIPropTransform
             keyframes.headYaw.insert(tick, headYaw);
             keyframes.bodyYaw.insert(tick, bodyYaw);
 
-            target.entity.setPosition(rotated.x, rotated.y, rotated.z);
-            target.entity.setPrevX(rotated.x);
-            target.entity.setPrevY(rotated.y);
-            target.entity.setPrevZ(rotated.z);
+            ReplayMultiTransform.applyEntityPosition(target.entity, rotated.x, rotated.y, rotated.z);
             target.entity.setYaw((float) yaw);
             target.entity.setHeadYaw((float) headYaw);
             target.entity.setBodyYaw((float) bodyYaw);

@@ -922,6 +922,25 @@ public class BbsClientTools
                 }
 
                 out.addProperty("placementEditorOpen", filmPanel.placementEditor != null && filmPanel.placementEditor.isVisible());
+                out.addProperty("replayEditorSelected", filmPanel.isReplayEditorSelected());
+
+                if (filmPanel.getData() != null && filmPanel.getController() != null)
+                {
+                    JsonArray selectedIndices = new JsonArray();
+                    List<Replay> allReplays = filmPanel.getData().replays.getList();
+
+                    for (Replay selectedReplay : filmPanel.getController().getSelectedReplays())
+                    {
+                        int idx = allReplays.indexOf(selectedReplay);
+
+                        if (idx >= 0)
+                        {
+                            selectedIndices.add(idx);
+                        }
+                    }
+
+                    out.add("selectedReplayIndices", selectedIndices);
+                }
 
                 if (filmPanel.povEditor != null)
                 {

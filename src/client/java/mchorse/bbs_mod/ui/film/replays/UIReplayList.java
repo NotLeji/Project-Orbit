@@ -649,11 +649,34 @@ public class UIReplayList extends UIList<ReplayListEntry>
             return;
         }
 
-        this.expandTo(Replay.normalizeCategory(replay.category.get()));
-        this.refreshReplayList();
-
         selected.add(replay);
-        this.selectReplays(selected);
+        this.setSelectedReplays(selected);
+    }
+
+
+    /**
+     * Replaces the replay selection with {@code replays}, expanding any collapsed category
+     * folders that hold them so every replay row exists in the list.
+     */
+    public void setSelectedReplays(List<Replay> replays)
+    {
+        boolean expanded = false;
+
+        for (Replay replay : replays)
+        {
+            if (replay != null && this.rowOfReplay(replay) == -1)
+            {
+                this.expandTo(Replay.normalizeCategory(replay.category.get()));
+                expanded = true;
+            }
+        }
+
+        if (expanded)
+        {
+            this.refreshReplayList();
+        }
+
+        this.selectReplays(replays);
     }
 
 
@@ -685,32 +708,7 @@ public class UIReplayList extends UIList<ReplayListEntry>
             return new Vector3d();
         }
 
-        Map<String, IEntity> entities = this.panel.getController().getEntities();
-        List<Vector3d> enabledPositions = new ArrayList<>();
-        List<Vector3d> fallbackPositions = new ArrayList<>();
-
-        for (Replay item : selected)
-        {
-            IEntity entity = entities.get(item.getId());
-
-            if (entity == null)
-            {
-                continue;
-            }
-
-            Vector3d pos = new Vector3d(entity.getX(), entity.getY(), entity.getZ());
-
-            if (item.enabled.get())
-            {
-                enabledPositions.add(pos);
-            }
-            else
-            {
-                fallbackPositions.add(pos);
-            }
-        }
-
-        List<Vector3d> positions = enabledPositions.isEmpty() ? fallbackPositions : enabledPositions;
+        List<Vector3d> positions = ReplayMultiTransform.collectSelectionPositions(selected, this.panel.getController().getEntities());
 
         if (positions.isEmpty())
         {

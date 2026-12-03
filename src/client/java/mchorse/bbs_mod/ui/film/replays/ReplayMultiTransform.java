@@ -2,12 +2,14 @@ package mchorse.bbs_mod.ui.film.replays;
 
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import org.joml.Vector3d;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Pure math and batch keyframe helpers for multi-replay selection transforms:
@@ -113,6 +115,18 @@ public final class ReplayMultiTransform
             return;
         }
 
+        if (targets.size() == 1)
+        {
+            ReplayKeyframes keyframes = targets.get(0);
+            float tick = ticks[0];
+
+            keyframes.x.insert(tick, targetCenter.x);
+            keyframes.y.insert(tick, targetCenter.y);
+            keyframes.z.insert(tick, targetCenter.z);
+
+            return;
+        }
+
         Vector3d centroid = computeCentroid(startPositions);
         double dx = targetCenter.x - centroid.x;
         double dy = targetCenter.y - centroid.y;
@@ -128,6 +142,63 @@ public final class ReplayMultiTransform
             keyframes.y.insert(tick, start.y + dy);
             keyframes.z.insert(tick, start.z + dz);
         }
+    }
+
+
+    /**
+     * Collects live world positions for {@code selected}, preferring enabled replays and
+     * falling back to disabled ones when no enabled replay has a live entity.
+     */
+    public static List<Vector3d> collectSelectionPositions(List<Replay> selected, Map<String, IEntity> entities)
+    {
+        List<Vector3d> enabledPositions = new ArrayList<>();
+        List<Vector3d> fallbackPositions = new ArrayList<>();
+
+        if (selected == null || entities == null)
+        {
+            return enabledPositions;
+        }
+
+        for (Replay item : selected)
+        {
+            IEntity entity = entities.get(item.getId());
+
+            if (entity == null)
+            {
+                continue;
+            }
+
+            Vector3d pos = new Vector3d(entity.getX(), entity.getY(), entity.getZ());
+
+            if (item.enabled.get())
+            {
+                enabledPositions.add(pos);
+            }
+            else
+            {
+                fallbackPositions.add(pos);
+            }
+        }
+
+        return enabledPositions.isEmpty() ? fallbackPositions : enabledPositions;
+    }
+
+
+    /**
+     * Pushes a world position straight onto a live entity (current and previous coordinates)
+     * so viewport rendering stays locked to the cursor between 20 Hz ticks.
+     */
+    public static void applyEntityPosition(IEntity entity, double x, double y, double z)
+    {
+        if (entity == null)
+        {
+            return;
+        }
+
+        entity.setPosition(x, y, z);
+        entity.setPrevX(x);
+        entity.setPrevY(y);
+        entity.setPrevZ(z);
     }
 
 
