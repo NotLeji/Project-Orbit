@@ -644,7 +644,7 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
                 }
             }
 
-            if (targets.size() > 1)
+            if (!targets.isEmpty())
             {
                 Vector3d targetCenter = new Vector3d(x, y, z);
                 Vector3d centroid = ReplayMultiTransform.computeCentroid(positions);
@@ -667,26 +667,6 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
                 }
 
                 this.shiftLiveEntities(targets, dx, dy, dz);
-                this.filmPanel.getController().clearPickCache();
-
-                return;
-            }
-
-            if (targets.size() == 1)
-            {
-                Replay single = targets.get(0);
-                Vector3d start = positions.get(0);
-                float tick = ReplayMultiTransform.writeTick(single, cursor);
-
-                this.filmPanel.flushUndo();
-
-                single.keyframes.preNotify(IValueListener.FLAG_UNMERGEABLE);
-                single.keyframes.x.insert(tick, x);
-                single.keyframes.y.insert(tick, y);
-                single.keyframes.z.insert(tick, z);
-                single.keyframes.postNotify();
-
-                this.shiftLiveEntities(targets, x - start.x, y - start.y, z - start.z);
                 this.filmPanel.getController().clearPickCache();
 
                 return;
@@ -728,7 +708,7 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
             return;
         }
 
-        List<Vector3d> positions = this.collectSelectionPositions(selected);
+        List<Vector3d> positions = ReplayMultiTransform.collectSelectionPositions(selected, this.filmPanel.getController().getEntities());
 
         if (positions.isEmpty())
         {
@@ -775,37 +755,6 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
     }
 
 
-    private List<Vector3d> collectSelectionPositions(List<Replay> selected)
-    {
-        Map<String, IEntity> entities = this.filmPanel.getController().getEntities();
-        List<Vector3d> enabledPositions = new ArrayList<>();
-        List<Vector3d> fallbackPositions = new ArrayList<>();
-
-        for (Replay item : selected)
-        {
-            IEntity entity = entities.get(item.getId());
-
-            if (entity == null)
-            {
-                continue;
-            }
-
-            Vector3d pos = new Vector3d(entity.getX(), entity.getY(), entity.getZ());
-
-            if (item.enabled.get())
-            {
-                enabledPositions.add(pos);
-            }
-            else
-            {
-                fallbackPositions.add(pos);
-            }
-        }
-
-        return enabledPositions.isEmpty() ? fallbackPositions : enabledPositions;
-    }
-
-
     private void shiftLiveEntities(List<Replay> replays, double dx, double dy, double dz)
     {
         Map<String, IEntity> entities = this.filmPanel.getController().getEntities();
@@ -816,14 +765,7 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
 
             if (entity != null)
             {
-                double nx = entity.getX() + dx;
-                double ny = entity.getY() + dy;
-                double nz = entity.getZ() + dz;
-
-                entity.setPosition(nx, ny, nz);
-                entity.setPrevX(nx);
-                entity.setPrevY(ny);
-                entity.setPrevZ(nz);
+                ReplayMultiTransform.applyEntityPosition(entity, entity.getX() + dx, entity.getY() + dy, entity.getZ() + dz);
             }
         }
     }

@@ -29,6 +29,8 @@ import java.util.Map;
  */
 public class ReplayViewportMarquee
 {
+    public static final double MIN_HITBOX_SIZE = 0.4D;
+
     private final UIFilmController controller;
     private final Marquee marquee = new Marquee();
     private final List<Replay> baseSelection = new ArrayList<>();
@@ -337,9 +339,9 @@ public class ReplayViewportMarquee
             double y = Lerps.lerp(entity.getPrevY(), entity.getY(), transition) - camY;
             double z = Lerps.lerp(entity.getPrevZ(), entity.getZ(), transition) - camZ;
             AABB box = entity.getPickingHitbox();
-            double w = Math.max(0.4D, box.w);
-            double h = Math.max(0.4D, box.h);
-            double d = Math.max(0.4D, box.d);
+            double w = Math.max(MIN_HITBOX_SIZE, box.w);
+            double h = Math.max(MIN_HITBOX_SIZE, box.h);
+            double d = Math.max(MIN_HITBOX_SIZE, box.d);
 
             if (intersectsBox(viewProj, viewport, band, x - w / 2D, y, z - d / 2D, x + w / 2D, y + h, z + d / 2D))
             {

@@ -1476,9 +1476,9 @@ public class UIFilmController extends UIElement implements GizmoViewport
             double y = Lerps.lerp(entity.getPrevY(), entity.getY(), transition) - cy;
             double z = Lerps.lerp(entity.getPrevZ(), entity.getZ(), transition) - cz;
             AABB box = entity.getPickingHitbox();
-            double w = Math.max(0.4D, box.w);
-            double h = Math.max(0.4D, box.h);
-            double d = Math.max(0.4D, box.d);
+            double w = Math.max(ReplayViewportMarquee.MIN_HITBOX_SIZE, box.w);
+            double h = Math.max(ReplayViewportMarquee.MIN_HITBOX_SIZE, box.h);
+            double d = Math.max(ReplayViewportMarquee.MIN_HITBOX_SIZE, box.d);
 
             Draw.renderBox(stack, x - w / 2D, y, z - d / 2D, w, h, d, accent.r, accent.g, accent.b, 0.85F);
         }
