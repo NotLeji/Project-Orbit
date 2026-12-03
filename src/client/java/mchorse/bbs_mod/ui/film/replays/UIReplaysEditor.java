@@ -41,8 +41,10 @@ import mchorse.bbs_mod.pov.hand.PovHandPicking;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.IValueListener;
 import mchorse.bbs_mod.ui.UIKeys;
+import mchorse.bbs_mod.film.FilmTarget;
 import mchorse.bbs_mod.ui.film.UIClipsPanel;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.controller.UIFilmController;
 import mchorse.bbs_mod.ui.film.replays.overlays.UIAnimationToPoseOverlayPanel;
 import mchorse.bbs_mod.ui.film.replays.overlays.UIBakeIKOverlayPanel;
 import mchorse.bbs_mod.ui.film.replays.overlays.UIKeyframeSheetFilterOverlayPanel;
@@ -1369,14 +1371,31 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
         }
 
         StencilFormFramebuffer stencil = this.filmPanel.getController().getStencil();
+        UIFilmController controller = this.filmPanel.getController();
+        boolean shift = Window.isShiftPressed();
+        boolean ctrl = Window.isCtrlPressed();
+        boolean boneShiftMenu = shift && !Window.isAltPressed() && stencil.hasPicked() && controller.getEditTarget().is(FilmTarget.Kind.BONE);
+
+        if (area.isInside(context) && context.mouseButton == 0 && controller.marquee.canStart() && !boneShiftMenu)
+        {
+            boolean modifierMarquee = shift || (ctrl && !stencil.hasPicked());
+            boolean plainEmptyMarquee = !controller.orbit.enabled && !stencil.hasPicked();
+
+            if (modifierMarquee || plainEmptyMarquee)
+            {
+                controller.marquee.begin(context, shift, -1);
+
+                return true;
+            }
+        }
 
         /* In orbit mode left-drag rotates the camera anywhere, even over a form.
          * The form selection is deferred to release, so a click still selects but a
          * drag orbits instead of being swallowed by the form under the cursor. */
-        if (area.isInside(context) && context.mouseButton == 0 && this.filmPanel.getController().orbit.enabled)
+        if (area.isInside(context) && context.mouseButton == 0 && controller.orbit.enabled)
         {
             this.pendingPick = stencil.hasPicked() ? stencil.getPicked() : null;
-            this.filmPanel.getController().orbit.start(context);
+            controller.orbit.start(context);
 
             return true;
         }

@@ -657,6 +657,32 @@ public class UIReplayList extends UIList<ReplayListEntry>
     }
 
 
+    /**
+     * Replaces the replay selection with {@code replays}, expanding any collapsed category
+     * folders that hold them so every replay row exists in the list.
+     */
+    public void setSelectedReplays(List<Replay> replays)
+    {
+        boolean expanded = false;
+
+        for (Replay replay : replays)
+        {
+            if (replay != null && this.rowOfReplay(replay) == -1)
+            {
+                this.expandTo(Replay.normalizeCategory(replay.category.get()));
+                expanded = true;
+            }
+        }
+
+        if (expanded)
+        {
+            this.refreshReplayList();
+        }
+
+        this.selectReplays(replays);
+    }
+
+
     private void moveAllKeyframesSelected()
     {
         List<Replay> selected = new ArrayList<>(this.getSelectedReplays());

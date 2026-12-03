@@ -43,6 +43,7 @@ import mchorse.bbs_mod.ui.dashboard.textures.UIPixelsEditor;
 import mchorse.bbs_mod.ui.dashboard.textures.data.TextureLayer;
 import mchorse.bbs_mod.utils.pose.Transform;
 import mchorse.bbs_mod.ui.film.controller.ReplayPlacementMath;
+import mchorse.bbs_mod.ui.film.controller.ReplayViewportMarquee;
 import mchorse.bbs_mod.ui.film.replays.ReplayActions;
 import mchorse.bbs_mod.ui.film.replays.ReplayFactory;
 import mchorse.bbs_mod.ui.film.replays.ReplayMultiTransform;
@@ -51,6 +52,7 @@ import mchorse.bbs_mod.ui.film.utils.undo.ValueChangeUndo;
 import mchorse.bbs_mod.ui.forms.FormThumbnailCache;
 import mchorse.bbs_mod.ui.forms.editors.UIFormUndoHandler;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
+import mchorse.bbs_mod.ui.utils.Area;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.categories.Categories;
 import mchorse.bbs_mod.utils.clips.Clip;
@@ -59,6 +61,7 @@ import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.resources.Pixels;
 import mchorse.bbs_mod.utils.resources.PlayerSkins;
 import mchorse.bbs_mod.utils.undo.UndoManager;
+import org.joml.Matrix4f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
@@ -93,6 +96,7 @@ public class EditorToolsTest
         testDuplicateToTotalAndSync();
         testReplayPlacement();
         testReplayMultiTransform();
+        testReplayViewportMarquee();
         testPerformanceOptimizations();
         mchorse.bbs_mod.camera.clips.ProceduralShakeClipTest.main(args);
         mchorse.bbs_mod.camera.clips.ScreenClipsTest.main(args);
@@ -805,6 +809,36 @@ public class EditorToolsTest
             && Math.abs(bx.get() - 5F) < 1e-6F
             && Math.abs(ux.get() - 99F) < 1e-6F,
             "single undo restores all dragged replays to their pre-drag positions");
+    }
+
+
+    private static void testReplayViewportMarquee()
+    {
+        Area viewport = new Area(100, 50, 800, 600);
+        Matrix4f projection = new Matrix4f().perspective((float) Math.toRadians(60D), 800F / 600F, 0.1F, 100F);
+        Matrix4f view = new Matrix4f().identity();
+        Matrix4f viewProj = new Matrix4f(projection).mul(view);
+
+        Area centerBand = new Area(450, 300, 100, 100);
+        Area leftBand = new Area(110, 250, 120, 150);
+
+        check(ReplayViewportMarquee.intersectsBox(viewProj, viewport, centerBand, -0.3D, -0.5D, -5.3D, 0.3D, 0.5D, -4.7D),
+            "replay centered in front of camera intersects center marquee band");
+        check(!ReplayViewportMarquee.intersectsBox(viewProj, viewport, leftBand, -0.3D, -0.5D, -5.3D, 0.3D, 0.5D, -4.7D),
+            "replay centered in front of camera does not intersect far-left marquee band");
+        check(!ReplayViewportMarquee.intersectsBox(viewProj, viewport, centerBand, -0.3D, -0.5D, 4.7D, 0.3D, 0.5D, 5.3D),
+            "replay behind camera never intersects marquee band");
+
+        Object a = new Object();
+        Object b = new Object();
+        Object c = new Object();
+        List<Object> replaced = ReplayViewportMarquee.mergeSelection(List.of(a), List.of(b, c), false);
+        List<Object> added = ReplayViewportMarquee.mergeSelection(List.of(a, b), List.of(b, c), true);
+
+        check(replaced.size() == 2 && replaced.get(0) == b && replaced.get(1) == c,
+            "non-additive marquee replaces selection with boxed replays");
+        check(added.size() == 3 && added.get(0) == a && added.get(1) == b && added.get(2) == c,
+            "additive marquee preserves base selection and appends new replays without duplicates");
     }
 
 

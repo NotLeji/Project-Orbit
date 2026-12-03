@@ -142,6 +142,9 @@ public class UIFilmController extends UIElement implements GizmoViewport
     /** The pick buffer the viewport is hit-tested against, and what it currently reports. */
     public final FilmStencilPicker picker = new FilmStencilPicker(this);
 
+    /** Rubber-band box selection for replays in the viewport while in the Replay Editor tab. */
+    public final ReplayViewportMarquee marquee = new ReplayViewportMarquee(this);
+
     /** Axiom-style cursor raycast replay placement. */
     public final ReplayPlacementTool placement = new ReplayPlacementTool(this);
 
@@ -378,7 +381,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
     /**
      * Whether {@code replay} is enabled, has a live entity, and is visible in the focused pane.
      */
-    private boolean isReplayLiveInFocusedPane(Replay replay, IEntity entity)
+    boolean isReplayLiveInFocusedPane(Replay replay, IEntity entity)
     {
         if (replay == null || entity == null || !replay.enabled.get())
         {
@@ -861,7 +864,11 @@ public class UIFilmController extends UIElement implements GizmoViewport
         /* Shift or Alt pick the replay */
         if (context.mouseButton == 0 && this.picker.getHoveredReplayIndex() >= 0)
         {
-            if (Window.isShiftPressed())
+            if (Window.isShiftPressed() && this.marquee.canStart())
+            {
+                this.marquee.begin(context, true, this.picker.getHoveredReplayIndex());
+            }
+            else if (Window.isShiftPressed())
             {
                 this.togglePickReplay(this.picker.getHoveredReplayIndex());
             }
@@ -943,7 +950,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
     }
 
 
-    private void togglePickReplay(int index)
+    void togglePickReplay(int index)
     {
         List<Replay> replays = this.panel.getData().replays.getList();
 
@@ -986,6 +993,11 @@ public class UIFilmController extends UIElement implements GizmoViewport
             return true;
         }
 
+        if (this.marquee.release(context))
+        {
+            return true;
+        }
+
         boolean consumed = this.gizmo.mouseReleased(context);
 
         consumed = this.orbitGizmo.mouseReleased(context) || consumed;
@@ -1008,6 +1020,13 @@ public class UIFilmController extends UIElement implements GizmoViewport
     protected boolean subKeyPressed(UIContext context)
     {
         for (var tool : this.addonTools) if (tool.key(context)) return true;
+
+        if (this.marquee.isPressed() && context.isPressed(GLFW.GLFW_KEY_ESCAPE))
+        {
+            this.marquee.cancel();
+
+            return true;
+        }
 
         if (this.placement.isActive() && !context.isFocused() && context.isPressed(GLFW.GLFW_KEY_ESCAPE))
         {
@@ -1310,6 +1329,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
     public void renderHUD(UIContext context, PreviewHud hud, Area navBlock)
     {
         for (var tool : this.addonTools) tool.updateTool(context);
+        this.marquee.render(context);
         this.hud.render(context, hud, navBlock);
     }
 

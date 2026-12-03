@@ -179,7 +179,10 @@ public class FilmStencilPicker
      */
     public boolean isMultiSelectMode()
     {
-        if (this.isPickingTarget() || !Window.isShiftPressed())
+        if (this.isPickingTarget()
+            || !Window.isShiftPressed()
+            || !this.controller.panel.isReplayEditorSelected()
+            || this.controller.marquee.isActive())
         {
             return false;
         }
