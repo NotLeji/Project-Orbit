@@ -339,33 +339,10 @@ public class UIColorMaskGizmo
     {
         int mx = context.mouseX;
         int my = context.mouseY;
-        List<ColorMaskData.BezierNode> nodes = entry.nodes;
 
-        /* Right-click on pin deletes it */
         if (context.mouseButton == 1)
         {
-            for (int i = 0; i < nodes.size(); i++)
-            {
-                int nx = (int) Math.round(area.x + nodes.get(i).x * area.w);
-                int ny = (int) Math.round(area.y + nodes.get(i).y * area.h);
-
-                if (this.isNear(mx, my, nx, ny, 8))
-                {
-                    ColorMaskData updated = data.copy();
-                    ColorMaskData.MaskEntry copyEntry = this.getSelectedEntry(clip, updated);
-
-                    if (copyEntry != null && i < copyEntry.nodes.size())
-                    {
-                        copyEntry.nodes.remove(i);
-                        clip.selectedMaskNodeIndex = Math.min(i, copyEntry.nodes.size() - 1);
-                        this.commitMaskData(clip, updated, context.getTransition(), true);
-                    }
-
-                    return true;
-                }
-            }
-
-            return false;
+            return this.tryRemovePinOnRightClick(clip, data, entry, area, mx, my, context.getTransition());
         }
 
         if (context.mouseButton != 0)
@@ -373,7 +350,81 @@ public class UIColorMaskGizmo
             return false;
         }
 
-        /* 1. Hit-test tangent handles first */
+        if (this.tryClickTangentHandle(clip, entry, area, mx, my))
+        {
+            return true;
+        }
+
+        if (this.tryClickExistingPin(clip, data, entry, area, mx, my, context.getTransition()))
+        {
+            return true;
+        }
+
+        float clickNx = MathUtils.clamp((mx - area.x) / (float) area.w, 0F, 1F);
+        float clickNy = MathUtils.clamp((my - area.y) / (float) area.h, 0F, 1F);
+        int insertAfter = this.findClosestSegment(entry, area, mx, my, 6D);
+        ColorMaskData updated = data.copy();
+        ColorMaskData.MaskEntry copyEntry = this.getSelectedEntry(clip, updated);
+
+        if (copyEntry == null)
+        {
+            return false;
+        }
+
+        if (insertAfter >= 0)
+        {
+            int insertIdx = insertAfter + 1;
+
+            copyEntry.nodes.add(insertIdx, new ColorMaskData.BezierNode(clickNx, clickNy));
+            clip.selectedMaskNodeIndex = insertIdx;
+            this.dragMode = MODE_NODE_POS;
+        }
+        else
+        {
+            copyEntry.nodes.add(new ColorMaskData.BezierNode(clickNx, clickNy));
+            clip.selectedMaskNodeIndex = copyEntry.nodes.size() - 1;
+            this.dragMode = MODE_PULL_HANDLE;
+        }
+
+        this.commitMaskData(clip, updated, context.getTransition(), false);
+
+        return true;
+    }
+
+
+    private boolean tryRemovePinOnRightClick(ColorClip clip, ColorMaskData data, ColorMaskData.MaskEntry entry, Area area, int mx, int my, float transition)
+    {
+        List<ColorMaskData.BezierNode> nodes = entry.nodes;
+
+        for (int i = 0; i < nodes.size(); i++)
+        {
+            int nx = (int) Math.round(area.x + nodes.get(i).x * area.w);
+            int ny = (int) Math.round(area.y + nodes.get(i).y * area.h);
+
+            if (this.isNear(mx, my, nx, ny, 8))
+            {
+                ColorMaskData updated = data.copy();
+                ColorMaskData.MaskEntry copyEntry = this.getSelectedEntry(clip, updated);
+
+                if (copyEntry != null && i < copyEntry.nodes.size())
+                {
+                    copyEntry.nodes.remove(i);
+                    clip.selectedMaskNodeIndex = Math.min(i, copyEntry.nodes.size() - 1);
+                    this.commitMaskData(clip, updated, transition, true);
+                }
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+
+    private boolean tryClickTangentHandle(ColorClip clip, ColorMaskData.MaskEntry entry, Area area, int mx, int my)
+    {
+        List<ColorMaskData.BezierNode> nodes = entry.nodes;
+
         for (int i = 0; i < nodes.size(); i++)
         {
             ColorMaskData.BezierNode node = nodes.get(i);
@@ -407,7 +458,14 @@ public class UIColorMaskGizmo
             }
         }
 
-        /* 2. Hit-test existing pins (double-click toggles Smooth/Corner) */
+        return false;
+    }
+
+
+    private boolean tryClickExistingPin(ColorClip clip, ColorMaskData data, ColorMaskData.MaskEntry entry, Area area, int mx, int my, float transition)
+    {
+        List<ColorMaskData.BezierNode> nodes = entry.nodes;
+
         for (int i = 0; i < nodes.size(); i++)
         {
             int nx = (int) Math.round(area.x + nodes.get(i).x * area.w);
@@ -435,7 +493,7 @@ public class UIColorMaskGizmo
                             ColorMaskData.autoSmoothNode(copyEntry.nodes, i, copyEntry.closed);
                         }
 
-                        this.commitMaskData(clip, updated, context.getTransition(), true);
+                        this.commitMaskData(clip, updated, transition, true);
                     }
 
                     return true;
@@ -447,42 +505,7 @@ public class UIColorMaskGizmo
             }
         }
 
-        /* 3. Hit-test curve segments to insert a new pin on the edge */
-        float clickNx = MathUtils.clamp((mx - area.x) / (float) area.w, 0F, 1F);
-        float clickNy = MathUtils.clamp((my - area.y) / (float) area.h, 0F, 1F);
-        int insertAfter = this.findClosestSegment(entry, area, mx, my, 6D);
-
-        if (insertAfter >= 0)
-        {
-            ColorMaskData updated = data.copy();
-            ColorMaskData.MaskEntry copyEntry = this.getSelectedEntry(clip, updated);
-
-            if (copyEntry != null)
-            {
-                int insertIdx = insertAfter + 1;
-
-                copyEntry.nodes.add(insertIdx, new ColorMaskData.BezierNode(clickNx, clickNy));
-                clip.selectedMaskNodeIndex = insertIdx;
-                this.dragMode = MODE_NODE_POS;
-                this.commitMaskData(clip, updated, context.getTransition(), false);
-            }
-
-            return true;
-        }
-
-        /* 4. Click empty space: append pin & pull smooth Bezier handles if dragged */
-        ColorMaskData updated = data.copy();
-        ColorMaskData.MaskEntry copyEntry = this.getSelectedEntry(clip, updated);
-
-        if (copyEntry != null)
-        {
-            copyEntry.nodes.add(new ColorMaskData.BezierNode(clickNx, clickNy));
-            clip.selectedMaskNodeIndex = copyEntry.nodes.size() - 1;
-            this.dragMode = MODE_PULL_HANDLE;
-            this.commitMaskData(clip, updated, context.getTransition(), false);
-        }
-
-        return true;
+        return false;
     }
 
 

@@ -365,7 +365,7 @@ public class McpProtocol
                 || "markers_list".equals(action) || "categories_list".equals(action);
             case "bbs_clip" -> "types".equals(action) || "list".equals(action) || "get".equals(action)
                 || "audio_assets".equals(action)
-                || (("path".equals(action) || "clip_keyframe".equals(action)) && "list".equals(subAction));
+                || (("path".equals(action) || "clip_keyframe".equals(action) || "mask".equals(action)) && "list".equals(subAction));
             case "bbs_keyframe" -> "list".equals(action) || "tracks".equals(action);
             case "bbs_actor" -> "list".equals(action) || "get".equals(action);
             case "bbs_form" -> "types".equals(action) || "models".equals(action) || "model_inspect".equals(action)
