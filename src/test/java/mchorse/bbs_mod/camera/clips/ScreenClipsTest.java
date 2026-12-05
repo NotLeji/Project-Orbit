@@ -1288,6 +1288,43 @@ public class ScreenClipsTest
             && multiRound.masksChannel.getKeyframes().size() == 2
             && Math.abs(multiRound.masksChannel.interpolate(5F).getMasks().get(1).nodes.get(0).x - 0.3F) < 1e-4F,
             "ColorClip round-trips multi-mask data and masksChannel keyframes");
+
+        /* Per-point smoothness on Pen/Bezier mask pins */
+        ColorMaskData.MaskEntry pen = new ColorMaskData.MaskEntry(ColorMaskShape.PATH, "Pen");
+
+        pen.nodes.add(new ColorMaskData.BezierNode(0.2F, 0.2F));
+        pen.nodes.add(new ColorMaskData.BezierNode(0.8F, 0.2F));
+        pen.nodes.add(new ColorMaskData.BezierNode(0.5F, 0.8F));
+
+        ColorMaskData.applyNodeSmoothness(pen.nodes, 0, true, 0.5F);
+        ColorMaskData.applyNodeSmoothness(pen.nodes, 1, true, 2.0F);
+        ColorMaskData.applyNodeSmoothness(pen.nodes, 2, true, 0F);
+
+        check(pen.nodes.get(0).smooth && Math.abs(pen.nodes.get(0).smoothness - 0.5F) < 1e-4F
+            && pen.nodes.get(1).smooth && Math.abs(pen.nodes.get(1).smoothness - 2.0F) < 1e-4F
+            && !pen.nodes.get(2).smooth && Math.abs(pen.nodes.get(2).smoothness) < 1e-4F
+            && Math.abs(pen.nodes.get(2).outX) < 1e-5F && Math.abs(pen.nodes.get(2).outY) < 1e-5F,
+            "Per-point applyNodeSmoothness sets independent smoothness per pin without affecting other pins");
+
+        ColorMaskData penA = new ColorMaskData();
+        ColorMaskData penB = new ColorMaskData();
+        ColorMaskData.MaskEntry penCopyB = pen.copy();
+
+        ColorMaskData.applyNodeSmoothness(penCopyB.nodes, 0, true, 1.5F);
+        penA.getMasks().add(pen);
+        penB.getMasks().add(penCopyB);
+
+        ColorMaskData penMid = ColorMaskKeyframeFactory.INSTANCE.interpolate(penA, penA, penB, penB, Interpolations.LINEAR, 0.5F);
+
+        check(Math.abs(penMid.getMasks().get(0).nodes.get(0).smoothness - 1.0F) < 1e-4F,
+            "ColorMaskKeyframeFactory interpolates per-point smoothness across keyframes");
+
+        ColorMaskData penRound = new ColorMaskData();
+
+        penRound.fromData(penA.toData());
+        check(Math.abs(penRound.getMasks().get(0).nodes.get(0).smoothness - 0.5F) < 1e-4F
+            && Math.abs(penRound.getMasks().get(0).nodes.get(1).smoothness - 2.0F) < 1e-4F,
+            "ColorMaskData round-trips per-point Bezier smoothness");
     }
 
 

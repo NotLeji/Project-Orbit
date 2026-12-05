@@ -22,50 +22,39 @@ public class ColorMaskData
 
     public static void autoSmoothNodes(List<BezierNode> nodes, boolean closed)
     {
-        int n = nodes.size();
-
-        if (n < 2)
+        for (int i = 0; i < nodes.size(); i++)
         {
-            return;
-        }
-
-        for (int i = 0; i < n; i++)
-        {
-            BezierNode cur = nodes.get(i);
-            BezierNode prev = nodes.get((i - 1 + n) % n);
-            BezierNode next = nodes.get((i + 1) % n);
-
-            if (!closed && i == 0)
-            {
-                prev = cur;
-            }
-            else if (!closed && i == n - 1)
-            {
-                next = cur;
-            }
-
-            float tx = (next.x - prev.x) * 0.2F;
-            float ty = (next.y - prev.y) * 0.2F;
-
-            cur.inX = -tx;
-            cur.inY = -ty;
-            cur.outX = tx;
-            cur.outY = ty;
-            cur.smooth = true;
+            applyNodeSmoothness(nodes, i, closed, 1F);
         }
     }
 
 
     public static void autoSmoothNode(List<BezierNode> nodes, int index, boolean closed)
     {
+        applyNodeSmoothness(nodes, index, closed, 1F);
+    }
+
+
+    public static void applyNodeSmoothness(List<BezierNode> nodes, int index, boolean closed, float smoothness)
+    {
         int n = nodes.size();
 
-        if (n < 2 || index < 0 || index >= n)
+        if (n == 0 || index < 0 || index >= n)
         {
             return;
         }
 
         BezierNode cur = nodes.get(index);
+        float s = MathUtils.clamp(smoothness, 0F, 2F);
+
+        if (s <= 1.0e-4F || n < 2)
+        {
+            cur.makeCorner();
+            cur.smoothness = s;
+
+            return;
+        }
+
         BezierNode prev = nodes.get((index - 1 + n) % n);
         BezierNode next = nodes.get((index + 1) % n);
 
@@ -78,14 +67,15 @@ public class ColorMaskData
             next = cur;
         }
 
-        float tx = (next.x - prev.x) * 0.2F;
-        float ty = (next.y - prev.y) * 0.2F;
+        float tx = (next.x - prev.x) * 0.2F * s;
+        float ty = (next.y - prev.y) * 0.2F * s;
 
         cur.inX = -tx;
         cur.inY = -ty;
         cur.outX = tx;
         cur.outY = ty;
         cur.smooth = true;
+        cur.smoothness = s;
     }
 
 
@@ -196,6 +186,7 @@ public class ColorMaskData
         public float outX;
         public float outY;
         public boolean smooth;
+        public float smoothness;
 
 
         public BezierNode()
@@ -211,6 +202,12 @@ public class ColorMaskData
 
         public BezierNode(float x, float y, float inX, float inY, float outX, float outY, boolean smooth)
         {
+            this(x, y, inX, inY, outX, outY, smooth, smooth ? 1F : 0F);
+        }
+
+
+        public BezierNode(float x, float y, float inX, float inY, float outX, float outY, boolean smooth, float smoothness)
+        {
             this.x = x;
             this.y = y;
             this.inX = inX;
@@ -218,12 +215,13 @@ public class ColorMaskData
             this.outX = outX;
             this.outY = outY;
             this.smooth = smooth;
+            this.smoothness = smoothness;
         }
 
 
         public BezierNode copy()
         {
-            return new BezierNode(this.x, this.y, this.inX, this.inY, this.outX, this.outY, this.smooth);
+            return new BezierNode(this.x, this.y, this.inX, this.inY, this.outX, this.outY, this.smooth, this.smoothness);
         }
 
 
@@ -234,6 +232,7 @@ public class ColorMaskData
             this.outX = 0F;
             this.outY = 0F;
             this.smooth = false;
+            this.smoothness = 0F;
         }
 
 
@@ -248,6 +247,7 @@ public class ColorMaskData
             map.putFloat("outX", this.outX);
             map.putFloat("outY", this.outY);
             map.putBool("smooth", this.smooth);
+            map.putFloat("smoothness", this.smoothness);
 
             return map;
         }
@@ -262,6 +262,7 @@ public class ColorMaskData
             this.outX = map.getFloat("outX");
             this.outY = map.getFloat("outY");
             this.smooth = map.getBool("smooth");
+            this.smoothness = map.has("smoothness") ? MathUtils.clamp(map.getFloat("smoothness"), 0F, 2F) : (this.smooth ? 1F : 0F);
         }
 
 
@@ -284,14 +285,15 @@ public class ColorMaskData
                 && Float.compare(this.inY, o.inY) == 0
                 && Float.compare(this.outX, o.outX) == 0
                 && Float.compare(this.outY, o.outY) == 0
-                && this.smooth == o.smooth;
+                && this.smooth == o.smooth
+                && Float.compare(this.smoothness, o.smoothness) == 0;
         }
 
 
         @Override
         public int hashCode()
         {
-            return Objects.hash(this.x, this.y, this.inX, this.inY, this.outX, this.outY, this.smooth);
+            return Objects.hash(this.x, this.y, this.inX, this.inY, this.outX, this.outY, this.smooth, this.smoothness);
         }
     }
 

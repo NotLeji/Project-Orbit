@@ -142,7 +142,8 @@ public class ColorMaskKeyframeFactory implements IKeyframeFactory<ColorMaskData>
                     lerp(nPre.inY, nA.inY, nB.inY, nPost.inY, interp, x),
                     lerp(nPre.outX, nA.outX, nB.outX, nPost.outX, interp, x),
                     lerp(nPre.outY, nA.outY, nB.outY, nPost.outY, interp, x),
-                    x < 0.5F ? nA.smooth : nB.smooth
+                    x < 0.5F ? nA.smooth : nB.smooth,
+                    MathUtils.clamp(lerp(nPre.smoothness, nA.smoothness, nB.smoothness, nPost.smoothness, interp, x), 0F, 2F)
                 ));
             }
         }

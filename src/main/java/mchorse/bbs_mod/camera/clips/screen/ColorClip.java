@@ -91,6 +91,7 @@ public class ColorClip extends CameraClip
     public final ValueDouble maskOpacity = new ValueDouble("maskOpacity", DEFAULT_MASK_OPACITY, 0D, 1D);
     public final BaseKeyframeFactoryValue<ColorMaskData> masks = new BaseKeyframeFactoryValue<>("masks", KeyframeFactories.COLOR_MASKS, new ColorMaskData());
     public transient int selectedMaskIndex;
+    public transient int selectedMaskNodeIndex = -1;
 
     /* Legacy 14 root keyframe channels */
     public ValueInt overlayColor = new ValueInt("overlayColor", Colors.A100);

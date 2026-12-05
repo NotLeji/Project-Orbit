@@ -37,7 +37,6 @@ public class UIColorMaskGizmo
     private final DoubleClick<Integer> nodeDoubleClick = new DoubleClick<>(true);
 
     private int dragMode;
-    private int selectedNode = -1;
     private double startRatio = 1D;
 
 
@@ -50,7 +49,6 @@ public class UIColorMaskGizmo
     public void reset()
     {
         this.dragMode = MODE_NONE;
-        this.selectedNode = -1;
     }
 
 
@@ -108,7 +106,7 @@ public class UIColorMaskGizmo
 
         ColorClip clip = this.getActiveClip();
 
-        if (clip == null || this.selectedNode < 0)
+        if (clip == null || clip.selectedMaskNodeIndex < 0)
         {
             return false;
         }
@@ -116,13 +114,13 @@ public class UIColorMaskGizmo
         ColorMaskData data = this.readMaskData(clip, context.getTransition()).copy();
         ColorMaskData.MaskEntry entry = this.getSelectedEntry(clip, data);
 
-        if (entry == null || entry.shape != ColorMaskShape.PATH || this.selectedNode >= entry.nodes.size())
+        if (entry == null || entry.shape != ColorMaskShape.PATH || clip.selectedMaskNodeIndex >= entry.nodes.size())
         {
             return false;
         }
 
-        entry.nodes.remove(this.selectedNode);
-        this.selectedNode = Math.min(this.selectedNode, entry.nodes.size() - 1);
+        entry.nodes.remove(clip.selectedMaskNodeIndex);
+        clip.selectedMaskNodeIndex = Math.min(clip.selectedMaskNodeIndex, entry.nodes.size() - 1);
         this.commitMaskData(clip, data, context.getTransition(), true);
 
         return true;
@@ -180,7 +178,7 @@ public class UIColorMaskGizmo
 
             if (entry.shape == ColorMaskShape.PATH)
             {
-                this.renderPath(context, area, entry, color, isSelected);
+                this.renderPath(context, area, entry, color, isSelected, clip.selectedMaskNodeIndex);
             }
             else
             {
@@ -254,7 +252,7 @@ public class UIColorMaskGizmo
     }
 
 
-    private void renderPath(UIContext context, Area area, ColorMaskData.MaskEntry entry, int color, boolean isSelected)
+    private void renderPath(UIContext context, Area area, ColorMaskData.MaskEntry entry, int color, boolean isSelected, int selectedNode)
     {
         List<ColorMaskData.BezierNode> nodes = entry.nodes;
         int n = nodes.size();
@@ -300,7 +298,7 @@ public class UIColorMaskGizmo
             ColorMaskData.BezierNode node = nodes.get(i);
             int nx = (int) Math.round(area.x + node.x * area.w);
             int ny = (int) Math.round(area.y + node.y * area.h);
-            boolean active = i == this.selectedNode;
+            boolean active = i == selectedNode;
 
             if (active || Math.abs(node.inX) > 1.0e-4F || Math.abs(node.inY) > 1.0e-4F || Math.abs(node.outX) > 1.0e-4F || Math.abs(node.outY) > 1.0e-4F)
             {
@@ -359,7 +357,7 @@ public class UIColorMaskGizmo
                     if (copyEntry != null && i < copyEntry.nodes.size())
                     {
                         copyEntry.nodes.remove(i);
-                        this.selectedNode = Math.min(i, copyEntry.nodes.size() - 1);
+                        clip.selectedMaskNodeIndex = Math.min(i, copyEntry.nodes.size() - 1);
                         this.commitMaskData(clip, updated, context.getTransition(), true);
                     }
 
@@ -387,7 +385,7 @@ public class UIColorMaskGizmo
 
                 if (this.isNear(mx, my, hx, hy, 7))
                 {
-                    this.selectedNode = i;
+                    clip.selectedMaskNodeIndex = i;
                     this.dragMode = MODE_NODE_IN;
 
                     return true;
@@ -401,7 +399,7 @@ public class UIColorMaskGizmo
 
                 if (this.isNear(mx, my, hx, hy, 7))
                 {
-                    this.selectedNode = i;
+                    clip.selectedMaskNodeIndex = i;
                     this.dragMode = MODE_NODE_OUT;
 
                     return true;
@@ -417,7 +415,7 @@ public class UIColorMaskGizmo
 
             if (this.isNear(mx, my, nx, ny, 8))
             {
-                this.selectedNode = i;
+                clip.selectedMaskNodeIndex = i;
 
                 if (this.nodeDoubleClick.hit(i))
                 {
@@ -464,7 +462,7 @@ public class UIColorMaskGizmo
                 int insertIdx = insertAfter + 1;
 
                 copyEntry.nodes.add(insertIdx, new ColorMaskData.BezierNode(clickNx, clickNy));
-                this.selectedNode = insertIdx;
+                clip.selectedMaskNodeIndex = insertIdx;
                 this.dragMode = MODE_NODE_POS;
                 this.commitMaskData(clip, updated, context.getTransition(), false);
             }
@@ -479,7 +477,7 @@ public class UIColorMaskGizmo
         if (copyEntry != null)
         {
             copyEntry.nodes.add(new ColorMaskData.BezierNode(clickNx, clickNy));
-            this.selectedNode = copyEntry.nodes.size() - 1;
+            clip.selectedMaskNodeIndex = copyEntry.nodes.size() - 1;
             this.dragMode = MODE_PULL_HANDLE;
             this.commitMaskData(clip, updated, context.getTransition(), false);
         }
@@ -595,7 +593,7 @@ public class UIColorMaskGizmo
 
         if (this.dragMode >= MODE_NODE_POS)
         {
-            this.applyPathDrag(entry, area, mouseX, mouseY);
+            this.applyPathDrag(clip, entry, area, mouseX, mouseY);
             this.commitMaskData(clip, data, transition, false);
 
             return;
@@ -673,14 +671,14 @@ public class UIColorMaskGizmo
     }
 
 
-    private void applyPathDrag(ColorMaskData.MaskEntry entry, Area area, int mouseX, int mouseY)
+    private void applyPathDrag(ColorClip clip, ColorMaskData.MaskEntry entry, Area area, int mouseX, int mouseY)
     {
-        if (this.selectedNode < 0 || this.selectedNode >= entry.nodes.size())
+        if (clip.selectedMaskNodeIndex < 0 || clip.selectedMaskNodeIndex >= entry.nodes.size())
         {
             return;
         }
 
-        ColorMaskData.BezierNode node = entry.nodes.get(this.selectedNode);
+        ColorMaskData.BezierNode node = entry.nodes.get(clip.selectedMaskNodeIndex);
         float nx = MathUtils.clamp((mouseX - area.x) / (float) area.w, -0.5F, 1.5F);
         float ny = MathUtils.clamp((mouseY - area.y) / (float) area.h, -0.5F, 1.5F);
 
@@ -701,6 +699,7 @@ public class UIColorMaskGizmo
                 node.inX = -ox;
                 node.inY = -oy;
                 node.smooth = true;
+                node.smoothness = 1F;
             }
         }
         else if (this.dragMode == MODE_NODE_IN)

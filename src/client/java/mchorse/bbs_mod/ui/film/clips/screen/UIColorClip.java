@@ -10,6 +10,7 @@ import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.settings.values.numeric.ValueDouble;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
+import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.UISection;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
@@ -22,6 +23,7 @@ import mchorse.bbs_mod.ui.framework.elements.input.color.UIColorCurves;
 import mchorse.bbs_mod.ui.framework.elements.input.color.UIColorWheel;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.framework.elements.input.list.UIStringList;
+import mchorse.bbs_mod.ui.framework.elements.utils.UILabel;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.UIConstants;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
@@ -92,10 +94,16 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
     public UIButton maskSmoothAll;
     public UIButton maskCornerAll;
     public UIButton maskClearPins;
+    public UIIcon maskPrevPin;
+    public UIIcon maskNextPin;
+    public UILabel maskPinLabel;
+    public UITrackpad maskPinSmooth;
     private UIElement maskOptions;
     private UIElement maskShapeControls;
     private UIElement maskSizeRow;
     private UIElement maskPathControls;
+    private UIElement maskPinRow;
+    private int lastSyncedNodeIndex = Integer.MIN_VALUE;
 
     public UIColor overlayColor;
     public UITrackpad overlayAlpha;
@@ -496,8 +504,74 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
         }));
         this.maskCornerAll.tooltip(IKey.raw("Convert all pins to sharp corners"));
 
-        this.maskClearPins = new UIButton(IKey.raw("Clear"), (b) -> this.mutateSelectedMask((e) -> e.nodes.clear()));
+        this.maskClearPins = new UIButton(IKey.raw("Clear"), (b) -> this.mutateSelectedMask((e) ->
+        {
+            e.nodes.clear();
+            this.clip.selectedMaskNodeIndex = -1;
+        }));
         this.maskClearPins.tooltip(IKey.raw("Remove all pins from this Pen/Bezier path"));
+
+        this.maskPrevPin = new UIIcon(Icons.MOVE_LEFT, (b) -> this.stepSelectedPin(-1));
+        this.maskPrevPin.tooltip(IKey.raw("Select previous Pen pin"));
+        this.maskNextPin = new UIIcon(Icons.MOVE_RIGHT, (b) -> this.stepSelectedPin(1));
+        this.maskNextPin.tooltip(IKey.raw("Select next Pen pin"));
+        this.maskPinLabel = UI.label(IKey.raw("Pin 1/1")).labelAnchor(0.5F, 0.5F);
+        this.maskPinSmooth = new UITrackpad((v) -> this.mutateSelectedMask((e) ->
+        {
+            int nodeIdx = this.resolveSelectedNodeIndex(e);
+
+            if (nodeIdx >= 0)
+            {
+                ColorMaskData.applyNodeSmoothness(e.nodes, nodeIdx, e.closed, v.floatValue());
+            }
+        })).limit(0D, 2D).values(0.05D, 0.01D, 0.2D);
+        this.maskPinSmooth.tooltip(IKey.raw("Smoothness of the selected Pen pin (0.0 = sharp corner, 1.0 = smooth, 2.0 = wide curve)"));
+    }
+
+
+    private int resolveSelectedNodeIndex(ColorMaskData.MaskEntry entry)
+    {
+        if (entry == null || entry.nodes.isEmpty())
+        {
+            this.clip.selectedMaskNodeIndex = -1;
+
+            return -1;
+        }
+
+        int idx = this.clip.selectedMaskNodeIndex;
+
+        if (idx < 0 || idx >= entry.nodes.size())
+        {
+            idx = 0;
+            this.clip.selectedMaskNodeIndex = 0;
+        }
+
+        return idx;
+    }
+
+
+    private void stepSelectedPin(int delta)
+    {
+        ColorMaskData data = this.readActiveMaskData();
+        int maskIdx = this.clip.selectedMaskIndex;
+
+        if (maskIdx < 0 || maskIdx >= data.getMasks().size())
+        {
+            return;
+        }
+
+        ColorMaskData.MaskEntry entry = data.getMasks().get(maskIdx);
+        int count = entry.nodes.size();
+
+        if (count == 0)
+        {
+            return;
+        }
+
+        int cur = this.resolveSelectedNodeIndex(entry);
+
+        this.clip.selectedMaskNodeIndex = (cur + delta + count) % count;
+        this.fillSelectedPinUI(entry);
     }
 
 
@@ -650,7 +724,18 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
             UI.labelRow(IKey.raw("Rotation"), this.maskRotation),
             UI.labelRow(IKey.raw("Center"), UI.row(UIConstants.MARGIN, 0, UIConstants.CONTROL_HEIGHT, this.maskCenterX, this.maskCenterY))
         );
-        this.maskPathControls = UI.row(UIConstants.MARGIN, 0, UIConstants.CONTROL_HEIGHT, this.maskSmoothAll, this.maskCornerAll, this.maskClearPins);
+        this.maskPinRow = UI.column(
+            UIConstants.MARGIN,
+            0,
+            UI.row(UIConstants.MARGIN, 0, UIConstants.CONTROL_HEIGHT, this.maskPrevPin, this.maskPinLabel, this.maskNextPin),
+            UI.labelRow(IKey.raw("Pin Smooth"), this.maskPinSmooth)
+        );
+        this.maskPathControls = UI.column(
+            UIConstants.MARGIN,
+            0,
+            UI.row(UIConstants.MARGIN, 0, UIConstants.CONTROL_HEIGHT, this.maskSmoothAll, this.maskCornerAll, this.maskClearPins),
+            this.maskPinRow
+        );
         this.maskOptions = UI.column(
             UIConstants.MARGIN,
             0,
@@ -757,7 +842,56 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
         this.maskShapeControls.setVisible(!isPath);
         this.maskSizeRow.setVisible(!isPath && active.shape != ColorMaskShape.LINEAR);
         this.maskPathControls.setVisible(isPath);
+        this.fillSelectedPinUI(isPath ? active : null);
         this.panels.resize();
+    }
+
+
+    private void fillSelectedPinUI(ColorMaskData.MaskEntry entry)
+    {
+        if (this.maskPinRow == null)
+        {
+            return;
+        }
+
+        boolean hasPins = entry != null && entry.shape == ColorMaskShape.PATH && !entry.nodes.isEmpty();
+
+        this.maskPinRow.setVisible(hasPins);
+
+        if (!hasPins)
+        {
+            this.lastSyncedNodeIndex = -1;
+
+            return;
+        }
+
+        int nodeIdx = this.resolveSelectedNodeIndex(entry);
+
+        this.lastSyncedNodeIndex = nodeIdx;
+        this.maskPinLabel.label = IKey.raw("Pin " + (nodeIdx + 1) + "/" + entry.nodes.size());
+
+        if (!this.maskPinSmooth.isUserEditing())
+        {
+            this.maskPinSmooth.setValue(entry.nodes.get(nodeIdx).smoothness);
+        }
+    }
+
+
+    @Override
+    public void render(UIContext context)
+    {
+        if (this.clip.selectedMaskNodeIndex != this.lastSyncedNodeIndex)
+        {
+            ColorMaskData data = this.readActiveMaskData();
+            int idx = this.clip.selectedMaskIndex;
+
+            if (idx >= 0 && idx < data.getMasks().size())
+            {
+                this.fillSelectedPinUI(data.getMasks().get(idx));
+            }
+        }
+
+        super.render(context);
     }
 
 
