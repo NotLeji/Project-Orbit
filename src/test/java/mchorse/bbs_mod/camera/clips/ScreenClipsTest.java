@@ -10,6 +10,8 @@ import mchorse.bbs_mod.camera.clips.screen.CinematicClip;
 import mchorse.bbs_mod.camera.clips.screen.ColorClip;
 import mchorse.bbs_mod.camera.clips.screen.ColorCurveData;
 import mchorse.bbs_mod.camera.clips.screen.ColorEffect;
+import mchorse.bbs_mod.camera.clips.screen.ColorMaskBlendMode;
+import mchorse.bbs_mod.camera.clips.screen.ColorMaskData;
 import mchorse.bbs_mod.camera.clips.screen.ColorMaskShape;
 import mchorse.bbs_mod.camera.clips.screen.GrainEffect;
 import mchorse.bbs_mod.camera.clips.screen.HalftoneEffect;
@@ -44,6 +46,7 @@ import java.util.ArrayList;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.interps.Interpolations;
 import mchorse.bbs_mod.utils.keyframes.factories.ColorCurveKeyframeFactory;
+import mchorse.bbs_mod.utils.keyframes.factories.ColorMaskKeyframeFactory;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 import mchorse.bbs_mod.utils.keyframes.factories.LensRadiusSettingsKeyframeFactory;
 import java.util.Arrays;
@@ -1214,6 +1217,77 @@ public class ScreenClipsTest
             && Math.abs(intRound.shadowTintIntensity.get() - 2D) < 1e-4D
             && Math.abs(intRound.midtoneTintIntensityChannel.interpolate(0F) - 0.5D) < 1e-4D,
             "ColorClip round-trips wheel intensity fields and keyframe channels");
+
+        /* Multi-mask list + Pen/Bezier path + keyframe interpolation + GPU buffer routing */
+        check(KeyframeFactories.FACTORIES.get("color_masks") == ColorMaskKeyframeFactory.INSTANCE,
+            "KeyframeFactories registers color_masks factory");
+
+        ColorMaskData multiData = new ColorMaskData();
+        ColorMaskData.MaskEntry m1 = new ColorMaskData.MaskEntry(ColorMaskShape.ELLIPSE, "Mask 1");
+
+        m1.centerX = 0.4F;
+        m1.sizeX = 0.3F;
+
+        ColorMaskData.MaskEntry m2 = new ColorMaskData.MaskEntry(ColorMaskShape.PATH, "Mask 2");
+
+        m2.blendMode = ColorMaskBlendMode.SUBTRACT;
+        m2.nodes.add(new ColorMaskData.BezierNode(0.2F, 0.2F));
+        m2.nodes.add(new ColorMaskData.BezierNode(0.8F, 0.2F));
+        m2.nodes.add(new ColorMaskData.BezierNode(0.5F, 0.8F));
+        ColorMaskData.autoSmoothNodes(m2.nodes, true);
+
+        check(m2.nodes.get(0).smooth && (Math.abs(m2.nodes.get(0).outX) > 1e-4F || Math.abs(m2.nodes.get(0).outY) > 1e-4F),
+            "ColorMaskData.autoSmoothNodes generates non-zero smooth Bezier tangent handles");
+
+        float[] tess = m2.tessellatePath(ColorMaskData.MAX_PATH_POINTS);
+
+        check(tess.length >= 12 && tess.length <= ColorMaskData.MAX_PATH_POINTS * 2,
+            "Smooth Bezier path tessellates into curved polyline within MAX_PATH_POINTS");
+
+        multiData.getMasks().add(m1);
+        multiData.getMasks().add(m2);
+
+        ColorMaskData multiDataB = multiData.copy();
+
+        multiDataB.getMasks().get(0).centerX = 0.6F;
+        multiDataB.getMasks().get(1).nodes.get(0).x = 0.4F;
+
+        ColorMaskData interpMasks = ColorMaskKeyframeFactory.INSTANCE.interpolate(multiData, multiData, multiDataB, multiDataB, Interpolations.LINEAR, 0.5F);
+
+        check(interpMasks.getMasks().size() == 2
+            && Math.abs(interpMasks.getMasks().get(0).centerX - 0.5F) < 1e-4F
+            && Math.abs(interpMasks.getMasks().get(1).nodes.get(0).x - 0.3F) < 1e-4F,
+            "ColorMaskKeyframeFactory interpolates multi-mask transforms and Bezier nodes");
+
+        ColorClip multiClip = new ColorClip();
+
+        multiClip.brightnessBase.set(1D);
+        multiClip.masks.set(multiData.copy());
+        multiClip.masksChannel.insert(0F, multiData.copy());
+        multiClip.masksChannel.insert(10F, multiDataB.copy());
+
+        ClipContext<Clip, Position> multiCtx = dummyContext(5, 0F);
+
+        multiClip.apply(multiCtx, new Position());
+
+        List<ColorEffect> multiEffects = ColorClip.getEffects(multiCtx);
+
+        check(multiEffects.size() == 1
+            && multiEffects.get(0).hasMask()
+            && multiEffects.get(0).needsMaskBuffer()
+            && multiEffects.get(0).masks.size() == 2
+            && Math.abs(multiEffects.get(0).masks.get(0).centerX - 0.5F) < 1e-4F
+            && multiEffects.get(0).masks.get(1).blendMode == ColorMaskBlendMode.SUBTRACT
+            && Math.abs(multiEffects.get(0).masks.get(1).nodes.get(0).x - 0.3F) < 1e-4F,
+            "ColorClip evaluates keyframed multi-mask and Bezier path into ColorEffect");
+
+        ColorClip multiRound = new ColorClip();
+
+        multiRound.fromData(multiClip.toData());
+        check(multiRound.masks.get().equals(multiData)
+            && multiRound.masksChannel.getKeyframes().size() == 2
+            && Math.abs(multiRound.masksChannel.interpolate(5F).getMasks().get(1).nodes.get(0).x - 0.3F) < 1e-4F,
+            "ColorClip round-trips multi-mask data and masksChannel keyframes");
     }
 
 

@@ -805,6 +805,18 @@ public class UIFilmPreview extends UIElement
         return super.subMouseReleased(context);
     }
 
+
+    @Override
+    protected boolean subKeyPressed(UIContext context)
+    {
+        if (this.showPreviewControls && this.colorMaskGizmo.keyPressed(context))
+        {
+            return true;
+        }
+
+        return super.subKeyPressed(context);
+    }
+
     @Override
     protected boolean subMouseScrolled(UIContext context)
     {

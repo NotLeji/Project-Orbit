@@ -88,6 +88,8 @@ public class ColorGradeRenderer
             uniform float u_maskRotation;
             uniform float u_maskFeather;
             uniform float u_maskOpacity;
+            uniform int u_useMaskTex;
+            uniform sampler2D u_maskTex;
 
             /* Film grain */
             uniform float u_grainStr;
@@ -568,7 +570,11 @@ public class ColorGradeRenderer
                     rgb = hsl2rgb(hsl);
                 }
 
-                if (u_maskShape > 0)
+                if (u_useMaskTex == 1)
+                {
+                    rgb = mix(preGradeRgb, rgb, texture(u_maskTex, v_uv).r);
+                }
+                else if (u_maskShape > 0)
                 {
                     rgb = mix(preGradeRgb, rgb, evaluateColorMask(v_uv));
                 }
@@ -739,7 +745,7 @@ public class ColorGradeRenderer
             }
             """;
 
-    private static final int SHADER_VERSION = 38;
+    private static final int SHADER_VERSION = 39;
     private static int loadedShaderVersion;
     private static boolean initialized;
     private static boolean failed;
@@ -790,6 +796,8 @@ public class ColorGradeRenderer
     private static int uMaskRotation;
     private static int uMaskFeather;
     private static int uMaskOpacity;
+    private static int uUseMaskTex;
+    private static int uMaskTex;
     private static int uGrainStr;
     private static int uGrainSize;
     private static int uGrainSeed;
@@ -920,6 +928,18 @@ public class ColorGradeRenderer
         copyFramebufferToTemp(fb, fbW, fbH);
         setupTrailBuffer(fbW, fbH);
 
+        int maskTexId = 0;
+
+        for (ColorEffect e : effects)
+        {
+            if (e.needsMaskBuffer())
+            {
+                maskTexId = ColorMaskRenderer.renderMaskTexture(e.masks, vao, fbW, fbH);
+
+                break;
+            }
+        }
+
         int[] prevViewport = new int[4];
         GL11.glGetIntegerv(GL11.GL_VIEWPORT, prevViewport);
 
@@ -936,7 +956,7 @@ public class ColorGradeRenderer
 
         uploadBasicUniforms(effects, halftoneEffects);
         uploadLumetriUniforms(effects);
-        uploadMaskAndOverlayUniforms(effects);
+        uploadMaskAndOverlayUniforms(effects, maskTexId);
         uploadGrainAndOpticsUniforms(effects, grainEffects);
         uploadAtmosphereAndVintageUniforms(effects);
         float motionTrail = uploadMotionUniforms(effects, velX, velY);
@@ -965,6 +985,8 @@ public class ColorGradeRenderer
             usedTrail = true;
         }
 
+        GL13.glActiveTexture(GL13.GL_TEXTURE3);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
         GL13.glActiveTexture(GL13.GL_TEXTURE2);
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
         GL13.glActiveTexture(GL13.GL_TEXTURE1);
@@ -1239,7 +1261,7 @@ public class ColorGradeRenderer
     }
 
 
-    private static void uploadMaskAndOverlayUniforms(List<ColorEffect> effects)
+    private static void uploadMaskAndOverlayUniforms(List<ColorEffect> effects, int maskTexId)
     {
         int maskShape = 0;
         int maskInvert = 0;
@@ -1289,6 +1311,19 @@ public class ColorGradeRenderer
         GL20.glUniform1f(uMaskRotation, maskRotation);
         GL20.glUniform1f(uMaskFeather, maskFeather);
         GL20.glUniform1f(uMaskOpacity, maskOpacity);
+
+        if (maskTexId != 0)
+        {
+            GL13.glActiveTexture(GL13.GL_TEXTURE3);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, maskTexId);
+            GL20.glUniform1i(uUseMaskTex, 1);
+            GL20.glUniform1i(uMaskTex, 3);
+            GL13.glActiveTexture(GL13.GL_TEXTURE0);
+        }
+        else
+        {
+            GL20.glUniform1i(uUseMaskTex, 0);
+        }
     }
 
 
@@ -1721,6 +1756,8 @@ public class ColorGradeRenderer
         uMaskRotation = GL20.glGetUniformLocation(program, "u_maskRotation");
         uMaskFeather = GL20.glGetUniformLocation(program, "u_maskFeather");
         uMaskOpacity = GL20.glGetUniformLocation(program, "u_maskOpacity");
+        uUseMaskTex = GL20.glGetUniformLocation(program, "u_useMaskTex");
+        uMaskTex = GL20.glGetUniformLocation(program, "u_maskTex");
         uGrainStr = GL20.glGetUniformLocation(program, "u_grainStr");
         uGrainSize = GL20.glGetUniformLocation(program, "u_grainSize");
         uGrainSeed = GL20.glGetUniformLocation(program, "u_grainSeed");

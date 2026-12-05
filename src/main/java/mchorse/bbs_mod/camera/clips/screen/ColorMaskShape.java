@@ -8,7 +8,8 @@ public enum ColorMaskShape
     NONE("None", 0),
     ELLIPSE("Ellipse", 1),
     RECTANGLE("Rectangle", 2),
-    LINEAR("Linear Gradient", 3);
+    LINEAR("Linear Gradient", 3),
+    PATH("Pen / Bezier", 4);
 
     private final String label;
     private final int shaderId;

@@ -89,6 +89,8 @@ public class ColorClip extends CameraClip
     public final ValueDouble maskRotation = new ValueDouble("maskRotation", DEFAULT_MASK_ROTATION, -3600D, 3600D);
     public final ValueDouble maskFeather = new ValueDouble("maskFeather", DEFAULT_MASK_FEATHER, 0D, 4D);
     public final ValueDouble maskOpacity = new ValueDouble("maskOpacity", DEFAULT_MASK_OPACITY, 0D, 1D);
+    public final BaseKeyframeFactoryValue<ColorMaskData> masks = new BaseKeyframeFactoryValue<>("masks", KeyframeFactories.COLOR_MASKS, new ColorMaskData());
+    public transient int selectedMaskIndex;
 
     /* Legacy 14 root keyframe channels */
     public ValueInt overlayColor = new ValueInt("overlayColor", Colors.A100);
@@ -143,6 +145,7 @@ public class ColorClip extends CameraClip
     public final KeyframeChannel<Double> maskRotationChannel = new KeyframeChannel<>("maskRotation", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> maskFeatherChannel = new KeyframeChannel<>("maskFeather", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> maskOpacityChannel = new KeyframeChannel<>("maskOpacity", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<ColorMaskData> masksChannel = new KeyframeChannel<>("masks", KeyframeFactories.COLOR_MASKS);
 
     public final KeyframeChannel<Double>[] channels;
     public final KeyframeChannel<?>[] extraChannels;
@@ -208,7 +211,8 @@ public class ColorClip extends CameraClip
             this.maskSizeYChannel,
             this.maskRotationChannel,
             this.maskFeatherChannel,
-            this.maskOpacityChannel
+            this.maskOpacityChannel,
+            this.masksChannel
         };
 
         this.add(this.lookPreset);
@@ -255,6 +259,7 @@ public class ColorClip extends CameraClip
         this.add(this.maskRotation);
         this.add(this.maskFeather);
         this.add(this.maskOpacity);
+        this.add(this.masks);
 
         this.add(this.overlayColor);
 
@@ -306,6 +311,59 @@ public class ColorClip extends CameraClip
 
     private void applyMask(float t)
     {
+        ColorMaskData activeMasks = this.masksChannel.isEmpty() ? this.masks.get() : this.masksChannel.interpolate(t);
+
+        if (activeMasks != null && !activeMasks.isEmpty())
+        {
+            boolean hasConfiguredShape = false;
+
+            for (ColorMaskData.MaskEntry entry : activeMasks.getMasks())
+            {
+                if (!entry.enabled || entry.shape == ColorMaskShape.NONE)
+                {
+                    continue;
+                }
+
+                if (entry.shape == ColorMaskShape.PATH && entry.nodes.size() < 3)
+                {
+                    continue;
+                }
+
+                hasConfiguredShape = true;
+
+                if (entry.opacity > 1.0e-5F)
+                {
+                    this.effect.masks.add(entry.copy());
+                }
+            }
+
+            if (this.effect.masks.size() == 1)
+            {
+                ColorMaskData.MaskEntry single = this.effect.masks.get(0);
+
+                if (single.shape != ColorMaskShape.PATH && single.blendMode != ColorMaskBlendMode.SUBTRACT)
+                {
+                    this.effect.maskShape = single.shape.getShaderId();
+                    this.effect.maskInvert = single.invert;
+                    this.effect.maskCenterX = single.centerX;
+                    this.effect.maskCenterY = single.centerY;
+                    this.effect.maskSizeX = Math.max(1.0e-4F, single.sizeX);
+                    this.effect.maskSizeY = Math.max(1.0e-4F, single.sizeY);
+                    this.effect.maskRotation = single.rotation;
+                    this.effect.maskFeather = Math.max(0F, single.feather);
+                    this.effect.maskOpacity = MathUtils.clamp(single.opacity, 0F, 1F);
+                }
+            }
+            else if (this.effect.masks.isEmpty() && hasConfiguredShape)
+            {
+                /* All enabled masks have zero opacity -> force zero-op skip */
+                this.effect.maskShape = ColorMaskShape.ELLIPSE.getShaderId();
+                this.effect.maskOpacity = 0F;
+            }
+
+            return;
+        }
+
         ColorMaskShape shape = ColorMaskShape.fromName(this.maskShape.get());
 
         this.effect.maskShape = shape.getShaderId();

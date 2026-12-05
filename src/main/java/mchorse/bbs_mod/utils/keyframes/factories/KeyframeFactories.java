@@ -33,6 +33,7 @@ public class KeyframeFactories
     public static final LensRadiusSettingsKeyframeFactory LENS_RADIUS_SETTINGS = LensRadiusSettingsKeyframeFactory.INSTANCE;
     public static final LookAtKeyframeFactory LOOK_AT = new LookAtKeyframeFactory();
     public static final ColorCurveKeyframeFactory COLOR_CURVE = ColorCurveKeyframeFactory.INSTANCE;
+    public static final ColorMaskKeyframeFactory COLOR_MASKS = ColorMaskKeyframeFactory.INSTANCE;
 
     public static boolean isNumeric(IKeyframeFactory factory)
     {
@@ -77,5 +78,6 @@ public class KeyframeFactories
         FACTORIES.put("lens_radius_settings", LENS_RADIUS_SETTINGS);
         FACTORIES.put("look_at", LOOK_AT);
         FACTORIES.put("color_curve", COLOR_CURVE);
+        FACTORIES.put("color_masks", COLOR_MASKS);
     }
 }

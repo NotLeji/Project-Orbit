@@ -1,5 +1,8 @@
 package mchorse.bbs_mod.camera.clips.screen;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Data carrier for per-frame color grading, vignette, distortion, and cinematic shader parameters.
  */
@@ -64,6 +67,7 @@ public class ColorEffect implements LayeredEffect
     public float maskRotation;
     public float maskFeather = 0.15F;
     public float maskOpacity = 1F;
+    public final List<ColorMaskData.MaskEntry> masks = new ArrayList<>();
 
     public boolean hasCinematic;
     public float chromaticAberration;
@@ -116,7 +120,25 @@ public class ColorEffect implements LayeredEffect
 
     public boolean hasMask()
     {
-        return this.maskShape != 0;
+        return !this.masks.isEmpty() || this.maskShape != 0;
+    }
+
+
+    public boolean needsMaskBuffer()
+    {
+        if (this.masks.size() > 1)
+        {
+            return true;
+        }
+
+        if (this.masks.size() == 1)
+        {
+            ColorMaskData.MaskEntry entry = this.masks.get(0);
+
+            return entry.shape == ColorMaskShape.PATH || entry.blendMode == ColorMaskBlendMode.SUBTRACT;
+        }
+
+        return false;
     }
 
 
@@ -171,6 +193,7 @@ public class ColorEffect implements LayeredEffect
         this.maskRotation = 0F;
         this.maskFeather = 0.15F;
         this.maskOpacity = 1F;
+        this.masks.clear();
 
         this.chromaticAberration = 0F;
         this.chromaticAberrationRadius = 0F;

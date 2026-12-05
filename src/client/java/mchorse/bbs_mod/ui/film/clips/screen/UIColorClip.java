@@ -2,22 +2,26 @@ package mchorse.bbs_mod.ui.film.clips.screen;
 
 import mchorse.bbs_mod.camera.clips.screen.ColorClip;
 import mchorse.bbs_mod.camera.clips.screen.ColorCurveData;
+import mchorse.bbs_mod.camera.clips.screen.ColorMaskBlendMode;
+import mchorse.bbs_mod.camera.clips.screen.ColorMaskData;
 import mchorse.bbs_mod.camera.clips.screen.ColorMaskShape;
 import mchorse.bbs_mod.camera.clips.screen.LookPreset;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.settings.values.numeric.ValueDouble;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
-import mchorse.bbs_mod.ui.film.clips.modules.UIPointModule;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.UISection;
+import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIChoiceButton;
+import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
 import mchorse.bbs_mod.ui.framework.elements.input.UIColor;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.framework.elements.input.color.UIColorCurves;
 import mchorse.bbs_mod.ui.framework.elements.input.color.UIColorWheel;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
+import mchorse.bbs_mod.ui.framework.elements.input.list.UIStringList;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.UIConstants;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
@@ -27,7 +31,9 @@ import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * Premiere Lumetri-style editor panel for {@link ColorClip}.
@@ -67,16 +73,29 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
     public UITrackpad gainIntensity;
     public UIColorCurves curves;
 
+    public UIButton addMask;
+    public UIIcon moveMaskUp;
+    public UIIcon moveMaskDown;
+    public UIIcon removeMask;
+    public UIStringList maskList;
+    public UIToggle maskEnabled;
     public UIChoiceButton<ColorMaskShape> maskShape;
+    public UIChoiceButton<ColorMaskBlendMode> maskBlend;
     public UIToggle maskInvert;
     public UITrackpad maskOpacity;
     public UITrackpad maskFeather;
     public UITrackpad maskSizeX;
     public UITrackpad maskSizeY;
     public UITrackpad maskRotation;
-    public UIPointModule maskCenter;
+    public UITrackpad maskCenterX;
+    public UITrackpad maskCenterY;
+    public UIButton maskSmoothAll;
+    public UIButton maskCornerAll;
+    public UIButton maskClearPins;
     private UIElement maskOptions;
+    private UIElement maskShapeControls;
     private UIElement maskSizeRow;
+    private UIElement maskPathControls;
 
     public UIColor overlayColor;
     public UITrackpad overlayAlpha;
@@ -150,6 +169,7 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
         specs.add(new TrackSpec(basic, "contrast", IKey.raw("Contrast"), 0xaaaaaa, Icons.MORE, this.clip.contrast, null));
         specs.add(new TrackSpec(basic, "hue", IKey.raw("Hue"), Colors.CYAN, Icons.ORBIT, this.clip.hue, null));
 
+        specs.add(new TrackSpec(mask, "masks", IKey.raw("Masks (Multi / Pen)"), Colors.CYAN, Icons.CIRCLE, this.clip.masksChannel, null));
         specs.add(new TrackSpec(mask, "maskCenterX", IKey.raw("Mask Center X"), Colors.RED, Icons.X, this.clip.maskCenterXChannel, null));
         specs.add(new TrackSpec(mask, "maskCenterY", IKey.raw("Mask Center Y"), Colors.GREEN, Icons.Y, this.clip.maskCenterYChannel, null));
         specs.add(new TrackSpec(mask, "maskSizeX", IKey.raw("Mask Size X"), Colors.CYAN, Icons.CIRCLE, this.clip.maskSizeXChannel, null));
@@ -395,61 +415,179 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
 
     private void registerMaskUI()
     {
-        this.maskShape = this.bind(new UIChoiceButton<>(
-            Arrays.asList(ColorMaskShape.values()),
-            (s) -> Icons.CIRCLE,
-            (s) -> IKey.raw(s.getLabel())
-        ).callback((s) ->
+        this.addMask = new UIButton(IKey.raw("+ Mask"), (b) ->
         {
-            this.editor.editMultiple(this.clip.maskShape, (v) -> v.set(s.name()));
-            this.maskShape.setValue(s);
-            this.updateMaskVisibility(s);
-        }), () ->
-        {
-            ColorMaskShape shape = ColorMaskShape.fromName(this.clip.maskShape.get());
-
-            this.maskShape.setValue(shape);
-            this.updateMaskVisibility(shape);
+            this.getContext().replaceContextMenu((menu) ->
+            {
+                menu.action(Icons.CIRCLE, IKey.raw("Ellipse"), () -> this.addNewMask(ColorMaskShape.ELLIPSE));
+                menu.action(Icons.CROPS, IKey.raw("Rectangle"), () -> this.addNewMask(ColorMaskShape.RECTANGLE));
+                menu.action(Icons.FADING, IKey.raw("Linear Gradient"), () -> this.addNewMask(ColorMaskShape.LINEAR));
+                menu.action(Icons.CURVES, IKey.raw("Pen / Bezier"), () -> this.addNewMask(ColorMaskShape.PATH));
+            });
         });
-        this.maskShape.tooltip(IKey.raw("2D screen-space mask shape for Color Grade and flat overlay"));
-        this.withResetMenu(this.maskShape, "Mask Shape", () ->
-        {
-            this.editor.editMultiple(this.clip.maskShape, (v) -> v.set(ColorMaskShape.NONE.name()));
-            this.updateMaskVisibility(ColorMaskShape.NONE);
-        });
+        this.addMask.tooltip(IKey.raw("Add a new 2D shape or Pen/Bezier mask"));
 
-        this.maskInvert = this.bind(new UIToggle(IKey.raw("Invert"), (b) ->
+        this.moveMaskUp = new UIIcon(Icons.MOVE_UP, (b) -> this.moveSelectedMask(-1));
+        this.moveMaskUp.tooltip(IKey.raw("Move selected mask up"));
+        this.moveMaskDown = new UIIcon(Icons.MOVE_DOWN, (b) -> this.moveSelectedMask(1));
+        this.moveMaskDown.tooltip(IKey.raw("Move selected mask down"));
+        this.removeMask = new UIIcon(Icons.TRASH, (b) -> this.removeSelectedMask());
+        this.removeMask.tooltip(IKey.raw("Delete selected mask"));
+
+        this.maskList = new UIStringList((selected) ->
         {
-            this.editor.editMultiple(this.clip.maskInvert, (v) -> v.set(b.getValue()));
-        }), () -> this.maskInvert.setValue(this.clip.maskInvert.get()));
+            this.clip.selectedMaskIndex = this.maskList.getIndex();
+            this.fillMaskUI();
+        });
+        this.maskList.background().h(56);
+
+        this.maskEnabled = new UIToggle(IKey.raw("Enabled"), (b) -> this.mutateSelectedMask((e) -> e.enabled = b.getValue()));
+        this.maskInvert = new UIToggle(IKey.raw("Invert"), (b) -> this.mutateSelectedMask((e) -> e.invert = b.getValue()));
         this.maskInvert.tooltip(IKey.raw("Invert mask so grading applies outside the shape"));
 
-        this.maskOpacity = this.gradedTrackpad(this.clip.maskOpacity, ColorClip.DEFAULT_MASK_OPACITY, this.clip.maskOpacityChannel, "Mask Opacity", 0D, 1D, 0.05D, 0.01D, 0.1D);
+        List<ColorMaskShape> selectableShapes = Arrays.asList(
+            ColorMaskShape.ELLIPSE,
+            ColorMaskShape.RECTANGLE,
+            ColorMaskShape.LINEAR,
+            ColorMaskShape.PATH
+        );
+
+        this.maskShape = new UIChoiceButton<>(
+            selectableShapes,
+            (s) -> s == ColorMaskShape.PATH ? Icons.CURVES : Icons.CIRCLE,
+            (s) -> IKey.raw(s.getLabel())
+        ).callback((s) -> this.mutateSelectedMask((e) -> e.shape = s));
+        this.maskShape.tooltip(IKey.raw("Mask shape type (Ellipse, Rectangle, Linear Gradient, or Pen / Bezier)"));
+
+        this.maskBlend = new UIChoiceButton<>(
+            Arrays.asList(ColorMaskBlendMode.values()),
+            (m) -> Icons.FILTER,
+            (m) -> IKey.raw(m.getLabel())
+        ).callback((m) -> this.mutateSelectedMask((e) -> e.blendMode = m));
+        this.maskBlend.tooltip(IKey.raw("How this mask combines with previous masks (Add, Subtract, Intersect)"));
+
+        this.maskOpacity = new UITrackpad((v) -> this.mutateSelectedMask((e) -> e.opacity = v.floatValue())).limit(0D, 1D).values(0.05D, 0.01D, 0.1D);
         this.maskOpacity.tooltip(IKey.raw("Mask blend opacity (0.0 = off, 1.0 = full)"));
 
-        this.maskFeather = this.gradedTrackpad(this.clip.maskFeather, ColorClip.DEFAULT_MASK_FEATHER, this.clip.maskFeatherChannel, "Mask Feather", 0D, 4D, 0.02D, 0.005D, 0.1D);
+        this.maskFeather = new UITrackpad((v) -> this.mutateSelectedMask((e) -> e.feather = v.floatValue())).limit(0D, 4D).values(0.02D, 0.005D, 0.1D);
         this.maskFeather.tooltip(IKey.raw("Soft edge falloff width outside the mask boundary"));
 
-        this.maskSizeX = this.gradedTrackpad(this.clip.maskSizeX, ColorClip.DEFAULT_MASK_SIZE_X, this.clip.maskSizeXChannel, "Mask Size X", 0D, 4D, 0.02D, 0.005D, 0.1D);
+        this.maskSizeX = new UITrackpad((v) -> this.mutateSelectedMask((e) -> e.sizeX = v.floatValue())).limit(0D, 4D).values(0.02D, 0.005D, 0.1D);
         this.maskSizeX.tooltip(IKey.raw("Mask horizontal radius / half-width"));
 
-        this.maskSizeY = this.gradedTrackpad(this.clip.maskSizeY, ColorClip.DEFAULT_MASK_SIZE_Y, this.clip.maskSizeYChannel, "Mask Size Y", 0D, 4D, 0.02D, 0.005D, 0.1D);
+        this.maskSizeY = new UITrackpad((v) -> this.mutateSelectedMask((e) -> e.sizeY = v.floatValue())).limit(0D, 4D).values(0.02D, 0.005D, 0.1D);
         this.maskSizeY.tooltip(IKey.raw("Mask vertical radius / half-height"));
 
-        this.maskRotation = this.gradedTrackpad(this.clip.maskRotation, ColorClip.DEFAULT_MASK_ROTATION, this.clip.maskRotationChannel, "Mask Rotation", -3600D, 3600D, 1D, 0.2D, 15D);
+        this.maskRotation = new UITrackpad((v) -> this.mutateSelectedMask((e) -> e.rotation = v.floatValue())).limit(-3600D, 3600D).values(1D, 0.2D, 15D);
         this.maskRotation.tooltip(IKey.raw("Mask clockwise rotation angle in degrees"));
 
-        this.maskCenter = this.autoPoint2D(
-            IKey.raw("Mask Center"),
-            this.clip.maskCenter,
-            ColorClip.DEFAULT_MASK_CENTER_X,
-            ColorClip.DEFAULT_MASK_CENTER_Y,
-            this.clip.maskCenterXChannel,
-            this.clip.maskCenterYChannel,
-            false
-        );
-        this.maskCenter.x.values(0.01D, 0.001D, 0.05D);
-        this.maskCenter.y.values(0.01D, 0.001D, 0.05D);
+        this.maskCenterX = new UITrackpad((v) -> this.mutateSelectedMask((e) -> e.centerX = v.floatValue())).limit(-1D, 2D).values(0.01D, 0.001D, 0.05D);
+        this.maskCenterY = new UITrackpad((v) -> this.mutateSelectedMask((e) -> e.centerY = v.floatValue())).limit(-1D, 2D).values(0.01D, 0.001D, 0.05D);
+
+        this.maskSmoothAll = new UIButton(IKey.raw("Smooth"), (b) -> this.mutateSelectedMask((e) -> ColorMaskData.autoSmoothNodes(e.nodes, e.closed)));
+        this.maskSmoothAll.tooltip(IKey.raw("Auto-compute smooth Bezier tangent handles for all pins"));
+
+        this.maskCornerAll = new UIButton(IKey.raw("Corner"), (b) -> this.mutateSelectedMask((e) ->
+        {
+            for (ColorMaskData.BezierNode node : e.nodes)
+            {
+                node.makeCorner();
+            }
+        }));
+        this.maskCornerAll.tooltip(IKey.raw("Convert all pins to sharp corners"));
+
+        this.maskClearPins = new UIButton(IKey.raw("Clear"), (b) -> this.mutateSelectedMask((e) -> e.nodes.clear()));
+        this.maskClearPins.tooltip(IKey.raw("Remove all pins from this Pen/Bezier path"));
+    }
+
+
+    private ColorMaskData readActiveMaskData()
+    {
+        ColorMaskData data = this.clip.masksChannel.isEmpty()
+            ? this.clip.masks.get()
+            : this.clip.masksChannel.interpolate(this.getRelativeCursor());
+
+        return data == null ? new ColorMaskData() : data;
+    }
+
+
+    private void commitMaskData(ColorMaskData updated, boolean noMerge)
+    {
+        if (this.isAutoTrackEnabled())
+        {
+            this.insertAutoKeyframe(this.clip.masksChannel, updated);
+        }
+        else
+        {
+            this.editor.editMultiple(this.clip.masks, (v) -> v.set(updated));
+        }
+
+        if (noMerge)
+        {
+            this.editor.markLastUndoNoMerging();
+        }
+
+        this.fillMaskUI();
+    }
+
+
+    private void addNewMask(ColorMaskShape shape)
+    {
+        ColorMaskData data = this.readActiveMaskData().copy();
+        int num = data.getMasks().size() + 1;
+        ColorMaskData.MaskEntry entry = new ColorMaskData.MaskEntry(shape, "Mask " + num);
+
+        data.getMasks().add(entry);
+        this.clip.selectedMaskIndex = data.getMasks().size() - 1;
+        this.commitMaskData(data, true);
+    }
+
+
+    private void removeSelectedMask()
+    {
+        ColorMaskData data = this.readActiveMaskData().copy();
+        int idx = this.clip.selectedMaskIndex;
+
+        if (idx < 0 || idx >= data.getMasks().size())
+        {
+            return;
+        }
+
+        data.getMasks().remove(idx);
+        this.clip.selectedMaskIndex = Math.min(idx, data.getMasks().size() - 1);
+        this.commitMaskData(data, true);
+    }
+
+
+    private void moveSelectedMask(int delta)
+    {
+        ColorMaskData data = this.readActiveMaskData().copy();
+        int idx = this.clip.selectedMaskIndex;
+        int next = idx + delta;
+
+        if (idx < 0 || idx >= data.getMasks().size() || next < 0 || next >= data.getMasks().size())
+        {
+            return;
+        }
+
+        Collections.swap(data.getMasks(), idx, next);
+        this.clip.selectedMaskIndex = next;
+        this.commitMaskData(data, true);
+    }
+
+
+    private void mutateSelectedMask(Consumer<ColorMaskData.MaskEntry> mutator)
+    {
+        ColorMaskData data = this.readActiveMaskData().copy();
+        int idx = this.clip.selectedMaskIndex;
+
+        if (idx < 0 || idx >= data.getMasks().size())
+        {
+            return;
+        }
+
+        mutator.accept(data.getMasks().get(idx));
+        this.commitMaskData(data, false);
     }
 
 
@@ -505,23 +643,33 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
         this.withResetMenu(basic, "Basic Correction", this::resetBasic);
 
         this.maskSizeRow = UI.labelRow(IKey.raw("Size"), UI.row(UIConstants.MARGIN, 0, UIConstants.CONTROL_HEIGHT, this.maskSizeX, this.maskSizeY));
+        this.maskShapeControls = UI.column(
+            UIConstants.MARGIN,
+            0,
+            this.maskSizeRow,
+            UI.labelRow(IKey.raw("Rotation"), this.maskRotation),
+            UI.labelRow(IKey.raw("Center"), UI.row(UIConstants.MARGIN, 0, UIConstants.CONTROL_HEIGHT, this.maskCenterX, this.maskCenterY))
+        );
+        this.maskPathControls = UI.row(UIConstants.MARGIN, 0, UIConstants.CONTROL_HEIGHT, this.maskSmoothAll, this.maskCornerAll, this.maskClearPins);
         this.maskOptions = UI.column(
             UIConstants.MARGIN,
             0,
-            this.maskInvert,
+            UI.row(UIConstants.MARGIN, 0, UIConstants.CONTROL_HEIGHT, this.maskEnabled, this.maskInvert),
+            UI.labelRow(IKey.raw("Shape"), this.maskShape),
+            UI.labelRow(IKey.raw("Blend"), this.maskBlend),
             UI.labelRow(IKey.raw("Opacity"), this.maskOpacity),
             UI.labelRow(IKey.raw("Feather"), this.maskFeather),
-            this.maskSizeRow,
-            UI.labelRow(IKey.raw("Rotation"), this.maskRotation),
-            this.maskCenter
+            this.maskShapeControls,
+            this.maskPathControls
         );
 
         UISection mask = this.section(
-            IKey.raw("Mask"),
-            UI.labelRow(IKey.raw("Shape"), this.maskShape),
+            IKey.raw("Masks"),
+            UI.row(UIConstants.MARGIN, 0, UIConstants.CONTROL_HEIGHT, this.addMask, this.moveMaskUp, this.moveMaskDown, this.removeMask),
+            this.maskList,
             this.maskOptions
         );
-        this.withResetMenu(mask, "Mask", this::resetMask);
+        this.withResetMenu(mask, "Masks", this::resetMask);
 
         UISection overlay = this.section(
             IKey.raw("Overlay & Keyframes"),
@@ -546,22 +694,69 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
     }
 
 
-    private void updateMaskVisibility(ColorMaskShape shape)
+    private void fillMaskUI()
     {
-        if (this.maskOptions == null)
+        if (this.maskList == null || this.maskOptions == null)
         {
             return;
         }
 
-        boolean active = shape != ColorMaskShape.NONE;
+        ColorMaskData data = this.readActiveMaskData();
+        List<ColorMaskData.MaskEntry> list = data.getMasks();
+        List<String> labels = new ArrayList<>(list.size());
 
-        this.maskOptions.setVisible(active);
-
-        if (this.maskSizeRow != null)
+        for (int i = 0; i < list.size(); i++)
         {
-            this.maskSizeRow.setVisible(active && shape != ColorMaskShape.LINEAR);
+            ColorMaskData.MaskEntry e = list.get(i);
+            String prefix = e.enabled ? "" : "(Off) ";
+            String pts = e.shape == ColorMaskShape.PATH ? " (" + e.nodes.size() + ")" : "";
+
+            labels.add(prefix + (i + 1) + ". " + e.shape.getLabel() + pts + " [" + e.blendMode.getLabel() + "]");
         }
 
+        this.maskList.setList(labels);
+        this.maskList.setVisible(!list.isEmpty());
+
+        if (list.isEmpty())
+        {
+            this.clip.selectedMaskIndex = -1;
+            this.maskList.setIndex(-1);
+            this.maskOptions.setVisible(false);
+            this.panels.resize();
+
+            return;
+        }
+
+        int idx = this.clip.selectedMaskIndex;
+
+        if (idx < 0 || idx >= list.size())
+        {
+            idx = 0;
+            this.clip.selectedMaskIndex = 0;
+        }
+
+        this.maskList.setIndex(idx);
+
+        ColorMaskData.MaskEntry active = list.get(idx);
+
+        this.maskOptions.setVisible(true);
+        this.maskEnabled.setValue(active.enabled);
+        this.maskInvert.setValue(active.invert);
+        this.maskShape.setValue(active.shape == ColorMaskShape.NONE ? ColorMaskShape.ELLIPSE : active.shape);
+        this.maskBlend.setValue(active.blendMode);
+        this.maskOpacity.setValue(active.opacity);
+        this.maskFeather.setValue(active.feather);
+        this.maskSizeX.setValue(active.sizeX);
+        this.maskSizeY.setValue(active.sizeY);
+        this.maskRotation.setValue(active.rotation);
+        this.maskCenterX.setValue(active.centerX);
+        this.maskCenterY.setValue(active.centerY);
+
+        boolean isPath = active.shape == ColorMaskShape.PATH;
+
+        this.maskShapeControls.setVisible(!isPath);
+        this.maskSizeRow.setVisible(!isPath && active.shape != ColorMaskShape.LINEAR);
+        this.maskPathControls.setVisible(isPath);
         this.panels.resize();
     }
 
@@ -651,6 +846,13 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
 
     private void resetMask()
     {
+        this.editor.editMultiple(this.clip.masks, (v) -> v.set(new ColorMaskData()));
+
+        if (!this.clip.masksChannel.isEmpty())
+        {
+            this.editor.editMultiple(this.clip.masksChannel, KeyframeChannel::removeAll);
+        }
+
         this.editor.editMultiple(this.clip.maskShape, (v) -> v.set(ColorMaskShape.NONE.name()));
         this.editor.editMultiple(this.clip.maskInvert, (v) -> v.set(false));
         this.resetPoint2D(
@@ -665,7 +867,8 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
         this.resetDouble(this.clip.maskRotation, ColorClip.DEFAULT_MASK_ROTATION, this.clip.maskRotationChannel);
         this.resetDouble(this.clip.maskFeather, ColorClip.DEFAULT_MASK_FEATHER, this.clip.maskFeatherChannel);
         this.resetDouble(this.clip.maskOpacity, ColorClip.DEFAULT_MASK_OPACITY, this.clip.maskOpacityChannel);
-        this.updateMaskVisibility(ColorMaskShape.NONE);
+        this.clip.selectedMaskIndex = -1;
+        this.fillMaskUI();
     }
 
 
@@ -690,6 +893,6 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
         super.fillData();
 
         this.lookPreset.setValue(LookPreset.fromName(this.clip.lookPreset.get()));
-        this.updateMaskVisibility(ColorMaskShape.fromName(this.clip.maskShape.get()));
+        this.fillMaskUI();
     }
 }
