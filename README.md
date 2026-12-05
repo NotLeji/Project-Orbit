@@ -94,7 +94,7 @@
 6. [x] Port TACZ BBS integration into 1.21.1
 7. [x] Build embedded MCP server for AI access
 8. [x] Migrate to Sodium 0.8.x
-9. [ ] Add mask support for Color Grade and intensity sliders for color wheels
+9. [x] Add mask support for Color Grade and intensity sliders for color wheels
 10. [ ] Port lip-sync feature
 11. [ ] Build Flashback feature (`NotLeji` only)
 12. [ ] Build a node system for future features

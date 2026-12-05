@@ -8,6 +8,10 @@ import mchorse.bbs_mod.audio.AudioReader;
 import mchorse.bbs_mod.camera.clips.ClipFactoryData;
 import mchorse.bbs_mod.camera.clips.misc.AudioClip;
 import mchorse.bbs_mod.camera.clips.overwrite.PathClip;
+import mchorse.bbs_mod.camera.clips.screen.ColorClip;
+import mchorse.bbs_mod.camera.clips.screen.ColorMaskBlendMode;
+import mchorse.bbs_mod.camera.clips.screen.ColorMaskData;
+import mchorse.bbs_mod.camera.clips.screen.ColorMaskShape;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.film.Film;
@@ -31,6 +35,7 @@ import mchorse.bbs_mod.utils.keyframes.KeyframeShape;
 import mchorse.bbs_mod.utils.keyframes.KeyframeStyle;
 
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
@@ -44,7 +49,7 @@ public class BbsCameraVfxMcpTools
     {
         registry.register(new McpTool(
             "bbs_clip",
-            "Unified timeline clip manager for camera, screen VFX, audio, replay actions, and POV actions (types, list, get, add, set, remove, duplicate, path, envelope, clip_keyframe, audio_assets).",
+            "Unified timeline clip manager for camera, screen VFX, audio, replay actions, and POV actions (types, list, get, add, set, remove, duplicate, path, envelope, mask, clip_keyframe, audio_assets).",
             true,
             clipSchema(),
             (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handleClip(args)).toString())
@@ -92,6 +97,7 @@ public class BbsCameraVfxMcpTools
             case "duplicate" -> duplicateCameraClip(McpToolHelpers.resolveFilm(args), args);
             case "path" -> handleCameraPath(McpToolHelpers.resolveFilm(args), args);
             case "envelope" -> handleClipEnvelope(McpToolHelpers.resolveFilm(args), args);
+            case "mask" -> handleColorMask(McpToolHelpers.resolveFilm(args), args);
             case "clip_keyframe" -> BbsPovMcpTools.handleCameraClipKeyframe(args);
             default -> throw new IllegalArgumentException("Unsupported bbs_clip action: " + action);
         };
@@ -711,26 +717,278 @@ public class BbsCameraVfxMcpTools
     }
 
 
+    private static JsonObject handleColorMask(Film film, JsonObject args)
+    {
+        int clipIndex = resolveClipIndex(args);
+        Clip clip = requireCameraClip(film, clipIndex);
+
+        if (!(clip instanceof ColorClip colorClip))
+        {
+            throw new IllegalArgumentException("Clip at index " + clipIndex + " is not a ColorClip");
+        }
+
+        String sub = McpToolHelpers.optionalString(args, "subAction", "list").toLowerCase(Locale.ROOT);
+        boolean hasTick = McpToolHelpers.hasArg(args, "tick");
+        float relTick = hasTick ? args.get("tick").getAsFloat() : 0F;
+        ColorMaskData current = (hasTick && !colorClip.masksChannel.isEmpty())
+            ? colorClip.masksChannel.interpolate(relTick)
+            : colorClip.masks.get();
+        ColorMaskData data = current == null ? new ColorMaskData() : current.copy();
+
+        if ("list".equals(sub))
+        {
+            return serializeColorMasks(film.getId(), clipIndex, data);
+        }
+
+        if ("add".equals(sub))
+        {
+            ColorMaskShape shape = ColorMaskShape.fromName(McpToolHelpers.optionalString(args, "shape", "ELLIPSE"));
+            ColorMaskData.MaskEntry entry = new ColorMaskData.MaskEntry(
+                shape == ColorMaskShape.NONE ? ColorMaskShape.ELLIPSE : shape,
+                McpToolHelpers.optionalString(args, "title", "Mask " + (data.getMasks().size() + 1))
+            );
+
+            applyMaskArgs(entry, args);
+            data.getMasks().add(entry);
+        }
+        else if ("set".equals(sub))
+        {
+            int maskIdx = MinecraftServerTools.requireInt(args, "index");
+
+            if (maskIdx < 0 || maskIdx >= data.getMasks().size())
+            {
+                throw new IllegalArgumentException("Invalid mask index: " + maskIdx);
+            }
+
+            applyMaskArgs(data.getMasks().get(maskIdx), args);
+        }
+        else if ("remove".equals(sub))
+        {
+            int maskIdx = MinecraftServerTools.requireInt(args, "index");
+
+            if (maskIdx < 0 || maskIdx >= data.getMasks().size())
+            {
+                throw new IllegalArgumentException("Invalid mask index: " + maskIdx);
+            }
+
+            data.getMasks().remove(maskIdx);
+        }
+        else if ("reorder".equals(sub))
+        {
+            int from = MinecraftServerTools.requireInt(args, "index");
+            int to = MinecraftServerTools.requireInt(args, "toIndex");
+
+            if (from < 0 || from >= data.getMasks().size() || to < 0 || to >= data.getMasks().size())
+            {
+                throw new IllegalArgumentException("Invalid reorder indices: " + from + " -> " + to);
+            }
+
+            Collections.swap(data.getMasks(), from, to);
+        }
+        else if ("smooth_path".equals(sub))
+        {
+            int maskIdx = MinecraftServerTools.requireInt(args, "index");
+
+            if (maskIdx < 0 || maskIdx >= data.getMasks().size())
+            {
+                throw new IllegalArgumentException("Invalid mask index: " + maskIdx);
+            }
+
+            ColorMaskData.MaskEntry entry = data.getMasks().get(maskIdx);
+            float smoothness = McpToolHelpers.hasArg(args, "smoothness") ? args.get("smoothness").getAsFloat() : 1F;
+
+            if (McpToolHelpers.hasArg(args, "nodeIndex"))
+            {
+                ColorMaskData.applyNodeSmoothness(entry.nodes, args.get("nodeIndex").getAsInt(), entry.closed, smoothness);
+            }
+            else
+            {
+                for (int i = 0; i < entry.nodes.size(); i++)
+                {
+                    ColorMaskData.applyNodeSmoothness(entry.nodes, i, entry.closed, smoothness);
+                }
+            }
+        }
+        else if ("clear".equals(sub))
+        {
+            data.getMasks().clear();
+        }
+        else
+        {
+            throw new IllegalArgumentException("Unsupported mask subAction: " + sub);
+        }
+
+        if (hasTick)
+        {
+            colorClip.masksChannel.insert(relTick, data);
+        }
+        else
+        {
+            colorClip.masks.set(data);
+        }
+
+        boolean saved = McpToolHelpers.saveFilm(film.getId(), film);
+        JsonObject out = serializeColorMasks(film.getId(), clipIndex, data);
+
+        out.addProperty("saved", saved);
+
+        return out;
+    }
+
+
+    private static void applyMaskArgs(ColorMaskData.MaskEntry entry, JsonObject args)
+    {
+        if (McpToolHelpers.hasArg(args, "shape"))
+        {
+            ColorMaskShape s = ColorMaskShape.fromName(args.get("shape").getAsString());
+
+            if (s != ColorMaskShape.NONE)
+            {
+                entry.shape = s;
+            }
+        }
+
+        if (McpToolHelpers.hasArg(args, "blendMode"))
+        {
+            entry.blendMode = ColorMaskBlendMode.fromName(args.get("blendMode").getAsString());
+        }
+
+        if (McpToolHelpers.hasArg(args, "enabled"))
+        {
+            entry.enabled = args.get("enabled").getAsBoolean();
+        }
+
+        if (McpToolHelpers.hasArg(args, "invert"))
+        {
+            entry.invert = args.get("invert").getAsBoolean();
+        }
+
+        if (McpToolHelpers.hasArg(args, "centerX"))
+        {
+            entry.centerX = args.get("centerX").getAsFloat();
+        }
+
+        if (McpToolHelpers.hasArg(args, "centerY"))
+        {
+            entry.centerY = args.get("centerY").getAsFloat();
+        }
+
+        if (McpToolHelpers.hasArg(args, "sizeX"))
+        {
+            entry.sizeX = Math.max(0F, args.get("sizeX").getAsFloat());
+        }
+
+        if (McpToolHelpers.hasArg(args, "sizeY"))
+        {
+            entry.sizeY = Math.max(0F, args.get("sizeY").getAsFloat());
+        }
+
+        if (McpToolHelpers.hasArg(args, "rotation"))
+        {
+            entry.rotation = args.get("rotation").getAsFloat();
+        }
+
+        if (McpToolHelpers.hasArg(args, "feather"))
+        {
+            entry.feather = Math.max(0F, args.get("feather").getAsFloat());
+        }
+
+        if (McpToolHelpers.hasArg(args, "opacity"))
+        {
+            entry.opacity = Math.max(0F, Math.min(1F, args.get("opacity").getAsFloat()));
+        }
+
+        if (McpToolHelpers.hasArg(args, "closed"))
+        {
+            entry.closed = args.get("closed").getAsBoolean();
+        }
+
+        if (args.has("nodes") && args.get("nodes").isJsonArray())
+        {
+            entry.nodes.clear();
+
+            for (JsonElement el : args.getAsJsonArray("nodes"))
+            {
+                if (!el.isJsonObject())
+                {
+                    continue;
+                }
+
+                JsonObject no = el.getAsJsonObject();
+                ColorMaskData.BezierNode node = new ColorMaskData.BezierNode(
+                    no.has("x") ? no.get("x").getAsFloat() : 0.5F,
+                    no.has("y") ? no.get("y").getAsFloat() : 0.5F,
+                    no.has("inX") ? no.get("inX").getAsFloat() : 0F,
+                    no.has("inY") ? no.get("inY").getAsFloat() : 0F,
+                    no.has("outX") ? no.get("outX").getAsFloat() : 0F,
+                    no.has("outY") ? no.get("outY").getAsFloat() : 0F,
+                    no.has("smooth") && no.get("smooth").getAsBoolean(),
+                    no.has("smoothness") ? no.get("smoothness").getAsFloat() : (no.has("smooth") && no.get("smooth").getAsBoolean() ? 1F : 0F)
+                );
+
+                entry.nodes.add(node);
+            }
+        }
+    }
+
+
+    private static JsonObject serializeColorMasks(String filmId, int clipIndex, ColorMaskData data)
+    {
+        JsonArray arr = new JsonArray();
+
+        for (int i = 0; i < data.getMasks().size(); i++)
+        {
+            ColorMaskData.MaskEntry e = data.getMasks().get(i);
+            JsonObject mo = new JsonObject();
+
+            mo.addProperty("index", i);
+            mo.addProperty("name", e.name);
+            mo.addProperty("enabled", e.enabled);
+            mo.addProperty("shape", e.shape.name());
+            mo.addProperty("blendMode", e.blendMode.name());
+            mo.addProperty("invert", e.invert);
+            mo.addProperty("centerX", e.centerX);
+            mo.addProperty("centerY", e.centerY);
+            mo.addProperty("sizeX", e.sizeX);
+            mo.addProperty("sizeY", e.sizeY);
+            mo.addProperty("rotation", e.rotation);
+            mo.addProperty("feather", e.feather);
+            mo.addProperty("opacity", e.opacity);
+            mo.addProperty("nodeCount", e.nodes.size());
+            arr.add(mo);
+        }
+
+        JsonObject out = new JsonObject();
+
+        out.addProperty("id", filmId);
+        out.addProperty("clipIndex", clipIndex);
+        out.addProperty("count", arr.size());
+        out.add("masks", arr);
+
+        return out;
+    }
+
+
     private static JsonObject clipSchema()
     {
         JsonObject schema = MinecraftServerTools.schema(new String[] {"action"},
-            "action", "string", "types | list | get | add | set | remove | duplicate | path | envelope | clip_keyframe | audio_assets",
+            "action", "string", "types | list | get | add | set | remove | duplicate | path | envelope | mask | clip_keyframe | audio_assets",
             "timeline", "string", "camera (default — camera/VFX/audio) | actions (replay actions) | pov_actions (replay POV actions)",
             "id", "string", "Film ID (falls back to open film)",
             "replayIndex", "integer", "Replay index (required for timeline='actions' or 'pov_actions')",
             "clipIndex", "integer", "Clip index on timeline (alias: index)",
-            "index", "integer", "Point index (path) or clip index alias",
-            "subAction", "string", "Sub-action for path (list|add|set|remove|reorder|set_interp), envelope (get|set), clip_keyframe (list|add|delete)",
+            "index", "integer", "Point/mask index or clip index alias",
+            "subAction", "string", "Sub-action for path (list|add|set|remove|reorder|set_interp), envelope (get|set), mask (list|add|set|remove|reorder|smooth_path|clear), clip_keyframe (list|add|delete)",
             "type", "string", "Clip type ID (e.g. bbs:path, bbs:idle, bbs:color, bbs:subtitle, bbs:audio, damage, chat)",
-            "tick", "integer", "Start tick (or filter tick on list; relative tick on clip_keyframe)",
+            "tick", "integer", "Start tick (or filter tick on list; relative tick on clip_keyframe/mask)",
             "duration", "integer", "Clip duration in ticks",
             "layer", "integer", "Timeline track layer",
             "enabled", "boolean", "Enabled flag",
-            "title", "string", "Clip title label",
+            "title", "string", "Clip title or mask name",
             "audio", "string", "Audio asset Link for AudioClip (e.g. bbs:sounds/music.ogg)",
             "data", "string", "Optional SNBT/JSON clip data string",
             "includeData", "boolean", "Include serialized SNBT data in list (default false)",
-            "toIndex", "integer", "Target index for path reorder",
+            "toIndex", "integer", "Target index for path/mask reorder",
             "x", "number", "Path point X",
             "y", "number", "Path point Y",
             "z", "number", "Path point Z",
@@ -746,12 +1004,26 @@ public class BbsCameraVfxMcpTools
             "post", "string", "Envelope post interpolation key",
             "mode", "integer", "Envelope mode (0=both, 1=in, 2=out)",
             "keyframes", "boolean", "Use custom keyframe curve for envelope",
-            "channel", "string", "Clip keyframe channel (e.g. executed_text, fov_keyframes)",
+            "shape", "string", "ColorClip mask shape (ELLIPSE | RECTANGLE | LINEAR | PATH)",
+            "blendMode", "string", "ColorClip mask blend mode (ADD | SUBTRACT | INTERSECT)",
+            "invert", "boolean", "ColorClip mask invert flag",
+            "centerX", "number", "ColorClip mask center X (0..1)",
+            "centerY", "number", "ColorClip mask center Y (0..1)",
+            "sizeX", "number", "ColorClip mask size X (0..4)",
+            "sizeY", "number", "ColorClip mask size Y (0..4)",
+            "rotation", "number", "ColorClip mask rotation in degrees",
+            "feather", "number", "ColorClip mask feather (0..4)",
+            "opacity", "number", "ColorClip mask opacity (0..1)",
+            "closed", "boolean", "ColorClip Pen/Bezier mask closed flag",
+            "nodeIndex", "integer", "Pen/Bezier pin index for smooth_path",
+            "smoothness", "number", "Pen/Bezier pin smoothness (0..2)",
+            "channel", "string", "Clip keyframe channel (e.g. masks, liftIntensity, executed_text, fov_keyframes)",
             "value", "string", "Keyframe value for clip_keyframe",
             "keyframeIndex", "integer", "Keyframe index for clip_keyframe delete"
         );
         McpToolHelpers.addObjectProp(schema.getAsJsonObject("properties"), "properties", "Key/value map of clip properties");
         McpToolHelpers.addObjectProp(schema.getAsJsonObject("properties"), "envelope", "Optional envelope settings object");
+        McpToolHelpers.addArrayProp(schema.getAsJsonObject("properties"), "nodes", "object", "Pen/Bezier mask nodes ([{x,y,inX,inY,outX,outY,smooth,smoothness}])");
 
         return schema;
     }

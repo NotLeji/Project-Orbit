@@ -1,5 +1,8 @@
 package mchorse.bbs_mod.camera.clips.screen;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Data carrier for per-frame color grading, vignette, distortion, and cinematic shader parameters.
  */
@@ -55,6 +58,17 @@ public class ColorEffect implements LayeredEffect
     public boolean hasCurves;
     public final float[] curvesLut = new float[256 * 4];
 
+    public int maskShape;
+    public boolean maskInvert;
+    public float maskCenterX = 0.5F;
+    public float maskCenterY = 0.5F;
+    public float maskSizeX = 0.35F;
+    public float maskSizeY = 0.35F;
+    public float maskRotation;
+    public float maskFeather = 0.15F;
+    public float maskOpacity = 1F;
+    public final List<ColorMaskData.MaskEntry> masks = new ArrayList<>();
+
     public boolean hasCinematic;
     public float chromaticAberration;
     public float chromaticAberrationRadius;
@@ -104,6 +118,30 @@ public class ColorEffect implements LayeredEffect
     }
 
 
+    public boolean hasMask()
+    {
+        return !this.masks.isEmpty() || this.maskShape != 0;
+    }
+
+
+    public boolean needsMaskBuffer()
+    {
+        if (this.masks.size() > 1)
+        {
+            return true;
+        }
+
+        if (this.masks.size() == 1)
+        {
+            ColorMaskData.MaskEntry entry = this.masks.get(0);
+
+            return entry.shape == ColorMaskShape.PATH || entry.blendMode == ColorMaskBlendMode.SUBTRACT;
+        }
+
+        return false;
+    }
+
+
     public void reset()
     {
         this.layer = 0;
@@ -146,6 +184,16 @@ public class ColorEffect implements LayeredEffect
         this.highlightTintB = 0F;
         this.tintBalance = 0F;
         this.hasCurves = false;
+        this.maskShape = 0;
+        this.maskInvert = false;
+        this.maskCenterX = 0.5F;
+        this.maskCenterY = 0.5F;
+        this.maskSizeX = 0.35F;
+        this.maskSizeY = 0.35F;
+        this.maskRotation = 0F;
+        this.maskFeather = 0.15F;
+        this.maskOpacity = 1F;
+        this.masks.clear();
 
         this.chromaticAberration = 0F;
         this.chromaticAberrationRadius = 0F;

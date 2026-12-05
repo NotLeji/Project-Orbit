@@ -1,10 +1,13 @@
 package mchorse.bbs_mod.camera.clips.screen;
 
 import mchorse.bbs_mod.camera.clips.CameraClip;
+import mchorse.bbs_mod.camera.data.Point;
 import mchorse.bbs_mod.camera.data.Position;
+import mchorse.bbs_mod.camera.values.ValuePoint;
 import mchorse.bbs_mod.settings.values.base.BaseKeyframeFactoryValue;
 import mchorse.bbs_mod.settings.values.core.ValueGroup;
 import mchorse.bbs_mod.settings.values.core.ValueString;
+import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueDouble;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.utils.MathUtils;
@@ -25,6 +28,14 @@ import java.util.List;
 public class ColorClip extends CameraClip
 {
     public static final double DEFAULT_LOOK_INTENSITY = 1D;
+    public static final double DEFAULT_WHEEL_INTENSITY = 1D;
+    public static final double DEFAULT_MASK_CENTER_X = 0.5D;
+    public static final double DEFAULT_MASK_CENTER_Y = 0.5D;
+    public static final double DEFAULT_MASK_SIZE_X = 0.35D;
+    public static final double DEFAULT_MASK_SIZE_Y = 0.35D;
+    public static final double DEFAULT_MASK_ROTATION = 0D;
+    public static final double DEFAULT_MASK_FEATHER = 0.15D;
+    public static final double DEFAULT_MASK_OPACITY = 1D;
 
     /* Static Lumetri controls */
     public final ValueString lookPreset = new ValueString("lookPreset", LookPreset.NONE.name());
@@ -37,6 +48,9 @@ public class ColorClip extends CameraClip
     public final ValueInt shadowTint = new ValueInt("shadowTint", Colors.WHITE);
     public final ValueInt midtoneTint = new ValueInt("midtoneTint", Colors.WHITE);
     public final ValueInt highlightTint = new ValueInt("highlightTint", Colors.WHITE);
+    public final ValueDouble shadowTintIntensity = new ValueDouble("shadowTintIntensity", DEFAULT_WHEEL_INTENSITY, 0D, 2D);
+    public final ValueDouble midtoneTintIntensity = new ValueDouble("midtoneTintIntensity", DEFAULT_WHEEL_INTENSITY, 0D, 2D);
+    public final ValueDouble highlightTintIntensity = new ValueDouble("highlightTintIntensity", DEFAULT_WHEEL_INTENSITY, 0D, 2D);
     public final ValueDouble tintBalance = new ValueDouble("tintBalance", 0D, -4D, 4D);
 
     public final ValueDouble overlayAlphaBase = new ValueDouble("overlayAlphaBase", 0D, 0D, 4D);
@@ -48,19 +62,36 @@ public class ColorClip extends CameraClip
     public final ValueDouble globalRBase = new ValueDouble("globalRBase", 0D, -4D, 4D);
     public final ValueDouble globalGBase = new ValueDouble("globalGBase", 0D, -4D, 4D);
     public final ValueDouble globalBBase = new ValueDouble("globalBBase", 0D, -4D, 4D);
+    public final ValueDouble globalIntensity = new ValueDouble("globalIntensity", DEFAULT_WHEEL_INTENSITY, 0D, 2D);
 
     public final ValueDouble liftRBase = new ValueDouble("liftRBase", 0D, -4D, 4D);
     public final ValueDouble liftGBase = new ValueDouble("liftGBase", 0D, -4D, 4D);
     public final ValueDouble liftBBase = new ValueDouble("liftBBase", 0D, -4D, 4D);
+    public final ValueDouble liftIntensity = new ValueDouble("liftIntensity", DEFAULT_WHEEL_INTENSITY, 0D, 2D);
 
     public final ValueDouble gammaRBase = new ValueDouble("gammaRBase", 0D, -4D, 4D);
     public final ValueDouble gammaGBase = new ValueDouble("gammaGBase", 0D, -4D, 4D);
     public final ValueDouble gammaBBase = new ValueDouble("gammaBBase", 0D, -4D, 4D);
+    public final ValueDouble gammaIntensity = new ValueDouble("gammaIntensity", DEFAULT_WHEEL_INTENSITY, 0D, 2D);
 
     public final ValueDouble gainRBase = new ValueDouble("gainRBase", 0D, -4D, 4D);
     public final ValueDouble gainGBase = new ValueDouble("gainGBase", 0D, -4D, 4D);
     public final ValueDouble gainBBase = new ValueDouble("gainBBase", 0D, -4D, 4D);
+    public final ValueDouble gainIntensity = new ValueDouble("gainIntensity", DEFAULT_WHEEL_INTENSITY, 0D, 2D);
     public final BaseKeyframeFactoryValue<ColorCurveData> curves = new BaseKeyframeFactoryValue<>("curves", KeyframeFactories.COLOR_CURVE, new ColorCurveData());
+
+    /* Static 2D mask controls */
+    public final ValueString maskShape = new ValueString("maskShape", ColorMaskShape.NONE.name());
+    public final ValueBoolean maskInvert = new ValueBoolean("maskInvert", false);
+    public final ValuePoint maskCenter = new ValuePoint("maskCenter", new Point(DEFAULT_MASK_CENTER_X, DEFAULT_MASK_CENTER_Y, 0D));
+    public final ValueDouble maskSizeX = new ValueDouble("maskSizeX", DEFAULT_MASK_SIZE_X, 0D, 4D);
+    public final ValueDouble maskSizeY = new ValueDouble("maskSizeY", DEFAULT_MASK_SIZE_Y, 0D, 4D);
+    public final ValueDouble maskRotation = new ValueDouble("maskRotation", DEFAULT_MASK_ROTATION, -3600D, 3600D);
+    public final ValueDouble maskFeather = new ValueDouble("maskFeather", DEFAULT_MASK_FEATHER, 0D, 4D);
+    public final ValueDouble maskOpacity = new ValueDouble("maskOpacity", DEFAULT_MASK_OPACITY, 0D, 1D);
+    public final BaseKeyframeFactoryValue<ColorMaskData> masks = new BaseKeyframeFactoryValue<>("masks", KeyframeFactories.COLOR_MASKS, new ColorMaskData());
+    public transient int selectedMaskIndex;
+    public transient int selectedMaskNodeIndex = -1;
 
     /* Legacy 14 root keyframe channels */
     public ValueInt overlayColor = new ValueInt("overlayColor", Colors.A100);
@@ -99,6 +130,23 @@ public class ColorClip extends CameraClip
     public final KeyframeChannel<Color> highlightTintChannel = new KeyframeChannel<>("highlightTint", KeyframeFactories.COLOR);
     public final KeyframeChannel<Color> overlayColorChannel = new KeyframeChannel<>("overlayColor", KeyframeFactories.COLOR);
     public final KeyframeChannel<ColorCurveData> curvesChannel = new KeyframeChannel<>("curves", KeyframeFactories.COLOR_CURVE);
+
+    /* Optional wheel intensity & mask keyframe channels */
+    public final KeyframeChannel<Double> globalIntensityChannel = new KeyframeChannel<>("globalIntensity", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> liftIntensityChannel = new KeyframeChannel<>("liftIntensity", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> gammaIntensityChannel = new KeyframeChannel<>("gammaIntensity", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> gainIntensityChannel = new KeyframeChannel<>("gainIntensity", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> shadowTintIntensityChannel = new KeyframeChannel<>("shadowTintIntensity", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> midtoneTintIntensityChannel = new KeyframeChannel<>("midtoneTintIntensity", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> highlightTintIntensityChannel = new KeyframeChannel<>("highlightTintIntensity", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> maskCenterXChannel = new KeyframeChannel<>("maskCenterX", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> maskCenterYChannel = new KeyframeChannel<>("maskCenterY", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> maskSizeXChannel = new KeyframeChannel<>("maskSizeX", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> maskSizeYChannel = new KeyframeChannel<>("maskSizeY", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> maskRotationChannel = new KeyframeChannel<>("maskRotation", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> maskFeatherChannel = new KeyframeChannel<>("maskFeather", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> maskOpacityChannel = new KeyframeChannel<>("maskOpacity", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<ColorMaskData> masksChannel = new KeyframeChannel<>("masks", KeyframeFactories.COLOR_MASKS);
 
     public final KeyframeChannel<Double>[] channels;
     public final KeyframeChannel<?>[] extraChannels;
@@ -150,7 +198,22 @@ public class ColorClip extends CameraClip
             this.midtoneTintChannel,
             this.highlightTintChannel,
             this.overlayColorChannel,
-            this.curvesChannel
+            this.curvesChannel,
+            this.globalIntensityChannel,
+            this.liftIntensityChannel,
+            this.gammaIntensityChannel,
+            this.gainIntensityChannel,
+            this.shadowTintIntensityChannel,
+            this.midtoneTintIntensityChannel,
+            this.highlightTintIntensityChannel,
+            this.maskCenterXChannel,
+            this.maskCenterYChannel,
+            this.maskSizeXChannel,
+            this.maskSizeYChannel,
+            this.maskRotationChannel,
+            this.maskFeatherChannel,
+            this.maskOpacityChannel,
+            this.masksChannel
         };
 
         this.add(this.lookPreset);
@@ -163,6 +226,9 @@ public class ColorClip extends CameraClip
         this.add(this.shadowTint);
         this.add(this.midtoneTint);
         this.add(this.highlightTint);
+        this.add(this.shadowTintIntensity);
+        this.add(this.midtoneTintIntensity);
+        this.add(this.highlightTintIntensity);
         this.add(this.tintBalance);
         this.add(this.overlayAlphaBase);
         this.add(this.saturationBase);
@@ -172,16 +238,29 @@ public class ColorClip extends CameraClip
         this.add(this.globalRBase);
         this.add(this.globalGBase);
         this.add(this.globalBBase);
+        this.add(this.globalIntensity);
         this.add(this.liftRBase);
         this.add(this.liftGBase);
         this.add(this.liftBBase);
+        this.add(this.liftIntensity);
         this.add(this.gammaRBase);
         this.add(this.gammaGBase);
         this.add(this.gammaBBase);
+        this.add(this.gammaIntensity);
         this.add(this.gainRBase);
         this.add(this.gainGBase);
         this.add(this.gainBBase);
+        this.add(this.gainIntensity);
         this.add(this.curves);
+        this.add(this.maskShape);
+        this.add(this.maskInvert);
+        this.add(this.maskCenter);
+        this.add(this.maskSizeX);
+        this.add(this.maskSizeY);
+        this.add(this.maskRotation);
+        this.add(this.maskFeather);
+        this.add(this.maskOpacity);
+        this.add(this.masks);
 
         this.add(this.overlayColor);
 
@@ -220,13 +299,95 @@ public class ColorClip extends CameraClip
         }
 
         this.applyGrade(t, factor);
+        this.applyMask(t);
 
-        if (this.effect.hasOverlay || this.effect.hasGrade)
+        if ((this.effect.hasOverlay || this.effect.hasGrade) && (!this.effect.hasMask() || this.effect.maskOpacity > 1.0e-5F))
         {
             this.effect.renderOrder = context.count;
             this.effect.layer = this.layer.get();
             getEffects(context).add(this.effect);
         }
+    }
+
+
+    private void applyMask(float t)
+    {
+        ColorMaskData activeMasks = this.masksChannel.isEmpty() ? this.masks.get() : this.masksChannel.interpolate(t);
+
+        if (activeMasks != null && !activeMasks.isEmpty())
+        {
+            boolean hasConfiguredShape = false;
+
+            for (ColorMaskData.MaskEntry entry : activeMasks.getMasks())
+            {
+                if (!entry.enabled || entry.shape == ColorMaskShape.NONE)
+                {
+                    continue;
+                }
+
+                if (entry.shape == ColorMaskShape.PATH && entry.nodes.size() < 3)
+                {
+                    continue;
+                }
+
+                hasConfiguredShape = true;
+
+                if (entry.opacity > 1.0e-5F)
+                {
+                    this.effect.masks.add(entry.copy());
+                }
+            }
+
+            if (this.effect.masks.size() == 1)
+            {
+                ColorMaskData.MaskEntry single = this.effect.masks.get(0);
+
+                if (single.shape != ColorMaskShape.PATH && single.blendMode != ColorMaskBlendMode.SUBTRACT)
+                {
+                    this.effect.maskShape = single.shape.getShaderId();
+                    this.effect.maskInvert = single.invert;
+                    this.effect.maskCenterX = single.centerX;
+                    this.effect.maskCenterY = single.centerY;
+                    this.effect.maskSizeX = Math.max(1.0e-4F, single.sizeX);
+                    this.effect.maskSizeY = Math.max(1.0e-4F, single.sizeY);
+                    this.effect.maskRotation = single.rotation;
+                    this.effect.maskFeather = Math.max(0F, single.feather);
+                    this.effect.maskOpacity = MathUtils.clamp(single.opacity, 0F, 1F);
+                }
+            }
+            else if (this.effect.masks.isEmpty() && hasConfiguredShape)
+            {
+                /* All enabled masks have zero opacity -> force zero-op skip */
+                this.effect.maskShape = ColorMaskShape.ELLIPSE.getShaderId();
+                this.effect.maskOpacity = 0F;
+            }
+
+            return;
+        }
+
+        ColorMaskShape shape = ColorMaskShape.fromName(this.maskShape.get());
+
+        this.effect.maskShape = shape.getShaderId();
+
+        if (shape == ColorMaskShape.NONE)
+        {
+            return;
+        }
+
+        this.effect.maskInvert = this.maskInvert.get();
+        this.effect.maskCenterX = ScreenClipUtils.resolvePointX(this.maskCenter, DEFAULT_MASK_CENTER_X, this.maskCenterXChannel, t);
+        this.effect.maskCenterY = ScreenClipUtils.resolvePointY(this.maskCenter, DEFAULT_MASK_CENTER_Y, this.maskCenterYChannel, t);
+        this.effect.maskSizeX = Math.max(1.0e-4F, ScreenClipUtils.resolve(this.maskSizeX, DEFAULT_MASK_SIZE_X, this.maskSizeXChannel, t));
+        this.effect.maskSizeY = Math.max(1.0e-4F, ScreenClipUtils.resolve(this.maskSizeY, DEFAULT_MASK_SIZE_Y, this.maskSizeYChannel, t));
+        this.effect.maskRotation = ScreenClipUtils.resolve(this.maskRotation, DEFAULT_MASK_ROTATION, this.maskRotationChannel, t);
+        this.effect.maskFeather = Math.max(0F, ScreenClipUtils.resolve(this.maskFeather, DEFAULT_MASK_FEATHER, this.maskFeatherChannel, t));
+        this.effect.maskOpacity = MathUtils.clamp(ScreenClipUtils.resolve(this.maskOpacity, DEFAULT_MASK_OPACITY, this.maskOpacityChannel, t), 0F, 1F);
+    }
+
+
+    private float resolveWheelIntensity(ValueDouble base, KeyframeChannel<Double> channel, float t)
+    {
+        return MathUtils.clamp(ScreenClipUtils.resolve(base, DEFAULT_WHEEL_INTENSITY, channel, t), 0F, 2F);
     }
 
 
@@ -246,9 +407,10 @@ public class ColorClip extends CameraClip
         this.effect.brightness += ScreenClipUtils.resolve(this.brightnessBase, this.brightness, t) * 0.25F * factor;
         this.effect.contrast += ScreenClipUtils.resolve(this.contrastBase, this.contrast, t) * 0.25F * factor;
 
-        float globR = ScreenClipUtils.resolve(this.globalRBase, this.globalR, t) * 0.25F * factor;
-        float globG = ScreenClipUtils.resolve(this.globalGBase, this.globalG, t) * 0.25F * factor;
-        float globB = ScreenClipUtils.resolve(this.globalBBase, this.globalB, t) * 0.25F * factor;
+        float globalScale = 0.25F * this.resolveWheelIntensity(this.globalIntensity, this.globalIntensityChannel, t) * factor;
+        float globR = ScreenClipUtils.resolve(this.globalRBase, this.globalR, t) * globalScale;
+        float globG = ScreenClipUtils.resolve(this.globalGBase, this.globalG, t) * globalScale;
+        float globB = ScreenClipUtils.resolve(this.globalBBase, this.globalB, t) * globalScale;
 
         this.effect.liftR += globR * 0.5F;
         this.effect.liftG += globG * 0.5F;
@@ -260,17 +422,23 @@ public class ColorClip extends CameraClip
         this.effect.gainG += globG;
         this.effect.gainB += globB;
 
-        this.effect.liftR += ScreenClipUtils.resolve(this.liftRBase, this.liftR, t) * 0.25F * factor;
-        this.effect.liftG += ScreenClipUtils.resolve(this.liftGBase, this.liftG, t) * 0.25F * factor;
-        this.effect.liftB += ScreenClipUtils.resolve(this.liftBBase, this.liftB, t) * 0.25F * factor;
+        float liftScale = 0.25F * this.resolveWheelIntensity(this.liftIntensity, this.liftIntensityChannel, t) * factor;
 
-        this.effect.gammaR += ScreenClipUtils.resolve(this.gammaRBase, this.gammaR, t) * 0.25F * factor;
-        this.effect.gammaG += ScreenClipUtils.resolve(this.gammaGBase, this.gammaG, t) * 0.25F * factor;
-        this.effect.gammaB += ScreenClipUtils.resolve(this.gammaBBase, this.gammaB, t) * 0.25F * factor;
+        this.effect.liftR += ScreenClipUtils.resolve(this.liftRBase, this.liftR, t) * liftScale;
+        this.effect.liftG += ScreenClipUtils.resolve(this.liftGBase, this.liftG, t) * liftScale;
+        this.effect.liftB += ScreenClipUtils.resolve(this.liftBBase, this.liftB, t) * liftScale;
 
-        this.effect.gainR += ScreenClipUtils.resolve(this.gainRBase, this.gainR, t) * 0.25F * factor;
-        this.effect.gainG += ScreenClipUtils.resolve(this.gainGBase, this.gainG, t) * 0.25F * factor;
-        this.effect.gainB += ScreenClipUtils.resolve(this.gainBBase, this.gainB, t) * 0.25F * factor;
+        float gammaScale = 0.25F * this.resolveWheelIntensity(this.gammaIntensity, this.gammaIntensityChannel, t) * factor;
+
+        this.effect.gammaR += ScreenClipUtils.resolve(this.gammaRBase, this.gammaR, t) * gammaScale;
+        this.effect.gammaG += ScreenClipUtils.resolve(this.gammaGBase, this.gammaG, t) * gammaScale;
+        this.effect.gammaB += ScreenClipUtils.resolve(this.gammaBBase, this.gammaB, t) * gammaScale;
+
+        float gainScale = 0.25F * this.resolveWheelIntensity(this.gainIntensity, this.gainIntensityChannel, t) * factor;
+
+        this.effect.gainR += ScreenClipUtils.resolve(this.gainRBase, this.gainR, t) * gainScale;
+        this.effect.gainG += ScreenClipUtils.resolve(this.gainGBase, this.gainG, t) * gainScale;
+        this.effect.gainB += ScreenClipUtils.resolve(this.gainBBase, this.gainB, t) * gainScale;
 
         this.effect.temperature += ScreenClipUtils.resolve(this.temperature, this.temperatureChannel, t) * 0.25F * factor;
         this.effect.tint += ScreenClipUtils.resolve(this.tint, this.tintChannel, t) * 0.25F * factor;
@@ -283,9 +451,13 @@ public class ColorClip extends CameraClip
         int midTint = this.midtoneTintChannel.isEmpty() ? this.midtoneTint.get() : this.midtoneTintChannel.interpolate(t, Color.rgb(this.midtoneTint.get())).getRGBColor();
         int hiTint = this.highlightTintChannel.isEmpty() ? this.highlightTint.get() : this.highlightTintChannel.interpolate(t, Color.rgb(this.highlightTint.get())).getRGBColor();
 
-        this.applyRgbTint(shTint, factor, 0);
-        this.applyRgbTint(midTint, factor, 1);
-        this.applyRgbTint(hiTint, factor, 2);
+        float shInt = this.resolveWheelIntensity(this.shadowTintIntensity, this.shadowTintIntensityChannel, t);
+        float midInt = this.resolveWheelIntensity(this.midtoneTintIntensity, this.midtoneTintIntensityChannel, t);
+        float hiInt = this.resolveWheelIntensity(this.highlightTintIntensity, this.highlightTintIntensityChannel, t);
+
+        this.applyRgbTint(shTint, factor * shInt, 0);
+        this.applyRgbTint(midTint, factor * midInt, 1);
+        this.applyRgbTint(hiTint, factor * hiInt, 2);
 
         ColorCurveData activeCurves = this.curvesChannel.isEmpty() ? this.curves.get() : this.curvesChannel.interpolate(t);
 

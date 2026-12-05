@@ -22,6 +22,7 @@ import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -79,6 +80,16 @@ public class ColorGradeRenderer
             uniform float u_tintBalance;
             uniform int u_curvesEnabled;
             uniform sampler2D u_curvesTex;
+            uniform vec4 u_overlayColor;
+            uniform int u_maskShape;
+            uniform int u_maskInvert;
+            uniform vec2 u_maskCenter;
+            uniform vec2 u_maskSize;
+            uniform float u_maskRotation;
+            uniform float u_maskFeather;
+            uniform float u_maskOpacity;
+            uniform int u_useMaskTex;
+            uniform sampler2D u_maskTex;
 
             /* Film grain */
             uniform float u_grainStr;
@@ -198,6 +209,48 @@ public class ColorGradeRenderer
                 }
 
                 return value;
+            }
+
+            float evaluateColorMask(vec2 uv)
+            {
+                vec2 texSize = max(vec2(1.0), vec2(textureSize(u_sampler, 0)));
+                float aspect = texSize.x / texSize.y;
+                vec2 d = uv - u_maskCenter;
+                vec2 p = vec2(d.x * aspect, -d.y);
+                float rad = radians(u_maskRotation);
+                float c = cos(rad);
+                float s = sin(rad);
+                vec2 lp = vec2(p.x * c + p.y * s, -p.x * s + p.y * c);
+                vec2 size = max(u_maskSize, vec2(1.0e-4));
+                float sd = 0.0;
+
+                if (u_maskShape == 1)
+                {
+                    vec2 q = lp / size;
+                    float k0 = length(q);
+                    float k1 = length(lp / (size * size));
+                    sd = k0 < 1.0e-5 ? -min(size.x, size.y) : k0 * (k0 - 1.0) / max(k1, 1.0e-5);
+                }
+                else if (u_maskShape == 2)
+                {
+                    vec2 b = abs(lp) - size;
+                    sd = length(max(b, 0.0)) + min(max(b.x, b.y), 0.0);
+                }
+                else if (u_maskShape == 3)
+                {
+                    sd = lp.y;
+                }
+
+                float maskAlpha = u_maskFeather <= 0.0001
+                    ? step(sd, 0.0)
+                    : 1.0 - smoothstep(0.0, u_maskFeather, sd);
+
+                if (u_maskInvert == 1)
+                {
+                    maskAlpha = 1.0 - maskAlpha;
+                }
+
+                return clamp(maskAlpha * clamp(u_maskOpacity, 0.0, 1.0), 0.0, 1.0);
             }
 
             void main()
@@ -386,6 +439,8 @@ public class ColorGradeRenderer
                     rgb = mix(rgb, sharp, clamp(sharpenW, 0.0, 1.0));
                 }
 
+                vec3 preGradeRgb = rgb;
+
                 /* Lumetri 3x3 unsharp mask before blur/trail passes so u_sampler neighbors match rgb */
                 if (abs(u_sharpen) > 0.001)
                 {
@@ -446,7 +501,12 @@ public class ColorGradeRenderer
                     rgb = mix(rgb, trail, clamp(abs(u_motionTrail) * 0.85, 0.0, 0.90));
                 }
 
-                /* 0 - Lumetri White Balance */
+                /* 0 - Masked Flat Overlay & Lumetri White Balance */
+                if (u_overlayColor.a > 0.0001)
+                {
+                    rgb = mix(rgb, u_overlayColor.rgb, u_overlayColor.a);
+                }
+
                 if (abs(u_temperature) > 0.001 || abs(u_tint) > 0.001)
                 {
                     rgb.r += u_temperature * 0.15 + u_tint * 0.05;
@@ -508,6 +568,15 @@ public class ColorGradeRenderer
                     vec3 hsl = rgb2hsl(rgb);
                     hsl.x = fract(hsl.x + u_hue / 360.0);
                     rgb = hsl2rgb(hsl);
+                }
+
+                if (u_useMaskTex == 1)
+                {
+                    rgb = mix(preGradeRgb, rgb, texture(u_maskTex, v_uv).r);
+                }
+                else if (u_maskShape > 0)
+                {
+                    rgb = mix(preGradeRgb, rgb, evaluateColorMask(v_uv));
                 }
 
                 /* Halftone (Screen-tone) */
@@ -676,7 +745,7 @@ public class ColorGradeRenderer
             }
             """;
 
-    private static final int SHADER_VERSION = 37;
+    private static final int SHADER_VERSION = 39;
     private static int loadedShaderVersion;
     private static boolean initialized;
     private static boolean failed;
@@ -719,6 +788,16 @@ public class ColorGradeRenderer
     private static int uTintBalance;
     private static int uCurvesEnabled;
     private static int uCurvesTex;
+    private static int uOverlayColor;
+    private static int uMaskShape;
+    private static int uMaskInvert;
+    private static int uMaskCenter;
+    private static int uMaskSize;
+    private static int uMaskRotation;
+    private static int uMaskFeather;
+    private static int uMaskOpacity;
+    private static int uUseMaskTex;
+    private static int uMaskTex;
     private static int uGrainStr;
     private static int uGrainSize;
     private static int uGrainSeed;
@@ -784,8 +863,82 @@ public class ColorGradeRenderer
             return;
         }
 
+        float[] motionVel = computeMotionVelocity(mc);
+        boolean anyMasked = false;
+
+        for (ColorEffect e : effects)
+        {
+            if (e.hasMask())
+            {
+                anyMasked = true;
+
+                break;
+            }
+        }
+
+        boolean anyTrail = false;
+
+        if (!anyMasked)
+        {
+            anyTrail = applyPass(fb, fbW, fbH, effects, grainEffects, halftoneEffects, motionVel[0], motionVel[1]);
+        }
+        else
+        {
+            List<ColorEffect> batch = new ArrayList<>();
+
+            for (ColorEffect e : effects)
+            {
+                if (e.hasMask())
+                {
+                    if (!batch.isEmpty())
+                    {
+                        anyTrail |= applyPass(fb, fbW, fbH, batch, List.of(), List.of(), motionVel[0], motionVel[1]);
+                        batch.clear();
+                    }
+
+                    anyTrail |= applyPass(fb, fbW, fbH, List.of(e), List.of(), List.of(), motionVel[0], motionVel[1]);
+                }
+                else
+                {
+                    batch.add(e);
+                }
+            }
+
+            if (!batch.isEmpty() || !grainEffects.isEmpty() || !halftoneEffects.isEmpty())
+            {
+                anyTrail |= applyPass(fb, fbW, fbH, batch, grainEffects, halftoneEffects, motionVel[0], motionVel[1]);
+            }
+        }
+
+        if (!anyTrail)
+        {
+            trailValid = false;
+        }
+    }
+
+
+    private static boolean applyPass(Framebuffer fb, int fbW, int fbH, List<ColorEffect> effects,
+        List<GrainEffect> grainEffects, List<HalftoneEffect> halftoneEffects, float velX, float velY)
+    {
+        if (!hasActivePass(effects, grainEffects, halftoneEffects))
+        {
+            return false;
+        }
+
         copyFramebufferToTemp(fb, fbW, fbH);
         setupTrailBuffer(fbW, fbH);
+
+        int maskTexId = 0;
+
+        for (ColorEffect e : effects)
+        {
+            if (e.needsMaskBuffer())
+            {
+                maskTexId = ColorMaskRenderer.renderMaskTexture(e.masks, vao, fbW, fbH);
+
+                break;
+            }
+        }
 
         int[] prevViewport = new int[4];
         GL11.glGetIntegerv(GL11.GL_VIEWPORT, prevViewport);
@@ -803,9 +956,10 @@ public class ColorGradeRenderer
 
         uploadBasicUniforms(effects, halftoneEffects);
         uploadLumetriUniforms(effects);
+        uploadMaskAndOverlayUniforms(effects, maskTexId);
         uploadGrainAndOpticsUniforms(effects, grainEffects);
         uploadAtmosphereAndVintageUniforms(effects);
-        float motionTrail = uploadMotionUniforms(mc, effects);
+        float motionTrail = uploadMotionUniforms(effects, velX, velY);
 
         GL13.glActiveTexture(GL13.GL_TEXTURE1);
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, trailTex.id);
@@ -819,6 +973,8 @@ public class ColorGradeRenderer
         GL20.glUseProgram(0);
         tempTex.unbind();
 
+        boolean usedTrail = false;
+
         if (Math.abs(motionTrail) > 0.001F && trailFbo != 0)
         {
             GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, fb.fbo);
@@ -826,12 +982,11 @@ public class ColorGradeRenderer
             GL30.glBlitFramebuffer(0, 0, fbW, fbH, 0, 0, fbW, fbH, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_LINEAR);
             GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, 0);
             trailValid = true;
-        }
-        else
-        {
-            trailValid = false;
+            usedTrail = true;
         }
 
+        GL13.glActiveTexture(GL13.GL_TEXTURE3);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
         GL13.glActiveTexture(GL13.GL_TEXTURE2);
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
         GL13.glActiveTexture(GL13.GL_TEXTURE1);
@@ -841,6 +996,8 @@ public class ColorGradeRenderer
         RenderSystem.enableBlend();
         RenderSystem.viewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
         fb.beginWrite(false);
+
+        return usedTrail;
     }
 
 
@@ -848,7 +1005,7 @@ public class ColorGradeRenderer
     {
         for (ColorEffect e : effects)
         {
-            if (e.hasVignette || e.hasGrade || e.hasDistort || e.hasCinematic)
+            if (e.hasVignette || e.hasGrade || e.hasDistort || e.hasCinematic || (e.hasOverlay && e.hasMask()))
             {
                 return true;
             }
@@ -1104,6 +1261,72 @@ public class ColorGradeRenderer
     }
 
 
+    private static void uploadMaskAndOverlayUniforms(List<ColorEffect> effects, int maskTexId)
+    {
+        int maskShape = 0;
+        int maskInvert = 0;
+        float maskCenterX = 0.5F;
+        float maskCenterY = 0.5F;
+        float maskSizeX = 0.35F;
+        float maskSizeY = 0.35F;
+        float maskRotation = 0F;
+        float maskFeather = 0.15F;
+        float maskOpacity = 1F;
+        float ovR = 0F;
+        float ovG = 0F;
+        float ovB = 0F;
+        float ovA = 0F;
+
+        for (ColorEffect e : effects)
+        {
+            if (!e.hasMask())
+            {
+                continue;
+            }
+
+            maskShape = e.maskShape;
+            maskInvert = e.maskInvert ? 1 : 0;
+            maskCenterX = e.maskCenterX;
+            maskCenterY = e.maskCenterY;
+            maskSizeX = e.maskSizeX;
+            maskSizeY = e.maskSizeY;
+            maskRotation = e.maskRotation;
+            maskFeather = e.maskFeather;
+            maskOpacity = e.maskOpacity;
+
+            if (e.hasOverlay)
+            {
+                ovR = ((e.overlayColor >> 16) & 0xFF) / 255.0F;
+                ovG = ((e.overlayColor >> 8) & 0xFF) / 255.0F;
+                ovB = (e.overlayColor & 0xFF) / 255.0F;
+                ovA = ((e.overlayColor >>> 24) & 0xFF) / 255.0F;
+            }
+        }
+
+        GL20.glUniform4f(uOverlayColor, ovR, ovG, ovB, ovA);
+        GL20.glUniform1i(uMaskShape, maskShape);
+        GL20.glUniform1i(uMaskInvert, maskInvert);
+        GL20.glUniform2f(uMaskCenter, maskCenterX, 1F - maskCenterY);
+        GL20.glUniform2f(uMaskSize, maskSizeX, maskSizeY);
+        GL20.glUniform1f(uMaskRotation, maskRotation);
+        GL20.glUniform1f(uMaskFeather, maskFeather);
+        GL20.glUniform1f(uMaskOpacity, maskOpacity);
+
+        if (maskTexId != 0)
+        {
+            GL13.glActiveTexture(GL13.GL_TEXTURE3);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, maskTexId);
+            GL20.glUniform1i(uUseMaskTex, 1);
+            GL20.glUniform1i(uMaskTex, 3);
+            GL13.glActiveTexture(GL13.GL_TEXTURE0);
+        }
+        else
+        {
+            GL20.glUniform1i(uUseMaskTex, 0);
+        }
+    }
+
+
     private static void composeCurvesLut(float[] dst, float[] next)
     {
         for (int i = 0; i < 256; i++)
@@ -1336,29 +1559,8 @@ public class ColorGradeRenderer
     }
 
 
-    private static float uploadMotionUniforms(MinecraftClient mc, List<ColorEffect> effects)
+    private static float[] computeMotionVelocity(MinecraftClient mc)
     {
-        float motionBlur = 0F;
-        float motionTrail = 0F;
-
-        for (ColorEffect e : effects)
-        {
-            if (!e.hasCinematic)
-            {
-                continue;
-            }
-
-            if (Math.abs(e.motionBlur) > Math.abs(motionBlur))
-            {
-                motionBlur = e.motionBlur;
-            }
-
-            if (Math.abs(e.motionTrail) > Math.abs(motionTrail))
-            {
-                motionTrail = e.motionTrail;
-            }
-        }
-
         float curYaw = mc.gameRenderer.getCamera().getYaw();
         float curPitch = mc.gameRenderer.getCamera().getPitch();
         float velX = 0F;
@@ -1386,6 +1588,33 @@ public class ColorGradeRenderer
         prevYaw = curYaw;
         prevPitch = curPitch;
         prevAnglesValid = true;
+
+        return new float[] {velX, velY};
+    }
+
+
+    private static float uploadMotionUniforms(List<ColorEffect> effects, float velX, float velY)
+    {
+        float motionBlur = 0F;
+        float motionTrail = 0F;
+
+        for (ColorEffect e : effects)
+        {
+            if (!e.hasCinematic)
+            {
+                continue;
+            }
+
+            if (Math.abs(e.motionBlur) > Math.abs(motionBlur))
+            {
+                motionBlur = e.motionBlur;
+            }
+
+            if (Math.abs(e.motionTrail) > Math.abs(motionTrail))
+            {
+                motionTrail = e.motionTrail;
+            }
+        }
 
         GL20.glUniform1f(uMotionBlur, motionBlur);
         GL20.glUniform1f(uMotionTrail, trailValid ? motionTrail : 0F);
@@ -1519,6 +1748,16 @@ public class ColorGradeRenderer
         uTintBalance = GL20.glGetUniformLocation(program, "u_tintBalance");
         uCurvesEnabled = GL20.glGetUniformLocation(program, "u_curvesEnabled");
         uCurvesTex = GL20.glGetUniformLocation(program, "u_curvesTex");
+        uOverlayColor = GL20.glGetUniformLocation(program, "u_overlayColor");
+        uMaskShape = GL20.glGetUniformLocation(program, "u_maskShape");
+        uMaskInvert = GL20.glGetUniformLocation(program, "u_maskInvert");
+        uMaskCenter = GL20.glGetUniformLocation(program, "u_maskCenter");
+        uMaskSize = GL20.glGetUniformLocation(program, "u_maskSize");
+        uMaskRotation = GL20.glGetUniformLocation(program, "u_maskRotation");
+        uMaskFeather = GL20.glGetUniformLocation(program, "u_maskFeather");
+        uMaskOpacity = GL20.glGetUniformLocation(program, "u_maskOpacity");
+        uUseMaskTex = GL20.glGetUniformLocation(program, "u_useMaskTex");
+        uMaskTex = GL20.glGetUniformLocation(program, "u_maskTex");
         uGrainStr = GL20.glGetUniformLocation(program, "u_grainStr");
         uGrainSize = GL20.glGetUniformLocation(program, "u_grainSize");
         uGrainSeed = GL20.glGetUniformLocation(program, "u_grainSeed");

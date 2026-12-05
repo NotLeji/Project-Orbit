@@ -13,11 +13,13 @@ import mchorse.bbs_mod.mcp.McpToolRegistry;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.ClipsPanelSettings;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
+import mchorse.bbs_mod.settings.values.core.ValueGroup;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.Clips;
 import mchorse.bbs_mod.utils.factory.IFactory;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
+import mchorse.bbs_mod.utils.keyframes.factories.StringKeyframeFactory;
 
 import java.util.List;
 import java.util.Map;
@@ -423,6 +425,11 @@ public class BbsPovMcpTools
     {
         BaseValue value = clip.get(channelName);
 
+        if (!(value instanceof KeyframeChannel<?>) && clip.get("channels") instanceof ValueGroup channels)
+        {
+            value = channels.get(channelName);
+        }
+
         if (!(value instanceof KeyframeChannel<?> channel))
         {
             throw new IllegalArgumentException("Unknown keyframe channel on clip: " + channelName);
@@ -440,10 +447,27 @@ public class BbsPovMcpTools
             throw new IllegalArgumentException("Missing required parameter: value");
         }
 
-        String encoded = rawValue.isJsonPrimitive() && rawValue.getAsJsonPrimitive().isString()
-            ? "\"" + rawValue.getAsString().replace("\\", "\\\\").replace("\"", "\\\"") + "\""
-            : rawValue.toString();
-        BaseType data = DataToString.fromString(encoded);
+        BaseType data = null;
+
+        if (rawValue.isJsonPrimitive() && rawValue.getAsJsonPrimitive().isString())
+        {
+            String rawStr = rawValue.getAsString();
+
+            if (!(channel.getFactory() instanceof StringKeyframeFactory))
+            {
+                data = DataToString.fromString(rawStr);
+            }
+
+            if (data == null)
+            {
+                data = DataToString.fromString("\"" + rawStr.replace("\\", "\\\\").replace("\"", "\\\"") + "\"");
+            }
+        }
+        else
+        {
+            data = DataToString.fromString(rawValue.toString());
+        }
+
         Object parsed = data == null ? null : channel.getFactory().fromData(data);
 
         if (parsed == null)
