@@ -78,6 +78,7 @@ public class UIFilmPreview extends UIElement
     private UIFilmPanel panel;
     private UIPlacementGizmo placementGizmo;
     private UICircleGizmo circleGizmo;
+    private UIColorMaskGizmo colorMaskGizmo;
     private PovOverlayGizmo povOverlayGizmo;
     private boolean showPreviewControls = true;
 
@@ -126,6 +127,7 @@ public class UIFilmPreview extends UIElement
         this.panel = filmPanel;
         this.placementGizmo = new UIPlacementGizmo(filmPanel);
         this.circleGizmo = new UICircleGizmo(filmPanel);
+        this.colorMaskGizmo = new UIColorMaskGizmo(filmPanel);
         this.povOverlayGizmo = new PovOverlayGizmo(filmPanel);
 
         this.icons = UI.row(0, 0);
@@ -168,6 +170,7 @@ public class UIFilmPreview extends UIElement
         {
             this.showPreviewControls = !this.showPreviewControls;
             this.circleGizmo.reset();
+            this.colorMaskGizmo.reset();
         });
         this.previewControls.tooltip(IKey.raw("Toggle on-screen preview controls (circles, points, gizmos)"), Direction.BOTTOM);
         this.previewControls.highlight(() -> this.showPreviewControls, Direction.BOTTOM);
@@ -537,6 +540,7 @@ public class UIFilmPreview extends UIElement
         {
             this.showPreviewControls = !this.showPreviewControls;
             this.circleGizmo.reset();
+            this.colorMaskGizmo.reset();
         });
     }
 
@@ -712,6 +716,11 @@ public class UIFilmPreview extends UIElement
                 return true;
             }
 
+            if (this.showPreviewControls && this.colorMaskGizmo.mouseClicked(context, area))
+            {
+                return true;
+            }
+
             if (this.panel.getController().picker.pickTarget(context))
             {
                 return true;
@@ -779,6 +788,11 @@ public class UIFilmPreview extends UIElement
         }
 
         if (this.circleGizmo.mouseReleased())
+        {
+            return true;
+        }
+
+        if (this.colorMaskGizmo.mouseReleased())
         {
             return true;
         }
@@ -897,6 +911,7 @@ public class UIFilmPreview extends UIElement
         {
             this.placementGizmo.render(context, area);
             this.circleGizmo.render(context, area);
+            this.colorMaskGizmo.render(context, area);
             this.povOverlayGizmo.render(context, area);
         }
 

@@ -91,7 +91,7 @@
 6. [x] Port integrasi TACZ BBS ke 1.21.1
 7. [x] Membuat embedded MCP server untuk akses AI
 8. [x] Migrasi ke Sodium 0.8.x
-9. [ ] Fitur mask untuk Color Grade serta slider intensitas untuk Color Wheels
+9. [x] Fitur mask untuk Color Grade serta slider intensitas untuk Color Wheels
 10. [ ] Port fitur lip-sync
 11. [ ] Membuat fitur Flashback (khusus pengerjaan `NotLeji`)
 12. [ ] Membuat node system untuk fitur masa depan

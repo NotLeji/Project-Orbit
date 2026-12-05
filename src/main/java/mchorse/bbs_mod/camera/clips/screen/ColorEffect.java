@@ -55,6 +55,16 @@ public class ColorEffect implements LayeredEffect
     public boolean hasCurves;
     public final float[] curvesLut = new float[256 * 4];
 
+    public int maskShape;
+    public boolean maskInvert;
+    public float maskCenterX = 0.5F;
+    public float maskCenterY = 0.5F;
+    public float maskSizeX = 0.35F;
+    public float maskSizeY = 0.35F;
+    public float maskRotation;
+    public float maskFeather = 0.15F;
+    public float maskOpacity = 1F;
+
     public boolean hasCinematic;
     public float chromaticAberration;
     public float chromaticAberrationRadius;
@@ -104,6 +114,12 @@ public class ColorEffect implements LayeredEffect
     }
 
 
+    public boolean hasMask()
+    {
+        return this.maskShape != 0;
+    }
+
+
     public void reset()
     {
         this.layer = 0;
@@ -146,6 +162,15 @@ public class ColorEffect implements LayeredEffect
         this.highlightTintB = 0F;
         this.tintBalance = 0F;
         this.hasCurves = false;
+        this.maskShape = 0;
+        this.maskInvert = false;
+        this.maskCenterX = 0.5F;
+        this.maskCenterY = 0.5F;
+        this.maskSizeX = 0.35F;
+        this.maskSizeY = 0.35F;
+        this.maskRotation = 0F;
+        this.maskFeather = 0.15F;
+        this.maskOpacity = 1F;
 
         this.chromaticAberration = 0F;
         this.chromaticAberrationRadius = 0F;

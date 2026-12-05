@@ -13,6 +13,7 @@ import mchorse.bbs_mod.mcp.McpToolRegistry;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.ClipsPanelSettings;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
+import mchorse.bbs_mod.settings.values.core.ValueGroup;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.Clips;
 import mchorse.bbs_mod.utils.factory.IFactory;
@@ -422,6 +423,11 @@ public class BbsPovMcpTools
     private static KeyframeChannel<?> requireChannel(Clip clip, String channelName)
     {
         BaseValue value = clip.get(channelName);
+
+        if (!(value instanceof KeyframeChannel<?>) && clip.get("channels") instanceof ValueGroup channels)
+        {
+            value = channels.get(channelName);
+        }
 
         if (!(value instanceof KeyframeChannel<?> channel))
         {

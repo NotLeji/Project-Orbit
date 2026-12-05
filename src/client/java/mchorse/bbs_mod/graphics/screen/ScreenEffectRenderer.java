@@ -68,12 +68,12 @@ public class ScreenEffectRenderer
                 continue;
             }
 
-            if (effect.hasOverlay)
+            if (effect.hasOverlay && !effect.hasMask())
             {
                 overlayEffects.add(effect);
             }
 
-            if (effect.hasGrade || effect.hasVignette || effect.hasDistort || effect.hasCinematic)
+            if (effect.hasGrade || effect.hasVignette || effect.hasDistort || effect.hasCinematic || (effect.hasOverlay && effect.hasMask()))
             {
                 shaderEffects.add(effect);
             }

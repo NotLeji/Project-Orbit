@@ -10,6 +10,7 @@ import mchorse.bbs_mod.camera.clips.screen.CinematicClip;
 import mchorse.bbs_mod.camera.clips.screen.ColorClip;
 import mchorse.bbs_mod.camera.clips.screen.ColorCurveData;
 import mchorse.bbs_mod.camera.clips.screen.ColorEffect;
+import mchorse.bbs_mod.camera.clips.screen.ColorMaskShape;
 import mchorse.bbs_mod.camera.clips.screen.GrainEffect;
 import mchorse.bbs_mod.camera.clips.screen.HalftoneEffect;
 import mchorse.bbs_mod.camera.clips.screen.HalftoneClip;
@@ -72,6 +73,7 @@ public class ScreenClipsTest
         testTintClipContextCarrier();
         testColorClip();
         testColorClipLumetriAndPresets();
+        testColorClipWheelIntensitiesAndMask();
         testColorCurves();
         testLetterboxClip();
         testVignetteClip();
@@ -1059,6 +1061,159 @@ public class ScreenClipsTest
             && (globalEffects.get(0).overlayColor & 0x00FFFFFF) == 0x112233
             && globalEffects.get(0).shadowTintR > globalEffects.get(0).shadowTintG,
             "ColorClip Global wheel, shadowTintChannel, and overlayColorChannel propagate to ColorEffect");
+    }
+
+
+    private static void testColorClipWheelIntensitiesAndMask()
+    {
+        ColorClip clip = new ColorClip();
+
+        check(ColorMaskShape.fromName(clip.maskShape.get()) == ColorMaskShape.NONE, "ColorClip maskShape defaults to NONE");
+        check(Math.abs(clip.globalIntensity.get() - 1D) < 1e-4D
+            && Math.abs(clip.liftIntensity.get() - 1D) < 1e-4D
+            && Math.abs(clip.gammaIntensity.get() - 1D) < 1e-4D
+            && Math.abs(clip.gainIntensity.get() - 1D) < 1e-4D
+            && Math.abs(clip.shadowTintIntensity.get() - 1D) < 1e-4D
+            && Math.abs(clip.midtoneTintIntensity.get() - 1D) < 1e-4D
+            && Math.abs(clip.highlightTintIntensity.get() - 1D) < 1e-4D,
+            "All 7 ColorClip wheel intensities default to 1.0");
+
+        /* Wheel intensity scaling (0.0 disables, 2.0 doubles, clamped to [0, 2]) */
+        clip.liftRBase.set(0.4D);
+        clip.liftIntensity.set(0D);
+        clip.shadowTint.set(0x0000FF);
+        clip.shadowTintIntensity.set(0D);
+
+        ClipContext<Clip, Position> zeroCtx = dummyContext(0, 0F);
+
+        clip.apply(zeroCtx, new Position());
+        check(ColorClip.getEffects(zeroCtx).isEmpty(), "Zero wheel intensity produces no ColorEffect when no other grade active");
+
+        clip.liftIntensity.set(2D);
+        clip.globalRBase.set(0.4D);
+        clip.globalIntensity.set(0.5D);
+        clip.gammaGBase.set(0.4D);
+        clip.gammaIntensityChannel.insert(0F, 1.5D);
+        clip.gainBBase.set(0.4D);
+        clip.gainIntensityChannel.insert(0F, 5D);
+        clip.shadowTintIntensity.set(2D);
+        clip.midtoneTint.set(0x00FF00);
+        clip.midtoneTintIntensityChannel.insert(0F, 0.5D);
+        clip.highlightTint.set(0xFF0000);
+        clip.highlightTintIntensity.set(1.5D);
+
+        ClipContext<Clip, Position> intCtx = dummyContext(0, 0F);
+
+        clip.apply(intCtx, new Position());
+
+        List<ColorEffect> intEffects = ColorClip.getEffects(intCtx);
+
+        check(intEffects.size() == 1, "Scaled wheels emit one ColorEffect");
+
+        if (intEffects.size() == 1)
+        {
+            ColorEffect e = intEffects.get(0);
+
+            /* liftR = global (0.4 * 0.25 * 0.5 * 0.5 = 0.025) + lift (0.4 * 0.25 * 2.0 = 0.20) = 0.225 */
+            check(Math.abs(e.liftR - 0.225F) < 1e-4F, "Global and Lift wheel intensities scale liftR accurately");
+            /* gammaG = 0.4 * 0.25 * 1.5 = 0.15 */
+            check(Math.abs(e.gammaG - 0.15F) < 1e-4F, "Keyframed Gamma wheel intensity scales gammaG");
+            /* gainB = 0.4 * 0.25 * clamped(5.0 -> 2.0) = 0.20 */
+            check(Math.abs(e.gainB - 0.20F) < 1e-4F, "Keyframed Gain wheel intensity clamps at 2.0");
+            /* shadowTint (0,0,1) mean=1/3 -> db = (2/3)*0.5*2.0 = 2/3 */
+            check(Math.abs(e.shadowTintB - (2F / 3F)) < 1e-3F, "Shadow tint intensity scales split-tone offset");
+            check(e.midtoneTintG > 0F && e.highlightTintR > 0F, "Midtone and highlight tint intensities scale split-tone offsets");
+        }
+
+        /* 2D shape mask static + keyframed evaluation and zero-opacity skip */
+        ColorClip masked = new ColorClip();
+
+        masked.brightnessBase.set(1D);
+        masked.overlayAlphaBase.set(1D);
+        masked.maskShape.set(ColorMaskShape.RECTANGLE.name());
+        masked.maskInvert.set(true);
+        masked.maskCenter.get().set(0.25D, 0.75D, 0D);
+        masked.maskSizeX.set(0.4D);
+        masked.maskSizeY.set(0.2D);
+        masked.maskRotation.set(30D);
+        masked.maskFeather.set(0.1D);
+        masked.maskOpacity.set(0.8D);
+
+        ClipContext<Clip, Position> maskCtx = dummyContext(5, 0F);
+
+        masked.apply(maskCtx, new Position());
+
+        List<ColorEffect> maskEffects = ColorClip.getEffects(maskCtx);
+
+        check(maskEffects.size() == 1 && maskEffects.get(0).hasMask(), "Masked ColorClip emits ColorEffect with hasMask()");
+
+        if (maskEffects.size() == 1)
+        {
+            ColorEffect e = maskEffects.get(0);
+
+            check(e.maskShape == ColorMaskShape.RECTANGLE.getShaderId()
+                && e.maskInvert
+                && Math.abs(e.maskCenterX - 0.25F) < 1e-4F
+                && Math.abs(e.maskCenterY - 0.75F) < 1e-4F
+                && Math.abs(e.maskSizeX - 0.4F) < 1e-4F
+                && Math.abs(e.maskSizeY - 0.2F) < 1e-4F
+                && Math.abs(e.maskRotation - 30F) < 1e-4F
+                && Math.abs(e.maskFeather - 0.1F) < 1e-4F
+                && Math.abs(e.maskOpacity - 0.8F) < 1e-4F,
+                "Static mask parameters propagate to ColorEffect");
+        }
+
+        masked.maskShape.set(ColorMaskShape.LINEAR.name());
+        masked.maskCenterXChannel.insert(5F, 0.6D);
+        masked.maskCenterYChannel.insert(5F, 0.4D);
+        masked.maskRotationChannel.insert(5F, 45D);
+        masked.maskFeatherChannel.insert(5F, 0.25D);
+        masked.maskOpacityChannel.insert(5F, 0.5D);
+
+        ClipContext<Clip, Position> animMaskCtx = dummyContext(5, 0F);
+
+        masked.apply(animMaskCtx, new Position());
+
+        List<ColorEffect> animMaskEffects = ColorClip.getEffects(animMaskCtx);
+
+        check(animMaskEffects.size() == 1
+            && animMaskEffects.get(0).maskShape == ColorMaskShape.LINEAR.getShaderId()
+            && Math.abs(animMaskEffects.get(0).maskCenterX - 0.35F) < 1e-4F
+            && Math.abs(animMaskEffects.get(0).maskRotation - 75F) < 1e-4F
+            && Math.abs(animMaskEffects.get(0).maskFeather - 0.20F) < 1e-4F
+            && Math.abs(animMaskEffects.get(0).maskOpacity - 0.3F) < 1e-4F,
+            "Keyframed mask channels combine with static base offsets");
+
+        ColorClip zeroMask = new ColorClip();
+
+        zeroMask.brightnessBase.set(1D);
+        zeroMask.maskShape.set(ColorMaskShape.ELLIPSE.name());
+        zeroMask.maskOpacity.set(0D);
+
+        ClipContext<Clip, Position> zeroMaskCtx = dummyContext(0, 0F);
+
+        zeroMask.apply(zeroMaskCtx, new Position());
+        check(ColorClip.getEffects(zeroMaskCtx).isEmpty(), "Masked ColorClip with zero opacity emits no ColorEffect");
+
+        /* Round-trip serialization of wheel intensities + mask fields & channels */
+        ColorClip round = new ColorClip();
+
+        round.fromData(masked.toData());
+        check(ColorMaskShape.fromName(round.maskShape.get()) == ColorMaskShape.LINEAR
+            && round.maskInvert.get()
+            && Math.abs(round.maskCenter.get().x - 0.25D) < 1e-4D
+            && Math.abs(round.maskRotation.get() - 30D) < 1e-4D
+            && Math.abs(round.maskRotationChannel.interpolate(5F) - 45D) < 1e-4D,
+            "ColorClip round-trips mask fields and keyframe channels");
+
+        ColorClip intRound = new ColorClip();
+
+        intRound.fromData(clip.toData());
+        check(Math.abs(intRound.liftIntensity.get() - 2D) < 1e-4D
+            && Math.abs(intRound.gammaIntensityChannel.interpolate(0F) - 1.5D) < 1e-4D
+            && Math.abs(intRound.shadowTintIntensity.get() - 2D) < 1e-4D
+            && Math.abs(intRound.midtoneTintIntensityChannel.interpolate(0F) - 0.5D) < 1e-4D,
+            "ColorClip round-trips wheel intensity fields and keyframe channels");
     }
 
 
