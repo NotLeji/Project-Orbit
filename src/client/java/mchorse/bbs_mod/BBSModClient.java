@@ -145,6 +145,7 @@ import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.dashboard.panels.UIDashboardPanels;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.film.UIFilmPreview;
+import mchorse.bbs_mod.ui.film.UISubtitleRenderer;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
 import mchorse.bbs_mod.ui.film.replays.UIReplayPropertiesPanel;
 import mchorse.bbs_mod.lipsync.LipSyncKeys;
@@ -1077,6 +1078,8 @@ public class BBSModClient implements ClientModInitializer
 
         WorldRenderEvents.LAST.register((context) ->
         {
+            UISubtitleRenderer.captureWorldCamera(context.positionMatrix(), context.projectionMatrix(), context.camera().getPos());
+
             if (videoRecorder.isRecording() && BBSRendering.canRender)
             {
                 minecraftSoundCapture.captureFrame();
