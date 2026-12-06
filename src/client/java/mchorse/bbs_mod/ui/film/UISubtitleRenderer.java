@@ -5,22 +5,30 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.systems.VertexSorter;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.camera.clips.misc.Subtitle;
+import mchorse.bbs_mod.camera.clips.misc.SubtitleClip;
 import mchorse.bbs_mod.camera.clips.misc.SubtitleEffectMath;
 import mchorse.bbs_mod.camera.clips.misc.SubtitleMotionType;
 import mchorse.bbs_mod.camera.clips.misc.SubtitleStyleType;
 import mchorse.bbs_mod.camera.clips.misc.SubtitleTrackMode;
 import mchorse.bbs_mod.camera.clips.misc.TrackerFrame;
+import mchorse.bbs_mod.camera.controller.PlayCameraController;
 import mchorse.bbs_mod.camera.data.Placement;
+import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.BBSShaders;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.graphics.Framebuffer;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.lezylight.render.RenderPassHelper;
+import mchorse.bbs_mod.mcp.vision.McpVisionRenderer;
 import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.ui.dashboard.UIDashboard;
+import mchorse.bbs_mod.ui.framework.UIBaseMenu;
+import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.ui.framework.elements.utils.Batcher2D;
 import mchorse.bbs_mod.ui.framework.elements.utils.FontRenderer;
 import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.StringUtils;
+import mchorse.bbs_mod.utils.clips.ClipContext;
 import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.interps.Lerps;
 import mchorse.bbs_mod.utils.pose.Transform;
@@ -37,6 +45,7 @@ import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL30;
+import org.lwjgl.opengl.GL33;
 
 import java.util.Arrays;
 import java.util.List;
@@ -48,16 +57,18 @@ public class UISubtitleRenderer
     private static final Matrix4f WORLD_PROJ = new Matrix4f();
     private static final Vector3d WORLD_CAMERA = new Vector3d();
     private static boolean hasWorldCamera;
+    private static boolean hasCapturedDepth;
+    private static boolean depthNeededLastRender;
     private static SimpleFramebuffer sceneDepthCopy;
 
 
     /**
-     * Captures the 3D world camera matrices at the end of world rendering for
-     * subtitle 3D motion tracking and scene depth occlusion.
+     * Captures the 3D world camera matrices and (when needed) scene depth buffer at
+     * {@code WorldRenderEvents.LAST}, while the active world/Iris depth buffer is still intact.
      */
     public static void captureWorldCamera(Matrix4f viewMatrix, Matrix4f projMatrix, Vec3d cameraPos)
     {
-        if (viewMatrix == null || projMatrix == null || cameraPos == null)
+        if (McpVisionRenderer.isRendering() || viewMatrix == null || projMatrix == null || cameraPos == null)
         {
             return;
         }
@@ -66,6 +77,70 @@ public class UISubtitleRenderer
         WORLD_PROJ.set(projMatrix);
         WORLD_CAMERA.set(cameraPos.x, cameraPos.y, cameraPos.z);
         hasWorldCamera = true;
+        hasCapturedDepth = false;
+
+        if (shouldCaptureSceneDepth())
+        {
+            net.minecraft.client.gl.Framebuffer main = MinecraftClient.getInstance().getFramebuffer();
+
+            if (main != null && main.textureWidth > 0 && main.textureHeight > 0)
+            {
+                copySceneDepthFromActivePass(main);
+                hasCapturedDepth = sceneDepthCopy != null && sceneDepthCopy.getDepthAttachment() > 0;
+            }
+        }
+    }
+
+
+    private static boolean shouldCaptureSceneDepth()
+    {
+        if (depthNeededLastRender)
+        {
+            return true;
+        }
+
+        if (BBSModClient.getCameraController().getCurrent() instanceof PlayCameraController controller)
+        {
+            if (contextNeedsDepth(controller.getContext()))
+            {
+                return true;
+            }
+        }
+
+        UIBaseMenu currentMenu = UIScreen.getCurrentMenu();
+
+        if (currentMenu instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIFilmPanel panel)
+        {
+            return contextNeedsDepth(panel.getRunner().getContext());
+        }
+
+        return false;
+    }
+
+
+    private static boolean contextNeedsDepth(ClipContext context)
+    {
+        return context != null && anyNeedsDepth(SubtitleClip.getSubtitles(context));
+    }
+
+
+    private static void copySceneDepthFromActivePass(net.minecraft.client.gl.Framebuffer mainFb)
+    {
+        sceneDepthCopy = RenderPassHelper.ensureFramebuffer(sceneDepthCopy, mainFb.textureWidth, mainFb.textureHeight);
+
+        int prevRead = GL30.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+        int prevDraw = GL30.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+        int source = BBSRendering.isIrisShadersEnabled() && prevDraw != 0 ? prevDraw : mainFb.fbo;
+
+        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, source);
+        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, sceneDepthCopy.fbo);
+        GL30.glBlitFramebuffer(
+            0, 0, mainFb.textureWidth, mainFb.textureHeight,
+            0, 0, sceneDepthCopy.textureWidth, sceneDepthCopy.textureHeight,
+            GL11.GL_DEPTH_BUFFER_BIT, GL11.GL_NEAREST
+        );
+        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevRead);
+        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDraw);
     }
 
 
@@ -139,7 +214,23 @@ public class UISubtitleRenderer
         net.minecraft.client.gl.Framebuffer fb = MinecraftClient.getInstance().getFramebuffer();
         float width = UIImageRenderer.getUnitWidth();
         float height = Placement.HEIGHT;
-        int depthTexId = hasWorldCamera && anyNeedsDepth(subtitles) ? copySceneDepth(fb) : -1;
+        int depthTexId = -1;
+
+        boolean needsDepth = anyNeedsDepth(subtitles);
+
+        depthNeededLastRender = needsDepth;
+
+        if (hasWorldCamera && needsDepth)
+        {
+            if (hasCapturedDepth && sceneDepthCopy != null)
+            {
+                depthTexId = sceneDepthCopy.getDepthAttachment();
+            }
+            else
+            {
+                depthTexId = copySceneDepth(fb);
+            }
+        }
 
         Matrix4f cache = new Matrix4f(RenderSystem.getProjectionMatrix());
         Framebuffer framebuffer = getTextFramebuffer();
@@ -288,11 +379,13 @@ public class UISubtitleRenderer
         stack.scale(trans.scaleX * distanceScale, trans.scaleY * distanceScale, 1F);
         MatrixStackUtils.applyTransform(stack, transform);
 
+        batcher.flush();
         configureShaderUniforms(program, mainFb, texture, subtitle, totalBlur, trackedDepth, depthTexId);
 
         RenderSystem.enableBlend();
         RenderSystem.blendFuncSeparate(GlStateManager.SrcFactor.SRC_ALPHA, GlStateManager.DstFactor.ONE_MINUS_SRC_ALPHA, GlStateManager.SrcFactor.ONE, GlStateManager.DstFactor.ONE_MINUS_SRC_ALPHA);
 
+        GL33.glBindSampler(1, 0);
         batcher.texturedBox(supplier, texture.id, Colors.setA(Colors.WHITE, alpha), -fw * placement.anchorX, -fh * placement.anchorY, texture.width, texture.height, 0, 0, texture.width, texture.height, texture.width, texture.height);
 
         stack.pop();
