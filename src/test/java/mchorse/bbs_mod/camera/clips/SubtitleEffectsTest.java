@@ -10,12 +10,15 @@ import mchorse.bbs_mod.camera.clips.misc.SubtitleTransitionType;
 import mchorse.bbs_mod.camera.data.Point;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.data.types.BaseType;
+import mchorse.bbs_mod.lipsync.model.Word;
+import mchorse.bbs_mod.ui.film.clips.SubtitleSpeechGrouper;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -38,6 +41,7 @@ public class SubtitleEffectsTest
         testWorldToScreenProjection();
         testDepthLinearization();
         testClipSerializationAndApply();
+        testSpeechGrouper();
 
         System.out.println("SubtitleEffectsTest: " + checks + " checks, " + failures + " failures");
 
@@ -224,6 +228,42 @@ public class SubtitleEffectsTest
         check(sub.styleType == SubtitleStyleType.NEON, "Subtitle receives styleType");
         check(sub.behindObject && sub.behindUseTrackDepth, "Subtitle receives depth occlusion settings");
         check(sub.trackEnabled && sub.trackMode == SubtitleTrackMode.WORLD_POINT, "Subtitle receives tracking settings");
+    }
+
+
+    private static void testSpeechGrouper()
+    {
+        List<Word> words = Arrays.asList(
+            new Word("Hello", 0.0F, 0.4F),
+            new Word("world!", 0.45F, 0.9F),
+            new Word("Welcome", 1.0F, 1.4F),
+            new Word("to", 1.45F, 1.6F),
+            new Word("Orbit", 2.5F, 3.0F)
+        );
+
+        List<SubtitleSpeechGrouper.Cue> grouped = SubtitleSpeechGrouper.group(words, 20, 5, 0.6F);
+
+        check(grouped.size() == 3, "Grouper splits on sentence punctuation and pause gap");
+        check("Hello world!".equals(grouped.get(0).text()), "First cue joins sentence words");
+        check(grouped.get(0).tick() == 20, "First cue starts at audioStartTick");
+        check("Welcome to".equals(grouped.get(1).text()), "Second cue splits before long pause");
+        check("Orbit".equals(grouped.get(2).text()), "Third cue starts after pause");
+
+        List<SubtitleSpeechGrouper.Cue> wordByWord = SubtitleSpeechGrouper.group(words, 0, 1, 0.6F);
+
+        check(wordByWord.size() == 5, "Word-by-word mode emits one cue per word");
+
+        SubtitleClip template = new SubtitleClip();
+
+        template.styleType.set(SubtitleStyleType.NEON.ordinal());
+        template.motionType.set(SubtitleMotionType.BOUNCE.ordinal());
+
+        SubtitleClip generated = SubtitleSpeechGrouper.createSubtitleClip(grouped.get(0), 4, template);
+
+        check("Hello world!".equals(generated.title.get()), "Generated clip has cue text");
+        check(generated.layer.get() == 4, "Generated clip uses target layer");
+        check(generated.styleType.get() == SubtitleStyleType.NEON.ordinal(), "Generated clip inherits template style");
+        check(generated.motionType.get() == SubtitleMotionType.BOUNCE.ordinal(), "Generated clip inherits template motion");
     }
 
 

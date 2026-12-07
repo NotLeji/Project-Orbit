@@ -206,6 +206,14 @@ public class UIKeys
     public static final IKey CAMERA_PANELS_SUBTITLE_TRACK_ENABLED = L10n.lang("bbs.ui.camera.panels.subtitle.track_enabled");
     public static final IKey CAMERA_PANELS_SUBTITLE_TRACK_SCALE = L10n.lang("bbs.ui.camera.panels.subtitle.track_scale");
     public static final IKey CAMERA_PANELS_SUBTITLE_TRACK_REF_DIST = L10n.lang("bbs.ui.camera.panels.subtitle.track_ref_dist");
+    public static final IKey CAMERA_PANELS_SUBTITLE_STT_TITLE = L10n.lang("bbs.ui.camera.panels.subtitle.stt.title");
+    public static final IKey CAMERA_PANELS_SUBTITLE_STT_BUTTON = L10n.lang("bbs.ui.camera.panels.subtitle.stt.button");
+    public static final IKey CAMERA_PANELS_SUBTITLE_STT_LANGUAGE = L10n.lang("bbs.ui.camera.panels.subtitle.stt.language");
+    public static final IKey CAMERA_PANELS_SUBTITLE_STT_MAX_WORDS = L10n.lang("bbs.ui.camera.panels.subtitle.stt.max_words");
+    public static final IKey CAMERA_PANELS_SUBTITLE_STT_MAX_PAUSE = L10n.lang("bbs.ui.camera.panels.subtitle.stt.max_pause");
+    public static final IKey CAMERA_PANELS_SUBTITLE_STT_LAYER = L10n.lang("bbs.ui.camera.panels.subtitle.stt.layer");
+    public static final IKey CAMERA_PANELS_SUBTITLE_STT_GENERATE = L10n.lang("bbs.ui.camera.panels.subtitle.stt.generate");
+    public static final IKey CAMERA_PANELS_SUBTITLE_STT_CANCEL = L10n.lang("bbs.ui.camera.panels.subtitle.stt.cancel");
     public static final IKey CAMERA_PANELS_IMAGE_IMAGE = L10n.lang("bbs.ui.camera.panels.image.image");
     public static final IKey CAMERA_PANELS_IMAGE_PICK = L10n.lang("bbs.ui.camera.panels.image.pick");
     public static final IKey CAMERA_PANELS_IMAGE_FULLSCREEN = L10n.lang("bbs.ui.camera.panels.image.fullscreen");

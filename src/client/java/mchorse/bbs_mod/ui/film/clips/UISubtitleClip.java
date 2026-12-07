@@ -9,6 +9,7 @@ import mchorse.bbs_mod.camera.clips.misc.SubtitleTransitionType;
 import mchorse.bbs_mod.camera.data.Placement;
 import mchorse.bbs_mod.fonts.FontManager;
 import mchorse.bbs_mod.l10n.keys.IKey;
+import mchorse.bbs_mod.lipsync.ui.AudioClipPicker;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
@@ -87,6 +88,7 @@ public class UISubtitleClip extends UIClip<SubtitleClip>
     public UIPointModule trackOffset;
     public UIToggle trackScaleByDistance;
     public UITrackpad trackReferenceDistance;
+    public UIButton speechToText;
 
 
     public UISubtitleClip(SubtitleClip clip, IUIClipsDelegate editor)
@@ -261,6 +263,19 @@ public class UISubtitleClip extends UIClip<SubtitleClip>
         this.trackScaleByDistance = this.toggle(UIKeys.CAMERA_PANELS_SUBTITLE_TRACK_SCALE, this.clip.trackScaleByDistance);
         this.trackReferenceDistance = this.trackpad(this.clip.trackReferenceDistance).limit(0.5F, 256F).values(0.25F, 1F, 4F);
         this.trackReferenceDistance.tooltip(UIKeys.CAMERA_PANELS_SUBTITLE_TRACK_REF_DIST, Direction.BOTTOM);
+
+        this.speechToText = new UIButton(UIKeys.CAMERA_PANELS_SUBTITLE_STT_BUTTON, (b) ->
+        {
+            UIFilmPanel panel = this.getParent(UIFilmPanel.class);
+
+            if (panel != null && this.getContext() != null)
+            {
+                AudioClipPicker.pick(panel.getData(), panel.getCursor(), this.getContext(), (audio) ->
+                {
+                    UIOverlay.addOverlay(this.getContext(), new UISpeechToSubtitleOverlayPanel(panel, audio, this.clip), 260, 260);
+                });
+            }
+        });
     }
 
 
@@ -269,7 +284,7 @@ public class UISubtitleClip extends UIClip<SubtitleClip>
     {
         super.registerPanels();
 
-        this.panels.add(this.section(UIKeys.CAMERA_PANELS_SUBTITLE_TEXT, this.color, this.textShadow));
+        this.panels.add(this.section(UIKeys.CAMERA_PANELS_SUBTITLE_TEXT, this.color, this.textShadow, this.speechToText));
         this.panels.add(this.section(UIKeys.CAMERA_PANELS_SUBTITLE_FONT, UI.row(this.pickFont, this.openFontFolder), this.fontSize));
         this.panels.add(this.section(UIKeys.CAMERA_PANELS_PLACEMENT, this.placement.fields()));
         this.panels.add(this.section(UIKeys.CAMERA_PANELS_SUBTITLE_TRANSITIONS,
