@@ -8,6 +8,7 @@ import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
+import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
@@ -31,6 +32,7 @@ public class UIAudioClip <T extends AudioClip> extends UIClip<T>
     public UITrackpad offset;
     public UISliderTrackpad volume;
     public UIToggle reverse;
+    public UIButton speechToText;
 
     public UIAudioClip(T clip, IUIClipsDelegate editor)
     {
@@ -78,6 +80,16 @@ public class UIAudioClip <T extends AudioClip> extends UIClip<T>
 
         this.reverse = this.toggle(UIKeys.CAMERA_PANELS_AUDIO_REVERSE, this.clip.reverse);
         this.reverse.tooltip(UIKeys.CAMERA_PANELS_AUDIO_REVERSE_TOOLTIP);
+
+        this.speechToText = new UIButton(UIKeys.CAMERA_PANELS_SUBTITLE_STT_BUTTON, (b) ->
+        {
+            UIFilmPanel panel = this.getParent(UIFilmPanel.class);
+
+            if (panel != null && this.getContext() != null)
+            {
+                UIOverlay.addOverlay(this.getContext(), new UISpeechToSubtitleOverlayPanel(panel, this.clip, null), 260, 260);
+            }
+        });
     }
 
     /** Stretch the clip to the end of its media, counted from the offset it starts playing at. */
@@ -121,7 +133,8 @@ public class UIAudioClip <T extends AudioClip> extends UIClip<T>
             this.createMediaPickerRow(),
             UI.labelRow(UIKeys.CAMERA_PANELS_AUDIO_OFFSET, this.offset).marginTop(UIConstants.SECTION_GAP),
             UI.labelRow(UIKeys.CAMERA_PANELS_AUDIO_VOLUME, this.volume),
-            this.reverse
+            this.reverse,
+            this.speechToText
         ));
     }
 }
