@@ -13,6 +13,7 @@ import mchorse.bbs_mod.camera.clips.misc.SubtitleTrackMode;
 import mchorse.bbs_mod.camera.clips.misc.TrackerFrame;
 import mchorse.bbs_mod.camera.controller.PlayCameraController;
 import mchorse.bbs_mod.camera.data.Placement;
+import mchorse.bbs_mod.camera.data.Point;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.BBSShaders;
 import mchorse.bbs_mod.forms.entities.IEntity;
@@ -49,6 +50,7 @@ import org.lwjgl.opengl.GL33;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 
 public class UISubtitleRenderer
@@ -644,47 +646,93 @@ public class UISubtitleRenderer
     }
 
 
-    private static Vector3d resolveTrackedWorldPos(Subtitle subtitle)
+    /**
+     * Resolves a tracked 3D actor/bone or world point and projects it into virtual overlay coordinates
+     * {@code (x, y, viewDepth)}. Returns {@code false} if no camera snapshot is available, the target
+     * cannot be resolved, or the point lies behind the camera.
+     */
+    public static boolean projectTrackedTarget(
+        SubtitleTrackMode mode,
+        String target,
+        String group,
+        Point offset,
+        float subTick,
+        Map<String, IEntity> entities,
+        float unitWidth,
+        float unitHeight,
+        Vector3f outScreenAndDepth
+    )
     {
-        if (subtitle.trackMode == SubtitleTrackMode.WORLD_POINT)
+        if (!hasWorldCamera)
         {
-            return new Vector3d(subtitle.trackOffset.x, subtitle.trackOffset.y, subtitle.trackOffset.z);
+            return false;
         }
 
-        if (subtitle.entities == null || subtitle.trackTarget == null || subtitle.trackTarget.isEmpty())
+        Vector3d worldPos = resolveWorldPoint(mode, target, group, offset, subTick, entities);
+
+        if (worldPos == null)
+        {
+            return false;
+        }
+
+        return SubtitleEffectMath.projectWorldToScreen(worldPos, WORLD_CAMERA, WORLD_VIEW, WORLD_PROJ, unitWidth, unitHeight, outScreenAndDepth);
+    }
+
+
+    private static Vector3d resolveTrackedWorldPos(Subtitle subtitle)
+    {
+        return resolveWorldPoint(subtitle.trackMode, subtitle.trackTarget, subtitle.trackGroup, subtitle.trackOffset, subtitle.subTick, subtitle.entities);
+    }
+
+
+    private static Vector3d resolveWorldPoint(
+        SubtitleTrackMode mode,
+        String target,
+        String group,
+        Point offset,
+        float subTick,
+        Map<String, IEntity> entities
+    )
+    {
+        if (mode == SubtitleTrackMode.WORLD_POINT)
+        {
+            return new Vector3d(offset.x, offset.y, offset.z);
+        }
+
+        if (entities == null || target == null || target.isEmpty())
         {
             return null;
         }
 
-        IEntity entity = subtitle.entities.get(subtitle.trackTarget);
+        IEntity entity = entities.get(target);
 
         if (entity == null)
         {
             return null;
         }
 
-        if (subtitle.trackGroup != null && !subtitle.trackGroup.isEmpty())
+        if (group != null && !group.isEmpty())
         {
             TrackerFrame frame = TrackerFrame.resolve(
-                subtitle.entities,
+                entities,
                 entity,
-                subtitle.trackGroup,
+                group,
                 WORLD_CAMERA.x,
                 WORLD_CAMERA.y,
                 WORLD_CAMERA.z,
-                subtitle.subTick
+                subTick
             );
 
             if (frame != null)
             {
-                return frame.position(subtitle.trackOffset);
+                return frame.position(offset);
             }
         }
 
-        double ex = Lerps.lerp(entity.getPrevX(), entity.getX(), subtitle.subTick);
-        double ey = Lerps.lerp(entity.getPrevY(), entity.getY(), subtitle.subTick);
-        double ez = Lerps.lerp(entity.getPrevZ(), entity.getZ(), subtitle.subTick);
+        double ex = Lerps.lerp(entity.getPrevX(), entity.getX(), subTick);
+        double ey = Lerps.lerp(entity.getPrevY(), entity.getY(), subTick);
+        double ez = Lerps.lerp(entity.getPrevZ(), entity.getZ(), subTick);
 
-        return new Vector3d(ex + subtitle.trackOffset.x, ey + subtitle.trackOffset.y, ez + subtitle.trackOffset.z);
+        return new Vector3d(ex + offset.x, ey + offset.y, ez + offset.z);
     }
 }

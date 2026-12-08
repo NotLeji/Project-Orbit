@@ -1,8 +1,10 @@
 package mchorse.bbs_mod.camera.clips.misc;
 
 import mchorse.bbs_mod.BBSModClient;
+import mchorse.bbs_mod.camera.clips.CameraClipContext;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.camera.utils.TimeUtils;
+import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.ClipContext;
@@ -10,6 +12,7 @@ import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.video.VideoPlayer;
 
 import java.util.List;
+import java.util.Map;
 
 public class VideoClientClip extends VideoClip
 {
@@ -79,8 +82,21 @@ public class VideoClientClip extends VideoClip
             }
         }
 
+        Map<String, IEntity> entities = context instanceof CameraClipContext cameraContext ? cameraContext.entities : null;
+
         this.overlay.update(null, this.placement.get(), color, this.fullscreen.get(), this.smooth.get());
         this.overlay.updateTransform(this.transform.get(), factor);
+        this.overlay.updateTracking(
+            this.trackEnabled.get(),
+            SubtitleTrackMode.fromOrdinal(this.trackMode.get()),
+            this.trackTarget.get(),
+            this.trackGroup.get(),
+            this.trackOffset.get(),
+            this.trackScaleByDistance.get(),
+            this.trackReferenceDistance.get(),
+            context.transition,
+            entities
+        );
         this.overlay.updateVideo(link, seconds);
         images.add(this.overlay);
     }

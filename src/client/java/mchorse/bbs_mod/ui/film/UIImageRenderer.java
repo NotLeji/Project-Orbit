@@ -15,6 +15,7 @@ import mchorse.bbs_mod.utils.pose.Transform;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.util.math.MatrixStack;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
 
@@ -102,6 +103,7 @@ public class UIImageRenderer
             float y;
             float anchorX;
             float anchorY;
+            float distanceScale = 1F;
 
             if (image.fullscreen)
             {
@@ -120,9 +122,37 @@ public class UIImageRenderer
                 y = height * placement.windowY + placement.offsetY;
                 anchorX = placement.anchorX;
                 anchorY = placement.anchorY;
+
+                if (image.trackEnabled)
+                {
+                    Vector3f projected = new Vector3f();
+
+                    if (!UISubtitleRenderer.projectTrackedTarget(
+                        image.trackMode,
+                        image.trackTarget,
+                        image.trackGroup,
+                        image.trackOffset,
+                        image.subTick,
+                        image.entities,
+                        width,
+                        height,
+                        projected
+                    ))
+                    {
+                        continue;
+                    }
+
+                    x = projected.x + placement.offsetX;
+                    y = projected.y + placement.offsetY;
+
+                    if (image.trackScaleByDistance && projected.z > 0.05F)
+                    {
+                        distanceScale = Math.max(0.1F, Math.min(8F, image.trackReferenceDistance / projected.z));
+                    }
+                }
             }
 
-            image.box.set(x - w * anchorX, y - h * anchorY, w, h, width);
+            image.box.set(x - w * distanceScale * anchorX, y - h * distanceScale * anchorY, w * distanceScale, h * distanceScale, width);
 
             Transform transform = new Transform();
 
@@ -130,6 +160,7 @@ public class UIImageRenderer
 
             stack.push();
             stack.translate(x, y, 0);
+            stack.scale(distanceScale, distanceScale, 1F);
             MatrixStackUtils.applyTransform(stack, transform);
 
             batcher.texturedBox(texture, image.color, -w * anchorX, -h * anchorY, w, h, 0, 0, texture.width, texture.height, texture.width, texture.height);

@@ -631,6 +631,15 @@ public class UIKeys
     public static final IKey FORMS_EDITORS_BILLBOARD_TITLE = L10n.lang("bbs.ui.forms.editors.billboard.title");
     public static final IKey FORMS_EDITORS_BILLBOARD_UV_SHIFT = L10n.lang("bbs.ui.forms.editors.billboard.uv_shift");
     public static final IKey FORMS_EDITORS_VIDEO_TITLE = L10n.lang("bbs.ui.forms.editors.video.title");
+    public static final IKey FORMS_EDITORS_CENSOR_TITLE = L10n.lang("bbs.ui.forms.editors.censor.title");
+    public static final IKey FORMS_EDITORS_CENSOR_MODE = L10n.lang("bbs.ui.forms.editors.censor.mode");
+    public static final IKey FORMS_EDITORS_CENSOR_MODE_PIXELATE = L10n.lang("bbs.ui.forms.editors.censor.mode.pixelate");
+    public static final IKey FORMS_EDITORS_CENSOR_MODE_BLUR = L10n.lang("bbs.ui.forms.editors.censor.mode.blur");
+    public static final IKey FORMS_EDITORS_CENSOR_MODE_BAR = L10n.lang("bbs.ui.forms.editors.censor.mode.bar");
+    public static final IKey FORMS_EDITORS_CENSOR_SHAPE = L10n.lang("bbs.ui.forms.editors.censor.shape");
+    public static final IKey FORMS_EDITORS_CENSOR_SHAPE_RECT = L10n.lang("bbs.ui.forms.editors.censor.shape.rect");
+    public static final IKey FORMS_EDITORS_CENSOR_SHAPE_CIRCLE = L10n.lang("bbs.ui.forms.editors.censor.shape.circle");
+    public static final IKey FORMS_EDITORS_CENSOR_STRENGTH = L10n.lang("bbs.ui.forms.editors.censor.strength");
     public static final IKey FORMS_EDITORS_VIDEO_PLAYBACK = L10n.lang("bbs.ui.forms.editors.video.playback");
     public static final IKey FORMS_EDITORS_VIDEO_OFFSET = L10n.lang("bbs.ui.forms.editors.video.offset");
     public static final IKey FORMS_EDITORS_VIDEO_BILLBOARD = L10n.lang("bbs.ui.forms.editors.video.billboard");

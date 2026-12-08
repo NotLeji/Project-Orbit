@@ -2,9 +2,13 @@ package mchorse.bbs_mod.camera.clips.misc;
 
 import mchorse.bbs_mod.camera.clips.IPlaceableClip;
 import mchorse.bbs_mod.camera.data.Placement;
+import mchorse.bbs_mod.camera.data.Point;
+import mchorse.bbs_mod.camera.values.ValuePoint;
 import mchorse.bbs_mod.settings.values.core.ValuePlacement;
+import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.settings.values.core.ValueTransform;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
+import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.colors.Colors;
@@ -24,25 +28,17 @@ public class VideoClip extends AudioClip implements IPlaceableClip
     public ValueBoolean smooth = new ValueBoolean("smooth", true);
     public ValueTransform transform = new ValueTransform("transform", new Transform());
 
+    /* 3D Motion tracking */
+    public ValueBoolean trackEnabled = new ValueBoolean("trackEnabled", false);
+    public ValueInt trackMode = new ValueInt("trackMode", 0, 0, SubtitleTrackMode.values().length - 1);
+    public ValueString trackTarget = new ValueString("trackTarget", "");
+    public ValueString trackGroup = new ValueString("trackGroup", "");
+    public ValuePoint trackOffset = new ValuePoint("trackOffset", new Point(0D, 2D, 0D));
+    public ValueBoolean trackScaleByDistance = new ValueBoolean("trackScaleByDistance", false);
+    public ValueFloat trackReferenceDistance = new ValueFloat("trackReferenceDistance", 8F, 0.5F, 256F);
+
     protected VideoOverlay overlay = new VideoOverlay();
 
-    public VideoOverlay getOverlay()
-    {
-        return this.overlay;
-    }
-
-    @Override
-    public ValuePlacement getPlacement()
-    {
-        /* Nothing to move while it covers the frame. */
-        return this.fullscreen.get() ? null : this.placement;
-    }
-
-    @Override
-    public OverlayBox getOverlayBox()
-    {
-        return this.overlay.box;
-    }
 
     public VideoClip()
     {
@@ -54,7 +50,37 @@ public class VideoClip extends AudioClip implements IPlaceableClip
         this.add(this.fullscreen);
         this.add(this.smooth);
         this.add(this.transform);
+
+        this.add(this.trackEnabled);
+        this.add(this.trackMode);
+        this.add(this.trackTarget);
+        this.add(this.trackGroup);
+        this.add(this.trackOffset);
+        this.add(this.trackScaleByDistance);
+        this.add(this.trackReferenceDistance);
     }
+
+
+    public VideoOverlay getOverlay()
+    {
+        return this.overlay;
+    }
+
+
+    @Override
+    public ValuePlacement getPlacement()
+    {
+        /* Nothing to move while it covers the frame. */
+        return this.fullscreen.get() ? null : this.placement;
+    }
+
+
+    @Override
+    public OverlayBox getOverlayBox()
+    {
+        return this.overlay.box;
+    }
+
 
     @Override
     protected Clip create()

@@ -1,5 +1,7 @@
 package mchorse.bbs_mod.camera.clips;
 
+import mchorse.bbs_mod.camera.clips.misc.ImageClip;
+import mchorse.bbs_mod.camera.clips.misc.ImageOverlay;
 import mchorse.bbs_mod.camera.clips.misc.Subtitle;
 import mchorse.bbs_mod.camera.clips.misc.SubtitleClip;
 import mchorse.bbs_mod.camera.clips.misc.SubtitleEffectMath;
@@ -7,9 +9,11 @@ import mchorse.bbs_mod.camera.clips.misc.SubtitleMotionType;
 import mchorse.bbs_mod.camera.clips.misc.SubtitleStyleType;
 import mchorse.bbs_mod.camera.clips.misc.SubtitleTrackMode;
 import mchorse.bbs_mod.camera.clips.misc.SubtitleTransitionType;
+import mchorse.bbs_mod.camera.clips.misc.VideoClip;
 import mchorse.bbs_mod.camera.data.Point;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.data.types.BaseType;
+import mchorse.bbs_mod.forms.forms.CensorForm;
 import mchorse.bbs_mod.lipsync.model.Word;
 import mchorse.bbs_mod.ui.film.clips.SubtitleSpeechGrouper;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
@@ -42,6 +46,7 @@ public class SubtitleEffectsTest
         testDepthLinearization();
         testClipSerializationAndApply();
         testSpeechGrouper();
+        testImageVideoTrackingAndCensorForm();
 
         System.out.println("SubtitleEffectsTest: " + checks + " checks, " + failures + " failures");
 
@@ -264,6 +269,65 @@ public class SubtitleEffectsTest
         check(generated.layer.get() == 4, "Generated clip uses target layer");
         check(generated.styleType.get() == SubtitleStyleType.NEON.ordinal(), "Generated clip inherits template style");
         check(generated.motionType.get() == SubtitleMotionType.BOUNCE.ordinal(), "Generated clip inherits template motion");
+    }
+
+
+    private static void testImageVideoTrackingAndCensorForm()
+    {
+        ImageClip imageClip = new ImageClip();
+
+        imageClip.trackEnabled.set(true);
+        imageClip.trackMode.set(SubtitleTrackMode.WORLD_POINT.ordinal());
+        imageClip.trackTarget.set("actor_2");
+        imageClip.trackGroup.set("head");
+        imageClip.trackOffset.set(new Point(2D, 3D, 4D));
+        imageClip.trackScaleByDistance.set(true);
+        imageClip.trackReferenceDistance.set(10F);
+
+        ImageClip restoredImage = new ImageClip();
+
+        restoredImage.fromData(imageClip.toData());
+        check(restoredImage.trackEnabled.get(), "ImageClip trackEnabled roundtrips");
+        check("head".equals(restoredImage.trackGroup.get()), "ImageClip trackGroup roundtrips");
+
+        CameraClipContext ctx = new CameraClipContext();
+
+        ctx.setup(0, 0, 0F, 0);
+        restoredImage.apply(ctx, new Position());
+
+        List<ImageOverlay> overlays = ImageClip.getImages(ctx);
+
+        check(overlays.size() == 1 && overlays.get(0).trackEnabled, "ImageOverlay receives tracking state");
+
+        VideoClip videoClip = new VideoClip();
+
+        videoClip.trackEnabled.set(true);
+        videoClip.trackTarget.set("actor_3");
+        videoClip.trackScaleByDistance.set(true);
+
+        VideoClip restoredVideo = new VideoClip();
+
+        restoredVideo.fromData(videoClip.toData());
+        check(restoredVideo.trackEnabled.get() && "actor_3".equals(restoredVideo.trackTarget.get()), "VideoClip tracking roundtrips");
+
+        CensorForm censor = new CensorForm();
+
+        censor.mode.set(CensorForm.MODE_BLUR);
+        censor.shape.set(CensorForm.SHAPE_CIRCLE);
+        censor.billboard.set(false);
+        censor.strength.set(24F);
+        censor.width.set(1.5F);
+        censor.height.set(0.75F);
+
+        check(censor.get("mode") == censor.mode, "CensorForm registers mode value");
+        check(censor.get("shape") == censor.shape, "CensorForm registers shape value");
+        check(censor.get("billboard") == censor.billboard, "CensorForm registers billboard value");
+        check(censor.get("strength") == censor.strength, "CensorForm registers strength value");
+        check(censor.get("width") == censor.width && censor.get("height") == censor.height, "CensorForm registers size values");
+        check(censor.mode.get() == CensorForm.MODE_BLUR, "CensorForm mode updates");
+        check(censor.shape.get() == CensorForm.SHAPE_CIRCLE, "CensorForm shape updates");
+        check(!censor.billboard.get(), "CensorForm billboard updates");
+        check(Math.abs(censor.strength.get() - 24F) < 1E-4F, "CensorForm strength updates");
     }
 
 
