@@ -85,9 +85,17 @@ public class CensorFormRenderer extends FormRenderer<CensorForm>
         {
             Texture custom = this.resolveCustomTexture();
 
-            if (custom != null)
+            if (custom != null && custom.width > 0 && custom.height > 0)
             {
-                context.batcher.texturedBox(custom, Colors.WHITE, x1 + 4, y1 + 4, w - 8, h - 8, 0, 0, custom.width, custom.height, custom.width, custom.height);
+                float boxW = w - 8;
+                float boxH = h - 8;
+                float aspect = (float) custom.width / (float) custom.height;
+                float drawW = aspect >= 1F ? boxW : boxH * aspect;
+                float drawH = aspect >= 1F ? boxW / aspect : boxH;
+                float dx = x1 + (w - drawW) * 0.5F;
+                float dy = y1 + (h - drawH) * 0.5F;
+
+                context.batcher.texturedBox(custom, Colors.WHITE, dx, dy, drawW, drawH, 0, 0, custom.width, custom.height, custom.width, custom.height);
 
                 return;
             }
@@ -156,6 +164,21 @@ public class CensorFormRenderer extends FormRenderer<CensorForm>
 
         float hw = Math.max(0.025F, this.form.width.get() * 0.5F);
         float hh = Math.max(0.025F, this.form.height.get() * 0.5F);
+        Texture customTex = this.resolveCustomTexture();
+
+        if (customTex != null && customTex.width > 0 && customTex.height > 0)
+        {
+            float aspect = (float) customTex.width / (float) customTex.height;
+
+            if (aspect >= 1F)
+            {
+                hh /= aspect;
+            }
+            else
+            {
+                hw *= aspect;
+            }
+        }
         Matrix4f matrix = context.stack.peek().getPositionMatrix();
         boolean alwaysOnTop = this.form.alwaysOnTop.get() && !context.isPicking();
 
