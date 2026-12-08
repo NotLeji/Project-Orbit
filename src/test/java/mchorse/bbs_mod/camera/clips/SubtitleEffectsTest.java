@@ -10,6 +10,8 @@ import mchorse.bbs_mod.camera.clips.misc.SubtitleStyleType;
 import mchorse.bbs_mod.camera.clips.misc.SubtitleTrackMode;
 import mchorse.bbs_mod.camera.clips.misc.SubtitleTransitionType;
 import mchorse.bbs_mod.camera.clips.misc.VideoClip;
+import mchorse.bbs_mod.camera.clips.screen.DofFocusClip;
+import mchorse.bbs_mod.camera.clips.screen.DofFocusState;
 import mchorse.bbs_mod.camera.data.Point;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.data.types.BaseType;
@@ -47,6 +49,7 @@ public class SubtitleEffectsTest
         testClipSerializationAndApply();
         testSpeechGrouper();
         testImageVideoTrackingAndCensorForm();
+        testDofFocusClip();
 
         System.out.println("SubtitleEffectsTest: " + checks + " checks, " + failures + " failures");
 
@@ -335,6 +338,37 @@ public class SubtitleEffectsTest
         check(censor.shape.get() == CensorForm.SHAPE_CIRCLE, "CensorForm shape updates");
         check(!censor.billboard.get(), "CensorForm billboard updates");
         check(Math.abs(censor.strength.get() - 24F) < 1E-4F, "CensorForm strength updates");
+    }
+
+
+    private static void testDofFocusClip()
+    {
+        DofFocusState.reset();
+        check(!DofFocusState.isActive(), "DofFocusState starts inactive");
+        check(Math.abs(DofFocusState.getFocusX() - 0.5F) < 1E-5F, "Default focus X is 0.5");
+
+        DofFocusClip clip = new DofFocusClip();
+
+        clip.point.set(new Point(0.25D, 0.75D, 0D));
+        clip.smoothing.set(0.3D);
+
+        DofFocusClip restored = new DofFocusClip();
+
+        restored.fromData(clip.toData());
+        check(Math.abs(restored.point.get().x - 0.25D) < 1E-5D, "DofFocusClip point X roundtrips");
+        check(Math.abs(restored.point.get().y - 0.75D) < 1E-5D, "DofFocusClip point Y roundtrips");
+        check(Math.abs(restored.smoothing.get() - 0.3D) < 1E-5D, "DofFocusClip smoothing roundtrips");
+
+        CameraClipContext ctx = new CameraClipContext();
+
+        ctx.setup(0, 0, 0F, 0);
+        restored.apply(ctx, new Position());
+
+        check(DofFocusState.isActive(), "DofFocusClip activates DofFocusState");
+        check(Math.abs(DofFocusState.getFocusX() - 0.25F) < 1E-4F, "DofFocusState receives focus X");
+        check(Math.abs(DofFocusState.getFocusY() - 0.75F) < 1E-4F, "DofFocusState receives focus Y");
+        check(Math.abs(DofFocusState.getFocusUvY() - 0.25F) < 1E-4F, "DofFocusState flips Y for GL UV");
+        check(Math.abs(DofFocusState.getSmoothing() - 0.3F) < 1E-4F, "DofFocusState receives smoothing");
     }
 
 

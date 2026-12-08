@@ -56,6 +56,7 @@ import mchorse.bbs_mod.camera.clips.screen.LetterboxClip;
 import mchorse.bbs_mod.camera.clips.screen.MotionClip;
 import mchorse.bbs_mod.camera.clips.screen.RetroClip;
 import mchorse.bbs_mod.camera.clips.screen.VignetteClip;
+import mchorse.bbs_mod.camera.clips.screen.DofFocusClip;
 import mchorse.bbs_mod.camera.clips.screen.RadialBlurClip;
 import mchorse.bbs_mod.entity.ActorEntity;
 import mchorse.bbs_mod.entity.GunProjectileEntity;
@@ -584,6 +585,7 @@ public class BBSMod implements ModInitializer
             .register(Link.bbs("halftone"), HalftoneClip.class, new ClipFactoryData(Icons.MORE, 0x111111))
             .register(Link.bbs("cinematic"), CinematicClip.class, new ClipFactoryData(Icons.CAMERA, 0xff8800).hidden())
             .register(Link.bbs("radial_blur"), RadialBlurClip.class, new ClipFactoryData(Icons.SPHERE, 0x8844aa))
+            .register(Link.bbs("dof_focus"), DofFocusClip.class, new ClipFactoryData(Icons.VISIBLE, 0x33bbff))
             .register(Link.bbs("lens_optics"), LensOpticsClip.class, new ClipFactoryData(Icons.CAMERA, 0xff8800))
             .register(Link.bbs("chromatic_aberration"), ChromaticAberrationClip.class, new ClipFactoryData(Icons.FILTER, 0xcc3388))
             .register(Link.bbs("retro"), RetroClip.class, new ClipFactoryData(Icons.FILM, 0xcc7722))

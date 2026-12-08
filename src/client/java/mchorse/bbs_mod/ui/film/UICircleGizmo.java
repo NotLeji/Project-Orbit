@@ -3,6 +3,7 @@ package mchorse.bbs_mod.ui.film;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.camera.clips.CameraClip;
 import mchorse.bbs_mod.camera.clips.screen.ChromaticAberrationClip;
+import mchorse.bbs_mod.camera.clips.screen.DofFocusClip;
 import mchorse.bbs_mod.camera.clips.screen.LensOpticsClip;
 import mchorse.bbs_mod.camera.clips.screen.LensRadiusSettings;
 import mchorse.bbs_mod.camera.clips.screen.RadialBlurClip;
@@ -92,12 +93,18 @@ public class UICircleGizmo
         int color = BBSSettings.editorCircleGizmoColor == null ? Colors.WHITE : BBSSettings.editorCircleGizmoColor.get();
         int featherColor = Colors.mulA(color, 0.85F);
 
-        context.batcher.clip(area, context);
-        this.renderCircle(context, m.px(), m.py(), m.rPx(), color, false);
-        this.renderCircle(context, m.px(), m.py(), m.fPx(), featherColor, true);
+        boolean hasRings = target.radius() != null && target.feather() != null;
 
-        context.batcher.box(m.rHandleX() - 2, m.py() - 2, m.rHandleX() + 3, m.py() + 3, color);
-        context.batcher.box(m.px() - 3, m.fHandleY() - 3, m.px() + 4, m.fHandleY() + 4, featherColor);
+        context.batcher.clip(area, context);
+
+        if (hasRings)
+        {
+            this.renderCircle(context, m.px(), m.py(), m.rPx(), color, false);
+            this.renderCircle(context, m.px(), m.py(), m.fPx(), featherColor, true);
+
+            context.batcher.box(m.rHandleX() - 2, m.py() - 2, m.rHandleX() + 3, m.py() + 3, color);
+            context.batcher.box(m.px() - 3, m.fHandleY() - 3, m.px() + 4, m.fHandleY() + 4, featherColor);
+        }
 
         context.batcher.outline(m.px() - 5, m.py() - 5, m.px() + 6, m.py() + 6, color);
         context.batcher.box(m.px() - 9, m.py(), m.px() - 5, m.py() + 1, color);
@@ -107,7 +114,9 @@ public class UICircleGizmo
         context.batcher.box(m.px() - 1, m.py() - 1, m.px() + 2, m.py() + 2, color);
         context.batcher.unclip(context);
 
-        String label = String.format("%s (%.2f, %.2f | R:%.2f F:%.2f)", target.label(), m.cx(), m.cy(), m.rad(), m.feather());
+        String label = hasRings
+            ? String.format("%s (%.2f, %.2f | R:%.2f F:%.2f)", target.label(), m.cx(), m.cy(), m.rad(), m.feather())
+            : String.format("%s (%.2f, %.2f)", target.label(), m.cx(), m.cy());
 
         context.batcher.text(label, m.px() + 9, m.py() - 8, color);
     }
@@ -121,6 +130,17 @@ public class UICircleGizmo
         }
 
         Clip clip = this.panel.cameraEditor.getClip();
+
+        if (clip instanceof DofFocusClip dofClip && clip.enabled.get())
+        {
+            return new CircleGizmoTarget(
+                dofClip, null, "DoF Focus", dofClip.point,
+                DofFocusClip.DEFAULT_CENTER_X, DofFocusClip.DEFAULT_CENTER_Y,
+                null, 0D, 0D,
+                null, 0D, 0D, 1D, false,
+                dofClip.xChannel, dofClip.yChannel, null, null, true
+            );
+        }
 
         if (clip instanceof RadialBlurClip radialClip && clip.enabled.get())
         {
@@ -209,6 +229,11 @@ public class UICircleGizmo
 
     private double readRadius(CircleGizmoTarget target, float relTick)
     {
+        if (target.radius() == null)
+        {
+            return 0D;
+        }
+
         if (target.lensClip() != null)
         {
             LensOpticsClip lens = target.lensClip();
@@ -230,6 +255,11 @@ public class UICircleGizmo
 
     private double readFeather(CircleGizmoTarget target, float relTick)
     {
+        if (target.feather() == null)
+        {
+            return 0D;
+        }
+
         double raw = this.readDouble(target, target.feather(), target.defFeather(), target.featherChannel(), relTick);
 
         if (target.invertFeather())
@@ -331,9 +361,10 @@ public class UICircleGizmo
         int dx = context.mouseX - m.px();
         int dy = context.mouseY - m.py();
         double dist = Math.hypot(dx, dy);
+        boolean hasRings = target.radius() != null && target.feather() != null;
         boolean hitCenter = dx * dx + dy * dy <= 144;
-        boolean hitRadius = (Math.pow(context.mouseX - m.rHandleX(), 2) + dy * dy <= 64) || (m.rPx() > 8 && Math.abs(dist - m.rPx()) <= 6D);
-        boolean hitFeather = (dx * dx + Math.pow(context.mouseY - m.fHandleY(), 2) <= 64) || (m.fPx() > 12 && Math.abs(dist - m.fPx()) <= 6D);
+        boolean hitRadius = hasRings && ((Math.pow(context.mouseX - m.rHandleX(), 2) + dy * dy <= 64) || (m.rPx() > 8 && Math.abs(dist - m.rPx()) <= 6D));
+        boolean hitFeather = hasRings && ((dx * dx + Math.pow(context.mouseY - m.fHandleY(), 2) <= 64) || (m.fPx() > 12 && Math.abs(dist - m.fPx()) <= 6D));
         boolean altClick = Screen.hasAltDown();
 
         if (hitCenter || altClick)

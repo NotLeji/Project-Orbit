@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.camera.clips;
 
+import mchorse.bbs_mod.camera.clips.screen.DofFocusState;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.utils.clips.Clip;
@@ -32,6 +33,7 @@ public class CameraClipContext extends ClipContext<CameraClip, Position>
     public ClipContext setup(int ticks, int relativeTick, float transition, int currentLayer)
     {
         this.snapshots.clear();
+        DofFocusState.reset();
 
         return super.setup(ticks, relativeTick, transition, currentLayer);
     }
