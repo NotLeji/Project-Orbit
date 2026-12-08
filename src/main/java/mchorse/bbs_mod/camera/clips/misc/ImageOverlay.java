@@ -32,6 +32,13 @@ public class ImageOverlay
     public float subTick;
     public Map<String, IEntity> entities;
 
+    /* Behind object (scene depth occlusion) */
+    public boolean behindObject;
+    public float behindDepth = 10F;
+    public boolean behindUseTrackDepth;
+    public float behindDepthBias = 0.25F;
+    public float behindSoftness = 0.15F;
+
 
     public void update(Link texture, Placement placement, int color, boolean fullscreen, boolean smooth)
     {
@@ -80,5 +87,15 @@ public class ImageOverlay
         this.trackReferenceDistance = referenceDistance;
         this.subTick = subTick;
         this.entities = entities;
+    }
+
+
+    public void updateBehindObject(boolean enabled, float depth, boolean useTrackDepth, float bias, float softness)
+    {
+        this.behindObject = enabled;
+        this.behindDepth = depth;
+        this.behindUseTrackDepth = useTrackDepth;
+        this.behindDepthBias = bias;
+        this.behindSoftness = softness;
     }
 }

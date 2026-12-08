@@ -6,6 +6,7 @@ import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.camera.data.Placement;
 import mchorse.bbs_mod.camera.clips.misc.ImageOverlay;
 import mchorse.bbs_mod.camera.clips.misc.VideoOverlay;
+import mchorse.bbs_mod.client.BBSShaders;
 import mchorse.bbs_mod.video.VideoPlayer;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.ui.framework.elements.utils.Batcher2D;
@@ -13,13 +14,17 @@ import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.pose.Transform;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gl.GlUniform;
+import net.minecraft.client.gl.ShaderProgram;
 import net.minecraft.client.util.math.MatrixStack;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
+import org.lwjgl.opengl.GL33;
 
 import java.util.List;
+import java.util.function.Supplier;
 
 public class UIImageRenderer
 {
@@ -43,6 +48,19 @@ public class UIImageRenderer
 
         float width = getUnitWidth();
         float height = Placement.HEIGHT;
+        net.minecraft.client.gl.Framebuffer mainFb = MinecraftClient.getInstance().getFramebuffer();
+        ShaderProgram occlusionProgram = BBSShaders.getSubtitlesProgram();
+        Supplier<ShaderProgram> occlusionSupplier = () -> occlusionProgram;
+        int depthTexId = -1;
+
+        for (ImageOverlay image : images)
+        {
+            if (image.behindObject)
+            {
+                depthTexId = UISubtitleRenderer.getSceneDepthTexture(mainFb);
+                break;
+            }
+        }
 
         Matrix4f cache = new Matrix4f(RenderSystem.getProjectionMatrix());
 
@@ -104,6 +122,7 @@ public class UIImageRenderer
             float anchorX;
             float anchorY;
             float distanceScale = 1F;
+            float trackedDepth = -1F;
 
             if (image.fullscreen)
             {
@@ -144,6 +163,7 @@ public class UIImageRenderer
 
                     x = projected.x + placement.offsetX;
                     y = projected.y + placement.offsetY;
+                    trackedDepth = projected.z;
 
                     if (image.trackScaleByDistance && projected.z > 0.05F)
                     {
@@ -163,12 +183,86 @@ public class UIImageRenderer
             stack.scale(distanceScale, distanceScale, 1F);
             MatrixStackUtils.applyTransform(stack, transform);
 
-            batcher.texturedBox(texture, image.color, -w * anchorX, -h * anchorY, w, h, 0, 0, texture.width, texture.height, texture.width, texture.height);
+            if (image.behindObject && occlusionProgram != null && depthTexId > 0 && UISubtitleRenderer.hasWorldCamera())
+            {
+                batcher.flush();
+                configureOcclusionUniforms(occlusionProgram, mainFb, texture, image, trackedDepth, depthTexId);
+                GL33.glBindSampler(1, 0);
+                batcher.texturedBox(occlusionSupplier, texture.id, image.color, -w * anchorX, -h * anchorY, w, h, 0, 0, texture.width, texture.height, texture.width, texture.height);
+            }
+            else
+            {
+                batcher.texturedBox(texture, image.color, -w * anchorX, -h * anchorY, w, h, 0, 0, texture.width, texture.height, texture.width, texture.height);
+            }
 
             stack.pop();
         }
 
         RenderSystem.setProjectionMatrix(cache, VertexSorter.BY_Z);
         RenderSystem.enableCull();
+    }
+
+
+    private static void configureOcclusionUniforms(
+        ShaderProgram program,
+        net.minecraft.client.gl.Framebuffer mainFb,
+        Texture texture,
+        ImageOverlay image,
+        float trackedDepth,
+        int depthTexId
+    )
+    {
+        GlUniform blur = program.getUniform("Blur");
+        GlUniform textureSize = program.getUniform("TextureSize");
+        GlUniform styleParams = program.getUniform("StyleParams");
+        GlUniform styleColor = program.getUniform("StyleColor");
+        GlUniform screenSize = program.getUniform("ScreenSize");
+        GlUniform projParams = program.getUniform("ProjParams");
+        GlUniform occlusion = program.getUniform("Occlusion");
+
+        if (blur != null)
+        {
+            blur.set(0F, 0F);
+        }
+
+        if (textureSize != null)
+        {
+            textureSize.set((float) Math.max(1, texture.width), (float) Math.max(1, texture.height));
+        }
+
+        if (styleParams != null)
+        {
+            styleParams.set(0F, 1F, 1F, 0F);
+        }
+
+        if (styleColor != null)
+        {
+            styleColor.set(0F, 0F, 0F, 0F);
+        }
+
+        if (screenSize != null)
+        {
+            screenSize.set((float) Math.max(1, mainFb.textureWidth), (float) Math.max(1, mainFb.textureHeight));
+        }
+
+        if (projParams != null)
+        {
+            projParams.set(UISubtitleRenderer.getProjM22(), UISubtitleRenderer.getProjM32());
+        }
+
+        float targetDepth = image.behindDepth;
+
+        if (image.behindUseTrackDepth && trackedDepth > 0F)
+        {
+            targetDepth = Math.max(0.05F, trackedDepth + image.behindDepthBias);
+        }
+
+        if (occlusion != null)
+        {
+            occlusion.set(1F, targetDepth, image.behindSoftness, 0F);
+        }
+
+        program.addSampler("Sampler1", depthTexId);
+        RenderSystem.setShaderTexture(1, depthTexId);
     }
 }

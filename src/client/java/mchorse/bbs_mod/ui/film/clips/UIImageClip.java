@@ -41,6 +41,13 @@ public class UIImageClip extends UIClip<ImageClip>
     public UIToggle trackScaleByDistance;
     public UITrackpad trackReferenceDistance;
 
+    /* Behind object */
+    public UIToggle behindObject;
+    public UITrackpad behindDepth;
+    public UIToggle behindUseTrackDepth;
+    public UITrackpad behindDepthBias;
+    public UITrackpad behindSoftness;
+
 
     public UIImageClip(ImageClip clip, IUIClipsDelegate editor)
     {
@@ -89,6 +96,15 @@ public class UIImageClip extends UIClip<ImageClip>
         this.trackScaleByDistance = this.toggle(UIKeys.CAMERA_PANELS_SUBTITLE_TRACK_SCALE, this.clip.trackScaleByDistance);
         this.trackReferenceDistance = this.trackpad(this.clip.trackReferenceDistance).limit(0.5F, 256F).values(0.25F, 1F, 4F);
         this.trackReferenceDistance.tooltip(UIKeys.CAMERA_PANELS_SUBTITLE_TRACK_REF_DIST, Direction.BOTTOM);
+
+        this.behindObject = this.toggle(UIKeys.CAMERA_PANELS_SUBTITLE_BEHIND_ENABLED, this.clip.behindObject);
+        this.behindDepth = this.trackpad(this.clip.behindDepth).limit(0.05F, 512F).values(0.1F, 0.5F, 2F);
+        this.behindDepth.tooltip(UIKeys.CAMERA_PANELS_SUBTITLE_BEHIND_DEPTH, Direction.BOTTOM);
+        this.behindUseTrackDepth = this.toggle(UIKeys.CAMERA_PANELS_SUBTITLE_BEHIND_USE_TRACK, this.clip.behindUseTrackDepth);
+        this.behindDepthBias = this.trackpad(this.clip.behindDepthBias).limit(-64F, 64F).values(0.05F, 0.25F, 1F);
+        this.behindDepthBias.tooltip(UIKeys.CAMERA_PANELS_SUBTITLE_BEHIND_BIAS, Direction.BOTTOM);
+        this.behindSoftness = this.trackpad(this.clip.behindSoftness).limit(0F, 10F).values(0.02F, 0.1F, 0.5F);
+        this.behindSoftness.tooltip(UIKeys.CAMERA_PANELS_SUBTITLE_BEHIND_SOFTNESS, Direction.BOTTOM);
     }
 
 
@@ -99,6 +115,12 @@ public class UIImageClip extends UIClip<ImageClip>
 
         this.panels.add(this.section(UIKeys.CAMERA_PANELS_IMAGE_IMAGE, this.pickTexture, this.fullscreen, this.smooth, this.color));
         this.panels.add(this.section(UIKeys.CAMERA_PANELS_PLACEMENT, this.placement.fields()));
+        this.panels.add(this.section(UIKeys.CAMERA_PANELS_SUBTITLE_BEHIND,
+            this.behindObject,
+            this.behindDepth,
+            this.behindUseTrackDepth,
+            UI.row(this.behindDepthBias, this.behindSoftness)
+        ));
         this.panels.add(this.section(UIKeys.CAMERA_PANELS_SUBTITLE_TRACKING,
             this.trackEnabled,
             this.trackMode,

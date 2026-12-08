@@ -4,6 +4,8 @@ import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.systems.VertexSorter;
 import mchorse.bbs_mod.BBSModClient;
+import mchorse.bbs_mod.camera.clips.misc.ImageClip;
+import mchorse.bbs_mod.camera.clips.misc.ImageOverlay;
 import mchorse.bbs_mod.camera.clips.misc.Subtitle;
 import mchorse.bbs_mod.camera.clips.misc.SubtitleClip;
 import mchorse.bbs_mod.camera.clips.misc.SubtitleEffectMath;
@@ -122,7 +124,64 @@ public class UISubtitleRenderer
 
     private static boolean contextNeedsDepth(ClipContext context)
     {
-        return context != null && anyNeedsDepth(SubtitleClip.getSubtitles(context));
+        if (context == null)
+        {
+            return false;
+        }
+
+        if (anyNeedsDepth(SubtitleClip.getSubtitles(context)))
+        {
+            return true;
+        }
+
+        for (ImageOverlay image : ImageClip.getImages(context))
+        {
+            if (image.behindObject)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+
+    public static boolean hasWorldCamera()
+    {
+        return hasWorldCamera;
+    }
+
+
+    public static float getProjM22()
+    {
+        return WORLD_PROJ.m22();
+    }
+
+
+    public static float getProjM32()
+    {
+        return WORLD_PROJ.m32();
+    }
+
+
+    /**
+     * Returns the scene depth texture captured in {@code WorldRenderEvents.LAST} (or copies it on demand).
+     */
+    public static int getSceneDepthTexture(net.minecraft.client.gl.Framebuffer mainFb)
+    {
+        depthNeededLastRender = true;
+
+        if (!hasWorldCamera)
+        {
+            return -1;
+        }
+
+        if (hasCapturedDepth && sceneDepthCopy != null)
+        {
+            return sceneDepthCopy.getDepthAttachment();
+        }
+
+        return copySceneDepth(mainFb);
     }
 
 

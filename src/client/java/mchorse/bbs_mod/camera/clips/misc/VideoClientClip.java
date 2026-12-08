@@ -97,6 +97,13 @@ public class VideoClientClip extends VideoClip
             context.transition,
             entities
         );
+        this.overlay.updateBehindObject(
+            this.behindObject.get(),
+            this.behindDepth.get(),
+            this.behindUseTrackDepth.get(),
+            this.behindDepthBias.get(),
+            this.behindSoftness.get()
+        );
         this.overlay.updateVideo(link, seconds);
         images.add(this.overlay);
     }

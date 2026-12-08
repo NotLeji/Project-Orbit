@@ -42,6 +42,13 @@ public class ImageClip extends CameraClip implements IPlaceableClip
     public ValueBoolean trackScaleByDistance = new ValueBoolean("trackScaleByDistance", false);
     public ValueFloat trackReferenceDistance = new ValueFloat("trackReferenceDistance", 8F, 0.5F, 256F);
 
+    /* Behind object (scene depth occlusion) */
+    public ValueBoolean behindObject = new ValueBoolean("behindObject", false);
+    public ValueFloat behindDepth = new ValueFloat("behindDepth", 10F, 0.05F, 512F);
+    public ValueBoolean behindUseTrackDepth = new ValueBoolean("behindUseTrackDepth", false);
+    public ValueFloat behindDepthBias = new ValueFloat("behindDepthBias", 0.25F, -64F, 64F);
+    public ValueFloat behindSoftness = new ValueFloat("behindSoftness", 0.15F, 0F, 10F);
+
     private ImageOverlay image = new ImageOverlay();
 
 
@@ -67,6 +74,12 @@ public class ImageClip extends CameraClip implements IPlaceableClip
         this.add(this.trackOffset);
         this.add(this.trackScaleByDistance);
         this.add(this.trackReferenceDistance);
+
+        this.add(this.behindObject);
+        this.add(this.behindDepth);
+        this.add(this.behindUseTrackDepth);
+        this.add(this.behindDepthBias);
+        this.add(this.behindSoftness);
     }
 
 
@@ -111,6 +124,13 @@ public class ImageClip extends CameraClip implements IPlaceableClip
             this.trackReferenceDistance.get(),
             context.transition,
             entities
+        );
+        this.image.updateBehindObject(
+            this.behindObject.get(),
+            this.behindDepth.get(),
+            this.behindUseTrackDepth.get(),
+            this.behindDepthBias.get(),
+            this.behindSoftness.get()
         );
         images.add(this.image);
     }

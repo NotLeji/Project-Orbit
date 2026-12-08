@@ -283,12 +283,15 @@ public class SubtitleEffectsTest
         imageClip.trackOffset.set(new Point(2D, 3D, 4D));
         imageClip.trackScaleByDistance.set(true);
         imageClip.trackReferenceDistance.set(10F);
+        imageClip.behindObject.set(true);
+        imageClip.behindDepth.set(6F);
 
         ImageClip restoredImage = new ImageClip();
 
         restoredImage.fromData(imageClip.toData());
         check(restoredImage.trackEnabled.get(), "ImageClip trackEnabled roundtrips");
         check("head".equals(restoredImage.trackGroup.get()), "ImageClip trackGroup roundtrips");
+        check(restoredImage.behindObject.get() && Math.abs(restoredImage.behindDepth.get() - 6F) < 1E-4F, "ImageClip behindObject roundtrips");
 
         CameraClipContext ctx = new CameraClipContext();
 
@@ -297,18 +300,21 @@ public class SubtitleEffectsTest
 
         List<ImageOverlay> overlays = ImageClip.getImages(ctx);
 
-        check(overlays.size() == 1 && overlays.get(0).trackEnabled, "ImageOverlay receives tracking state");
+        check(overlays.size() == 1 && overlays.get(0).trackEnabled && overlays.get(0).behindObject, "ImageOverlay receives tracking and depth occlusion state");
 
         VideoClip videoClip = new VideoClip();
 
         videoClip.trackEnabled.set(true);
         videoClip.trackTarget.set("actor_3");
         videoClip.trackScaleByDistance.set(true);
+        videoClip.behindObject.set(true);
+        videoClip.behindDepth.set(8F);
 
         VideoClip restoredVideo = new VideoClip();
 
         restoredVideo.fromData(videoClip.toData());
         check(restoredVideo.trackEnabled.get() && "actor_3".equals(restoredVideo.trackTarget.get()), "VideoClip tracking roundtrips");
+        check(restoredVideo.behindObject.get() && Math.abs(restoredVideo.behindDepth.get() - 8F) < 1E-4F, "VideoClip behindObject roundtrips");
 
         CensorForm censor = new CensorForm();
 
