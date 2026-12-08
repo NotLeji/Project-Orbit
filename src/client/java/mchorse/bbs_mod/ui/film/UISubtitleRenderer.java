@@ -187,11 +187,15 @@ public class UISubtitleRenderer
 
     private static void copySceneDepthFromActivePass(net.minecraft.client.gl.Framebuffer mainFb)
     {
-        sceneDepthCopy = RenderPassHelper.ensureFramebuffer(sceneDepthCopy, mainFb.textureWidth, mainFb.textureHeight);
-
         int prevRead = GL30.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
         int prevDraw = GL30.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+        int[] prevViewport = new int[4];
+
+        GL11.glGetIntegerv(GL11.GL_VIEWPORT, prevViewport);
+
         int source = BBSRendering.isIrisShadersEnabled() && prevDraw != 0 ? prevDraw : mainFb.fbo;
+
+        sceneDepthCopy = RenderPassHelper.ensureFramebuffer(sceneDepthCopy, mainFb.textureWidth, mainFb.textureHeight);
 
         GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, source);
         GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, sceneDepthCopy.fbo);
@@ -202,6 +206,7 @@ public class UISubtitleRenderer
         );
         GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevRead);
         GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDraw);
+        RenderSystem.viewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
     }
 
 
@@ -229,10 +234,13 @@ public class UISubtitleRenderer
             return -1;
         }
 
-        sceneDepthCopy = RenderPassHelper.ensureFramebuffer(sceneDepthCopy, mainFb.textureWidth, mainFb.textureHeight);
-
         int prevRead = GL30.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
         int prevDraw = GL30.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+        int[] prevViewport = new int[4];
+
+        GL11.glGetIntegerv(GL11.GL_VIEWPORT, prevViewport);
+
+        sceneDepthCopy = RenderPassHelper.ensureFramebuffer(sceneDepthCopy, mainFb.textureWidth, mainFb.textureHeight);
 
         GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, mainFb.fbo);
         GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, sceneDepthCopy.fbo);
@@ -243,6 +251,7 @@ public class UISubtitleRenderer
         );
         GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevRead);
         GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDraw);
+        RenderSystem.viewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
 
         return sceneDepthCopy.getDepthAttachment();
     }

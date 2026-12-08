@@ -37,29 +37,32 @@ public class CensorFormRenderer extends FormRenderer<CensorForm>
     private static SimpleFramebuffer screenCopy;
 
 
-    private static int copyActiveColorBuffer(int width, int height)
+    private static int copyActiveColorBuffer(Framebuffer main)
     {
-        if (width <= 0 || height <= 0)
+        if (main == null || main.textureWidth <= 0 || main.textureHeight <= 0)
         {
             return -1;
         }
 
-        screenCopy = RenderPassHelper.ensureFramebuffer(screenCopy, width, height);
-
         int prevRead = GL30.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
         int prevDraw = GL30.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-        Framebuffer main = MinecraftClient.getInstance().getFramebuffer();
-        int source = prevDraw != 0 ? prevDraw : (main != null ? main.fbo : 0);
+        int[] prevViewport = new int[4];
+
+        GL11.glGetIntegerv(GL11.GL_VIEWPORT, prevViewport);
+
+        int source = prevDraw != 0 ? prevDraw : main.fbo;
+
+        screenCopy = RenderPassHelper.ensureFramebuffer(screenCopy, main.textureWidth, main.textureHeight);
 
         GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, source);
         GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, screenCopy.fbo);
         GL30.glBlitFramebuffer(
-            0, 0, width, height,
+            0, 0, main.textureWidth, main.textureHeight,
             0, 0, screenCopy.textureWidth, screenCopy.textureHeight,
             GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST
         );
-        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevRead);
-        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDraw);
+        RenderPassHelper.restoreFramebuffer(prevDraw, prevRead, main, prevViewport);
+        RenderSystem.viewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
 
         return screenCopy.getColorAttachment();
     }
@@ -224,19 +227,16 @@ public class CensorFormRenderer extends FormRenderer<CensorForm>
 
         color.mul(context.color);
 
-        int[] viewport = new int[4];
-
-        GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
-
-        int fbW = Math.max(1, viewport[2]);
-        int fbH = Math.max(1, viewport[3]);
+        Framebuffer main = MinecraftClient.getInstance().getFramebuffer();
+        int fbW = main != null ? Math.max(1, main.textureWidth) : 1;
+        int fbH = main != null ? Math.max(1, main.textureHeight) : 1;
         int colorTex = -1;
         Texture customTex = this.resolveCustomTexture();
         boolean needsScreen = mode == CensorForm.MODE_PIXELATE || mode == CensorForm.MODE_BLUR;
 
         if (program != null && needsScreen)
         {
-            colorTex = copyActiveColorBuffer(fbW, fbH);
+            colorTex = copyActiveColorBuffer(main);
         }
 
         if (program != null && (!needsScreen || colorTex > 0))
