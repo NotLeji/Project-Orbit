@@ -144,12 +144,29 @@ public class CensorFormRenderer extends FormRenderer<CensorForm>
             MatrixStackUtils.billboard(context.stack);
         }
 
+        float camOffset = this.form.cameraOffset.get();
+
+        if (camOffset != 0F)
+        {
+            context.stack.translate(0F, 0F, camOffset);
+        }
+
         float hw = Math.max(0.025F, this.form.width.get() * 0.5F);
         float hh = Math.max(0.025F, this.form.height.get() * 0.5F);
         Matrix4f matrix = context.stack.peek().getPositionMatrix();
+        boolean alwaysOnTop = this.form.alwaysOnTop.get() && !context.isPicking();
 
         RenderSystem.disableCull();
-        RenderSystem.enableDepthTest();
+
+        if (alwaysOnTop)
+        {
+            RenderSystem.disableDepthTest();
+        }
+        else
+        {
+            RenderSystem.enableDepthTest();
+        }
+
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
 
@@ -160,6 +177,11 @@ public class CensorFormRenderer extends FormRenderer<CensorForm>
         else
         {
             this.renderCensorQuad(context, matrix, hw, hh);
+        }
+
+        if (alwaysOnTop)
+        {
+            RenderSystem.enableDepthTest();
         }
 
         RenderSystem.enableCull();

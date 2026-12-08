@@ -643,6 +643,8 @@ public class UIKeys
     public static final IKey FORMS_EDITORS_CENSOR_STRENGTH = L10n.lang("bbs.ui.forms.editors.censor.strength");
     public static final IKey FORMS_EDITORS_CENSOR_TEXTURE = L10n.lang("bbs.ui.forms.editors.censor.texture");
     public static final IKey FORMS_EDITORS_CENSOR_PICK_TEXTURE = L10n.lang("bbs.ui.forms.editors.censor.pick_texture");
+    public static final IKey FORMS_EDITORS_CENSOR_ALWAYS_ON_TOP = L10n.lang("bbs.ui.forms.editors.censor.always_on_top");
+    public static final IKey FORMS_EDITORS_CENSOR_CAMERA_OFFSET = L10n.lang("bbs.ui.forms.editors.censor.camera_offset");
     public static final IKey FORMS_EDITORS_VIDEO_PLAYBACK = L10n.lang("bbs.ui.forms.editors.video.playback");
     public static final IKey FORMS_EDITORS_VIDEO_OFFSET = L10n.lang("bbs.ui.forms.editors.video.offset");
     public static final IKey FORMS_EDITORS_VIDEO_BILLBOARD = L10n.lang("bbs.ui.forms.editors.video.billboard");

@@ -1175,6 +1175,8 @@
 	"bbs.ui.forms.editors.censor.strength": "Mosaic size / blur radius",
 	"bbs.ui.forms.editors.censor.texture": "Custom texture / mask",
 	"bbs.ui.forms.editors.censor.pick_texture": "Pick texture",
+	"bbs.ui.forms.editors.censor.always_on_top": "Always on top",
+	"bbs.ui.forms.editors.censor.camera_offset": "Camera offset (forward)",
 	"bbs.ui.forms.editors.video.playback": "Offset (sec)",
 	"bbs.ui.forms.editors.video.offset": "Start offset in seconds",
 	"bbs.ui.forms.editors.video.billboard": "Always face the camera",

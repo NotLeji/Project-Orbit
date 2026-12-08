@@ -18,6 +18,8 @@ public class UICensorFormPanel extends UIFormPanel<CensorForm>
     public UICirculate mode;
     public UICirculate shape;
     public UIToggle billboard;
+    public UIToggle alwaysOnTop;
+    public UITrackpad cameraOffset;
     public UITrackpad strength;
     public UITrackpad width;
     public UITrackpad height;
@@ -40,6 +42,11 @@ public class UICensorFormPanel extends UIFormPanel<CensorForm>
         this.shape.addLabel(UIKeys.FORMS_EDITORS_CENSOR_SHAPE_CIRCLE);
 
         this.billboard = new UIToggle(UIKeys.FORMS_EDITORS_BILLBOARD_TITLE, (b) -> this.form.billboard.set(b.getValue()));
+        this.alwaysOnTop = new UIToggle(UIKeys.FORMS_EDITORS_CENSOR_ALWAYS_ON_TOP, (b) -> this.form.alwaysOnTop.set(b.getValue()));
+
+        this.cameraOffset = new UITrackpad((v) -> this.form.cameraOffset.set(v.floatValue()));
+        this.cameraOffset.limit(-4F, 16F).values(0.05F, 0.25F, 1F);
+        this.cameraOffset.tooltip(UIKeys.FORMS_EDITORS_CENSOR_CAMERA_OFFSET);
 
         this.strength = new UITrackpad((v) -> this.form.strength.set(v.floatValue()));
         this.strength.limit(1F, 128F).values(0.5F, 2F, 8F);
@@ -62,6 +69,8 @@ public class UICensorFormPanel extends UIFormPanel<CensorForm>
         this.options.add(UI.label(UIKeys.FORMS_EDITORS_CENSOR_MODE), this.mode);
         this.options.add(UI.label(UIKeys.FORMS_EDITORS_CENSOR_SHAPE).marginTop(6), this.shape);
         this.options.add(this.billboard.marginTop(6));
+        this.options.add(this.alwaysOnTop.marginTop(4));
+        this.options.add(UI.label(UIKeys.FORMS_EDITORS_CENSOR_CAMERA_OFFSET).marginTop(6), this.cameraOffset);
         this.options.add(UI.label(UIKeys.FORMS_EDITORS_CENSOR_STRENGTH).marginTop(6), this.strength);
         this.options.add(UI.label(IKey.raw("Size (W / H)")).marginTop(6), UI.row(this.width, this.height));
         this.options.add(UI.label(IKey.raw("Color")).marginTop(6), this.color);
@@ -77,6 +86,8 @@ public class UICensorFormPanel extends UIFormPanel<CensorForm>
         this.mode.setValue(form.mode.get());
         this.shape.setValue(form.shape.get());
         this.billboard.setValue(form.billboard.get());
+        this.alwaysOnTop.setValue(form.alwaysOnTop.get());
+        this.cameraOffset.setValue(form.cameraOffset.get());
         this.strength.setValue(form.strength.get());
         this.width.setValue(form.width.get());
         this.height.setValue(form.height.get());
