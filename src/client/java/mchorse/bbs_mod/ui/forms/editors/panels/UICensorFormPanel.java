@@ -4,9 +4,11 @@ import mchorse.bbs_mod.forms.forms.CensorForm;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIForm;
+import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UICirculate;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
 import mchorse.bbs_mod.ui.framework.elements.input.UIColor;
+import mchorse.bbs_mod.ui.framework.elements.input.UITexturePicker;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.utils.colors.Color;
@@ -20,6 +22,7 @@ public class UICensorFormPanel extends UIFormPanel<CensorForm>
     public UITrackpad width;
     public UITrackpad height;
     public UIColor color;
+    public UIButton pickTexture;
 
 
     public UICensorFormPanel(UIForm editor)
@@ -30,6 +33,7 @@ public class UICensorFormPanel extends UIFormPanel<CensorForm>
         this.mode.addLabel(UIKeys.FORMS_EDITORS_CENSOR_MODE_PIXELATE);
         this.mode.addLabel(UIKeys.FORMS_EDITORS_CENSOR_MODE_BLUR);
         this.mode.addLabel(UIKeys.FORMS_EDITORS_CENSOR_MODE_BAR);
+        this.mode.addLabel(UIKeys.FORMS_EDITORS_CENSOR_MODE_TEXTURE);
 
         this.shape = new UICirculate((b) -> this.form.shape.set(b.getValue()));
         this.shape.addLabel(UIKeys.FORMS_EDITORS_CENSOR_SHAPE_RECT);
@@ -50,12 +54,18 @@ public class UICensorFormPanel extends UIFormPanel<CensorForm>
         this.color = new UIColor((c) -> this.form.color.set(Color.rgba(c)));
         this.color.withAlpha();
 
+        this.pickTexture = new UIButton(UIKeys.FORMS_EDITORS_CENSOR_PICK_TEXTURE, (b) ->
+        {
+            UITexturePicker.open(this.getContext(), this.form.texture.get(), (l) -> this.form.texture.set(l));
+        });
+
         this.options.add(UI.label(UIKeys.FORMS_EDITORS_CENSOR_MODE), this.mode);
         this.options.add(UI.label(UIKeys.FORMS_EDITORS_CENSOR_SHAPE).marginTop(6), this.shape);
         this.options.add(this.billboard.marginTop(6));
         this.options.add(UI.label(UIKeys.FORMS_EDITORS_CENSOR_STRENGTH).marginTop(6), this.strength);
         this.options.add(UI.label(IKey.raw("Size (W / H)")).marginTop(6), UI.row(this.width, this.height));
         this.options.add(UI.label(IKey.raw("Color")).marginTop(6), this.color);
+        this.options.add(UI.label(UIKeys.FORMS_EDITORS_CENSOR_TEXTURE).marginTop(6), this.pickTexture);
     }
 
 

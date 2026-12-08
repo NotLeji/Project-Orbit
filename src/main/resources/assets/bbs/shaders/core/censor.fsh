@@ -1,6 +1,7 @@
 #version 150
 
 uniform sampler2D Sampler0;
+uniform sampler2D Sampler1;
 uniform vec2 ScreenSize;
 uniform vec4 CensorParams;
 
@@ -14,6 +15,7 @@ void main()
     int mode = int(CensorParams.x + 0.5);
     int shape = int(CensorParams.y + 0.5);
     float strength = max(1.0, CensorParams.z);
+    bool hasCustomTex = CensorParams.w > 0.5;
 
     if (shape == 1)
     {
@@ -25,11 +27,45 @@ void main()
         }
     }
 
+    vec2 customUv = vec2(texCoord0.x, 1.0 - texCoord0.y);
+    float maskAlpha = 1.0;
+
+    if (mode == 3)
+    {
+        if (!hasCustomTex)
+        {
+            fragColor = vertexColor;
+
+            return;
+        }
+
+        vec4 texSample = texture(Sampler1, customUv);
+
+        if (texSample.a <= 0.001)
+        {
+            discard;
+        }
+
+        fragColor = texSample * vertexColor;
+
+        return;
+    }
+
+    if (hasCustomTex)
+    {
+        maskAlpha = texture(Sampler1, customUv).a;
+
+        if (maskAlpha <= 0.001)
+        {
+            discard;
+        }
+    }
+
     vec2 screenSize = max(ScreenSize, vec2(1.0));
 
     if (mode == 2)
     {
-        fragColor = vertexColor;
+        fragColor = vec4(vertexColor.rgb, vertexColor.a * maskAlpha);
 
         return;
     }
@@ -59,7 +95,7 @@ void main()
             }
         }
 
-        fragColor = vec4(sum / weightSum, vertexColor.a);
+        fragColor = vec4(sum / weightSum, vertexColor.a * maskAlpha);
 
         return;
     }
@@ -69,5 +105,5 @@ void main()
     vec2 uv = clamp(snapped / screenSize, vec2(0.001), vec2(0.999));
     vec3 sceneRgb = texture(Sampler0, uv).rgb;
 
-    fragColor = vec4(sceneRgb, vertexColor.a);
+    fragColor = vec4(sceneRgb, vertexColor.a * maskAlpha);
 }

@@ -636,10 +636,13 @@ public class UIKeys
     public static final IKey FORMS_EDITORS_CENSOR_MODE_PIXELATE = L10n.lang("bbs.ui.forms.editors.censor.mode.pixelate");
     public static final IKey FORMS_EDITORS_CENSOR_MODE_BLUR = L10n.lang("bbs.ui.forms.editors.censor.mode.blur");
     public static final IKey FORMS_EDITORS_CENSOR_MODE_BAR = L10n.lang("bbs.ui.forms.editors.censor.mode.bar");
+    public static final IKey FORMS_EDITORS_CENSOR_MODE_TEXTURE = L10n.lang("bbs.ui.forms.editors.censor.mode.texture");
     public static final IKey FORMS_EDITORS_CENSOR_SHAPE = L10n.lang("bbs.ui.forms.editors.censor.shape");
     public static final IKey FORMS_EDITORS_CENSOR_SHAPE_RECT = L10n.lang("bbs.ui.forms.editors.censor.shape.rect");
     public static final IKey FORMS_EDITORS_CENSOR_SHAPE_CIRCLE = L10n.lang("bbs.ui.forms.editors.censor.shape.circle");
     public static final IKey FORMS_EDITORS_CENSOR_STRENGTH = L10n.lang("bbs.ui.forms.editors.censor.strength");
+    public static final IKey FORMS_EDITORS_CENSOR_TEXTURE = L10n.lang("bbs.ui.forms.editors.censor.texture");
+    public static final IKey FORMS_EDITORS_CENSOR_PICK_TEXTURE = L10n.lang("bbs.ui.forms.editors.censor.pick_texture");
     public static final IKey FORMS_EDITORS_VIDEO_PLAYBACK = L10n.lang("bbs.ui.forms.editors.video.playback");
     public static final IKey FORMS_EDITORS_VIDEO_OFFSET = L10n.lang("bbs.ui.forms.editors.video.offset");
     public static final IKey FORMS_EDITORS_VIDEO_BILLBOARD = L10n.lang("bbs.ui.forms.editors.video.billboard");
@@ -866,6 +869,7 @@ public class UIKeys
     public static final IKey FORMS_EDITORS_VANILLA_PARTICLE_OFFSET = L10n.lang("bbs.ui.forms.editors.vanilla_particle.offset");
     public static final IKey FORMS_EDITORS_VANILLA_PARTICLE_PAUSED = L10n.lang("bbs.ui.forms.editors.vanilla_particle.paused");
     public static final IKey FORMS_EDITORS_VANILLA_PARTICLE_SCATTER = L10n.lang("bbs.ui.forms.editors.vanilla_particle.scatter");
+    public static final IKey FORMS_EDITORS_VANILLA_PARTICLE_SIZE = L10n.lang("bbs.ui.forms.editors.vanilla_particle.size");
     public static final IKey FORMS_EDITORS_VANILLA_PARTICLE_TITLE = L10n.lang("bbs.ui.forms.editors.vanilla_particle.title");
     public static final IKey FORMS_EDITORS_VANILLA_PARTICLE_VELOCITY = L10n.lang("bbs.ui.forms.editors.vanilla_particle.velocity");
     public static final IKey FORMS_EDITORS_VANILLA_PARTICLE_VERTICAL = L10n.lang("bbs.ui.forms.editors.vanilla_particle.vertical");

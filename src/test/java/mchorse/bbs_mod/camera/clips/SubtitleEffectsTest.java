@@ -324,6 +324,7 @@ public class SubtitleEffectsTest
         check(censor.get("billboard") == censor.billboard, "CensorForm registers billboard value");
         check(censor.get("strength") == censor.strength, "CensorForm registers strength value");
         check(censor.get("width") == censor.width && censor.get("height") == censor.height, "CensorForm registers size values");
+        check(censor.get("texture") == censor.texture, "CensorForm registers custom texture value");
         check(censor.mode.get() == CensorForm.MODE_BLUR, "CensorForm mode updates");
         check(censor.shape.get() == CensorForm.SHAPE_CIRCLE, "CensorForm shape updates");
         check(!censor.billboard.get(), "CensorForm billboard updates");

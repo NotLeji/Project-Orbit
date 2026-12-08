@@ -1,10 +1,13 @@
 package mchorse.bbs_mod.forms.renderers;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.BBSShaders;
 import mchorse.bbs_mod.forms.forms.CensorForm;
+import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.lezylight.render.RenderPassHelper;
+import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.colors.Color;
@@ -74,6 +77,18 @@ public class CensorFormRenderer extends FormRenderer<CensorForm>
         int mode = this.form.mode.get();
         int w = x2 - x1;
         int h = y2 - y1;
+
+        if (mode == CensorForm.MODE_TEXTURE)
+        {
+            Texture custom = this.resolveCustomTexture();
+
+            if (custom != null)
+            {
+                context.batcher.texturedBox(custom, Colors.WHITE, x1 + 4, y1 + 4, w - 8, h - 8, 0, 0, custom.width, custom.height, custom.width, custom.height);
+
+                return;
+            }
+        }
 
         if (mode == CensorForm.MODE_BAR)
         {
@@ -194,13 +209,15 @@ public class CensorFormRenderer extends FormRenderer<CensorForm>
         int fbW = Math.max(1, viewport[2]);
         int fbH = Math.max(1, viewport[3]);
         int colorTex = -1;
+        Texture customTex = this.resolveCustomTexture();
+        boolean needsScreen = mode == CensorForm.MODE_PIXELATE || mode == CensorForm.MODE_BLUR;
 
-        if (program != null && mode != CensorForm.MODE_BAR)
+        if (program != null && needsScreen)
         {
             colorTex = copyActiveColorBuffer(fbW, fbH);
         }
 
-        if (program != null && (mode == CensorForm.MODE_BAR || colorTex > 0))
+        if (program != null && (!needsScreen || colorTex > 0))
         {
             GlUniform screenSize = program.getUniform("ScreenSize");
             GlUniform censorParams = program.getUniform("CensorParams");
@@ -212,7 +229,7 @@ public class CensorFormRenderer extends FormRenderer<CensorForm>
 
             if (censorParams != null)
             {
-                censorParams.set((float) mode, (float) shape, strength, 0F);
+                censorParams.set((float) mode, (float) shape, strength, customTex != null ? 1F : 0F);
             }
 
             if (colorTex > 0)
@@ -221,10 +238,20 @@ public class CensorFormRenderer extends FormRenderer<CensorForm>
                 RenderSystem.setShaderTexture(0, colorTex);
             }
 
+            int sampler1Tex = customTex != null ? customTex.id : (colorTex > 0 ? colorTex : 0);
+
+            if (sampler1Tex > 0)
+            {
+                GL33.glBindSampler(1, 0);
+                RenderSystem.setShaderTexture(1, sampler1Tex);
+            }
+
             RenderSystem.setShader(() -> program);
 
             BufferBuilder builder = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLES, VertexFormats.POSITION_TEXTURE_COLOR);
-            int argb = mode == CensorForm.MODE_BAR ? color.getARGBColor() : Colors.setA(Colors.WHITE, color.a);
+            int argb = (mode == CensorForm.MODE_BAR || mode == CensorForm.MODE_TEXTURE)
+                ? (mode == CensorForm.MODE_TEXTURE && customTex != null ? Colors.setA(Colors.WHITE, color.a) : color.getARGBColor())
+                : Colors.setA(Colors.WHITE, color.a);
 
             builder.vertex(matrix, -hw, -hh, 0F).texture(0F, 0F).color(argb);
             builder.vertex(matrix, hw, -hh, 0F).texture(1F, 0F).color(argb);
@@ -260,5 +287,20 @@ public class CensorFormRenderer extends FormRenderer<CensorForm>
                 BufferRenderer.drawWithGlobalProgram(built);
             }
         }
+    }
+
+
+    private Texture resolveCustomTexture()
+    {
+        Link link = this.form.texture.get();
+
+        if (link == null || !BBSModClient.getTextures().has(link))
+        {
+            return null;
+        }
+
+        Texture tex = BBSModClient.getTextures().getTexture(link);
+
+        return tex == BBSModClient.getTextures().getError() ? null : tex;
     }
 }
