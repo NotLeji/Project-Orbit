@@ -52,6 +52,7 @@
         "iris.StringElementWidgetInvoker",
         "iris.IrisSourceMixin",
         "iris.IrisSamplersMixin",
+        "iris.CenterDepthSamplerMixin",
         "SimpleOptionMixin",
         "BlockEntityRenderDispatcherMixin",
         "WorldMixin",
