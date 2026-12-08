@@ -13,6 +13,8 @@ import mchorse.bbs_mod.camera.clips.screen.ColorEffect;
 import mchorse.bbs_mod.camera.clips.screen.ColorMaskBlendMode;
 import mchorse.bbs_mod.camera.clips.screen.ColorMaskData;
 import mchorse.bbs_mod.camera.clips.screen.ColorMaskShape;
+import mchorse.bbs_mod.camera.clips.screen.DofFocusClip;
+import mchorse.bbs_mod.camera.clips.screen.DofFocusState;
 import mchorse.bbs_mod.camera.clips.screen.GrainEffect;
 import mchorse.bbs_mod.camera.clips.screen.HalftoneEffect;
 import mchorse.bbs_mod.camera.clips.screen.HalftoneClip;
@@ -27,6 +29,7 @@ import mchorse.bbs_mod.camera.clips.screen.LensRadiusSettings;
 import mchorse.bbs_mod.camera.clips.screen.LetterboxClip;
 import mchorse.bbs_mod.camera.clips.screen.LookPreset;
 import mchorse.bbs_mod.camera.clips.screen.TintEffect;
+import mchorse.bbs_mod.camera.data.Point;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.camera.clips.screen.VignetteClip;
 import mchorse.bbs_mod.camera.clips.screen.RadialBlurClip;
@@ -88,6 +91,7 @@ public class ScreenClipsTest
         testAtmosphereAndMotionClips();
         testLensRadiusAndOverscan();
         testAllFiveClipsSerializationRoundTrip();
+        testDofFocusClip();
 
         if (failures > 0)
         {
@@ -95,6 +99,37 @@ public class ScreenClipsTest
         }
 
         System.out.println("ScreenClipsTest: " + checks + " checks passed!");
+    }
+
+
+    private static void testDofFocusClip()
+    {
+        DofFocusState.reset();
+        check(!DofFocusState.isActive(), "DofFocusState starts inactive");
+        check(Math.abs(DofFocusState.getFocusX() - 0.5F) < 1E-5F, "Default focus X is 0.5");
+
+        DofFocusClip clip = new DofFocusClip();
+
+        clip.point.set(new Point(0.25D, 0.75D, 0D));
+        clip.smoothing.set(0.3D);
+
+        DofFocusClip restored = new DofFocusClip();
+
+        restored.fromData(clip.toData());
+        check(Math.abs(restored.point.get().x - 0.25D) < 1E-5D, "DofFocusClip point X roundtrips");
+        check(Math.abs(restored.point.get().y - 0.75D) < 1E-5D, "DofFocusClip point Y roundtrips");
+        check(Math.abs(restored.smoothing.get() - 0.3D) < 1E-5D, "DofFocusClip smoothing roundtrips");
+
+        CameraClipContext ctx = new CameraClipContext();
+
+        ctx.setup(0, 0, 0F, 0);
+        restored.apply(ctx, new Position());
+
+        check(DofFocusState.isActive(), "DofFocusClip activates DofFocusState");
+        check(Math.abs(DofFocusState.getFocusX() - 0.25F) < 1E-4F, "DofFocusState receives focus X");
+        check(Math.abs(DofFocusState.getFocusY() - 0.75F) < 1E-4F, "DofFocusState receives focus Y");
+        check(Math.abs(DofFocusState.getFocusUvY() - 0.25F) < 1E-4F, "DofFocusState flips Y for GL UV");
+        check(Math.abs(DofFocusState.getSmoothing() - 0.3F) < 1E-4F, "DofFocusState receives smoothing");
     }
 
 
