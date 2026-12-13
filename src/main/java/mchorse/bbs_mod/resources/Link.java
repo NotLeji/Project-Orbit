@@ -9,6 +9,8 @@ public class Link
     public static final String ASSETS = "assets";
     /** Synthetic source for 1x1 solid-color textures; the path is the ARGB color in hex. */
     public static final String COLOR = "color";
+    /** Synthetic source for fonts discovered from OS system and user font directories. */
+    public static final String SYSTEM_FONT = "sysfont";
     public static final String SOURCE_SEPARATOR = ":";
 
     public final String source;
@@ -21,9 +23,19 @@ public class Link
         return link.source.equals(ASSETS);
     }
 
+    public static boolean isSystemFont(Link link)
+    {
+        return link != null && SYSTEM_FONT.equals(link.source);
+    }
+
     public static Link assets(String path)
     {
         return new Link(ASSETS, path);
+    }
+
+    public static Link systemFont(String path)
+    {
+        return new Link(SYSTEM_FONT, path);
     }
 
     public static Link bbs(String path)

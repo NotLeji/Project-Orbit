@@ -14,6 +14,7 @@ import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.fonts.SystemFontLibrary;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.settings.Settings;
 import mchorse.bbs_mod.forms.forms.BodyPart;
@@ -1323,6 +1324,14 @@ public class BbsSceneMcpTools
         else if ("fonts".equals(type))
         {
             for (Link link : BBSMod.getProvider().getLinksFromPath(Link.assets("fonts"), true))
+            {
+                if (SystemFontLibrary.isSupportedFontFile(link.path))
+                {
+                    all.add(link.toString());
+                }
+            }
+
+            for (Link link : SystemFontLibrary.getInstance().getFontLinks())
             {
                 all.add(link.toString());
             }

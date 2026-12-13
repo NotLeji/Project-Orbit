@@ -70,13 +70,11 @@ public class FontManager implements IWatchDogListener
 
     public static boolean isFont(String path)
     {
-        String lower = path.toLowerCase();
-
-        return lower.endsWith(".ttf") || lower.endsWith(".otf");
+        return SystemFontLibrary.isSupportedFontFile(path);
     }
 
-    /** Every font file sitting in the assets, for the pickers. */
-    public static List<Link> getFontLinks()
+    /** Every font file sitting in the BBS assets folder, for the pickers. */
+    public static List<Link> getAssetFontLinks()
     {
         List<Link> links = new ArrayList<>();
 
@@ -87,6 +85,22 @@ public class FontManager implements IWatchDogListener
                 links.add(link);
             }
         }
+
+        return links;
+    }
+
+    /** Every font file discovered in OS system and user font directories. */
+    public static List<Link> getSystemFontLinks()
+    {
+        return SystemFontLibrary.getInstance().getFontLinks();
+    }
+
+    /** Every available font link across both BBS assets and OS system/user libraries. */
+    public static List<Link> getFontLinks()
+    {
+        List<Link> links = new ArrayList<>(getAssetFontLinks());
+
+        links.addAll(getSystemFontLinks());
 
         return links;
     }
@@ -178,6 +192,25 @@ public class FontManager implements IWatchDogListener
         }
     }
 
+    /** Re-scans OS system/user font directories and drops cached system font atlases. */
+    public void refreshSystemFonts()
+    {
+        SystemFontLibrary.getInstance().refresh();
+
+        Iterator<Map.Entry<FontKey, FontEntry>> it = this.fonts.entrySet().iterator();
+
+        while (it.hasNext())
+        {
+            Map.Entry<FontKey, FontEntry> entry = it.next();
+
+            if (Link.isSystemFont(entry.getKey().link))
+            {
+                entry.getValue().delete();
+                it.remove();
+            }
+        }
+    }
+
     public void delete()
     {
         for (FontEntry entry : this.fonts.values())
@@ -190,7 +223,9 @@ public class FontManager implements IWatchDogListener
 
     private FontEntry load(FontKey key)
     {
-        File file = BBSMod.getProvider().getFile(key.link);
+        File file = Link.isSystemFont(key.link)
+            ? SystemFontLibrary.getInstance().resolve(key.link)
+            : BBSMod.getProvider().getFile(key.link);
 
         if (file == null || !file.isFile())
         {
@@ -224,9 +259,11 @@ public class FontManager implements IWatchDogListener
                     face = FT_Face.create(pointer.get());
                 }
 
-                if (!"TrueType".equals(FreeType.FT_Get_Font_Format(face)))
+                String format = FreeType.FT_Get_Font_Format(face);
+
+                if (!"TrueType".equals(format) && !"CFF".equals(format))
                 {
-                    throw new IllegalArgumentException("Not a TrueType font: " + key.link);
+                    throw new IllegalArgumentException("Unsupported font format (" + format + "): " + key.link);
                 }
 
                 FreeTypeUtil.checkFatalError(FreeType.FT_Select_Charmap(face, FreeType.FT_ENCODING_UNICODE), "Find unicode charmap");
@@ -277,8 +314,9 @@ public class FontManager implements IWatchDogListener
     private Identifier getStorageId(FontKey key)
     {
         StringBuilder builder = new StringBuilder("font/");
+        String full = key.link.source + "/" + key.link.path;
 
-        for (char c : key.link.path.toLowerCase().toCharArray())
+        for (char c : full.toLowerCase().toCharArray())
         {
             boolean valid = c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_' || c == '.' || c == '-' || c == '/';
 

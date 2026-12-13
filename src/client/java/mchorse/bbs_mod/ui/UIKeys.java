@@ -1393,6 +1393,10 @@ public class UIKeys
     public static final IKey MORPHING_FILTER_CATEGORIES = L10n.lang("bbs.ui.morphing.filter_categories");
     public static final IKey MORPHING_FILTER_CATEGORIES_TITLE = L10n.lang("bbs.ui.morphing.filter_categories-title");
     public static final IKey MORPHING_TITLE = L10n.lang("bbs.ui.morphing.title");
+    public static final IKey OVERLAYS_FONTS_ALL = L10n.lang("bbs.ui.overlays.fonts.all");
+    public static final IKey OVERLAYS_FONTS_ASSETS = L10n.lang("bbs.ui.overlays.fonts.assets");
+    public static final IKey OVERLAYS_FONTS_REFRESH = L10n.lang("bbs.ui.overlays.fonts.refresh");
+    public static final IKey OVERLAYS_FONTS_SYSTEM = L10n.lang("bbs.ui.overlays.fonts.system");
     public static final IKey OVERLAYS_SOUNDS_ADD_MODE = L10n.lang("bbs.ui.overlays.sounds.add_mode");
     public static final IKey OVERLAYS_SOUNDS_FOLDER_MODE = L10n.lang("bbs.ui.overlays.sounds.folder_mode");
     public static final IKey OVERLAYS_SOUNDS_IMPORT = L10n.lang("bbs.ui.overlays.sounds.import");
