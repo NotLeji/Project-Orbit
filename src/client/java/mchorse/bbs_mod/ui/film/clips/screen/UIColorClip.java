@@ -2,14 +2,19 @@ package mchorse.bbs_mod.ui.film.clips.screen;
 
 import mchorse.bbs_mod.camera.clips.screen.ColorClip;
 import mchorse.bbs_mod.camera.clips.screen.ColorCurveData;
+import mchorse.bbs_mod.camera.clips.screen.ColorMaskShape;
+import mchorse.bbs_mod.camera.clips.screen.ColorMaskShapeData;
 import mchorse.bbs_mod.camera.clips.screen.LookPreset;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.settings.values.numeric.ValueDouble;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
+import mchorse.bbs_mod.ui.film.clips.modules.UIPointModule;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.UISection;
+import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIChoiceButton;
+import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
 import mchorse.bbs_mod.ui.framework.elements.input.UIColor;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.framework.elements.input.color.UIColorCurves;
@@ -31,8 +36,8 @@ import java.util.List;
  */
 public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
 {
-    private static final int GLOBAL_WHEEL_HEIGHT = 108;
-    private static final int WHEEL_ROW_HEIGHT = 76;
+    private static final int GLOBAL_WHEEL_HEIGHT = 124;
+    private static final int WHEEL_ROW_HEIGHT = 92;
 
     public UIChoiceButton<LookPreset> lookPreset;
     public UITrackpad lookIntensity;
@@ -59,6 +64,17 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
 
     public UIColor overlayColor;
     public UITrackpad overlayAlpha;
+
+    public UIChoiceButton<ColorMaskShape> maskShape;
+    public UIToggle maskInvert;
+    public UIPointModule maskCenter;
+    public UITrackpad maskWidth;
+    public UITrackpad maskHeight;
+    public UITrackpad maskRotation;
+    public UITrackpad maskFeather;
+    public UITrackpad maskRoundness;
+    public UITrackpad maskOpacity;
+    public UIButton resetMaskShape;
 
 
     public UIColorClip(ColorClip clip, IUIClipsDelegate editor)
@@ -97,6 +113,7 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
         UIKeyframeSheet.Section creative = new UIKeyframeSheet.Section("color/creative", IKey.raw("Creative"), Icons.FILTER, 0x4488ff);
         UIKeyframeSheet.Section basic = new UIKeyframeSheet.Section("color/basic", IKey.raw("Basic Correction"), Icons.SUN, Colors.ORANGE);
         UIKeyframeSheet.Section overlay = new UIKeyframeSheet.Section("color/overlay", IKey.raw("Overlay"), Icons.BUCKET, Colors.CYAN);
+        UIKeyframeSheet.Section mask = new UIKeyframeSheet.Section("color/mask", IKey.raw("Mask"), Icons.CROPS, Colors.GREEN);
 
         this.addWheelSpecs(specs, wheels, "Global ", this.clip.globalR, this.clip.globalG, this.clip.globalB);
         this.addWheelSpecs(specs, wheels, "Lift ", this.clip.liftR, this.clip.liftG, this.clip.liftB);
@@ -111,8 +128,11 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
         specs.add(new TrackSpec(creative, "vibrance", IKey.raw("Vibrance"), Colors.MAGENTA, Icons.COLOR, this.clip.vibranceChannel, null));
         specs.add(new TrackSpec(creative, "saturation", IKey.raw("Saturation"), Colors.PINK, Icons.COLOR, this.clip.saturation, null));
         specs.add(new TrackSpec(creative, "shadowTint", IKey.raw("Shadow Tint"), Colors.BLUE, Icons.COLOR, this.clip.shadowTintChannel, null));
+        specs.add(new TrackSpec(creative, "shadowTintIntensity", IKey.raw("Shadow Tint Intensity"), Colors.BLUE, Icons.FADING, this.clip.shadowTintIntensityChannel, null));
         specs.add(new TrackSpec(creative, "midtoneTint", IKey.raw("Midtone Tint"), Colors.GREEN, Icons.COLOR, this.clip.midtoneTintChannel, null));
+        specs.add(new TrackSpec(creative, "midtoneTintIntensity", IKey.raw("Midtone Tint Intensity"), Colors.GREEN, Icons.FADING, this.clip.midtoneTintIntensityChannel, null));
         specs.add(new TrackSpec(creative, "highlightTint", IKey.raw("Highlight Tint"), Colors.ORANGE, Icons.COLOR, this.clip.highlightTintChannel, null));
+        specs.add(new TrackSpec(creative, "highlightTintIntensity", IKey.raw("Highlight Tint Intensity"), Colors.ORANGE, Icons.FADING, this.clip.highlightTintIntensityChannel, null));
         specs.add(new TrackSpec(creative, "tintBalance", IKey.raw("Tint Balance"), Colors.YELLOW, Icons.CONVERT, this.clip.tintBalanceChannel, null));
 
         specs.add(new TrackSpec(basic, "temperature", IKey.raw("Temperature"), Colors.ORANGE, Icons.SUN, this.clip.temperatureChannel, null));
@@ -123,6 +143,16 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
 
         specs.add(new TrackSpec(overlay, "overlayColor", IKey.raw("Overlay Color"), Colors.CYAN, Icons.BUCKET, this.clip.overlayColorChannel, null));
         specs.add(new TrackSpec(overlay, "overlayAlpha", IKey.raw("Overlay Alpha"), Colors.CYAN, Icons.FADING, this.clip.overlayAlpha, null));
+
+        specs.add(new TrackSpec(mask, "maskCenterX", IKey.raw("Mask Center X"), Colors.RED, Icons.X, this.clip.maskCenterXChannel, null));
+        specs.add(new TrackSpec(mask, "maskCenterY", IKey.raw("Mask Center Y"), Colors.GREEN, Icons.Y, this.clip.maskCenterYChannel, null));
+        specs.add(new TrackSpec(mask, "maskWidth", IKey.raw("Mask Width"), Colors.GREEN, Icons.X, this.clip.maskWidthChannel, null));
+        specs.add(new TrackSpec(mask, "maskHeight", IKey.raw("Mask Height"), Colors.GREEN, Icons.Y, this.clip.maskHeightChannel, null));
+        specs.add(new TrackSpec(mask, "maskRotation", IKey.raw("Mask Rotation"), Colors.YELLOW, Icons.ORBIT, this.clip.maskRotationChannel, null));
+        specs.add(new TrackSpec(mask, "maskFeather", IKey.raw("Mask Feather"), Colors.CYAN, Icons.FADING, this.clip.maskFeatherChannel, null));
+        specs.add(new TrackSpec(mask, "maskRoundness", IKey.raw("Mask Roundness"), Colors.MAGENTA, Icons.CIRCLE, this.clip.maskRoundnessChannel, null));
+        specs.add(new TrackSpec(mask, "maskOpacity", IKey.raw("Mask Opacity"), Colors.WHITE & Colors.RGB, Icons.VISIBLE, this.clip.maskOpacityChannel, null));
+        specs.add(new TrackSpec(mask, "maskPoints", IKey.raw("Mask Shape Points"), Colors.GREEN, Icons.CURVES, this.clip.maskPointsChannel, null));
 
         return specs;
     }
@@ -145,6 +175,7 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
         this.registerBasicUI();
         this.registerWheelsUI();
         this.registerCurvesUI();
+        this.registerMaskUI();
         this.registerOverlayUI();
     }
 
@@ -178,16 +209,16 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
         this.saturation = this.gradedTrackpad(this.clip.saturationBase, 0D, this.clip.saturation, "Saturation", -4D, 4D, 0.05D, 0.01D, 0.2D);
         this.saturation.tooltip(IKey.raw("Overall color saturation adjustment"));
 
-        this.shadowTint = this.tintWheel(IKey.raw("Shadow Tint"), "Tint shadows (right-click or double-click to reset)", this.clip.shadowTint, this.clip.shadowTintChannel);
-        this.midtoneTint = this.tintWheel(IKey.raw("Midtone Tint"), "Tint midtones (right-click or double-click to reset)", this.clip.midtoneTint, this.clip.midtoneTintChannel);
-        this.highlightTint = this.tintWheel(IKey.raw("Highlight Tint"), "Tint highlights (right-click or double-click to reset)", this.clip.highlightTint, this.clip.highlightTintChannel);
+        this.shadowTint = this.tintWheel(IKey.raw("Shadow Tint"), "Tint shadows (drag bar for intensity; double-click to reset)", this.clip.shadowTint, this.clip.shadowTintChannel, this.clip.shadowTintIntensity, this.clip.shadowTintIntensityChannel);
+        this.midtoneTint = this.tintWheel(IKey.raw("Midtone Tint"), "Tint midtones (drag bar for intensity; double-click to reset)", this.clip.midtoneTint, this.clip.midtoneTintChannel, this.clip.midtoneTintIntensity, this.clip.midtoneTintIntensityChannel);
+        this.highlightTint = this.tintWheel(IKey.raw("Highlight Tint"), "Tint highlights (drag bar for intensity; double-click to reset)", this.clip.highlightTint, this.clip.highlightTintChannel, this.clip.highlightTintIntensity, this.clip.highlightTintIntensityChannel);
 
         this.tintBalance = this.gradedTrackpad(this.clip.tintBalance, 0D, this.clip.tintBalanceChannel, "Tint Balance", -4D, 4D, 0.05D, 0.01D, 0.2D);
         this.tintBalance.tooltip(IKey.raw("Balance pivot between Shadow, Midtone, and Highlight Tint"));
     }
 
 
-    private UIColorWheel tintWheel(IKey label, String tooltip, ValueInt property, KeyframeChannel<Color> channel)
+    private UIColorWheel tintWheel(IKey label, String tooltip, ValueInt property, KeyframeChannel<Color> channel, ValueDouble intensityProp, KeyframeChannel<Double> intensityCh)
     {
         UIColorWheel wheel = new UIColorWheel(label, (c) ->
         {
@@ -199,6 +230,24 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
             {
                 this.editor.editMultiple(property, (v) -> v.set(c));
             }
+        }, (intensity) ->
+        {
+            if (this.isAutoTrackEnabled())
+            {
+                double chVal = intensity - (intensityProp.get() - ColorClip.DEFAULT_TINT_INTENSITY);
+
+                this.insertAutoKeyframe(intensityCh, chVal);
+            }
+            else if (!intensityCh.isEmpty())
+            {
+                double chOffset = intensityCh.interpolate(this.getRelativeCursor()) - ColorClip.DEFAULT_TINT_INTENSITY;
+
+                this.editor.editMultiple(intensityProp, (v) -> v.set(intensity - chOffset));
+            }
+            else
+            {
+                this.editor.editMultiple(intensityProp, (v) -> v.set(intensity));
+            }
         });
 
         wheel.tooltip(IKey.raw(tooltip));
@@ -206,7 +255,13 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
         {
             menu.action(Icons.CLOSE, IKey.raw("Clear Tint Keyframes"), () ->
             {
-                this.resetTintColor(property, channel);
+                this.resetTintColor(property, channel, intensityProp, intensityCh);
+                this.editor.markLastUndoNoMerging();
+                this.fillData();
+            });
+            menu.action(Icons.REFRESH, IKey.raw("Reset Intensity"), () ->
+            {
+                this.resetDouble(intensityProp, ColorClip.DEFAULT_TINT_INTENSITY, intensityCh);
                 this.editor.markLastUndoNoMerging();
                 this.fillData();
             });
@@ -215,11 +270,16 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
 
         return this.bind(wheel, () ->
         {
+            float t = this.getRelativeCursor();
             int col = channel.isEmpty()
                 ? property.get()
-                : channel.interpolate(this.getRelativeCursor(), Color.rgb(property.get())).getRGBColor();
+                : channel.interpolate(t, Color.rgb(property.get())).getRGBColor();
+            double resolvedIntensity = intensityCh.isEmpty()
+                ? intensityProp.get()
+                : (intensityProp.get() - ColorClip.DEFAULT_TINT_INTENSITY) + intensityCh.interpolate(t);
 
             wheel.setColor(col);
+            wheel.setIntensity(resolvedIntensity);
         });
     }
 
@@ -335,6 +395,65 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
     }
 
 
+    private void registerMaskUI()
+    {
+        this.maskShape = this.bind(new UIChoiceButton<>(
+            Arrays.asList(ColorMaskShape.values()),
+            (s) -> Icons.CROPS,
+            (s) -> IKey.raw(s.getLabel())
+        ).callback((s) ->
+        {
+            this.editor.editMultiple(this.clip.maskShape, (v) -> v.set(s.name()));
+            this.maskShape.setValue(s);
+        }), () -> this.maskShape.setValue(ColorMaskShape.fromName(this.clip.maskShape.get())));
+        this.maskShape.tooltip(IKey.raw("Spatial mask shape limiting where color grading and flat overlay apply"));
+
+        this.maskInvert = this.bind(
+            new UIToggle(IKey.raw("Invert Mask"), (b) -> this.editor.editMultiple(this.clip.maskInvert, (v) -> v.set(b.getValue()))),
+            () -> this.maskInvert.setValue(this.clip.maskInvert.get())
+        );
+        this.maskInvert.tooltip(IKey.raw("Apply color grade outside the mask instead of inside"));
+
+        this.maskCenter = this.autoPoint2D(
+            IKey.raw("Mask Center"),
+            this.clip.maskCenter,
+            ColorClip.DEFAULT_MASK_CENTER_X,
+            ColorClip.DEFAULT_MASK_CENTER_Y,
+            this.clip.maskCenterXChannel,
+            this.clip.maskCenterYChannel,
+            false
+        );
+        this.maskCenter.x.values(0.01D, 0.002D, 0.05D);
+        this.maskCenter.y.values(0.01D, 0.002D, 0.05D);
+
+        this.maskWidth = this.gradedTrackpad(this.clip.maskWidth, ColorClip.DEFAULT_MASK_WIDTH, this.clip.maskWidthChannel, "Width", 0.01D, 4D, 0.02D, 0.005D, 0.1D);
+        this.maskWidth.tooltip(IKey.raw("Mask width (or horizontal scale for Polygon/B-Spline)"));
+
+        this.maskHeight = this.gradedTrackpad(this.clip.maskHeight, ColorClip.DEFAULT_MASK_HEIGHT, this.clip.maskHeightChannel, "Height", 0.01D, 4D, 0.02D, 0.005D, 0.1D);
+        this.maskHeight.tooltip(IKey.raw("Mask height (or vertical scale for Polygon/B-Spline)"));
+
+        this.maskRotation = this.gradedTrackpad(this.clip.maskRotation, 0D, this.clip.maskRotationChannel, "Rotation", -360D, 360D, 1D, 0.2D, 5D);
+        this.maskRotation.tooltip(IKey.raw("Mask rotation angle in degrees (also sets Gradient direction)"));
+
+        this.maskFeather = this.gradedTrackpad(this.clip.maskFeather, ColorClip.DEFAULT_MASK_FEATHER, this.clip.maskFeatherChannel, "Feather", 0D, 2D, 0.01D, 0.002D, 0.05D);
+        this.maskFeather.tooltip(IKey.raw("Soft edge feathering width"));
+
+        this.maskRoundness = this.gradedTrackpad(this.clip.maskRoundness, 0D, this.clip.maskRoundnessChannel, "Roundness", 0D, 1D, 0.02D, 0.005D, 0.1D);
+        this.maskRoundness.tooltip(IKey.raw("Corner roundness for Rectangle mask"));
+
+        this.maskOpacity = this.gradedTrackpad(this.clip.maskOpacity, ColorClip.DEFAULT_MASK_OPACITY, this.clip.maskOpacityChannel, "Opacity", 0D, 1D, 0.02D, 0.005D, 0.1D);
+        this.maskOpacity.tooltip(IKey.raw("Overall mask blend level (0.0 = off, 1.0 = full)"));
+
+        this.resetMaskShape = new UIButton(IKey.raw("Reset Shape Points"), (b) ->
+        {
+            this.resetMaskPoints();
+            this.editor.markLastUndoNoMerging();
+            this.fillData();
+        });
+        this.resetMaskShape.tooltip(IKey.raw("Reset Polygon/B-Spline control points to the default rectangle (edit points directly in the preview)"));
+    }
+
+
     private void registerOverlayUI()
     {
         this.overlayColor = this.autoColorInt(this.clip.overlayColor, Colors.A100, this.clip.overlayColorChannel);
@@ -383,6 +502,21 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
         );
         this.withResetMenu(basic, "Basic Correction", this::resetBasic);
 
+        UISection mask = this.section(
+            IKey.raw("Mask"),
+            UI.labelRow(IKey.raw("Shape"), this.maskShape),
+            this.maskInvert,
+            this.maskCenter,
+            UI.labelRow(IKey.raw("Width"), this.maskWidth),
+            UI.labelRow(IKey.raw("Height"), this.maskHeight),
+            UI.labelRow(IKey.raw("Rotation"), this.maskRotation),
+            UI.labelRow(IKey.raw("Feather"), this.maskFeather),
+            UI.labelRow(IKey.raw("Roundness"), this.maskRoundness),
+            UI.labelRow(IKey.raw("Opacity"), this.maskOpacity),
+            this.resetMaskShape
+        );
+        this.withResetMenu(mask, "Mask", this::resetMask);
+
         UISection overlay = this.section(
             IKey.raw("Overlay & Keyframes"),
             UI.row(UIConstants.MARGIN, 0, UIConstants.CONTROL_HEIGHT, this.overlayColor, this.overlayAlpha),
@@ -392,10 +526,11 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
         overlay.tooltip(IKey.raw("Flat color overlay and keyframe animation curves"));
         this.withResetMenu(overlay, "Overlay", this::resetOverlay);
 
-        this.panels.add(wheels, curves, creative, basic, overlay);
+        this.panels.add(wheels, mask, curves, creative, basic, overlay);
         this.context((menu) ->
         {
             menu.action(Icons.REFRESH, IKey.raw("Reset Color Wheels"), () -> this.runReset(this::resetWheels));
+            menu.action(Icons.REFRESH, IKey.raw("Reset Mask"), () -> this.runReset(this::resetMask));
             menu.action(Icons.REFRESH, IKey.raw("Reset Curves"), () -> this.runReset(this::resetCurves));
             menu.action(Icons.REFRESH, IKey.raw("Reset Creative"), () -> this.runReset(this::resetCreative));
             menu.action(Icons.REFRESH, IKey.raw("Reset Basic Correction"), () -> this.runReset(this::resetBasic));
@@ -424,8 +559,41 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
         this.resetCreative();
         this.resetBasic();
         this.resetWheels();
+        this.resetMask();
         this.resetCurves();
         this.resetOverlay();
+    }
+
+
+    private void resetMask()
+    {
+        this.editor.editMultiple(this.clip.maskShape, (v) -> v.set(ColorMaskShape.NONE.name()));
+        this.editor.editMultiple(this.clip.maskInvert, (v) -> v.set(false));
+        this.resetPoint2D(
+            this.clip.maskCenter,
+            ColorClip.DEFAULT_MASK_CENTER_X,
+            ColorClip.DEFAULT_MASK_CENTER_Y,
+            this.clip.maskCenterXChannel,
+            this.clip.maskCenterYChannel
+        );
+        this.resetDouble(this.clip.maskWidth, ColorClip.DEFAULT_MASK_WIDTH, this.clip.maskWidthChannel);
+        this.resetDouble(this.clip.maskHeight, ColorClip.DEFAULT_MASK_HEIGHT, this.clip.maskHeightChannel);
+        this.resetDouble(this.clip.maskRotation, 0D, this.clip.maskRotationChannel);
+        this.resetDouble(this.clip.maskFeather, ColorClip.DEFAULT_MASK_FEATHER, this.clip.maskFeatherChannel);
+        this.resetDouble(this.clip.maskRoundness, 0D, this.clip.maskRoundnessChannel);
+        this.resetDouble(this.clip.maskOpacity, ColorClip.DEFAULT_MASK_OPACITY, this.clip.maskOpacityChannel);
+        this.resetMaskPoints();
+    }
+
+
+    private void resetMaskPoints()
+    {
+        this.editor.editMultiple(this.clip.maskPoints, (v) -> v.set(ColorMaskShapeData.createDefault()));
+
+        if (!this.clip.maskPointsChannel.isEmpty())
+        {
+            this.editor.editMultiple(this.clip.maskPointsChannel, KeyframeChannel::removeAll);
+        }
     }
 
 
@@ -448,16 +616,17 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
         this.resetDouble(this.clip.sharpen, 0D, this.clip.sharpenChannel);
         this.resetDouble(this.clip.vibrance, 0D, this.clip.vibranceChannel);
         this.resetDouble(this.clip.saturationBase, 0D, this.clip.saturation);
-        this.resetTintColor(this.clip.shadowTint, this.clip.shadowTintChannel);
-        this.resetTintColor(this.clip.midtoneTint, this.clip.midtoneTintChannel);
-        this.resetTintColor(this.clip.highlightTint, this.clip.highlightTintChannel);
+        this.resetTintColor(this.clip.shadowTint, this.clip.shadowTintChannel, this.clip.shadowTintIntensity, this.clip.shadowTintIntensityChannel);
+        this.resetTintColor(this.clip.midtoneTint, this.clip.midtoneTintChannel, this.clip.midtoneTintIntensity, this.clip.midtoneTintIntensityChannel);
+        this.resetTintColor(this.clip.highlightTint, this.clip.highlightTintChannel, this.clip.highlightTintIntensity, this.clip.highlightTintIntensityChannel);
         this.resetDouble(this.clip.tintBalance, 0D, this.clip.tintBalanceChannel);
     }
 
 
-    private void resetTintColor(ValueInt property, KeyframeChannel<Color> channel)
+    private void resetTintColor(ValueInt property, KeyframeChannel<Color> channel, ValueDouble intensityProp, KeyframeChannel<Double> intensityCh)
     {
         this.resetColorInt(property, Colors.WHITE, channel);
+        this.resetDouble(intensityProp, ColorClip.DEFAULT_TINT_INTENSITY, intensityCh);
     }
 
 
@@ -501,5 +670,6 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
         super.fillData();
 
         this.lookPreset.setValue(LookPreset.fromName(this.clip.lookPreset.get()));
+        this.maskShape.setValue(ColorMaskShape.fromName(this.clip.maskShape.get()));
     }
 }

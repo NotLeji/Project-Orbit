@@ -10,6 +10,8 @@ import mchorse.bbs_mod.camera.clips.screen.CinematicClip;
 import mchorse.bbs_mod.camera.clips.screen.ColorClip;
 import mchorse.bbs_mod.camera.clips.screen.ColorCurveData;
 import mchorse.bbs_mod.camera.clips.screen.ColorEffect;
+import mchorse.bbs_mod.camera.clips.screen.ColorMaskShape;
+import mchorse.bbs_mod.camera.clips.screen.ColorMaskShapeData;
 import mchorse.bbs_mod.camera.clips.screen.GrainEffect;
 import mchorse.bbs_mod.camera.clips.screen.HalftoneEffect;
 import mchorse.bbs_mod.camera.clips.screen.HalftoneClip;
@@ -43,6 +45,7 @@ import java.util.ArrayList;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.interps.Interpolations;
 import mchorse.bbs_mod.utils.keyframes.factories.ColorCurveKeyframeFactory;
+import mchorse.bbs_mod.utils.keyframes.factories.ColorMaskShapeKeyframeFactory;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 import mchorse.bbs_mod.utils.keyframes.factories.LensRadiusSettingsKeyframeFactory;
 import java.util.Arrays;
@@ -73,6 +76,7 @@ public class ScreenClipsTest
         testColorClip();
         testColorClipLumetriAndPresets();
         testColorCurves();
+        testColorMaskAndTintIntensities();
         testLetterboxClip();
         testVignetteClip();
         testHalftoneClip();
@@ -1173,6 +1177,110 @@ public class ScreenClipsTest
             && clipRound.curvesChannel.getKeyframes().size() == 2
             && Math.abs(clipRound.curvesChannel.interpolate(5F).evaluate(ColorCurveData.LUMA, 0.5F) - 0.5F) < 1e-4F,
             "ColorClip curves property and curvesChannel round-trip through NBT data");
+    }
+
+
+    private static void testColorMaskAndTintIntensities()
+    {
+        check(KeyframeFactories.FACTORIES.get("color_mask_shape") == ColorMaskShapeKeyframeFactory.INSTANCE,
+            "KeyframeFactories registers color_mask_shape factory");
+        check(ColorMaskShape.fromName("bspline") == ColorMaskShape.BSPLINE
+            && ColorMaskShape.fromName("unknown") == ColorMaskShape.NONE
+            && ColorMaskShape.fromName(null) == ColorMaskShape.NONE,
+            "ColorMaskShape.fromName resolves valid shapes and falls back to NONE");
+
+        ColorMaskShapeData shapeA = ColorMaskShapeData.createDefault();
+        float[] verts = new float[ColorMaskShapeData.MAX_GPU_VERTS * 2];
+        int polyCount = shapeA.evaluateVertices(false, 0.5F, 0.5F, 0.5F, 0.5F, 0F, verts);
+        int splineCount = shapeA.evaluateVertices(true, 0.5F, 0.5F, 0.5F, 0.5F, 0F, verts);
+
+        check(polyCount == 4, "Default Polygon shape evaluates to 4 vertices");
+        check(splineCount > 4 && splineCount <= ColorMaskShapeData.MAX_GPU_VERTS,
+            "Closed B-Spline subdivides control points within MAX_GPU_VERTS cap");
+
+        ColorMaskShapeData shapeB = new ColorMaskShapeData();
+
+        shapeB.setPoints(Arrays.asList(
+            new ColorMaskShapeData.Point(0.2F, 0.2F),
+            new ColorMaskShapeData.Point(0.8F, 0.2F),
+            new ColorMaskShapeData.Point(0.8F, 0.5F),
+            new ColorMaskShapeData.Point(0.5F, 0.8F),
+            new ColorMaskShapeData.Point(0.2F, 0.8F)
+        ));
+
+        ColorMaskShapeData shapeRound = new ColorMaskShapeData();
+
+        shapeRound.fromData(shapeB.toData());
+        check(shapeRound.equals(shapeB), "ColorMaskShapeData round-trips via toData/fromData");
+
+        ColorMaskShapeData interp = ColorMaskShapeKeyframeFactory.INSTANCE.interpolate(shapeA, shapeA, shapeB, shapeB, Interpolations.LINEAR, 0.5F);
+
+        check(interp.getPoints().size() == 5,
+            "ColorMaskShapeKeyframeFactory resamples mismatched point counts cleanly");
+
+        ColorClip clip = new ColorClip();
+
+        clip.duration.set(20);
+        clip.brightnessBase.set(1.0D);
+        clip.shadowTint.set(0xFFFF0000);
+        clip.shadowTintIntensity.set(2.0D);
+        clip.midtoneTint.set(0xFF00FF00);
+        clip.midtoneTintIntensity.set(0.5D);
+        clip.highlightTint.set(0xFF0000FF);
+        clip.highlightTintIntensity.set(0.0D);
+        clip.maskShape.set(ColorMaskShape.BSPLINE.name());
+        clip.maskCenter.get().set(0.4D, 0.6D, 0D);
+        clip.maskWidth.set(0.8D);
+        clip.maskHeight.set(0.4D);
+        clip.maskRotation.set(30D);
+        clip.maskFeather.set(0.25D);
+        clip.maskRoundness.set(0.5D);
+        clip.maskOpacity.set(0.75D);
+        clip.maskInvert.set(true);
+        clip.maskPoints.set(shapeB.copy());
+
+        ClipContext<Clip, Position> ctx = dummyContext(5, 0F);
+
+        clip.apply(ctx, new Position());
+
+        List<ColorEffect> effects = ColorClip.getEffects(ctx);
+
+        check(effects.size() == 1, "Masked ColorClip emits ColorEffect");
+
+        if (effects.size() == 1)
+        {
+            ColorEffect e = effects.get(0);
+
+            check(e.hasMask && e.maskShape == ColorMaskShape.BSPLINE.id(), "ColorEffect carries maskShape and hasMask");
+            check(Math.abs(e.maskCenterX - 0.4F) < 1e-4F && Math.abs(e.maskCenterY - 0.6F) < 1e-4F, "ColorEffect carries mask center");
+            check(Math.abs(e.maskWidth - 0.8F) < 1e-4F && Math.abs(e.maskHeight - 0.4F) < 1e-4F, "ColorEffect carries mask width/height");
+            check(Math.abs(e.maskRotation - 30F) < 1e-4F && Math.abs(e.maskFeather - 0.25F) < 1e-4F, "ColorEffect carries mask rotation/feather");
+            check(Math.abs(e.maskRoundness - 0.5F) < 1e-4F && Math.abs(e.maskOpacity - 0.75F) < 1e-4F && e.maskInvert,
+                "ColorEffect carries mask roundness, opacity, and invert");
+            check(e.maskVertCount > 5 && e.maskVertCount <= ColorMaskShapeData.MAX_GPU_VERTS,
+                "B-Spline mask populates ColorEffect maskVerts");
+            check(e.shadowTintR > 0.5F && Math.abs(e.highlightTintB) < 1e-4F,
+                "Creative tint wheel intensities scale shadow/midtone/highlight tint offsets");
+        }
+
+        ColorClip round = new ColorClip();
+
+        round.fromData(clip.toData());
+        check(ColorMaskShape.fromName(round.maskShape.get()) == ColorMaskShape.BSPLINE
+            && round.maskInvert.get()
+            && Math.abs(round.maskFeather.get() - 0.25D) < 1e-4D
+            && Math.abs(round.shadowTintIntensity.get() - 2.0D) < 1e-4D
+            && round.maskPoints.get().equals(shapeB),
+            "ColorClip mask and tint intensity properties round-trip cleanly");
+
+        ColorClip legacy = new ColorClip();
+
+        legacy.fromData(new MapType());
+        check(ColorMaskShape.fromName(legacy.maskShape.get()) == ColorMaskShape.NONE
+            && Math.abs(legacy.shadowTintIntensity.get() - 1.0D) < 1e-4D
+            && Math.abs(legacy.midtoneTintIntensity.get() - 1.0D) < 1e-4D
+            && Math.abs(legacy.highlightTintIntensity.get() - 1.0D) < 1e-4D,
+            "Legacy ColorClip data defaults to NONE mask and 1.0 tint intensities");
     }
 
     @SuppressWarnings("unchecked")

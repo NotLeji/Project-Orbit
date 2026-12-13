@@ -1,10 +1,13 @@
 package mchorse.bbs_mod.camera.clips.screen;
 
 import mchorse.bbs_mod.camera.clips.CameraClip;
+import mchorse.bbs_mod.camera.data.Point;
 import mchorse.bbs_mod.camera.data.Position;
+import mchorse.bbs_mod.camera.values.ValuePoint;
 import mchorse.bbs_mod.settings.values.base.BaseKeyframeFactoryValue;
 import mchorse.bbs_mod.settings.values.core.ValueGroup;
 import mchorse.bbs_mod.settings.values.core.ValueString;
+import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueDouble;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.utils.MathUtils;
@@ -25,6 +28,13 @@ import java.util.List;
 public class ColorClip extends CameraClip
 {
     public static final double DEFAULT_LOOK_INTENSITY = 1D;
+    public static final double DEFAULT_TINT_INTENSITY = 1D;
+    public static final double DEFAULT_MASK_CENTER_X = 0.5D;
+    public static final double DEFAULT_MASK_CENTER_Y = 0.5D;
+    public static final double DEFAULT_MASK_WIDTH = 0.5D;
+    public static final double DEFAULT_MASK_HEIGHT = 0.5D;
+    public static final double DEFAULT_MASK_FEATHER = 0.1D;
+    public static final double DEFAULT_MASK_OPACITY = 1D;
 
     /* Static Lumetri controls */
     public final ValueString lookPreset = new ValueString("lookPreset", LookPreset.NONE.name());
@@ -37,6 +47,9 @@ public class ColorClip extends CameraClip
     public final ValueInt shadowTint = new ValueInt("shadowTint", Colors.WHITE);
     public final ValueInt midtoneTint = new ValueInt("midtoneTint", Colors.WHITE);
     public final ValueInt highlightTint = new ValueInt("highlightTint", Colors.WHITE);
+    public final ValueDouble shadowTintIntensity = new ValueDouble("shadowTintIntensity", DEFAULT_TINT_INTENSITY, 0D, 4D);
+    public final ValueDouble midtoneTintIntensity = new ValueDouble("midtoneTintIntensity", DEFAULT_TINT_INTENSITY, 0D, 4D);
+    public final ValueDouble highlightTintIntensity = new ValueDouble("highlightTintIntensity", DEFAULT_TINT_INTENSITY, 0D, 4D);
     public final ValueDouble tintBalance = new ValueDouble("tintBalance", 0D, -4D, 4D);
 
     public final ValueDouble overlayAlphaBase = new ValueDouble("overlayAlphaBase", 0D, 0D, 4D);
@@ -61,6 +74,18 @@ public class ColorClip extends CameraClip
     public final ValueDouble gainGBase = new ValueDouble("gainGBase", 0D, -4D, 4D);
     public final ValueDouble gainBBase = new ValueDouble("gainBBase", 0D, -4D, 4D);
     public final BaseKeyframeFactoryValue<ColorCurveData> curves = new BaseKeyframeFactoryValue<>("curves", KeyframeFactories.COLOR_CURVE, new ColorCurveData());
+
+    /* Mask controls */
+    public final ValueString maskShape = new ValueString("maskShape", ColorMaskShape.NONE.name());
+    public final ValuePoint maskCenter = new ValuePoint("maskCenter", new Point(DEFAULT_MASK_CENTER_X, DEFAULT_MASK_CENTER_Y, 0D));
+    public final ValueDouble maskWidth = new ValueDouble("maskWidth", DEFAULT_MASK_WIDTH, 0.01D, 4D);
+    public final ValueDouble maskHeight = new ValueDouble("maskHeight", DEFAULT_MASK_HEIGHT, 0.01D, 4D);
+    public final ValueDouble maskRotation = new ValueDouble("maskRotation", 0D, -360D, 360D);
+    public final ValueDouble maskFeather = new ValueDouble("maskFeather", DEFAULT_MASK_FEATHER, 0D, 2D);
+    public final ValueDouble maskRoundness = new ValueDouble("maskRoundness", 0D, 0D, 1D);
+    public final ValueDouble maskOpacity = new ValueDouble("maskOpacity", DEFAULT_MASK_OPACITY, 0D, 1D);
+    public final ValueBoolean maskInvert = new ValueBoolean("maskInvert", false);
+    public final BaseKeyframeFactoryValue<ColorMaskShapeData> maskPoints = new BaseKeyframeFactoryValue<>("maskPoints", KeyframeFactories.COLOR_MASK_SHAPE, new ColorMaskShapeData());
 
     /* Legacy 14 root keyframe channels */
     public ValueInt overlayColor = new ValueInt("overlayColor", Colors.A100);
@@ -97,8 +122,20 @@ public class ColorClip extends CameraClip
     public final KeyframeChannel<Color> shadowTintChannel = new KeyframeChannel<>("shadowTint", KeyframeFactories.COLOR);
     public final KeyframeChannel<Color> midtoneTintChannel = new KeyframeChannel<>("midtoneTint", KeyframeFactories.COLOR);
     public final KeyframeChannel<Color> highlightTintChannel = new KeyframeChannel<>("highlightTint", KeyframeFactories.COLOR);
+    public final KeyframeChannel<Double> shadowTintIntensityChannel = new KeyframeChannel<>("shadowTintIntensity", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> midtoneTintIntensityChannel = new KeyframeChannel<>("midtoneTintIntensity", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> highlightTintIntensityChannel = new KeyframeChannel<>("highlightTintIntensity", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Color> overlayColorChannel = new KeyframeChannel<>("overlayColor", KeyframeFactories.COLOR);
     public final KeyframeChannel<ColorCurveData> curvesChannel = new KeyframeChannel<>("curves", KeyframeFactories.COLOR_CURVE);
+    public final KeyframeChannel<Double> maskCenterXChannel = new KeyframeChannel<>("maskCenterX", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> maskCenterYChannel = new KeyframeChannel<>("maskCenterY", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> maskWidthChannel = new KeyframeChannel<>("maskWidth", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> maskHeightChannel = new KeyframeChannel<>("maskHeight", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> maskRotationChannel = new KeyframeChannel<>("maskRotation", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> maskFeatherChannel = new KeyframeChannel<>("maskFeather", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> maskRoundnessChannel = new KeyframeChannel<>("maskRoundness", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> maskOpacityChannel = new KeyframeChannel<>("maskOpacity", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<ColorMaskShapeData> maskPointsChannel = new KeyframeChannel<>("maskPoints", KeyframeFactories.COLOR_MASK_SHAPE);
 
     public final KeyframeChannel<Double>[] channels;
     public final KeyframeChannel<?>[] extraChannels;
@@ -149,8 +186,20 @@ public class ColorClip extends CameraClip
             this.shadowTintChannel,
             this.midtoneTintChannel,
             this.highlightTintChannel,
+            this.shadowTintIntensityChannel,
+            this.midtoneTintIntensityChannel,
+            this.highlightTintIntensityChannel,
             this.overlayColorChannel,
-            this.curvesChannel
+            this.curvesChannel,
+            this.maskCenterXChannel,
+            this.maskCenterYChannel,
+            this.maskWidthChannel,
+            this.maskHeightChannel,
+            this.maskRotationChannel,
+            this.maskFeatherChannel,
+            this.maskRoundnessChannel,
+            this.maskOpacityChannel,
+            this.maskPointsChannel
         };
 
         this.add(this.lookPreset);
@@ -163,6 +212,9 @@ public class ColorClip extends CameraClip
         this.add(this.shadowTint);
         this.add(this.midtoneTint);
         this.add(this.highlightTint);
+        this.add(this.shadowTintIntensity);
+        this.add(this.midtoneTintIntensity);
+        this.add(this.highlightTintIntensity);
         this.add(this.tintBalance);
         this.add(this.overlayAlphaBase);
         this.add(this.saturationBase);
@@ -182,6 +234,16 @@ public class ColorClip extends CameraClip
         this.add(this.gainGBase);
         this.add(this.gainBBase);
         this.add(this.curves);
+        this.add(this.maskShape);
+        this.add(this.maskCenter);
+        this.add(this.maskWidth);
+        this.add(this.maskHeight);
+        this.add(this.maskRotation);
+        this.add(this.maskFeather);
+        this.add(this.maskRoundness);
+        this.add(this.maskOpacity);
+        this.add(this.maskInvert);
+        this.add(this.maskPoints);
 
         this.add(this.overlayColor);
 
@@ -223,6 +285,7 @@ public class ColorClip extends CameraClip
 
         if (this.effect.hasOverlay || this.effect.hasGrade)
         {
+            this.applyMask(t);
             this.effect.renderOrder = context.count;
             this.effect.layer = this.layer.get();
             getEffects(context).add(this.effect);
@@ -282,10 +345,13 @@ public class ColorClip extends CameraClip
         int shTint = this.shadowTintChannel.isEmpty() ? this.shadowTint.get() : this.shadowTintChannel.interpolate(t, Color.rgb(this.shadowTint.get())).getRGBColor();
         int midTint = this.midtoneTintChannel.isEmpty() ? this.midtoneTint.get() : this.midtoneTintChannel.interpolate(t, Color.rgb(this.midtoneTint.get())).getRGBColor();
         int hiTint = this.highlightTintChannel.isEmpty() ? this.highlightTint.get() : this.highlightTintChannel.interpolate(t, Color.rgb(this.highlightTint.get())).getRGBColor();
+        float shIntensity = Math.max(0F, ScreenClipUtils.resolve(this.shadowTintIntensity, DEFAULT_TINT_INTENSITY, this.shadowTintIntensityChannel, t));
+        float midIntensity = Math.max(0F, ScreenClipUtils.resolve(this.midtoneTintIntensity, DEFAULT_TINT_INTENSITY, this.midtoneTintIntensityChannel, t));
+        float hiIntensity = Math.max(0F, ScreenClipUtils.resolve(this.highlightTintIntensity, DEFAULT_TINT_INTENSITY, this.highlightTintIntensityChannel, t));
 
-        this.applyRgbTint(shTint, factor, 0);
-        this.applyRgbTint(midTint, factor, 1);
-        this.applyRgbTint(hiTint, factor, 2);
+        this.applyRgbTint(shTint, factor * shIntensity, 0);
+        this.applyRgbTint(midTint, factor * midIntensity, 1);
+        this.applyRgbTint(hiTint, factor * hiIntensity, 2);
 
         ColorCurveData activeCurves = this.curvesChannel.isEmpty() ? this.curves.get() : this.curvesChannel.interpolate(t);
 
@@ -296,6 +362,58 @@ public class ColorClip extends CameraClip
         }
 
         this.effect.hasGrade = this.hasNonZeroGrade();
+    }
+
+
+    private void applyMask(float t)
+    {
+        ColorMaskShape shape = ColorMaskShape.fromName(this.maskShape.get());
+
+        if (shape == ColorMaskShape.NONE)
+        {
+            return;
+        }
+
+        float cx = ScreenClipUtils.resolvePointX(this.maskCenter, DEFAULT_MASK_CENTER_X, this.maskCenterXChannel, t);
+        float cy = ScreenClipUtils.resolvePointY(this.maskCenter, DEFAULT_MASK_CENTER_Y, this.maskCenterYChannel, t);
+        float width = Math.max(0.005F, ScreenClipUtils.resolve(this.maskWidth, DEFAULT_MASK_WIDTH, this.maskWidthChannel, t));
+        float height = Math.max(0.005F, ScreenClipUtils.resolve(this.maskHeight, DEFAULT_MASK_HEIGHT, this.maskHeightChannel, t));
+        float rotation = ScreenClipUtils.resolve(this.maskRotation, 0D, this.maskRotationChannel, t);
+        float feather = Math.max(0F, ScreenClipUtils.resolve(this.maskFeather, DEFAULT_MASK_FEATHER, this.maskFeatherChannel, t));
+        float roundness = MathUtils.clamp(ScreenClipUtils.resolve(this.maskRoundness, 0D, this.maskRoundnessChannel, t), 0F, 1F);
+        float opacity = MathUtils.clamp(ScreenClipUtils.resolve(this.maskOpacity, DEFAULT_MASK_OPACITY, this.maskOpacityChannel, t), 0F, 1F);
+
+        this.effect.hasMask = true;
+        this.effect.maskShape = shape.id();
+        this.effect.maskCenterX = cx;
+        this.effect.maskCenterY = cy;
+        this.effect.maskWidth = width;
+        this.effect.maskHeight = height;
+        this.effect.maskRotation = rotation;
+        this.effect.maskFeather = feather;
+        this.effect.maskRoundness = roundness;
+        this.effect.maskOpacity = opacity;
+        this.effect.maskInvert = this.maskInvert.get();
+
+        if (shape.isFreeform())
+        {
+            ColorMaskShapeData active = this.maskPointsChannel.isEmpty()
+                ? this.maskPoints.get()
+                : this.maskPointsChannel.interpolate(t);
+
+            if (active != null)
+            {
+                this.effect.maskVertCount = active.evaluateVertices(
+                    shape == ColorMaskShape.BSPLINE,
+                    cx,
+                    cy,
+                    width,
+                    height,
+                    rotation,
+                    this.effect.maskVerts
+                );
+            }
+        }
     }
 
 
