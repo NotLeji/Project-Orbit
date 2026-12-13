@@ -32,10 +32,57 @@ public abstract class IrisSourceMixin
     {
         String original = cir.getReturnValue();
         String patched = PackPatcher.transform(path, original);
+        String current = patched != null ? patched : original;
+        String dofPatched = bbs$patchCustomDofFocus(current);
 
-        if (patched != null && !patched.equals(original))
+        if (dofPatched != null && !dofPatched.equals(original))
+        {
+            cir.setReturnValue(dofPatched);
+        }
+        else if (patched != null && !patched.equals(original))
         {
             cir.setReturnValue(patched);
         }
+    }
+
+
+    private static String bbs$patchCustomDofFocus(String source)
+    {
+        if (source == null || !source.contains("vec2(DOF_FOCUS_X, DOF_FOCUS_Y)"))
+        {
+            return source;
+        }
+
+        String result = source;
+
+        if (!result.contains("bbs_dofFocusX"))
+        {
+            if (result.contains("uniform float frameTime;"))
+            {
+                result = result.replace(
+                    "uniform float frameTime;",
+                    "uniform float frameTime;\nuniform float bbs_dofFocusX;\nuniform float bbs_dofFocusY;\nuniform float bbs_dofFocusActive;\nuniform float bbs_dofFocusSmooth;"
+                );
+            }
+            else if (result.contains("#ifdef FSH"))
+            {
+                result = result.replace(
+                    "#ifdef FSH",
+                    "#ifdef FSH\nuniform float bbs_dofFocusX;\nuniform float bbs_dofFocusY;\nuniform float bbs_dofFocusActive;\nuniform float bbs_dofFocusSmooth;"
+                );
+            }
+        }
+
+        result = result.replace(
+            "vec2(DOF_FOCUS_X, DOF_FOCUS_Y)",
+            "(bbs_dofFocusActive > 0.5 ? vec2(bbs_dofFocusX, bbs_dofFocusY) : vec2(DOF_FOCUS_X, DOF_FOCUS_Y))"
+        );
+
+        result = result.replace(
+            "float focusBlendFactor = exp2(-frameTime * 10.0 * DOF_FOCUS_SPEED);",
+            "float focusBlendFactor = bbs_dofFocusSmooth >= 0.0 ? (bbs_dofFocusSmooth <= 0.0001 ? 0.0 : exp2(-frameTime / bbs_dofFocusSmooth)) : exp2(-frameTime * 10.0 * DOF_FOCUS_SPEED);"
+        );
+
+        return result;
     }
 }
