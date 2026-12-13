@@ -356,23 +356,14 @@ public class UIFilmPreview extends UIElement
         });
         this.recordVideo = new UIIcon(Icons.VIDEO_CAMERA, (b) ->
         {
-            if (!this.canExport())
-            {
-                return;
-            }
-
-            int duration = this.panel.getData().camera.calculateDuration();
-            UIFilmPanel.applyExportSizeToBBS();
-            BBSRendering.scheduleAfterNextExportFrame(() ->
-            {
-                this.panel.recorder.startRecording(duration, BBSRendering.getTexture().id, BBSRendering.getVideoWidth(), BBSRendering.getVideoHeight());
-            });
+            this.startVideoExport(Window.isShiftPressed());
         });
 
         this.wrapRecordVideoWithFallback();
         this.recordVideo.tooltip(UIKeys.CAMERA_TOOLTIPS_RECORD);
         this.recordVideo.context((menu) ->
         {
+            menu.action(Icons.VIDEO_CAMERA, UIKeys.FILM_RECORD_FROM_CURSOR, () -> this.startVideoExport(true));
             menu.action(Icons.CAMERA, UIKeys.FILM_SCREENSHOT, () ->
             {
                 ScreenshotRecorder recorder = BBSModClient.getScreenshotRecorder();
@@ -550,6 +541,40 @@ public class UIFilmPreview extends UIElement
      */
     private void wrapRecordVideoWithFallback()
     {}
+
+    private void startVideoExport(boolean fromCursor)
+    {
+        if (!this.canExport())
+        {
+            return;
+        }
+
+        int duration = this.panel.getData().camera.calculateDuration();
+
+        if (fromCursor)
+        {
+            Vector2i range = PanelVideoExportSession.resolveRange(
+                duration,
+                true,
+                this.panel.getCursor(),
+                BBSSettings.editorLoop.get(),
+                this.panel.cameraEditor.clips.loopMin,
+                this.panel.cameraEditor.clips.loopMax
+            );
+
+            if (range.x >= range.y)
+            {
+                return;
+            }
+        }
+
+        UIFilmPanel.applyExportSizeToBBS();
+        BBSRendering.scheduleAfterNextExportFrame(() ->
+        {
+            this.panel.recorder.startRecording(duration, BBSRendering.getTexture().id, BBSRendering.getVideoWidth(), BBSRendering.getVideoHeight(), fromCursor);
+        });
+    }
+
 
     private void exportQueueFromTabs()
     {
