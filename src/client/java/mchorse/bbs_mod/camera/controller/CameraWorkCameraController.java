@@ -3,6 +3,7 @@ package mchorse.bbs_mod.camera.controller;
 import mchorse.bbs_mod.camera.Camera;
 import mchorse.bbs_mod.camera.clips.CameraClipContext;
 import mchorse.bbs_mod.camera.clips.misc.AudioClientClip;
+import mchorse.bbs_mod.camera.clips.screen.DofFocusState;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.Clips;
@@ -42,6 +43,7 @@ public abstract class CameraWorkCameraController implements ICameraController
         }
 
         this.context.clipData.clear();
+        DofFocusState.reset();
         this.context.setup(ticks, transition);
 
         for (Clip clip : this.context.clips.getClips(ticks))

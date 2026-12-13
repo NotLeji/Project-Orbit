@@ -2,6 +2,7 @@ package mchorse.bbs_mod.utils.iris;
 
 import joptsimple.internal.Strings;
 import mchorse.bbs_mod.BBSModClient;
+import mchorse.bbs_mod.camera.clips.screen.DofFocusState;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.forms.renderers.utils.FramebufferDebug;
 import mchorse.bbs_mod.graphics.texture.Texture;
@@ -411,6 +412,10 @@ public class IrisUtils
     public static void addUniforms(List<CachedUniform> list, Map<String, ShaderCurves.ShaderVariable> variableMap)
     {
         list.add(new FloatCachedUniform(ShaderSunRotation.UNIFORM, UniformUpdateFrequency.PER_FRAME, BBSRendering::getSunHorizontalRotation));
+        list.add(new FloatCachedUniform("bbs_dofFocusX", UniformUpdateFrequency.PER_FRAME, DofFocusState::getFocusX));
+        list.add(new FloatCachedUniform("bbs_dofFocusY", UniformUpdateFrequency.PER_FRAME, DofFocusState::getFocusUvY));
+        list.add(new FloatCachedUniform("bbs_dofFocusActive", UniformUpdateFrequency.PER_FRAME, () -> DofFocusState.isActive() ? 1F : 0F));
+        list.add(new FloatCachedUniform("bbs_dofFocusSmooth", UniformUpdateFrequency.PER_FRAME, DofFocusState::getSmoothing));
 
         for (ShaderCurves.ShaderVariable value : variableMap.values())
         {
