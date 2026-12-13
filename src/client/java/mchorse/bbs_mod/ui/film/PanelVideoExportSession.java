@@ -31,7 +31,30 @@ public class PanelVideoExportSession extends VideoExportSession
 
     private int duration;
     private int end;
+    private boolean fromCursor;
     private boolean restorePaused;
+
+    public static Vector2i resolveRange(int duration, boolean fromCursor, int cursor, boolean looping, int loopMin, int loopMax)
+    {
+        int clampedDuration = Math.max(0, duration);
+        boolean hasLoop = looping && loopMin != loopMax;
+        int rangeMin = Math.max(0, Math.min(loopMin, loopMax));
+        int rangeMax = Math.max(loopMin, loopMax);
+
+        if (fromCursor)
+        {
+            int start = Math.max(0, cursor);
+            int end = hasLoop && start < rangeMax ? rangeMax : clampedDuration;
+
+            return new Vector2i(start, end);
+        }
+
+        int start = looping ? rangeMin : 0;
+        int end = hasLoop ? rangeMax : clampedDuration;
+
+        return new Vector2i(start, end);
+    }
+
 
     public PanelVideoExportSession(UIFilmRecorder ui, UIFilmPanel editor)
     {
@@ -41,7 +64,13 @@ public class PanelVideoExportSession extends VideoExportSession
 
     public boolean start(int duration, int textureId, int width, int height)
     {
+        return this.start(duration, textureId, width, height, false);
+    }
+
+    public boolean start(int duration, int textureId, int width, int height, boolean fromCursor)
+    {
         this.duration = duration;
+        this.fromCursor = fromCursor;
 
         long delayMs = (long) (Math.max(0F, BBSSettings.videoDelay.get()) * 1000F);
 
@@ -51,6 +80,18 @@ public class PanelVideoExportSession extends VideoExportSession
     @Override
     protected boolean prepare()
     {
+        int min = this.editor.cameraEditor.clips.loopMin;
+        int max = this.editor.cameraEditor.clips.loopMax;
+        boolean looping = BBSSettings.editorLoop.get();
+        Vector2i range = resolveRange(this.duration, this.fromCursor, this.editor.getCursor(), looping, min, max);
+
+        if (range.x >= range.y)
+        {
+            this.editor.restorePreviewSize();
+
+            return false;
+        }
+
         try
         {
             if (BBSSettings.videoExportAudio.get())
@@ -60,9 +101,12 @@ public class PanelVideoExportSession extends VideoExportSession
 
                 String name = StringUtils.createTimestampFilename() + ".wav";
                 File file = new File(BBSRendering.getVideoFolder(), name);
-                Vector2i range = BBSSettings.editorLoop.get() ? this.editor.getLoopingRange() : new Vector2i();
+                int cameraDuration = camera.calculateDuration();
+                boolean trimAudio = range.x > 0 || range.y < cameraDuration;
+                float audioFrom = trimAudio ? TimeUtils.toSeconds(range.x) : 0F;
+                float audioTo = trimAudio ? TimeUtils.toSeconds(range.y) : 0F;
 
-                if (AudioRenderer.renderAudio(file, audioClips, camera.calculateDuration(), 48000, TimeUtils.toSeconds(range.x), TimeUtils.toSeconds(range.y)))
+                if (AudioRenderer.renderAudio(file, audioClips, cameraDuration, 48000, audioFrom, audioTo))
                 {
                     this.audioFile = file;
                 }
@@ -70,20 +114,16 @@ public class PanelVideoExportSession extends VideoExportSession
         }
         catch (Exception e)
         {
+            this.editor.restorePreviewSize();
             UIOverlay.addOverlay(this.editor.getContext(), new UIMessageOverlayPanel(UIKeys.GENERAL_ERROR, IKey.constant(e.getMessage())));
 
             return false;
         }
 
         this.restorePaused = this.editor.getController().isPaused();
+        this.end = range.y;
 
-        int min = this.editor.cameraEditor.clips.loopMin;
-        int max = this.editor.cameraEditor.clips.loopMax;
-        boolean looping = BBSSettings.editorLoop.get();
-
-        this.end = looping && min != max ? Math.max(min, max) : this.duration;
-
-        this.editor.setCursor(looping ? Math.min(min, max) : 0);
+        this.editor.setCursor(range.x);
         this.editor.notifyServer(ActionState.RESTART);
 
         if (this.ui.resetReplays)

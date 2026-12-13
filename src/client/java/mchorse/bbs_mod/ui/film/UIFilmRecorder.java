@@ -67,17 +67,22 @@ public class UIFilmRecorder extends UIElement
 
     public void startRecording(int duration, Texture texture)
     {
-        this.startRecording(duration, texture.id, texture.width, texture.height);
+        this.startRecording(duration, texture.id, texture.width, texture.height, false);
     }
 
     public void startRecording(int duration, int id, int w, int h)
+    {
+        this.startRecording(duration, id, w, h, false);
+    }
+
+    public void startRecording(int duration, int id, int w, int h, boolean fromCursor)
     {
         if (this.editor.isRunning() || duration <= 0)
         {
             return;
         }
 
-        this.session.start(duration, id, w, h);
+        this.session.start(duration, id, w, h, fromCursor);
     }
 
     /**

@@ -442,6 +442,7 @@ public class UIKeys
     public static final IKey FILM_PLACEMENT_KEYS_BRUSH_DEC = L10n.lang("bbs.ui.film.placement.keys.brush_dec");
     public static final IKey FILM_PLACEMENT_KEYS_BRUSH_INC = L10n.lang("bbs.ui.film.placement.keys.brush_inc");
     public static final IKey FILM_RECORDING = L10n.lang("bbs.ui.film.recording");
+    public static final IKey FILM_RECORD_FROM_CURSOR = L10n.lang("bbs.ui.film.record_from_cursor");
     public static final IKey FILM_RENDER_AUDIO = L10n.lang("bbs.ui.film.render_audio");
     public static final IKey FILM_RENDER_AUDIO_ERROR = L10n.lang("bbs.ui.film.render_audio.error");
     public static final IKey FILM_RENDER_AUDIO_SUCCESS = L10n.lang("bbs.ui.film.render_audio.success");

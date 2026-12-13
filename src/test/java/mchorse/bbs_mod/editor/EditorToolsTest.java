@@ -42,6 +42,7 @@ import mchorse.bbs_mod.ui.dashboard.textures.TextureStrokeShape;
 import mchorse.bbs_mod.ui.dashboard.textures.UIPixelsEditor;
 import mchorse.bbs_mod.ui.dashboard.textures.data.TextureLayer;
 import mchorse.bbs_mod.utils.pose.Transform;
+import mchorse.bbs_mod.ui.film.PanelVideoExportSession;
 import mchorse.bbs_mod.ui.film.controller.ReplayPlacementMath;
 import mchorse.bbs_mod.ui.film.controller.ReplayViewportMarquee;
 import mchorse.bbs_mod.ui.film.replays.ReplayActions;
@@ -62,6 +63,7 @@ import mchorse.bbs_mod.utils.resources.Pixels;
 import mchorse.bbs_mod.utils.resources.PlayerSkins;
 import mchorse.bbs_mod.utils.undo.UndoManager;
 import org.joml.Matrix4f;
+import org.joml.Vector2i;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
@@ -97,6 +99,7 @@ public class EditorToolsTest
         testReplayPlacement();
         testReplayMultiTransform();
         testReplayViewportMarquee();
+        testRecordFromCursorRange();
         testPerformanceOptimizations();
         mchorse.bbs_mod.camera.clips.ProceduralShakeClipTest.main(args);
         mchorse.bbs_mod.camera.clips.ScreenClipsTest.main(args);
@@ -839,6 +842,38 @@ public class EditorToolsTest
             "non-additive marquee replaces selection with boxed replays");
         check(added.size() == 3 && added.get(0) == a && added.get(1) == b && added.get(2) == c,
             "additive marquee preserves base selection and appends new replays without duplicates");
+    }
+
+
+    private static void testRecordFromCursorRange()
+    {
+        Vector2i fullRange = PanelVideoExportSession.resolveRange(1328, false, 492, false, 0, 0);
+        check(fullRange.x == 0 && fullRange.y == 1328,
+            "normal export without loop records full duration from tick 0");
+
+        Vector2i loopRange = PanelVideoExportSession.resolveRange(1328, false, 492, true, 800, 200);
+        check(loopRange.x == 200 && loopRange.y == 800,
+            "normal export with loop records normalized loopMin..loopMax");
+
+        Vector2i cursorRange = PanelVideoExportSession.resolveRange(1328, true, 492, false, 0, 0);
+        check(cursorRange.x == 492 && cursorRange.y == 1328,
+            "record from cursor starts at playhead and ends at camera duration");
+
+        Vector2i cursorInsideLoop = PanelVideoExportSession.resolveRange(1328, true, 492, true, 200, 800);
+        check(cursorInsideLoop.x == 492 && cursorInsideLoop.y == 800,
+            "record from cursor inside active loop ends at loopMax");
+
+        Vector2i cursorAfterLoop = PanelVideoExportSession.resolveRange(1328, true, 900, true, 200, 800);
+        check(cursorAfterLoop.x == 900 && cursorAfterLoop.y == 1328,
+            "record from cursor past loopMax records through full camera duration");
+
+        Vector2i cursorAtEnd = PanelVideoExportSession.resolveRange(1328, true, 1328, false, 0, 0);
+        check(cursorAtEnd.x >= cursorAtEnd.y,
+            "record from cursor at or past end yields empty range");
+
+        Vector2i negativeCursor = PanelVideoExportSession.resolveRange(1328, true, -20, false, 0, 0);
+        check(negativeCursor.x == 0 && negativeCursor.y == 1328,
+            "record from negative cursor clamps start to tick 0");
     }
 
 
