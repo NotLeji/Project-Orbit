@@ -5,6 +5,7 @@ import mchorse.bbs_mod.forms.categories.FormCategory;
 import mchorse.bbs_mod.forms.forms.AnchorForm;
 import mchorse.bbs_mod.forms.forms.BillboardForm;
 import mchorse.bbs_mod.forms.forms.BlockForm;
+import mchorse.bbs_mod.forms.forms.CensorForm;
 import mchorse.bbs_mod.forms.forms.ExtrudedForm;
 import mchorse.bbs_mod.forms.forms.FramebufferForm;
 import mchorse.bbs_mod.forms.forms.ItemForm;
@@ -79,6 +80,7 @@ public class ExtraFormSection extends FormSection
         extra.addForm(trail);
         extra.addForm(video);
         extra.addForm(new FramebufferForm());
+        extra.addForm(new CensorForm());
 
         if (LezyLightAPI.isEnabled())
         {

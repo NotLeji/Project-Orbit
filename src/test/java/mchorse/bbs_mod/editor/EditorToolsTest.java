@@ -22,6 +22,7 @@ import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.film.replays.PlacementBrush;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.forms.forms.CensorForm;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.ClipsPanelSettings;
 import mchorse.bbs_mod.settings.Settings;
@@ -97,6 +98,7 @@ public class EditorToolsTest
         testReplayPlacement();
         testReplayMultiTransform();
         testReplayViewportMarquee();
+        testCensorForm();
         testPerformanceOptimizations();
         mchorse.bbs_mod.camera.clips.ProceduralShakeClipTest.main(args);
         mchorse.bbs_mod.camera.clips.ScreenClipsTest.main(args);
@@ -839,6 +841,32 @@ public class EditorToolsTest
             "non-additive marquee replaces selection with boxed replays");
         check(added.size() == 3 && added.get(0) == a && added.get(1) == b && added.get(2) == c,
             "additive marquee preserves base selection and appends new replays without duplicates");
+    }
+
+
+    private static void testCensorForm()
+    {
+        CensorForm censor = new CensorForm();
+
+        check(censor.mode.get() == CensorForm.MODE_PIXELATE, "CensorForm defaults to pixelate mode");
+        check(censor.shape.get() == CensorForm.SHAPE_RECT, "CensorForm defaults to rectangle shape");
+        check(censor.billboard.get(), "CensorForm defaults to billboard enabled");
+        check(!censor.alwaysOnTop.get(), "CensorForm defaults to alwaysOnTop disabled");
+        check(Math.abs(censor.cameraOffset.get() - 0.5F) < 1E-5F, "CensorForm defaults to 0.5 cameraOffset");
+
+        censor.mode.set(CensorForm.MODE_TEXTURE);
+        censor.shape.set(CensorForm.SHAPE_CIRCLE);
+        censor.strength.set(24F);
+        censor.texture.set(Link.bbs("textures/censor.png"));
+        censor.alwaysOnTop.set(true);
+        censor.cameraOffset.set(0.25F);
+
+        check(censor.mode.get() == CensorForm.MODE_TEXTURE, "CensorForm updates mode to texture");
+        check(censor.shape.get() == CensorForm.SHAPE_CIRCLE, "CensorForm updates shape to circle");
+        check(Math.abs(censor.strength.get() - 24F) < 1E-5F, "CensorForm updates strength");
+        check(Link.bbs("textures/censor.png").equals(censor.texture.get()), "CensorForm updates custom texture link");
+        check(censor.alwaysOnTop.get(), "CensorForm updates alwaysOnTop");
+        check(Math.abs(censor.cameraOffset.get() - 0.25F) < 1E-5F, "CensorForm updates cameraOffset");
     }
 
 
