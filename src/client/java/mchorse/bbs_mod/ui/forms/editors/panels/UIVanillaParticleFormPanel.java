@@ -40,7 +40,8 @@ public class UIVanillaParticleFormPanel extends UIFormPanel<VanillaParticleForm>
             this.settings,
             UIValues.toggle(UIKeys.FORMS_EDITORS_VANILLA_PARTICLE_PAUSED, () -> this.form.paused).marginTop(UIConstants.SECTION_GAP),
             UIValues.toggle(UIKeys.FORMS_EDITORS_VANILLA_PARTICLE_LOCAL, () -> this.form.local),
-            UI.labelRow(UIKeys.FORMS_EDITORS_VANILLA_PARTICLE_VELOCITY, UIValues.trackpad(() -> this.form.velocity)).marginTop(UIConstants.SECTION_GAP)
+            UI.labelRow(UIKeys.FORMS_EDITORS_VANILLA_PARTICLE_SIZE, UIValues.trackpad(() -> this.form.size)).marginTop(UIConstants.SECTION_GAP),
+            UI.labelRow(UIKeys.FORMS_EDITORS_VANILLA_PARTICLE_VELOCITY, UIValues.trackpad(() -> this.form.velocity))
         );
 
         this.options.add(UI.label(UIKeys.FORMS_EDITORS_VANILLA_PARTICLE_EMISSION).marginTop(UIConstants.SECTION_GAP), UI.row(count, frequency));

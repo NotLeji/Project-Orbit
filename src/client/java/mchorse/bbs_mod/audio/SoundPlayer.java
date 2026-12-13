@@ -31,10 +31,17 @@ public class SoundPlayer
         this.buffer = buffer;
         this.source = AL10.alGenSources();
 
-        AL10.alSourcei(this.source, AL10.AL_BUFFER, buffer.getBuffer());
-        AL10.alSourcef(this.source, AL10.AL_MAX_DISTANCE, 60);
+        if (this.source > 0)
+        {
+            AL10.alSourcei(this.source, AL10.AL_BUFFER, buffer.getBuffer());
+            AL10.alSourcef(this.source, AL10.AL_MAX_DISTANCE, 60);
 
-        this.setRelative(false);
+            this.setRelative(false);
+        }
+        else
+        {
+            LOGGER.warn("Failed to allocate OpenAL source for sound \"{}\"", buffer.getId());
+        }
     }
 
     public SoundPlayer unique()
@@ -75,6 +82,12 @@ public class SoundPlayer
     {
         return this.buffer;
     }
+
+    public boolean isValid()
+    {
+        return this.source > 0 && this.buffer != null;
+    }
+
 
     public boolean isUnique()
     {
@@ -189,7 +202,7 @@ public class SoundPlayer
 
     public boolean isStopped()
     {
-        if (this.source == -1)
+        if (this.source <= 0)
         {
             return true;
         }
@@ -213,7 +226,10 @@ public class SoundPlayer
 
     public void delete()
     {
-        AL10.alDeleteSources(this.source);
+        if (this.source > 0)
+        {
+            AL10.alDeleteSources(this.source);
+        }
 
         this.source = -1;
         this.buffer = null;

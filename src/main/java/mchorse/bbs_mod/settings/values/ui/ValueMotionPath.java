@@ -18,8 +18,8 @@ public class ValueMotionPath extends ValueGroup
     public final ValueInt color = new ValueInt("color", 0xff45c8ff);
     public final ValueFloat width = new ValueFloat("width", 0.05F, 0.005F, 0.5F);
 
-    /* A dot on every tick */
-    public final ValueBoolean frames = new ValueBoolean("frames", true);
+    /* A dot on every tick (off by default so only keyframe markers stand out on the curve) */
+    public final ValueBoolean frames = new ValueBoolean("frames", false);
     public final ValueFloat frameSize = new ValueFloat("frame_size", 0.03F, 0.005F, 0.5F);
 
     /* A marker on every position keyframe */

@@ -14,6 +14,7 @@ import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.input.items.FoldState;
 import mchorse.bbs_mod.ui.framework.elements.utils.UITimelinePanel;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.UIAnchorKeyframeFactory;
+import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.UIIKKeyframeFactory;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.UIKeyframeFactory;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.UIPoseKeyframeFactory;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.UIPoseTransformKeyframeFactory;
@@ -345,6 +346,53 @@ public class UIKeyframeEditor extends UITimelinePanel
         return this.editor instanceof UIAnchorKeyframeFactory factory
             ? factory.transform.getSpace()
             : TransformSpace.LOCAL;
+    }
+
+
+    /**
+     * The bone path associated with an active IK track ({@code ik_targets}, {@code pole_targets},
+     * or {@code ik_controls}) for viewport overlays such as the motion path. These tracks have no
+     * gizmo of their own, so they stay out of {@link #getBone()}.
+     */
+    public String getIKTrackBone()
+    {
+        UIKeyframeFactory editor = this.editor;
+
+        if (editor == null)
+        {
+            return null;
+        }
+
+        UIKeyframeSheet sheet = this.getSheet(editor.getKeyframe());
+
+        if (sheet == null)
+        {
+            return null;
+        }
+
+        TrackId track = TrackId.parse(sheet.id);
+
+        if (track == null)
+        {
+            return null;
+        }
+
+        if ((track.is(TrackKind.IK_TARGET) || track.is(TrackKind.POLE_TARGET)) && !track.subject().isEmpty())
+        {
+            return track.subjectPath();
+        }
+
+        if (track.is(TrackKind.IK_CONTROLS) && editor instanceof UIIKKeyframeFactory ik)
+        {
+            String selected = ik.getSelectedChain();
+
+            if (selected != null && !selected.isEmpty())
+            {
+                return track.formPath().isEmpty() ? selected : track.formPath() + "/" + selected;
+            }
+        }
+
+        return null;
     }
 
     @Override

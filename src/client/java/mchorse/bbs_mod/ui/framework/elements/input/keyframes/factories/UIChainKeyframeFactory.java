@@ -57,6 +57,13 @@ public abstract class UIChainKeyframeFactory <C extends ChainControl<C>, S exten
         this.chains.background().h(UIConstants.LIST_ITEM_HEIGHT * 6).expand();
     }
 
+    /** The bone naming the chain currently selected in the list, or empty when none is selected. */
+    public String getSelectedChain()
+    {
+        return this.selected;
+    }
+
+
     /** Register a scalar field as this editor is built, so it follows the selection's enabled state. */
     protected <T extends UIElement> T input(T element)
     {

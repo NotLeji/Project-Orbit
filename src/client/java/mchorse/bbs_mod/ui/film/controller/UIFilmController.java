@@ -215,7 +215,18 @@ public class UIFilmController extends UIElement implements GizmoViewport
         }).category(category);
         this.keys().register(Keys.FILM_CONTROLLER_TOGGLE_MOTION_PATH, () ->
         {
-            this.getMotionPath().enabled.toggle();
+            Replay replay = this.getReplay();
+            FilmTarget target = this.getMotionPathTarget();
+
+            if (replay != null && target != null && !target.isNone())
+            {
+                MotionPath.toggle(replay, target);
+                this.getMotionPath().enabled.set(true);
+            }
+            else
+            {
+                this.getMotionPath().enabled.toggle();
+            }
 
             UIUtils.playClick();
         }).strict().active(() -> !this.panel.hasSelectedClip()).category(category);
@@ -1214,10 +1225,25 @@ public class UIFilmController extends UIElement implements GizmoViewport
             {
                 boolean pinned = this.motionPathPin.isPinned();
                 Replay replay = pinned ? this.motionPathPin.getReplay() : this.getReplay();
-                FilmTarget target = pinned ? this.motionPathPin.getTarget() : this.getEditTarget();
+                float replayTick = replay == null ? 0F : replay.getTick(this.getTick());
 
                 BBSProfiler.begin(BBSProfiler.Timer.MOTION_PATH);
-                MotionPath.render(context, motionPath, this, replay, target, replay == null ? 0F : replay.getTick(this.getTick()));
+
+                if (replay != null && !replay.motionPaths.getAllTyped().isEmpty())
+                {
+                    MotionPath.renderSaved(context, motionPath, this, this.panel.getData(), replay, replayTick);
+                }
+                else if (this.motionPathPin.hasTrackedBones(replay))
+                {
+                    MotionPath.renderTracked(context, motionPath, this, replay, this.motionPathPin.getTrackedBones(replay), replayTick);
+                }
+                else
+                {
+                    FilmTarget target = pinned ? this.motionPathPin.getTarget() : this.getMotionPathTarget();
+
+                    MotionPath.render(context, motionPath, this, replay, target, replayTick);
+                }
+
                 BBSProfiler.end(BBSProfiler.Timer.MOTION_PATH);
             }
 
@@ -1314,6 +1340,35 @@ public class UIFilmController extends UIElement implements GizmoViewport
      * up an actor gizmo would just be in the way, whereas a bone the user explicitly picked
      * stays picked. Chosen, not visible: see {@link UIFilmPanel#isReplayEditorSelected}.
      */
+    /**
+     * What the motion path tracks right now: the edit target when a bone or anchor is active,
+     * otherwise the bone driven by a selected IK track ({@code ik_targets}, {@code pole_targets},
+     * or {@code ik_controls}) which has no gizmo of its own.
+     */
+    public FilmTarget getMotionPathTarget()
+    {
+        FilmTarget target = this.getEditTarget();
+
+        if (target.is(FilmTarget.Kind.BONE) || target.is(FilmTarget.Kind.ANCHOR))
+        {
+            return target;
+        }
+
+        if (!this.isRecording() && !this.isCovered())
+        {
+            UIKeyframeEditor keyframeEditor = this.panel.replayEditor.keyframeEditor;
+            String ikBone = keyframeEditor == null ? null : keyframeEditor.getIKTrackBone();
+
+            if (ikBone != null)
+            {
+                return FilmTarget.bone(ikBone, TransformSpace.LOCAL);
+            }
+        }
+
+        return target;
+    }
+
+
     public FilmTarget getEditTarget()
     {
         FilmTarget original = this.getDefaultEditTarget();

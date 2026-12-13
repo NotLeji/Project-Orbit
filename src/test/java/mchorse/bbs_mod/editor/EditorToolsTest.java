@@ -16,9 +16,17 @@ import mchorse.bbs_mod.camera.data.Point;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.camera.values.ValuePoint;
 import mchorse.bbs_mod.camera.values.ValuePosition;
+import mchorse.bbs_mod.cubic.ik.IKControl;
+import mchorse.bbs_mod.cubic.ik.IKControls;
 import mchorse.bbs_mod.cubic.render.vao.Attributes;
 import mchorse.bbs_mod.data.types.BaseType;
+import mchorse.bbs_mod.film.replays.tracks.TrackId;
+import mchorse.bbs_mod.forms.forms.ModelForm;
+import mchorse.bbs_mod.forms.forms.utils.Anchor;
+import mchorse.bbs_mod.forms.forms.utils.FormBone;
 import mchorse.bbs_mod.pov.clip.PovClip;
+import mchorse.bbs_mod.film.replays.FormProperties;
+import mchorse.bbs_mod.film.replays.MotionPathValue;
 import mchorse.bbs_mod.film.replays.PlacementBrush;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
@@ -42,6 +50,7 @@ import mchorse.bbs_mod.ui.dashboard.textures.TextureStrokeShape;
 import mchorse.bbs_mod.ui.dashboard.textures.UIPixelsEditor;
 import mchorse.bbs_mod.ui.dashboard.textures.data.TextureLayer;
 import mchorse.bbs_mod.utils.pose.Transform;
+import mchorse.bbs_mod.ui.film.controller.MotionPath;
 import mchorse.bbs_mod.ui.film.controller.ReplayPlacementMath;
 import mchorse.bbs_mod.ui.film.replays.ReplayActions;
 import mchorse.bbs_mod.ui.film.replays.ReplayFactory;
@@ -53,6 +62,8 @@ import mchorse.bbs_mod.utils.categories.Categories;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.ClipFactory;
 import mchorse.bbs_mod.utils.colors.Color;
+import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
+import mchorse.bbs_mod.utils.pose.PoseTransform;
 import mchorse.bbs_mod.utils.resources.Pixels;
 import mchorse.bbs_mod.utils.resources.PlayerSkins;
 import mchorse.bbs_mod.utils.undo.UndoManager;
@@ -69,6 +80,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * Headless verification of the editor tools: the damage clip's client half, the duplicate-to-total
@@ -90,6 +102,7 @@ public class EditorToolsTest
         testDuplicateToTotalAndSync();
         testReplayPlacement();
         testPerformanceOptimizations();
+        testIKMotionPath();
         mchorse.bbs_mod.camera.clips.ProceduralShakeClipTest.main(args);
         mchorse.bbs_mod.camera.clips.ScreenClipsTest.main(args);
 
@@ -680,6 +693,103 @@ public class EditorToolsTest
         }
 
         return points;
+    }
+
+
+    private static void testIKMotionPath()
+    {
+        String[] rootBone = MotionPath.splitBonePath("right_hand");
+        String[] nestedBone = MotionPath.splitBonePath("0/1/right_hand");
+        String[] poseBone = MotionPath.splitBonePath("0/pose.bones.right_hand");
+
+        check(rootBone != null && "".equals(rootBone[0]) && "right_hand".equals(rootBone[1]), "splitBonePath parses root bone");
+        check(nestedBone != null && "0/1".equals(nestedBone[0]) && "right_hand".equals(nestedBone[1]), "splitBonePath parses nested body-part bone");
+        check(poseBone != null && "0".equals(poseBone[0]) && "right_hand".equals(poseBone[1]), "splitBonePath strips pose.bones prefix");
+        check(MotionPath.splitBonePath("") == null && MotionPath.splitBonePath(null) == null, "splitBonePath returns null for empty path");
+
+        ModelForm form = new ModelForm();
+        form.ikTargetOverrides.put("right_hand_ik", new Vector3f(10F, 20F, 30F));
+        form.ikTargetWeights.put("right_hand_ik", 0.25F);
+        form.poleTargetOverrides.put("right_elbow_pole", new Vector3f(4F, 8F, 12F));
+        form.poleTargetWeights.put("right_elbow_pole", 0.5F);
+
+        Vector3d pos = new Vector3d(2D, 4D, 6D);
+        MotionPath.applyTargetOverride(form, "right_hand_ik", pos);
+        check(Math.abs(pos.x - 4D) < 1.0E-5 && Math.abs(pos.y - 8D) < 1.0E-5 && Math.abs(pos.z - 12D) < 1.0E-5, "applyTargetOverride blends IK target override by weight");
+
+        Vector3d polePos = new Vector3d(0D, 0D, 0D);
+        MotionPath.applyTargetOverride(form, "right_elbow_pole", polePos);
+        check(Math.abs(polePos.x - 2D) < 1.0E-5 && Math.abs(polePos.y - 4D) < 1.0E-5 && Math.abs(polePos.z - 6D) < 1.0E-5, "applyTargetOverride blends pole target override by weight");
+
+        Vector3d untouched = new Vector3d(1D, 2D, 3D);
+        MotionPath.applyTargetOverride(form, "head", untouched);
+        check(untouched.x == 1D && untouched.y == 2D && untouched.z == 3D, "applyTargetOverride leaves unrelated bones untouched");
+
+        /* IK keyframe markers on a tip bone include target bone, IK target, pole bone, pole target, and matching ik_controls keys. */
+        ModelForm actorForm = new ModelForm();
+        FormBone tipBone = actorForm.bones.getOrCreate("right_hand");
+
+        tipBone.ikTarget.set("right_hand_ik");
+        tipBone.ikPoleTarget.set("right_elbow_pole");
+
+        FormProperties properties = new FormProperties("properties");
+
+        KeyframeChannel<PoseTransform> tipChannel = properties.getOrCreate(TrackId.bone("", "right_hand"));
+        tipChannel.insert(5F, new PoseTransform());
+
+        KeyframeChannel<PoseTransform> targetBoneChannel = properties.getOrCreate(TrackId.bone("", "right_hand_ik"));
+        targetBoneChannel.insert(10F, new PoseTransform());
+
+        KeyframeChannel<Anchor> ikTargetChannel = properties.getOrCreate(TrackId.ikTarget("", "right_hand_ik"));
+        ikTargetChannel.insert(15F, new Anchor("b", "hand", false, false, false));
+
+        KeyframeChannel<PoseTransform> poleBoneChannel = properties.getOrCreate(TrackId.bone("", "right_elbow_pole"));
+        poleBoneChannel.insert(20F, new PoseTransform());
+
+        KeyframeChannel<Anchor> poleTargetChannel = properties.getOrCreate(TrackId.poleTarget("", "right_elbow_pole"));
+        poleTargetChannel.insert(25F, new Anchor("c", "elbow", false, false, false));
+
+        KeyframeChannel<IKControls> controlsChannel = properties.getOrCreate(TrackId.ikControls(""));
+        IKControls rightCtrl = new IKControls();
+        rightCtrl.get("right_hand").weight = 0.5F;
+        controlsChannel.insert(30F, rightCtrl);
+
+        IKControls otherCtrl = new IKControls();
+        otherCtrl.get("left_hand").weight = 0.5F;
+        controlsChannel.insert(35F, otherCtrl);
+
+        TreeSet<Float> tipTicks = MotionPath.collectBoneKeyframeTicks(actorForm, properties, "right_hand", null);
+        check(
+            tipTicks.contains(5F) && tipTicks.contains(10F) && tipTicks.contains(15F)
+                && tipTicks.contains(20F) && tipTicks.contains(25F) && tipTicks.contains(30F)
+                && !tipTicks.contains(35F),
+            "collectBoneKeyframeTicks includes IK chain drivers and excludes unrelated ik_controls chains"
+        );
+
+        TreeSet<Float> targetTicks = MotionPath.collectBoneKeyframeTicks(actorForm, properties, "right_hand_ik", null);
+        check(targetTicks.contains(10F) && targetTicks.contains(15F) && !targetTicks.contains(20F), "collectBoneKeyframeTicks for IK target bone includes bone and ik_target override tracks");
+
+        Set<String> referencedIds = MotionPath.collectDirectReferencedIds(actorForm, properties);
+        check(referencedIds.size() == 2 && referencedIds.contains("b") && referencedIds.contains("c"), "collectDirectReferencedIds collects replay ids from IK and pole target tracks");
+
+        /* MotionPathValue palette color assignment and lookup (bbs-fs dev). */
+        MotionPathValue.Paths savedPaths = new MotionPathValue.Paths("motion_paths");
+        MotionPathValue firstPath = new MotionPathValue("");
+        firstPath.target.set("bone:right_hand");
+        firstPath.color.set(MotionPath.nextColor(savedPaths.getAllTyped()));
+        savedPaths.add(firstPath);
+
+        MotionPathValue secondPath = new MotionPathValue("");
+        secondPath.target.set("bone:left_hand");
+        secondPath.color.set(MotionPath.nextColor(savedPaths.getAllTyped()));
+        savedPaths.add(secondPath);
+
+        check(firstPath.color.get() == MotionPath.PALETTE[0] && secondPath.color.get() == MotionPath.PALETTE[1], "nextColor assigns distinct palette colors in order");
+        check(savedPaths.find("bone:left_hand") == secondPath && savedPaths.find("bone:missing") == null, "MotionPathValue.Paths.find locates saved path by target key");
+
+        savedPaths.getAllTyped().remove(firstPath);
+        check(MotionPath.nextColor(savedPaths.getAllTyped()) == MotionPath.PALETTE[0], "nextColor reuses freed palette color without recoloring remaining paths");
+        check("right_hand".equals(MotionPath.shortName("bone:right_hand")) && "".equals(MotionPath.shortName(MotionPath.ROOT)), "shortName strips bone prefix and returns empty for root");
     }
 
 

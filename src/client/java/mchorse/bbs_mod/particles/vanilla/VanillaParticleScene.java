@@ -94,10 +94,19 @@ public class VanillaParticleScene
      */
     public void spawn(ParticleEffect effect, double x, double y, double z, double velocityX, double velocityY, double velocityZ)
     {
+        this.spawn(effect, x, y, z, velocityX, velocityY, velocityZ, 1F);
+    }
+
+
+    /**
+     * Spawn a scaled particle at a point given in the preview's own space.
+     */
+    public void spawn(ParticleEffect effect, double x, double y, double z, double velocityX, double velocityY, double velocityZ, float scale)
+    {
         MinecraftClient mc = MinecraftClient.getInstance();
         ClientWorld world = mc.world;
 
-        if (world == null || this.particles.size() >= MAX_PARTICLES)
+        if (world == null || scale <= 0F || this.particles.size() >= MAX_PARTICLES)
         {
             return;
         }
@@ -116,6 +125,11 @@ public class VanillaParticleScene
 
         if (particle != null)
         {
+            if (scale != 1F)
+            {
+                particle.scale(scale);
+            }
+
             this.particles.add(particle);
         }
     }

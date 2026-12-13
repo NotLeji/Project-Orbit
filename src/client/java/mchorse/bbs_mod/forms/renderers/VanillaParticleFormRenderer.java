@@ -5,8 +5,10 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.brigadier.StringReader;
 import mchorse.bbs_mod.forms.ITickable;
 import mchorse.bbs_mod.forms.entities.IEntity;
+import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.VanillaParticleForm;
 import mchorse.bbs_mod.forms.forms.utils.ParticleSettings;
+import mchorse.bbs_mod.mixin.client.ParticleManagerInvoker;
 import mchorse.bbs_mod.particles.vanilla.VanillaParticlePreview;
 import mchorse.bbs_mod.particles.vanilla.VanillaParticleScene;
 import mchorse.bbs_mod.ui.framework.UIContext;
@@ -15,6 +17,7 @@ import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.joml.Matrices;
 import mchorse.bbs_mod.utils.joml.Vectors;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.particle.Particle;
 import net.minecraft.client.render.Camera;
 import net.minecraft.command.argument.ParticleEffectArgumentType;
 import net.minecraft.item.ItemStack;
@@ -52,6 +55,7 @@ public class VanillaParticleFormRenderer extends FormRenderer<VanillaParticleFor
     private Vector3d pos = new Vector3d();
     private Vector3f vel = new Vector3f();
     private Matrix3f rot = new Matrix3f();
+    private float transformScale = 1F;
     private int tick;
 
     /**
@@ -113,9 +117,17 @@ public class VanillaParticleFormRenderer extends FormRenderer<VanillaParticleFor
             this.worldRenderTicks = RENDER_GRACE_TICKS;
         }
 
+        Vector3f scaleVec = matrix.getScale(Vectors.TEMP_3F);
+
+        this.transformScale = (Math.abs(scaleVec.x) + Math.abs(scaleVec.y) + Math.abs(scaleVec.z)) / 3F;
         this.pos.set(translation);
         this.vel.set(0F, 0F, 1F);
         this.rot.set(matrix).transform(this.vel);
+
+        if (this.vel.lengthSquared() > 1E-6F)
+        {
+            this.vel.normalize();
+        }
 
         /* The editor draws the form a second time to pick bones out of a
          * stencil buffer. Particles have no business in that pass: they are not
@@ -210,8 +222,41 @@ public class VanillaParticleFormRenderer extends FormRenderer<VanillaParticleFor
             this.updateFromEntity(entity);
         }
 
-        this.emitTick((effect, x, y, z, velocityX, velocityY, velocityZ) ->
-            world.addParticle(effect, true, x, y, z, velocityX, velocityY, velocityZ));
+        if (!this.isHierarchyVisible())
+        {
+            return;
+        }
+
+        MinecraftClient mc = MinecraftClient.getInstance();
+
+        this.emitTick((effect, x, y, z, velocityX, velocityY, velocityZ, scale) ->
+        {
+            if (scale <= 0F)
+            {
+                return;
+            }
+
+            if (mc.particleManager != null)
+            {
+                Particle particle = ((ParticleManagerInvoker) mc.particleManager).bbs$createParticle(
+                    effect, x, y, z, velocityX, velocityY, velocityZ
+                );
+
+                if (particle != null)
+                {
+                    if (scale != 1F)
+                    {
+                        particle.scale(scale);
+                    }
+
+                    mc.particleManager.addParticle(particle);
+                }
+            }
+            else
+            {
+                world.addParticle(effect, true, x, y, z, velocityX, velocityY, velocityZ);
+            }
+        });
     }
 
     /**
@@ -232,19 +277,45 @@ public class VanillaParticleFormRenderer extends FormRenderer<VanillaParticleFor
         matrix.mul(this.createTransform().createMatrix());
 
         Vector3f translation = matrix.getTranslation(new Vector3f());
+        Vector3f scaleVec = matrix.getScale(new Vector3f());
 
+        this.transformScale = (Math.abs(scaleVec.x) + Math.abs(scaleVec.y) + Math.abs(scaleVec.z)) / 3F;
         this.pos.set(entity.getX() + translation.x, entity.getY() + translation.y, entity.getZ() + translation.z);
         this.rot.set(matrix);
         this.vel.set(0F, 0F, 1F);
         this.rot.transform(this.vel);
+
+        if (this.vel.lengthSquared() > 1E-6F)
+        {
+            this.vel.normalize();
+        }
     }
+
+
+    private boolean isHierarchyVisible()
+    {
+        Form current = this.form;
+
+        while (current != null)
+        {
+            if (!current.visible.get())
+            {
+                return false;
+            }
+
+            current = current.getParentForm();
+        }
+
+        return true;
+    }
+
 
     /**
      * One tick of the emitter's own timing: a burst every {@code frequency} ticks.
      */
     private void emitTick(ParticleSink sink)
     {
-        if (this.form.paused.get())
+        if (this.form.paused.get() || !this.isHierarchyVisible())
         {
             return;
         }
@@ -271,7 +342,13 @@ public class VanillaParticleFormRenderer extends FormRenderer<VanillaParticleFor
 
         ParticleEffect effect = this.getEffect();
         float velocity = this.form.velocity.get();
+        float particleScale = Math.max(0F, this.form.size.get() * this.transformScale);
         int count = this.form.count.get();
+
+        if (particleScale <= 0F)
+        {
+            return;
+        }
 
         for (int i = 0; i < count; i++)
         {
@@ -301,7 +378,7 @@ public class VanillaParticleFormRenderer extends FormRenderer<VanillaParticleFor
             double y = this.pos.y + temp3f.y;
             double z = this.pos.z + temp3f.z;
 
-            sink.spawn(effect, x, y, z, v.x, v.y, v.z);
+            sink.spawn(effect, x, y, z, v.x, v.y, v.z, particleScale);
         }
     }
 
@@ -352,6 +429,6 @@ public class VanillaParticleFormRenderer extends FormRenderer<VanillaParticleFor
 
     private interface ParticleSink
     {
-        public void spawn(ParticleEffect effect, double x, double y, double z, double velocityX, double velocityY, double velocityZ);
+        public void spawn(ParticleEffect effect, double x, double y, double z, double velocityX, double velocityY, double velocityZ, float scale);
     }
 }

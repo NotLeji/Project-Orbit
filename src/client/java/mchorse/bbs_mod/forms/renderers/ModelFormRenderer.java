@@ -29,6 +29,7 @@ import mchorse.bbs_mod.cubic.physics.ModelPhysicsRuntime;
 import mchorse.bbs_mod.cubic.model.ArmorSlot;
 import mchorse.bbs_mod.cubic.model.ArmorType;
 import mchorse.bbs_mod.cubic.model.bobj.BOBJModel;
+import mchorse.bbs_mod.film.FilmMatrices;
 import mchorse.bbs_mod.forms.CustomVertexConsumerProvider;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
 import mchorse.bbs_mod.forms.FormUtilsClient;
@@ -96,6 +97,20 @@ import java.util.function.Supplier;
 public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITickable
 {
     private static Matrix4f uiMatrix = new Matrix4f();
+    private static Matrix4f matrixEntityWorld;
+
+    /**
+     * Scopes the root entity's world matrix for {@link #collectMatrices} so world-space IK/pole
+     * target overrides transform into model space the same way {@link #solveIK} does during render.
+     */
+    public static Matrix4f setMatrixEntityWorld(Matrix4f world)
+    {
+        Matrix4f previous = matrixEntityWorld;
+
+        matrixEntityWorld = world;
+
+        return previous;
+    }
 
     public ModelForm getForm()
     {
@@ -638,6 +653,35 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
         this.applyIK(model, base);
     }
+
+    private void applyIKForMatrices(IEntity entity, ModelInstance model, Matrix4f formLocal, float transition)
+    {
+        if (this.form == null || (this.form.ikTargetOverrides.isEmpty() && this.form.poleTargetOverrides.isEmpty()))
+        {
+            ModelIKRuntime.apply(model, null, null);
+            return;
+        }
+
+        Matrix4f entityWorld = matrixEntityWorld;
+
+        if (entityWorld == null && entity != null)
+        {
+            entityWorld = FilmMatrices.getMatrixForRenderWithRotation(entity, 0D, 0D, 0D, transition);
+        }
+
+        if (entityWorld == null)
+        {
+            ModelIKRuntime.apply(model, null, null);
+            return;
+        }
+
+        Matrix4f base = new Matrix4f(entityWorld).mul(formLocal);
+
+        base.rotateY(MathUtils.PI);
+
+        this.applyIK(model, base);
+    }
+
 
     private void applyIK(ModelInstance model, Matrix4f baseTransform)
     {
@@ -1510,12 +1554,11 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
             /* Solve IK here too, so a bone anchored to an IK-driven bone (a head pinned to
              * body_upper) rides the solved pose — these matrices feed the anchor system, the
-             * gizmo and trackers, which otherwise see the FK-only pose the render path moved
-             * past. The live-drag world-space target overrides need a base transform this
-             * local pass doesn't carry, so the config/`ik`-track solve runs (controllers
-             * keyed into the pose are already baked in and reached). */
+             * gizmo, trackers and the motion path, which otherwise see the FK-only pose the
+             * render path moved past. When world-space target overrides are active, bring them
+             * into model space using the entity's world frame. */
             model.form = this.form;
-            ModelIKRuntime.apply(model, null, null);
+            this.applyIKForMatrices(entity, model, mm, transition);
             FormPoseEvents.MODEL_POSE.invoker().apply(this.form, entity, model, transition, null, FormPoseEvents.Pass.MATRICES);
 
             stack.multiply(RotationAxis.POSITIVE_Y.rotation(MathUtils.PI));

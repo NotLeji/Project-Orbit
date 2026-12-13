@@ -8,6 +8,7 @@ import mchorse.bbs_mod.camera.utils.TimeUtils;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.ClipContext;
+import org.lwjgl.openal.AL10;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -47,42 +48,74 @@ public class AudioClientClip extends AudioClip
 
         for (Map.Entry<Object, Playback> entry : playback.entrySet())
         {
+            Object owner = entry.getKey();
             Playback state = entry.getValue();
             float tickTime = state.seconds;
-            SoundPlayer player = BBSModClient.getSounds().playUnique(entry.getKey(), state.link);
+
+            if (tickTime < 0F)
+            {
+                /* Release inactive clips' OpenAL sources instead of hoarding one per clip in the film */
+                BBSModClient.getSounds().stopOwned(owner);
+
+                continue;
+            }
+
+            if (!context.playing)
+            {
+                SoundPlayer existing = BBSModClient.getSounds().getOwned(owner);
+
+                if (existing != null)
+                {
+                    if (existing.isPlaying())
+                    {
+                        existing.pause();
+                    }
+
+                    existing.refresh();
+                }
+
+                continue;
+            }
+
+            SoundPlayer player = BBSModClient.getSounds().acquireOwned(owner, state.link);
 
             if (player == null)
             {
                 continue;
             }
 
-            player.setVolume(muteFilmAudioDuringVideoCapture ? 0F : state.gain);
+            float duration = player.getBuffer().getDuration();
 
-            if (tickTime < 0 || tickTime >= player.getBuffer().getDuration())
+            if (tickTime >= duration)
             {
-                if (player.isPlaying())
-                {
-                    player.pause();
-                }
+                BBSModClient.getSounds().stopOwned(owner);
 
                 continue;
             }
 
-            float time = player.getPlaybackPosition();
-            float diff = Math.abs(tickTime - time);
+            player.setVolume(muteFilmAudioDuringVideoCapture ? 0F : state.gain);
 
-            if (context.playing && !player.isPlaying())
+            if (!player.isPlaying())
             {
+                /* Avoid re-triggering the tail if OpenAL naturally finished just ahead of the tick clock */
+                if (player.getSourceState() == AL10.AL_STOPPED && duration - tickTime <= 0.05F)
+                {
+                    continue;
+                }
+
+                /* Seek before play() so OpenAL never resumes near EOF and immediately stops */
+                player.setPlaybackPosition(tickTime);
                 player.play();
             }
-            else if (!context.playing && player.isPlaying())
+            else
             {
-                player.pause();
-            }
+                float time = player.getPlaybackPosition();
+                float diff = Math.abs(tickTime - time);
 
-            if (diff > 0.05F)
-            {
-                player.setPlaybackPosition(tickTime);
+                if (diff > 0.05F)
+                {
+                    player.setPlaybackPosition(tickTime);
+                }
             }
         }
     }
@@ -118,17 +151,10 @@ public class AudioClientClip extends AudioClip
 
         if (link != null)
         {
-            SoundPlayer player = BBSModClient.getSounds().playUnique(clip, link);
-
-            if (player == null)
-            {
-                return;
-            }
-
             float tickTime = (context.relativeTick + context.transition) / 20F;
             Map<Object, Playback> playback = getPlayback(context);
 
-            if (context.relativeTick >= clip.duration.get() || tickTime < 0)
+            if (context.relativeTick >= clip.duration.get() || tickTime < 0F)
             {
                 playback.putIfAbsent(clip, new Playback(link, -1F, gain));
             }

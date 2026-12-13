@@ -13,6 +13,7 @@ import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.utils.Anchor;
+import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
 import mchorse.bbs_mod.forms.renderers.utils.FormFrameCache;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCacheEntry;
@@ -319,7 +320,18 @@ public class FilmMatrices
         String mapKey = boneMapKey(bonePath);
 
         Form root = FormUtils.getRoot(form);
-        MatrixCache map = FormFrameCache.collect(frame, root, entity, transition);
+        Matrix4f entityWorld = new Matrix4f().translate((float) cx, (float) cy, (float) cz).mul(target);
+        Matrix4f prevWorld = ModelFormRenderer.setMatrixEntityWorld(entityWorld);
+        MatrixCache map;
+
+        try
+        {
+            map = FormFrameCache.collect(frame, root, entity, transition);
+        }
+        finally
+        {
+            ModelFormRenderer.setMatrixEntityWorld(prevWorld);
+        }
         MatrixCacheEntry entry = map.get(mapKey);
         Matrix4f bone = useBoneMatrix ? entry.matrix() : entry.origin();
 

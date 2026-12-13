@@ -180,6 +180,11 @@ public class SoundManager implements IWatchDogListener
         {
             SoundPlayer player = new SoundPlayer(buffer);
 
+            if (!player.isValid())
+            {
+                return null;
+            }
+
             player.play();
             this.sounds.add(player);
 
@@ -190,13 +195,32 @@ public class SoundManager implements IWatchDogListener
     }
 
     /**
-     * The owner's own source for this file, made on the first ask.
-     *
-     * <p>Keyed by the OWNER, not by the file: two clips playing the same audio sit at
-     * different positions, and one shared source can only be at one of them - the
-     * later clip used to simply overwrite the earlier one's playback.</p>
+     * Returns an existing owned source without allocating a new OpenAL source.
      */
-    public SoundPlayer playUnique(Object owner, Link link)
+    public SoundPlayer getOwned(Object owner)
+    {
+        if (this.sounds.isEmpty())
+        {
+            return null;
+        }
+
+        for (SoundPlayer player : this.sounds)
+        {
+            if (player.getOwner() == owner)
+            {
+                return player;
+            }
+        }
+
+        return null;
+    }
+
+
+    /**
+     * Acquires the owner's source for this file without starting playback, so callers can
+     * configure gain and seek offset before calling {@link SoundPlayer#play()}.
+     */
+    public SoundPlayer acquireOwned(Object owner, Link link)
     {
         Iterator<SoundPlayer> it = this.sounds.iterator();
 
@@ -209,14 +233,14 @@ public class SoundManager implements IWatchDogListener
                 continue;
             }
 
-            if (player.getBuffer().getId().equals(link))
+            if (player.isValid() && player.getBuffer().getId().equals(link))
             {
                 player.refresh();
 
                 return player;
             }
 
-            /* The owner points at another file now - its old source has nothing left to play */
+            /* The owner points at another file now (or its source became invalid) */
             player.stop();
             player.delete();
             it.remove();
@@ -230,8 +254,12 @@ public class SoundManager implements IWatchDogListener
         {
             SoundPlayer player = new SoundPlayer(buffer).unique().owner(owner);
 
+            if (!player.isValid())
+            {
+                return null;
+            }
+
             player.setRelative(true);
-            player.play();
             this.sounds.add(player);
 
             return player;
@@ -240,11 +268,37 @@ public class SoundManager implements IWatchDogListener
         return null;
     }
 
+
+    /**
+     * The owner's own source for this file, made on the first ask.
+     *
+     * <p>Keyed by the OWNER, not by the file: two clips playing the same audio sit at
+     * different positions, and one shared source can only be at one of them - the
+     * later clip used to simply overwrite the earlier one's playback.</p>
+     */
+    public SoundPlayer playUnique(Object owner, Link link)
+    {
+        SoundPlayer player = this.acquireOwned(owner, link);
+
+        if (player != null && !player.isPlaying())
+        {
+            player.play();
+        }
+
+        return player;
+    }
+
+
     /**
      * Dispose of an owner's source (a clip whose context is shutting down).
      */
     public void stopOwned(Object owner)
     {
+        if (this.sounds.isEmpty())
+        {
+            return;
+        }
+
         Iterator<SoundPlayer> it = this.sounds.iterator();
 
         while (it.hasNext())
@@ -330,7 +384,7 @@ public class SoundManager implements IWatchDogListener
         {
             Iterator<SoundPlayer> it = this.sounds.iterator();
 
-            if (it.hasNext())
+            while (it.hasNext())
             {
                 SoundPlayer player = it.next();
 
