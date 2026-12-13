@@ -3,7 +3,7 @@
 #extension GL_ARB_shader_storage_buffer_object : enable
 #extension GL_ARB_shading_language_420pack : enable
 
-layout(std430, binding = 5) readonly buffer LezyLightData
+layout(std430, binding = 5) buffer LezyLightData
 {
     vec4 lezyCount;
     vec4 lezyAtlas;
@@ -12,7 +12,7 @@ layout(std430, binding = 5) readonly buffer LezyLightData
     vec4 lezyL[];
 };
 
-layout(std430, binding = 8) readonly buffer LezyClusterData
+layout(std430, binding = 8) buffer LezyClusterData
 {
     vec4 lezyClusterHeader;
     vec4 lezyCluster[];

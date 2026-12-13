@@ -976,6 +976,23 @@ public class LezyLightTest
             check(adapter.contains("lezyHasOutline"), "lezylight_lights.glsl must define lezyHasOutline");
             check(adapter.contains("lezyClusterHeader.w"), "lezylight_lights.glsl must guard group mask via lezyClusterHeader.w");
             check(adapter.contains("if (count <= 0)"), "lezylight_lights.glsl must early-return when count <= 0");
+            check(adapter.contains("layout(std430, binding = 5) buffer LezyLightData"),
+                "lezylight_lights.glsl must declare LezyLightData without GLSL 4.20 readonly qualifier");
+            check(adapter.contains("layout(std430, binding = 8) buffer LezyClusterData"),
+                "lezylight_lights.glsl must declare LezyClusterData without GLSL 4.20 readonly qualifier");
+            check(!adapter.contains("readonly buffer"),
+                "lezylight_lights.glsl must not use readonly qualifier on SSBO blocks for pre-420 GLSL compatibility");
+        }
+
+        try (InputStream compStream = LezyLightTest.class.getResourceAsStream("/assets/bbs/shaders/lezylight/patches/complementary.lezypatch"))
+        {
+            check(compStream != null, "complementary.lezypatch must exist on classpath");
+            String compPatch = new String(compStream.readAllBytes(), StandardCharsets.UTF_8);
+
+            check(compPatch.contains("if (int(lezyCount.x) > 0)"),
+                "complementary.lezypatch must skip gbuffer ray-projection when no LezyLight is active");
+            check(compPatch.contains("if (lezyHasOutline())"),
+                "complementary.lezypatch must skip deferred1 17-tap outline pass when no outline light is active");
         }
 
         Class<?> patcher = Class.forName("mchorse.bbs_mod.lezylight.iris.PackPatcher");
