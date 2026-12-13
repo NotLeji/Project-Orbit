@@ -33,8 +33,14 @@ public class SystemTimeUniformsTimerMixin
 
             if (this.heldFrames == 0)
             {
-                this.lastFrameTime = 20F / videoFrameRate;
-                this.frameTimeCounter += 1F / videoFrameRate;
+                float frameSeconds = 1F / Math.max(1F, videoFrameRate);
+
+                this.lastFrameTime = frameSeconds;
+                this.frameTimeCounter = (this.frameTimeCounter + frameSeconds) % 3600F;
+            }
+            else
+            {
+                this.lastFrameTime = 0F;
             }
 
             this.heldFrames += 1;
