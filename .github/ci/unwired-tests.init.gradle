@@ -8,6 +8,7 @@ allprojects {
                 'mchorse.bbs_mod.client.FlawlessFramesTest',
                 'mchorse.bbs_mod.cubic.jem.CemTest',
                 'mchorse.bbs_mod.editor.DualPreviewTest',
+                'mchorse.bbs_mod.fonts.SystemFontTest',
                 'mchorse.bbs_mod.forms.MaterialVisibilityTest',
                 'mchorse.bbs_mod.items.GunItemActionTest',
                 'mchorse.bbs_mod.lezylight.LezyLightTest',

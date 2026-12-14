@@ -20,16 +20,25 @@ import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.file.FileVisitOption;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 
 /**
  * Hands out {@link FontRenderer}s over TrueType files the user dropped into the
@@ -45,6 +54,7 @@ import java.util.Objects;
 public class FontManager implements IWatchDogListener
 {
     public static final String FOLDER = "fonts";
+    public static final String SYSTEM_SOURCE = "system";
 
     public static final int MIN_SIZE = 4;
     public static final int MAX_SIZE = 96;
@@ -59,6 +69,9 @@ public class FontManager implements IWatchDogListener
      */
     private static final int MAX_RASTER = 192;
 
+    /** Maximum subdirectory depth when scanning OS and user font directories. */
+    private static final int SYSTEM_SCAN_DEPTH = 6;
+
     /**
      * For text whose on-screen size isn't knowable up front - a label standing in the
      * world is drawn at 1/16 of a block and then scaled by whatever the camera and its
@@ -66,16 +79,23 @@ public class FontManager implements IWatchDogListener
      */
     public static final float MAX_DETAIL = Float.MAX_VALUE;
 
+    private static Map<String, Path> systemFonts;
+
     private final Map<FontKey, FontEntry> fonts = new HashMap<>();
 
     public static boolean isFont(String path)
     {
-        String lower = path.toLowerCase();
+        String lower = path.toLowerCase(Locale.ROOT);
 
         return lower.endsWith(".ttf") || lower.endsWith(".otf");
     }
 
-    /** Every font file sitting in the assets, for the pickers. */
+    public static boolean isSystemFont(Link link)
+    {
+        return link != null && SYSTEM_SOURCE.equals(link.source);
+    }
+
+    /** Every font file sitting in the assets or installed in system/user font directories, for the pickers. */
     public static List<Link> getFontLinks()
     {
         List<Link> links = new ArrayList<>();
@@ -88,12 +108,166 @@ public class FontManager implements IWatchDogListener
             }
         }
 
+        for (String name : getSystemFonts(true).keySet())
+        {
+            links.add(new Link(SYSTEM_SOURCE, name));
+        }
+
         return links;
     }
 
     public static File getFolder()
     {
         return new File(BBSMod.getAssetsFolder(), FOLDER);
+    }
+
+    public static File resolveFontFile(Link link)
+    {
+        if (link == null)
+        {
+            return null;
+        }
+
+        if (isSystemFont(link))
+        {
+            Path path = getSystemFonts(false).get(link.path);
+
+            return path == null ? null : path.toFile();
+        }
+
+        return BBSMod.getProvider().getFile(link);
+    }
+
+    /**
+     * Returns standard user and system font directories in priority order (user first)
+     * for Windows, macOS, Linux, and Android (Pojav / Zalith).
+     */
+    public static List<Path> getSystemFontDirectories(String osName, String userHome, Map<String, String> env)
+    {
+        List<Path> dirs = new ArrayList<>();
+        String os = osName == null ? "" : osName.toLowerCase(Locale.ROOT);
+        String home = userHome == null ? "" : userHome;
+
+        if (os.contains("win"))
+        {
+            String localAppData = env == null ? null : env.get("LOCALAPPDATA");
+            String winDir = env == null ? null : env.get("WINDIR");
+
+            if (localAppData != null && !localAppData.isEmpty())
+            {
+                dirs.add(Paths.get(localAppData, "Microsoft", "Windows", "Fonts"));
+            }
+            else if (!home.isEmpty())
+            {
+                dirs.add(Paths.get(home, "AppData", "Local", "Microsoft", "Windows", "Fonts"));
+            }
+
+            dirs.add(Paths.get(winDir != null && !winDir.isEmpty() ? winDir : "C:\\Windows", "Fonts"));
+        }
+        else if (os.contains("mac") || os.contains("darwin"))
+        {
+            if (!home.isEmpty())
+            {
+                dirs.add(Paths.get(home, "Library", "Fonts"));
+            }
+
+            dirs.add(Paths.get("/Library/Fonts"));
+            dirs.add(Paths.get("/System/Library/Fonts"));
+        }
+        else
+        {
+            String xdgDataHome = env == null ? null : env.get("XDG_DATA_HOME");
+
+            if (xdgDataHome != null && !xdgDataHome.isEmpty())
+            {
+                dirs.add(Paths.get(xdgDataHome, "fonts"));
+            }
+            else if (!home.isEmpty())
+            {
+                dirs.add(Paths.get(home, ".local", "share", "fonts"));
+            }
+
+            if (!home.isEmpty())
+            {
+                dirs.add(Paths.get(home, ".fonts"));
+                dirs.add(Paths.get(home, "fonts"));
+            }
+
+            /* Standard Linux and Android (Pojav / Zalith) system font paths */
+            dirs.add(Paths.get("/usr/local/share/fonts"));
+            dirs.add(Paths.get("/usr/share/fonts"));
+            dirs.add(Paths.get("/system/fonts"));
+            dirs.add(Paths.get("/system/font"));
+            dirs.add(Paths.get("/product/fonts"));
+            dirs.add(Paths.get("/vendor/fonts"));
+        }
+
+        return dirs;
+    }
+
+    /**
+     * Recursively indexes font files from the given directories. Earlier directories win
+     * on filename collision so user-installed fonts override system ones.
+     */
+    public static Map<String, Path> scanFontDirectories(List<Path> directories)
+    {
+        Map<String, Path> found = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+
+        for (Path dir : directories)
+        {
+            if (dir == null || !Files.isDirectory(dir))
+            {
+                continue;
+            }
+
+            try
+            {
+                Files.walkFileTree(dir, EnumSet.of(FileVisitOption.FOLLOW_LINKS), SYSTEM_SCAN_DEPTH, new SimpleFileVisitor<>()
+                {
+                    @Override
+                    public FileVisitResult visitFile(Path file, BasicFileAttributes attrs)
+                    {
+                        Path fileName = file.getFileName();
+
+                        if (attrs.isRegularFile() && fileName != null)
+                        {
+                            String name = fileName.toString();
+
+                            if (isFont(name))
+                            {
+                                found.putIfAbsent(name, file);
+                            }
+                        }
+
+                        return FileVisitResult.CONTINUE;
+                    }
+
+                    @Override
+                    public FileVisitResult visitFileFailed(Path file, IOException exc)
+                    {
+                        return FileVisitResult.CONTINUE;
+                    }
+                });
+            }
+            catch (IOException ignored)
+            {
+                /* Skip unreadable font directories */
+            }
+        }
+
+        return found;
+    }
+
+    private static synchronized Map<String, Path> getSystemFonts(boolean refresh)
+    {
+        if (refresh || systemFonts == null)
+        {
+            List<Path> dirs = getSystemFontDirectories(System.getProperty("os.name"), System.getProperty("user.home"), System.getenv());
+
+            systemFonts = scanFontDirectories(dirs);
+        }
+
+        return systemFonts;
     }
 
     /**
@@ -190,7 +364,7 @@ public class FontManager implements IWatchDogListener
 
     private FontEntry load(FontKey key)
     {
-        File file = BBSMod.getProvider().getFile(key.link);
+        File file = resolveFontFile(key.link);
 
         if (file == null || !file.isFile())
         {
@@ -278,7 +452,7 @@ public class FontManager implements IWatchDogListener
     {
         StringBuilder builder = new StringBuilder("font/");
 
-        for (char c : key.link.path.toLowerCase().toCharArray())
+        for (char c : (key.link.source + "/" + key.link.path).toLowerCase(Locale.ROOT).toCharArray())
         {
             boolean valid = c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_' || c == '.' || c == '-' || c == '/';
 
