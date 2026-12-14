@@ -20,6 +20,7 @@ public class SystemFontTest
         testLinuxAndAndroidPaths();
         testScanPriorityAndFiltering();
         testSystemLinkRoundTrip();
+        testFormatAndFallbackSupport();
 
         System.out.println("System font checks passed");
     }
@@ -91,6 +92,24 @@ public class SystemFontTest
         check(FontManager.isSystemFont(link), "system: link must be recognized as system font");
         check("Roboto-Regular.ttf".equals(link.path), "system: link path must preserve filename");
         check(!FontManager.isSystemFont(Link.assets("fonts/Roboto-Regular.ttf")), "assets: link must not be treated as system font");
+    }
+
+    private static void testFormatAndFallbackSupport() throws Exception
+    {
+        check(FontManager.isFont("C059-Bold.otf"), ".otf must be accepted");
+        check(FontManager.isFont("Helvetica.ttc"), ".ttc must be accepted");
+        check(FontManager.isFont("NotoSansCJK.otc"), ".otc must be accepted");
+        check(FontManager.isSupportedFormat("TrueType"), "TrueType format must be supported");
+        check(FontManager.isSupportedFormat("CFF"), "OpenType CFF format must be supported");
+        check(!FontManager.isSupportedFormat("BDF"), "Bitmap BDF format must not be accepted");
+
+        Path root = Files.createTempDirectory("bbs-fallback-font-test");
+        Path primary = Files.write(root.resolve("ScriptOnly.ttf"), new byte[] {1});
+        Path fallback = Files.write(root.resolve("DejaVuSans.ttf"), new byte[] {2});
+        Map<String, Path> map = FontManager.scanFontDirectories(Collections.singletonList(root));
+
+        check(fallback.toFile().equals(FontManager.findFallbackFontFile(primary.toFile(), map)), "Fallback font must resolve when primary differs");
+        check(FontManager.findFallbackFontFile(fallback.toFile(), map) == null, "Fallback must not duplicate primary font");
     }
 
     private static void check(boolean condition, String message)

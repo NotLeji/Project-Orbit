@@ -72,6 +72,18 @@ public class FontManager implements IWatchDogListener
     /** Maximum subdirectory depth when scanning OS and user font directories. */
     private static final int SYSTEM_SCAN_DEPTH = 6;
 
+    /** General-purpose system fonts used as a glyph fallback when a selected font lacks characters. */
+    private static final String[] FALLBACK_FONT_NAMES = {
+        "NotoSans-Regular.ttf",
+        "DejaVuSans.ttf",
+        "LiberationSans-Regular.ttf",
+        "Roboto-Regular.ttf",
+        "segoeui.ttf",
+        "arial.ttf",
+        "Helvetica.ttc",
+        "SFNS.ttf"
+    };
+
     /**
      * For text whose on-screen size isn't knowable up front - a label standing in the
      * world is drawn at 1/16 of a block and then scaled by whatever the camera and its
@@ -87,7 +99,12 @@ public class FontManager implements IWatchDogListener
     {
         String lower = path.toLowerCase(Locale.ROOT);
 
-        return lower.endsWith(".ttf") || lower.endsWith(".otf");
+        return lower.endsWith(".ttf") || lower.endsWith(".otf") || lower.endsWith(".ttc") || lower.endsWith(".otc");
+    }
+
+    public static boolean isSupportedFormat(String format)
+    {
+        return "TrueType".equals(format) || "CFF".equals(format);
     }
 
     public static boolean isSystemFont(Link link)
@@ -258,6 +275,31 @@ public class FontManager implements IWatchDogListener
         return found;
     }
 
+    public static File findFallbackFontFile(File primaryFile, Map<String, Path> systemFontMap)
+    {
+        if (systemFontMap == null || systemFontMap.isEmpty())
+        {
+            return null;
+        }
+
+        for (String name : FALLBACK_FONT_NAMES)
+        {
+            Path candidate = systemFontMap.get(name);
+
+            if (candidate != null)
+            {
+                File file = candidate.toFile();
+
+                if (file.isFile() && (primaryFile == null || !file.equals(primaryFile)))
+                {
+                    return file;
+                }
+            }
+        }
+
+        return null;
+    }
+
     private static synchronized Map<String, Path> getSystemFonts(boolean refresh)
     {
         if (refresh || systemFonts == null)
@@ -371,6 +413,52 @@ public class FontManager implements IWatchDogListener
             return new FontEntry(null, null);
         }
 
+        try
+        {
+            FontMetrics[] outMetrics = new FontMetrics[1];
+            TrueTypeFont primary = this.loadTrueTypeFont(file, key.size, key.oversample, outMetrics);
+            List<Font.FontFilterPair> pairs = new ArrayList<>();
+
+            pairs.add(new Font.FontFilterPair(primary, FontFilterType.FilterMap.NO_FILTER));
+
+            File fallbackFile = findFallbackFontFile(file, getSystemFonts(false));
+
+            if (fallbackFile != null)
+            {
+                try
+                {
+                    TrueTypeFont fallback = this.loadTrueTypeFont(fallbackFile, key.size, key.oversample, null);
+
+                    pairs.add(new Font.FontFilterPair(fallback, FontFilterType.FilterMap.NO_FILTER));
+                }
+                catch (Exception ignored)
+                {
+                    /* Continue with the primary font alone if fallback loading fails */
+                }
+            }
+
+            FontStorage storage = new FontStorage(MinecraftClient.getInstance().getTextureManager(), this.getStorageId(key));
+
+            storage.setFonts(pairs, Collections.emptySet());
+
+            FontRenderer font = new FontRenderer();
+
+            /* Every identifier resolves to the one storage: the font is picked by which
+             * renderer is drawing, not by the style of the text being drawn. */
+            font.setRenderer(new TextRenderer((id) -> storage, false), outMetrics[0].height, outMetrics[0].lineHeight);
+
+            return new FontEntry(font, storage);
+        }
+        catch (Exception e)
+        {
+            e.printStackTrace();
+
+            return new FontEntry(null, null);
+        }
+    }
+
+    private TrueTypeFont loadTrueTypeFont(File file, int size, int oversample, FontMetrics[] outMetrics) throws Exception
+    {
         ByteBuffer buffer = null;
         FT_Face face = null;
         boolean adopted = false;
@@ -385,8 +473,8 @@ public class FontManager implements IWatchDogListener
             buffer.put(bytes);
             buffer.flip();
 
-            /* Since 1.21.1 the game rasterizes with FreeType, not stb: the face is built the
-             * same way vanilla's own TrueTypeFontLoader builds it, under FreeType's lock. */
+            /* Since 1.21.1 the game rasterizes with FreeType, not stb: both TrueType (.ttf/.ttc)
+             * and OpenType CFF (.otf/.otc) outlines are supported under FreeType's lock. */
             synchronized (FreeTypeUtil.LOCK)
             {
                 try (MemoryStack stack = MemoryStack.stackPush())
@@ -398,35 +486,29 @@ public class FontManager implements IWatchDogListener
                     face = FT_Face.create(pointer.get());
                 }
 
-                if (!"TrueType".equals(FreeType.FT_Get_Font_Format(face)))
+                String format = FreeType.FT_Get_Font_Format(face);
+
+                if (!isSupportedFormat(format))
                 {
-                    throw new IllegalArgumentException("Not a TrueType font: " + key.link);
+                    throw new IllegalArgumentException("Unsupported font format (" + format + "): " + file.getName());
                 }
 
                 FreeTypeUtil.checkFatalError(FreeType.FT_Select_Charmap(face, FreeType.FT_ENCODING_UNICODE), "Find unicode charmap");
+
+                if (outMetrics != null)
+                {
+                    outMetrics[0] = FontMetrics.read(face, size);
+                }
             }
 
-            FontMetrics metrics = FontMetrics.read(face, key.size);
-            TrueTypeFont ttf = new TrueTypeFont(buffer, face, key.size, key.oversample, 0F, 0F, "");
+            TrueTypeFont ttf = new TrueTypeFont(buffer, face, size, oversample, 0F, 0F, "");
 
             adopted = true;
 
-            FontStorage storage = new FontStorage(MinecraftClient.getInstance().getTextureManager(), this.getStorageId(key));
-
-            storage.setFonts(Collections.singletonList(new Font.FontFilterPair(ttf, FontFilterType.FilterMap.NO_FILTER)), Collections.emptySet());
-
-            FontRenderer font = new FontRenderer();
-
-            /* Every identifier resolves to the one storage: the font is picked by which
-             * renderer is drawing, not by the style of the text being drawn. */
-            font.setRenderer(new TextRenderer((id) -> storage, false), metrics.height, metrics.lineHeight);
-
-            return new FontEntry(font, storage);
+            return ttf;
         }
-        catch (Exception e)
+        finally
         {
-            e.printStackTrace();
-
             if (!adopted)
             {
                 if (face != null)
@@ -442,8 +524,6 @@ public class FontManager implements IWatchDogListener
                     MemoryUtil.memFree(buffer);
                 }
             }
-
-            return new FontEntry(null, null);
         }
     }
 
