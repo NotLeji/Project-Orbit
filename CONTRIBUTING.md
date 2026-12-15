@@ -9,6 +9,14 @@ These rules might feel tyrannical, but these rules ensure that the project stays
 * No pure AI slop code! (AI code is allowed as long as you adapted it, understood it, and tested it)
 * No changes to `gradle` config (i.e. `gradle/`, `gradlew`, `gradlew.bat`, `gradle.properties`, and `build.gradle`)!
 
+## Pull request rules
+
+* **Sync with upstream first**: Always sync your local base branch (`master` or the target Minecraft version branch) with the latest upstream/origin commits before creating a new branch and starting work.
+* **Existing issue required**: You must only work on an existing GitHub issue and link it in your PR (e.g. `Closes #<issue>` or `Fixes #<issue>`). Pull requests without an existing issue will be automatically rejected. If no issue exists yet, open one first before submitting a PR.
+* **Clear, detailed summary**: Your PR summary must explain clearly and in detail what changed, why it changed, and which files or subsystems are affected so maintainers can understand the work without guessing.
+* **Document how to use additions**: Whenever you add a new feature, setting, command, keybind, or API, include clear usage instructions (how to configure and use it) in the PR description, and update relevant docs or tooltips where applicable.
+* **Verify before opening**: Run `./gradlew build` (and any relevant tests) and note what was verified in the PR checklist.
+
 ## Code style
 
 Here is a sample of code that adheres to all of the code style rules of this project:

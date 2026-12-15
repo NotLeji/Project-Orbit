@@ -3,23 +3,25 @@ package mchorse.bbs_mod.fonts;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.framework.elements.utils.FontRenderer;
+import mchorse.bbs_mod.utils.SystemFonts;
 import mchorse.bbs_mod.utils.watchdog.IWatchDogListener;
 import mchorse.bbs_mod.utils.watchdog.WatchDogEvent;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.Font;
 import net.minecraft.client.font.FontFilterType;
-import net.minecraft.client.font.FreeTypeUtil;
 import net.minecraft.client.font.FontStorage;
+import net.minecraft.client.font.FreeTypeUtil;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.font.TrueTypeFont;
 import net.minecraft.util.Identifier;
-import org.lwjgl.util.freetype.FT_Face;
-import org.lwjgl.util.freetype.FreeType;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
+import org.lwjgl.util.freetype.FT_Face;
+import org.lwjgl.util.freetype.FreeType;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,12 +30,19 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Queue;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
- * Hands out {@link FontRenderer}s over TrueType files the user dropped into the
- * "fonts" folder of the assets.
+ * Hands out {@link FontRenderer}s over TrueType/OpenType files from the assets
+ * "fonts" folder or standard OS/user font libraries.
  *
  * <p>Minecraft's own font system is fed from resource packs and only through a full
  * resource reload - neither hot, nor addressable by a file path, nor something that
@@ -45,6 +54,7 @@ import java.util.Objects;
 public class FontManager implements IWatchDogListener
 {
     public static final String FOLDER = "fonts";
+    public static final String SYSTEM_SOURCE = SystemFonts.SOURCE;
 
     public static final int MIN_SIZE = 4;
     public static final int MAX_SIZE = 96;
@@ -66,16 +76,42 @@ public class FontManager implements IWatchDogListener
      */
     public static final float MAX_DETAIL = Float.MAX_VALUE;
 
+    private static File cachedFallbackFile;
+    private static byte[] cachedFallbackBytes;
+
     private final Map<FontKey, FontEntry> fonts = new HashMap<>();
+    private final Set<FontKey> pendingReads = ConcurrentHashMap.newKeySet();
+    private final Queue<PreloadedFont> readyReads = new ConcurrentLinkedQueue<>();
+    private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor((r) ->
+    {
+        Thread thread = new Thread(r, "BBS-Font-IO");
+
+        thread.setDaemon(true);
+
+        return thread;
+    });
 
     public static boolean isFont(String path)
     {
-        String lower = path.toLowerCase();
-
-        return lower.endsWith(".ttf") || lower.endsWith(".otf");
+        return SystemFonts.isFont(path);
     }
 
-    /** Every font file sitting in the assets, for the pickers. */
+    public static boolean isSupportedFormat(String format)
+    {
+        return "TrueType".equals(format) || "CFF".equals(format);
+    }
+
+    public static boolean isSystemFont(Link link)
+    {
+        return SystemFonts.isSystemFont(link);
+    }
+
+    public static String getDisplayName(Link link)
+    {
+        return SystemFonts.getDisplayName(link);
+    }
+
+    /** Every font file sitting in the assets or installed in system/user font directories, for the pickers. */
     public static List<Link> getFontLinks()
     {
         List<Link> links = new ArrayList<>();
@@ -88,6 +124,8 @@ public class FontManager implements IWatchDogListener
             }
         }
 
+        links.addAll(SystemFonts.getSystemFontLinks());
+
         return links;
     }
 
@@ -96,17 +134,54 @@ public class FontManager implements IWatchDogListener
         return new File(BBSMod.getAssetsFolder(), FOLDER);
     }
 
+    public static File resolveFontFile(Link link)
+    {
+        return SystemFonts.resolveFontFile(link);
+    }
+
+    public static List<Path> getSystemFontDirectories(String osName, String userHome, Map<String, String> env)
+    {
+        return SystemFonts.getSystemFontDirectories(osName, userHome, env);
+    }
+
+    public static Map<String, Path> scanFontDirectories(List<Path> directories)
+    {
+        return SystemFonts.scanFontDirectories(directories);
+    }
+
+    public static File findFallbackFontFile(File primaryFile, Map<String, Path> systemFontMap)
+    {
+        return SystemFonts.findFallbackFontFile(primaryFile, systemFontMap);
+    }
+
+    private static synchronized byte[] getFallbackBytes(File fallbackFile)
+    {
+        if (fallbackFile == null || !fallbackFile.isFile())
+        {
+            return null;
+        }
+
+        if (fallbackFile.equals(cachedFallbackFile) && cachedFallbackBytes != null)
+        {
+            return cachedFallbackBytes;
+        }
+
+        try
+        {
+            cachedFallbackBytes = Files.readAllBytes(fallbackFile.toPath());
+            cachedFallbackFile = fallbackFile;
+
+            return cachedFallbackBytes;
+        }
+        catch (IOException ignored)
+        {
+            return null;
+        }
+    }
+
     /**
      * The font at the given link, laid out at the given size, or null when there is no
      * such file or it isn't a font - the caller then falls back to the default renderer.
-     *
-     * <p>The scale is how many screen pixels one unit of that layout is going to cover
-     * where the text is about to be drawn. Glyph atlases are point-sampled (the text
-     * render layer binds them with blur off), so a glyph only looks right while its
-     * atlas pixels land about one to one on screen pixels: rasterized too coarsely it
-     * comes out as chewed-up stair steps when it's blown up, too finely and the
-     * sampling throws most of it away. Callers that know their scale - the interface,
-     * a subtitle - pass it; the rest pass {@link #MAX_DETAIL}.</p>
      */
     public FontRenderer get(Link link, int size, float scale)
     {
@@ -120,7 +195,7 @@ public class FontManager implements IWatchDogListener
 
         if (entry == null)
         {
-            entry = this.load(key);
+            entry = this.load(key, null, false);
 
             this.fonts.put(key, entry);
         }
@@ -128,6 +203,105 @@ public class FontManager implements IWatchDogListener
         entry.lastUsed = System.currentTimeMillis();
 
         return entry.font;
+    }
+
+    /** Returns an already-loaded font without performing disk I/O or FreeType initialization. */
+    public FontRenderer getCached(Link link, int size, float scale)
+    {
+        if (link == null)
+        {
+            return null;
+        }
+
+        FontKey key = new FontKey(link, Math.max(MIN_SIZE, Math.min(MAX_SIZE, size)), scale);
+        FontEntry entry = this.fonts.get(key);
+
+        if (entry == null)
+        {
+            return null;
+        }
+
+        entry.lastUsed = System.currentTimeMillis();
+
+        return entry.font;
+    }
+
+    public boolean isLoaded(Link link, int size, float scale)
+    {
+        if (link == null)
+        {
+            return true;
+        }
+
+        FontKey key = new FontKey(link, Math.max(MIN_SIZE, Math.min(MAX_SIZE, size)), scale);
+
+        return this.fonts.containsKey(key);
+    }
+
+    /** Queues off-thread file reading for a picker preview font; call {@link #pumpPreload(int)} on the render thread. */
+    public void preloadAsync(Link link, int size, float scale)
+    {
+        if (link == null)
+        {
+            return;
+        }
+
+        FontKey key = new FontKey(link, Math.max(MIN_SIZE, Math.min(MAX_SIZE, size)), scale);
+
+        if (this.fonts.containsKey(key) || !this.pendingReads.add(key))
+        {
+            return;
+        }
+
+        this.ioExecutor.execute(() ->
+        {
+            File file = resolveFontFile(key.link);
+            byte[] bytes = null;
+
+            if (file != null && file.isFile())
+            {
+                try
+                {
+                    bytes = Files.readAllBytes(file.toPath());
+                }
+                catch (IOException ignored)
+                {
+                    /* Handled on render thread as a failed entry */
+                }
+            }
+
+            this.readyReads.add(new PreloadedFont(key, file, bytes));
+        });
+    }
+
+    /** Bakes up to {@code maxPerFrame} preloaded preview fonts on the render thread to avoid frame hitches. */
+    public void pumpPreload(int maxPerFrame)
+    {
+        int processed = 0;
+
+        while (processed < maxPerFrame)
+        {
+            PreloadedFont ready = this.readyReads.poll();
+
+            if (ready == null)
+            {
+                break;
+            }
+
+            this.pendingReads.remove(ready.key);
+
+            if (this.fonts.containsKey(ready.key))
+            {
+                continue;
+            }
+
+            FontEntry entry = ready.bytes == null
+                ? new FontEntry(null, null)
+                : this.loadFromBytes(ready.key, ready.file, ready.bytes, true);
+
+            this.fonts.put(ready.key, entry);
+            processed += 1;
+        }
     }
 
     /** Drops the atlases of fonts that went unused, see {@link #DELETE_MS}. */
@@ -186,33 +360,100 @@ public class FontManager implements IWatchDogListener
         }
 
         this.fonts.clear();
+        this.pendingReads.clear();
+        this.readyReads.clear();
     }
 
-    private FontEntry load(FontKey key)
+    private FontEntry load(FontKey key, byte[] preloadedBytes, boolean previewMode)
     {
-        File file = BBSMod.getProvider().getFile(key.link);
+        File file = resolveFontFile(key.link);
 
         if (file == null || !file.isFile())
         {
             return new FontEntry(null, null);
         }
 
+        try
+        {
+            byte[] bytes = preloadedBytes != null ? preloadedBytes : Files.readAllBytes(file.toPath());
+
+            return this.loadFromBytes(key, file, bytes, previewMode);
+        }
+        catch (Exception e)
+        {
+            e.printStackTrace();
+
+            return new FontEntry(null, null);
+        }
+    }
+
+    private FontEntry loadFromBytes(FontKey key, File file, byte[] bytes, boolean previewMode)
+    {
+        try
+        {
+            FontMetrics[] outMetrics = new FontMetrics[1];
+            boolean[] hasLatin = new boolean[1];
+            TrueTypeFont primary = this.loadTrueTypeFont(file.getName(), bytes, key.size, key.oversample, outMetrics, hasLatin);
+            List<Font.FontFilterPair> pairs = new ArrayList<>();
+
+            pairs.add(new Font.FontFilterPair(primary, FontFilterType.FilterMap.NO_FILTER));
+
+            if (!previewMode || !hasLatin[0])
+            {
+                File fallbackFile = SystemFonts.findFallbackFontFile(file);
+                byte[] fallbackBytes = getFallbackBytes(fallbackFile);
+
+                if (fallbackBytes != null)
+                {
+                    try
+                    {
+                        TrueTypeFont fallback = this.loadTrueTypeFont(fallbackFile.getName(), fallbackBytes, key.size, key.oversample, null, null);
+
+                        pairs.add(new Font.FontFilterPair(fallback, FontFilterType.FilterMap.NO_FILTER));
+                    }
+                    catch (Exception ignored)
+                    {
+                        /* Continue with the primary font alone if fallback loading fails */
+                    }
+                }
+            }
+
+            FontStorage storage = new FontStorage(MinecraftClient.getInstance().getTextureManager(), this.getStorageId(key));
+
+            storage.setFonts(pairs, Collections.emptySet());
+
+            FontRenderer font = new FontRenderer();
+
+            /* Every identifier resolves to the one storage: the font is picked by which
+             * renderer is drawing, not by the style of the text being drawn. */
+            font.setRenderer(new TextRenderer((id) -> storage, false), outMetrics[0].height, outMetrics[0].lineHeight);
+
+            return new FontEntry(font, storage);
+        }
+        catch (Exception e)
+        {
+            e.printStackTrace();
+
+            return new FontEntry(null, null);
+        }
+    }
+
+    private TrueTypeFont loadTrueTypeFont(String name, byte[] bytes, int size, int oversample, FontMetrics[] outMetrics, boolean[] outHasLatin) throws Exception
+    {
         ByteBuffer buffer = null;
         FT_Face face = null;
         boolean adopted = false;
 
         try
         {
-            byte[] bytes = Files.readAllBytes(file.toPath());
-
             /* FreeType keeps reading out of this buffer for as long as the font lives, so it
              * has to be off-heap - and it's TrueTypeFont that frees it when it's closed. */
             buffer = MemoryUtil.memAlloc(bytes.length);
             buffer.put(bytes);
             buffer.flip();
 
-            /* Since 1.21.1 the game rasterizes with FreeType, not stb: the face is built the
-             * same way vanilla's own TrueTypeFontLoader builds it, under FreeType's lock. */
+            /* Since 1.21.1 the game rasterizes with FreeType, not stb: both TrueType (.ttf/.ttc)
+             * and OpenType CFF (.otf/.otc) outlines are supported under FreeType's lock. */
             synchronized (FreeTypeUtil.LOCK)
             {
                 try (MemoryStack stack = MemoryStack.stackPush())
@@ -224,35 +465,34 @@ public class FontManager implements IWatchDogListener
                     face = FT_Face.create(pointer.get());
                 }
 
-                if (!"TrueType".equals(FreeType.FT_Get_Font_Format(face)))
+                String format = FreeType.FT_Get_Font_Format(face);
+
+                if (!isSupportedFormat(format))
                 {
-                    throw new IllegalArgumentException("Not a TrueType font: " + key.link);
+                    throw new IllegalArgumentException("Unsupported font format (" + format + "): " + name);
                 }
 
                 FreeTypeUtil.checkFatalError(FreeType.FT_Select_Charmap(face, FreeType.FT_ENCODING_UNICODE), "Find unicode charmap");
+
+                if (outMetrics != null)
+                {
+                    outMetrics[0] = FontMetrics.read(face, size);
+                }
+
+                if (outHasLatin != null)
+                {
+                    outHasLatin[0] = FreeType.FT_Get_Char_Index(face, 'A') != 0 && FreeType.FT_Get_Char_Index(face, 'a') != 0;
+                }
             }
 
-            FontMetrics metrics = FontMetrics.read(face, key.size);
-            TrueTypeFont ttf = new TrueTypeFont(buffer, face, key.size, key.oversample, 0F, 0F, "");
+            TrueTypeFont ttf = new TrueTypeFont(buffer, face, size, oversample, 0F, 0F, "");
 
             adopted = true;
 
-            FontStorage storage = new FontStorage(MinecraftClient.getInstance().getTextureManager(), this.getStorageId(key));
-
-            storage.setFonts(Collections.singletonList(new Font.FontFilterPair(ttf, FontFilterType.FilterMap.NO_FILTER)), Collections.emptySet());
-
-            FontRenderer font = new FontRenderer();
-
-            /* Every identifier resolves to the one storage: the font is picked by which
-             * renderer is drawing, not by the style of the text being drawn. */
-            font.setRenderer(new TextRenderer((id) -> storage, false), metrics.height, metrics.lineHeight);
-
-            return new FontEntry(font, storage);
+            return ttf;
         }
-        catch (Exception e)
+        finally
         {
-            e.printStackTrace();
-
             if (!adopted)
             {
                 if (face != null)
@@ -268,8 +508,6 @@ public class FontManager implements IWatchDogListener
                     MemoryUtil.memFree(buffer);
                 }
             }
-
-            return new FontEntry(null, null);
         }
     }
 
@@ -278,7 +516,7 @@ public class FontManager implements IWatchDogListener
     {
         StringBuilder builder = new StringBuilder("font/");
 
-        for (char c : key.link.path.toLowerCase().toCharArray())
+        for (char c : (key.link.source + "/" + key.link.path).toLowerCase(Locale.ROOT).toCharArray())
         {
             boolean valid = c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_' || c == '.' || c == '-' || c == '/';
 
@@ -353,6 +591,20 @@ public class FontManager implements IWatchDogListener
         public int hashCode()
         {
             return (this.link.hashCode() * 31 + this.size) * 31 + this.oversample;
+        }
+    }
+
+    private static class PreloadedFont
+    {
+        public final FontKey key;
+        public final File file;
+        public final byte[] bytes;
+
+        public PreloadedFont(FontKey key, File file, byte[] bytes)
+        {
+            this.key = key;
+            this.file = file;
+            this.bytes = bytes;
         }
     }
 
