@@ -11,6 +11,7 @@ import mchorse.bbs_mod.ui.framework.elements.input.list.UISearchList;
 import mchorse.bbs_mod.ui.framework.elements.utils.FontRenderer;
 import mchorse.bbs_mod.ui.framework.elements.utils.RowStyle;
 import mchorse.bbs_mod.utils.NaturalOrderComparator;
+import mchorse.bbs_mod.utils.colors.Colors;
 import net.minecraft.client.MinecraftClient;
 
 import java.util.Collection;
@@ -21,6 +22,9 @@ import java.util.function.Consumer;
 /**
  * Font picker overlay showing each font's clean name on the left and a live
  * "Lorem Ipsum" preview rendered in that font on the right.
+ *
+ * <p>Preview fonts are read off-thread and baked at most one per frame after
+ * scrolling settles so browsing large OS font libraries stays smooth.</p>
  */
 public class UIFontOverlayPanel extends UIOverlayPanel
 {
@@ -29,6 +33,8 @@ public class UIFontOverlayPanel extends UIOverlayPanel
     private static final int PREVIEW_FONT_SIZE = 12;
     private static final int ROW_HEIGHT = 22;
     private static final int PANEL_WIDTH = 340;
+    private static final long SCROLL_DEBOUNCE_MS = 80L;
+    private static final int PRELOAD_PER_FRAME = 1;
 
     public UISearchList<Link> fonts;
 
@@ -69,6 +75,14 @@ public class UIFontOverlayPanel extends UIOverlayPanel
         return PANEL_WIDTH;
     }
 
+    @Override
+    public void render(UIContext context)
+    {
+        BBSModClient.getFonts().pumpPreload(PRELOAD_PER_FRAME);
+
+        super.render(context);
+    }
+
     public UIFontOverlayPanel set(Link link)
     {
         this.fonts.filter("", true);
@@ -107,6 +121,9 @@ public class UIFontOverlayPanel extends UIOverlayPanel
 
     private static class UIFontList extends UIList<Link>
     {
+        private double lastScroll = Double.NaN;
+        private long lastScrollTime;
+
         public UIFontList(Consumer<List<Link>> callback)
         {
             super(callback, Objects::equals);
@@ -142,6 +159,20 @@ public class UIFontOverlayPanel extends UIOverlayPanel
         }
 
         @Override
+        public void render(UIContext context)
+        {
+            double currentScroll = this.scroll.getScroll();
+
+            if (Double.isNaN(this.lastScroll) || Math.abs(currentScroll - this.lastScroll) > 0.01D)
+            {
+                this.lastScroll = currentScroll;
+                this.lastScrollTime = System.currentTimeMillis();
+            }
+
+            super.render(context);
+        }
+
+        @Override
         protected void renderElementPart(UIContext context, Link element, int i, int x, int y, boolean hover, boolean selected)
         {
             FontRenderer uiFont = context.batcher.getFont();
@@ -159,21 +190,42 @@ public class UIFontOverlayPanel extends UIOverlayPanel
 
             if (previewMaxW > 16)
             {
-                float scale = (float) MinecraftClient.getInstance().getWindow().getScaleFactor();
-                FontRenderer previewFont = element == null ? uiFont : BBSModClient.getFonts().get(element, PREVIEW_FONT_SIZE, scale);
-
-                if (previewFont == null)
-                {
-                    previewFont = uiFont;
-                }
-
-                String sample = previewFont.limitToWidth(PREVIEW_TEXT, previewMaxW);
-                int sampleY = y + (h - previewFont.getHeight()) / 2;
-                FontRenderer previous = context.batcher.setFont(previewFont);
-
-                context.batcher.textShadow(sample, previewX, sampleY, color);
-                context.batcher.setFont(previous);
+                this.renderPreview(context, element, uiFont, previewX, y, h, previewMaxW, color);
             }
+        }
+
+        private void renderPreview(UIContext context, Link element, FontRenderer uiFont, int x, int y, int h, int maxW, int color)
+        {
+            FontRenderer previewFont = uiFont;
+            int previewColor = color;
+
+            if (element != null)
+            {
+                float scale = (float) MinecraftClient.getInstance().getWindow().getScaleFactor();
+                FontManager manager = BBSModClient.getFonts();
+                FontRenderer cached = manager.getCached(element, PREVIEW_FONT_SIZE, scale);
+
+                if (cached != null)
+                {
+                    previewFont = cached;
+                }
+                else if (!manager.isLoaded(element, PREVIEW_FONT_SIZE, scale))
+                {
+                    previewColor = Colors.setA(color, 0.45F);
+
+                    if (System.currentTimeMillis() - this.lastScrollTime >= SCROLL_DEBOUNCE_MS)
+                    {
+                        manager.preloadAsync(element, PREVIEW_FONT_SIZE, scale);
+                    }
+                }
+            }
+
+            String sample = previewFont.limitToWidth(PREVIEW_TEXT, maxW);
+            int sampleY = y + (h - previewFont.getHeight()) / 2;
+            FontRenderer previous = context.batcher.setFont(previewFont);
+
+            context.batcher.textShadow(sample, x, sampleY, previewColor);
+            context.batcher.setFont(previous);
         }
     }
 }

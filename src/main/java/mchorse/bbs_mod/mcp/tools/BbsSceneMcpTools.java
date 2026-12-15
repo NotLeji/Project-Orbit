@@ -43,6 +43,7 @@ import mchorse.bbs_mod.physics.cloth.ClothForm;
 import mchorse.bbs_mod.physics.collision.CollisionMode;
 import mchorse.bbs_mod.physics.collision.CollisionSlot;
 import mchorse.bbs_mod.physics.collision.FormCollision;
+import mchorse.bbs_mod.utils.SystemFonts;
 import mchorse.bbs_mod.physics.collision.FormCollisions;
 import mchorse.bbs_mod.physics.engine.JoltEngine;
 import mchorse.bbs_mod.physics.forms.FormBody;
@@ -1323,6 +1324,14 @@ public class BbsSceneMcpTools
         else if ("fonts".equals(type))
         {
             for (Link link : BBSMod.getProvider().getLinksFromPath(Link.assets("fonts"), true))
+            {
+                if (SystemFonts.isFont(link.path))
+                {
+                    all.add(link.toString());
+                }
+            }
+
+            for (Link link : SystemFonts.getSystemFontLinks())
             {
                 all.add(link.toString());
             }
