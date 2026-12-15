@@ -112,6 +112,32 @@ public class FontManager implements IWatchDogListener
         return link != null && SYSTEM_SOURCE.equals(link.source);
     }
 
+    /** Clean display name for font pickers without source prefix, folder path, or file extension. */
+    public static String getDisplayName(Link link)
+    {
+        if (link == null || link.path == null || link.path.isEmpty())
+        {
+            return "";
+        }
+
+        String name = link.path;
+        int slash = name.lastIndexOf('/');
+
+        if (slash >= 0)
+        {
+            name = name.substring(slash + 1);
+        }
+
+        int dot = name.lastIndexOf('.');
+
+        if (dot > 0 && isFont(name))
+        {
+            name = name.substring(0, dot);
+        }
+
+        return name.replace('_', ' ').trim();
+    }
+
     /** Every font file sitting in the assets or installed in system/user font directories, for the pickers. */
     public static List<Link> getFontLinks()
     {

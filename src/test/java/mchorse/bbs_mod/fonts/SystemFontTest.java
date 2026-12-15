@@ -92,6 +92,8 @@ public class SystemFontTest
         check(FontManager.isSystemFont(link), "system: link must be recognized as system font");
         check("Roboto-Regular.ttf".equals(link.path), "system: link path must preserve filename");
         check(!FontManager.isSystemFont(Link.assets("fonts/Roboto-Regular.ttf")), "assets: link must not be treated as system font");
+        check("Roboto-Regular".equals(FontManager.getDisplayName(link)), "Display name must strip system: prefix and extension");
+        check("Open Sans".equals(FontManager.getDisplayName(Link.assets("fonts/Open_Sans.otf"))), "Display name must strip assets/fonts path, extension, and underscores");
     }
 
     private static void testFormatAndFallbackSupport() throws Exception
