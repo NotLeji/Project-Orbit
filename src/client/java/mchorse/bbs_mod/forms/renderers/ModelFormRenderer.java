@@ -1587,8 +1587,9 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         for (BodyPart part : this.form.parts.getAllTyped())
         {
             Form form = part.getForm();
+            FormRenderer renderer = FormUtilsClient.getRenderer(form);
 
-            if (form != null)
+            if (renderer != null)
             {
                 Matrix4f matrix = part.filterBoneMatrix(this.bones.get(part.bone.get()).matrix());
 
@@ -1605,7 +1606,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
                 MatrixStackUtils.applyTransform(stack, part.transform.get());
 
-                FormUtilsClient.getRenderer(form).collectMatrices(part.getRenderEntity(entity), stack, matrices, StringUtils.combinePaths(prefix, part.getId()), transition);
+                renderer.collectMatrices(part.getRenderEntity(entity), stack, matrices, StringUtils.combinePaths(prefix, part.getId()), transition);
 
                 stack.pop();
             }
