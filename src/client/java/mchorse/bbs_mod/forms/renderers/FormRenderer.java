@@ -408,13 +408,14 @@ public abstract class FormRenderer <T extends Form>
         for (BodyPart part : this.form.parts.getAllTyped())
         {
             Form form = part.getForm();
+            FormRenderer renderer = FormUtilsClient.getRenderer(form);
 
-            if (form != null)
+            if (renderer != null)
             {
                 stack.push();
                 MatrixStackUtils.applyTransform(stack, part.transform.get());
 
-                FormUtilsClient.getRenderer(form).collectMatrices(entity, stack, matrices, StringUtils.combinePaths(prefix, part.getId()), transition);
+                renderer.collectMatrices(entity, stack, matrices, StringUtils.combinePaths(prefix, part.getId()), transition);
 
                 stack.pop();
             }
