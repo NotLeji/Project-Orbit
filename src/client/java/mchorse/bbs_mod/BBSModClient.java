@@ -32,6 +32,7 @@ import mchorse.bbs_mod.video.VideoManager;
 import mchorse.bbs_mod.video.EncoderProbe;
 import mchorse.bbs_mod.camera.controller.CameraController;
 import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.client.ChromaSkyBillboard;
 import mchorse.bbs_mod.pov.camera.PovBlockOutlineRenderer;
 import mchorse.bbs_mod.pov.camera.PovHeadLookEvaluator;
 import mchorse.bbs_mod.pov.camera.PovPlaybackInput;
@@ -1028,47 +1029,7 @@ public class BBSModClient implements ClientModInitializer
 
             BBSRendering.endEntityPass();
 
-            if (BBSSettings.chromaSkyEnabled.get())
-            {
-                float d = BBSSettings.chromaSkyBillboard.get();
-
-                if (d > 0)
-                {
-                    MatrixStack stack = context.matrixStack();
-                    Integer fromCurve = BBSRendering.getChromaSkyColorArgb();
-                    Color color = Colors.COLOR.set(fromCurve != null ? fromCurve : BBSSettings.chromaSkyColor.get());
-
-                    stack.push();
-
-                    MatrixStack.Entry peek = stack.peek();
-
-                    peek.getPositionMatrix().identity();
-                    peek.getNormalMatrix().identity();
-                    stack.translate(0F, 0F, -d);
-
-                    RenderSystem.enableDepthTest();
-
-                    BufferBuilder builder = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLES, VertexFormats.POSITION_COLOR);
-
-                    float fov = MinecraftClient.getInstance().options.getFov().getValue();
-                    float dd = d * (float) Math.pow(fov / 40F, 2F);
-
-                    Draw.fillQuad(builder, stack,
-                        -dd, -dd, 0,
-                        dd, -dd, 0,
-                        dd, dd, 0,
-                        -dd, dd, 0,
-                        color.r, color.g, color.b, 1F
-                    );
-
-                    RenderSystem.setShader(GameRenderer::getPositionColorProgram);
-
-                    { net.minecraft.client.render.BuiltBuffer __bbsBuilt = builder.endNullable(); if (__bbsBuilt != null) BufferRenderer.drawWithGlobalProgram(__bbsBuilt); }
-                    RenderSystem.disableDepthTest();
-
-                    stack.pop();
-                }
-            }
+            ChromaSkyBillboard.render(context);
         });
 
         /* The procedural animator poses actor arms from the film's use state
