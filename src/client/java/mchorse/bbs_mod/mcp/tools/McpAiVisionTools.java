@@ -1,7 +1,6 @@
 package mchorse.bbs_mod.mcp.tools;
 
 import com.google.gson.JsonObject;
-import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.mcp.McpDispatcher;
 import mchorse.bbs_mod.mcp.McpProtocol;
 import mchorse.bbs_mod.mcp.McpTool;
@@ -10,6 +9,7 @@ import mchorse.bbs_mod.mcp.agent.McpAgentManager;
 import mchorse.bbs_mod.mcp.agent.McpAgentPlayer;
 import mchorse.bbs_mod.mcp.vision.McpCameraPose;
 import mchorse.bbs_mod.mcp.vision.McpSightQuery;
+import mchorse.bbs_mod.mcp.vision.McpStudioPreviewRenderer;
 import mchorse.bbs_mod.mcp.vision.McpVisionRenderer;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.server.MinecraftServer;
@@ -28,7 +28,7 @@ public class McpAiVisionTools
     {
         registry.register(new McpTool(
             "bbs_render",
-            "Unified render & perception tool: capture an offscreen film camera frame (frame), stitch a multi-tick contact sheet (storyboard), capture AI vision (vision), take a user screenshot (screen), or query block/entity sight rays (sight).",
+            "Unified render & perception tool: capture an offscreen film camera frame (frame), stitch a multi-tick contact sheet (storyboard), capture AI vision (vision), render isolated studio form/model previews (form_preview, model_preview), take a user screenshot (screen), or query block/entity sight rays (sight).",
             false,
             renderSchema(),
             McpAiVisionTools::handleRender
@@ -48,6 +48,10 @@ public class McpAiVisionTools
                 return BbsDirectorClientTools.captureStoryboard(args);
             case "vision":
                 return handleVision(args);
+            case "form_preview":
+                return McpStudioPreviewRenderer.handleFormPreview(args);
+            case "model_preview":
+                return McpStudioPreviewRenderer.handleModelPreview(args);
             case "screen":
                 return BbsClientTools.captureUserScreen();
             case "sight":
@@ -186,13 +190,7 @@ public class McpAiVisionTools
     {
         try
         {
-            Path base = BBSMod.getGameFolder() != null ? BBSMod.getGameFolder().toPath().toAbsolutePath().normalize() : Path.of("").toAbsolutePath().normalize();
-            Path resolved = base.resolve(rawPath).normalize();
-
-            if (!resolved.startsWith(base))
-            {
-                throw new IllegalArgumentException("savePath must stay inside game folder: " + rawPath);
-            }
+            Path resolved = McpToolHelpers.resolveGameSafePath(rawPath);
 
             if (resolved.getParent() != null)
             {
@@ -218,11 +216,21 @@ public class McpAiVisionTools
     {
         JsonObject schema = MinecraftServerTools.schema(
             new String[] {"action"},
-            "action", "string", "frame | storyboard | vision | screen | sight",
-            "id", "string", "Film ID (frame, storyboard, vision/sight film_camera)",
+            "action", "string", "frame | storyboard | vision | form_preview | model_preview | screen | sight",
+            "id", "string", "Film ID (frame, storyboard, vision/sight film_camera, form_preview)",
             "filmId", "string", "Alias for id",
             "source", "string", "ai_eye | free | film_camera | orbit (vision/sight, default ai_eye)",
-            "tick", "integer", "Film tick (frame; optional for vision/sight)",
+            "replayIndex", "integer", "Replay index for form_preview (default 0)",
+            "formPath", "string", "Optional BodyPart formPath for form_preview",
+            "formData", "string", "Optional raw SNBT formData for form_preview",
+            "model", "string", "Model key for model_preview or form_preview",
+            "animation", "string", "Optional animation clip name to evaluate in model_preview",
+            "angle", "string", "Studio preview preset: three_quarter | front | back | left | right | top | bottom | sheet",
+            "focusBone", "string", "Optional bone name to frame in form_preview/model_preview",
+            "showPivots", "boolean", "Render bone/pivot XYZ gizmo axes in studio preview (default false)",
+            "showWireframe", "boolean", "Render cube wireframe outlines in studio preview (default false)",
+            "showBounds", "boolean", "Render overall bounding box in studio preview (default false)",
+            "tick", "integer", "Film/animation tick (frame, vision/sight, form_preview, model_preview)",
             "start", "integer", "Storyboard start tick when ticks omitted (default 0)",
             "end", "integer", "Storyboard end tick when ticks omitted (default 60)",
             "step", "integer", "Storyboard step ticks when ticks omitted (default 15)",

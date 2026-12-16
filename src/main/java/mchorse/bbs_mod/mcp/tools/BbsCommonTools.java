@@ -901,7 +901,12 @@ public class BbsCommonTools
                 : null;
             String action = McpToolHelpers.optionalString(stepArgs, "action", "").toLowerCase();
 
-            if ("bbs_form".equals(toolName) && action.startsWith("morph_"))
+            if ("bbs_form".equals(toolName) && (action.startsWith("morph_") || "preview".equals(action)))
+            {
+                return false;
+            }
+
+            if ("bbs_model".equals(toolName) && "preview".equals(action))
             {
                 return false;
             }

@@ -132,6 +132,13 @@ public class UIModelEditorPanel extends UIDataDashboardPanel<ModelConfig>
     /** Keep the undo stack through the next fill — a live reload re-bind, not a navigation. */
     private boolean preserveUndo;
 
+    /** Bracketed MCP undo task snapshot when bbs_session task_begin/task_end wraps model edits. */
+    private boolean mcpUndoTaskActive;
+    private String mcpUndoTaskLabel = "MCP Model Edit";
+    private String mcpUndoTaskModelId;
+    private MapType mcpUndoTaskModelBefore;
+    private MapType mcpUndoTaskConfigBefore;
+
     public UIModelEditorPanel(UIDashboard dashboard)
     {
         super(dashboard);
@@ -698,6 +705,105 @@ public class UIModelEditorPanel extends UIDataDashboardPanel<ModelConfig>
         if (this.undoHandler != null)
         {
             this.undoHandler.getUndoManager().markLastUndoNoMerging();
+        }
+    }
+
+
+    public void beginMcpUndoTask(String label)
+    {
+        this.mcpUndoTaskActive = true;
+        this.mcpUndoTaskLabel = (label != null && !label.isEmpty()) ? label : "MCP Model Edit";
+        this.mcpUndoTaskModelId = this.bound != null ? this.bound.id : null;
+        this.mcpUndoTaskModelBefore = (this.bound != null && this.bound.getModel() instanceof Model live) ? live.toData() : null;
+        this.mcpUndoTaskConfigBefore = this.data != null ? this.data.toData().asMap() : null;
+    }
+
+
+    public void endMcpUndoTask()
+    {
+        if (!this.mcpUndoTaskActive)
+        {
+            return;
+        }
+
+        this.mcpUndoTaskActive = false;
+
+        if (this.bound != null
+            && this.mcpUndoTaskModelId != null
+            && this.mcpUndoTaskModelId.equals(this.bound.id)
+            && this.mcpUndoTaskModelBefore != null
+            && this.bound.getModel() instanceof Model live)
+        {
+            MapType modelAfter = live.toData();
+            MapType configAfter = this.data != null ? this.data.toData().asMap() : null;
+
+            if (!this.mcpUndoTaskModelBefore.equals(modelAfter)
+                || (this.mcpUndoTaskConfigBefore != null && configAfter != null && !this.mcpUndoTaskConfigBefore.equals(configAfter)))
+            {
+                this.pushModelEdit(new ModelEditUndo(
+                    this,
+                    this.mcpUndoTaskLabel,
+                    null,
+                    this.mcpUndoTaskModelBefore,
+                    modelAfter,
+                    this.mcpUndoTaskConfigBefore,
+                    configAfter,
+                    null,
+                    null
+                ));
+                this.closeModelEdit();
+            }
+        }
+
+        this.mcpUndoTaskModelId = null;
+        this.mcpUndoTaskModelBefore = null;
+        this.mcpUndoTaskConfigBefore = null;
+    }
+
+
+    public void onExternalModelReloaded(String modelId, String label, MapType modelBefore, MapType configBefore, ModelInstance reloaded)
+    {
+        if (this.bound == null || modelId == null || !modelId.equals(this.bound.id))
+        {
+            return;
+        }
+
+        if (reloaded == null)
+        {
+            this.fill(null);
+
+            return;
+        }
+
+        if (this.mcpUndoTaskActive && this.mcpUndoTaskModelBefore == null && modelBefore != null)
+        {
+            this.mcpUndoTaskModelId = modelId;
+            this.mcpUndoTaskModelBefore = modelBefore;
+            this.mcpUndoTaskConfigBefore = configBefore;
+        }
+
+        this.preserveUndo = true;
+        this.bound = reloaded;
+        this.fill(reloaded.config);
+
+        if (!this.mcpUndoTaskActive && modelBefore != null && reloaded.getModel() instanceof Model live)
+        {
+            MapType modelAfter = live.toData();
+            MapType configAfter = reloaded.config != null ? reloaded.config.toData().asMap() : null;
+
+            this.pushModelEdit(new ModelEditUndo(
+                this,
+                (label != null && !label.isEmpty()) ? label : "MCP Model Edit",
+                null,
+                modelBefore,
+                modelAfter,
+                configBefore,
+                configAfter,
+                null,
+                null
+            ));
+            this.closeModelEdit();
+            this.modelDirty = false;
         }
     }
 

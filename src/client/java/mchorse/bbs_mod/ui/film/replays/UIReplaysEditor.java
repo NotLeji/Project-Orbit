@@ -442,6 +442,51 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
         }
     }
 
+    public void syncFromFilm(Film film)
+    {
+        if (film == null || film != this.film)
+        {
+            this.setFilm(film);
+
+            return;
+        }
+
+        String previousId = this.replay != null ? this.replay.getId() : null;
+        List<Replay> replays = film.replays.getList();
+        Replay current = null;
+
+        if (previousId != null && !previousId.isEmpty())
+        {
+            for (Replay candidate : replays)
+            {
+                if (previousId.equals(candidate.getId()))
+                {
+                    current = candidate;
+
+                    break;
+                }
+            }
+        }
+
+        if (current == null && !replays.isEmpty())
+        {
+            current = replays.get(0);
+        }
+
+        this.replaysList.replays.refreshReplayList();
+
+        String searchText = this.replaysList.search.getText();
+
+        if (searchText != null && !searchText.isEmpty())
+        {
+            this.replaysList.replays.filter(searchText);
+        }
+
+        this.setReplay(current, false, OrbitReaction.KEEP, true);
+        this.replaysList.replays.selectIfVisible(this.replay);
+    }
+
+
     public void setFilm(Film film)
     {
         this.expandedTracksByReplay.clear();
@@ -567,6 +612,12 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
 
     public void setReplay(Replay replay, boolean select, OrbitReaction orbit)
     {
+        this.setReplay(replay, select, orbit, false);
+    }
+
+
+    public void setReplay(Replay replay, boolean select, OrbitReaction orbit, boolean forceRefresh)
+    {
         /* Guard against re-entry: scrollToReplay() below picks the replay in the list,
          * which fires the list's selection callback and calls setReplay() again. The
          * outermost call owns the orbit reaction, so the nested call is redundant and
@@ -578,7 +629,7 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
 
         /* Toggling additional replays into a multi-selection keeps the same primary replay,
          * so skip rebuilding the timeline when nothing about the primary selection changed. */
-        if (!select && replay != null && replay == this.replay)
+        if (!forceRefresh && !select && replay != null && replay == this.replay)
         {
             return;
         }

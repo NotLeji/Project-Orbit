@@ -17,6 +17,7 @@ import mchorse.bbs_mod.mcp.vision.McpSightQuery;
 import mchorse.bbs_mod.mcp.vision.McpVisionRenderer;
 import mchorse.bbs_mod.physics.client.scene.FilmScenes;
 import mchorse.bbs_mod.physics.client.scene.SceneStatus;
+import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.Clips;
@@ -642,6 +643,36 @@ public class McpWorkspace
             return this.getCurrentCameraPose(McpCameraPose.DEFAULT_WIDTH, McpCameraPose.DEFAULT_HEIGHT);
         }
 
+        if (basePose.isRenderAiFilm())
+        {
+            String requestedFilmId = basePose.getFilmId();
+
+            if (requestedFilmId != null && !requestedFilmId.isEmpty()
+                && (this.activeFilm == null || !requestedFilmId.equals(this.activeFilmId)))
+            {
+                Film loaded = McpToolHelpers.loadFilmOrThrow(requestedFilmId);
+
+                if (loaded != null)
+                {
+                    this.openFilm(loaded);
+                }
+            }
+            else if (this.controller == null)
+            {
+                Film fallback = this.findOpenUserFilm();
+
+                if (fallback != null)
+                {
+                    this.openFilm(fallback);
+                }
+            }
+
+            if (this.controller != null && basePose.getTick() >= 0)
+            {
+                this.seek(basePose.getTick(), this.subTick);
+            }
+        }
+
         String mode = basePose.getMode();
 
         if ("film_camera".equals(mode))
@@ -678,6 +709,15 @@ public class McpWorkspace
         }
 
         return basePose;
+    }
+
+
+    private Film findOpenUserFilm()
+    {
+        UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
+        UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
+
+        return panel != null ? panel.getData() : null;
     }
 
 

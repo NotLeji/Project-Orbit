@@ -18,6 +18,7 @@ import mchorse.bbs_mod.forms.forms.BodyPart;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.MobForm;
 import mchorse.bbs_mod.forms.forms.ModelForm;
+import mchorse.bbs_mod.forms.values.ValueModelTransformationMode;
 import mchorse.bbs_mod.mcp.McpDispatcher;
 import mchorse.bbs_mod.mcp.McpProtocol;
 import mchorse.bbs_mod.mcp.McpTool;
@@ -25,6 +26,7 @@ import mchorse.bbs_mod.mcp.McpToolRegistry;
 import mchorse.bbs_mod.physics.forms.PhysicsForms;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
+import mchorse.bbs_mod.settings.values.base.BaseValueBasic;
 import mchorse.bbs_mod.settings.values.core.ValuePose;
 import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.utils.clips.Clip;
@@ -34,7 +36,9 @@ import mchorse.bbs_mod.utils.keyframes.factories.IKeyframeFactory;
 import mchorse.bbs_mod.utils.pose.Pose;
 import mchorse.bbs_mod.utils.pose.PoseTransform;
 import mchorse.bbs_mod.utils.pose.Transform;
+import net.minecraft.client.render.model.json.ModelTransformationMode;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -47,12 +51,24 @@ public class BbsAnimationMcpTools
     {
         registry.register(new McpTool(
             "bbs_form",
-            "Unified form, model, body-part, and morph manager: list/inspect form types and installed models, inspect/replace/edit replay forms and properties, manage BodyParts hierarchy, or control player morphs.",
+            "Unified form, model, body-part, preview, and morph manager: list/inspect form types and installed models, inspect/replace/edit/copy replay forms and properties, render isolated studio previews, manage BodyParts hierarchy, or control player morphs.",
             true,
             formSchema(),
             (args) ->
             {
                 String action = McpToolHelpers.optionalString(args, "action", "").toLowerCase();
+
+                if ("preview".equals(action))
+                {
+                    McpToolHelpers.ClientFormPreviewBridge preview = McpToolHelpers.getClientFormPreviewBridge();
+
+                    if (preview == null)
+                    {
+                        throw new IllegalStateException("Form studio preview requires a running Minecraft client");
+                    }
+
+                    return preview.previewForm(args);
+                }
 
                 if (action.startsWith("morph_"))
                 {
@@ -80,24 +96,7 @@ public class BbsAnimationMcpTools
 
     public static Form resolveForm(Form root, String formPath)
     {
-        if (root == null)
-        {
-            throw new IllegalStateException("Replay has no form");
-        }
-
-        if (formPath == null || formPath.isEmpty())
-        {
-            return root;
-        }
-
-        Form nested = FormUtils.getForm(root, formPath);
-
-        if (nested == null)
-        {
-            throw new IllegalArgumentException("Form not found at path: " + formPath);
-        }
-
-        return nested;
+        return McpToolHelpers.resolveForm(root, formPath);
     }
 
 
@@ -126,7 +125,20 @@ public class BbsAnimationMcpTools
 
         prop.preNotify();
 
-        if (prop instanceof ValueString vs && valueEl != null && valueEl.isJsonPrimitive())
+        List<String> validEnums = getValidEnumValues(prop);
+
+        if (validEnums != null)
+        {
+            String rawEnum = valueEl != null && valueEl.isJsonPrimitive() ? valueEl.getAsString() : "";
+
+            if (!validEnums.contains(rawEnum))
+            {
+                throw new IllegalArgumentException("Invalid value '" + rawEnum + "' for property '" + key + "'. Valid values: " + validEnums);
+            }
+
+            prop.fromData(new StringType(rawEnum));
+        }
+        else if (prop instanceof ValueString vs && valueEl != null && valueEl.isJsonPrimitive())
         {
             vs.set(valueEl.getAsString());
         }
@@ -153,6 +165,41 @@ public class BbsAnimationMcpTools
         }
 
         prop.postNotify();
+    }
+
+
+    public static List<String> getValidEnumValues(BaseValue prop)
+    {
+        if (prop instanceof ValueModelTransformationMode)
+        {
+            List<String> values = new ArrayList<>();
+
+            for (ModelTransformationMode mode : ModelTransformationMode.values())
+            {
+                values.add(mode.asString());
+            }
+
+            return values;
+        }
+
+        if (prop instanceof BaseValueBasic<?> basic && basic.get() instanceof Enum<?> enumVal)
+        {
+            Object[] constants = enumVal.getDeclaringClass().getEnumConstants();
+
+            if (constants != null)
+            {
+                List<String> values = new ArrayList<>();
+
+                for (Object c : constants)
+                {
+                    values.add(((Enum<?>) c).name().toLowerCase());
+                }
+
+                return values;
+            }
+        }
+
+        return null;
     }
 
 
@@ -434,6 +481,8 @@ public class BbsAnimationMcpTools
                 return inspectReplayForm(args);
             case "set":
                 return setReplayForm(args);
+            case "copy_to":
+                return copyReplayForm(args);
             case "parts_list":
                 return handleBodyPartsAction(args, "list");
             case "part_add":
@@ -483,7 +532,7 @@ public class BbsAnimationMcpTools
 
         for (BaseValue value : target.getAll())
         {
-            props.addProperty(value.getId(), DataToString.toString(value.toData(), true));
+            props.addProperty(value.getId(), McpToolHelpers.dataToString(value.toData()));
         }
 
         out.add("properties", props);
@@ -523,7 +572,7 @@ public class BbsAnimationMcpTools
         }
 
         target = resolveForm(target, formPath);
-        applyCommonFormArgs(target, args);
+        applyCommonFormArgs(target, args, true);
 
         if (args.has("properties") && args.get("properties").isJsonObject())
         {
@@ -538,6 +587,85 @@ public class BbsAnimationMcpTools
         out.addProperty("formPath", formPath == null ? "" : formPath);
         out.addProperty("formType", target.getFormId());
         out.addProperty("saved", true);
+
+        return out;
+    }
+
+
+    private static JsonObject copyReplayForm(JsonObject args)
+    {
+        Film film = McpToolHelpers.resolveFilm(args);
+        String filmId = film.getId();
+        int sourceIndex = MinecraftServerTools.requireInt(args, "sourceReplayIndex");
+        Replay sourceReplay = requireReplay(film, sourceIndex);
+        String sourceFormPath = optionalString(args, "sourceFormPath");
+        String targetFormPath = optionalString(args, "targetFormPath");
+        Form sourceForm = resolveForm(sourceReplay.form.get(), sourceFormPath);
+
+        List<Integer> targets = new ArrayList<>();
+
+        if (args.has("targetIndices") && args.get("targetIndices").isJsonArray())
+        {
+            for (JsonElement el : args.getAsJsonArray("targetIndices"))
+            {
+                targets.add(el.getAsInt());
+            }
+        }
+        else if (hasArg(args, "category"))
+        {
+            String cat = Replay.normalizeCategory(args.get("category").getAsString());
+            List<Replay> all = film.replays.getList();
+
+            for (int i = 0; i < all.size(); i++)
+            {
+                if (i != sourceIndex && cat.equals(Replay.normalizeCategory(all.get(i).category.get())))
+                {
+                    targets.add(i);
+                }
+            }
+        }
+        else
+        {
+            throw new IllegalArgumentException("Missing required targetIndices array or category filter");
+        }
+
+        JsonArray applied = new JsonArray();
+
+        for (int idx : targets)
+        {
+            Replay targetReplay = requireReplay(film, idx);
+            Form copied = FormUtils.copy(sourceForm);
+
+            if (targetFormPath == null || targetFormPath.isEmpty())
+            {
+                targetReplay.form.set(copied);
+            }
+            else
+            {
+                int slash = targetFormPath.lastIndexOf('/');
+                Form parent = slash < 0 ? targetReplay.form.get() : resolveForm(targetReplay.form.get(), targetFormPath.substring(0, slash));
+                String seg = slash < 0 ? targetFormPath : targetFormPath.substring(slash + 1);
+                BodyPart part = McpToolHelpers.resolveBodyPart(parent, seg);
+
+                if (part == null)
+                {
+                    throw new IllegalArgumentException("Target BodyPart not found at path: " + targetFormPath + " on replay " + idx);
+                }
+
+                part.setForm(copied);
+            }
+
+            applied.add(idx);
+        }
+
+        boolean saved = McpToolHelpers.saveFilm(filmId, film);
+
+        JsonObject out = new JsonObject();
+        out.addProperty("filmId", filmId);
+        out.addProperty("sourceReplayIndex", sourceIndex);
+        out.addProperty("copiedCount", applied.size());
+        out.add("targetIndices", applied);
+        out.addProperty("saved", saved);
 
         return out;
     }
@@ -590,7 +718,7 @@ public class BbsAnimationMcpTools
     }
 
 
-    private static void applyCommonFormArgs(Form target, JsonObject args)
+    private static void applyCommonFormArgs(Form target, JsonObject args, boolean applyTransform)
     {
         if (target instanceof ModelForm mf)
         {
@@ -634,7 +762,7 @@ public class BbsAnimationMcpTools
             }
         }
 
-        if (hasArg(args, "scale"))
+        if (applyTransform && hasArg(args, "scale"))
         {
             Transform copy = target.transform.get().copy();
             JsonElement s = args.get("scale");
@@ -657,7 +785,7 @@ public class BbsAnimationMcpTools
             target.transform.set(copy);
         }
 
-        if (args.has("transform") && args.get("transform").isJsonObject())
+        if (applyTransform && args.has("transform") && args.get("transform").isJsonObject())
         {
             Transform copy = target.transform.get().copy();
             applyTransform(copy, args.getAsJsonObject("transform"), !optionalBool(args, "radians", false));
@@ -690,7 +818,21 @@ public class BbsAnimationMcpTools
             {
                 JsonObject p = new JsonObject();
                 p.addProperty("valueClass", value.getClass().getSimpleName());
-                p.addProperty("default", DataToString.toString(value.toData(), true));
+                p.addProperty("default", McpToolHelpers.dataToString(value.toData()));
+                List<String> validEnums = getValidEnumValues(value);
+
+                if (validEnums != null)
+                {
+                    JsonArray enumArr = new JsonArray();
+
+                    for (String valid : validEnums)
+                    {
+                        enumArr.add(valid);
+                    }
+
+                    p.add("validValues", enumArr);
+                }
+
                 props.add(value.getId(), p);
             }
 
@@ -1134,7 +1276,7 @@ public class BbsAnimationMcpTools
                 throw new IllegalArgumentException("Unknown formType: " + formType);
             }
 
-            applyCommonFormArgs(child, args);
+            applyCommonFormArgs(child, args, false);
 
             if (args.has("properties") && args.get("properties").isJsonObject())
             {
@@ -1157,8 +1299,7 @@ public class BbsAnimationMcpTools
         }
 
         String partId = MinecraftServerTools.requireString(args, "partId");
-        BaseValue rawPart = parent.parts.get(partId);
-        BodyPart part = rawPart instanceof BodyPart bp ? bp : null;
+        BodyPart part = McpToolHelpers.resolveBodyPart(parent, partId);
 
         if (part == null)
         {
@@ -1171,7 +1312,7 @@ public class BbsAnimationMcpTools
 
             if (part.getForm() != null)
             {
-                applyCommonFormArgs(part.getForm(), args);
+                applyCommonFormArgs(part.getForm(), args, false);
 
                 if (args.has("properties") && args.get("properties").isJsonObject())
                 {
@@ -1360,23 +1501,27 @@ public class BbsAnimationMcpTools
     private static JsonObject formSchema()
     {
         JsonObject schema = MinecraftServerTools.schema(new String[] {"action"},
-            "action", "string", "types | models | model_inspect | inspect | set | parts_list | part_add | part_set | part_remove | part_reorder | morph_get | morph_set | morph_clear",
+            "action", "string", "types | models | model_inspect | inspect | set | copy_to | preview | parts_list | part_add | part_set | part_remove | part_reorder | morph_get | morph_set | morph_clear",
             "id", "string", "Film ID (optional if a film is currently open)",
             "replayIndex", "integer", "Replay index (default 0)",
-            "formPath", "string", "Optional nested body-part form path (e.g. '0' or 'head/0')",
+            "sourceReplayIndex", "integer", "Source replay index for copy_to",
+            "category", "string", "Optional target replay category for copy_to (when targetIndices omitted)",
+            "formPath", "string", "Optional nested body-part form path (supports stable partId or 0-based numeric index, e.g. '0' or 'partId/0')",
+            "sourceFormPath", "string", "Optional nested source form path for copy_to",
+            "targetFormPath", "string", "Optional nested target form path for copy_to",
             "parentPath", "string", "Optional parent body-part path for parts_* actions",
-            "partId", "string", "Stable BodyPart ID (part_set/part_remove/part_reorder)",
+            "partId", "string", "BodyPart stable ID or 0-based numeric index (part_set/part_remove/part_reorder)",
             "type", "string", "Form type ID (for types schema query, set replace, or formType alias)",
             "formType", "string", "Registered form type for part_add (e.g. bbs:item, bbs:point_light, bbs:model)",
             "query", "string", "Case-insensitive filter substring for models",
             "limit", "integer", "Max results for models (default 100)",
-            "model", "string", "Model key (model_inspect, set, or morph_set)",
+            "model", "string", "Model key (model_inspect, set, preview, or morph_set)",
             "texture", "string", "Model texture link path (set)",
             "visible", "boolean", "Form visibility (set / part_*)",
             "name", "string", "Form display name",
             "color", "string", "Color hex string or ARGB integer (set)",
             "replace", "boolean", "Force replacing existing form when setting (set)",
-            "formData", "string", "Full serialized Form SNBT string (set)",
+            "formData", "string", "Full serialized Form SNBT string (set or preview)",
             "form", "string", "Serialized Form SNBT string (morph_set)",
             "target", "string", "ai (default) | user (for morph_*)",
             "includeRawData", "boolean", "Include full SNBT dump in inspect (default false)",
@@ -1386,11 +1531,21 @@ public class BbsAnimationMcpTools
             "inheritRotation", "boolean", "Inherit parent rotation (default true)",
             "inheritScale", "boolean", "Inherit parent scale (default true)",
             "radians", "boolean", "Interpret transform rotate as radians (default false)",
-            "index", "integer", "Target index (part_reorder)"
+            "index", "integer", "Target index (part_reorder)",
+            "angle", "string", "Studio preview camera preset: three_quarter (default) | front | back | left | right | top | bottom | sheet",
+            "focusBone", "string", "Optional bone name to center and frame in preview",
+            "tick", "integer", "Optional film/animation tick to evaluate before preview",
+            "showPivots", "boolean", "Render bone/pivot XYZ gizmo axes in preview (default false)",
+            "showWireframe", "boolean", "Render cube wireframe outlines in preview (default false)",
+            "showBounds", "boolean", "Render overall bounding box in preview (default false)",
+            "width", "integer", "Preview image width in pixels (default 512)",
+            "height", "integer", "Preview image height in pixels (default 512)",
+            "savePath", "string", "Optional game-folder relative PNG output path for preview"
         );
         JsonObject props = schema.getAsJsonObject("properties");
         McpToolHelpers.addObjectProp(props, "properties", "Key->value property overrides applied via Form property system (e.g. {color: '#FFFFFFFF', intensity: 2.0})");
-        McpToolHelpers.addObjectProp(props, "transform", "Form or BodyPart transform: {translate: [x,y,z], rotate: [x,y,z], scale: [x,y,z]}");
+        McpToolHelpers.addObjectProp(props, "transform", "Form or BodyPart transform: {translate: [x,y,z], rotate: [x,y,z], scale: [x,y,z]} (in part_add/part_set applies to BodyPart only)");
+        McpToolHelpers.addArrayProp(props, "targetIndices", "integer", "Target replay indices for copy_to");
 
         return schema;
     }

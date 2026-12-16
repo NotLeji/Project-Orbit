@@ -43,7 +43,8 @@ Actions:
 - `duplicate`: `clipIndex*` (or `index`), `tickOffset` (opt shift) — Duplicate clip onto same timeline.
 - `path`: Camera `PathClip` point management via `subAction*` (`list|add|set|remove|reorder|set_interp`), `clipIndex*`, `index`, `toIndex`, `x/y/z/yaw/pitch/roll/fov`, `pointInterp`, `angleInterp`.
 - `envelope`: Fade envelope via `subAction*` (`get|set`), `clipIndex*`, `enabled`, `mode` (`0|1|2`), `fadeIn`, `fadeOut`, `pre`, `post`, `keyframes`, `points` (`[{tick*, value*, interp?}]`).
-- `clip_keyframe`: Clip-relative keyframes (`list|add|delete` via `subAction*`), `clipIndex*`, `channel*`, `tick` (**clip-relative** `0..duration`), `value`, `keyframeIndex` (for `delete`). Used for `PovClip` 28 channels and `pov_actions` (e.g. `executed_text`).
+- `mask`: `ColorClip` multi-mask & Pen/Bezier path mask management via `subAction*` (`list|add|set|remove|reorder|smooth_path|clear`), `clipIndex*`, optional `tick` (clip-relative; keys `masksChannel` when set), `index`, `toIndex`, `title`, `shape` (`ELLIPSE|RECTANGLE|LINEAR|PATH`), `blendMode` (`ADD|SUBTRACT|INTERSECT`), `invert`, `centerX/centerY` (`0..1`), `sizeX/sizeY` (`0..4`), `rotation` (deg), `feather` (`0..4`), `opacity` (`0..1`), `closed`, `nodeIndex`, `smoothness` (`0..2`).
+- `clip_keyframe`: Clip-relative keyframes (`list|add|delete` via `subAction*`), `clipIndex*`, `channel*`, `tick` (**clip-relative** `0..duration`), `value`, `keyframeIndex` (for `delete`). Used for `PovClip` 28 channels, `ColorClip` (`masks`, `liftIntensity`, etc.), and `pov_actions` (e.g. `executed_text`).
 - `audio_assets`: List audio assets under `assets:sounds` and `assets:audio`.
 
 ### Exact 40 Interpolation Keys (All Lowercase)
@@ -78,7 +79,7 @@ Actions:
 
 Read-only capture tool (`isMutating=false`; `screen` checks `mcpAllowUserControl=true`):
 - `frame`: `tick` (default active cursor), `id` — Seek offscreen `film_camera` to exact `tick` and return PNG + metadata.
-- `storyboard`: `id`, `ticks` (1..16 int array) OR `start` (0), `end` (60), `step` (15), `cameraPov` (bool, default `true`), `cellWidth` (`120..640`) — Stitch up to 16 offscreen frames into contact sheet PNG.
+- `storyboard`: `id`, `ticks` (1..16 int array) OR `start` (0), `end` (60), `step` (15), `cameraPov` (bool, default `true`), `cellWidth` (`120..640`) — Stitch up to 16 offscreen frames into contact sheet PNG. Prefer over multiple `frame` calls.
 - `vision`: `source` (`ai_eye` [default] | `free` | `film_camera` | `orbit`), `x/y/z/yaw/pitch/roll/fov`, `width`/`height`, `filmId`/`id`, `tick` (defaults to `-1` = cursor when omitted; explicit `0` renders tick 0!), `includeAiFilm`, `hideAiAvatar`, `savePath`.
 - `screen`: Capture user game framebuffer PNG (requires `mcpAllowUserControl=true`).
 - `sight`: Spatial block/entity raycast + 2D screen bounds (`maxDistance`, default `64`) without GPU readback.
@@ -97,6 +98,15 @@ Read-only capture tool (`isMutating=false`; `screen` checks `mcpAllowUserControl
 
 ## 7. UI, Settings, Session & Batch (`bbs_ui`, `bbs_session`, `bbs_batch`)
 
-- `bbs_ui`: `action*` (`state | open_dashboard | sync | placement | settings_get | settings_set`). `open_dashboard` accepts `panel`: `film | morphing | model_blocks | particles | model_editor | textures | audio`. `sync` pushes disk/live film updates across `UIFilmPanel`, `McpWorkspace`, and active world controllers. `placement` controls the Film Placement tab (`enabled`, `brushMode`, `radius`, `count`, `spacing`, `snapToSurface`, `reseed`, `yaw`, `pitch`, `rotationStep`, `rotate`, `faceCamera`, `resetOrientation`, `placeAtCurrentTick`, `sourceMode`, `cloneReplayIndex`, `formId`/`model`, `x/y/z`, `stamp`; requires `mcpAllowUserControl`), and `state` includes active `placement` telemetry. `settings_get` / `settings_set` manage non-`mcp` BBS settings (token redacted).
+- `bbs_ui`: `action*` (`state | open_dashboard | sync | placement | settings_get | settings_set | thumbnail_cache`).
+  - `state` includes active `placement` telemetry and Replay Editor multi-selection (`replayEditorSelected`, `selectedReplayIndices`).
+  - `open_dashboard` accepts `panel`: `film | morphing | model_blocks | particles | model_editor | textures | audio`.
+  - `sync` pushes disk/live film updates across `UIFilmPanel`, `McpWorkspace`, and active world controllers.
+  - `placement` controls the Film Placement tab (`enabled`, `brushMode`, `radius`, `count`, `spacing`, `snapToSurface`, `reseed`, `yaw`, `pitch`, `rotationStep`, `rotate`, `faceCamera`, `resetOrientation`, `placeAtCurrentTick`, `sourceMode`, `cloneReplayIndex`, `formId`/`model`, `x/y/z`, `stamp`; requires `mcpAllowUserControl`).
+  - `thumbnail_cache`: `subAction*` (`stats | clear`) — Inspect or clear the texture/model thumbnail cache.
+  - `settings_get` / `settings_set` manage non-`mcp` BBS settings (token redacted).
 - `bbs_session`: `action` (`status` [default] | `guide` | `task_begin` | `task_end`), `topic` (`overview | film-camera-export | actors-animation-pov | world-lights-physics | ai-player-workspace-vision`), `label` (optional undo task label for `task_begin`).
-- `bbs_batch`: `steps*`: `[{tool*, arguments?: object}]` with `$prev.<key>` and `$step[i].<key>` substitution. Main-thread steps run in a single pass and coalesce film disk writes + UI syncs until the batch finishes. Blocks nested `bbs_batch`.
+- `bbs_batch`: `steps*`: `[{tool*, arguments?: object}]`.
+  - **Variable chaining:** Any string value `$prev.<key>` or `$step[i].<key>` (0-based) inside `arguments` (including nested objects/arrays) is substituted with that top-level key's exact JSON value from the referenced step's output.
+  - **Coalesced fast-path:** Pure film/client batches run inline in a single main-thread pass and coalesce disk saves + UI syncs until completion (automatically flushing before any `bbs_render` or `bbs_export` step). Server/async tools (`mc_*`, `bbs_form:morph_*`, `bbs_scene` non-`assets`, `bbs_actor:bake`) still run inside `bbs_batch` in one round-trip, off the inline fast-path.
+  - **Limits:** Nested `bbs_batch` throws. Under `mcpReadOnly=true`, any mutating step inside a batch is blocked. Never mix `bbs_export` into a build/preview batch.

@@ -99,9 +99,9 @@ public class McpProtocolTest
 
             JsonObject resListJson = JsonParser.parseString(resListResp.body()).getAsJsonObject();
 
-            if (resListJson.getAsJsonObject("result").getAsJsonArray("resources").size() != 5)
+            if (resListJson.getAsJsonObject("result").getAsJsonArray("resources").size() != 6)
             {
-                throw new AssertionError("Expected 5 bundled guide resources, got: " + resListResp.body());
+                throw new AssertionError("Expected 6 bundled guide resources, got: " + resListResp.body());
             }
 
             for (McpGuide.GuideEntry guide : McpGuide.getGuides())

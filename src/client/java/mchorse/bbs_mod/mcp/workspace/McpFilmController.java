@@ -109,6 +109,13 @@ public class McpFilmController extends BaseFilmController
 
 
     @Override
+    public boolean protectsFromEvaluationBudget(Replay replay, IEntity entity)
+    {
+        return true;
+    }
+
+
+    @Override
     public void render(WorldRenderContext context)
     {
         if (!McpVisionRenderer.isRendering())
@@ -116,6 +123,8 @@ public class McpFilmController extends BaseFilmController
             return;
         }
 
+        float transition = this.paused ? this.subTickTransition : context.tickCounter().getTickDelta(false);
+        this.startRenderFrame(transition);
         super.render(context);
     }
 }
