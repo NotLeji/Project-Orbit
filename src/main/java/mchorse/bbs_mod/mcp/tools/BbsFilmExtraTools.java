@@ -18,6 +18,7 @@ import mchorse.bbs_mod.mcp.McpTool;
 import mchorse.bbs_mod.mcp.McpToolRegistry;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
+import mchorse.bbs_mod.utils.categories.Categories;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.interps.IInterp;
 import mchorse.bbs_mod.utils.interps.Interpolations;
@@ -149,7 +150,7 @@ public class BbsFilmExtraTools
         {
             String cat = args.get("category").getAsString();
             replay.category.set(cat);
-            film.replayCategories.ensure(cat);
+            ensureAndExpandCategory(film, cat);
         }
 
         String formId = McpToolHelpers.optionalString(args, "formId", "bbs:model");
@@ -204,7 +205,7 @@ public class BbsFilmExtraTools
 
         if (category != null && !category.isEmpty())
         {
-            film.replayCategories.ensure(category);
+            ensureAndExpandCategory(film, category);
         }
 
         String formId = McpToolHelpers.optionalString(args, "formId", "bbs:model");
@@ -288,7 +289,7 @@ public class BbsFilmExtraTools
         {
             String cat = args.get("category").getAsString();
             replay.category.set(cat);
-            film.replayCategories.ensure(cat);
+            ensureAndExpandCategory(film, cat);
         }
 
         applyActorFlags(replay, args);
@@ -300,6 +301,38 @@ public class BbsFilmExtraTools
         else if (McpToolHelpers.hasArg(args, "model") && replay.form.get() instanceof ModelForm mf)
         {
             mf.model.set(args.get("model").getAsString());
+        }
+    }
+
+
+    private static void ensureAndExpandCategory(Film film, String rawCategory)
+    {
+        ensureAndExpandCategory(film.replayCategories, rawCategory);
+    }
+
+
+    public static void ensureAndExpandCategory(Categories categories, String rawCategory)
+    {
+        String normalized = Replay.normalizeCategory(rawCategory);
+
+        if (normalized == null || normalized.isEmpty())
+        {
+            return;
+        }
+
+        boolean existed = categories.getByPath(normalized) != null;
+        categories.ensure(normalized);
+
+        if (!existed)
+        {
+            String cursor = normalized;
+
+            while (!cursor.isEmpty())
+            {
+                categories.setExpanded(cursor, true);
+                int slash = cursor.lastIndexOf('/');
+                cursor = slash >= 0 ? cursor.substring(0, slash) : "";
+            }
         }
     }
 
@@ -339,7 +372,7 @@ public class BbsFilmExtraTools
 
         if (targetCategory != null && !targetCategory.isEmpty())
         {
-            film.replayCategories.ensure(targetCategory);
+            ensureAndExpandCategory(film, targetCategory);
         }
 
         JsonArray createdIndices = new JsonArray();

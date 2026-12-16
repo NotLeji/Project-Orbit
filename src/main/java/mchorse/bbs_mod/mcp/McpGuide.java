@@ -16,7 +16,7 @@ import java.util.Locale;
 public class McpGuide
 {
     public static final String SERVER_INSTRUCTIONS = String.join("\n",
-        "BBS Orbit MCP Server (Minecraft 1.21.1, 20 ticks/sec, 24 consolidated Blender/Roblox-style tools).",
+        "BBS Orbit MCP Server (Minecraft 1.21.1, 20 ticks/sec, 25 consolidated Blender/Roblox-style tools).",
         "Follow this 5-phase filmmaking workflow and NEVER guess tool names, parameter keys, models, bones, or world heights:",
         "1. Discover: call bbs_session(action='status'), mc_world(action='heightmap'), bbs_form(action='models') + bbs_form(action='model_inspect') before placing actors, cameras, or poses.",
         "2. Open & Sync: call bbs_film(action='create'|'open', id). Structured mutators auto-save and live-sync McpWorkspace, UIFilmPanel, and active world film controllers; after creating a film, id is active everywhere. Never open UI or pass target='user_ui'/'user_screen' unless mcpAllowUserControl is enabled.",
@@ -32,7 +32,7 @@ public class McpGuide
             "overview",
             "bbs://guide/overview",
             "BBS MCP Overview & Workflow",
-            "5-phase filmmaking workflow across 24 unified tools, live sync rules, high-impact traps, and minimal pattern.",
+            "5-phase filmmaking workflow across 25 unified tools, live sync rules, high-impact traps, and minimal pattern.",
             "overview.md",
             List.of("start", "workflow", "skill", "main", "index")
         ),
@@ -67,6 +67,14 @@ public class McpGuide
             "mc_ai, mc_interact, mc_inventory, mc_record, offscreen bbs_render vision/sight, isolation, and pause rules.",
             "ai-player-workspace-vision.md",
             List.of("ai", "workspace", "player", "vision", "sight", "record", "isolation", "interact", "inventory")
+        ),
+        new GuideEntry(
+            "model-editor",
+            "bbs://guide/model-editor",
+            "3D Model Editor Authoring & Studio Preview Reference",
+            "bbs_model Blockbench-style bones, cubes, meshes, batch_edit, UV packing, UV-aligned texture painting, animations, config, and studio preview.",
+            "model-editor.md",
+            List.of("model", "modeling", "model_editor", "blockbench", "cube", "bone", "uv", "texture", "mesh", "studio")
         )
     );
 

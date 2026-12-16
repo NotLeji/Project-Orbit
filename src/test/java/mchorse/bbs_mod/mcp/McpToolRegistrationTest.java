@@ -124,12 +124,13 @@ public class McpToolRegistrationTest
         McpToolHelpers.setClientBakeBridge(null);
         McpToolHelpers.setClientPhysicsBridge(null);
         McpToolHelpers.setClientRecordBridge(null);
+        McpToolHelpers.setClientFormPreviewBridge(null);
 
         assertGuideCoverage(registry);
         assertNewToolBehaviors();
         assertUnifiedFilmBridgeResolution();
 
-        System.out.println("McpToolRegistrationTest PASSED (24 consolidated tools)");
+        System.out.println("McpToolRegistrationTest PASSED (25 consolidated tools)");
     }
 
 
@@ -164,15 +165,36 @@ public class McpToolRegistrationTest
         assertTool(registry, "bbs_session", false);
         assertTool(registry, "bbs_batch", true);
         assertTool(registry, "bbs_lipsync", true);
+        assertTool(registry, "bbs_model", true);
 
-        if (registry.listTools().size() != 24)
+        if (registry.listTools().size() != 25)
         {
-            throw new AssertionError("Expected 24 consolidated MCP tools, got: " + registry.listTools().size());
+            throw new AssertionError("Expected 25 consolidated MCP tools, got: " + registry.listTools().size());
         }
 
         JsonObject actorProps = registry.get("bbs_actor").getInputSchema().getAsJsonObject("properties");
         JsonObject uiProps = registry.get("bbs_ui").getInputSchema().getAsJsonObject("properties");
         JsonObject lipsyncProps = registry.get("bbs_lipsync").getInputSchema().getAsJsonObject("properties");
+        JsonObject modelProps = registry.get("bbs_model").getInputSchema().getAsJsonObject("properties");
+        JsonObject formProps = registry.get("bbs_form").getInputSchema().getAsJsonObject("properties");
+        JsonObject renderProps = registry.get("bbs_render").getInputSchema().getAsJsonObject("properties");
+
+        if (!modelProps.has("ops") || !modelProps.getAsJsonObject("action").get("description").getAsString().contains("batch_edit"))
+        {
+            throw new AssertionError("Expected bbs_model schema to expose batch_edit and ops");
+        }
+
+        if (!formProps.has("targetIndices") || !formProps.getAsJsonObject("action").get("description").getAsString().contains("copy_to")
+            || !formProps.getAsJsonObject("action").get("description").getAsString().contains("preview"))
+        {
+            throw new AssertionError("Expected bbs_form schema to expose copy_to, targetIndices, and preview");
+        }
+
+        if (!renderProps.getAsJsonObject("action").get("description").getAsString().contains("form_preview")
+            || !renderProps.getAsJsonObject("action").get("description").getAsString().contains("model_preview"))
+        {
+            throw new AssertionError("Expected bbs_render schema to expose form_preview and model_preview");
+        }
 
         if (!actorProps.has("brushMode") || !actorProps.getAsJsonObject("action").get("description").getAsString().contains("place"))
         {

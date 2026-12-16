@@ -4,13 +4,16 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import mchorse.bbs_mod.BBSMod;
+import mchorse.bbs_mod.data.DataToString;
+import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.forms.FormUtils;
+import mchorse.bbs_mod.forms.forms.BodyPart;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.mcp.McpDispatcher;
 
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +39,7 @@ public final class McpToolHelpers
     private static volatile ClientBakeBridge clientBakeBridge;
     private static volatile ClientPhysicsBridge clientPhysicsBridge;
     private static volatile ClientRecordBridge clientRecordBridge;
+    private static volatile ClientFormPreviewBridge clientFormPreviewBridge;
 
 
     public static void setFilmSaver(BiPredicate<String, MapType> saver)
@@ -236,6 +240,45 @@ public final class McpToolHelpers
     }
 
 
+    public static void setClientFormPreviewBridge(ClientFormPreviewBridge bridge)
+    {
+        clientFormPreviewBridge = bridge;
+    }
+
+
+    public static ClientFormPreviewBridge getClientFormPreviewBridge()
+    {
+        return clientFormPreviewBridge;
+    }
+
+
+    public static String dataToString(BaseType data)
+    {
+        return data == null ? "null" : DataToString.toString(data, true);
+    }
+
+
+    public static Path resolveGameSafePath(String rawPath)
+    {
+        if (rawPath == null || rawPath.isEmpty())
+        {
+            throw new IllegalArgumentException("Missing required relative path");
+        }
+
+        Path base = BBSMod.getGameFolder() != null
+            ? BBSMod.getGameFolder().toPath().toAbsolutePath().normalize()
+            : Path.of("").toAbsolutePath().normalize();
+        Path resolved = base.resolve(rawPath).normalize();
+
+        if (!resolved.startsWith(base))
+        {
+            throw new IllegalArgumentException("Path must stay inside game folder: " + rawPath);
+        }
+
+        return resolved;
+    }
+
+
     /**
      * Resolves a film from unified live state (UIFilmPanel, McpWorkspace, active world controllers)
      * before falling back to disk.
@@ -332,6 +375,62 @@ public final class McpToolHelpers
     }
 
 
+    public static BodyPart resolveBodyPart(Form parent, String partRef)
+    {
+        if (parent == null || partRef == null || partRef.isEmpty())
+        {
+            return null;
+        }
+
+        if (parent.parts.get(partRef) instanceof BodyPart exact)
+        {
+            return exact;
+        }
+
+        int index = parseNonNegativeInt(partRef);
+
+        if (index >= 0)
+        {
+            List<BodyPart> parts = parent.parts.getAllTyped();
+
+            if (index < parts.size())
+            {
+                return parts.get(index);
+            }
+        }
+
+        return null;
+    }
+
+
+    private static int parseNonNegativeInt(String value)
+    {
+        if (value == null || value.isEmpty())
+        {
+            return -1;
+        }
+
+        for (int i = 0; i < value.length(); i++)
+        {
+            char c = value.charAt(i);
+
+            if (c < '0' || c > '9')
+            {
+                return -1;
+            }
+        }
+
+        try
+        {
+            return Integer.parseInt(value);
+        }
+        catch (NumberFormatException e)
+        {
+            return -1;
+        }
+    }
+
+
     public static Form resolveForm(Form root, String formPath)
     {
         if (root == null)
@@ -344,14 +443,27 @@ public final class McpToolHelpers
             return root;
         }
 
-        Form nested = FormUtils.getForm(root, formPath);
+        Form current = root;
+        String[] segments = formPath.split("/");
 
-        if (nested == null)
+        for (String segment : segments)
         {
-            throw new IllegalArgumentException("Form not found at path: " + formPath);
+            if (segment.isEmpty())
+            {
+                continue;
+            }
+
+            BodyPart part = resolveBodyPart(current, segment);
+
+            if (part == null || part.getForm() == null)
+            {
+                throw new IllegalArgumentException("Form not found at path: " + formPath + " (unresolved segment: '" + segment + "')");
+            }
+
+            current = part.getForm();
         }
 
-        return nested;
+        return current;
     }
 
 
@@ -531,5 +643,14 @@ public final class McpToolHelpers
     public interface ClientRecordBridge
     {
         void onRecordingStopped(String filmId);
+    }
+
+
+    /**
+     * Renders an isolated studio preview PNG of a replay Form, raw SNBT formData, or model.
+     */
+    public interface ClientFormPreviewBridge
+    {
+        JsonObject previewForm(JsonObject args);
     }
 }

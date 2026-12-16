@@ -2297,7 +2297,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         }
 
         this.cameraEditor.fillData();
-        this.replayEditor.setFilm(film);
+        this.replayEditor.syncFromFilm(film);
 
         if (this.actionEditor != null)
         {

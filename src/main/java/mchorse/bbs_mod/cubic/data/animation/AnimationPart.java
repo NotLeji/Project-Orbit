@@ -2,6 +2,7 @@ package mchorse.bbs_mod.cubic.data.animation;
 
 import mchorse.bbs_mod.data.IMapSerializable;
 import mchorse.bbs_mod.data.types.BaseType;
+import mchorse.bbs_mod.data.types.DoubleType;
 import mchorse.bbs_mod.data.types.ListType;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.data.types.StringType;
@@ -10,9 +11,11 @@ import mchorse.bbs_mod.math.molang.MolangParser;
 import mchorse.bbs_mod.math.molang.expressions.MolangExpression;
 import mchorse.bbs_mod.math.molang.expressions.MolangValue;
 import mchorse.bbs_mod.utils.interps.IInterp;
+import mchorse.bbs_mod.utils.keyframes.Keyframe;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 
 import java.util.List;
+import java.util.TreeSet;
 
 public class AnimationPart implements IMapSerializable
 {
@@ -101,28 +104,88 @@ public class AnimationPart implements IMapSerializable
     @Override
     public void toData(MapType data)
     {
-        data.put("translate", this.serializeChannel(this.x, this.y, this.z));
-        data.put("scale", this.serializeChannel(this.sx, this.sy, this.sz));
-        data.put("rotate", this.serializeChannel(this.rx, this.ry, this.rz));
+        ListType translate = this.serializeChannel(this.x, this.y, this.z, MolangParser.ZERO);
+        ListType scale = this.serializeChannel(this.sx, this.sy, this.sz, MolangParser.ONE);
+        ListType rotate = this.serializeChannel(this.rx, this.ry, this.rz, MolangParser.ZERO);
+
+        if (!translate.isEmpty())
+        {
+            data.put("translate", translate);
+        }
+
+        if (!scale.isEmpty())
+        {
+            data.put("scale", scale);
+        }
+
+        if (!rotate.isEmpty())
+        {
+            data.put("rotate", rotate);
+        }
     }
 
-    private ListType serializeChannel(KeyframeChannel<MolangExpression> x, KeyframeChannel<MolangExpression> y, KeyframeChannel<MolangExpression> z)
+    private ListType serializeChannel(
+        KeyframeChannel<MolangExpression> x,
+        KeyframeChannel<MolangExpression> y,
+        KeyframeChannel<MolangExpression> z,
+        MolangExpression defaultValue
+    )
     {
         ListType list = new ListType();
+        TreeSet<Float> ticks = new TreeSet<>();
 
-        /* TODO: for (AnimationVector keyframe : channel.keyframes)
+        for (Keyframe<MolangExpression> kf : x.getKeyframes())
         {
-            ListType keyframeList = new ListType();
+            ticks.add(kf.getTick());
+        }
 
-            keyframeList.addDouble(keyframe.time);
-            keyframeList.addString(AnimationInterpolation.toName(keyframe.interp));
-            keyframeList.add(keyframe.x.toData());
-            keyframeList.add(keyframe.y.toData());
-            keyframeList.add(keyframe.z.toData());
+        for (Keyframe<MolangExpression> kf : y.getKeyframes())
+        {
+            ticks.add(kf.getTick());
+        }
 
-            list.add(keyframeList);
-        } */
+        for (Keyframe<MolangExpression> kf : z.getKeyframes())
+        {
+            ticks.add(kf.getTick());
+        }
+
+        for (float tick : ticks)
+        {
+            Keyframe<MolangExpression> kx = this.findKeyframeAt(x, tick);
+            Keyframe<MolangExpression> ky = this.findKeyframeAt(y, tick);
+            Keyframe<MolangExpression> kz = this.findKeyframeAt(z, tick);
+            Keyframe<MolangExpression> primary = kx != null ? kx : (ky != null ? ky : kz);
+            IInterp interp = primary != null ? primary.getInterpolation().getInterp() : null;
+            String interpName = interp != null ? AnimationInterpolation.toName(interp) : null;
+
+            ListType tuple = new ListType();
+            tuple.addDouble(tick / 20D);
+            tuple.addString(interpName == null || interpName.isEmpty() ? "linear" : interpName);
+            tuple.add(this.serializeExpression(kx != null ? kx.getValue() : defaultValue));
+            tuple.add(this.serializeExpression(ky != null ? ky.getValue() : defaultValue));
+            tuple.add(this.serializeExpression(kz != null ? kz.getValue() : defaultValue));
+
+            list.add(tuple);
+        }
 
         return list;
+    }
+
+    private Keyframe<MolangExpression> findKeyframeAt(KeyframeChannel<MolangExpression> channel, float tick)
+    {
+        for (Keyframe<MolangExpression> kf : channel.getKeyframes())
+        {
+            if (Math.abs(kf.getTick() - tick) < 0.0001F)
+            {
+                return kf;
+            }
+        }
+
+        return null;
+    }
+
+    private BaseType serializeExpression(MolangExpression expr)
+    {
+        return expr == null ? new DoubleType(0D) : expr.toData();
     }
 }

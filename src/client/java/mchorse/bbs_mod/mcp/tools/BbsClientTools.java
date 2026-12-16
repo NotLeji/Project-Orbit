@@ -19,6 +19,7 @@ import mchorse.bbs_mod.mcp.McpTool;
 import mchorse.bbs_mod.mcp.McpToolRegistry;
 import mchorse.bbs_mod.mcp.agent.McpAgentManager;
 import mchorse.bbs_mod.mcp.vision.McpCameraPose;
+import mchorse.bbs_mod.mcp.vision.McpStudioPreviewRenderer;
 import mchorse.bbs_mod.mcp.workspace.McpWorkspace;
 import mchorse.bbs_mod.physics.client.scene.FilmScenes;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
@@ -36,6 +37,7 @@ import mchorse.bbs_mod.ui.morphing.UIMorphingPanel;
 import mchorse.bbs_mod.ui.particles.UIParticleSchemePanel;
 import mchorse.bbs_mod.ui.pov.PovOverlayGizmo;
 import mchorse.bbs_mod.ui.utility.audio.UIAudioEditorPanel;
+import mchorse.bbs_mod.utils.categories.Category;
 import mchorse.bbs_mod.utils.clips.Clip;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.texture.NativeImage;
@@ -44,8 +46,10 @@ import org.joml.Vector3d;
 
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -76,6 +80,7 @@ public class BbsClientTools
 
         BbsClientExtraTools.register(registry);
         BbsDirectorClientTools.register(registry);
+        BbsModelMcpTools.register(registry);
         BbsLipSyncMcpTools.register(registry);
     }
 
@@ -168,6 +173,13 @@ public class BbsClientTools
                     {
                         panel.getUndoHandler().beginMcpTask();
                     }
+
+                    UIModelEditorPanel modelPanel = dashboard != null ? dashboard.getPanel(UIModelEditorPanel.class) : null;
+
+                    if (modelPanel != null)
+                    {
+                        modelPanel.beginMcpUndoTask(label);
+                    }
                 });
             }
 
@@ -183,6 +195,13 @@ public class BbsClientTools
                     if (panel != null && panel.getUndoHandler() != null)
                     {
                         panel.getUndoHandler().endMcpTask();
+                    }
+
+                    UIModelEditorPanel modelPanel = dashboard != null ? dashboard.getPanel(UIModelEditorPanel.class) : null;
+
+                    if (modelPanel != null)
+                    {
+                        modelPanel.endMcpUndoTask();
                     }
                 });
             }
@@ -230,6 +249,7 @@ public class BbsClientTools
             }
         }));
         BbsCommonTools.setClientSessionSupplier(BbsClientExtraTools::getSessionStatus);
+        McpToolHelpers.setClientFormPreviewBridge(McpStudioPreviewRenderer::handleFormPreview);
     }
 
 
@@ -358,12 +378,40 @@ public class BbsClientTools
 
             if (film != target && target != null)
             {
+                Set<String> expandedPaths = new LinkedHashSet<>();
+
+                for (Category c : target.replayCategories.getAllTyped())
+                {
+                    if (c.expanded.get())
+                    {
+                        expandedPaths.add(c.path.get());
+                    }
+                }
+
+                for (Category c : film.replayCategories.getAllTyped())
+                {
+                    if (c.expanded.get())
+                    {
+                        expandedPaths.add(c.path.get());
+                    }
+                }
+
                 target.preNotify();
                 target.fromData(film.toData());
                 target.setId(film.getId());
+
+                for (String path : expandedPaths)
+                {
+                    if (target.replayCategories.getByPath(path) != null)
+                    {
+                        target.replayCategories.setExpanded(path, true);
+                    }
+                }
+
                 target.postNotify();
             }
 
+            FormThumbnailCache.markDirty();
             Film active = panel.getData() != null ? panel.getData() : film;
 
             panel.syncEditorsFromFilm(active, true);
@@ -979,6 +1027,17 @@ public class BbsClientTools
         if (McpToolHelpers.hasArg(args, "id") && ("film".equals(panelName) || panelName.isEmpty()))
         {
             openFilmInPanel(args.get("id").getAsString());
+        }
+        else if (McpToolHelpers.hasArg(args, "id") && ("model_editor".equals(panelName) || "modeleditor".equals(panelName)))
+        {
+            UIModelEditorPanel modelPanel = dashboard.getPanel(UIModelEditorPanel.class);
+
+            if (modelPanel != null)
+            {
+                modelPanel.requestData(args.get("id").getAsString());
+            }
+
+            UIScreen.open(dashboard);
         }
         else
         {

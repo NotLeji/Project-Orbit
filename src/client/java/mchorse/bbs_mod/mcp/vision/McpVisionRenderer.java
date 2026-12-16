@@ -275,6 +275,7 @@ public class McpVisionRenderer
         rendering = true;
         activePose = pose;
         mc.options.hudHidden = pose.isHideHud();
+        mc.chunkCullingEnabled = false;
         mc.framebuffer = fbo;
 
         try
@@ -313,6 +314,7 @@ public class McpVisionRenderer
         McpOffscreenVideoExporter.getInstance().cancel();
         QUEUE.clear();
         OFFSCREEN_FBO.destroy();
+        McpStudioPreviewRenderer.destroy();
     }
 
 

@@ -37,7 +37,9 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -46,6 +48,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 public class ModelManager implements IWatchDogListener
 {
@@ -263,34 +266,49 @@ public class ModelManager implements IWatchDogListener
      */
     public boolean createModel(String id)
     {
-        Link link = Link.assets(MODELS_PREFIX + id);
-        File folder = this.provider.getFile(link);
+        return this.createModel(id, NEW_MODEL_TEXTURE, NEW_MODEL_TEXTURE, false);
+    }
+
+
+    public boolean createModel(String id, int textureWidth, int textureHeight, boolean empty)
+    {
+        File folder = this.resolveUserModelFolder(id);
 
         if (folder == null || folder.exists() || !folder.mkdirs())
         {
             return false;
         }
 
+        int texW = Math.max(16, Math.min(2048, textureWidth));
+        int texH = Math.max(16, Math.min(2048, textureHeight));
+
         Model model = new Model(this.parser);
-        ModelGroup group = new ModelGroup("group");
-        ModelCube cube = new ModelCube();
         MapType data = new MapType(false);
 
-        model.textureWidth = NEW_MODEL_TEXTURE;
-        model.textureHeight = NEW_MODEL_TEXTURE;
+        model.textureWidth = texW;
+        model.textureHeight = texH;
 
-        cube.size.set(NEW_MODEL_CUBE, NEW_MODEL_CUBE, NEW_MODEL_CUBE);
-        cube.origin.set(-NEW_MODEL_CUBE / 2F, 0F, -NEW_MODEL_CUBE / 2F);
-        cube.setupBoxUV(new Vector2f(0F, 0F), false);
-        group.cubes.add(cube);
+        ModelGroup group = new ModelGroup(empty ? "root" : "group");
+
+        if (!empty)
+        {
+            ModelCube cube = new ModelCube();
+
+            cube.size.set(NEW_MODEL_CUBE, NEW_MODEL_CUBE, NEW_MODEL_CUBE);
+            cube.origin.set(-NEW_MODEL_CUBE / 2F, 0F, -NEW_MODEL_CUBE / 2F);
+            cube.setupBoxUV(new Vector2f(0F, 0F), false);
+            group.cubes.add(cube);
+        }
+
         model.topGroups.add(group);
+
         data.put("model", model.toData());
 
-        Pixels pixels = Pixels.fromSize(NEW_MODEL_TEXTURE, NEW_MODEL_TEXTURE);
+        Pixels pixels = Pixels.fromSize(texW, texH);
 
         try
         {
-            pixels.drawRect(0, 0, NEW_MODEL_TEXTURE, NEW_MODEL_TEXTURE, Colors.WHITE);
+            pixels.drawRect(0, 0, texW, texH, Colors.WHITE);
             PNGEncoder.writeToFile(pixels, new File(folder, "model.png"));
         }
         catch (IOException e)
@@ -315,14 +333,34 @@ public class ModelManager implements IWatchDogListener
         return true;
     }
 
-    /**
-     * Write a model's groups back to the file it was read from, over the file as it stands: its
-     * animations stay as they are (the instance's list also holds the ones the config pulls in from
-     * other files, and those must not end up baked in), and so does anything else in it, such as
-     * the exporter's version stamp. Only for a model the editor may edit
-     * ({@link ModelInstance#getModelFile()}); returns whether the file was written.
-     */
+
+    public File resolveUserModelFolder(String id)
+    {
+        if (id == null || id.isEmpty() || id.contains("..") || id.startsWith("/") || id.startsWith("\\") || id.contains("\\"))
+        {
+            return null;
+        }
+
+        File modelsRoot = new File(BBSMod.getAssetsFolder(), "models");
+        Path rootPath = modelsRoot.toPath().toAbsolutePath().normalize();
+        Path targetPath = rootPath.resolve(id).normalize();
+
+        if (!targetPath.startsWith(rootPath) || targetPath.equals(rootPath))
+        {
+            return null;
+        }
+
+        return targetPath.toFile();
+    }
+
+
     public boolean saveModel(ModelInstance instance, List<String[]> renames)
+    {
+        return this.saveModelFull(instance, renames, false);
+    }
+
+
+    public boolean saveModelFull(ModelInstance instance, List<String[]> renames, boolean writeAnimations)
     {
         Link link = instance.getModelFile();
         File file = link == null ? null : this.provider.getFile(link);
@@ -336,12 +374,116 @@ public class ModelManager implements IWatchDogListener
 
         data.put("model", model.toData());
 
-        if (!renames.isEmpty() && data.has("animations"))
+        if (writeAnimations && instance.animations != null)
+        {
+            data.put("animations", instance.animations.toData());
+        }
+        else if (renames != null && !renames.isEmpty() && data.has("animations"))
         {
             renameAnimationBones(data.getMap("animations"), renames);
         }
 
         return DataToString.writeSilently(file, data, true);
+    }
+
+
+    public ModelInstance reloadModel(String id)
+    {
+        if (id == null || id.isEmpty())
+        {
+            return null;
+        }
+
+        this.forget(id);
+
+        return this.loadModel(id);
+    }
+
+
+    public boolean duplicateModel(String sourceId, String targetId)
+    {
+        File srcFolder = this.resolveUserModelFolder(sourceId);
+        File dstFolder = this.resolveUserModelFolder(targetId);
+
+        if (srcFolder == null || !srcFolder.isDirectory() || dstFolder == null || dstFolder.exists())
+        {
+            return false;
+        }
+
+        try (Stream<Path> stream = Files.walk(srcFolder.toPath()))
+        {
+            Path srcRoot = srcFolder.toPath();
+            Path dstRoot = dstFolder.toPath();
+
+            stream.forEach((path) ->
+            {
+                try
+                {
+                    Path dest = dstRoot.resolve(srcRoot.relativize(path));
+
+                    if (Files.isDirectory(path))
+                    {
+                        Files.createDirectories(dest);
+                    }
+                    else
+                    {
+                        Files.createDirectories(dest.getParent());
+                        Files.copy(path, dest, StandardCopyOption.REPLACE_EXISTING);
+                    }
+                }
+                catch (IOException e)
+                {
+                    throw new RuntimeException(e);
+                }
+            });
+
+            this.forget(targetId);
+
+            return true;
+        }
+        catch (Exception e)
+        {
+            e.printStackTrace();
+
+            return false;
+        }
+    }
+
+
+    public boolean deleteModel(String id)
+    {
+        File folder = this.resolveUserModelFolder(id);
+
+        if (folder == null || !folder.isDirectory())
+        {
+            return false;
+        }
+
+        try
+        {
+            Path root = folder.toPath();
+            List<Path> paths = new ArrayList<>();
+
+            try (Stream<Path> stream = Files.walk(root))
+            {
+                stream.forEach(paths::add);
+            }
+
+            for (int i = paths.size() - 1; i >= 0; i--)
+            {
+                Files.deleteIfExists(paths.get(i));
+            }
+
+            this.forget(id);
+
+            return true;
+        }
+        catch (IOException e)
+        {
+            e.printStackTrace();
+
+            return false;
+        }
     }
 
     /** Move the bone keys of every animation in the file along the renames, oldest first. */

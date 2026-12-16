@@ -87,9 +87,9 @@ public class ModelMesh implements IMapSerializable
 
         for (Vector3f v : this.baseData.vertices)
         {
-            vertices.addFloat(v.x);
-            vertices.addFloat(v.y);
-            vertices.addFloat(v.z);
+            vertices.addFloat(v.x - this.origin.x);
+            vertices.addFloat(v.y - this.origin.y);
+            vertices.addFloat(v.z - this.origin.z);
         }
 
         for (Vector2f v : this.baseData.uvs)

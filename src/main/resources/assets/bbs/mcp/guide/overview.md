@@ -1,66 +1,86 @@
-# BBS Orbit MCP Filmmaking (24 Consolidated Tools)
+# BBS Orbit MCP Filmmaking (25 Core Tools + Optional TACZ Addon)
 
-## Overview
+**Core principle:** Never guess a tool name, parameter key, asset ID, bone name, interpolation key, or world elevation. Match the user's request via the **Intent Router** below, pack multi-step calls into **`bbs_batch`**, and visually verify before any export.
 
-**Core principle:** Never guess a tool name, parameter key, asset ID, bone name, interpolation key, or world elevation. Every BBS MCP video follows a strict 5-phase loop: **Discover, Open & Sync, Build, Visually Verify, Export Offscreen.**
+## 1. Intent Router (Match User Request -> Workflow & Stop Condition)
 
-All 24 consolidated tools follow a Blender/Roblox-style `action` dispatcher pattern and are documented by domain in `bbs_session(action="guide", topic)` / `bbs://guide/*`:
+| User Request | Read First | Recommended Flow | Stop Condition |
+|---|---|---|---|
+| **Scout / inspect world or film** | `world-lights-physics` | 1 read-only `bbs_batch` (`bbs_session(status)` + `bbs_film(summary)` + `mc_world(heightmap)` / `bbs_render(sight)`). | Report findings; do not mutate or export. |
+| **Build new film from scratch** | `film-camera-export` + `actors-animation-pov` | (1) Discovery `bbs_batch` -> (2) Build `bbs_batch` (`task_begin`..`task_end`) -> (3) `bbs_render(storyboard)` QA -> fix batch if needed -> `bbs_export(start)` + poll `status`. | Exported MP4 verified (`exporting: false`). |
+| **Edit existing film** (actors, keyframes, poses, camera, lights) | Domain topic matching edit | `bbs_film(summary)` (if unknown) -> 1 edit `bbs_batch` (`task_begin` -> bulk ops -> `task_end`) -> `bbs_render(frame\|storyboard)` QA. | Stop after visual QA unless user asked to export. |
+| **3D Model authoring (Blockbench-style)** | `model-editor` | `bbs_model(create)` -> `bbs_model(batch_edit)` + `uv_auto_pack` + `texture_create` -> `bbs_model(preview, angle="sheet")` QA. | Stop after visual QA unless attaching to film. |
+| **Crowd / multi-actor placement** | `actors-animation-pov` | `bbs_actor(action="place", brushMode=...)` + `bbs_actor(action="batch_set")` / `bbs_form(action="copy_to")` inside `bbs_batch`. Never loop `add`/`set`. | Stop after visual QA unless export requested. |
+| **Color grading & masks / VFX** | `film-camera-export` | `bbs_clip(action="add"\|"set", type="bbs:color")` + `bbs_clip(action="mask", subAction=...)` in `bbs_batch` -> `bbs_render(frame)`. | Stop after frame QA unless export requested. |
+| **Lip-sync dialogue** | `actors-animation-pov` | `bbs_lipsync(action="status")` -> `generate_audio` or `generate_text` (optional `bbs_keyframe` tweaks on `lipsync` track). | Stop after `lipsync` track populated / QA. |
+| **AI player interaction / live recording** | `ai-player-workspace-vision` | `mc_ai` + `mc_interact`/`mc_inventory` + `mc_record(start/step/stop)`. | Stop after `mc_record(stop)` + `summary`/QA. |
+| **TACZ gunfight / ballistics** (if `tacz_*` tools exist) | `actors-animation-pov` (§6) | `tacz_catalog` -> `tacz_replay_equip_gun` -> `tacz_replay_actions` + `tacz_physics_impulses` (or `tacz_ai_gun` for live AI capture). | Stop after visual QA unless export requested. |
+| **Export only** | `film-camera-export` | Optional `bbs_export(settings_get/set)` -> `bbs_export(start, filename)` -> poll `bbs_export(status)` until `exporting: false`. | Export complete. |
+
+## 2. Batch-First Execution Protocol (Mandatory 5-Phase Workflow)
+
+1. **Batch discovery into 1 call.** Pack read-only checks (`bbs_session(status)`, `mc_world(heightmap)`, `bbs_form(models)`, `bbs_form(model_inspect)`, `bbs_scene(assets)`, `bbs_film(summary)`) into a single `bbs_batch`. Keep discovery batches 100% read-only so they work even under `mcpReadOnly=true`.
+2. **Batch builds/edits into 1–2 calls with unified undo.** Wrap multi-step mutations inside `bbs_session(action="task_begin", label="...")` ... `bbs_session(action="task_end")` so the user gets a single `Ctrl+Z`. Chain outputs with `$prev.<key>` and `$step[i].<key>` (0-based; resolves top-level keys recursively inside step argument objects and arrays).
+3. **Prefer bulk primitives over per-item loops:**
+   - Keyframes: `bbs_keyframe(action="set_bulk", entries=[...])` instead of repeated `set`.
+   - Bone posing/keyframes: `bbs_pose(action="set_bone", bones={...})` and `bbs_pose(action="keyframe_bone", entries=[...])`.
+   - Multi-actor placement/edits: `bbs_actor(action="place", brushMode=...)` and `bbs_actor(action="batch_set", indices=[...])`.
+   - Visual verification: `bbs_render(action="storyboard", ticks=[...])` (up to 16 ticks in 1 PNG) instead of repeated `frame` calls.
+4. **Batch fast-path & guardrails:**
+   - Pure film/client steps run in **one main-thread pass** with coalesced disk saves and live `FilmBridge` sync. Mixing server/async tools (`mc_*`, `bbs_form:morph_*`, `bbs_scene` non-`assets`, `bbs_actor:bake`) still executes in one round-trip, just off the inline fast-path.
+   - **Never nest `bbs_batch`** (rejected).
+   - **Never bundle `bbs_export` into a build/preview batch.** Always inspect `bbs_render(storyboard|frame)` PNGs first, fix any clipping/lighting/pose bugs, then export.
+
+## 3. Domain Reference Index
+
+Read the matching guide via `bbs_session(action="guide", topic)` / `bbs://guide/<topic>` BEFORE calling unfamiliar tools:
 
 | Domain | Reference Topic | Tools |
 |---|---|---|
-| Film, Clips, Camera, Playback, Render, Export, UI, Session, Batch | `film-camera-export` | `bbs_film`, `bbs_clip`, `bbs_camera`, `bbs_playback`, `bbs_render`, `bbs_export`, `bbs_ui`, `bbs_session`, `bbs_batch` |
-| Actors, Keyframes, Forms, Poses, Rigging & Lip Sync | `actors-animation-pov` | `bbs_actor`, `bbs_keyframe`, `bbs_form`, `bbs_pose`, `bbs_lipsync` |
+| Film, Clips, Masks, Camera, Playback, Render, Export, UI, Session, Batch | `film-camera-export` | `bbs_film`, `bbs_clip`, `bbs_camera`, `bbs_playback`, `bbs_render`, `bbs_export`, `bbs_ui`, `bbs_session`, `bbs_batch` |
+| Actors, Keyframes, Forms, Poses, Rigging, Lip Sync & Optional TACZ | `actors-animation-pov` | `bbs_actor`, `bbs_keyframe`, `bbs_form`, `bbs_pose`, `bbs_lipsync` (+ optional `tacz_*`) |
 | World, Entities, Commands, Lights, Physics & Scene | `world-lights-physics` | `mc_world`, `mc_entity`, `mc_command`, `bbs_light`, `bbs_physics`, `bbs_scene` |
 | AI Player, Interaction, Inventory, Recording & Offscreen Vision | `ai-player-workspace-vision` | `mc_ai`, `mc_interact`, `mc_inventory`, `mc_record` |
+| 3D Model Editor, Bones, Cubes, UVs, Textures & Studio Preview | `model-editor` | `bbs_model` |
 
-## Mandatory 5-Phase Workflow
-
-1. **Discover first.**
-   - Call `bbs_session(action="status")` for game status, workspace, user panel, and AI player.
-   - Call `mc_world(action="heightmap", x, z)` before placing actors, lights, or cameras.
-   - Call `bbs_form(action="models")` and `bbs_form(action="model_inspect", model)` before setting models, poses, or bone keyframes.
-   - Call `bbs_clip(action="types")`, `bbs_form(action="types")`, or `bbs_scene(action="assets", type)` when inspecting schemas or assets.
-
-2. **Open & Sync cleanly.**
-   - Call `bbs_film(action="create", id)` (auto-opens in `McpWorkspace`) or `bbs_film(action="open", id)`. Once a film is active in `UIFilmPanel` or `McpWorkspace`, `id` becomes optional on film editing tools!
-   - All mutators auto-save to disk AND push live updates to `McpWorkspace`, open `UIFilmPanel` (camera, replays, actions, POV editors, preview), and active `BBSModClient.getFilms()` world controllers.
-   - Keep default `target="ai_workspace"` / `"ai"`. UI takeover (`bbs_ui(action="open_dashboard")`, `target="user_ui"`, `bbs_render(action="screen")`) requires `mcpAllowUserControl=true`.
-
-3. **Build with exact schemas.**
-   - Wrap multi-tool edits in `bbs_session(action="task_begin", label="...")` ... `bbs_session(action="task_end")` so the user can undo the entire task with a single `Ctrl+Z`.
-   - Pack multiple edits into one `bbs_batch` call (single main-thread pass, coalesced disk save) instead of spamming individual tool calls.
-   - Timeline rate is **20 ticks/sec** (`duration = seconds * 20`). Indices (`replayIndex`, `clipIndex`, `index`) are **0-based**.
-   - Create a path camera with `bbs_clip(action="add", timeline="camera", type="bbs:path", tick, duration)` first, then add points with `bbs_clip(action="path", clipIndex, subAction="add", ...)`.
-   - Set/keyframe actor transforms and form properties with `bbs_keyframe`.
-
-4. **Visually verify BEFORE export.**
-   - Call `bbs_film(action="summary")` to inspect duration, clips, replays, and tracks.
-   - Call `bbs_render(action="storyboard", ticks=[...])` (1..16 ticks) or `bbs_render(action="frame", tick=0)` and inspect the PNG renders for terrain clipping, dark lighting, or pose bugs BEFORE exporting.
-
-5. **Export offscreen and poll.**
-   - Call `bbs_export(action="start", filename="my_video")` (no `.mp4` extension).
-   - Poll `bbs_export(action="status")` until `exporting: false`.
-
-## High-Impact Rules & Traps
+## 4. High-Impact Rules & Traps
 
 | Topic | Exact Rule |
 |---|---|
+| Timing & indices | **20 ticks/sec** (`duration = seconds * 20`). All indices (`replayIndex`, `clipIndex`, `index`, `$step[i]`) are **0-based**. Once a film is open in `McpWorkspace` or `UIFilmPanel`, `id` is optional. |
+| Isolation | Default `target="ai_workspace"` / `"ai"`. Never touch `user_ui`, `open_dashboard`, `screen`, or real players unless `mcpAllowUserControl=true`. |
 | Interpolation keys | Lowercase exact keys: `cubic_inout` (NOT `cubic_in_out`). Full 40-key list in `bbs_clip(action="types")`. |
-| Camera clip vs entity ticks | `bbs_clip(action="clip_keyframe")` uses **clip-relative** ticks (`0..duration`) and deletes via `keyframeIndex` (or removes all matching `tick`). `bbs_keyframe` uses **film-absolute** ticks. |
+| Clip vs entity ticks | `bbs_clip(action="clip_keyframe")` and `bbs_clip(action="mask")` use **clip-relative** ticks (`0..duration`). `bbs_keyframe` uses **film-absolute** ticks. |
 | `mc_world` `set_time` | Pass integer ticks (`12600`) or preset (`"day"`, `"noon"`, `"night"`, `"midnight"`). Numeric string `"6000"` throws. |
 | `data` parameter | Raw SNBT string (e.g. `"{selector:0}"`), NEVER a raw JSON object. Prefer structured `properties` maps where available. |
-| Chat in POV clips | `bbs_clip` with `timeline="actions"` blocks `bbs:chat`. Use `bbs_clip(action="add", timeline="pov_actions", type="chat")` + `clip_keyframe` on `executed_text`. |
-| Batching & Undo | `bbs_batch` accepts `steps: [{tool, arguments}]` with `$prev.<key>` and `$step[i].<key>` top-level value substitution and coalesces film saves into one pass. Wrap multi-call tasks in `bbs_session(action="task_begin")` / `task_end` for unified `Ctrl+Z`. Never mix `bbs_export` into a preview batch. |
+| Chat in POV clips | `bbs_clip(timeline="actions")` blocks `bbs:chat`. Use `bbs_clip(action="add", timeline="pov_actions", type="chat")` + `clip_keyframe` on `executed_text`. |
+| Path camera order | Create clip with `bbs_clip(action="add", timeline="camera", type="bbs:path", ...)` BEFORE adding points with `bbs_clip(action="path", subAction="add", ...)`. |
 
-## Minimal Verified Pattern
+## 5. Verified Batch Patterns
 
+**Discovery batch (read-only, 1 call):**
 ```json
 {"tool":"bbs_batch","arguments":{"steps":[
-  {"tool":"bbs_film","arguments":{"action":"create","id":"demo"}},
-  {"tool":"bbs_actor","arguments":{"action":"add","id":"demo","model":"player/steve","x":100,"y":64,"z":200}},
-  {"tool":"bbs_clip","arguments":{"action":"add","id":"demo","timeline":"camera","type":"bbs:path","tick":0,"duration":100}},
-  {"tool":"bbs_clip","arguments":{"action":"path","id":"demo","clipIndex":"$prev.clipIndex","subAction":"add","x":97,"y":66,"z":196,"yaw":-35,"pitch":10,"fov":60}},
-  {"tool":"bbs_clip","arguments":{"action":"path","id":"demo","clipIndex":"$step[2].clipIndex","subAction":"add","x":103,"y":66,"z":196,"yaw":35,"pitch":10,"fov":60}}
+  {"tool":"bbs_session","arguments":{"action":"status"}},
+  {"tool":"mc_world","arguments":{"action":"heightmap","x":100,"z":200,"radius":4}},
+  {"tool":"bbs_form","arguments":{"action":"models","query":"steve","limit":20}}
 ]}}
 ```
-Then call `bbs_render(action="storyboard", id="demo", ticks=[0, 25, 50, 75, 99])` before calling `bbs_export(action="start", id="demo", filename="demo")`.
+
+**Scene build batch (single undo + coalesced save + variable chaining):**
+```json
+{"tool":"bbs_batch","arguments":{"steps":[
+  {"tool":"bbs_session","arguments":{"action":"task_begin","label":"Build demo scene"}},
+  {"tool":"bbs_film","arguments":{"action":"create","id":"demo"}},
+  {"tool":"bbs_actor","arguments":{"action":"add","id":"demo","model":"player/steve","x":100,"y":64,"z":200}},
+  {"tool":"bbs_keyframe","arguments":{"action":"set_bulk","id":"demo","replayIndex":"$prev.replayIndex","entries":[
+    {"channel":"z","tick":0,"value":"200","interp":"cubic_inout"},
+    {"channel":"z","tick":100,"value":"206","interp":"cubic_inout"}
+  ]}},
+  {"tool":"bbs_clip","arguments":{"action":"add","id":"demo","timeline":"camera","type":"bbs:path","tick":0,"duration":100}},
+  {"tool":"bbs_clip","arguments":{"action":"path","id":"demo","clipIndex":"$prev.clipIndex","subAction":"add","x":97,"y":66,"z":196,"yaw":-35,"pitch":10,"fov":60}},
+  {"tool":"bbs_clip","arguments":{"action":"path","id":"demo","clipIndex":"$step[4].clipIndex","subAction":"add","x":103,"y":66,"z":202,"yaw":35,"pitch":10,"fov":60}},
+  {"tool":"bbs_session","arguments":{"action":"task_end"}}
+]}}
+```
+Then visually verify with `bbs_render(action="storyboard", id="demo", ticks=[0, 25, 50, 75, 99])` before calling `bbs_export(action="start", id="demo", filename="demo")` (only if export was requested).

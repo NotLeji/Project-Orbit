@@ -11,6 +11,7 @@ import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
+import mchorse.bbs_mod.mcp.vision.McpVisionRenderer;
 import mchorse.bbs_mod.ui.film.DualPreviewLayout;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.MinecraftClient;
@@ -386,7 +387,7 @@ public class LodEngine
 
     private static boolean enabled()
     {
-        return Boolean.TRUE.equals(BBSSettings.lodEnabled.get()) && !BBSModClient.isCapturingFrames();
+        return Boolean.TRUE.equals(BBSSettings.lodEnabled.get()) && !BBSModClient.isCapturingFrames() && !McpVisionRenderer.isRendering();
     }
 
     /**

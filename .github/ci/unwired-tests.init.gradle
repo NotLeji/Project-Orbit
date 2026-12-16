@@ -13,6 +13,7 @@ allprojects {
                 'mchorse.bbs_mod.items.GunItemActionTest',
                 'mchorse.bbs_mod.lezylight.LezyLightTest',
                 'mchorse.bbs_mod.lipsync.LipSyncTest',
+                'mchorse.bbs_mod.mcp.BbsModelAuthoringTest',
                 'mchorse.bbs_mod.mcp.McpActorRecorderTest',
                 'mchorse.bbs_mod.mcp.McpAiGuardTest',
                 'mchorse.bbs_mod.mcp.McpHarnessInstallerTest',
