@@ -100,6 +100,8 @@ public class UIShaderClip extends UIKeyframedScreenClip<ShaderClip>
             this.editor.editMultiple(this.clip.param2Base, (v) -> v.set(selected.defaultParam2));
             this.editor.editMultiple(this.clip.param3Base, (v) -> v.set(selected.defaultParam3));
             this.editor.editMultiple(this.clip.param4Base, (v) -> v.set(selected.defaultParam4));
+            this.editor.editMultiple(this.clip.color1, (v) -> v.set(selected.defaultColor1));
+            this.editor.editMultiple(this.clip.color2, (v) -> v.set(selected.defaultColor2));
             this.updatePresetLabels();
             this.fillData();
         }), () ->
@@ -209,8 +211,8 @@ public class UIShaderClip extends UIKeyframedScreenClip<ShaderClip>
         this.resetDouble(this.clip.param2Base, p.defaultParam2, this.clip.param2);
         this.resetDouble(this.clip.param3Base, p.defaultParam3, this.clip.param3);
         this.resetDouble(this.clip.param4Base, p.defaultParam4, this.clip.param4);
-        this.resetColorInt(this.clip.color1, Colors.WHITE, this.clip.color1Channel);
-        this.resetColorInt(this.clip.color2, Colors.A100, this.clip.color2Channel);
+        this.resetColorInt(this.clip.color1, p.defaultColor1, this.clip.color1Channel);
+        this.resetColorInt(this.clip.color2, p.defaultColor2, this.clip.color2Channel);
         this.resetDouble(this.clip.centerXBase, ShaderClip.DEFAULT_CENTER, this.clip.centerX);
         this.resetDouble(this.clip.centerYBase, ShaderClip.DEFAULT_CENTER, this.clip.centerY);
         this.resetDouble(this.clip.speedBase, ShaderClip.DEFAULT_SPEED, this.clip.speed);

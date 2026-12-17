@@ -123,6 +123,8 @@ public class ShaderClip extends CameraClip
         this.param2Base.set(shaderPreset.defaultParam2);
         this.param3Base.set(shaderPreset.defaultParam3);
         this.param4Base.set(shaderPreset.defaultParam4);
+        this.color1.set(shaderPreset.defaultColor1);
+        this.color2.set(shaderPreset.defaultColor2);
     }
 
 

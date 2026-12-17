@@ -1300,9 +1300,9 @@ public class ScreenClipsTest
         ImpactFrameClip clip = new ImpactFrameClip();
 
         check(clip.copy() instanceof ImpactFrameClip, "ImpactFrameClip.copy returns ImpactFrameClip");
-        clip.applyPreset(ImpactFramePreset.CRIMSON_FLASH);
-        check(clip.highlightColor.get() == ImpactFramePreset.CRIMSON_FLASH.highlightColor
-            && Math.abs(clip.radialLinesBase.get() - ImpactFramePreset.CRIMSON_FLASH.radialLines) < 1e-4D,
+        clip.applyPreset(ImpactFramePreset.MANGA_SPEEDLINES);
+        check(clip.highlightColor.get() == ImpactFramePreset.MANGA_SPEEDLINES.highlightColor
+            && Math.abs(clip.radialLinesBase.get() - ImpactFramePreset.MANGA_SPEEDLINES.radialLines) < 1e-4D,
             "ImpactFrameClip.applyPreset populates base parameters from preset");
 
         clip.threshold.insert(0F, 0.25D);
@@ -1314,17 +1314,17 @@ public class ScreenClipsTest
 
         List<ImpactFrameEffect> effects = ImpactFrameClip.getEffects(ctx);
 
-        double expectedThreshold = (ImpactFramePreset.CRIMSON_FLASH.threshold - ImpactFrameClip.DEFAULT_THRESHOLD) + 0.5D;
+        double expectedThreshold = (ImpactFramePreset.MANGA_SPEEDLINES.threshold - ImpactFrameClip.DEFAULT_THRESHOLD) + 0.5D;
 
         check(effects.size() == 1
             && Math.abs(effects.get(0).threshold - expectedThreshold) < 1e-3F
-            && effects.get(0).highlightColor == ImpactFramePreset.CRIMSON_FLASH.highlightColor,
+            && effects.get(0).highlightColor == ImpactFramePreset.MANGA_SPEEDLINES.highlightColor,
             "ImpactFrameClip evaluates keyframed threshold and preset colors into ImpactFrameEffect");
 
         ImpactFrameClip round = new ImpactFrameClip();
 
         round.fromData(clip.toData());
-        check(round.preset.get() == ImpactFramePreset.CRIMSON_FLASH.ordinal()
+        check(round.preset.get() == ImpactFramePreset.MANGA_SPEEDLINES.ordinal()
             && Math.abs(round.threshold.interpolate(5F) - 0.5D) < 1e-3D,
             "ImpactFrameClip round-trips via toData/fromData");
 
@@ -1343,10 +1343,19 @@ public class ScreenClipsTest
         ShaderClip clip = new ShaderClip();
 
         check(clip.copy() instanceof ShaderClip, "ShaderClip.copy returns ShaderClip");
-        clip.applyPresetDefaults(ShaderPreset.GLITCH_RGB);
-        check(clip.preset.get() == ShaderPreset.GLITCH_RGB.ordinal()
-            && Math.abs(clip.param1Base.get() - ShaderPreset.GLITCH_RGB.defaultParam1) < 1e-4D,
-            "ShaderClip.applyPresetDefaults sets preset and default parameters");
+        clip.applyPresetDefaults(ShaderPreset.CRIMSON_FLASH);
+        check(clip.preset.get() == ShaderPreset.CRIMSON_FLASH.ordinal()
+            && clip.color1.get() == ShaderPreset.CRIMSON_FLASH.defaultColor1
+            && Math.abs(clip.param1Base.get() - ShaderPreset.CRIMSON_FLASH.defaultParam1) < 1e-4D,
+            "ShaderClip.applyPresetDefaults sets Crimson Flash preset, colors, and default parameters");
+
+        clip.applyPresetDefaults(ShaderPreset.ELECTRIC_CYAN);
+        check(clip.color1.get() == ShaderPreset.ELECTRIC_CYAN.defaultColor1,
+            "ShaderClip.applyPresetDefaults sets Electric Cyan colors");
+
+        clip.applyPresetDefaults(ShaderPreset.SOLAR_BURN);
+        check(clip.color1.get() == ShaderPreset.SOLAR_BURN.defaultColor1,
+            "ShaderClip.applyPresetDefaults sets Solar Burn colors");
 
         Link customLink = Link.assets("shaders/custom_test.fsh");
 
