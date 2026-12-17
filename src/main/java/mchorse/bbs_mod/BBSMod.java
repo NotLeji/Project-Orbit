@@ -51,6 +51,8 @@ import mchorse.bbs_mod.camera.clips.screen.ChromaticAberrationClip;
 import mchorse.bbs_mod.camera.clips.screen.CinematicClip;
 import mchorse.bbs_mod.camera.clips.screen.ColorClip;
 import mchorse.bbs_mod.camera.clips.screen.HalftoneClip;
+import mchorse.bbs_mod.camera.clips.screen.ImpactFrameClip;
+import mchorse.bbs_mod.camera.clips.screen.ShaderClip;
 import mchorse.bbs_mod.camera.clips.screen.LensOpticsClip;
 import mchorse.bbs_mod.camera.clips.screen.LetterboxClip;
 import mchorse.bbs_mod.camera.clips.screen.MotionClip;
@@ -79,6 +81,7 @@ import mchorse.bbs_mod.forms.forms.VideoForm;
 import mchorse.bbs_mod.forms.forms.BlockForm;
 import mchorse.bbs_mod.forms.forms.ExtrudedForm;
 import mchorse.bbs_mod.forms.forms.FramebufferForm;
+import mchorse.bbs_mod.forms.forms.FxForm;
 import mchorse.bbs_mod.forms.forms.ItemForm;
 import mchorse.bbs_mod.forms.forms.LabelForm;
 import mchorse.bbs_mod.forms.forms.MobForm;
@@ -526,6 +529,7 @@ public class BBSMod implements ModInitializer
             .register(Link.bbs("mob"), MobForm.class, null)
             .register(Link.bbs("vanilla_particles"), VanillaParticleForm.class, null)
             .register(Link.bbs("trail"), TrailForm.class, null)
+            .register(Link.bbs("fx"), FxForm.class, null)
             .register(Link.bbs("framebuffer"), FramebufferForm.class, null)
             .register(Link.bbs("structure"), StructureForm.class, null)
             .register(Link.bbs("point_light"), PointLightForm.class, null)
@@ -587,6 +591,8 @@ public class BBSMod implements ModInitializer
             .register(Link.bbs("retro"), RetroClip.class, new ClipFactoryData(Icons.FILM, 0xcc7722))
             .register(Link.bbs("atmosphere"), AtmosphereClip.class, new ClipFactoryData(Icons.GLOBE, 0x3399cc))
             .register(Link.bbs("motion"), MotionClip.class, new ClipFactoryData(Icons.FADING, 0x66aa44))
+            .register(Link.bbs("impact_frame"), ImpactFrameClip.class, new ClipFactoryData(Icons.LIGHT, 0xee2244))
+            .register(Link.bbs("shader"), ShaderClip.class, new ClipFactoryData(Icons.FILTER, 0x44ccff))
             .register(Link.bbs("pov"), PovClip.class, new ClipFactoryData(Icons.VISIBLE, 0x55AAFF));
 
         events.post(new RegisterCameraClipsEvent(factoryCameraClips));
