@@ -247,6 +247,144 @@ public class CustomShaderRenderer
             }
             """;
 
+    private static final String CRIMSON_FLASH_FRAG = """
+            #version 150
+
+            in vec2 v_uv;
+            out vec4 fragColor;
+
+            uniform sampler2D u_sampler;
+            uniform vec2 u_resolution;
+            uniform float u_intensity;
+            uniform vec4 u_params;
+            uniform vec4 u_color1;
+            uniform vec4 u_color2;
+            uniform vec2 u_center;
+
+            float luma(vec3 c)
+            {
+                return dot(c, vec3(0.2126, 0.7152, 0.0722));
+            }
+
+            void main()
+            {
+                vec3 orig = texture(u_sampler, v_uv).rgb;
+                vec2 toCenter = v_uv - u_center;
+                float dist = length(toCenter);
+                vec2 dir = dist > 0.0001 ? normalize(toCenter) : vec2(0.0);
+                float shift = 0.012 * clamp(u_params.z, 0.0, 2.0) * (0.3 + dist);
+                vec3 col = vec3(
+                    texture(u_sampler, clamp(v_uv + dir * shift, 0.0, 1.0)).r,
+                    orig.g,
+                    texture(u_sampler, clamp(v_uv - dir * shift, 0.0, 1.0)).b
+                );
+
+                vec2 texel = 1.5 / max(u_resolution, vec2(1.0));
+                float gx = -luma(texture(u_sampler, clamp(v_uv - vec2(texel.x, 0.0), 0.0, 1.0)).rgb)
+                           + luma(texture(u_sampler, clamp(v_uv + vec2(texel.x, 0.0), 0.0, 1.0)).rgb);
+                float gy = -luma(texture(u_sampler, clamp(v_uv - vec2(0.0, texel.y), 0.0, 1.0)).rgb)
+                           + luma(texture(u_sampler, clamp(v_uv + vec2(0.0, texel.y), 0.0, 1.0)).rgb);
+                float edge = smoothstep(0.12, 0.45, length(vec2(gx, gy)) * max(0.0, u_params.w));
+
+                float halfW = clamp(0.45 / max(u_params.y, 1.0), 0.01, 0.45);
+                float t = smoothstep(u_params.x - halfW, u_params.x + halfW, luma(col));
+                vec3 stylized = mix(u_color2.rgb, u_color1.rgb, t);
+                stylized = mix(stylized, u_color2.rgb, edge * 0.85);
+                stylized = clamp(stylized + u_color1.rgb * (u_params.z * 0.35 * (1.0 - dist * 0.6)), 0.0, 1.0);
+                fragColor = vec4(mix(orig, stylized, clamp(u_intensity, 0.0, 1.0)), 1.0);
+            }
+            """;
+
+    private static final String ELECTRIC_CYAN_FRAG = """
+            #version 150
+
+            in vec2 v_uv;
+            out vec4 fragColor;
+
+            uniform sampler2D u_sampler;
+            uniform vec2 u_resolution;
+            uniform float u_intensity;
+            uniform vec4 u_params;
+            uniform vec4 u_color1;
+            uniform vec4 u_color2;
+            uniform vec2 u_center;
+
+            float luma(vec3 c)
+            {
+                return dot(c, vec3(0.2126, 0.7152, 0.0722));
+            }
+
+            void main()
+            {
+                vec3 orig = texture(u_sampler, v_uv).rgb;
+                vec2 toCenter = v_uv - u_center;
+                float dist = length(toCenter);
+                vec2 dir = dist > 0.0001 ? normalize(toCenter) : vec2(0.0);
+                float shift = max(0.0, u_params.z) * 0.028 * (0.25 + dist);
+                vec3 burst = vec3(
+                    texture(u_sampler, clamp(v_uv + dir * shift, 0.0, 1.0)).r,
+                    orig.g,
+                    texture(u_sampler, clamp(v_uv - dir * shift, 0.0, 1.0)).b
+                );
+
+                vec2 texel = 1.6 / max(u_resolution, vec2(1.0));
+                float gx = -luma(texture(u_sampler, clamp(v_uv - vec2(texel.x, 0.0), 0.0, 1.0)).rgb)
+                           + luma(texture(u_sampler, clamp(v_uv + vec2(texel.x, 0.0), 0.0, 1.0)).rgb);
+                float gy = -luma(texture(u_sampler, clamp(v_uv - vec2(0.0, texel.y), 0.0, 1.0)).rgb)
+                           + luma(texture(u_sampler, clamp(v_uv + vec2(0.0, texel.y), 0.0, 1.0)).rgb);
+                float edge = smoothstep(0.10, 0.42, length(vec2(gx, gy)) * max(0.0, u_params.w));
+
+                float halfW = clamp(0.45 / max(u_params.y, 1.0), 0.01, 0.45);
+                float t = smoothstep(u_params.x - halfW, u_params.x + halfW, luma(burst));
+                vec3 stylized = mix(u_color2.rgb, u_color1.rgb, t);
+                stylized = clamp(stylized + u_color1.rgb * edge * 0.9, 0.0, 1.0);
+                fragColor = vec4(mix(orig, stylized, clamp(u_intensity, 0.0, 1.0)), 1.0);
+            }
+            """;
+
+    private static final String SOLAR_BURN_FRAG = """
+            #version 150
+
+            in vec2 v_uv;
+            out vec4 fragColor;
+
+            uniform sampler2D u_sampler;
+            uniform float u_intensity;
+            uniform vec4 u_params;
+            uniform vec4 u_color1;
+            uniform vec4 u_color2;
+            uniform vec2 u_center;
+
+            float luma(vec3 c)
+            {
+                return dot(c, vec3(0.2126, 0.7152, 0.0722));
+            }
+
+            void main()
+            {
+                vec3 orig = texture(u_sampler, v_uv).rgb;
+                vec2 toCenter = v_uv - u_center;
+                float dist = length(toCenter);
+                float zoom = clamp(u_params.w, 0.0, 0.3);
+                vec3 acc = vec3(0.0);
+                const int SAMPLES = 6;
+                for (int i = 0; i < SAMPLES; i++)
+                {
+                    float f = float(i) / float(SAMPLES - 1);
+                    vec2 suv = clamp(v_uv - toCenter * (zoom * f), 0.0, 1.0);
+                    acc += texture(u_sampler, suv).rgb;
+                }
+                vec3 base = acc / float(SAMPLES);
+
+                float halfW = clamp(0.45 / max(u_params.y, 1.0), 0.01, 0.45);
+                float t = smoothstep(u_params.x - halfW, u_params.x + halfW, luma(base));
+                vec3 burn = mix(u_color2.rgb, u_color1.rgb, t);
+                float flare = clamp(u_params.z, 0.0, 2.0) * max(0.0, 1.0 - dist * 1.1);
+                burn = clamp(burn + vec3(1.0, 0.95, 0.75) * (flare * 0.65), 0.0, 1.0);
+                fragColor = vec4(mix(orig, burn, clamp(u_intensity, 0.0, 1.0)), 1.0);
+            }
+            """;
+
     private static final Map<ShaderPreset, Integer> BUILTIN_PROGRAMS = new EnumMap<>(ShaderPreset.class);
     private static final Map<Link, CustomProgram> CUSTOM_PROGRAMS = new HashMap<>();
 
@@ -478,6 +616,9 @@ public class CustomShaderRenderer
             case THERMAL_VISION -> THERMAL_FRAG;
             case NEGATIVE_INVERT -> INVERT_FRAG;
             case SHOCKWAVE_RIPPLE -> SHOCKWAVE_FRAG;
+            case CRIMSON_FLASH -> CRIMSON_FLASH_FRAG;
+            case ELECTRIC_CYAN -> ELECTRIC_CYAN_FRAG;
+            case SOLAR_BURN -> SOLAR_BURN_FRAG;
             default -> null;
         };
     }
