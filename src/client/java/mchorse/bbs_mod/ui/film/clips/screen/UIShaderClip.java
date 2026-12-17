@@ -77,8 +77,8 @@ public class UIShaderClip extends UIKeyframedScreenClip<ShaderClip>
             new TrackSpec(params, "param2", IKey.raw("Param 2"), Colors.GREEN, Icons.PROPERTIES, this.clip.param2, null),
             new TrackSpec(params, "param3", IKey.raw("Param 3"), Colors.BLUE, Icons.PROPERTIES, this.clip.param3, null),
             new TrackSpec(params, "param4", IKey.raw("Param 4"), Colors.YELLOW, Icons.PROPERTIES, this.clip.param4, null),
-            new TrackSpec(params, "color1", IKey.raw("Primary Color"), Colors.CYAN, Icons.BUCKET, this.clip.color1Channel, null),
-            new TrackSpec(params, "color2", IKey.raw("Secondary Color"), Colors.MAGENTA, Icons.BUCKET, this.clip.color2Channel, null),
+            new TrackSpec(params, "color_1", IKey.raw("Primary Color"), Colors.CYAN, Icons.BUCKET, this.clip.color1Channel, null),
+            new TrackSpec(params, "color_2", IKey.raw("Secondary Color"), Colors.MAGENTA, Icons.BUCKET, this.clip.color2Channel, null),
             new TrackSpec(params, "center_x", IKey.raw("Center X"), Colors.RED, Icons.ALL_DIRECTIONS, this.clip.centerX, null),
             new TrackSpec(params, "center_y", IKey.raw("Center Y"), Colors.GREEN, Icons.ALL_DIRECTIONS, this.clip.centerY, null),
             new TrackSpec(params, "speed", IKey.raw("Speed"), Colors.ORANGE, Icons.TIME, this.clip.speed, null)
