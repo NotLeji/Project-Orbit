@@ -11,8 +11,12 @@ import mchorse.bbs_mod.camera.clips.screen.ColorEffect;
 import mchorse.bbs_mod.camera.clips.screen.GrainEffect;
 import mchorse.bbs_mod.camera.clips.screen.HalftoneEffect;
 import mchorse.bbs_mod.camera.clips.screen.HalftoneClip;
+import mchorse.bbs_mod.camera.clips.screen.ImpactFrameClip;
+import mchorse.bbs_mod.camera.clips.screen.ImpactFrameEffect;
 import mchorse.bbs_mod.camera.clips.screen.LetterboxEffect;
 import mchorse.bbs_mod.camera.clips.screen.LetterboxClip;
+import mchorse.bbs_mod.camera.clips.screen.ShaderClip;
+import mchorse.bbs_mod.camera.clips.screen.ShaderEffect;
 import mchorse.bbs_mod.camera.clips.screen.TintClip;
 import mchorse.bbs_mod.camera.clips.screen.TintEffect;
 import mchorse.bbs_mod.graphics.screen.ScreenEffectRenderer;
@@ -64,12 +68,15 @@ public class FrameOverlays
         List<LetterboxEffect> letterboxEffects = LetterboxClip.getEffects(context);
         List<GrainEffect> grainEffects = CinematicClip.getGrainEffects(context);
         List<HalftoneEffect> halftoneEffects = HalftoneClip.getEffects(context);
+        List<ImpactFrameEffect> impactEffects = ImpactFrameClip.getEffects(context);
+        List<ShaderEffect> shaderEffects = ShaderClip.getEffects(context);
         List<TintEffect> tintEffects = TintClip.getTints(context);
         List<ImageOverlay> images = ImageClip.getImages(context);
         List<Subtitle> subtitles = SubtitleClip.getSubtitles(context);
 
         boolean hasLayered = !colorEffects.isEmpty() || !letterboxEffects.isEmpty()
             || !grainEffects.isEmpty() || !halftoneEffects.isEmpty()
+            || !impactEffects.isEmpty() || !shaderEffects.isEmpty()
             || !tintEffects.isEmpty() || !images.isEmpty() || !subtitles.isEmpty();
 
         if (!hasLayered && RENDERERS.isEmpty())
@@ -91,9 +98,9 @@ public class FrameOverlays
             Map<ImageOverlay, Integer> imageLayers = mapByLayer(images, overlayLayers);
             Map<Subtitle, Integer> subtitleLayers = mapByLayer(subtitles, overlayLayers);
 
-            for (int track : collectTracks(colorEffects, letterboxEffects, grainEffects, halftoneEffects, tintEffects, imageLayers, subtitleLayers))
+            for (int track : collectTracks(colorEffects, letterboxEffects, grainEffects, halftoneEffects, tintEffects, impactEffects, shaderEffects, imageLayers, subtitleLayers))
             {
-                ScreenEffectRenderer.renderLayer(batcher, track, screenW, screenH, colorEffects, letterboxEffects, grainEffects, halftoneEffects, tintEffects);
+                ScreenEffectRenderer.renderLayer(batcher, track, screenW, screenH, colorEffects, letterboxEffects, grainEffects, halftoneEffects, tintEffects, impactEffects, shaderEffects);
                 UIImageRenderer.renderImages(stack, batcher, atLayer(images, imageLayers, track));
                 UISubtitleRenderer.renderSubtitles(stack, batcher, atLayer(subtitles, subtitleLayers, track));
                 batcher.flush();
@@ -102,6 +109,8 @@ public class FrameOverlays
             letterboxEffects.clear();
             grainEffects.clear();
             halftoneEffects.clear();
+            impactEffects.clear();
+            shaderEffects.clear();
 
             tintEffects.clear();
             RenderSystem.viewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
@@ -122,7 +131,19 @@ public class FrameOverlays
         List<GrainEffect> grainEffects, List<HalftoneEffect> halftoneEffects, List<TintEffect> tintEffects,
         Map<ImageOverlay, Integer> imageLayers, Map<Subtitle, Integer> subtitleLayers)
     {
-        TreeSet<Integer> tracks = new TreeSet<>(ScreenEffectRenderer.collectLayers(effects, letterboxEffects, grainEffects, halftoneEffects, tintEffects));
+        return collectTracks(effects, letterboxEffects, grainEffects, halftoneEffects, tintEffects, List.of(), List.of(), imageLayers, subtitleLayers);
+    }
+
+
+    /**
+     * Returns all tracks that carry at least one effect or overlay, sorted ascending.
+     */
+    public static TreeSet<Integer> collectTracks(List<ColorEffect> effects, List<LetterboxEffect> letterboxEffects,
+        List<GrainEffect> grainEffects, List<HalftoneEffect> halftoneEffects, List<TintEffect> tintEffects,
+        List<ImpactFrameEffect> impactEffects, List<ShaderEffect> shaderEffects,
+        Map<ImageOverlay, Integer> imageLayers, Map<Subtitle, Integer> subtitleLayers)
+    {
+        TreeSet<Integer> tracks = new TreeSet<>(ScreenEffectRenderer.collectLayers(effects, letterboxEffects, grainEffects, halftoneEffects, tintEffects, impactEffects, shaderEffects));
 
         tracks.addAll(imageLayers.values());
         tracks.addAll(subtitleLayers.values());

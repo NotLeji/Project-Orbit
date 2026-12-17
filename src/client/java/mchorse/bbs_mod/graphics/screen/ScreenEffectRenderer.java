@@ -5,8 +5,10 @@ import com.mojang.blaze3d.systems.VertexSorter;
 import mchorse.bbs_mod.camera.clips.screen.ColorEffect;
 import mchorse.bbs_mod.camera.clips.screen.GrainEffect;
 import mchorse.bbs_mod.camera.clips.screen.HalftoneEffect;
+import mchorse.bbs_mod.camera.clips.screen.ImpactFrameEffect;
 import mchorse.bbs_mod.camera.clips.screen.LayeredEffect;
 import mchorse.bbs_mod.camera.clips.screen.LetterboxEffect;
+import mchorse.bbs_mod.camera.clips.screen.ShaderEffect;
 import mchorse.bbs_mod.camera.clips.screen.TintEffect;
 import mchorse.bbs_mod.ui.framework.elements.utils.Batcher2D;
 import mchorse.bbs_mod.utils.MathUtils;
@@ -32,25 +34,67 @@ public class ScreenEffectRenderer
         List<ColorEffect> effects, List<LetterboxEffect> letterboxEffects, List<GrainEffect> grainEffects,
         List<HalftoneEffect> halftoneEffects, List<TintEffect> tintEffects)
     {
+        renderLayer(batcher, layer, screenW, screenH, effects, letterboxEffects, grainEffects, halftoneEffects, tintEffects, List.of(), List.of());
+    }
+
+
+    public static void renderLayer(Batcher2D batcher, int layer, int screenW, int screenH,
+        List<ColorEffect> effects, List<LetterboxEffect> letterboxEffects, List<GrainEffect> grainEffects,
+        List<HalftoneEffect> halftoneEffects, List<TintEffect> tintEffects,
+        List<ImpactFrameEffect> impactEffects, List<ShaderEffect> shaderPassEffects)
+    {
         List<ColorEffect> overlayEffects = new ArrayList<>();
         List<ColorEffect> shaderEffects = new ArrayList<>();
         List<GrainEffect> layerGrain = new ArrayList<>();
         List<HalftoneEffect> layerHalftone = new ArrayList<>();
         List<LetterboxEffect> layerLetterbox = new ArrayList<>();
         List<TintEffect> layerTints = new ArrayList<>();
+        List<ImpactFrameEffect> layerImpact = new ArrayList<>();
+        List<ShaderEffect> layerShaders = new ArrayList<>();
 
         collectLayerEffects(layer, effects, overlayEffects, shaderEffects);
         collectMatchingLayer(layer, grainEffects, layerGrain);
         collectMatchingLayer(layer, halftoneEffects, layerHalftone);
         collectMatchingLayer(layer, letterboxEffects, layerLetterbox);
         collectMatchingLayer(layer, tintEffects, layerTints);
+        collectMatchingLayer(layer, impactEffects, layerImpact);
+        collectMatchingLayer(layer, shaderPassEffects, layerShaders);
 
         renderFlatOverlays(batcher, overlayEffects, screenW, screenH);
+
+        boolean ranRawGl = false;
 
         if (!shaderEffects.isEmpty() || !layerGrain.isEmpty() || !layerHalftone.isEmpty())
         {
             batcher.flush();
             ColorGradeRenderer.apply(shaderEffects, layerGrain, layerHalftone);
+            ranRawGl = true;
+        }
+
+        if (!layerImpact.isEmpty())
+        {
+            if (!ranRawGl)
+            {
+                batcher.flush();
+            }
+
+            ImpactFrameRenderer.apply(layerImpact);
+            ranRawGl = true;
+        }
+
+        if (!layerShaders.isEmpty())
+        {
+            if (!ranRawGl)
+            {
+                batcher.flush();
+            }
+
+            CustomShaderRenderer.apply(layerShaders);
+            ranRawGl = true;
+        }
+
+        if (ranRawGl)
+        {
             ColorGradeRenderer.resyncMinecraftState(batcher);
         }
 
@@ -188,6 +232,17 @@ public class ScreenEffectRenderer
     public static List<Integer> collectLayers(List<ColorEffect> effects, List<LetterboxEffect> letterboxEffects,
         List<GrainEffect> grainEffects, List<HalftoneEffect> halftoneEffects, List<TintEffect> tintEffects)
     {
+        return collectLayers(effects, letterboxEffects, grainEffects, halftoneEffects, tintEffects, List.of(), List.of());
+    }
+
+
+    /**
+     * Collects every unique timeline layer present across all screen effect lists, sorted ascending.
+     */
+    public static List<Integer> collectLayers(List<ColorEffect> effects, List<LetterboxEffect> letterboxEffects,
+        List<GrainEffect> grainEffects, List<HalftoneEffect> halftoneEffects, List<TintEffect> tintEffects,
+        List<ImpactFrameEffect> impactEffects, List<ShaderEffect> shaderEffects)
+    {
         List<Integer> layers = new ArrayList<>();
 
         collectLayerNumbers(layers, effects);
@@ -195,6 +250,8 @@ public class ScreenEffectRenderer
         collectLayerNumbers(layers, grainEffects);
         collectLayerNumbers(layers, halftoneEffects);
         collectLayerNumbers(layers, tintEffects);
+        collectLayerNumbers(layers, impactEffects);
+        collectLayerNumbers(layers, shaderEffects);
 
         layers.sort(null);
 

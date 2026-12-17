@@ -44,6 +44,8 @@ import mchorse.bbs_mod.camera.clips.screen.ChromaticAberrationClip;
 import mchorse.bbs_mod.camera.clips.screen.CinematicClip;
 import mchorse.bbs_mod.camera.clips.screen.ColorClip;
 import mchorse.bbs_mod.camera.clips.screen.HalftoneClip;
+import mchorse.bbs_mod.camera.clips.screen.ImpactFrameClip;
+import mchorse.bbs_mod.camera.clips.screen.ShaderClip;
 import mchorse.bbs_mod.camera.clips.screen.LensOpticsClip;
 import mchorse.bbs_mod.camera.clips.screen.LetterboxClip;
 import mchorse.bbs_mod.camera.clips.screen.MotionClip;
@@ -107,6 +109,8 @@ import mchorse.bbs_mod.ui.film.clips.screen.UIChromaticAberrationClip;
 import mchorse.bbs_mod.ui.film.clips.screen.UICinematicClip;
 import mchorse.bbs_mod.ui.film.clips.screen.UIColorClip;
 import mchorse.bbs_mod.ui.film.clips.screen.UIHalftoneClip;
+import mchorse.bbs_mod.ui.film.clips.screen.UIImpactFrameClip;
+import mchorse.bbs_mod.ui.film.clips.screen.UIShaderClip;
 import mchorse.bbs_mod.ui.film.clips.screen.UILensOpticsClip;
 import mchorse.bbs_mod.ui.film.clips.screen.UILetterboxClip;
 import mchorse.bbs_mod.ui.film.clips.screen.UIMotionClip;
@@ -200,6 +204,8 @@ public abstract class UIClip <T extends Clip> extends UIElement
         register(RetroClip.class, UIRetroClip::new);
         register(AtmosphereClip.class, UIAtmosphereClip::new);
         register(MotionClip.class, UIMotionClip::new);
+        register(ImpactFrameClip.class, UIImpactFrameClip::new);
+        register(ShaderClip.class, UIShaderClip::new);
         register(PovClip.class, UIPovClip::new);
 
         register(ChatActionClip.class, UIChatActionClip::new);
