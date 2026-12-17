@@ -255,6 +255,7 @@ public class CustomShaderRenderer
 
             uniform sampler2D u_sampler;
             uniform vec2 u_resolution;
+            uniform float u_time;
             uniform float u_intensity;
             uniform vec4 u_params;
             uniform vec4 u_color1;
@@ -266,32 +267,76 @@ public class CustomShaderRenderer
                 return dot(c, vec3(0.2126, 0.7152, 0.0722));
             }
 
+            float hash11(float p)
+            {
+                p = fract(p * 0.1031);
+                p *= p + 33.33;
+                p *= p + p;
+                return fract(p);
+            }
+
+            float computeEdge(vec2 uv)
+            {
+                vec2 texel = 1.5 / max(u_resolution, vec2(1.0));
+                float tl = luma(texture(u_sampler, clamp(uv + vec2(-texel.x, texel.y), 0.0, 1.0)).rgb);
+                float tc = luma(texture(u_sampler, clamp(uv + vec2(0.0, texel.y), 0.0, 1.0)).rgb);
+                float tr = luma(texture(u_sampler, clamp(uv + vec2(texel.x, texel.y), 0.0, 1.0)).rgb);
+                float ml = luma(texture(u_sampler, clamp(uv + vec2(-texel.x, 0.0), 0.0, 1.0)).rgb);
+                float mr = luma(texture(u_sampler, clamp(uv + vec2(texel.x, 0.0), 0.0, 1.0)).rgb);
+                float bl = luma(texture(u_sampler, clamp(uv + vec2(-texel.x, -texel.y), 0.0, 1.0)).rgb);
+                float bc = luma(texture(u_sampler, clamp(uv + vec2(0.0, -texel.y), 0.0, 1.0)).rgb);
+                float br = luma(texture(u_sampler, clamp(uv + vec2(texel.x, -texel.y), 0.0, 1.0)).rgb);
+                float gx = -tl - 2.0 * ml - bl + tr + 2.0 * mr + br;
+                float gy = -tl - 2.0 * tc - tr + bl + 2.0 * bc + br;
+                return clamp(length(vec2(gx, gy)), 0.0, 1.0);
+            }
+
+            float computeSpeedlines(vec2 uv, float strength, float density)
+            {
+                vec2 aspect = vec2(u_resolution.x / max(u_resolution.y, 1.0), 1.0);
+                vec2 delta = (uv - u_center) * aspect;
+                float dist = length(delta);
+                float angle = atan(delta.y, delta.x);
+                float stepTime = floor(u_time * 24.0);
+                float sector = (angle / 6.2831853 + 0.5) * density;
+                float id = floor(sector);
+                float local = abs(fract(sector) - 0.5) * 2.0;
+                float r1 = hash11(id * 17.31 + 13.7 + stepTime * 3.17);
+                float r2 = hash11(id * 43.17 + 29.1 + stepTime * 7.31);
+                float innerRadius = mix(0.18, 0.62, r1) * (1.15 - 0.45 * strength);
+                float width = mix(0.08, 0.36, r2) * strength;
+                float radialMask = smoothstep(innerRadius, innerRadius + 0.22, dist);
+                float spike = 1.0 - smoothstep(width * 0.35, width, local);
+                return radialMask * spike * strength;
+            }
+
             void main()
             {
                 vec3 orig = texture(u_sampler, v_uv).rgb;
                 vec2 toCenter = v_uv - u_center;
                 float dist = length(toCenter);
+                vec3 acc = vec3(0.0);
+                const int SAMPLES = 8;
+                for (int i = 0; i < SAMPLES; i++)
+                {
+                    float f = float(i) / float(SAMPLES - 1);
+                    acc += texture(u_sampler, clamp(v_uv - toCenter * (0.08 * f), 0.0, 1.0)).rgb;
+                }
+                vec3 base = acc / float(SAMPLES);
                 vec2 dir = dist > 0.0001 ? normalize(toCenter) : vec2(0.0);
-                float shift = 0.012 * clamp(u_params.z, 0.0, 2.0) * (0.3 + dist);
-                vec3 col = vec3(
-                    texture(u_sampler, clamp(v_uv + dir * shift, 0.0, 1.0)).r,
-                    orig.g,
-                    texture(u_sampler, clamp(v_uv - dir * shift, 0.0, 1.0)).b
-                );
+                float shift = 0.025 * 0.22 * (0.25 + dist);
+                base.r = mix(base.r, texture(u_sampler, clamp(v_uv + dir * shift, 0.0, 1.0)).r, 0.85);
+                base.b = mix(base.b, texture(u_sampler, clamp(v_uv - dir * shift, 0.0, 1.0)).b, 0.85);
 
-                vec2 texel = 1.5 / max(u_resolution, vec2(1.0));
-                float gx = -luma(texture(u_sampler, clamp(v_uv - vec2(texel.x, 0.0), 0.0, 1.0)).rgb)
-                           + luma(texture(u_sampler, clamp(v_uv + vec2(texel.x, 0.0), 0.0, 1.0)).rgb);
-                float gy = -luma(texture(u_sampler, clamp(v_uv - vec2(0.0, texel.y), 0.0, 1.0)).rgb)
-                           + luma(texture(u_sampler, clamp(v_uv + vec2(0.0, texel.y), 0.0, 1.0)).rgb);
-                float edge = smoothstep(0.12, 0.45, length(vec2(gx, gy)) * max(0.0, u_params.w));
-
-                float halfW = clamp(0.45 / max(u_params.y, 1.0), 0.01, 0.45);
-                float t = smoothstep(u_params.x - halfW, u_params.x + halfW, luma(col));
-                vec3 stylized = mix(u_color2.rgb, u_color1.rgb, t);
-                stylized = mix(stylized, u_color2.rgb, edge * 0.85);
-                stylized = clamp(stylized + u_color1.rgb * (u_params.z * 0.35 * (1.0 - dist * 0.6)), 0.0, 1.0);
-                fragColor = vec4(mix(orig, stylized, clamp(u_intensity, 0.0, 1.0)), 1.0);
+                float edgeMask = smoothstep(0.14, 0.48, computeEdge(v_uv) * max(0.0, u_params.w));
+                float halfW = clamp(0.45 / max(u_params.y, 1.0), 0.005, 0.45);
+                float t = smoothstep(u_params.x - halfW, u_params.x + halfW, luma(base));
+                vec3 result = mix(u_color2.rgb, u_color1.rgb, t);
+                result = mix(result, u_color2.rgb, edgeMask * 0.85);
+                float lines = computeSpeedlines(v_uv, 0.70, 84.0);
+                result = mix(result, u_color1.rgb, clamp(lines, 0.0, 1.0));
+                result = mix(result, vec3(1.0, 0.165, 0.25), clamp(u_params.z * 0.55, 0.0, 0.8));
+                fragColor = vec4(mix(orig, result, clamp(u_intensity, 0.0, 1.0)), 1.0);
             }
             """;
 
@@ -303,6 +348,7 @@ public class CustomShaderRenderer
 
             uniform sampler2D u_sampler;
             uniform vec2 u_resolution;
+            uniform float u_time;
             uniform float u_intensity;
             uniform vec4 u_params;
             uniform vec4 u_color1;
@@ -314,31 +360,76 @@ public class CustomShaderRenderer
                 return dot(c, vec3(0.2126, 0.7152, 0.0722));
             }
 
+            float hash11(float p)
+            {
+                p = fract(p * 0.1031);
+                p *= p + 33.33;
+                p *= p + p;
+                return fract(p);
+            }
+
+            float computeEdge(vec2 uv)
+            {
+                vec2 texel = 1.5 / max(u_resolution, vec2(1.0));
+                float tl = luma(texture(u_sampler, clamp(uv + vec2(-texel.x, texel.y), 0.0, 1.0)).rgb);
+                float tc = luma(texture(u_sampler, clamp(uv + vec2(0.0, texel.y), 0.0, 1.0)).rgb);
+                float tr = luma(texture(u_sampler, clamp(uv + vec2(texel.x, texel.y), 0.0, 1.0)).rgb);
+                float ml = luma(texture(u_sampler, clamp(uv + vec2(-texel.x, 0.0), 0.0, 1.0)).rgb);
+                float mr = luma(texture(u_sampler, clamp(uv + vec2(texel.x, 0.0), 0.0, 1.0)).rgb);
+                float bl = luma(texture(u_sampler, clamp(uv + vec2(-texel.x, -texel.y), 0.0, 1.0)).rgb);
+                float bc = luma(texture(u_sampler, clamp(uv + vec2(0.0, -texel.y), 0.0, 1.0)).rgb);
+                float br = luma(texture(u_sampler, clamp(uv + vec2(texel.x, -texel.y), 0.0, 1.0)).rgb);
+                float gx = -tl - 2.0 * ml - bl + tr + 2.0 * mr + br;
+                float gy = -tl - 2.0 * tc - tr + bl + 2.0 * bc + br;
+                return clamp(length(vec2(gx, gy)), 0.0, 1.0);
+            }
+
+            float computeSpeedlines(vec2 uv, float strength, float density)
+            {
+                vec2 aspect = vec2(u_resolution.x / max(u_resolution.y, 1.0), 1.0);
+                vec2 delta = (uv - u_center) * aspect;
+                float dist = length(delta);
+                float angle = atan(delta.y, delta.x);
+                float stepTime = floor(u_time * 24.0);
+                float sector = (angle / 6.2831853 + 0.5) * density;
+                float id = floor(sector);
+                float local = abs(fract(sector) - 0.5) * 2.0;
+                float r1 = hash11(id * 17.31 + 13.7 + stepTime * 3.17);
+                float r2 = hash11(id * 43.17 + 29.1 + stepTime * 7.31);
+                float innerRadius = mix(0.18, 0.62, r1) * (1.15 - 0.45 * strength);
+                float width = mix(0.08, 0.36, r2) * strength;
+                float radialMask = smoothstep(innerRadius, innerRadius + 0.22, dist);
+                float spike = 1.0 - smoothstep(width * 0.35, width, local);
+                return radialMask * spike * strength;
+            }
+
             void main()
             {
                 vec3 orig = texture(u_sampler, v_uv).rgb;
                 vec2 toCenter = v_uv - u_center;
                 float dist = length(toCenter);
+                vec3 acc = vec3(0.0);
+                const int SAMPLES = 8;
+                for (int i = 0; i < SAMPLES; i++)
+                {
+                    float f = float(i) / float(SAMPLES - 1);
+                    acc += texture(u_sampler, clamp(v_uv - toCenter * (0.07 * f), 0.0, 1.0)).rgb;
+                }
+                vec3 base = acc / float(SAMPLES);
                 vec2 dir = dist > 0.0001 ? normalize(toCenter) : vec2(0.0);
-                float shift = max(0.0, u_params.z) * 0.028 * (0.25 + dist);
-                vec3 burst = vec3(
-                    texture(u_sampler, clamp(v_uv + dir * shift, 0.0, 1.0)).r,
-                    orig.g,
-                    texture(u_sampler, clamp(v_uv - dir * shift, 0.0, 1.0)).b
-                );
+                float shift = max(0.0, u_params.z) * 0.025 * (0.25 + dist);
+                base.r = mix(base.r, texture(u_sampler, clamp(v_uv + dir * shift, 0.0, 1.0)).r, 0.85);
+                base.b = mix(base.b, texture(u_sampler, clamp(v_uv - dir * shift, 0.0, 1.0)).b, 0.85);
 
-                vec2 texel = 1.6 / max(u_resolution, vec2(1.0));
-                float gx = -luma(texture(u_sampler, clamp(v_uv - vec2(texel.x, 0.0), 0.0, 1.0)).rgb)
-                           + luma(texture(u_sampler, clamp(v_uv + vec2(texel.x, 0.0), 0.0, 1.0)).rgb);
-                float gy = -luma(texture(u_sampler, clamp(v_uv - vec2(0.0, texel.y), 0.0, 1.0)).rgb)
-                           + luma(texture(u_sampler, clamp(v_uv + vec2(0.0, texel.y), 0.0, 1.0)).rgb);
-                float edge = smoothstep(0.10, 0.42, length(vec2(gx, gy)) * max(0.0, u_params.w));
-
-                float halfW = clamp(0.45 / max(u_params.y, 1.0), 0.01, 0.45);
-                float t = smoothstep(u_params.x - halfW, u_params.x + halfW, luma(burst));
-                vec3 stylized = mix(u_color2.rgb, u_color1.rgb, t);
-                stylized = clamp(stylized + u_color1.rgb * edge * 0.9, 0.0, 1.0);
-                fragColor = vec4(mix(orig, stylized, clamp(u_intensity, 0.0, 1.0)), 1.0);
+                float edgeMask = smoothstep(0.14, 0.48, computeEdge(v_uv) * max(0.0, u_params.w));
+                float halfW = clamp(0.45 / max(u_params.y, 1.0), 0.005, 0.45);
+                float t = smoothstep(u_params.x - halfW, u_params.x + halfW, luma(base));
+                vec3 result = mix(u_color2.rgb, u_color1.rgb, t);
+                result = mix(result, u_color2.rgb, edgeMask * 0.85);
+                float lines = computeSpeedlines(v_uv, 0.65, 90.0);
+                result = mix(result, u_color1.rgb, clamp(lines, 0.0, 1.0));
+                result = mix(result, vec3(0.25, 0.957, 1.0), 0.16);
+                fragColor = vec4(mix(orig, result, clamp(u_intensity, 0.0, 1.0)), 1.0);
             }
             """;
 
@@ -349,6 +440,8 @@ public class CustomShaderRenderer
             out vec4 fragColor;
 
             uniform sampler2D u_sampler;
+            uniform vec2 u_resolution;
+            uniform float u_time;
             uniform float u_intensity;
             uniform vec4 u_params;
             uniform vec4 u_color1;
@@ -360,6 +453,49 @@ public class CustomShaderRenderer
                 return dot(c, vec3(0.2126, 0.7152, 0.0722));
             }
 
+            float hash11(float p)
+            {
+                p = fract(p * 0.1031);
+                p *= p + 33.33;
+                p *= p + p;
+                return fract(p);
+            }
+
+            float computeEdge(vec2 uv)
+            {
+                vec2 texel = 1.5 / max(u_resolution, vec2(1.0));
+                float tl = luma(texture(u_sampler, clamp(uv + vec2(-texel.x, texel.y), 0.0, 1.0)).rgb);
+                float tc = luma(texture(u_sampler, clamp(uv + vec2(0.0, texel.y), 0.0, 1.0)).rgb);
+                float tr = luma(texture(u_sampler, clamp(uv + vec2(texel.x, texel.y), 0.0, 1.0)).rgb);
+                float ml = luma(texture(u_sampler, clamp(uv + vec2(-texel.x, 0.0), 0.0, 1.0)).rgb);
+                float mr = luma(texture(u_sampler, clamp(uv + vec2(texel.x, 0.0), 0.0, 1.0)).rgb);
+                float bl = luma(texture(u_sampler, clamp(uv + vec2(-texel.x, -texel.y), 0.0, 1.0)).rgb);
+                float bc = luma(texture(u_sampler, clamp(uv + vec2(0.0, -texel.y), 0.0, 1.0)).rgb);
+                float br = luma(texture(u_sampler, clamp(uv + vec2(texel.x, -texel.y), 0.0, 1.0)).rgb);
+                float gx = -tl - 2.0 * ml - bl + tr + 2.0 * mr + br;
+                float gy = -tl - 2.0 * tc - tr + bl + 2.0 * bc + br;
+                return clamp(length(vec2(gx, gy)), 0.0, 1.0);
+            }
+
+            float computeSpeedlines(vec2 uv, float strength, float density)
+            {
+                vec2 aspect = vec2(u_resolution.x / max(u_resolution.y, 1.0), 1.0);
+                vec2 delta = (uv - u_center) * aspect;
+                float dist = length(delta);
+                float angle = atan(delta.y, delta.x);
+                float stepTime = floor(u_time * 24.0);
+                float sector = (angle / 6.2831853 + 0.5) * density;
+                float id = floor(sector);
+                float local = abs(fract(sector) - 0.5) * 2.0;
+                float r1 = hash11(id * 17.31 + 13.7 + stepTime * 3.17);
+                float r2 = hash11(id * 43.17 + 29.1 + stepTime * 7.31);
+                float innerRadius = mix(0.18, 0.62, r1) * (1.15 - 0.45 * strength);
+                float width = mix(0.08, 0.36, r2) * strength;
+                float radialMask = smoothstep(innerRadius, innerRadius + 0.22, dist);
+                float spike = 1.0 - smoothstep(width * 0.35, width, local);
+                return radialMask * spike * strength;
+            }
+
             void main()
             {
                 vec3 orig = texture(u_sampler, v_uv).rgb;
@@ -367,21 +503,27 @@ public class CustomShaderRenderer
                 float dist = length(toCenter);
                 float zoom = clamp(u_params.w, 0.0, 0.3);
                 vec3 acc = vec3(0.0);
-                const int SAMPLES = 6;
+                const int SAMPLES = 8;
                 for (int i = 0; i < SAMPLES; i++)
                 {
                     float f = float(i) / float(SAMPLES - 1);
-                    vec2 suv = clamp(v_uv - toCenter * (zoom * f), 0.0, 1.0);
-                    acc += texture(u_sampler, suv).rgb;
+                    acc += texture(u_sampler, clamp(v_uv - toCenter * (zoom * f), 0.0, 1.0)).rgb;
                 }
                 vec3 base = acc / float(SAMPLES);
+                vec2 dir = dist > 0.0001 ? normalize(toCenter) : vec2(0.0);
+                float shift = 0.18 * 0.025 * (0.25 + dist);
+                base.r = mix(base.r, texture(u_sampler, clamp(v_uv + dir * shift, 0.0, 1.0)).r, 0.85);
+                base.b = mix(base.b, texture(u_sampler, clamp(v_uv - dir * shift, 0.0, 1.0)).b, 0.85);
 
-                float halfW = clamp(0.45 / max(u_params.y, 1.0), 0.01, 0.45);
+                float edgeMask = smoothstep(0.14, 0.48, computeEdge(v_uv) * 0.50);
+                float halfW = clamp(0.45 / max(u_params.y, 1.0), 0.005, 0.45);
                 float t = smoothstep(u_params.x - halfW, u_params.x + halfW, luma(base));
-                vec3 burn = mix(u_color2.rgb, u_color1.rgb, t);
-                float flare = clamp(u_params.z, 0.0, 2.0) * max(0.0, 1.0 - dist * 1.1);
-                burn = clamp(burn + vec3(1.0, 0.95, 0.75) * (flare * 0.65), 0.0, 1.0);
-                fragColor = vec4(mix(orig, burn, clamp(u_intensity, 0.0, 1.0)), 1.0);
+                vec3 result = mix(u_color2.rgb, u_color1.rgb, t);
+                result = mix(result, u_color2.rgb, edgeMask * 0.85);
+                float lines = computeSpeedlines(v_uv, 0.60, 60.0);
+                result = mix(result, u_color1.rgb, clamp(lines, 0.0, 1.0));
+                result = mix(result, vec3(1.0, 0.95, 0.75), clamp(u_params.z * 0.74, 0.0, 0.85));
+                fragColor = vec4(mix(orig, result, clamp(u_intensity, 0.0, 1.0)), 1.0);
             }
             """;
 

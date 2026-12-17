@@ -50,8 +50,8 @@ public class ShaderClip extends CameraClip
     public final KeyframeChannel<Double> param2 = new KeyframeChannel<>("param2", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> param3 = new KeyframeChannel<>("param3", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> param4 = new KeyframeChannel<>("param4", KeyframeFactories.DOUBLE);
-    public final KeyframeChannel<Color> color1Channel = new KeyframeChannel<>("color1", KeyframeFactories.COLOR);
-    public final KeyframeChannel<Color> color2Channel = new KeyframeChannel<>("color2", KeyframeFactories.COLOR);
+    public final KeyframeChannel<Color> color1Channel = new KeyframeChannel<>("color_1", KeyframeFactories.COLOR);
+    public final KeyframeChannel<Color> color2Channel = new KeyframeChannel<>("color_2", KeyframeFactories.COLOR);
     public final KeyframeChannel<Double> centerX = new KeyframeChannel<>("center_x", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> centerY = new KeyframeChannel<>("center_y", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> speed = new KeyframeChannel<>("speed", KeyframeFactories.DOUBLE);
