@@ -279,9 +279,18 @@ public final class McpTextVision
             for (JsonElement el : sight.getAsJsonArray("visibleEntities"))
             {
                 JsonObject eo = el.getAsJsonObject();
+                double dist = eo.get("distance").getAsDouble();
+                boolean inFrame = !eo.has("inFrame") || eo.get("inFrame").getAsBoolean();
+
+                /* Skip entities overlapping the camera origin or whose projected center is outside the frame */
+                if (dist < 0.35D || !inFrame)
+                {
+                    eo.addProperty("occluded", false);
+                    continue;
+                }
+
                 double u = eo.get("u").getAsDouble();
                 double v = eo.get("v").getAsDouble();
-                double dist = eo.get("distance").getAsDouble();
                 int c = clampIndex((int) Math.floor(u * cols), cols);
                 int r = clampIndex((int) Math.floor(v * rows), rows);
                 boolean occluded = dist > cellDepth[r][c] + 0.75D;

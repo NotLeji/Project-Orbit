@@ -243,6 +243,7 @@ public class McpSightQuery
                 eo.addProperty("distance", Math.sqrt(distSq));
                 eo.addProperty("u", center.u());
                 eo.addProperty("v", center.v());
+                eo.addProperty("inFrame", center.inFrame());
                 eo.add("bounds", boundsToJson(bounds));
                 visibleEntities.add(eo);
             }
