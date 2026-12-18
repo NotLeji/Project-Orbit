@@ -218,18 +218,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
         }).category(category);
         this.keys().register(Keys.FILM_CONTROLLER_TOGGLE_MOTION_PATH, () ->
         {
-            Replay replay = this.getReplay();
-            FilmTarget target = this.getMotionPathTarget();
-
-            if (replay != null && target != null && !target.isNone())
-            {
-                MotionPath.toggle(replay, target);
-                this.getMotionPath().enabled.set(true);
-            }
-            else
-            {
-                this.getMotionPath().enabled.toggle();
-            }
+            this.getMotionPath().enabled.toggle();
 
             UIUtils.playClick();
         }).strict().active(() -> !this.panel.hasSelectedClip()).category(category);
