@@ -355,13 +355,8 @@ public class UIKeys
     public static final IKey FILM_CONTROLLER_ONION_SKIN_TITLE = L10n.lang("bbs.ui.film.controller.onion_skin.title");
     public static final IKey FILM_CONTROLLER_MOTION_PATH_TITLE = L10n.lang("bbs.ui.film.controller.motion_path.title");
     public static final IKey FILM_CONTROLLER_MOTION_PATH_PIN = L10n.lang("bbs.ui.film.controller.motion_path.pin");
-    public static final IKey FILM_CONTROLLER_MOTION_PATH_TRACKED_BONES = L10n.lang("bbs.ui.film.controller.motion_path.tracked_bones");
-    public static final IKey FILM_CONTROLLER_MOTION_PATH_ROOT = L10n.lang("bbs.ui.film.controller.motion_path.root");
-    public static final IKey FILM_CONTROLLER_MOTION_PATH_ANCHOR = L10n.lang("bbs.ui.film.controller.motion_path.anchor");
-    public static final IKey FILM_CONTROLLER_MOTION_PATH_EMPTY = L10n.lang("bbs.ui.film.controller.motion_path.empty");
-    public static final IKey FILM_CONTROLLER_MOTION_PATH_GRADIENT = L10n.lang("bbs.ui.film.controller.motion_path.gradient");
+    public static final IKey FILM_CONTROLLER_MOTION_PATH_BONES = L10n.lang("bbs.ui.film.controller.motion_path.bones");
     public static final IKey FILM_CONTROLLER_MOTION_PATH_AROUND = L10n.lang("bbs.ui.film.controller.motion_path.around");
-    public static final IKey FILM_CONTROLLER_MOTION_PATH_LINE = L10n.lang("bbs.ui.film.controller.motion_path.line");
     public static final IKey FILM_CONTROLLER_MOTION_PATH_FRAMES = L10n.lang("bbs.ui.film.controller.motion_path.frames");
     public static final IKey FILM_CONTROLLER_MOTION_PATH_KEYFRAMES = L10n.lang("bbs.ui.film.controller.motion_path.keyframes");
     public static final IKey FILM_CONTROLLER_MOTION_PATH_CURRENT = L10n.lang("bbs.ui.film.controller.motion_path.current");

@@ -115,6 +115,9 @@ public class UIFilmController extends UIElement implements GizmoViewport
     /** Whose motion path stays on screen regardless of the selection. */
     public final MotionPathPin motionPathPin = new MotionPathPin(this);
 
+    /** Extra tracked bones whose motion paths render alongside the main one. */
+    public final MotionPathBones motionPathBones = new MotionPathBones();
+
     /** What the editor draws over the preview. */
     private final FilmControllerHud hud = new FilmControllerHud(this);
 
@@ -303,6 +306,12 @@ public class UIFilmController extends UIElement implements GizmoViewport
     public ValueMotionPath getMotionPath()
     {
         return BBSSettings.editorMotionPath;
+    }
+
+    /** The replay whose motion path is currently shown (pinned if any, otherwise selected). */
+    public Replay getMotionPathReplay()
+    {
+        return this.motionPathPin.isPinned() ? this.motionPathPin.getReplay() : this.getReplay();
     }
 
     /**
@@ -1225,25 +1234,13 @@ public class UIFilmController extends UIElement implements GizmoViewport
             {
                 boolean pinned = this.motionPathPin.isPinned();
                 Replay replay = pinned ? this.motionPathPin.getReplay() : this.getReplay();
+                FilmTarget target = pinned ? this.motionPathPin.getTarget() : this.getEditTarget();
                 float replayTick = replay == null ? 0F : replay.getTick(this.getTick());
 
+                this.motionPathBones.prune(this.panel.getData());
+
                 BBSProfiler.begin(BBSProfiler.Timer.MOTION_PATH);
-
-                if (replay != null && !replay.motionPaths.getAllTyped().isEmpty())
-                {
-                    MotionPath.renderSaved(context, motionPath, this, this.panel.getData(), replay, replayTick);
-                }
-                else if (this.motionPathPin.hasTrackedBones(replay))
-                {
-                    MotionPath.renderTracked(context, motionPath, this, replay, this.motionPathPin.getTrackedBones(replay), replayTick);
-                }
-                else
-                {
-                    FilmTarget target = pinned ? this.motionPathPin.getTarget() : this.getMotionPathTarget();
-
-                    MotionPath.render(context, motionPath, this, replay, target, replayTick);
-                }
-
+                MotionPath.render(context, motionPath, this, replay, target, this.motionPathBones.get(replay), replayTick);
                 BBSProfiler.end(BBSProfiler.Timer.MOTION_PATH);
             }
 
