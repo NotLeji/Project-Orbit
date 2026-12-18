@@ -156,19 +156,11 @@ public class McpAiVisionTools
     {
         McpAgentManager.getInstance().getDefaultSession().recordToolActivity("bbs_render:vision");
         McpCameraPose pose = buildPoseFromArgs(args);
-        String format = McpTextVision.parseFormat(args);
-
-        if (!McpTextVision.FORMAT_IMAGE.equals(format))
+        if (McpTextVision.isTextFormat(args))
         {
-            int cols = McpTextVision.resolveCols(args);
-            int rows = McpTextVision.resolveRows(args);
-            double maxDist = args.has("maxDistance") ? args.get("maxDistance").getAsDouble() : 64D;
             JsonObject report = McpDispatcher.runOnClient(() ->
-            {
-                McpCameraPose resolved = McpVisionRenderer.resolvePoseWithHook(pose);
-
-                return McpTextVision.captureWorldView(resolved, format, cols, rows, maxDist);
-            });
+                McpTextVision.captureWorldView(McpVisionRenderer.resolvePoseWithHook(pose), args)
+            );
 
             return McpProtocol.textResult(report.toString());
         }

@@ -603,13 +603,9 @@ public class BbsDirectorClientTools
     {
         List<Integer> ticks = resolveStoryboardTicks(args);
         boolean forceCamera = BbsAnimationMcpTools.optionalBool(args, "cameraPov", true);
-        String format = McpTextVision.parseFormat(args);
-
-        if (!McpTextVision.FORMAT_IMAGE.equals(format))
+        if (McpTextVision.isTextFormat(args))
         {
-            int cols = McpTextVision.resolveCols(args);
-            int rows = McpTextVision.resolveRows(args);
-            double maxDist = args.has("maxDistance") ? args.get("maxDistance").getAsDouble() : 64D;
+            String format = McpTextVision.parseFormat(args);
             JsonObject result = McpDispatcher.runOnClient(() ->
             {
                 McpWorkspace ws = McpWorkspace.getDefault();
@@ -625,7 +621,7 @@ public class BbsDirectorClientTools
                             ws.getController() != null ? ws.getController().getEntities() : null
                         )
                         : ws.getCurrentCameraPose(McpCameraPose.DEFAULT_WIDTH, McpCameraPose.DEFAULT_HEIGHT);
-                    JsonObject view = McpTextVision.captureWorldView(pose, format, cols, rows, maxDist);
+                    JsonObject view = McpTextVision.captureWorldView(pose, args);
                     view.addProperty("tick", tick);
                     frameArray.add(view);
                 }

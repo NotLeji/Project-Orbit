@@ -303,16 +303,11 @@ public class BbsClientExtraTools
                 ws.getController() != null ? ws.getController().getEntities() : null
             );
         });
-        String format = McpTextVision.parseFormat(args);
-
-        if (!McpTextVision.FORMAT_IMAGE.equals(format))
+        if (McpTextVision.isTextFormat(args))
         {
-            int cols = McpTextVision.resolveCols(args);
-            int rows = McpTextVision.resolveRows(args);
-            double maxDist = args.has("maxDistance") ? args.get("maxDistance").getAsDouble() : 64D;
             JsonObject report = McpDispatcher.runOnClient(() ->
             {
-                JsonObject view = McpTextVision.captureWorldView(pose, format, cols, rows, maxDist);
+                JsonObject view = McpTextVision.captureWorldView(pose, args);
                 view.addProperty("tick", tick);
 
                 return view;

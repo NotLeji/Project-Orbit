@@ -3,7 +3,6 @@ package mchorse.bbs_mod.mcp.vision;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.cubic.ModelInstance;
 import mchorse.bbs_mod.cubic.data.model.Model;
 import mchorse.bbs_mod.cubic.data.model.ModelCube;
@@ -136,6 +135,22 @@ public final class McpTextVision
     }
 
 
+    public static double resolveMaxDistance(JsonObject args)
+    {
+        double dist = args != null && args.has("maxDistance") && !args.get("maxDistance").isJsonNull()
+            ? args.get("maxDistance").getAsDouble()
+            : 64D;
+
+        return Math.max(1D, Math.min(256D, dist));
+    }
+
+
+    public static JsonObject captureWorldView(McpCameraPose pose, JsonObject args)
+    {
+        return captureWorldView(pose, parseFormat(args), resolveCols(args), resolveRows(args), resolveMaxDistance(args));
+    }
+
+
     public static List<Integer> resolveStudioTicks(JsonObject args, int defaultTick)
     {
         List<Integer> ticks = new ArrayList<>();
@@ -168,18 +183,10 @@ public final class McpTextVision
      */
     public static Vector3d computeGridRay(McpCameraPose pose, int col, int row, int cols, int rows)
     {
-        Vector3d forward = McpSightQuery.computeLookVector(pose.getYaw(), pose.getPitch());
-        Vector3d worldUp = new Vector3d(0D, 1D, 0D);
-        Vector3d right = new Vector3d(forward).cross(worldUp);
-
-        if (right.lengthSquared() < 1E-8D)
-        {
-            double yawRad = Math.toRadians(pose.getYaw());
-            right.set(-Math.cos(yawRad), 0D, -Math.sin(yawRad));
-        }
-
-        right.normalize();
-        Vector3d up = new Vector3d(right).cross(forward).normalize();
+        McpSightQuery.CameraBasis basis = McpSightQuery.computeCameraBasis(pose.getYaw(), pose.getPitch());
+        Vector3d forward = basis.forward();
+        Vector3d right = basis.right();
+        Vector3d up = basis.up();
 
         double u = (col + 0.5D) / Math.max(1, cols);
         double v = (row + 0.5D) / Math.max(1, rows);
@@ -279,30 +286,7 @@ public final class McpTextVision
             for (JsonElement el : sight.getAsJsonArray("visibleEntities"))
             {
                 JsonObject eo = el.getAsJsonObject();
-                double dist = eo.get("distance").getAsDouble();
-                boolean inFrame = !eo.has("inFrame") || eo.get("inFrame").getAsBoolean();
-
-                /* Skip entities overlapping the camera origin or whose projected center is outside the frame */
-                if (dist < 0.35D || !inFrame)
-                {
-                    eo.addProperty("occluded", false);
-                    continue;
-                }
-
-                double u = eo.get("u").getAsDouble();
-                double v = eo.get("v").getAsDouble();
-                int c = clampIndex((int) Math.floor(u * cols), cols);
-                int r = clampIndex((int) Math.floor(v * rows), rows);
-                boolean occluded = dist > cellDepth[r][c] + 0.75D;
-
-                eo.addProperty("occluded", occluded);
-
-                if (!occluded)
-                {
-                    String label = "entity:" + eo.get("type").getAsString();
-                    cellIds[r][c] = label;
-                    cellDepth[r][c] = dist;
-                }
+                overlayEntry(eo, "entity:" + eo.get("type").getAsString(), cellIds, cellDepth, cols, rows);
             }
         }
 
@@ -311,28 +295,44 @@ public final class McpTextVision
             for (JsonElement el : sight.getAsJsonArray("visibleWorkspaceEntries"))
             {
                 JsonObject ro = el.getAsJsonObject();
-
-                if (!ro.get("inFrame").getAsBoolean())
-                {
-                    continue;
-                }
-
-                double u = ro.get("u").getAsDouble();
-                double v = ro.get("v").getAsDouble();
-                double dist = ro.get("distance").getAsDouble();
-                int c = clampIndex((int) Math.floor(u * cols), cols);
-                int r = clampIndex((int) Math.floor(v * rows), rows);
-                boolean occluded = dist > cellDepth[r][c] + 0.75D;
-
-                ro.addProperty("occluded", occluded);
-
-                if (!occluded)
-                {
-                    String label = "actor:" + ro.get("label").getAsString();
-                    cellIds[r][c] = label;
-                    cellDepth[r][c] = dist;
-                }
+                overlayEntry(ro, "actor:" + ro.get("label").getAsString(), cellIds, cellDepth, cols, rows);
             }
+        }
+    }
+
+
+    private static void overlayEntry(
+        JsonObject entry,
+        String label,
+        String[][] cellIds,
+        double[][] cellDepth,
+        int cols,
+        int rows
+    )
+    {
+        double dist = entry.get("distance").getAsDouble();
+        boolean inFrame = !entry.has("inFrame") || entry.get("inFrame").getAsBoolean();
+
+        /* Skip entries overlapping the camera origin or whose projected center is outside the frame */
+        if (dist < 0.35D || !inFrame)
+        {
+            entry.addProperty("occluded", false);
+
+            return;
+        }
+
+        double u = entry.get("u").getAsDouble();
+        double v = entry.get("v").getAsDouble();
+        int c = clampIndex((int) Math.floor(u * cols), cols);
+        int r = clampIndex((int) Math.floor(v * rows), rows);
+        boolean occluded = dist > cellDepth[r][c] + 0.75D;
+
+        entry.addProperty("occluded", occluded);
+
+        if (!occluded)
+        {
+            cellIds[r][c] = label;
+            cellDepth[r][c] = dist;
         }
     }
 
