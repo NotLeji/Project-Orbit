@@ -5,8 +5,14 @@ import mchorse.bbs_mod.mcp.tools.McpAiVisionTools;
 import mchorse.bbs_mod.mcp.vision.McpCameraPose;
 import mchorse.bbs_mod.mcp.vision.McpOffscreenVideoExporter;
 import mchorse.bbs_mod.mcp.vision.McpSightQuery;
+import mchorse.bbs_mod.mcp.vision.McpTextVision;
 import mchorse.bbs_mod.mcp.vision.McpVisionFramebuffer;
 import org.joml.Vector3d;
+import org.joml.Vector3f;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Headless unit tests for Phase 2 camera pose clamping, 3D-to-2D sight projection, and vision tool registration.
@@ -21,6 +27,7 @@ public class McpVisionMathTest
         testPhase2ToolRegistrations();
         testAbgrToBgrPacking();
         testEvenExportDimensions();
+        testTextVisionMath();
 
         System.out.println("McpVisionMathTest PASSED");
     }
@@ -165,6 +172,119 @@ public class McpVisionMathTest
         if (tiny[0] != 160 || tiny[1] != 90)
         {
             throw new AssertionError("Expected clamped 160x90, got: " + tiny[0] + "x" + tiny[1]);
+        }
+    }
+
+
+    private static void testTextVisionMath()
+    {
+        JsonObject empty = new JsonObject();
+
+        if (!McpTextVision.FORMAT_IMAGE.equals(McpTextVision.parseFormat(empty)))
+        {
+            throw new AssertionError("Expected default format to be image");
+        }
+
+        for (String fmt : new String[] {"text", "ascii", "emoji", "hybrid"})
+        {
+            JsonObject arg = new JsonObject();
+            arg.addProperty("format", fmt);
+
+            if (!fmt.equals(McpTextVision.parseFormat(arg)) || !McpTextVision.isTextFormat(arg))
+            {
+                throw new AssertionError("Expected text format parsed cleanly: " + fmt);
+            }
+        }
+
+        boolean rejectedInvalid = false;
+
+        try
+        {
+            JsonObject bad = new JsonObject();
+            bad.addProperty("format", "bmp");
+            McpTextVision.parseFormat(bad);
+        }
+        catch (IllegalArgumentException e)
+        {
+            rejectedInvalid = true;
+        }
+
+        if (!rejectedInvalid)
+        {
+            throw new AssertionError("Expected invalid format to throw IllegalArgumentException");
+        }
+
+        McpCameraPose pose = new McpCameraPose(0D, 64D, 0D, 0F, 0F, 0F, 90F, 800, 400, "free", "", 0, true, true, true);
+        Vector3d centerRay = McpTextVision.computeGridRay(pose, 10, 5, 21, 11);
+        Vector3d expectedForward = McpSightQuery.computeLookVector(0F, 0F);
+
+        if (centerRay.distance(expectedForward) > 1E-4D)
+        {
+            throw new AssertionError("Expected center grid ray to match look vector, got: " + centerRay);
+        }
+
+        Vector3d leftRay = McpTextVision.computeGridRay(pose, 0, 5, 21, 11);
+        Vector3d rightRay = McpTextVision.computeGridRay(pose, 20, 5, 21, 11);
+
+        if (Math.abs(leftRay.x + rightRay.x) > 1E-4D || Math.abs(leftRay.z - rightRay.z) > 1E-4D)
+        {
+            throw new AssertionError("Expected symmetric left/right grid rays, got: " + leftRay + " vs " + rightRay);
+        }
+
+        if (!"\u2B1B".equals(McpTextVision.classifyBlockEmoji("minecraft:obsidian")))
+        {
+            throw new AssertionError("Expected obsidian emoji to be black square");
+        }
+
+        if (!"\uD83C\uDF3F".equals(McpTextVision.classifyBlockEmoji("minecraft:grass_block")))
+        {
+            throw new AssertionError("Expected grass_block emoji to be herb");
+        }
+
+        Map<String, Character> symbols = McpTextVision.assignAsciiSymbols(Arrays.asList(
+            "sky", "minecraft:obsidian", "minecraft:oak_planks", "minecraft:oak_log"
+        ));
+
+        if (symbols.get("sky") != ' ' || symbols.get("minecraft:obsidian") != 'O')
+        {
+            throw new AssertionError("Expected sky=' ' and obsidian='O', got: " + symbols);
+        }
+
+        if (symbols.get("minecraft:oak_planks").equals(symbols.get("minecraft:oak_log")))
+        {
+            throw new AssertionError("Expected distinct ASCII symbols for distinct blocks: " + symbols);
+        }
+
+        Vector3f center = new Vector3f(0F, 1F, 0F);
+        McpCameraPose studioPose = McpTextVision.buildStudioCameraPose(center, 4F, 45F, -35F, 20F, 24, 12);
+        McpSightQuery.ProjectedPoint projectedCenter = McpSightQuery.projectPoint(studioPose, center.x, center.y, center.z);
+
+        if (!projectedCenter.inFrame() || Math.abs(projectedCenter.u() - 0.5D) > 1E-3D || Math.abs(projectedCenter.v() - 0.5D) > 1E-3D)
+        {
+            throw new AssertionError("Expected studio camera to aim directly at center, got: " + projectedCenter);
+        }
+
+        Vector3f[] boxCorners = new Vector3f[] {
+            new Vector3f(-0.3F, 0.5F, -0.3F), new Vector3f(0.3F, 0.5F, -0.3F),
+            new Vector3f(-0.3F, 1.5F, -0.3F), new Vector3f(0.3F, 1.5F, -0.3F),
+            new Vector3f(-0.3F, 0.5F, 0.3F), new Vector3f(0.3F, 0.5F, 0.3F),
+            new Vector3f(-0.3F, 1.5F, 0.3F), new Vector3f(0.3F, 1.5F, 0.3F)
+        };
+        List<McpTextVision.ProjectedCube> cubes = List.of(new McpTextVision.ProjectedCube("body", 0, boxCorners, false));
+        List<McpTextVision.ProjectedBone> bones = List.of(
+            new McpTextVision.ProjectedBone("root", "", 0D, 0.5D, 0D),
+            new McpTextVision.ProjectedBone("head", "root", 0D, 1.5D, 0D)
+        );
+        JsonObject canvas = McpTextVision.renderProjectedStudioCanvas(studioPose, cubes, bones, McpTextVision.FORMAT_HYBRID, 24, 12);
+
+        if (!canvas.has("ascii") || !canvas.has("emoji") || !canvas.get("ascii").getAsString().contains("@"))
+        {
+            throw new AssertionError("Expected hybrid studio canvas with ASCII, Emoji, and bone pivot marker '@'");
+        }
+
+        if (canvas.getAsJsonArray("bones").size() != 2 || !canvas.getAsJsonObject("asciiLegend").has("B"))
+        {
+            throw new AssertionError("Expected 2 projected bones and body cube legend entry: " + canvas);
         }
     }
 }

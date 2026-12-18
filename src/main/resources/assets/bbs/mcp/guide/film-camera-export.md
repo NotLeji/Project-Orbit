@@ -46,6 +46,7 @@ Actions:
 - `mask`: `ColorClip` multi-mask & Pen/Bezier path mask management via `subAction*` (`list|add|set|remove|reorder|smooth_path|clear`), `clipIndex*`, optional `tick` (clip-relative; keys `masksChannel` when set), `index`, `toIndex`, `title`, `shape` (`ELLIPSE|RECTANGLE|LINEAR|PATH`), `blendMode` (`ADD|SUBTRACT|INTERSECT`), `invert`, `centerX/centerY` (`0..1`), `sizeX/sizeY` (`0..4`), `rotation` (deg), `feather` (`0..4`), `opacity` (`0..1`), `closed`, `nodeIndex`, `smoothness` (`0..2`).
 - `clip_keyframe`: Clip-relative keyframes (`list|add|delete` via `subAction*`), `clipIndex*`, `channel*`, `tick` (**clip-relative** `0..duration`), `value`, `keyframeIndex` (for `delete`). Used for `PovClip` 28 channels, `ColorClip` (`masks`, `liftIntensity`, etc.), and `pov_actions` (e.g. `executed_text`).
 - `audio_assets`: List audio assets under `assets:sounds` and `assets:audio`.
+- **`bbs:subtitle` effects (`properties`):** Supports transitions (`transitionIn`, `transitionOut`, `transitionInDuration`, `transitionOutDuration`, `transitionDistance`), per-character motion (`motionType`, `motionAmplitude`, `motionSpeed`, `motionFrequency`), shader styles/blur (`styleType`, `styleIntensity`, `styleSpeed`, `styleColor`, `blurAmount`), scene depth occlusion (`behindObject`, `behindDepth`, `behindUseTrackDepth`, `behindDepthBias`, `behindSoftness`), and 3D tracking (`trackEnabled`, `trackMode`, `trackTarget`, `trackGroup`, `trackOffset`, `trackScaleByDistance`, `trackReferenceDistance`).
 
 ### Exact 40 Interpolation Keys (All Lowercase)
 - Basic: `linear`, `constant`, `step`, `step_tick`
@@ -77,10 +78,12 @@ Actions:
 
 ## 5. Offscreen Rendering, Storyboards & Vision (`bbs_render`)
 
-Read-only capture tool (`isMutating=false`; `screen` checks `mcpAllowUserControl=true`):
-- `frame`: `tick` (default active cursor), `id` — Seek offscreen `film_camera` to exact `tick` and return PNG + metadata.
-- `storyboard`: `id`, `ticks` (1..16 int array) OR `start` (0), `end` (60), `step` (15), `cameraPov` (bool, default `true`), `cellWidth` (`120..640`) — Stitch up to 16 offscreen frames into contact sheet PNG. Prefer over multiple `frame` calls.
-- `vision`: `source` (`ai_eye` [default] | `free` | `film_camera` | `orbit`), `x/y/z/yaw/pitch/roll/fov`, `width`/`height`, `filmId`/`id`, `tick` (defaults to `-1` = cursor when omitted; explicit `0` renders tick 0!), `includeAiFilm`, `hideAiAvatar`, `savePath`.
+Read-only capture tool (`isMutating=false`; `screen` checks `mcpAllowUserControl=true`).
+All preview/capture actions below (`frame`, `storyboard`, `vision`, `form_preview`, `model_preview`) default to `format="image"` (PNG) and also support **pure-CPU alternative vision** via `format="text"|"ascii"|"emoji"|"hybrid"` + optional `cols` (`16..96`, default `40`), `rows` (`8..48`, default `20`), and `maxDistance` (default `64`) for AI models without native image vision:
+- `frame`: `tick` (default active cursor), `id`, optional `format`/`cols`/`rows` — Seek offscreen `film_camera` to exact `tick` and return PNG or pure-CPU text/ASCII/Emoji world view.
+- `storyboard`: `id`, `ticks` (1..16 int array) OR `start` (0), `end` (60), `step` (15), `cameraPov` (bool, default `true`), `cellWidth` (`120..640`), optional `format`/`cols`/`rows` — Stitch up to 16 offscreen frames into a contact sheet PNG, or return per-tick CPU text/ASCII/Emoji frames. Prefer over multiple `frame` calls.
+- `vision`: `source` (`ai_eye` [default] | `free` | `film_camera` | `orbit`), `x/y/z/yaw/pitch/roll/fov`, `width`/`height`, `filmId`/`id`, `tick` (defaults to `-1` = cursor when omitted; explicit `0` renders tick 0!), `includeAiFilm`, `hideAiAvatar`, `savePath`, optional `format`/`cols`/`rows`/`maxDistance`.
+- `form_preview` / `model_preview`: Isolated studio preview (`model`, `replayIndex`, `formPath`, `formData`, `animation`, `angle`: `three_quarter|front|back|left|right|top|bottom|sheet`, `focusBone`, `highlightBone`, `highlightCube`, `showPivots`, `showWireframe`, `showBounds`, `tick`, `ticks` [1..16 for frame-by-frame text/ASCII/Emoji animation], `format`, `cols`, `rows`, `width`, `height`, `savePath`).
 - `screen`: Capture user game framebuffer PNG (requires `mcpAllowUserControl=true`).
 - `sight`: Spatial block/entity raycast + 2D screen bounds (`maxDistance`, default `64`) without GPU readback.
 
@@ -105,7 +108,7 @@ Read-only capture tool (`isMutating=false`; `screen` checks `mcpAllowUserControl
   - `placement` controls the Film Placement tab (`enabled`, `brushMode`, `radius`, `count`, `spacing`, `snapToSurface`, `reseed`, `yaw`, `pitch`, `rotationStep`, `rotate`, `faceCamera`, `resetOrientation`, `placeAtCurrentTick`, `sourceMode`, `cloneReplayIndex`, `formId`/`model`, `x/y/z`, `stamp`; requires `mcpAllowUserControl`).
   - `thumbnail_cache`: `subAction*` (`stats | clear`) — Inspect or clear the texture/model thumbnail cache.
   - `settings_get` / `settings_set` manage non-`mcp` BBS settings (token redacted).
-- `bbs_session`: `action` (`status` [default] | `guide` | `task_begin` | `task_end`), `topic` (`overview | film-camera-export | actors-animation-pov | world-lights-physics | ai-player-workspace-vision`), `label` (optional undo task label for `task_begin`).
+- `bbs_session`: `action` (`status` [default] | `guide` | `task_begin` | `task_end`), `topic` (`overview | film-camera-export | actors-animation-pov | world-lights-physics | ai-player-workspace-vision | model-editor`), `label` (optional undo task label for `task_begin`).
 - `bbs_batch`: `steps*`: `[{tool*, arguments?: object}]`.
   - **Variable chaining:** Any string value `$prev.<key>` or `$step[i].<key>` (0-based) inside `arguments` (including nested objects/arrays) is substituted with that top-level key's exact JSON value from the referenced step's output.
   - **Coalesced fast-path:** Pure film/client batches run inline in a single main-thread pass and coalesce disk saves + UI syncs until completion (automatically flushing before any `bbs_render` or `bbs_export` step). Server/async tools (`mc_*`, `bbs_form:morph_*`, `bbs_scene` non-`assets`, `bbs_actor:bake`) still run inside `bbs_batch` in one round-trip, off the inline fast-path.

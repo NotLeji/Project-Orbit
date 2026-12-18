@@ -15,6 +15,7 @@ import mchorse.bbs_mod.mcp.McpToolRegistry;
 import mchorse.bbs_mod.mcp.agent.McpAgentManager;
 import mchorse.bbs_mod.mcp.vision.McpCameraPose;
 import mchorse.bbs_mod.mcp.vision.McpOffscreenVideoExporter;
+import mchorse.bbs_mod.mcp.vision.McpTextVision;
 import mchorse.bbs_mod.mcp.vision.McpVisionRenderer;
 import mchorse.bbs_mod.mcp.workspace.McpWorkspace;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
@@ -302,6 +303,24 @@ public class BbsClientExtraTools
                 ws.getController() != null ? ws.getController().getEntities() : null
             );
         });
+        String format = McpTextVision.parseFormat(args);
+
+        if (!McpTextVision.FORMAT_IMAGE.equals(format))
+        {
+            int cols = McpTextVision.resolveCols(args);
+            int rows = McpTextVision.resolveRows(args);
+            double maxDist = args.has("maxDistance") ? args.get("maxDistance").getAsDouble() : 64D;
+            JsonObject report = McpDispatcher.runOnClient(() ->
+            {
+                JsonObject view = McpTextVision.captureWorldView(pose, format, cols, rows, maxDist);
+                view.addProperty("tick", tick);
+
+                return view;
+            });
+
+            return McpProtocol.textResult(report.toString());
+        }
+
         McpVisionRenderer.CaptureResult capture = McpVisionRenderer.requestCapture(pose);
         String b64 = Base64.getEncoder().encodeToString(capture.pngBytes());
 

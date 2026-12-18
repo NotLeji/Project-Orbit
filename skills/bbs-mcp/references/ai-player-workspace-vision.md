@@ -53,8 +53,11 @@ Under default settings (`mcpAllowUserControl=false`):
 
 ## 5. Offscreen Vision & Spatial Sight (`bbs_render` highlights)
 
-- `bbs_render(action="vision", source="ai_eye"|"free"|"film_camera"|"orbit")`: Renders offscreen PNG without touching the human screen. Passing explicit `tick=0` now evaluates frame 0 cleanly (omitted defaults to active cursor `-1`).
-- `bbs_render(action="sight")`: Pure CPU raycast (`blockHit`, `entityHit`) and normalized screen bounds (`visibleEntities`, `visibleWorkspaceEntries`). Remember `visibleEntities` ignores wall occlusion unless verified via `blockHit` or `vision`.
+- `bbs_render(action="vision", source="ai_eye"|"free"|"film_camera"|"orbit")`: Renders offscreen PNG (`format="image"`, default) without touching the human screen. Passing explicit `tick=0` evaluates frame 0 cleanly (omitted defaults to active cursor `-1`).
+- **Alternative CPU text/ASCII/Emoji vision (for non-native-vision AI models):** Pass `format="text"|"ascii"|"emoji"|"hybrid"` (optional `cols` `16..96` default `40`, `rows` `8..48` default `20`, `maxDistance` default `64`, `ticks` `1..16`) to `bbs_render` (`vision`, `frame`, `storyboard`, `form_preview`, `model_preview`), `bbs_model(preview)`, or `bbs_form(preview)`.
+  - World views cast a camera frustum ray-grid with exact block IDs (e.g. `minecraft:obsidian`), `blockSummary` counts + nearest coordinates, depth-tested `occluded` flags on `visibleEntities` / `visibleWorkspaceEntries`, and unambiguous `asciiLegend` / `emojiLegend`.
+  - Studio `form_preview` / `model_preview` projects posed bones (`@`/`📍`), parent-child bone links (`+`), and cube silhouettes directly in CPU across single or multi-tick `ticks` arrays for frame-by-frame animation inspection without GPU stalls.
+- `bbs_render(action="sight")`: Pure CPU single-ray raycast (`blockHit`, `entityHit`) and normalized screen bounds (`visibleEntities`, `visibleWorkspaceEntries`). Remember `visibleEntities` ignores wall occlusion unless verified via `blockHit`, `vision`, or a ray-grid `format`.
 
 ---
 
@@ -68,7 +71,8 @@ Under default settings (`mcpAllowUserControl=false`):
   - `bbs_film:list|get|summary|markers_list|categories_list`
   - `bbs_clip:types|list|get|audio_assets|path:list|clip_keyframe:list`
   - `bbs_keyframe:list|tracks`, `bbs_actor:list|get`
-  - `bbs_form:types|models|model_inspect|inspect|parts_list|morph_get`
+  - `bbs_form:types|models|model_inspect|inspect|parts_list|morph_get|preview`
+  - `bbs_model:list|inspect|uv_get|anim_list|config_get|preview`
   - `bbs_pose:get|list_tracks|ik_list|constraint_list`
   - `bbs_physics:form_get|world_status|scene_status`, `bbs_light:config_get|list_active|list_film`
   - `bbs_camera:get`, `bbs_export:status|settings_get`, `bbs_scene:assets|model_block_list|model_block_get|structure_list`, `bbs_ui:state|settings_get`.
