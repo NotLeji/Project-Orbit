@@ -401,6 +401,61 @@ public class FilmMatrices
         return pair.a != null ? pair.a : defaultMatrix;
     }
 
+    /**
+     * Resolve the entity's composite matrix and collect all bone matrices once for the current
+     * pose, so callers that sample several bones at the same tick (e.g. multi-bone motion paths)
+     * pay a single {@link FormFrameCache#collect} pass per tick.
+     */
+    public static BoneFrame sampleBoneFrame(
+        Map<String, IEntity> entities,
+        IEntity entity,
+        Replay replay,
+        double cameraX,
+        double cameraY,
+        double cameraZ,
+        float transition
+    ) {
+        if (entity == null || entity.getForm() == null)
+        {
+            return null;
+        }
+
+        Form form = entity.getForm();
+        boolean relative = replay != null && replay.relative.get();
+        Vector3d origin = replayOrigin(replay, relative, cameraX, cameraY, cameraZ);
+
+        double cx = origin.x;
+        double cy = origin.y;
+        double cz = origin.z;
+
+        Matrix4f defaultMatrix = getMatrixForRenderWithRotation(entity, cx, cy, cz, transition);
+        Matrix4f target;
+        FormFrameCache frame = new FormFrameCache();
+
+        if (!relative)
+        {
+            Pair<Matrix4f, Float> pair = getTotalMatrix(entities, form.anchor.get(), defaultMatrix, cx, cy, cz, transition, 0, false, frame);
+
+            target = pair.a != null ? pair.a : defaultMatrix;
+        }
+        else
+        {
+            target = defaultMatrix;
+        }
+
+        Form root = FormUtils.getRoot(form);
+        MatrixCache bones = FormFrameCache.collect(frame, root, entity, transition);
+
+        return new BoneFrame(target, bones);
+    }
+
+
+    public static String resolveBoneKey(String bonePath)
+    {
+        return boneMapKey(bonePath);
+    }
+
+
     static String boneMapKey(String bonePath)
     {
         TrackId track = TrackId.parse(bonePath);
@@ -418,4 +473,8 @@ public class FilmMatrices
 
         return replay.getRelativeOrigin();
     }
+
+
+    public record BoneFrame(Matrix4f entityMatrix, MatrixCache bones)
+    {}
 }
