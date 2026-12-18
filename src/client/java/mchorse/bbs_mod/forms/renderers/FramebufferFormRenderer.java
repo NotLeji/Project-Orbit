@@ -503,13 +503,14 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
         for (BodyPart part : this.form.parts.getAllTyped())
         {
             Form form = part.getForm();
+            FormRenderer renderer = FormUtilsClient.getRenderer(form);
 
-            if (form != null)
+            if (renderer != null)
             {
                 childStack.push();
                 MatrixStackUtils.applyTransform(childStack, part.transform.get());
 
-                FormUtilsClient.getRenderer(form).collectMatrices(entity, childStack, children, StringUtils.combinePaths(prefix, part.getId()), transition);
+                renderer.collectMatrices(entity, childStack, children, StringUtils.combinePaths(prefix, part.getId()), transition);
 
                 childStack.pop();
             }

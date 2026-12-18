@@ -225,8 +225,9 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
         for (BodyPart part : this.form.parts.getAllTyped())
         {
             Form form = part.getForm();
+            FormRenderer renderer = FormUtilsClient.getRenderer(form);
 
-            if (form == null)
+            if (renderer == null)
             {
                 continue;
             }
@@ -241,7 +242,7 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
             }
 
             MatrixStackUtils.applyTransform(stack, part.transform.get());
-            FormUtilsClient.getRenderer(form).collectMatrices(entity, stack, matrices, StringUtils.combinePaths(prefix, part.getId()), transition);
+            renderer.collectMatrices(entity, stack, matrices, StringUtils.combinePaths(prefix, part.getId()), transition);
 
             stack.pop();
         }

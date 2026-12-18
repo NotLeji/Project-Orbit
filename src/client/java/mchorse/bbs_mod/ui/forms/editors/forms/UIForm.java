@@ -12,6 +12,7 @@ import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.forms.renderers.FormRenderer;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.ui.Keys;
@@ -161,7 +162,14 @@ public abstract class UIForm <T extends Form> extends UIPanelBase<UIFormPanel<T>
     protected Matrix4f getOrigin(float transition, String path, TransformSpace space)
     {
         Form root = FormUtils.getRoot(this.form);
-        MatrixCache map = FormUtilsClient.getRenderer(root).collectMatrices(this.editor.renderer.getTargetEntity(), transition);
+        FormRenderer renderer = FormUtilsClient.getRenderer(root);
+
+        if (renderer == null)
+        {
+            return Matrices.EMPTY_4F;
+        }
+
+        MatrixCache map = renderer.collectMatrices(this.editor.renderer.getTargetEntity(), transition);
         Matrix4f matrix = space.placesOnOwnFrame() ? map.get(path).matrix() : map.get(path).origin();
 
         return matrix == null ? Matrices.EMPTY_4F : matrix;
@@ -175,8 +183,14 @@ public abstract class UIForm <T extends Form> extends UIPanelBase<UIFormPanel<T>
     protected Vector3f getEvaluatedRotation(float transition, String path)
     {
         Form root = FormUtils.getRoot(this.form);
+        FormRenderer renderer = FormUtilsClient.getRenderer(root);
 
-        return FormUtilsClient.getRenderer(root).collectMatrices(this.editor.renderer.getTargetEntity(), transition).get(path).evaluatedRotation();
+        if (renderer == null)
+        {
+            return null;
+        }
+
+        return renderer.collectMatrices(this.editor.renderer.getTargetEntity(), transition).get(path).evaluatedRotation();
     }
 
     protected void registerDefaultPanels()
