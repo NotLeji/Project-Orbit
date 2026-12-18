@@ -217,15 +217,7 @@ public class UIPoseKeyframeFactory extends UIKeyframeFactory<Pose>
         {
             List<String> current = new ArrayList<>(this.groups.list.getCurrent());
 
-            apply(this.editor, this.keyframe, (pose) ->
-            {
-                pose.fromData(data);
-
-                if (data != null && !data.isEmpty())
-                {
-                    ModelIKRuntime.snapControllersToPose(this.modelForm, this.rawModel, pose);
-                }
-            });
+            apply(this.editor, this.keyframe, (pose) -> ModelIKRuntime.applyPoseDataAndSnap(this.modelForm, this.rawModel, pose, data));
             this.groups.list.setCurrent(current);
             this.pickBones(this.groups.list.getCurrent());
         }

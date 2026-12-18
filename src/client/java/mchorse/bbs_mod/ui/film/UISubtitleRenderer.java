@@ -291,6 +291,68 @@ public class UISubtitleRenderer
             return;
         }
 
+        SubtitleScreenPos screenPos = resolveScreenPosition(subtitle, width, height);
+
+        if (screenPos == null)
+        {
+            return;
+        }
+
+        String rawLabel = StringUtils.processColoredText(subtitle.label);
+        String label = trans.typewriter < 1F ? SubtitleEffectMath.applyTypewriter(rawLabel, trans.typewriter) : rawLabel;
+
+        if (label.isEmpty() && subtitle.image == null)
+        {
+            return;
+        }
+
+        float totalBlur = Math.max(subtitle.blurAmount, trans.blur);
+        SubtitleLayout layout = measureLayout(subtitle, label, totalBlur);
+
+        RenderSystem.setProjectionMatrix(new Matrix4f().ortho(0, layout.contentW + layout.pad * 2F, 0, layout.contentH + layout.pad * 2F, -100, 100), VertexSorter.BY_Z);
+
+        framebuffer.resize(layout.fw, layout.fh);
+        framebuffer.applyClear();
+
+        renderContentToFramebuffer(
+            batcher, layout.font, subtitle, layout.strings, layout.textW, layout.textH, layout.lineHeight,
+            layout.imgTex, layout.imgW, layout.imgH, layout.gap, layout.contentW, layout.contentH, layout.pad, alpha
+        );
+
+        mainFb.beginWrite(true);
+
+        Placement placement = subtitle.placement;
+        float drawX = screenPos.x + trans.offsetX;
+        float drawY = screenPos.y + trans.offsetY;
+
+        subtitle.box.set(drawX - layout.fw * placement.anchorX, drawY - layout.fh * placement.anchorY, layout.fw, layout.fh, width);
+
+        RenderSystem.setProjectionMatrix(ortho, VertexSorter.BY_Z);
+
+        Transform transform = new Transform();
+
+        transform.lerp(subtitle.transform, 1F - subtitle.factor);
+
+        stack.push();
+        stack.translate(drawX, drawY, 0F);
+        stack.scale(trans.scaleX * screenPos.distanceScale, trans.scaleY * screenPos.distanceScale, 1F);
+        MatrixStackUtils.applyTransform(stack, transform);
+
+        batcher.flush();
+        configureShaderUniforms(program, mainFb, texture, subtitle, totalBlur, screenPos.trackedDepth, depthTexId);
+
+        RenderSystem.enableBlend();
+        RenderSystem.blendFuncSeparate(GlStateManager.SrcFactor.SRC_ALPHA, GlStateManager.DstFactor.ONE_MINUS_SRC_ALPHA, GlStateManager.SrcFactor.ONE, GlStateManager.DstFactor.ONE_MINUS_SRC_ALPHA);
+
+        GL33.glBindSampler(1, 0);
+        batcher.texturedBox(supplier, texture.id, Colors.setA(Colors.WHITE, alpha), -layout.fw * placement.anchorX, -layout.fh * placement.anchorY, texture.width, texture.height, 0, 0, texture.width, texture.height, texture.width, texture.height);
+
+        stack.pop();
+    }
+
+
+    private static SubtitleScreenPos resolveScreenPosition(Subtitle subtitle, float width, float height)
+    {
         Placement placement = subtitle.placement;
         float x = width * placement.windowX + placement.offsetX;
         float y = height * placement.windowY + placement.offsetY;
@@ -303,14 +365,14 @@ public class UISubtitleRenderer
 
             if (worldPos == null)
             {
-                return;
+                return null;
             }
 
             Vector3f projected = new Vector3f();
 
             if (!SubtitleEffectMath.projectWorldToScreen(worldPos, WORLD_CAMERA, WORLD_VIEW, WORLD_PROJ, width, height, projected))
             {
-                return;
+                return null;
             }
 
             x = projected.x + placement.offsetX;
@@ -323,14 +385,13 @@ public class UISubtitleRenderer
             }
         }
 
-        String rawLabel = StringUtils.processColoredText(subtitle.label);
-        String label = trans.typewriter < 1F ? SubtitleEffectMath.applyTypewriter(rawLabel, trans.typewriter) : rawLabel;
+        return new SubtitleScreenPos(x, y, distanceScale, trackedDepth);
+    }
 
-        if (label.isEmpty() && subtitle.image == null)
-        {
-            return;
-        }
 
+    private static SubtitleLayout measureLayout(Subtitle subtitle, String label, float totalBlur)
+    {
+        Placement placement = subtitle.placement;
         FontRenderer font = BBSModClient.getFonts().get(subtitle.font, subtitle.fontSize, placement.scaleX);
 
         if (font == null)
@@ -342,62 +403,25 @@ public class UISubtitleRenderer
         float scaleX = placement.scaleX;
         float scaleY = placement.scaleY;
         List<String> strings = subtitle.maxWidth <= 10 ? Arrays.asList(label) : font.wrap(label, subtitle.maxWidth);
-        int w = 0;
+        int textW = 0;
 
         for (String string : strings)
         {
-            w = Math.max(w, font.getWidth(string.trim()));
+            textW = Math.max(textW, font.getWidth(string.trim()));
         }
 
-        int h = (strings.size() - 1) * lineHeight + font.getHeight();
+        int textH = (strings.size() - 1) * lineHeight + font.getHeight();
         Texture imgTex = resolveImageTexture(subtitle);
         float gap = 6F;
         float imgH = imgTex != null ? Math.max(0F, lineHeight * subtitle.imageScale) : 0F;
         float imgW = (imgTex != null && imgTex.height > 0 && imgH > 0F) ? imgTex.width * (imgH / imgTex.height) : 0F;
-
-        float contentW = w + (imgTex != null && imgH > 0F ? (gap + imgW) : 0F);
-        float contentH = Math.max(h, imgH);
-        float totalBlur = Math.max(subtitle.blurAmount, trans.blur);
+        float contentW = textW + (imgTex != null && imgH > 0F ? (gap + imgW) : 0F);
+        float contentH = Math.max(textH, imgH);
         float pad = computePadding(subtitle, totalBlur, scaleX);
-
         int fw = Math.max(1, (int) ((contentW + pad * 2F) * scaleX));
         int fh = Math.max(1, (int) ((contentH + pad * 2F) * scaleY));
 
-        RenderSystem.setProjectionMatrix(new Matrix4f().ortho(0, contentW + pad * 2F, 0, contentH + pad * 2F, -100, 100), VertexSorter.BY_Z);
-
-        framebuffer.resize(fw, fh);
-        framebuffer.applyClear();
-
-        renderContentToFramebuffer(batcher, font, subtitle, strings, w, h, lineHeight, imgTex, imgW, imgH, gap, contentW, contentH, pad, alpha);
-
-        mainFb.beginWrite(true);
-
-        float drawX = x + trans.offsetX;
-        float drawY = y + trans.offsetY;
-
-        subtitle.box.set(drawX - fw * placement.anchorX, drawY - fh * placement.anchorY, fw, fh, width);
-
-        RenderSystem.setProjectionMatrix(ortho, VertexSorter.BY_Z);
-
-        Transform transform = new Transform();
-
-        transform.lerp(subtitle.transform, 1F - subtitle.factor);
-
-        stack.push();
-        stack.translate(drawX, drawY, 0F);
-        stack.scale(trans.scaleX * distanceScale, trans.scaleY * distanceScale, 1F);
-        MatrixStackUtils.applyTransform(stack, transform);
-
-        batcher.flush();
-        configureShaderUniforms(program, mainFb, texture, subtitle, totalBlur, trackedDepth, depthTexId);
-
-        RenderSystem.enableBlend();
-        RenderSystem.blendFuncSeparate(GlStateManager.SrcFactor.SRC_ALPHA, GlStateManager.DstFactor.ONE_MINUS_SRC_ALPHA, GlStateManager.SrcFactor.ONE, GlStateManager.DstFactor.ONE_MINUS_SRC_ALPHA);
-
-        GL33.glBindSampler(1, 0);
-        batcher.texturedBox(supplier, texture.id, Colors.setA(Colors.WHITE, alpha), -fw * placement.anchorX, -fh * placement.anchorY, texture.width, texture.height, 0, 0, texture.width, texture.height, texture.width, texture.height);
-
-        stack.pop();
+        return new SubtitleLayout(font, strings, textW, textH, lineHeight, imgTex, imgW, imgH, gap, contentW, contentH, pad, fw, fh);
     }
 
 
@@ -695,5 +719,76 @@ public class UISubtitleRenderer
         double ez = Lerps.lerp(entity.getPrevZ(), entity.getZ(), subtitle.subTick);
 
         return new Vector3d(ex + subtitle.trackOffset.x, ey + subtitle.trackOffset.y, ez + subtitle.trackOffset.z);
+    }
+
+
+    private static final class SubtitleScreenPos
+    {
+        final float x;
+        final float y;
+        final float distanceScale;
+        final float trackedDepth;
+
+
+        SubtitleScreenPos(float x, float y, float distanceScale, float trackedDepth)
+        {
+            this.x = x;
+            this.y = y;
+            this.distanceScale = distanceScale;
+            this.trackedDepth = trackedDepth;
+        }
+    }
+
+
+    private static final class SubtitleLayout
+    {
+        final FontRenderer font;
+        final List<String> strings;
+        final int textW;
+        final int textH;
+        final int lineHeight;
+        final Texture imgTex;
+        final float imgW;
+        final float imgH;
+        final float gap;
+        final float contentW;
+        final float contentH;
+        final float pad;
+        final int fw;
+        final int fh;
+
+
+        SubtitleLayout(
+            FontRenderer font,
+            List<String> strings,
+            int textW,
+            int textH,
+            int lineHeight,
+            Texture imgTex,
+            float imgW,
+            float imgH,
+            float gap,
+            float contentW,
+            float contentH,
+            float pad,
+            int fw,
+            int fh
+        )
+        {
+            this.font = font;
+            this.strings = strings;
+            this.textW = textW;
+            this.textH = textH;
+            this.lineHeight = lineHeight;
+            this.imgTex = imgTex;
+            this.imgW = imgW;
+            this.imgH = imgH;
+            this.gap = gap;
+            this.contentW = contentW;
+            this.contentH = contentH;
+            this.pad = pad;
+            this.fw = fw;
+            this.fh = fh;
+        }
     }
 }

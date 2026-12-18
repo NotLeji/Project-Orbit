@@ -7,6 +7,7 @@ import mchorse.bbs_mod.cubic.data.model.ModelGroup;
 import mchorse.bbs_mod.cubic.model.bobj.BOBJModel;
 import mchorse.bbs_mod.cubic.render.CubicRenderer.PivotFrame;
 import mchorse.bbs_mod.cubic.render.ModelPivotFrames;
+import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.forms.utils.FormBone;
 import mchorse.bbs_mod.utils.MathUtils;
@@ -69,6 +70,26 @@ public final class ModelIKRuntime
     }
 
     /**
+     * Applies serialized pose data to {@code pose} and snaps active unauthored IK controllers
+     * to match the resulting FK pose when {@code data} is non-empty.
+     */
+    public static void applyPoseDataAndSnap(ModelForm form, IModel model, Pose pose, MapType data)
+    {
+        if (pose == null)
+        {
+            return;
+        }
+
+        pose.fromData(data);
+
+        if (data != null && !data.isEmpty())
+        {
+            snapControllersToPose(form, model, pose);
+        }
+    }
+
+
+    /**
      * Snap active IK controller bones in {@code pose} to match the FK tip positions and
      * orientations produced by {@code pose}. Used when pasting/loading an FK pose preset onto
      * a model that has IK enabled, so the IK solver reproduces the preset instead of pulling
@@ -92,37 +113,7 @@ public final class ModelIKRuntime
         List<ModelIKCache.CompiledChain> active = new ArrayList<>();
         Set<String> wanted = new LinkedHashSet<>();
 
-        for (ModelIKCache.CompiledChain chain : compiled.chains())
-        {
-            FormBone bone = form.bones.getBone(chain.tip());
-            IKControl control = bone == null ? IKControl.DEFAULT : bone.ik.get();
-
-            if (!control.enabled || control.weight <= 0F)
-            {
-                continue;
-            }
-
-            PoseTransform existing = pose.transforms.get(chain.target());
-
-            if (existing != null && !existing.isDefault())
-            {
-                continue;
-            }
-
-            active.add(chain);
-            wanted.add(chain.tip());
-            wanted.add(chain.target());
-
-            if (chain.poleTarget() != null && !chain.poleTarget().isEmpty())
-            {
-                wanted.add(chain.poleTarget());
-            }
-
-            for (String id : chain.chainRootToEffector())
-            {
-                wanted.add(id);
-            }
-        }
+        collectActiveSnapChains(form, pose, compiled, active, wanted);
 
         if (active.isEmpty())
         {
@@ -178,24 +169,77 @@ public final class ModelIKRuntime
 
         if (!desiredPoles.isEmpty())
         {
-            /* Re-collect pole frames after controller transforms are written, because pole
-             * bones are commonly children of their controller bone. */
-            Map<String, PivotFrame> postFrames = new HashMap<>();
+            snapPoleTargets(model, pose, poleWanted, desiredPoles);
+        }
+    }
 
-            model.resetPose();
-            model.applyPose(pose);
-            ModelPivotFrames.collect(model, poleWanted, postFrames, null, false);
-            model.resetPose();
 
-            for (Map.Entry<ModelIKCache.CompiledChain, Vector3f> entry : desiredPoles.entrySet())
+    private static void collectActiveSnapChains(
+        ModelForm form,
+        Pose pose,
+        ModelIKCache.Compiled compiled,
+        List<ModelIKCache.CompiledChain> active,
+        Set<String> wanted
+    )
+    {
+        for (ModelIKCache.CompiledChain chain : compiled.chains())
+        {
+            FormBone bone = form.bones.getBone(chain.tip());
+            IKControl control = bone == null ? IKControl.DEFAULT : bone.ik.get();
+
+            if (!control.enabled || control.weight <= 0F)
             {
-                String poleId = entry.getKey().poleTarget();
-                PivotFrame poleFrame = postFrames.get(poleId);
+                continue;
+            }
 
-                if (poleFrame != null)
-                {
-                    applyTranslationSnap(model, pose.getOrCreate(poleId), entry.getValue(), poleFrame);
-                }
+            PoseTransform existing = pose.transforms.get(chain.target());
+
+            if (existing != null && !existing.isDefault())
+            {
+                continue;
+            }
+
+            active.add(chain);
+            wanted.add(chain.tip());
+            wanted.add(chain.target());
+
+            if (chain.poleTarget() != null && !chain.poleTarget().isEmpty())
+            {
+                wanted.add(chain.poleTarget());
+            }
+
+            for (String id : chain.chainRootToEffector())
+            {
+                wanted.add(id);
+            }
+        }
+    }
+
+
+    private static void snapPoleTargets(
+        IModel model,
+        Pose pose,
+        Set<String> poleWanted,
+        Map<ModelIKCache.CompiledChain, Vector3f> desiredPoles
+    )
+    {
+        /* Re-collect pole frames after controller transforms are written, because pole
+         * bones are commonly children of their controller bone. */
+        Map<String, PivotFrame> postFrames = new HashMap<>();
+
+        model.resetPose();
+        model.applyPose(pose);
+        ModelPivotFrames.collect(model, poleWanted, postFrames, null, false);
+        model.resetPose();
+
+        for (Map.Entry<ModelIKCache.CompiledChain, Vector3f> entry : desiredPoles.entrySet())
+        {
+            String poleId = entry.getKey().poleTarget();
+            PivotFrame poleFrame = postFrames.get(poleId);
+
+            if (poleFrame != null)
+            {
+                applyTranslationSnap(model, pose.getOrCreate(poleId), entry.getValue(), poleFrame);
             }
         }
     }
