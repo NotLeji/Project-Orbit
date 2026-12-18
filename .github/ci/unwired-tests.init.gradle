@@ -5,6 +5,8 @@ allprojects {
             def unwiredTests = [
                 'mchorse.bbs_mod.camera.clips.ProceduralShakeClipTest',
                 'mchorse.bbs_mod.camera.clips.ScreenClipsTest',
+                'mchorse.bbs_mod.camera.clips.SubtitleEffectsTest',
+                'mchorse.bbs_mod.client.ChromaSkyBillboardTest',
                 'mchorse.bbs_mod.client.FlawlessFramesTest',
                 'mchorse.bbs_mod.cubic.jem.CemTest',
                 'mchorse.bbs_mod.editor.DualPreviewTest',

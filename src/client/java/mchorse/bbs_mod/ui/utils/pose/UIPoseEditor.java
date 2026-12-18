@@ -256,15 +256,7 @@ public class UIPoseEditor extends UIElement
 
     protected void pastePose(MapType data)
     {
-        this.restoreSelectionAfter(() ->
-        {
-            this.pose.fromData(data);
-
-            if (data != null && !data.isEmpty())
-            {
-                ModelIKRuntime.snapControllersToPose(this.modelForm, this.rawModel, this.pose);
-            }
-        });
+        this.restoreSelectionAfter(() -> ModelIKRuntime.applyPoseDataAndSnap(this.modelForm, this.rawModel, this.pose, data));
     }
 
     protected void flipPose()

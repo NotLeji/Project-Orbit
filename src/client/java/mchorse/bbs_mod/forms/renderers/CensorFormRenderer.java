@@ -179,6 +179,7 @@ public class CensorFormRenderer extends FormRenderer<CensorForm>
                 hw *= aspect;
             }
         }
+
         Matrix4f matrix = context.stack.peek().getPositionMatrix();
         boolean alwaysOnTop = this.form.alwaysOnTop.get() && !context.isPicking();
 
@@ -202,7 +203,7 @@ public class CensorFormRenderer extends FormRenderer<CensorForm>
         }
         else
         {
-            this.renderCensorQuad(context, matrix, hw, hh);
+            this.renderCensorQuad(context, matrix, hw, hh, customTex);
         }
 
         if (alwaysOnTop)
@@ -240,7 +241,7 @@ public class CensorFormRenderer extends FormRenderer<CensorForm>
     }
 
 
-    private void renderCensorQuad(FormRenderingContext context, Matrix4f matrix, float hw, float hh)
+    private void renderCensorQuad(FormRenderingContext context, Matrix4f matrix, float hw, float hh, Texture customTex)
     {
         ShaderProgram program = BBSShaders.getCensorProgram();
         int mode = this.form.mode.get();
@@ -254,7 +255,6 @@ public class CensorFormRenderer extends FormRenderer<CensorForm>
         int fbW = main != null ? Math.max(1, main.textureWidth) : 1;
         int fbH = main != null ? Math.max(1, main.textureHeight) : 1;
         int colorTex = -1;
-        Texture customTex = this.resolveCustomTexture();
         boolean needsScreen = mode == CensorForm.MODE_PIXELATE || mode == CensorForm.MODE_BLUR;
 
         if (program != null && needsScreen)
