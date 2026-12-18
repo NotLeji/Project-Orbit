@@ -2,8 +2,18 @@ package mchorse.bbs_mod.cubic.ik;
 
 import mchorse.bbs_mod.cubic.IModel;
 import mchorse.bbs_mod.cubic.ModelInstance;
+import mchorse.bbs_mod.cubic.data.model.Model;
+import mchorse.bbs_mod.cubic.data.model.ModelGroup;
+import mchorse.bbs_mod.cubic.model.bobj.BOBJModel;
+import mchorse.bbs_mod.cubic.render.CubicRenderer.PivotFrame;
+import mchorse.bbs_mod.cubic.render.ModelPivotFrames;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.forms.utils.FormBone;
+import mchorse.bbs_mod.utils.MathUtils;
+import mchorse.bbs_mod.utils.joml.Matrices;
+import mchorse.bbs_mod.utils.pose.Pose;
+import mchorse.bbs_mod.utils.pose.PoseTransform;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
@@ -56,6 +66,130 @@ public final class ModelIKRuntime
         }
 
         ModelIKApplier.apply(model, chains, compiled.bones(), controllerTargets, poleTargets, form.ikTargetWeights, form.poleTargetWeights, controls);
+    }
+
+    /**
+     * Snap active IK controller bones in {@code pose} to match the FK tip positions and
+     * orientations produced by {@code pose}. Used when pasting/loading an FK pose preset onto
+     * a model that has IK enabled, so the IK solver reproduces the preset instead of pulling
+     * the limbs back to rest controllers. Controllers already authored in {@code pose} are left
+     * untouched.
+     */
+    public static void snapControllersToPose(ModelForm form, IModel model, Pose pose)
+    {
+        if (form == null || model == null || pose == null || pose.isEmpty())
+        {
+            return;
+        }
+
+        ModelIKCache.Compiled compiled = ModelIKCache.compile(model, form);
+
+        if (compiled == null || compiled.chains() == null || compiled.chains().isEmpty())
+        {
+            return;
+        }
+
+        List<ModelIKCache.CompiledChain> active = new ArrayList<>();
+        Set<String> wanted = new LinkedHashSet<>();
+
+        for (ModelIKCache.CompiledChain chain : compiled.chains())
+        {
+            FormBone bone = form.bones.getBone(chain.tip());
+            IKControl control = bone == null ? IKControl.DEFAULT : bone.ik.get();
+
+            if (!control.enabled || control.weight <= 0F)
+            {
+                continue;
+            }
+
+            PoseTransform existing = pose.transforms.get(chain.target());
+
+            if (existing != null && !existing.isDefault())
+            {
+                continue;
+            }
+
+            active.add(chain);
+            wanted.add(chain.tip());
+            wanted.add(chain.target());
+        }
+
+        if (active.isEmpty())
+        {
+            return;
+        }
+
+        Map<String, PivotFrame> fkFrames = new HashMap<>();
+
+        model.resetPose();
+        model.applyPose(pose);
+        ModelPivotFrames.collect(model, wanted, fkFrames, null, false);
+        model.resetPose();
+
+        for (ModelIKCache.CompiledChain chain : active)
+        {
+            PivotFrame tipFrame = fkFrames.get(chain.tip());
+            PivotFrame ctrlFrame = fkFrames.get(chain.target());
+
+            if (tipFrame == null || ctrlFrame == null)
+            {
+                continue;
+            }
+
+            applyControllerSnap(model, pose.getOrCreate(chain.target()), chain.target(), tipFrame, ctrlFrame);
+        }
+    }
+
+    private static void applyControllerSnap(IModel model, PoseTransform dest, String targetBone, PivotFrame tipFrame, PivotFrame ctrlFrame)
+    {
+        Quaternionf invParent = new Quaternionf(ctrlFrame.parentRotation()).conjugate();
+        Vector3f deltaLocal = invParent.transform(new Vector3f(tipFrame.position()).sub(ctrlFrame.position()));
+        Vector3f scale = ctrlFrame.scale();
+
+        if (scale != null)
+        {
+            if (Math.abs(scale.x) > 1.0E-6F)
+            {
+                deltaLocal.x /= scale.x;
+            }
+
+            if (Math.abs(scale.y) > 1.0E-6F)
+            {
+                deltaLocal.y /= scale.y;
+            }
+
+            if (Math.abs(scale.z) > 1.0E-6F)
+            {
+                deltaLocal.z /= scale.z;
+            }
+        }
+
+        Quaternionf desiredLocal = new Quaternionf(invParent).mul(tipFrame.worldRotation()).normalize();
+        Vector3f euler = Matrices.toEulerZYXRadians(desiredLocal, new Vector3f());
+
+        if (model instanceof Model cubic)
+        {
+            /* ICubicRenderer.translateGroup applies (-(tx - px)/16, (ty - py)/16, (tz - pz)/16). */
+            dest.translate.set(-deltaLocal.x * 16F, deltaLocal.y * 16F, deltaLocal.z * 16F);
+
+            ModelGroup group = cubic.getGroup(targetBone);
+
+            if (group != null)
+            {
+                euler.sub(
+                    MathUtils.toRad(group.initial.rotate.x),
+                    MathUtils.toRad(group.initial.rotate.y),
+                    MathUtils.toRad(group.initial.rotate.z)
+                );
+            }
+
+            dest.rotate.set(euler);
+        }
+        else if (model instanceof BOBJModel)
+        {
+            dest.translate.set(deltaLocal);
+            dest.rotate.set(euler);
+        }
     }
 
     /**

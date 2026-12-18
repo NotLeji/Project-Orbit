@@ -1,7 +1,10 @@
 package mchorse.bbs_mod.ui.utils.pose;
 
 import mchorse.bbs_mod.cubic.IBoneHierarchy;
+import mchorse.bbs_mod.cubic.IModel;
+import mchorse.bbs_mod.cubic.ik.ModelIKRuntime;
 import mchorse.bbs_mod.data.types.MapType;
+import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.ui.Keys;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
@@ -62,6 +65,8 @@ public class UIPoseEditor extends UIElement
     private boolean poseOnly;
     private Pose pose;
     protected IBoneHierarchy model;
+    protected ModelForm modelForm;
+    protected IModel rawModel;
     protected Map<String, String> flippedParts;
 
     public UIPoseEditor()
@@ -251,7 +256,15 @@ public class UIPoseEditor extends UIElement
 
     protected void pastePose(MapType data)
     {
-        this.restoreSelectionAfter(() -> this.pose.fromData(data));
+        this.restoreSelectionAfter(() ->
+        {
+            this.pose.fromData(data);
+
+            if (data != null && !data.isEmpty())
+            {
+                ModelIKRuntime.snapControllersToPose(this.modelForm, this.rawModel, this.pose);
+            }
+        });
     }
 
     protected void flipPose()
@@ -272,6 +285,12 @@ public class UIPoseEditor extends UIElement
     {
         this.pose = pose;
         this.group = group;
+    }
+
+    public void setModelForm(ModelForm form, IModel model)
+    {
+        this.modelForm = form;
+        this.rawModel = model;
     }
 
     public void fillGroups(Collection<String> groups, boolean reset)
