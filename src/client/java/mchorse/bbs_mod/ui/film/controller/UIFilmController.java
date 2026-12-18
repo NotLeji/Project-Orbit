@@ -122,6 +122,9 @@ public class UIFilmController extends UIElement implements GizmoViewport
     /** Whose motion path stays on screen regardless of the selection. */
     public final MotionPathPin motionPathPin = new MotionPathPin(this);
 
+    /** Extra tracked bones whose motion paths render alongside the main one. */
+    public final MotionPathBones motionPathBones = new MotionPathBones();
+
     /** What the editor draws over the preview. */
     private final FilmControllerHud hud = new FilmControllerHud(this);
 
@@ -302,6 +305,12 @@ public class UIFilmController extends UIElement implements GizmoViewport
     public ValueMotionPath getMotionPath()
     {
         return BBSSettings.editorMotionPath;
+    }
+
+    /** The replay whose motion path is currently shown (pinned if any, otherwise selected). */
+    public Replay getMotionPathReplay()
+    {
+        return this.motionPathPin.isPinned() ? this.motionPathPin.getReplay() : this.getReplay();
     }
 
     /**
@@ -1391,8 +1400,10 @@ public class UIFilmController extends UIElement implements GizmoViewport
                 Replay replay = pinned ? this.motionPathPin.getReplay() : this.getReplay();
                 FilmTarget target = pinned ? this.motionPathPin.getTarget() : this.getEditTarget();
 
+                this.motionPathBones.prune(this.panel.getData());
+
                 BBSProfiler.begin(BBSProfiler.Timer.MOTION_PATH);
-                MotionPath.render(context, motionPath, this, replay, target, replay == null ? 0F : replay.getTick(this.getTick()));
+                MotionPath.render(context, motionPath, this, replay, target, this.motionPathBones.get(replay), replay == null ? 0F : replay.getTick(this.getTick()));
                 BBSProfiler.end(BBSProfiler.Timer.MOTION_PATH);
             }
 

@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories;
 
 import mchorse.bbs_mod.cubic.ModelInstance;
+import mchorse.bbs_mod.cubic.ik.ModelIKRuntime;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.FormUtilsClient;
@@ -57,6 +58,7 @@ public class UIPoseKeyframeFactory extends UIKeyframeFactory<Pose>
 
             if (model != null)
             {
+                this.poseEditor.setModelForm(modelForm, model.model);
                 this.poseEditor.setPose(keyframe.getValue(), model.getPoseGroup());
                 this.poseEditor.fillGroups(model.model, model.getFlippedParts(), false, model.getDisabledBones());
             }
@@ -215,7 +217,15 @@ public class UIPoseKeyframeFactory extends UIKeyframeFactory<Pose>
         {
             List<String> current = new ArrayList<>(this.groups.list.getCurrent());
 
-            apply(this.editor, this.keyframe, (pose) -> pose.fromData(data));
+            apply(this.editor, this.keyframe, (pose) ->
+            {
+                pose.fromData(data);
+
+                if (data != null && !data.isEmpty())
+                {
+                    ModelIKRuntime.snapControllersToPose(this.modelForm, this.rawModel, pose);
+                }
+            });
             this.groups.list.setCurrent(current);
             this.pickBones(this.groups.list.getCurrent());
         }

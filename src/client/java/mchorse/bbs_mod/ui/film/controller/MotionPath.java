@@ -13,8 +13,8 @@ import mchorse.bbs_mod.forms.entities.StubEntity;
 import mchorse.bbs_mod.forms.forms.BodyPart;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
+import mchorse.bbs_mod.forms.renderers.utils.MatrixCacheEntry;
 import mchorse.bbs_mod.forms.renderers.utils.RenderFrame;
-import mchorse.bbs_mod.graphics.Draw;
 import mchorse.bbs_mod.settings.values.ui.ValueMotionPath;
 import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
@@ -23,6 +23,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.BufferBuilder;
 import net.minecraft.client.render.BufferRenderer;
+import net.minecraft.client.render.BuiltBuffer;
 import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.GameRenderer;
 import net.minecraft.client.render.Tessellator;
@@ -34,45 +35,45 @@ import org.joml.Matrix4f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 
 /**
- * The selected replay's (or bone's) world trajectory drawn into the film viewport —
- * Blender's motion paths: a sampled curve with a dot per tick, a marker per keyframe and a
- * highlight on the current frame, all configured through {@link ValueMotionPath}.
+ * The selected replay's (or selected bone's) world-space trajectory drawn into
+ * the film viewport: a curve sampled over time with optional per-tick dots, a
+ * marker on every keyframe and a highlight on the current frame — configured
+ * through {@link ValueMotionPath}. Extra tracked bones draw their own paths next
+ * to it, each in its own deterministic hue, without the per-tick dots.
  *
- * <p>The root path comes straight from the position channels. The BONE path is the expensive
- * one: a bone's world position must be simulated tick by tick, so it runs on a scratch entity
- * (never the on-screen model) into a cached point list, recomputed only when the animation
- * changes — a cheap structural signature plus a divergence check against one live sample.
- * Procedural limb motion and physics are approximate there; keyframed pose and IK are exact.
+ * <p>The root path comes straight from the replay's position channels. Bone and
+ * anchor paths are simulated tick by tick on a scratch entity (never touching the
+ * on-screen model) into cached world-point lists, recomputed only when the
+ * animation changes. All wanted bones are sampled together in one pass per tick.</p>
  *
- * <p>Drawn in the 3D pass (camera-relative, depth disabled): the curve is a camera-facing
- * ribbon, the dots are small axis-aligned cubes.
+ * <p>Drawn in the 3D pass (camera-relative, depth disabled): the curves are 1px
+ * lines and the dots are camera-facing squares.</p>
  */
 public class MotionPath
 {
-    private static final float[] COLOR_A = new float[3];
-    private static final float[] COLOR_B = new float[3];
+    private static final String ANCHOR_KEY = "\0anchor";
+
+    private static final float[] PRIMARY = new float[3];
     private static final float[] DOT_COLOR = new float[3];
     private static final float[] SCRATCH = new float[3];
 
     private static final Vector3d POINT_A = new Vector3d();
     private static final Vector3d POINT_B = new Vector3d();
+    private static final Vector3d CAMERA_POS = new Vector3d();
 
-    /* Bone path cache (one editor at a time). */
-    private static String boneCacheSignature;
-    private static BoneTrajectory boneCache;
-    private static final Vector3d LIVE = new Vector3d();
     private static final Vector3f TEMP = new Vector3f();
-
-    /* A scratch entity reused across recomputes (re-posed per tick), so a recompute — which
-     * happens every frame while a bone is being dragged — does not pay a deep form copy each
-     * time; it is only rebuilt when the form itself changes. */
-    private static Form scratchForm;
-    private static StubEntity scratchEntity;
+    private static final Vector3f RIGHT = new Vector3f();
+    private static final Vector3f UP = new Vector3f();
 
     /* The animator's action slots (mirrors Animator#setup) — emptied on the scratch form so the
      * always-applied actions don't perturb the sampled bone path. */
@@ -82,100 +83,218 @@ public class MotionPath
         "swipe", "jump", "jump_alt", "hurt", "land", "shoot", "consume", "base_pre", "base_post"
     };
 
-    public static void render(WorldRenderContext context, ValueMotionPath config, UIFilmController controller, Replay replay, FilmTarget target, float currentTick)
+    /* Bone path cache (one editor at a time). */
+    private static String boneCacheSignature;
+    private static Map<String, BoneTrajectory> boneCache;
+
+    /* A scratch entity reused across recomputes (re-posed per tick), so a recompute — which
+     * happens every frame while a bone is being dragged — does not pay a deep form copy each
+     * time; it is only rebuilt when the form itself changes. */
+    private static Form scratchForm;
+    private static StubEntity scratchEntity;
+
+
+    public static void render(WorldRenderContext context, ValueMotionPath config, UIFilmController controller, Replay replay, FilmTarget target, List<String> trackedBones, float currentTick)
     {
         if (replay == null || replay.relative.get())
         {
             return;
         }
 
-        /* The same target the gizmo is on, so the path is the trajectory of the thing being
-         * dragged. Root is the fallback in both senses: the target's own, and what a bone or
-         * anchor falls back to when its path cannot be sampled (no form, no world yet). */
-        Trajectory trajectory = target == null || target.is(FilmTarget.Kind.ROOT) || target.isNone()
-            ? null
-            : sampledTrajectory(controller, replay, target);
+        boolean trackAnchor = target != null && target.is(FilmTarget.Kind.ANCHOR);
+        String mainBone = target != null && target.is(FilmTarget.Kind.BONE) ? target.bone() : null;
+        List<String> paths = new ArrayList<>();
 
-        if (trajectory == null)
+        if (mainBone != null && !mainBone.isEmpty())
         {
-            trajectory = rootTrajectory(replay);
+            paths.add(mainBone);
         }
 
-        if (trajectory == null)
+        if (trackedBones != null)
+        {
+            for (String bone : trackedBones)
+            {
+                if (bone != null && !bone.isEmpty() && !paths.contains(bone))
+                {
+                    paths.add(bone);
+                }
+            }
+        }
+
+        Map<String, BoneTrajectory> sampled = (paths.isEmpty() && !trackAnchor)
+            ? Collections.emptyMap()
+            : sampledTrajectories(controller, replay, trackAnchor, paths);
+
+        Trajectory main = trackAnchor
+            ? sampled.get(ANCHOR_KEY)
+            : (mainBone == null ? null : sampled.get(mainBone));
+
+        if (main == null)
+        {
+            main = rootTrajectory(replay);
+        }
+
+        Map<String, Trajectory> extras = new LinkedHashMap<>();
+
+        if (trackedBones != null)
+        {
+            for (String bone : trackedBones)
+            {
+                BoneTrajectory trajectory = sampled.get(bone);
+
+                if (trajectory != null && !bone.equals(mainBone))
+                {
+                    extras.put(bone, trajectory);
+                }
+            }
+        }
+
+        if (main == null && extras.isEmpty())
         {
             return;
         }
 
-        draw(context, config, trajectory, currentTick);
+        draw(context, config, main, extras, currentTick);
     }
+
 
     /* Drawing */
 
-    private static void draw(WorldRenderContext context, ValueMotionPath config, Trajectory trajectory, float currentTick)
+    private static void draw(WorldRenderContext context, ValueMotionPath config, Trajectory main, Map<String, Trajectory> extras, float currentTick)
     {
-        float first = trajectory.first();
-        float last = trajectory.last();
-
-        /* Limit the drawn part to a window around the current frame. */
-        if (config.aroundCurrent.get())
-        {
-            first = Math.max(first, currentTick - config.before.get());
-            last = Math.min(last, currentTick + config.after.get());
-
-            if (first > last)
-            {
-                return;
-            }
-        }
-
         Camera camera = context.camera();
         MatrixStack stack = context.matrixStack();
 
-        double cx = camera.getPos().x;
-        double cy = camera.getPos().y;
-        double cz = camera.getPos().z;
+        CAMERA_POS.set(camera.getPos().x, camera.getPos().y, camera.getPos().z);
 
         Matrix4f matrix = stack.peek().getPositionMatrix();
-        float halfWidth = config.width.get() * 0.5F;
+
+        RIGHT.set(matrix.m00(), matrix.m10(), matrix.m20()).normalize();
+        UP.set(matrix.m01(), matrix.m11(), matrix.m21()).normalize();
+
+        unpack(BBSSettings.primaryColor.get(), PRIMARY);
 
         RenderSystem.setShader(GameRenderer::getPositionColorProgram);
         RenderSystem.disableDepthTest();
         RenderSystem.disableCull();
 
-        BufferBuilder builder = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLES, VertexFormats.POSITION_COLOR);
+        BufferBuilder lineBuilder = Tessellator.getInstance().begin(VertexFormat.DrawMode.DEBUG_LINES, VertexFormats.POSITION_COLOR);
 
-        /* The interpolated curve: a camera-facing ribbon with a dot on every
-         * tick (so the spacing shows speed), the exact endpoints kept. */
-        trajectory.worldAt(first, POINT_A);
-        POINT_A.sub(cx, cy, cz);
-
-        gradient(config, first, currentTick, first, last, COLOR_A);
-
-        if (config.frames.get())
+        if (main != null)
         {
-            dot(builder, stack, POINT_A, config.frameSize.get(), brighten(COLOR_A, DOT_COLOR));
+            lines(lineBuilder, matrix, CAMERA_POS, config, main, currentTick, PRIMARY);
         }
 
-        for (float tick = first; tick < last; )
+        for (Map.Entry<String, Trajectory> entry : extras.entrySet())
         {
-            tick = Math.min(tick + 1F, last);
+            lines(lineBuilder, matrix, CAMERA_POS, config, entry.getValue(), currentTick, hue(entry.getKey()));
+        }
 
-            trajectory.worldAt(tick, POINT_B);
-            POINT_B.sub(cx, cy, cz);
+        flush(lineBuilder);
 
-            gradient(config, tick, currentTick, first, last, COLOR_B);
-            ribbon(builder, matrix, POINT_A, POINT_B, COLOR_A, COLOR_B, halfWidth);
+        BufferBuilder dotBuilder = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLES, VertexFormats.POSITION_COLOR);
 
-            if (config.frames.get())
-            {
-                dot(builder, stack, POINT_B, config.frameSize.get(), brighten(COLOR_B, DOT_COLOR));
-            }
+        if (main != null)
+        {
+            markers(dotBuilder, matrix, CAMERA_POS, config, main, currentTick, PRIMARY, true);
+        }
 
+        for (Map.Entry<String, Trajectory> entry : extras.entrySet())
+        {
+            markers(dotBuilder, matrix, CAMERA_POS, config, entry.getValue(), currentTick, hue(entry.getKey()), false);
+        }
+
+        flush(dotBuilder);
+
+        RenderSystem.enableCull();
+        RenderSystem.enableDepthTest();
+    }
+
+
+    private static void flush(BufferBuilder builder)
+    {
+        BuiltBuffer built = builder.endNullable();
+
+        if (built != null)
+        {
+            BufferRenderer.drawWithGlobalProgram(built);
+        }
+    }
+
+
+    /**
+     * The drawn part of a trajectory: all of it, or the window around the current frame
+     * when that is on. Null when the window misses the trajectory.
+     */
+    private static float[] window(ValueMotionPath config, Trajectory trajectory, float currentTick)
+    {
+        float first = trajectory.first();
+        float last = trajectory.last();
+
+        if (config.aroundCurrent.get())
+        {
+            first = Math.max(first, currentTick - config.before.get());
+            last = Math.min(last, currentTick + config.after.get());
+        }
+
+        return first > last ? null : new float[] {first, last};
+    }
+
+
+    /** The interpolated curve as 1px lines, sampled every tick, the exact endpoints kept. */
+    private static void lines(BufferBuilder builder, Matrix4f matrix, Vector3d camera, ValueMotionPath config, Trajectory trajectory, float currentTick, float[] color)
+    {
+        float[] range = window(config, trajectory, currentTick);
+
+        if (range == null)
+        {
+            return;
+        }
+
+        point(trajectory, range[0], camera);
+        POINT_A.set(POINT_B);
+
+        for (float tick = range[0]; tick < range[1]; )
+        {
+            tick = Math.min(tick + 1F, range[1]);
+
+            point(trajectory, tick, camera);
+            builder.vertex(matrix, (float) POINT_A.x, (float) POINT_A.y, (float) POINT_A.z).color(color[0], color[1], color[2], 1F);
+            builder.vertex(matrix, (float) POINT_B.x, (float) POINT_B.y, (float) POINT_B.z).color(color[0], color[1], color[2], 1F);
             POINT_A.set(POINT_B);
-            System.arraycopy(COLOR_B, 0, COLOR_A, 0, 3);
+        }
+    }
+
+
+    /** Frame dots (the spacing shows speed) when {@code frames}, keyframe markers and the current frame. */
+    private static void markers(BufferBuilder builder, Matrix4f matrix, Vector3d camera, ValueMotionPath config, Trajectory trajectory, float currentTick, float[] color, boolean frames)
+    {
+        float[] range = window(config, trajectory, currentTick);
+
+        if (range == null)
+        {
+            return;
         }
 
-        /* A bigger marker on every keyframe inside the window. */
+        float first = range[0];
+        float last = range[1];
+
+        if (frames && config.frames.get())
+        {
+            brighten(color, DOT_COLOR);
+
+            for (float tick = first; ; tick = Math.min(tick + 1F, last))
+            {
+                point(trajectory, tick, camera);
+                dot(builder, matrix, POINT_B, config.frameSize.get(), DOT_COLOR);
+
+                if (tick >= last)
+                {
+                    break;
+                }
+            }
+        }
+
         if (config.keyframes.get())
         {
             unpack(config.keyframeColor.get(), SCRATCH);
@@ -184,63 +303,41 @@ public class MotionPath
             {
                 if (tick >= first && tick <= last)
                 {
-                    trajectory.worldAt(tick, POINT_B);
-                    POINT_B.sub(cx, cy, cz);
-                    dot(builder, stack, POINT_B, config.keyframeSize.get(), SCRATCH);
+                    point(trajectory, tick, camera);
+                    dot(builder, matrix, POINT_B, config.keyframeSize.get(), SCRATCH);
                 }
             }
         }
 
-        /* The current frame's place on the path, when it falls inside the window. */
         if (config.current.get() && currentTick >= first && currentTick <= last)
         {
             unpack(config.currentColor.get(), SCRATCH);
-            trajectory.worldAt(currentTick, POINT_B);
-            POINT_B.sub(cx, cy, cz);
-            dot(builder, stack, POINT_B, config.currentSize.get(), SCRATCH);
+            point(trajectory, currentTick, camera);
+            dot(builder, matrix, POINT_B, config.currentSize.get(), SCRATCH);
         }
-
-        { net.minecraft.client.render.BuiltBuffer __bbsBuilt = builder.endNullable(); if (__bbsBuilt != null) BufferRenderer.drawWithGlobalProgram(__bbsBuilt); }
-
-        RenderSystem.enableCull();
-        RenderSystem.enableDepthTest();
     }
 
-    /**
-     * The colour for a point at {@code tick}: the line colour at the current
-     * frame, fading to {@code pastColor} fully in the past and {@code futureColor}
-     * fully in the future. With the gradient off it is just the line colour.
-     */
-    private static void gradient(ValueMotionPath config, float tick, float current, float first, float last, float[] out)
+
+    /** Camera-relative position at {@code tick}, written into {@link #POINT_B}. */
+    private static void point(Trajectory trajectory, float tick, Vector3d camera)
     {
-        unpack(config.color.get(), out);
-
-        if (!config.gradient.get())
-        {
-            return;
-        }
-
-        float factor;
-
-        if (tick <= current)
-        {
-            factor = current <= first ? 0F : -(current - tick) / (current - first);
-        }
-        else
-        {
-            factor = current >= last ? 0F : (tick - current) / (last - current);
-        }
-
-        unpack(factor < 0F ? config.pastColor.get() : config.futureColor.get(), SCRATCH);
-
-        float weight = Math.abs(factor);
-
-        out[0] += (SCRATCH[0] - out[0]) * weight;
-        out[1] += (SCRATCH[1] - out[1]) * weight;
-        out[2] += (SCRATCH[2] - out[2]) * weight;
+        trajectory.worldAt(tick, POINT_B);
+        POINT_B.sub(camera);
     }
 
-    /** Lighten a colour towards white, so the per-frame dots read against the ribbon they sit on. */
+
+    /** A stable hue per tracked bone, so its path keeps its colour across frames and sessions. */
+    private static float[] hue(String bonePath)
+    {
+        float[] color = new float[3];
+
+        unpack(Colors.HSVtoRGB(Math.floorMod(bonePath.hashCode(), 360) / 360F, 1F, 1F).getRGBColor(), color);
+
+        return color;
+    }
+
+
+    /** Lighten a colour towards white, so the per-frame dots read against the line they sit on. */
     private static float[] brighten(float[] src, float[] out)
     {
         out[0] = src[0] + (1F - src[0]) * 0.45F;
@@ -250,59 +347,36 @@ public class MotionPath
         return out;
     }
 
-    private static void dot(BufferBuilder builder, MatrixStack stack, Vector3d point, float radius, float[] color)
+
+    /** A square around the camera-relative {@code point}, spanned by the camera's right and up axes. */
+    private static void dot(BufferBuilder builder, Matrix4f matrix, Vector3d point, float radius, float[] color)
     {
         float half = radius * BBSSettings.getScreenSizeScale((float) point.length());
+        float x = (float) point.x;
+        float y = (float) point.y;
+        float z = (float) point.z;
+        float rx = RIGHT.x * half;
+        float ry = RIGHT.y * half;
+        float rz = RIGHT.z * half;
+        float ux = UP.x * half;
+        float uy = UP.y * half;
+        float uz = UP.z * half;
 
-        Draw.fillBox(builder, stack, (float) point.x - half, (float) point.y - half, (float) point.z - half, (float) point.x + half, (float) point.y + half, (float) point.z + half, color[0], color[1], color[2], 1F);
+        vertex(builder, matrix, x - rx - ux, y - ry - uy, z - rz - uz, color);
+        vertex(builder, matrix, x + rx - ux, y + ry - uy, z + rz - uz, color);
+        vertex(builder, matrix, x + rx + ux, y + ry + uy, z + rz + uz, color);
+
+        vertex(builder, matrix, x - rx - ux, y - ry - uy, z - rz - uz, color);
+        vertex(builder, matrix, x + rx + ux, y + ry + uy, z + rz + uz, color);
+        vertex(builder, matrix, x - rx + ux, y - ry + uy, z - rz + uz, color);
     }
 
-    /**
-     * One flat quad from {@code a} to {@code b}, widened along the vector
-     * perpendicular to both the segment and the view ray (the segment midpoint,
-     * since the coordinates are camera-relative), so the ribbon always faces the
-     * camera. Its width is distance-scaled to stay a constant on-screen size.
-     */
-    private static void ribbon(BufferBuilder builder, Matrix4f matrix, Vector3d a, Vector3d b, float[] colorA, float[] colorB, float halfWidth)
+
+    private static void vertex(BufferBuilder builder, Matrix4f matrix, float x, float y, float z, float[] color)
     {
-        double dx = b.x - a.x;
-        double dy = b.y - a.y;
-        double dz = b.z - a.z;
-
-        double mx = (a.x + b.x) * 0.5;
-        double my = (a.y + b.y) * 0.5;
-        double mz = (a.z + b.z) * 0.5;
-
-        /* side = segment x view ray */
-        double sx = dy * mz - dz * my;
-        double sy = dz * mx - dx * mz;
-        double sz = dx * my - dy * mx;
-        double length = Math.sqrt(sx * sx + sy * sy + sz * sz);
-
-        if (length < 1.0E-6)
-        {
-            return;
-        }
-
-        double half = halfWidth * BBSSettings.getScreenSizeScale((float) Math.sqrt(mx * mx + my * my + mz * mz)) / length;
-
-        sx *= half;
-        sy *= half;
-        sz *= half;
-
-        float ax1 = (float) (a.x + sx), ay1 = (float) (a.y + sy), az1 = (float) (a.z + sz);
-        float ax2 = (float) (a.x - sx), ay2 = (float) (a.y - sy), az2 = (float) (a.z - sz);
-        float bx1 = (float) (b.x + sx), by1 = (float) (b.y + sy), bz1 = (float) (b.z + sz);
-        float bx2 = (float) (b.x - sx), by2 = (float) (b.y - sy), bz2 = (float) (b.z - sz);
-
-        builder.vertex(matrix, ax1, ay1, az1).color(colorA[0], colorA[1], colorA[2], 1F);
-        builder.vertex(matrix, ax2, ay2, az2).color(colorA[0], colorA[1], colorA[2], 1F);
-        builder.vertex(matrix, bx2, by2, bz2).color(colorB[0], colorB[1], colorB[2], 1F);
-
-        builder.vertex(matrix, ax1, ay1, az1).color(colorA[0], colorA[1], colorA[2], 1F);
-        builder.vertex(matrix, bx2, by2, bz2).color(colorB[0], colorB[1], colorB[2], 1F);
-        builder.vertex(matrix, bx1, by1, bz1).color(colorB[0], colorB[1], colorB[2], 1F);
+        builder.vertex(matrix, x, y, z).color(color[0], color[1], color[2], 1F);
     }
+
 
     private static void unpack(int color, float[] out)
     {
@@ -310,6 +384,7 @@ public class MotionPath
         out[1] = Colors.getG(color);
         out[2] = Colors.getB(color);
     }
+
 
     /* Root trajectory: straight from the position channels (cheap). */
 
@@ -335,51 +410,31 @@ public class MotionPath
         return new RootTrajectory(replay, range[0], range[1], ticks);
     }
 
-    private record RootTrajectory(Replay replay, float first, float last, TreeSet<Float> keyframeTicks) implements Trajectory
-    {
-        @Override
-        public void worldAt(float tick, Vector3d out)
-        {
-            out.set(
-                this.replay.keyframes.x.interpolate(tick),
-                this.replay.keyframes.y.interpolate(tick),
-                this.replay.keyframes.z.interpolate(tick)
-            );
-        }
-    }
 
-    /* Bone trajectory: simulated per tick on a scratch entity, cached. */
+    /* Bone & anchor trajectories: simulated per tick on a scratch entity, cached. */
 
-    /** The trajectory of a bone or of the form's anchor: both are sampled by posing a scratch
-     *  entity tick by tick and reading a matrix off it, and differ only in which matrix. */
-    private static Trajectory sampledTrajectory(UIFilmController controller, Replay replay, FilmTarget target)
+    private static Map<String, BoneTrajectory> sampledTrajectories(UIFilmController controller, Replay replay, boolean trackAnchor, List<String> bonePaths)
     {
         World world = MinecraftClient.getInstance().world;
         Form form = replay.form.get();
 
         if (!ensureScratch(world, form))
         {
-            return null;
+            return Collections.emptyMap();
         }
 
         Map<String, IEntity> entities = controller.getEntities();
-
-        /* Recompute only when the animation data actually changes (a content signature including
-         * keyframe values). The previous per-frame "resample and compare" check was both the
-         * source of the jitter — it re-posed the shared scratch entity, corrupting the IK warm-up
-         * seed so each recompute drifted ~1cm — and self-triggering (a single off-sequence sample
-         * never matches the in-sequence cached value). Without it the cached path is stable while
-         * idle and only rebuilt on a real edit. */
-        String signature = signature(replay, target);
+        String signature = signature(replay, trackAnchor, bonePaths);
 
         if (boneCache == null || !signature.equals(boneCacheSignature))
         {
-            boneCache = computeSampledTrajectory(entities, replay, target);
+            boneCache = computeSampledTrajectories(entities, replay, trackAnchor, bonePaths);
             boneCacheSignature = signature;
         }
 
         return boneCache;
     }
+
 
     /**
      * Rebuild the scratch entity when the form changes. Its actions (the always-applied
@@ -416,33 +471,96 @@ public class MotionPath
         return true;
     }
 
-    private static BoneTrajectory computeSampledTrajectory(Map<String, IEntity> entities, Replay replay, FilmTarget target)
+
+    /**
+     * Sample every requested bone (and optional anchor) in one pass: the scratch entity is posed
+     * and its matrices collected once per tick, then each bone's origin is read off the same cache.
+     * A bone that has no matrix (not in this form tree) gets no path.
+     */
+    private static Map<String, BoneTrajectory> computeSampledTrajectories(Map<String, IEntity> entities, Replay replay, boolean trackAnchor, List<String> bonePaths)
     {
         float[] range = range(replay);
 
         if (range == null)
         {
-            return null;
+            return Collections.emptyMap();
         }
 
         int base = (int) Math.floor(range[0]);
         int end = (int) Math.ceil(range[1]);
         int count = end - base + 1;
 
-        double[] points = new double[count * 3];
+        Map<String, double[]> points = new HashMap<>();
+
+        if (trackAnchor)
+        {
+            points.put(ANCHOR_KEY, new double[count * 3]);
+        }
+
+        for (String bonePath : bonePaths)
+        {
+            points.put(bonePath, new double[count * 3]);
+        }
+
+        StubEntity entity = scratchEntity;
 
         try
         {
             for (int i = 0; i < count; i++)
             {
-                if (!sampleTargetWorld(entities, replay, target, base + i, LIVE))
+                int tick = base + i;
+
+                replay.keyframes.apply(tick, entity);
+                entity.update();
+                entity.getForm().update(entity);
+                replay.properties.applyProperties(entity.getForm(), tick);
+
+                RenderFrame.invalidate();
+
+                FilmMatrices.BoneFrame frame = FilmMatrices.sampleBoneFrame(entities, entity, replay, 0D, 0D, 0D, 0F);
+
+                if (frame == null)
                 {
-                    return null;
+                    return Collections.emptyMap();
                 }
 
-                points[i * 3] = LIVE.x;
-                points[i * 3 + 1] = LIVE.y;
-                points[i * 3 + 2] = LIVE.z;
+                if (trackAnchor)
+                {
+                    double[] anchorPts = points.get(ANCHOR_KEY);
+
+                    if (anchorPts != null)
+                    {
+                        frame.entityMatrix().getTranslation(TEMP);
+                        anchorPts[i * 3] = TEMP.x;
+                        anchorPts[i * 3 + 1] = TEMP.y;
+                        anchorPts[i * 3 + 2] = TEMP.z;
+                    }
+                }
+
+                for (String bonePath : bonePaths)
+                {
+                    double[] array = points.get(bonePath);
+
+                    if (array == null)
+                    {
+                        continue;
+                    }
+
+                    MatrixCacheEntry entry = frame.bones().get(FilmMatrices.resolveBoneKey(bonePath));
+                    Matrix4f origin = entry == null ? null : entry.origin();
+
+                    if (origin == null)
+                    {
+                        points.remove(bonePath);
+
+                        continue;
+                    }
+
+                    frame.entityMatrix().transformPosition(origin.getTranslation(TEMP));
+                    array[i * 3] = TEMP.x;
+                    array[i * 3 + 1] = TEMP.y;
+                    array[i * 3 + 2] = TEMP.z;
+                }
             }
         }
         finally
@@ -450,8 +568,24 @@ public class MotionPath
             RenderFrame.invalidate();
         }
 
+        Map<String, BoneTrajectory> trajectories = new HashMap<>();
+
+        for (Map.Entry<String, double[]> entry : points.entrySet())
+        {
+            TreeSet<Float> ticks = keyframeTicks(replay, entry.getKey());
+
+            trajectories.put(entry.getKey(), new BoneTrajectory(base, count, entry.getValue(), range[0], range[1], ticks));
+        }
+
+        return trajectories;
+    }
+
+
+    /** Property track keyframe ticks that belong to this target (anchor or bone). */
+    private static TreeSet<Float> keyframeTicks(Replay replay, String key)
+    {
         TreeSet<Float> ticks = new TreeSet<>();
-        String marker = trackMarker(target);
+        String marker = trackMarker(key);
 
         for (KeyframeChannel<?> channel : replay.properties.tracks.values())
         {
@@ -461,48 +595,24 @@ public class MotionPath
             }
         }
 
-        return new BoneTrajectory(base, count, points, range[0], range[1], ticks);
+        return ticks;
     }
 
-    /** Which property tracks put a keyframe dot on the path: the ones naming this target. */
-    private static String trackMarker(FilmTarget target)
+
+    private static String trackMarker(String key)
     {
-        if (target.is(FilmTarget.Kind.ANCHOR))
+        if (ANCHOR_KEY.equals(key))
         {
             return "anchor";
         }
 
-        String bonePath = target.bone();
+        int slash = key.lastIndexOf('/');
+        int dot = key.lastIndexOf('.');
+        int sep = Math.max(slash, dot);
 
-        return bonePath.contains(".") ? bonePath.substring(bonePath.lastIndexOf('.') + 1) : bonePath;
+        return sep >= 0 ? key.substring(sep + 1) : key;
     }
 
-    /** Pose the scratch entity at {@code tick} and read the target's world position (camera at origin). */
-    private static boolean sampleTargetWorld(Map<String, IEntity> entities, Replay replay, FilmTarget target, int tick, Vector3d out)
-    {
-        StubEntity entity = scratchEntity;
-
-        replay.keyframes.apply(tick, entity);
-        entity.update();
-        entity.getForm().update(entity);
-        replay.properties.applyProperties(entity.getForm(), tick);
-
-        RenderFrame.invalidate();
-
-        Matrix4f matrix = target.is(FilmTarget.Kind.ANCHOR)
-            ? FilmMatrices.getGizmoAnchorCompositeMatrix(entities, entity, replay, 0D, 0D, 0D, 0F)
-            : FilmMatrices.getBoneCompositeMatrix(entities, entity, replay, 0D, 0D, 0D, 0F, target.bone(), false);
-
-        if (matrix == null)
-        {
-            return false;
-        }
-
-        matrix.getTranslation(TEMP);
-        out.set(TEMP.x, TEMP.y, TEMP.z);
-
-        return true;
-    }
 
     /** Empty every action slot on the form tree (names that match no animation) so the animator applies none. */
     private static void disableActions(Form form)
@@ -528,80 +638,6 @@ public class MotionPath
         }
     }
 
-    private static final class BoneTrajectory implements Trajectory
-    {
-        private final int base;
-        private final int count;
-        private final double[] points;
-        private final float first;
-        private final float last;
-        private final TreeSet<Float> keyframeTicks;
-
-        private BoneTrajectory(int base, int count, double[] points, float first, float last, TreeSet<Float> keyframeTicks)
-        {
-            this.base = base;
-            this.count = count;
-            this.points = points;
-            this.first = first;
-            this.last = last;
-            this.keyframeTicks = keyframeTicks;
-        }
-
-        @Override
-        public float first()
-        {
-            return this.first;
-        }
-
-        @Override
-        public float last()
-        {
-            return this.last;
-        }
-
-        @Override
-        public TreeSet<Float> keyframeTicks()
-        {
-            return this.keyframeTicks;
-        }
-
-        @Override
-        public void worldAt(float tick, Vector3d out)
-        {
-            float local = tick - this.base;
-            int i0 = (int) Math.floor(local);
-
-            if (i0 < 0) i0 = 0;
-            if (i0 > this.count - 1) i0 = this.count - 1;
-
-            int i1 = Math.min(i0 + 1, this.count - 1);
-            float frac = local - i0;
-
-            if (frac < 0F) frac = 0F;
-            if (frac > 1F) frac = 1F;
-
-            int a = i0 * 3;
-            int b = i1 * 3;
-
-            out.set(
-                this.points[a] + (this.points[b] - this.points[a]) * frac,
-                this.points[a + 1] + (this.points[b + 1] - this.points[a + 1]) * frac,
-                this.points[a + 2] + (this.points[b + 2] - this.points[a + 2]) * frac
-            );
-        }
-    }
-
-    private interface Trajectory
-    {
-        float first();
-
-        float last();
-
-        TreeSet<Float> keyframeTicks();
-
-        /** Fill {@code out} with the WORLD position at {@code tick}. */
-        void worldAt(float tick, Vector3d out);
-    }
 
     /* Shared helpers */
 
@@ -626,6 +662,7 @@ public class MotionPath
         return last < first ? null : new float[] {first, last};
     }
 
+
     private static float[] range(KeyframeChannel<?>... channels)
     {
         float first = Float.MAX_VALUE;
@@ -640,23 +677,28 @@ public class MotionPath
         return last < first ? null : new float[] {first, last};
     }
 
+
     private static float firstTick(KeyframeChannel<?> channel)
     {
         return channel.isEmpty() ? Float.MAX_VALUE : channel.get(0).getTick();
     }
+
 
     private static float lastTick(KeyframeChannel<?> channel)
     {
         return channel.isEmpty() ? -Float.MAX_VALUE : (float) channel.getLength();
     }
 
-    private static String signature(Replay replay, FilmTarget target)
+
+    private static String signature(Replay replay, boolean trackAnchor, List<String> bonePaths)
     {
-        /* The kind is part of the key, not just the bone path: a null path would make the anchor
-         * and "no bone" hash alike and hand one the other's cached path. */
         StringBuilder builder = new StringBuilder(replay.getId())
-            .append('|').append(target.kind())
-            .append('|').append(target.bone());
+            .append('|').append(trackAnchor ? 'A' : 'B');
+
+        for (String bone : bonePaths)
+        {
+            builder.append('|').append(bone);
+        }
 
         signature(builder, replay.keyframes.x);
         signature(builder, replay.keyframes.y);
@@ -671,12 +713,9 @@ public class MotionPath
         return builder.toString();
     }
 
+
     private static void signature(StringBuilder builder, KeyframeChannel<?> channel)
     {
-        /* A content hash so the signature changes on value edits (re-posing a bone), not only on
-         * add/remove/move — the path follows a gizmo drag without a per-frame resample of the
-         * bone. Field mixing, not serialization: the old toData().toString() built the whole
-         * data tree and a giant string for every channel every frame. */
         int hash = 1;
 
         for (Keyframe<?> keyframe : channel.getKeyframes())
@@ -688,11 +727,122 @@ public class MotionPath
         builder.append(':').append(hash);
     }
 
+
     private static void collectTicks(TreeSet<Float> ticks, KeyframeChannel<?> channel)
     {
         for (Keyframe<?> keyframe : channel.getKeyframes())
         {
             ticks.add(keyframe.getTick());
         }
+    }
+
+
+    private record RootTrajectory(Replay replay, float first, float last, TreeSet<Float> keyframeTicks) implements Trajectory
+    {
+        @Override
+        public void worldAt(float tick, Vector3d out)
+        {
+            out.set(
+                this.replay.keyframes.x.interpolate(tick),
+                this.replay.keyframes.y.interpolate(tick),
+                this.replay.keyframes.z.interpolate(tick)
+            );
+        }
+    }
+
+
+    private static final class BoneTrajectory implements Trajectory
+    {
+        private final int base;
+        private final int count;
+        private final double[] points;
+        private final float first;
+        private final float last;
+        private final TreeSet<Float> keyframeTicks;
+
+
+        private BoneTrajectory(int base, int count, double[] points, float first, float last, TreeSet<Float> keyframeTicks)
+        {
+            this.base = base;
+            this.count = count;
+            this.points = points;
+            this.first = first;
+            this.last = last;
+            this.keyframeTicks = keyframeTicks;
+        }
+
+
+        @Override
+        public float first()
+        {
+            return this.first;
+        }
+
+
+        @Override
+        public float last()
+        {
+            return this.last;
+        }
+
+
+        @Override
+        public TreeSet<Float> keyframeTicks()
+        {
+            return this.keyframeTicks;
+        }
+
+
+        @Override
+        public void worldAt(float tick, Vector3d out)
+        {
+            float local = tick - this.base;
+            int i0 = (int) Math.floor(local);
+
+            if (i0 < 0)
+            {
+                i0 = 0;
+            }
+
+            if (i0 > this.count - 1)
+            {
+                i0 = this.count - 1;
+            }
+
+            int i1 = Math.min(i0 + 1, this.count - 1);
+            float frac = local - i0;
+
+            if (frac < 0F)
+            {
+                frac = 0F;
+            }
+
+            if (frac > 1F)
+            {
+                frac = 1F;
+            }
+
+            int a = i0 * 3;
+            int b = i1 * 3;
+
+            out.set(
+                this.points[a] + (this.points[b] - this.points[a]) * frac,
+                this.points[a + 1] + (this.points[b + 1] - this.points[a + 1]) * frac,
+                this.points[a + 2] + (this.points[b + 2] - this.points[a + 2]) * frac
+            );
+        }
+    }
+
+
+    private interface Trajectory
+    {
+        float first();
+
+        float last();
+
+        TreeSet<Float> keyframeTicks();
+
+        /** Fill {@code out} with the WORLD position at {@code tick}. */
+        void worldAt(float tick, Vector3d out);
     }
 }
