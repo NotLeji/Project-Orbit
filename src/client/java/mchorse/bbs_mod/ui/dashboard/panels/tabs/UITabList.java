@@ -279,17 +279,21 @@ public class UITabList implements IUITabs, Iterable<DataTab>
 
         this.tabs.remove(index);
 
-        if (this.current >= index)
-        {
-            this.current = Math.max(0, this.current - 1);
-        }
-
         if (wasCurrent)
         {
-            this.switchTab(this.current, true);
+            int next = Math.max(0, index - 1);
+
+            /* Reset current before switching so switchTab does not write the closed film id into the adjacent tab */
+            this.current = -1;
+            this.switchTab(next, true);
         }
         else
         {
+            if (this.current > index)
+            {
+                this.current--;
+            }
+
             this.sync();
         }
     }
