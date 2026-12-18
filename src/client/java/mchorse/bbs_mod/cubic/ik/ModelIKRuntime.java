@@ -129,9 +129,11 @@ public final class ModelIKRuntime
             return;
         }
 
+        Map<String, PivotFrame> restFrames = new HashMap<>();
         Map<String, PivotFrame> fkFrames = new HashMap<>();
 
         model.resetPose();
+        ModelPivotFrames.collect(model, wanted, restFrames, null, false);
         model.applyPose(pose);
         ModelPivotFrames.collect(model, wanted, fkFrames, null, false);
         model.resetPose();
@@ -165,7 +167,7 @@ public final class ModelIKRuntime
                 continue;
             }
 
-            Vector3f polePos = computeFkPolePosition(chain, fkFrames);
+            Vector3f polePos = computeFkPolePosition(chain, restFrames, fkFrames);
 
             if (polePos != null)
             {
@@ -198,16 +200,17 @@ public final class ModelIKRuntime
         }
     }
 
-    private static Vector3f computeFkPolePosition(ModelIKCache.CompiledChain chain, Map<String, PivotFrame> fkFrames)
+    private static Vector3f computeFkPolePosition(ModelIKCache.CompiledChain chain, Map<String, PivotFrame> restFrames, Map<String, PivotFrame> fkFrames)
     {
         List<String> ids = chain.chainRootToEffector();
 
-        if (ids.size() < 3)
+        if (ids.size() < 2)
         {
             return null;
         }
 
-        PivotFrame rootFrame = fkFrames.get(ids.get(0));
+        String rootId = ids.get(0);
+        PivotFrame rootFrame = fkFrames.get(rootId);
         PivotFrame tipFrame = fkFrames.get(chain.tip());
         PivotFrame poleFrame = fkFrames.get(chain.poleTarget());
 
@@ -216,52 +219,66 @@ public final class ModelIKRuntime
             return null;
         }
 
-        Vector3f rootPos = rootFrame.position();
-        Vector3f tipPos = tipFrame.position();
-        Vector3f axis = new Vector3f(tipPos).sub(rootPos);
-        float axisLenSq = axis.lengthSquared();
+        if (ids.size() >= 3)
+        {
+            Vector3f rootPos = rootFrame.position();
+            Vector3f tipPos = tipFrame.position();
+            Vector3f axis = new Vector3f(tipPos).sub(rootPos);
+            float axisLenSq = axis.lengthSquared();
 
-        if (axisLenSq < 1.0E-6F)
+            if (axisLenSq >= 1.0E-6F)
+            {
+                /* Pick the intermediate joint farthest off the root->tip chord to define the FK bend plane. */
+                Vector3f bestMid = null;
+                Vector3f bestBend = null;
+                float bestDistSq = 1.0E-5F;
+
+                for (int i = 1; i < ids.size() - 1; i++)
+                {
+                    PivotFrame midFrame = fkFrames.get(ids.get(i));
+
+                    if (midFrame == null)
+                    {
+                        continue;
+                    }
+
+                    Vector3f midPos = midFrame.position();
+                    float t = new Vector3f(midPos).sub(rootPos).dot(axis) / axisLenSq;
+                    Vector3f proj = new Vector3f(rootPos).fma(t, axis);
+                    Vector3f bend = new Vector3f(midPos).sub(proj);
+                    float distSq = bend.lengthSquared();
+
+                    if (distSq > bestDistSq)
+                    {
+                        bestDistSq = distSq;
+                        bestMid = midPos;
+                        bestBend = bend;
+                    }
+                }
+
+                if (bestMid != null && bestBend != null)
+                {
+                    float poleDist = Math.max(0.5F, poleFrame.position().distance(bestMid));
+
+                    return new Vector3f(bestMid).fma(poleDist, bestBend.normalize());
+                }
+            }
+        }
+
+        /* Straight or single-segment chain (e.g. ik_no_bends body/arms/legs): carry the rest
+         * pole offset rigidly with the root bone's FK rotation so the solver preserves the FK twist. */
+        PivotFrame restRoot = restFrames.get(rootId);
+        PivotFrame restPole = restFrames.get(chain.poleTarget());
+
+        if (restRoot == null || restPole == null)
         {
             return null;
         }
 
-        /* Pick the intermediate joint farthest off the root->tip chord to define the FK bend plane. */
-        Vector3f bestMid = null;
-        Vector3f bestBend = null;
-        float bestDistSq = 1.0E-5F;
+        Quaternionf rootDelta = new Quaternionf(rootFrame.worldRotation()).mul(new Quaternionf(restRoot.worldRotation()).conjugate()).normalize();
+        Vector3f restOffset = new Vector3f(restPole.position()).sub(restRoot.position());
 
-        for (int i = 1; i < ids.size() - 1; i++)
-        {
-            PivotFrame midFrame = fkFrames.get(ids.get(i));
-
-            if (midFrame == null)
-            {
-                continue;
-            }
-
-            Vector3f midPos = midFrame.position();
-            float t = new Vector3f(midPos).sub(rootPos).dot(axis) / axisLenSq;
-            Vector3f proj = new Vector3f(rootPos).fma(t, axis);
-            Vector3f bend = new Vector3f(midPos).sub(proj);
-            float distSq = bend.lengthSquared();
-
-            if (distSq > bestDistSq)
-            {
-                bestDistSq = distSq;
-                bestMid = midPos;
-                bestBend = bend;
-            }
-        }
-
-        if (bestMid == null || bestBend == null)
-        {
-            return null;
-        }
-
-        float poleDist = Math.max(0.5F, poleFrame.position().distance(bestMid));
-
-        return new Vector3f(bestMid).fma(poleDist, bestBend.normalize());
+        return new Vector3f(rootFrame.position()).add(rootDelta.transform(restOffset));
     }
 
     private static void applyControllerSnap(IModel model, PoseTransform dest, String targetBone, PivotFrame tipFrame, PivotFrame ctrlFrame, boolean matchRotation)
