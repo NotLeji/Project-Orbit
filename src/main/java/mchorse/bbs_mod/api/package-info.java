@@ -12,6 +12,11 @@
  * changing with it, and the whole of it is dumped into {@code api/bbs-api.txt} in the repository,
  * so a change shows up in the diff of the commit that made it.</p>
  *
+ * <p><b>License.</b> This package ({@code mchorse.bbs_mod.api}) and its sub-packages are licensed
+ * under the MIT License (see {@code LICENSE-MIT.txt} and {@code LICENSE.md}). Addons integrating
+ * strictly through this API without direct Mixins into BBS Orbit internals are not bound by the
+ * LGPL-3.0-or-later license of BBS Orbit core.</p>
+ *
  * <p>See {@code ADDONS.md} for the recipes.</p>
  */
 package mchorse.bbs_mod.api;

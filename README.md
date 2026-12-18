@@ -118,4 +118,23 @@
 2. Simplify porting and usage of the Physics Engine for addons
 3. Expand Auto-Keyframe settings coverage
 
-See [LICENSE.md](LICENSE.md) for license details.
+---
+
+## Credits
+
+Special thanks to the original creators and upstream contributors whose work made BBS Orbit possible:
+
+- **McHorse** — Creator of the original BBS mod
+- **[Wemppy4](https://github.com/Wemppy4)** — Upstream BBS-FS foundation and development
+- **[xavineditor](https://github.com/xavineditor)** — Upstream contributions and features
+- **[ElGatoPro300](https://github.com/ElGatoPro300)** — Bug fixes and upstream contributions
+
+---
+
+## License
+
+- **BBS Orbit core & contributor PRs**: Licensed under **GNU LGPL v3.0 or later (`LGPL-3.0-or-later`)** ([LICENSE-LGPL-3.0.txt](LICENSE-LGPL-3.0.txt)).
+- **Addon API (`mchorse.bbs_mod.api`)**: Licensed under the **MIT License** ([LICENSE-MIT.txt](LICENSE-MIT.txt)). Addons that build strictly against the Addon API without directly mixing into BBS Orbit internals are free from LGPLv3 (private or commercial addons allowed).
+- **Upstream BBS code**: Retains its original **MIT License** and copyright notices.
+
+See [LICENSE.md](LICENSE.md) for complete license details.
