@@ -112,6 +112,16 @@ public final class ModelIKRuntime
             active.add(chain);
             wanted.add(chain.tip());
             wanted.add(chain.target());
+
+            if (chain.poleTarget() != null && !chain.poleTarget().isEmpty())
+            {
+                wanted.add(chain.poleTarget());
+            }
+
+            for (String id : chain.chainRootToEffector())
+            {
+                wanted.add(id);
+            }
         }
 
         if (active.isEmpty())
@@ -126,6 +136,9 @@ public final class ModelIKRuntime
         ModelPivotFrames.collect(model, wanted, fkFrames, null, false);
         model.resetPose();
 
+        Set<String> poleWanted = new LinkedHashSet<>();
+        Map<ModelIKCache.CompiledChain, Vector3f> desiredPoles = new LinkedHashMap<>();
+
         for (ModelIKCache.CompiledChain chain : active)
         {
             PivotFrame tipFrame = fkFrames.get(chain.tip());
@@ -136,15 +149,160 @@ public final class ModelIKRuntime
                 continue;
             }
 
-            applyControllerSnap(model, pose.getOrCreate(chain.target()), chain.target(), tipFrame, ctrlFrame);
+            applyControllerSnap(model, pose.getOrCreate(chain.target()), chain.target(), tipFrame, ctrlFrame, chain.tipRotation());
+
+            String poleId = chain.poleTarget();
+
+            if (poleId == null || poleId.isEmpty())
+            {
+                continue;
+            }
+
+            PoseTransform existingPole = pose.transforms.get(poleId);
+
+            if (existingPole != null && !existingPole.isDefault())
+            {
+                continue;
+            }
+
+            Vector3f polePos = computeFkPolePosition(chain, fkFrames);
+
+            if (polePos != null)
+            {
+                desiredPoles.put(chain, polePos);
+                poleWanted.add(poleId);
+            }
+        }
+
+        if (!desiredPoles.isEmpty())
+        {
+            /* Re-collect pole frames after controller transforms are written, because pole
+             * bones are commonly children of their controller bone. */
+            Map<String, PivotFrame> postFrames = new HashMap<>();
+
+            model.resetPose();
+            model.applyPose(pose);
+            ModelPivotFrames.collect(model, poleWanted, postFrames, null, false);
+            model.resetPose();
+
+            for (Map.Entry<ModelIKCache.CompiledChain, Vector3f> entry : desiredPoles.entrySet())
+            {
+                String poleId = entry.getKey().poleTarget();
+                PivotFrame poleFrame = postFrames.get(poleId);
+
+                if (poleFrame != null)
+                {
+                    applyTranslationSnap(model, pose.getOrCreate(poleId), entry.getValue(), poleFrame);
+                }
+            }
         }
     }
 
-    private static void applyControllerSnap(IModel model, PoseTransform dest, String targetBone, PivotFrame tipFrame, PivotFrame ctrlFrame)
+    private static Vector3f computeFkPolePosition(ModelIKCache.CompiledChain chain, Map<String, PivotFrame> fkFrames)
     {
+        List<String> ids = chain.chainRootToEffector();
+
+        if (ids.size() < 3)
+        {
+            return null;
+        }
+
+        PivotFrame rootFrame = fkFrames.get(ids.get(0));
+        PivotFrame tipFrame = fkFrames.get(chain.tip());
+        PivotFrame poleFrame = fkFrames.get(chain.poleTarget());
+
+        if (rootFrame == null || tipFrame == null || poleFrame == null)
+        {
+            return null;
+        }
+
+        Vector3f rootPos = rootFrame.position();
+        Vector3f tipPos = tipFrame.position();
+        Vector3f axis = new Vector3f(tipPos).sub(rootPos);
+        float axisLenSq = axis.lengthSquared();
+
+        if (axisLenSq < 1.0E-6F)
+        {
+            return null;
+        }
+
+        /* Pick the intermediate joint farthest off the root->tip chord to define the FK bend plane. */
+        Vector3f bestMid = null;
+        Vector3f bestBend = null;
+        float bestDistSq = 1.0E-5F;
+
+        for (int i = 1; i < ids.size() - 1; i++)
+        {
+            PivotFrame midFrame = fkFrames.get(ids.get(i));
+
+            if (midFrame == null)
+            {
+                continue;
+            }
+
+            Vector3f midPos = midFrame.position();
+            float t = new Vector3f(midPos).sub(rootPos).dot(axis) / axisLenSq;
+            Vector3f proj = new Vector3f(rootPos).fma(t, axis);
+            Vector3f bend = new Vector3f(midPos).sub(proj);
+            float distSq = bend.lengthSquared();
+
+            if (distSq > bestDistSq)
+            {
+                bestDistSq = distSq;
+                bestMid = midPos;
+                bestBend = bend;
+            }
+        }
+
+        if (bestMid == null || bestBend == null)
+        {
+            return null;
+        }
+
+        float poleDist = Math.max(0.5F, poleFrame.position().distance(bestMid));
+
+        return new Vector3f(bestMid).fma(poleDist, bestBend.normalize());
+    }
+
+    private static void applyControllerSnap(IModel model, PoseTransform dest, String targetBone, PivotFrame tipFrame, PivotFrame ctrlFrame, boolean matchRotation)
+    {
+        applyTranslationSnap(model, dest, tipFrame.position(), ctrlFrame);
+
+        if (!matchRotation)
+        {
+            return;
+        }
+
         Quaternionf invParent = new Quaternionf(ctrlFrame.parentRotation()).conjugate();
-        Vector3f deltaLocal = invParent.transform(new Vector3f(tipFrame.position()).sub(ctrlFrame.position()));
-        Vector3f scale = ctrlFrame.scale();
+        Quaternionf desiredLocal = new Quaternionf(invParent).mul(tipFrame.worldRotation()).normalize();
+        Vector3f euler = Matrices.toEulerZYXRadians(desiredLocal, new Vector3f());
+
+        if (model instanceof Model cubic)
+        {
+            ModelGroup group = cubic.getGroup(targetBone);
+
+            if (group != null)
+            {
+                euler.sub(
+                    MathUtils.toRad(group.initial.rotate.x),
+                    MathUtils.toRad(group.initial.rotate.y),
+                    MathUtils.toRad(group.initial.rotate.z)
+                );
+            }
+
+            dest.rotate.set(euler);
+        }
+        else if (model instanceof BOBJModel)
+        {
+            dest.rotate.set(euler);
+        }
+    }
+
+    private static void applyTranslationSnap(IModel model, PoseTransform dest, Vector3f targetWorldPos, PivotFrame boneFrame)
+    {
+        Quaternionf invParent = new Quaternionf(boneFrame.parentRotation()).conjugate();
+        Vector3f deltaLocal = invParent.transform(new Vector3f(targetWorldPos).sub(boneFrame.position()));
+        Vector3f scale = boneFrame.scale();
 
         if (scale != null)
         {
@@ -164,31 +322,14 @@ public final class ModelIKRuntime
             }
         }
 
-        Quaternionf desiredLocal = new Quaternionf(invParent).mul(tipFrame.worldRotation()).normalize();
-        Vector3f euler = Matrices.toEulerZYXRadians(desiredLocal, new Vector3f());
-
-        if (model instanceof Model cubic)
+        if (model instanceof Model)
         {
             /* ICubicRenderer.translateGroup applies (-(tx - px)/16, (ty - py)/16, (tz - pz)/16). */
             dest.translate.set(-deltaLocal.x * 16F, deltaLocal.y * 16F, deltaLocal.z * 16F);
-
-            ModelGroup group = cubic.getGroup(targetBone);
-
-            if (group != null)
-            {
-                euler.sub(
-                    MathUtils.toRad(group.initial.rotate.x),
-                    MathUtils.toRad(group.initial.rotate.y),
-                    MathUtils.toRad(group.initial.rotate.z)
-                );
-            }
-
-            dest.rotate.set(euler);
         }
         else if (model instanceof BOBJModel)
         {
             dest.translate.set(deltaLocal);
-            dest.rotate.set(euler);
         }
     }
 
