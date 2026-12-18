@@ -14,7 +14,9 @@ These rules might feel tyrannical, but these rules ensure that the project stays
 * **Sync with upstream first**: Always sync your local base branch (`master` or the target Minecraft version branch) with the latest upstream/origin commits before creating a new branch and starting work.
 * **Existing issue required**: You must only work on an existing GitHub issue and link it in your PR (e.g. `Closes #<issue>` or `Fixes #<issue>`). Pull requests without an existing issue will be automatically rejected. If no issue exists yet, open one first before submitting a PR.
 * **Clear, detailed summary**: Your PR summary must explain clearly and in detail what changed, why it changed, and which files or subsystems are affected so maintainers can understand the work without guessing.
+* **Include images / screenshots for context**: Attach clear screenshots, before/after images, or short clips in your PR description (especially for UI, rendering, animation, lighting, or bugfix changes) so maintainers can immediately understand the visual context and verify the result.
 * **Document how to use additions**: Whenever you add a new feature, setting, command, keybind, or API, include clear usage instructions (how to configure and use it) in the PR description, and update relevant docs or tooltips where applicable.
+* **Contributor licensing**: By submitting a PR, your contributions to BBS Orbit core are automatically licensed under **LGPL-3.0-or-later** (and contributions under `mchorse.bbs_mod.api` under the **MIT License**); see [LICENSE.md](LICENSE.md).
 * **Verify before opening**: Run `./gradlew build` (and any relevant tests) and note what was verified in the PR checklist.
 
 ## Code style

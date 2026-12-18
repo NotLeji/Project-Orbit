@@ -57,6 +57,7 @@ import org.lwjgl.opengl.GL30;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -103,6 +104,13 @@ public final class McpStudioPreviewRenderer
 
         ResolvedTarget resolved = resolveTarget(args, modelMode);
         int tick = McpToolHelpers.optionalInt(args, "tick", 0);
+        String format = McpTextVision.parseFormat(args);
+
+        if (!McpTextVision.FORMAT_IMAGE.equals(format))
+        {
+            return buildTextStudioResult(args, mc, resolved, tick, format, modelMode);
+        }
+
         StubEntity entity = new StubEntity(mc.world);
         Form copy = preparePreviewForm(resolved, entity, tick, McpToolHelpers.optionalString(args, "animation"));
 
@@ -162,6 +170,114 @@ public final class McpStudioPreviewRenderer
         );
 
         return McpProtocol.imageWithTextResult(Base64.getEncoder().encodeToString(png), "image/png", meta.toString());
+    }
+
+
+    private static JsonObject buildTextStudioResult(
+        JsonObject args,
+        MinecraftClient mc,
+        ResolvedTarget resolved,
+        int defaultTick,
+        String format,
+        boolean modelMode
+    )
+    {
+        String animation = McpToolHelpers.optionalString(args, "animation");
+        String angle = McpToolHelpers.optionalString(args, "angle", modelMode ? "sheet" : "three_quarter").toLowerCase(Locale.ROOT);
+        String focusBone = McpToolHelpers.optionalString(args, "focusBone");
+        String highlightBone = McpToolHelpers.optionalString(args, "highlightBone");
+        int highlightCube = McpToolHelpers.optionalInt(args, "highlightCube", -1);
+        boolean hasCustomAngle = McpToolHelpers.hasArg(args, "yaw") || McpToolHelpers.hasArg(args, "pitch");
+        float customYaw = (float) McpToolHelpers.optionalDouble(args, "yaw", -35D);
+        float customPitch = (float) McpToolHelpers.optionalDouble(args, "pitch", 20D);
+        float customFov = MathUtils.clamp((float) McpToolHelpers.optionalDouble(args, "fov", 45D), 15F, 120F);
+        float customDistance = McpToolHelpers.hasArg(args, "distance") ? (float) McpToolHelpers.optionalDouble(args, "distance", -1D) : -1F;
+        int cols = McpTextVision.resolveCols(args);
+        int rows = McpTextVision.resolveRows(args);
+        boolean isSheet = "sheet".equals(angle) || "sheet_2x2".equals(angle) || "contact_sheet".equals(angle);
+        List<Integer> ticks = McpTextVision.resolveStudioTicks(args, defaultTick);
+
+        JsonArray frames = new JsonArray();
+        String formType = "";
+
+        for (int sampleTick : ticks)
+        {
+            StubEntity entity = new StubEntity(mc.world);
+            Form copy = preparePreviewForm(resolved, entity, sampleTick, animation);
+            formType = copy.getFormId();
+
+            Bounds bounds = computeBounds(copy);
+            FormRenderer renderer = FormUtilsClient.getRenderer(copy);
+            MatrixCache bones = renderer != null ? renderer.collectMatrices(entity, 0F) : null;
+            Vector3f center = new Vector3f(
+                (bounds.min.x + bounds.max.x) * 0.5F,
+                (bounds.min.y + bounds.max.y) * 0.5F,
+                (bounds.min.z + bounds.max.z) * 0.5F
+            );
+            float radius = Math.max(0.25F, bounds.radius());
+
+            if (focusBone != null && !focusBone.isEmpty() && bones != null && bones.has(focusBone))
+            {
+                MatrixCacheEntry entry = bones.get(focusBone);
+
+                if (entry != null && entry.matrix() != null)
+                {
+                    entry.matrix().getTranslation(center);
+                    radius = Math.min(radius, 0.75F);
+                }
+            }
+
+            float distance = customDistance > 0F
+                ? customDistance
+                : (float) ((radius / Math.sin(MathUtils.toRad(customFov * 0.5F))) * 1.25D);
+            distance = Math.max(0.6F, distance);
+
+            McpTextVision.StudioGeometry geometry = McpTextVision.extractStudioGeometry(
+                copy, bones, bounds.min, bounds.max, highlightBone, highlightCube
+            );
+
+            JsonObject frameObj = new JsonObject();
+            frameObj.addProperty("tick", sampleTick);
+
+            if (isSheet)
+            {
+                String[] presets = new String[] {"front", "three_quarter", "right", "top"};
+                JsonArray views = new JsonArray();
+
+                for (String preset : presets)
+                {
+                    float[] yp = presetAngles(preset);
+                    McpCameraPose pose = McpTextVision.buildStudioCameraPose(center, distance, customFov, yp[0], yp[1], cols, rows);
+                    views.add(McpTextVision.renderStudioAngle(copy, geometry, pose, preset, format, cols, rows));
+                }
+
+                frameObj.add("views", views);
+            }
+            else
+            {
+                float[] yp = hasCustomAngle ? new float[] {customYaw, customPitch} : presetAngles(angle);
+                McpCameraPose pose = McpTextVision.buildStudioCameraPose(center, distance, customFov, yp[0], yp[1], cols, rows);
+                frameObj.add("view", McpTextVision.renderStudioAngle(copy, geometry, pose, hasCustomAngle ? "custom" : angle, format, cols, rows));
+            }
+
+            frames.add(frameObj);
+        }
+
+        JsonObject out = new JsonObject();
+        out.addProperty("format", format);
+        out.addProperty("source", resolved.sourceLabel);
+        out.addProperty("formType", formType);
+        out.addProperty("angle", angle);
+
+        if (animation != null && !animation.isEmpty())
+        {
+            out.addProperty("animation", animation);
+        }
+
+        out.addProperty("frameCount", frames.size());
+        out.add("frames", frames);
+
+        return McpProtocol.textResult(out.toString());
     }
 
 

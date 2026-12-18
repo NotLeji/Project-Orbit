@@ -23,6 +23,7 @@ import mchorse.bbs_mod.film.replays.PlacementBrush;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.forms.forms.CensorForm;
+import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.ClipsPanelSettings;
 import mchorse.bbs_mod.settings.Settings;
@@ -39,6 +40,8 @@ import mchorse.bbs_mod.settings.values.misc.ValueVector4f;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
+import mchorse.bbs_mod.ui.dashboard.panels.tabs.IUITabsHost;
+import mchorse.bbs_mod.ui.dashboard.panels.tabs.UITabList;
 import mchorse.bbs_mod.ui.dashboard.textures.TextureStrokeShape;
 import mchorse.bbs_mod.ui.dashboard.textures.UIPixelsEditor;
 import mchorse.bbs_mod.ui.dashboard.textures.data.TextureLayer;
@@ -54,6 +57,7 @@ import mchorse.bbs_mod.ui.forms.FormThumbnailCache;
 import mchorse.bbs_mod.ui.forms.editors.UIFormUndoHandler;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.utils.Area;
+import mchorse.bbs_mod.ui.utils.icons.Icon;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.categories.Categories;
 import mchorse.bbs_mod.utils.clips.Clip;
@@ -99,6 +103,7 @@ public class EditorToolsTest
         testReplayMultiTransform();
         testReplayViewportMarquee();
         testCensorForm();
+        testTabListClose();
         testPerformanceOptimizations();
         mchorse.bbs_mod.camera.clips.ProceduralShakeClipTest.main(args);
         mchorse.bbs_mod.camera.clips.ScreenClipsTest.main(args);
@@ -867,6 +872,97 @@ public class EditorToolsTest
         check(Link.bbs("textures/censor.png").equals(censor.texture.get()), "CensorForm updates custom texture link");
         check(censor.alwaysOnTop.get(), "CensorForm updates alwaysOnTop");
         check(Math.abs(censor.cameraOffset.get() - 0.25F) < 1E-5F, "CensorForm updates cameraOffset");
+    }
+
+
+    private static void testTabListClose()
+    {
+        String[] openId = new String[] {null};
+        int[] saveCount = new int[] {0};
+        IUITabsHost host = new IUITabsHost()
+        {
+            @Override
+            public void openTab(String id)
+            {
+                openId[0] = id;
+            }
+
+            @Override
+            public String getOpenId()
+            {
+                return openId[0];
+            }
+
+            @Override
+            public void saveOpen()
+            {
+                saveCount[0] += 1;
+            }
+
+            @Override
+            public IKey getNewTabLabel()
+            {
+                return IKey.raw("New");
+            }
+
+            @Override
+            public Icon getTabIcon(String id)
+            {
+                return Icons.FILM;
+            }
+        };
+
+        UITabList tabs = new UITabList(host);
+
+        tabs.pick("film_a");
+        tabs.addTab();
+        tabs.pick("film_b");
+        tabs.addTab();
+        tabs.pick("film_c");
+
+        /* Closing active last tab must close film_c and open film_b without overwriting film_b */
+        tabs.closeTab(2);
+
+        check(tabs.getTabCount() == 2, "Closing active last tab leaves 2 tabs");
+        check(tabs.getCurrentTab() == 1, "Closing active last tab activates previous tab");
+        check("film_b".equals(openId[0]), "Closing active last tab opens film_b");
+        check("film_a".equals(tabs.get(0).dataId) && "film_b".equals(tabs.get(1).dataId),
+            "Closing active last tab preserves film_a and film_b intact");
+
+        /* Add film_c back, select middle tab film_b, close film_b -> must open film_a and keep film_c */
+        tabs.addTab();
+        tabs.pick("film_c");
+        tabs.switchTab(1);
+        tabs.closeTab(1);
+
+        check(tabs.getTabCount() == 2, "Closing active middle tab leaves 2 tabs");
+        check(tabs.getCurrentTab() == 0, "Closing active middle tab activates tab 0");
+        check("film_a".equals(openId[0]), "Closing active middle tab opens film_a");
+        check("film_a".equals(tabs.get(0).dataId) && "film_c".equals(tabs.get(1).dataId),
+            "Closing active middle tab keeps film_a and film_c");
+
+        /* Closing active first tab opens film_c */
+        tabs.closeTab(0);
+
+        check(tabs.getTabCount() == 1 && tabs.getCurrentTab() == 0, "Closing active first tab leaves 1 active tab");
+        check("film_c".equals(openId[0]) && "film_c".equals(tabs.get(0).dataId),
+            "Closing active first tab opens film_c without corruption");
+
+        /* Closing inactive tab before current keeps current film active */
+        tabs.addTab();
+        tabs.pick("film_d");
+        tabs.closeTab(0);
+
+        check(tabs.getTabCount() == 1 && tabs.getCurrentTab() == 0, "Closing inactive left tab shifts current to 0");
+        check("film_d".equals(openId[0]) && "film_d".equals(tabs.get(0).dataId),
+            "Closing inactive left tab preserves active film_d");
+
+        /* Closing the only remaining tab empties it */
+        tabs.closeTab(0);
+
+        check(tabs.getTabCount() == 1 && openId[0] == null && tabs.get(0).dataId == null,
+            "Closing the last remaining tab empties it");
+        check(saveCount[0] > 0, "Tab switches and closes flush open document via saveOpen");
     }
 
 

@@ -53,7 +53,9 @@ Edits entity channels (`source="replay_entity"`), form property tracks (`source=
 - `models`: List/search installed model keys (`query`, `limit`).
 - `model_inspect`: `model*` — **Always call before `bbs_pose` / IK.** Returns exact bone hierarchy, rest translations, animations, shape keys, anchor, and materials.
 - `inspect`: Inspect replay or BodyPart form properties and child `parts` (`includeRawData` for SNBT).
-- `set`: Replace or edit a replay/BodyPart form (`type`, `model`, `texture`, `visible`, `name`, `color`, `scale`, `transform`, `properties` map, `replace`, or `formData` SNBT string).
+- `set`: Replace or edit a replay/BodyPart form (`type`, `model`, `texture`, `visible`, `name`, `color`, `scale`, `transform`, `properties` map, `replace`, or `formData` SNBT string). Includes `bbs:censor` (`CensorForm`: `mode` `0=pixelate|1=blur|2=bar|3=texture`, `shape` `0=rect|1=circle`, `billboard`, `alwaysOnTop`, `cameraOffset`, `strength`, `width`, `height`, `color`, `texture`).
+- `copy_to`: Copy a tuned Form from `sourceReplayIndex` onto `targetIndices` without altering target keyframes.
+- `preview`: Render isolated studio preview for a replay/BodyPart/`formData`/`model` (`angle`, `focusBone`, `tick`, `ticks`, `showPivots`, `showWireframe`, `showBounds`, `format`: `image|text|ascii|emoji|hybrid`, `cols`, `rows`, `width`, `height`, `savePath`).
 - `parts_list`: List child BodyParts (`parentPath` optional).
 - `part_add`: `formType*` (or `type`), `bone`, `transform` (`{translate|t, rotate|r, scale|s}`), `useTarget`, `inheritPosition`/`inheritRotation`/`inheritScale`, `properties`.
 - `part_set`: `partId*`, plus any `part_add` parameters.

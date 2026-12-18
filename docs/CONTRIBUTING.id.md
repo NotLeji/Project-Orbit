@@ -14,7 +14,19 @@ Dokumen ini merangkum aturan resmi dari [CONTRIBUTING.md](../CONTRIBUTING.md) da
 
 ---
 
-## 2. Format & Organisasi Kode Java
+## 2. Aturan Pull Request
+
+- **Sinkronkan dengan upstream terlebih dahulu:** Selalu tarik commit terbaru dari branch dasar (`master` atau branch versi Minecraft target) sebelum membuat branch baru dan mulai bekerja.
+- **Wajib berdasarkan issue yang sudah ada:** Kerjakan hanya dari GitHub issue yang ada dan tautkan di PR (misalnya `Closes #<issue>` atau `Fixes #<issue>`). PR tanpa issue akan ditolak otomatis.
+- **Ringkasan jelas dan rinci:** Jelaskan apa yang berubah, mengapa diubah, serta file/subsistem yang terdampak agar maintainer tidak perlu menebak.
+- **Wajib sertakan gambar / screenshot sebagai konteks:** Lampirkan screenshot, gambar sebelum/sesudah (*before/after*), atau rekaman singkat pada deskripsi PR (khususnya untuk perubahan UI, rendering, animasi, lighting, atau perbaikan bug) agar maintainer langsung paham konteksnya.
+- **Dokumentasikan cara penggunaan fitur baru:** Jika menambah fitur, pengaturan, command, keybind, atau API baru, tulis petunjuk pemakaiannya di deskripsi PR dan perbarui dokumentasi terkait.
+- **Lisensi kontributor:** Semua kontribusi PR ke kode inti BBS Orbit otomatis berlisensi **LGPL-3.0-or-later** (sedangkan kontribusi di bawah `mchorse.bbs_mod.api` berlisensi **MIT**); lihat [LICENSE.md](../LICENSE.md).
+- **Verifikasi sebelum membuka PR:** Jalankan `./gradlew build` (dan tes terkait) lalu cantumkan hasil verifikasi di PR.
+
+---
+
+## 3. Format & Organisasi Kode Java
 
 ### Urutan Isi Class
 Susun anggota di dalam class dengan urutan tetap berikut:

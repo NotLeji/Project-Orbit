@@ -23,6 +23,7 @@ import mchorse.bbs_mod.mcp.McpToolRegistry;
 import mchorse.bbs_mod.mcp.agent.McpAgentManager;
 import mchorse.bbs_mod.mcp.agent.McpAgentPlayer;
 import mchorse.bbs_mod.mcp.vision.McpCameraPose;
+import mchorse.bbs_mod.mcp.vision.McpTextVision;
 import mchorse.bbs_mod.mcp.vision.McpVisionRenderer;
 import mchorse.bbs_mod.mcp.workspace.McpFilmController;
 import mchorse.bbs_mod.mcp.workspace.McpWorkspace;
@@ -602,6 +603,41 @@ public class BbsDirectorClientTools
     {
         List<Integer> ticks = resolveStoryboardTicks(args);
         boolean forceCamera = BbsAnimationMcpTools.optionalBool(args, "cameraPov", true);
+        if (McpTextVision.isTextFormat(args))
+        {
+            String format = McpTextVision.parseFormat(args);
+            JsonObject result = McpDispatcher.runOnClient(() ->
+            {
+                McpWorkspace ws = McpWorkspace.getDefault();
+                Film targetFilm = ws.resolveOrOpenFilm(args);
+                JsonArray frameArray = new JsonArray();
+
+                for (int tick : ticks)
+                {
+                    ws.seek(tick);
+                    McpCameraPose pose = forceCamera
+                        ? McpWorkspace.evaluateFilmCameraPose(
+                            targetFilm, tick, 0F, McpCameraPose.DEFAULT_WIDTH, McpCameraPose.DEFAULT_HEIGHT, true, false,
+                            ws.getController() != null ? ws.getController().getEntities() : null
+                        )
+                        : ws.getCurrentCameraPose(McpCameraPose.DEFAULT_WIDTH, McpCameraPose.DEFAULT_HEIGHT);
+                    JsonObject view = McpTextVision.captureWorldView(pose, args);
+                    view.addProperty("tick", tick);
+                    frameArray.add(view);
+                }
+
+                JsonObject out = new JsonObject();
+                out.addProperty("format", format);
+                out.addProperty("filmId", targetFilm.getId());
+                out.addProperty("frameCount", frameArray.size());
+                out.add("frames", frameArray);
+
+                return out;
+            });
+
+            return McpProtocol.textResult(result.toString());
+        }
+
         int cellWidth = args.has("cellWidth") && !args.get("cellWidth").isJsonNull()
             ? Math.max(120, Math.min(640, args.get("cellWidth").getAsInt()))
             : 320;

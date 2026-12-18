@@ -115,4 +115,23 @@
 2. Menyederhanakan penggunaan port Physics Engine untuk addon
 3. Memperluas cakupan pengaturan Auto-Keyframe
 
-Detail lisensi bisa dilihat di [LICENSE.md](LICENSE.md).
+---
+
+## Kredit
+
+Terima kasih khusus kepada kreator asli dan kontributor upstream yang menjadi fondasi BBS Orbit:
+
+- **McHorse** — Pencipta mod BBS asli
+- **[Wemppy4](https://github.com/Wemppy4)** — Pengembang fondasi upstream BBS-FS
+- **[xavineditor](https://github.com/xavineditor)** — Kontribusi dan fitur upstream
+- **[ElGatoPro300](https://github.com/ElGatoPro300)** — Perbaikan bug dan kontribusi upstream
+
+---
+
+## Lisensi
+
+- **Kode inti BBS Orbit & kontribusi PR**: Berlisensi **GNU LGPL v3.0 atau lebih baru (`LGPL-3.0-or-later`)** ([LICENSE-LGPL-3.0.txt](LICENSE-LGPL-3.0.txt)).
+- **Addon API (`mchorse.bbs_mod.api`)**: Berlisensi **MIT** ([LICENSE-MIT.txt](LICENSE-MIT.txt)). Addon yang hanya menggunakan Addon API tanpa melakukan Mixin langsung ke internal BBS Orbit bebas dari ketentuan LGPLv3 (boleh untuk pemakaian pribadi maupun komersial).
+- **Kode upstream BBS**: Tetap mempertahankan lisensi **MIT** dan kredit hak cipta aslinya.
+
+Detail lisensi lengkap dapat dilihat di [LICENSE.md](LICENSE.md).

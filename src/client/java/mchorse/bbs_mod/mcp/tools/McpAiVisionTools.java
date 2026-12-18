@@ -10,6 +10,7 @@ import mchorse.bbs_mod.mcp.agent.McpAgentPlayer;
 import mchorse.bbs_mod.mcp.vision.McpCameraPose;
 import mchorse.bbs_mod.mcp.vision.McpSightQuery;
 import mchorse.bbs_mod.mcp.vision.McpStudioPreviewRenderer;
+import mchorse.bbs_mod.mcp.vision.McpTextVision;
 import mchorse.bbs_mod.mcp.vision.McpVisionRenderer;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.server.MinecraftServer;
@@ -28,7 +29,7 @@ public class McpAiVisionTools
     {
         registry.register(new McpTool(
             "bbs_render",
-            "Unified render & perception tool: capture an offscreen film camera frame (frame), stitch a multi-tick contact sheet (storyboard), capture AI vision (vision), render isolated studio form/model previews (form_preview, model_preview), take a user screenshot (screen), or query block/entity sight rays (sight).",
+            "Unified render & perception tool: capture an offscreen film camera frame (frame), stitch a multi-tick contact sheet (storyboard), capture AI vision (vision), render isolated studio form/model previews (form_preview, model_preview), take a user screenshot (screen), or query block/entity sight rays (sight). Supports format=image (default PNG) or pure-CPU format=text|ascii|emoji|hybrid for non-vision AI models.",
             false,
             renderSchema(),
             McpAiVisionTools::handleRender
@@ -155,6 +156,15 @@ public class McpAiVisionTools
     {
         McpAgentManager.getInstance().getDefaultSession().recordToolActivity("bbs_render:vision");
         McpCameraPose pose = buildPoseFromArgs(args);
+        if (McpTextVision.isTextFormat(args))
+        {
+            JsonObject report = McpDispatcher.runOnClient(() ->
+                McpTextVision.captureWorldView(McpVisionRenderer.resolvePoseWithHook(pose), args)
+            );
+
+            return McpProtocol.textResult(report.toString());
+        }
+
         McpVisionRenderer.CaptureResult capture = McpVisionRenderer.requestCapture(pose);
         JsonObject meta = capture.metadata();
 
@@ -248,9 +258,12 @@ public class McpAiVisionTools
             "includeAiFilm", "boolean", "Render AI workspace film replays (default true)",
             "hideAiAvatar", "boolean", "Hide [BBS AI] avatar (default true for ai_eye)",
             "savePath", "string", "Optional relative path inside game directory to save PNG (vision)",
-            "maxDistance", "number", "Raycast/entity range in blocks (sight, default 64)"
+            "maxDistance", "number", "Raycast/entity range in blocks (sight or non-image format, default 64)",
+            "format", "string", "Output format: image (default PNG) | text (structured CPU data) | ascii | emoji | hybrid (vision, frame, storyboard, form_preview, model_preview)",
+            "cols", "integer", "Text/ASCII/Emoji grid columns 16..96 (default 40)",
+            "rows", "integer", "Text/ASCII/Emoji grid rows 8..48 (default 20)"
         );
-        McpToolHelpers.addArrayProp(schema.getAsJsonObject("properties"), "ticks", "integer", "Explicit array of ticks for storyboard (max 16)");
+        McpToolHelpers.addArrayProp(schema.getAsJsonObject("properties"), "ticks", "integer", "Explicit array of ticks for storyboard or frame-by-frame text/ASCII/Emoji form_preview/model_preview (max 16)");
 
         return schema;
     }

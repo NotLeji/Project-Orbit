@@ -25,11 +25,11 @@
    - Keyframes: `bbs_keyframe(action="set_bulk", entries=[...])` instead of repeated `set`.
    - Bone posing/keyframes: `bbs_pose(action="set_bone", bones={...})` and `bbs_pose(action="keyframe_bone", entries=[...])`.
    - Multi-actor placement/edits: `bbs_actor(action="place", brushMode=...)` and `bbs_actor(action="batch_set", indices=[...])`.
-   - Visual verification: `bbs_render(action="storyboard", ticks=[...])` (up to 16 ticks in 1 PNG) instead of repeated `frame` calls.
+   - Visual verification: `bbs_render(action="storyboard", ticks=[...])` (up to 16 ticks in 1 PNG) instead of repeated `frame` calls. For AI models without native image vision, pass `format="text"|"ascii"|"emoji"|"hybrid"` (with optional `cols`/`rows`/`ticks`) to `bbs_render` (`vision`, `frame`, `storyboard`, `form_preview`, `model_preview`), `bbs_model(preview)`, or `bbs_form(preview)` for exact pure-CPU block/entity/bone perception.
 4. **Batch fast-path & guardrails:**
    - Pure film/client steps run in **one main-thread pass** with coalesced disk saves and live `FilmBridge` sync. Mixing server/async tools (`mc_*`, `bbs_form:morph_*`, `bbs_scene` non-`assets`, `bbs_actor:bake`) still executes in one round-trip, just off the inline fast-path.
    - **Never nest `bbs_batch`** (rejected).
-   - **Never bundle `bbs_export` into a build/preview batch.** Always inspect `bbs_render(storyboard|frame)` PNGs first, fix any clipping/lighting/pose bugs, then export.
+   - **Never bundle `bbs_export` into a build/preview batch.** Always inspect `bbs_render(storyboard|frame)` (PNG or `format="text"|"ascii"|"emoji"|"hybrid"`) first, fix any clipping/lighting/pose bugs, then export.
 
 ## 3. Domain Reference Index
 

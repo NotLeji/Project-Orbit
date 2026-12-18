@@ -992,10 +992,14 @@ public final class BbsModelMcpTools
             "showBounds", "boolean", "Render model bounding box in preview",
             "width", "integer", "Image width in pixels (preview/texture_create)",
             "height", "integer", "Image height in pixels (preview/texture_create)",
-            "savePath", "string", "Optional game-folder relative PNG output path (preview, texture_export_uv_template)"
+            "savePath", "string", "Optional game-folder relative PNG output path (preview, texture_export_uv_template)",
+            "format", "string", "Preview output format: image (default PNG) | text | ascii | emoji | hybrid",
+            "cols", "integer", "Text/ASCII/Emoji grid columns 16..96 (preview, default 40)",
+            "rows", "integer", "Text/ASCII/Emoji grid rows 8..48 (preview, default 20)"
         );
 
         JsonObject props = schema.getAsJsonObject("properties");
+        McpToolHelpers.addArrayProp(props, "ticks", "integer", "Optional array of ticks (max 16) for frame-by-frame animation preview in text/ascii/emoji/hybrid format");
         McpToolHelpers.addArrayProp(props, "pivot", "number", "[x,y,z] pivot in model pixels");
         McpToolHelpers.addArrayProp(props, "origin", "number", "[x,y,z] cube min corner in model pixels (alias: from)");
         McpToolHelpers.addArrayProp(props, "from", "number", "[x,y,z] cube min corner in model pixels");

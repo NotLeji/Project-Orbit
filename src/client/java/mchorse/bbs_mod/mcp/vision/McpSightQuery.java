@@ -48,20 +48,31 @@ public class McpSightQuery
     }
 
 
-    public static ProjectedPoint projectPoint(McpCameraPose pose, double worldX, double worldY, double worldZ)
+    public static CameraBasis computeCameraBasis(float yawDeg, float pitchDeg)
     {
-        Vector3d forward = computeLookVector(pose.getYaw(), pose.getPitch());
+        Vector3d forward = computeLookVector(yawDeg, pitchDeg);
         Vector3d worldUp = new Vector3d(0D, 1D, 0D);
         Vector3d right = new Vector3d(forward).cross(worldUp);
 
-        if (right.lengthSquared() < 1e-8)
+        if (right.lengthSquared() < 1E-8D)
         {
-            double yawRad = Math.toRadians(pose.getYaw());
+            double yawRad = Math.toRadians(yawDeg);
             right.set(-Math.cos(yawRad), 0D, -Math.sin(yawRad));
         }
 
         right.normalize();
         Vector3d up = new Vector3d(right).cross(forward).normalize();
+
+        return new CameraBasis(forward, right, up);
+    }
+
+
+    public static ProjectedPoint projectPoint(McpCameraPose pose, double worldX, double worldY, double worldZ)
+    {
+        CameraBasis basis = computeCameraBasis(pose.getYaw(), pose.getPitch());
+        Vector3d forward = basis.forward();
+        Vector3d right = basis.right();
+        Vector3d up = basis.up();
 
         double dx = worldX - pose.getX();
         double dy = worldY - pose.getY();
@@ -243,6 +254,7 @@ public class McpSightQuery
                 eo.addProperty("distance", Math.sqrt(distSq));
                 eo.addProperty("u", center.u());
                 eo.addProperty("v", center.v());
+                eo.addProperty("inFrame", center.inFrame());
                 eo.add("bounds", boundsToJson(bounds));
                 visibleEntities.add(eo);
             }
@@ -330,6 +342,10 @@ public class McpSightQuery
 
         return obj;
     }
+
+
+    public record CameraBasis(Vector3d forward, Vector3d right, Vector3d up)
+    {}
 
 
     public record ProjectedPoint(double u, double v, double depth, boolean inFront, boolean inFrame)

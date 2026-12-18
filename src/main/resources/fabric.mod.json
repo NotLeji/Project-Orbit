@@ -31,7 +31,7 @@
     "contact": {
         "homepage": "https://www.patreon.com/McHorse"
     },
-    "license": "MIT",
+    "license": "LGPL-3.0-or-later",
     "icon": "assets/bbs/icon.png",
     "environment": "*",
     "entrypoints": {

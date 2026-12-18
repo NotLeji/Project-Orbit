@@ -1540,9 +1540,13 @@ public class BbsAnimationMcpTools
             "showBounds", "boolean", "Render overall bounding box in preview (default false)",
             "width", "integer", "Preview image width in pixels (default 512)",
             "height", "integer", "Preview image height in pixels (default 512)",
-            "savePath", "string", "Optional game-folder relative PNG output path for preview"
+            "savePath", "string", "Optional game-folder relative PNG output path for preview",
+            "format", "string", "Preview output format: image (default PNG) | text | ascii | emoji | hybrid",
+            "cols", "integer", "Text/ASCII/Emoji grid columns 16..96 (preview, default 40)",
+            "rows", "integer", "Text/ASCII/Emoji grid rows 8..48 (preview, default 20)"
         );
         JsonObject props = schema.getAsJsonObject("properties");
+        McpToolHelpers.addArrayProp(props, "ticks", "integer", "Optional array of ticks (max 16) for frame-by-frame animation preview in text/ascii/emoji/hybrid format");
         McpToolHelpers.addObjectProp(props, "properties", "Key->value property overrides applied via Form property system (e.g. {color: '#FFFFFFFF', intensity: 2.0})");
         McpToolHelpers.addObjectProp(props, "transform", "Form or BodyPart transform: {translate: [x,y,z], rotate: [x,y,z], scale: [x,y,z]} (in part_add/part_set applies to BodyPart only)");
         McpToolHelpers.addArrayProp(props, "targetIndices", "integer", "Target replay indices for copy_to");
