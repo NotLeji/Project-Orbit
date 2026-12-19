@@ -1441,7 +1441,7 @@ public class BbsAnimationMcpTools
     {
         if (idx >= 0 && obj.has("interp") && !obj.get("interp").isJsonNull())
         {
-            ch.get(idx).getInterpolation().setInterp(Interpolations.get(obj.get("interp").getAsString()));
+            ch.get(idx).getInterpolation().setInterp(BbsFilmExtraTools.parseInterp(obj.get("interp").getAsString()));
         }
     }
 

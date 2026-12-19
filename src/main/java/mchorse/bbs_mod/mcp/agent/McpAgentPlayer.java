@@ -112,9 +112,9 @@ public class McpAgentPlayer extends SuperFakePlayer
 
         if (!this.spawned)
         {
+            this.broadcastPlayerListAdd();
             world.onPlayerConnected(this);
             this.spawned = true;
-            this.broadcastPlayerListAdd();
         }
         else
         {
@@ -176,8 +176,8 @@ public class McpAgentPlayer extends SuperFakePlayer
             this.setServerWorld(targetWorld);
             this.interactionManager.setWorld(targetWorld);
             this.refreshPositionAndAngles(x, y, z, yaw, pitch);
-            targetWorld.onPlayerConnected(this);
             this.broadcastPlayerListAdd();
+            targetWorld.onPlayerConnected(this);
         }
         else
         {

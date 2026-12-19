@@ -112,7 +112,7 @@ public class UISimpleContextMenu extends UIContextMenu
 
         this.actions.y(top).h(1F, -top);
 
-        this.set(context.mouseX(), context.mouseY(), w, 0).h(this.actions.scroll.scrollSize + top).maxH(context.menu.height - 10).bounds(context.menu.overlay, 5);
+        this.set(context.mouseX(), context.mouseY(), w, 0).h(this.actions.scroll.scrollSize + top).maxH(Math.max(120, context.menu.height - 40)).bounds(context.menu.overlay, 8);
     }
 
     @Override

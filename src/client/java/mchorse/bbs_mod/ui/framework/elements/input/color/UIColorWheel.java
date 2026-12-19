@@ -37,6 +37,7 @@ public class UIColorWheel extends UIElement
     private final Consumer<Integer> colorCallback;
     private final IOffsetConsumer offsetCallback;
     private final DoubleClick<UIColorWheel> doubleClick = new DoubleClick<>(true);
+    private Runnable onRelease;
     private final Color tempColor = new Color();
 
     private float hue;
@@ -145,10 +146,25 @@ public class UIColorWheel extends UIElement
     }
 
 
+    public UIColorWheel onRelease(Runnable onRelease)
+    {
+        this.onRelease = onRelease;
+
+        return this;
+    }
+
+
     @Override
     public boolean subMouseReleased(UIContext context)
     {
+        boolean wasDragging = this.dragging;
+
         this.dragging = false;
+
+        if (wasDragging && this.onRelease != null)
+        {
+            this.onRelease.run();
+        }
 
         return super.subMouseReleased(context);
     }

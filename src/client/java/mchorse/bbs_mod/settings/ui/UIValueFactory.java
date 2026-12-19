@@ -148,6 +148,7 @@ public class UIValueFactory
         });
 
         trackpad.limit(value.getMin(), value.getMax(), true);
+        trackpad.setValue(value.get());
         trackpad.delayedInput();
         trackpad.valueBinding(() -> trackpad.setValue(value.get()));
         trackpad.tooltip(getValueComment(value));
@@ -181,6 +182,7 @@ public class UIValueFactory
             color.withAlpha();
         }
 
+        color.setColor(value.get());
         color.valueBinding(() -> color.setColor(value.get()));
 
         return color;
@@ -195,6 +197,7 @@ public class UIValueFactory
         });
 
         trackpad.limit(value.getMin(), value.getMax());
+        trackpad.setValue(value.get());
         trackpad.delayedInput();
         trackpad.valueBinding(() -> trackpad.setValue(value.get()));
         trackpad.tooltip(getValueComment(value));
@@ -211,6 +214,7 @@ public class UIValueFactory
         });
 
         trackpad.limit(value.getMin(), value.getMax());
+        trackpad.setValue(value.get().floatValue());
         trackpad.delayedInput();
         trackpad.valueBinding(() -> trackpad.setValue(value.get().floatValue()));
         trackpad.tooltip(getValueComment(value));
@@ -226,6 +230,7 @@ public class UIValueFactory
             callback.accept(string);
         });
 
+        textbox.setText(value.get());
         textbox.valueBinding(() -> textbox.setText(value.get()));
         textbox.tooltip(getValueLabel(value));
 

@@ -22,9 +22,9 @@ Conventions across this file:
 - `close`: Unload active AI workspace film.
 - `markers_list`: List timeline markers (`tick`, `color`, `title`).
 - `marker_set`: `tick*` (int), `title`, `color` (`#RRGGBB` or hex int), `index` (opt update) — Create or update timeline marker.
-- `marker_remove`: `index` OR `tick` — Remove a timeline marker.
+- `marker_remove`: `tick*` (int) — Remove timeline marker at `tick`.
 - `categories_list`: List replay organization categories.
-- `category_set`: `name*`, `color`, `collapsed` (bool), `remove` (bool) — Create, update, or remove a replay category.
+- `category_set`: `category*` (string), `color`, `expanded` (bool), `remove` (bool) — Create, update, or remove a replay category.
 
 ---
 

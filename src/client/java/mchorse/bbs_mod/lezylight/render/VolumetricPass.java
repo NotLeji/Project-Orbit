@@ -172,16 +172,9 @@ public final class VolumetricPass
         depthCopy = RenderPassHelper.ensureFramebuffer(depthCopy, main.textureWidth, main.textureHeight);
 
         int prevDraw = GL30.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-        int prevRead = GL30.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
         int source = BBSRendering.isIrisShadersEnabled() && prevDraw != 0 ? prevDraw : main.fbo;
 
-        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, source);
-        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, depthCopy.fbo);
-        GL30.glBlitFramebuffer(0, 0, main.textureWidth, main.textureHeight,
-            0, 0, depthCopy.textureWidth, depthCopy.textureHeight,
-            GL11.GL_DEPTH_BUFFER_BIT, GL11.GL_NEAREST);
-        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevRead);
-        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDraw);
+        RenderPassHelper.blitDepth(source, depthCopy, main.textureWidth, main.textureHeight);
 
         Matrix4f viewProj = new Matrix4f(RenderSystem.getProjectionMatrix());
 
@@ -415,11 +408,7 @@ public final class VolumetricPass
         if (maskHand)
         {
             postDepthCopy = RenderPassHelper.ensureFramebuffer(postDepthCopy, main.textureWidth, main.textureHeight);
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, main.fbo);
-            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, postDepthCopy.fbo);
-            GL30.glBlitFramebuffer(0, 0, main.textureWidth, main.textureHeight,
-                0, 0, postDepthCopy.textureWidth, postDepthCopy.textureHeight,
-                GL11.GL_DEPTH_BUFFER_BIT, GL11.GL_NEAREST);
+            RenderPassHelper.blitDepth(main.fbo, postDepthCopy, main.textureWidth, main.textureHeight);
         }
 
         if (BEAM_DEBUG && System.currentTimeMillis() - lastBeamDebug > 1000L)

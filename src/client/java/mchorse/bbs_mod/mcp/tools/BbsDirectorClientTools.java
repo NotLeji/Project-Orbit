@@ -692,8 +692,10 @@ public class BbsDirectorClientTools
             NativeImage first = frames.get(0);
             int cellHeight = Math.max(68, Math.round(cellWidth * (float) first.getHeight() / Math.max(1, first.getWidth())));
 
-            try (NativeImage sheet = new NativeImage(cols * cellWidth, rows * cellHeight, false))
+            try (NativeImage sheet = new NativeImage(cols * cellWidth, rows * cellHeight, true))
             {
+                sheet.fillRect(0, 0, sheet.getWidth(), sheet.getHeight(), 0xFF000000);
+
                 for (int i = 0; i < count; i++)
                 {
                     NativeImage src = frames.get(i);

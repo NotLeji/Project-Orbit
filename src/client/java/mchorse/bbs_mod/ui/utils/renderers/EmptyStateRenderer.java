@@ -65,7 +65,7 @@ public class EmptyStateRenderer
         InputRenderer.renderMouseButtons(context.batcher, area.mx() - 6, area.my() - 8 + offset, 0, false, factor2 > 0, false, false);
 
         int w = (int) (area.w / 1.1F);
-        int color = Colors.lerp(background, 0x444444, 1 - (float) factor);
+        int color = Colors.lerp(background, 0x9A9A9A, 1 - (float) factor);
 
         color = Colors.setA(color, MathUtils.clamp(1 - (float) factor, 10F / 255F, 1F));
 

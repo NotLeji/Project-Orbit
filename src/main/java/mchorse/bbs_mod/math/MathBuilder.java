@@ -206,19 +206,29 @@ public class MathBuilder
         List<Object> symbols = new ArrayList<>();
         StringBuilder buffer = new StringBuilder();
         int len = chars.length;
-        boolean string = false;
+        String quote = null;
 
         for (int i = 0; i < len; i++)
         {
             String s = chars[i];
             boolean longOperator = i < chars.length - 1 && this.isOperator(s + chars[i + 1]);
 
-            if (s.equals("\""))
+            if (quote == null && (s.equals("\"") || s.equals("'")))
             {
-                string = !string;
+                quote = s;
+                buffer.append(s);
+
+                continue;
+            }
+            else if (quote != null && s.equals(quote))
+            {
+                quote = null;
+                buffer.append(s);
+
+                continue;
             }
 
-            if (string)
+            if (quote != null)
             {
                 buffer.append(s);
             }
@@ -607,7 +617,7 @@ public class MathBuilder
                 return new Negate(this.expressionFromObject(symbol.substring(1)));
             }
 
-            if (symbol.startsWith("\"") && symbol.endsWith("\""))
+            if ((symbol.startsWith("\"") && symbol.endsWith("\"")) || (symbol.startsWith("'") && symbol.endsWith("'")))
             {
                 return new Constant(symbol.substring(1, symbol.length() - 1));
             }

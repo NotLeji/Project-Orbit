@@ -368,6 +368,7 @@ public class UIColorClip extends UIKeyframedScreenClip<ColorClip>
             }
         });
 
+        wheel.onRelease(() -> this.editor.markLastUndoNoMerging());
         wheel.tooltip(IKey.raw("Drag to shift RGB balance; right-click or double-click to reset"));
         wheel.context((menu) ->
         {
