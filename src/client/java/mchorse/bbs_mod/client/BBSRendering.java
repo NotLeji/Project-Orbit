@@ -248,8 +248,15 @@ public class BBSRendering
             return;
         }
 
-        LOGGER.info("[BBS film] setCustomSize customSize={} w={} h={} (stored width/height will be {})",
-            customSize, w, h, customSize ? w + "/" + h : "0/0");
+        if (newWidth > 0 && newHeight > 0)
+        {
+            LOGGER.info("[BBS film] setCustomSize customSize={} w={} h={} (stored width/height will be {})",
+                customSize, w, h, customSize ? w + "/" + h : "0/0");
+        }
+        else
+        {
+            LOGGER.debug("[BBS film] setCustomSize customSize={} w={} h={}", customSize, w, h);
+        }
         BBSRendering.customSize = customSize;
 
         width = newWidth;

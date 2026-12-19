@@ -27,6 +27,12 @@ public class VoxModelLoader implements IModelLoader
     public ModelInstance load(String id, ModelManager models, Link model, Collection<Link> links, MapType config)
     {
         Link modelVox = IModelLoader.getLink(model.combine("model.vox"), links, ".vox");
+
+        if (modelVox == null || !links.contains(modelVox))
+        {
+            return null;
+        }
+
         Link palette = IModelLoader.getLink(model.combine("palette.png"), links, ".png");
         Model newModel = new Model(models.parser);
 

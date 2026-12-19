@@ -507,12 +507,12 @@ public class BbsCameraVfxMcpTools
         {
             if (McpToolHelpers.hasArg(args, "pointInterp"))
             {
-                pathClip.interpolationPoint.setInterp(Interpolations.get(args.get("pointInterp").getAsString()));
+                pathClip.interpolationPoint.setInterp(BbsFilmExtraTools.parseInterp(args.get("pointInterp").getAsString()));
             }
 
             if (McpToolHelpers.hasArg(args, "angleInterp"))
             {
-                pathClip.interpolationAngle.setInterp(Interpolations.get(args.get("angleInterp").getAsString()));
+                pathClip.interpolationAngle.setInterp(BbsFilmExtraTools.parseInterp(args.get("angleInterp").getAsString()));
             }
 
             McpToolHelpers.saveFilm(film.getId(), film);
@@ -598,8 +598,8 @@ public class BbsCameraVfxMcpTools
         if (McpToolHelpers.hasArg(args, "mode")) env.mode.set(args.get("mode").getAsInt());
         if (McpToolHelpers.hasArg(args, "fadeIn")) env.fadeIn.set(args.get("fadeIn").getAsFloat());
         if (McpToolHelpers.hasArg(args, "fadeOut")) env.fadeOut.set(args.get("fadeOut").getAsFloat());
-        if (McpToolHelpers.hasArg(args, "pre")) env.pre.setInterp(Interpolations.get(args.get("pre").getAsString()));
-        if (McpToolHelpers.hasArg(args, "post")) env.post.setInterp(Interpolations.get(args.get("post").getAsString()));
+        if (McpToolHelpers.hasArg(args, "pre")) env.pre.setInterp(BbsFilmExtraTools.parseInterp(args.get("pre").getAsString()));
+        if (McpToolHelpers.hasArg(args, "post")) env.post.setInterp(BbsFilmExtraTools.parseInterp(args.get("post").getAsString()));
         if (McpToolHelpers.hasArg(args, "keyframes")) env.keyframes.set(args.get("keyframes").getAsBoolean());
 
         if (args.has("points") && args.get("points").isJsonArray())
@@ -613,7 +613,7 @@ public class BbsCameraVfxMcpTools
 
                 if (idx >= 0 && McpToolHelpers.hasArg(pt, "interp"))
                 {
-                    env.channel.get(idx).getInterpolation().setInterp(Interpolations.get(pt.get("interp").getAsString()));
+                    env.channel.get(idx).getInterpolation().setInterp(BbsFilmExtraTools.parseInterp(pt.get("interp").getAsString()));
                 }
             }
         }
@@ -654,7 +654,7 @@ public class BbsCameraVfxMcpTools
     {
         kf.preNotify();
 
-        if (McpToolHelpers.hasArg(args, "interp")) kf.getInterpolation().setInterp(Interpolations.get(args.get("interp").getAsString()));
+        if (McpToolHelpers.hasArg(args, "interp")) kf.getInterpolation().setInterp(BbsFilmExtraTools.parseInterp(args.get("interp").getAsString()));
         if (McpToolHelpers.hasArg(args, "v1")) kf.getInterpolation().setV1(args.get("v1").getAsDouble());
         if (McpToolHelpers.hasArg(args, "v2")) kf.getInterpolation().setV2(args.get("v2").getAsDouble());
         if (McpToolHelpers.hasArg(args, "v3")) kf.getInterpolation().setV3(args.get("v3").getAsDouble());

@@ -66,9 +66,16 @@ public abstract class BaseManager <T extends ValueGroup> extends FolderManager<T
     @Override
     public T load(String id)
     {
+        File file = this.getFile(id);
+
+        if (!file.exists())
+        {
+            return null;
+        }
+
         try
         {
-            MapType mapType = this.storage.load(this.getFile(id));
+            MapType mapType = this.storage.load(file);
 
             if (!this.upgrade(id, mapType))
             {
@@ -79,7 +86,7 @@ public abstract class BaseManager <T extends ValueGroup> extends FolderManager<T
         }
         catch (Exception e)
         {
-            LOGGER.error("Failed to load \"" + id + "\" from " + this.getFile(id) + "!", e);
+            LOGGER.error("Failed to load \"" + id + "\" from " + file + "!", e);
         }
 
         return null;

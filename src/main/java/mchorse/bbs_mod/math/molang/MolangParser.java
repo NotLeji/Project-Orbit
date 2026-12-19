@@ -9,6 +9,7 @@ import mchorse.bbs_mod.math.molang.expressions.MolangAssignment;
 import mchorse.bbs_mod.math.molang.expressions.MolangExpression;
 import mchorse.bbs_mod.math.molang.expressions.MolangMultiStatement;
 import mchorse.bbs_mod.math.molang.expressions.MolangValue;
+import mchorse.bbs_mod.math.functions.SNFunction;
 import mchorse.bbs_mod.math.molang.functions.AcosDegrees;
 import mchorse.bbs_mod.math.molang.functions.AsinDegrees;
 import mchorse.bbs_mod.math.molang.functions.Atan2Degrees;
@@ -77,8 +78,11 @@ public class MolangParser extends MathBuilder
         this.remap("rolli", "math.die_roll_integer");
         this.remap("hermite", "math.hermite_blend");
 
-        /* Remap variables as well */
         this.remapVar("PI", "math.pi");
+
+        /* Safe fallback for Bedrock weapon-slot queries when live entity item context is absent */
+        this.functions.put("query.is_item_name_any", ZeroQueryFunction.class);
+        this.functions.put("q.is_item_name_any", ZeroQueryFunction.class);
     }
 
     /**
@@ -343,5 +347,28 @@ public class MolangParser extends MathBuilder
     protected boolean isOperator(String s)
     {
         return super.isOperator(s) || s.equals("=");
+    }
+
+
+    public static class ZeroQueryFunction extends SNFunction
+    {
+        public ZeroQueryFunction(MathBuilder builder, IExpression[] expressions, String name) throws Exception
+        {
+            super(builder, expressions, name);
+        }
+
+
+        @Override
+        public int getRequiredArguments()
+        {
+            return 0;
+        }
+
+
+        @Override
+        public double doubleValue()
+        {
+            return 0D;
+        }
     }
 }

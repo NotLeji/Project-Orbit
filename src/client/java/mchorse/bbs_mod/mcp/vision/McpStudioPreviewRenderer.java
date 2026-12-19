@@ -312,6 +312,17 @@ public final class McpStudioPreviewRenderer
 
             if (renderer instanceof ModelFormRenderer modelRenderer)
             {
+                ModelInstance model = modelRenderer.getModel();
+
+                if (model == null || model.animations == null || !model.animations.animations.containsKey(animation))
+                {
+                    String available = model != null && model.animations != null
+                        ? String.join(", ", model.animations.animations.keySet())
+                        : "";
+
+                    throw new IllegalArgumentException("Unknown animation '" + animation + "'. Available: [" + available + "]");
+                }
+
                 modelRenderer.ensureAnimator(0F);
 
                 if (modelRenderer.getAnimator() != null)

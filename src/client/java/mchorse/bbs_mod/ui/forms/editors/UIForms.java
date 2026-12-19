@@ -115,13 +115,19 @@ public class UIForms extends UIList<UIForms.FormEntry>
     @Override
     protected void renderElementPart(UIContext context, FormEntry element, int i, int x, int y, boolean hover, boolean selected)
     {
-        this.renderTreeGuides(context, x, y, element.depth, element.lines, element.last, x + this.rowContentX(element));
-        super.renderElementPart(context, element, i, x, y, hover, selected);
-
         Form form = element.getForm();
+        boolean showPreview = form != null && BBSSettings.listModelPreview.get();
 
-        if (form != null && BBSSettings.listModelPreview.get())
+        this.renderTreeGuides(context, x, y, element.depth, element.lines, element.last, x + this.rowContentX(element));
+
+        if (showPreview)
         {
+            int clipW = Math.max(0, this.area.w - 42);
+
+            context.batcher.clip(x, y, clipW, 20, context);
+            super.renderElementPart(context, element, i, x, y, hover, selected);
+            context.batcher.unclip(context);
+
             x += this.area.w - 40;
 
             context.batcher.clip(x, y, 40, 20, context);
@@ -131,6 +137,10 @@ public class UIForms extends UIList<UIForms.FormEntry>
             FormUtilsClient.renderUI(form, context, x, y, x + 40, y + 40);
 
             context.batcher.unclip(context);
+        }
+        else
+        {
+            super.renderElementPart(context, element, i, x, y, hover, selected);
         }
     }
 

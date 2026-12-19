@@ -133,11 +133,7 @@ public final class LightCompositor
         if (maskHand)
         {
             handDepth = RenderPassHelper.ensureFramebuffer(handDepth, main.textureWidth, main.textureHeight);
-            GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, main.fbo);
-            GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, handDepth.fbo);
-            GL30.glBlitFramebuffer(0, 0, main.textureWidth, main.textureHeight,
-                0, 0, handDepth.textureWidth, handDepth.textureHeight,
-                GL11.GL_DEPTH_BUFFER_BIT, GL11.GL_NEAREST);
+            RenderPassHelper.blitDepth(main.fbo, handDepth, main.textureWidth, main.textureHeight);
         }
 
         main.beginWrite(false);

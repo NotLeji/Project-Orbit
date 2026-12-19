@@ -9,7 +9,6 @@ in vec3 Normal;
 
 uniform mat4 ModelViewMat;
 uniform mat4 ProjMat;
-uniform mat3 IViewRotMat;
 
 out vec4 vertexColor;
 out vec2 texCoord0;

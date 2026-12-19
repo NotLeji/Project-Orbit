@@ -131,7 +131,7 @@ public class UIValueMap
                     }
                 };
                 button.valueBinding(() -> button.setValue(value.get()));
-                button.w(90);
+                button.w(112);
 
                 return Arrays.asList(UIValueFactory.column(button, value));
             }
@@ -140,7 +140,7 @@ public class UIValueMap
             {
                 UIColor color = UIValueFactory.colorUI(value, null);
 
-                color.w(90);
+                color.w(112);
 
                 return Arrays.asList(UIValueFactory.column(color, value));
             }
@@ -155,14 +155,14 @@ public class UIValueMap
 
                 button.callback = (b) -> value.set(button.getValue());
                 button.valueBinding(() -> button.setValue(value.get()));
-                button.w(90);
+                button.w(112);
 
                 return Arrays.asList(UIValueFactory.column(button, value));
             }
 
             UINumericInput<?> trackpad = UIValueFactory.intUI(value, null);
 
-            trackpad.w(90);
+            trackpad.w(112);
 
             return Arrays.asList(UIValueFactory.column(trackpad, value));
         });

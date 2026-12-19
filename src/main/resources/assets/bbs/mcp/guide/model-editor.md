@@ -8,7 +8,7 @@ Direct Blockbench-style 3D modeling inside BBS Orbit via **`bbs_model`** (native
    - New model: `bbs_model(action="create", id="my_prop", textureWidth=64, textureHeight=64, empty=true)`
    - Existing `.geo.json` / cubic model: `bbs_model(action="convert_editable", model="source_key", targetModel="my_fork")`
 2. **Build geometry in one atomic call (`batch_edit`):**
-   - Pack `bone_add`, `cube_add`, `cube_duplicate` (supports `mirrorX: true` for symmetry), `mesh_add`, `uv_auto_pack`, and `anim_create`/`anim_set_keyframe` into ONE `bbs_model(action="batch_edit", model="my_prop", ops=[...])`.
+   - Pack `{"op": "bone_add", ...}`, `{"op": "cube_add", ...}`, `cube_duplicate` (supports `mirrorX: true` for symmetry), `mesh_add`, `uv_auto_pack`, and `anim_create`/`anim_set_keyframe` into ONE `bbs_model(action="batch_edit", model="my_prop", ops=[...])` (each item uses `"op"`, NOT `"action"`).
    - Wrap multi-call authoring sessions in `bbs_session(action="task_begin", label="...")` ... `bbs_session(action="task_end")` for single `Ctrl+Z` undo in `UIModelEditorPanel`.
 3. **Texture directly onto UVs:**
    - Optional layout check: `bbs_model(action="texture_export_uv_template", model="my_prop")` returns a color-coded UV PNG.

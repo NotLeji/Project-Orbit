@@ -7,7 +7,6 @@ in ivec2 UV2;
 
 uniform mat4 ModelViewMat;
 uniform mat4 ProjMat;
-uniform mat3 IViewRotMat;
 
 out vec4 vertexColor;
 out vec2 texCoord0;

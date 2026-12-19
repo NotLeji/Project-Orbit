@@ -38,6 +38,7 @@ import org.lwjgl.opengl.GL14;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL33;
 
+import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.Map;
 
@@ -71,6 +72,126 @@ public final class RenderPassHelper
         created.setClearColor(0F, 0F, 0F, 0F);
 
         return created;
+    }
+
+
+    /**
+     * Copies the depth attachment from {@code srcFbo} into {@code dst}, matching {@code dst}'s
+     * depth texture internal format to {@code srcFbo} when needed to avoid GL_INVALID_OPERATION.
+     */
+    public static void blitDepth(int srcFbo, SimpleFramebuffer dst, int width, int height)
+    {
+        int prevRead = GL30.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+        int prevDraw = GL30.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+
+        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, srcFbo);
+
+        int srcFormat = queryDepthInternalFormat(GL30.GL_READ_FRAMEBUFFER);
+
+        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, dst.fbo);
+
+        int dstFormat = queryDepthInternalFormat(GL30.GL_READ_FRAMEBUFFER);
+
+        if (srcFormat != 0 && srcFormat != dstFormat)
+        {
+            matchDepthFormat(dst, width, height, srcFormat);
+        }
+
+        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, srcFbo);
+        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, dst.fbo);
+        GL30.glBlitFramebuffer(0, 0, width, height,
+            0, 0, dst.textureWidth, dst.textureHeight,
+            GL11.GL_DEPTH_BUFFER_BIT, GL11.GL_NEAREST);
+        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevRead);
+        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDraw);
+    }
+
+
+    private static int queryDepthInternalFormat(int target)
+    {
+        int type = GL30.glGetFramebufferAttachmentParameteri(target, GL30.GL_DEPTH_ATTACHMENT, GL30.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE);
+
+        if (type == GL11.GL_NONE)
+        {
+            type = GL30.glGetFramebufferAttachmentParameteri(target, GL30.GL_DEPTH_STENCIL_ATTACHMENT, GL30.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE);
+
+            if (type == GL11.GL_NONE)
+            {
+                return 0;
+            }
+
+            int obj = GL30.glGetFramebufferAttachmentParameteri(target, GL30.GL_DEPTH_STENCIL_ATTACHMENT, GL30.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME);
+
+            return attachmentInternalFormat(type, obj);
+        }
+
+        int obj = GL30.glGetFramebufferAttachmentParameteri(target, GL30.GL_DEPTH_ATTACHMENT, GL30.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME);
+
+        return attachmentInternalFormat(type, obj);
+    }
+
+
+    private static int attachmentInternalFormat(int type, int obj)
+    {
+        if (obj == 0)
+        {
+            return 0;
+        }
+
+        if (type == GL30.GL_RENDERBUFFER)
+        {
+            int prevRb = GL11.glGetInteger(GL30.GL_RENDERBUFFER_BINDING);
+
+            GL30.glBindRenderbuffer(GL30.GL_RENDERBUFFER, obj);
+
+            int fmt = GL30.glGetRenderbufferParameteri(GL30.GL_RENDERBUFFER, GL30.GL_RENDERBUFFER_INTERNAL_FORMAT);
+
+            GL30.glBindRenderbuffer(GL30.GL_RENDERBUFFER, prevRb);
+
+            return fmt;
+        }
+
+        if (type == GL11.GL_TEXTURE)
+        {
+            int prevTex = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, obj);
+
+            int fmt = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_INTERNAL_FORMAT);
+
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, prevTex);
+
+            return fmt;
+        }
+
+        return 0;
+    }
+
+
+    private static void matchDepthFormat(SimpleFramebuffer dst, int width, int height, int srcFormat)
+    {
+        boolean hasStencil = srcFormat == GL30.GL_DEPTH24_STENCIL8 || srcFormat == GL30.GL_DEPTH32F_STENCIL8;
+        int format = hasStencil ? GL30.GL_DEPTH_STENCIL : GL11.GL_DEPTH_COMPONENT;
+        int dataType = srcFormat == GL30.GL_DEPTH32F_STENCIL8
+            ? GL30.GL_FLOAT_32_UNSIGNED_INT_24_8_REV
+            : (hasStencil ? GL30.GL_UNSIGNED_INT_24_8 : (srcFormat == GL30.GL_DEPTH_COMPONENT32F ? GL11.GL_FLOAT : GL11.GL_UNSIGNED_INT));
+        int prevTex = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        int tex = dst.getDepthAttachment();
+
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, tex);
+        GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, srcFormat, width, height, 0, format, dataType, (ByteBuffer) null);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, prevTex);
+
+        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, dst.fbo);
+        GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_DEPTH_STENCIL_ATTACHMENT, GL11.GL_TEXTURE_2D, 0, 0);
+        GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_DEPTH_ATTACHMENT, GL11.GL_TEXTURE_2D, 0, 0);
+        GL30.glFramebufferTexture2D(
+            GL30.GL_FRAMEBUFFER,
+            hasStencil ? GL30.GL_DEPTH_STENCIL_ATTACHMENT : GL30.GL_DEPTH_ATTACHMENT,
+            GL11.GL_TEXTURE_2D,
+            tex,
+            0
+        );
     }
 
 

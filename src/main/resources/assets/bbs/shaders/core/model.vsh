@@ -16,7 +16,6 @@ uniform sampler2D Sampler2;
 uniform mat4 ModelViewMat;
 uniform mat3 NormalMat;
 uniform mat4 ProjMat;
-uniform mat3 IViewRotMat;
 uniform int FogShape;
 
 uniform vec3 Light0_Direction;

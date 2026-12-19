@@ -31,7 +31,7 @@ public class ValueModelManager extends ValueString
             }
         });
 
-        button.w(UIConstants.VALUE_WIDTH);
+        button.w(150);
 
         return Arrays.asList(UIValueFactory.column(button, value));
     }

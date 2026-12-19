@@ -6,14 +6,18 @@ import com.google.gson.JsonParser;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.math.molang.MolangParser;
 import mchorse.bbs_mod.mcp.tools.BbsCommonTools;
+import mchorse.bbs_mod.mcp.tools.BbsFilmExtraTools;
 import mchorse.bbs_mod.mcp.tools.McpToolHelpers;
+import mchorse.bbs_mod.utils.manager.BaseManager;
 import mchorse.bbs_mod.settings.values.core.ValueGroup;
 import mchorse.bbs_mod.ui.film.utils.UIFilmUndoHandler;
 import mchorse.bbs_mod.utils.undo.IUndo;
 import mchorse.bbs_mod.utils.undo.UndoManager;
 
 import java.io.BufferedReader;
+import java.io.File;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.URI;
@@ -339,8 +343,61 @@ public class McpProtocolTest
         testUnifiedMcpTaskUndo();
         testMixedBatchMainThreadFlushAndDropPending();
         testMcpUndoIdleSealsWithoutTimers();
+        testQaBugFixRegressions();
 
         System.out.println("McpProtocolTest PASSED");
+    }
+
+
+    private static void testQaBugFixRegressions() throws Exception
+    {
+        MolangParser parser = new MolangParser();
+        double val = parser.parseExpression("q.is_item_name_any('slot.weapon.mainhand','minecraft:trident')?0:45+math.cos(query.anim_time*190)*20").get();
+
+        if (Double.isNaN(val))
+        {
+            throw new AssertionError("Expected numeric result from q.is_item_name_any expression");
+        }
+
+        if (parser.parseExpression("query.is_item_name_any('slot.weapon.mainhand','minecraft:trident')").get() != 0D)
+        {
+            throw new AssertionError("Expected query.is_item_name_any fallback to return 0");
+        }
+
+        if (BbsFilmExtraTools.parseInterp("cubic_inout") == null)
+        {
+            throw new AssertionError("Expected cubic_inout to parse cleanly");
+        }
+
+        boolean rejected = false;
+
+        try
+        {
+            BbsFilmExtraTools.parseInterp("cubic_in_out");
+        }
+        catch (IllegalArgumentException e)
+        {
+            rejected = true;
+        }
+
+        if (!rejected)
+        {
+            throw new AssertionError("Expected cubic_in_out to be rejected by parseInterp");
+        }
+
+        BaseManager<Film> mgr = new BaseManager<>(() -> new File(System.getProperty("java.io.tmpdir"), "bbs_nonexistent_qa_dir"))
+        {
+            @Override
+            protected Film createData(String id, MapType mapType)
+            {
+                return null;
+            }
+        };
+
+        if (mgr.load("missing_film_id") != null)
+        {
+            throw new AssertionError("Expected BaseManager.load on missing file to return null");
+        }
     }
 
 
