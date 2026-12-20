@@ -33,6 +33,8 @@ public class PlayCameraController extends CameraWorkCameraController
     {
         if (this.filmController != null)
         {
+            this.context.playing = !this.filmController.paused;
+
             float cursor = PovPlaybackContext.getPlaybackCursor(this.filmController, this.filmController.paused ? 0F : transition);
             int evalTick = (int) Math.floor(cursor);
             float evalFrac = cursor - evalTick;
@@ -56,6 +58,7 @@ public class PlayCameraController extends CameraWorkCameraController
 
             if (this.filmController.hasFinished() || !BBSModClient.getFilms().getControllers().contains(this.filmController))
             {
+                this.context.shutdown();
                 BBSModClient.getCameraController().remove(this);
             }
 
@@ -66,6 +69,7 @@ public class PlayCameraController extends CameraWorkCameraController
 
         if (this.ticks >= this.duration)
         {
+            this.context.shutdown();
             BBSModClient.getCameraController().remove(this);
         }
     }

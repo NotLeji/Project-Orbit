@@ -39,6 +39,13 @@ public class ShakeClip extends ComponentClip
     @Override
     public void applyClip(ClipContext context, Position position)
     {
+        /* Guard: ShakeClip is a modifier clip. It must not accumulate runaway drift
+         * into unmanaged camera orientations when paused or ending without a base clip. */
+        if (context.count == 0 && (this.layer.get() == 0 || !context.applyUnderneath(context.ticks, context.transition, new Position())))
+        {
+            return;
+        }
+
         float shake = this.shake.get();
         float amount = this.shakeAmount.get();
         float time = context.ticks + context.transition;

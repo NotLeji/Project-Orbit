@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.camera.clips;
 
+import mchorse.bbs_mod.camera.clips.misc.AudioClip;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.utils.clips.Clip;
@@ -55,6 +56,11 @@ public class CameraClipContext extends ClipContext<CameraClip, Position>
     {
         if (clip instanceof CameraClip)
         {
+            if (!clip.enabled.get())
+            {
+                return false;
+            }
+
             this.currentLayer = clip.layer.get();
             this.relativeTick = this.ticks - clip.tick.get();
 
@@ -82,7 +88,10 @@ public class CameraClipContext extends ClipContext<CameraClip, Position>
 
             this.lastPosition.copy(position);
 
-            this.count += 1;
+            if (AudioClip.NO_AUDIO.test(clip))
+            {
+                this.count += 1;
+            }
 
             return true;
         }

@@ -72,9 +72,12 @@ public class WorldFilmController extends BaseFilmController
         List<Clip> clips = this.context.clips.getClips(tick);
 
         this.context.clipData.clear();
+        this.context.playing = !this.paused;
 
         if (clips.isEmpty())
         {
+            AudioClientClip.manageSounds(this.context);
+
             return;
         }
 

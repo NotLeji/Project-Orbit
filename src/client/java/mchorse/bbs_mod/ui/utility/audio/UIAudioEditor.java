@@ -168,6 +168,8 @@ public class UIAudioEditor extends UIElement
                 wave = wave.convertTo16();
             }
 
+            this.delete();
+
             List<ColorCode> colorCodes = BBSModClient.getSounds().readColorCodes(audio);
 
             if (colorCodes == null)

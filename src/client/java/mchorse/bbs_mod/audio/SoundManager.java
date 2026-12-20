@@ -231,10 +231,27 @@ public class SoundManager implements IWatchDogListener
             SoundPlayer player = new SoundPlayer(buffer).unique().owner(owner);
 
             player.setRelative(true);
-            player.play();
             this.sounds.add(player);
 
             return player;
+        }
+
+        return null;
+    }
+
+    /**
+     * Look up an existing player owned by {@code owner} without allocating or starting one.
+     */
+    public SoundPlayer getOwned(Object owner)
+    {
+        for (SoundPlayer player : this.sounds)
+        {
+            if (player.getOwner() == owner)
+            {
+                player.refresh();
+
+                return player;
+            }
         }
 
         return null;
@@ -330,7 +347,7 @@ public class SoundManager implements IWatchDogListener
         {
             Iterator<SoundPlayer> it = this.sounds.iterator();
 
-            if (it.hasNext())
+            while (it.hasNext())
             {
                 SoundPlayer player = it.next();
 
