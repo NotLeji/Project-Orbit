@@ -2,6 +2,7 @@ package mchorse.bbs_mod.camera.clips.misc;
 
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
+import mchorse.bbs_mod.audio.SoundManager;
 import mchorse.bbs_mod.audio.SoundPlayer;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.camera.utils.TimeUtils;
@@ -73,102 +74,122 @@ public class AudioClientClip extends AudioClip
 
     public static void manageSounds(ClipContext context)
     {
+        SoundManager sounds = BBSModClient.getSounds();
         Map<Object, Playback> playback = getPlayback(context);
         Set<Object> previousOwners = ACTIVE_OWNERS.computeIfAbsent(context, (k) -> Collections.newSetFromMap(new IdentityHashMap<>()));
         List<Object> staleOwners = collectStaleOwners(previousOwners, playback.keySet());
 
         for (Object staleOwner : staleOwners)
         {
-            BBSModClient.getSounds().stopOwned(staleOwner);
+            sounds.stopOwned(staleOwner);
         }
 
-        boolean muteFilmAudioDuringVideoCapture = BBSSettings.videoMuteAudioWhileRender.get()
+        boolean muted = BBSSettings.videoMuteAudioWhileRender.get()
             && BBSModClient.getVideoRecorder().isRecording();
 
         for (Map.Entry<Object, Playback> entry : playback.entrySet())
         {
             Object owner = entry.getKey();
-            Playback state = entry.getValue();
-            float tickTime = state.seconds;
 
             previousOwners.add(owner);
-
-            if (tickTime < 0)
-            {
-                SoundPlayer existing = BBSModClient.getSounds().getOwned(owner);
-
-                if (existing != null && existing.isPlaying())
-                {
-                    existing.pause();
-                }
-
-                continue;
-            }
-
-            if (!context.playing)
-            {
-                SoundPlayer existing = BBSModClient.getSounds().getOwned(owner);
-
-                if (existing == null)
-                {
-                    continue;
-                }
-
-                if (!existing.getBuffer().getId().equals(state.link))
-                {
-                    BBSModClient.getSounds().stopOwned(owner);
-
-                    continue;
-                }
-
-                existing.setVolume(muteFilmAudioDuringVideoCapture ? 0F : state.gain);
-
-                if (existing.isPlaying())
-                {
-                    existing.pause();
-                }
-
-                if (tickTime < existing.getBuffer().getDuration() && Math.abs(tickTime - existing.getPlaybackPosition()) > 0.05F)
-                {
-                    existing.setPlaybackPosition(tickTime);
-                }
-
-                continue;
-            }
-
-            SoundPlayer player = BBSModClient.getSounds().playUnique(owner, state.link);
-
-            if (player == null)
-            {
-                continue;
-            }
-
-            player.setVolume(muteFilmAudioDuringVideoCapture ? 0F : state.gain);
-
-            if (tickTime >= player.getBuffer().getDuration())
-            {
-                if (player.isPlaying())
-                {
-                    player.pause();
-                }
-
-                continue;
-            }
-
-            float time = player.getPlaybackPosition();
-            float diff = Math.abs(tickTime - time);
-
-            /* Seek before starting playback to avoid stale-offset bursts on rapid play/pause. */
-            if (diff > 0.05F)
-            {
-                player.setPlaybackPosition(tickTime);
-            }
-
-            if (!player.isPlaying())
-            {
-                player.play();
-            }
+            manageClipSound(sounds, context, owner, entry.getValue(), muted);
         }
+    }
+
+    private static void manageClipSound(SoundManager sounds, ClipContext context, Object owner, Playback state, boolean muted)
+    {
+        float tickTime = state.seconds;
+
+        if (tickTime < 0)
+        {
+            SoundPlayer existing = sounds.getOwned(owner);
+
+            if (existing != null && existing.isPlaying())
+            {
+                existing.pause();
+            }
+
+            return;
+        }
+
+        if (!context.playing)
+        {
+            SoundPlayer existing = sounds.getOwned(owner);
+
+            if (existing == null)
+            {
+                return;
+            }
+
+            if (!existing.getBuffer().getId().equals(state.link))
+            {
+                sounds.stopOwned(owner);
+
+                return;
+            }
+
+            existing.setVolume(muted ? 0F : state.gain);
+
+            if (existing.isPlaying())
+            {
+                existing.pause();
+            }
+
+            if (tickTime < existing.getBuffer().getDuration() && Math.abs(tickTime - existing.getPlaybackPosition()) > 0.05F)
+            {
+                existing.setPlaybackPosition(tickTime);
+            }
+
+            return;
+        }
+
+        SoundPlayer player = sounds.playUnique(owner, state.link);
+
+        if (player == null)
+        {
+            return;
+        }
+
+        player.setVolume(muted ? 0F : state.gain);
+
+        if (tickTime >= player.getBuffer().getDuration())
+        {
+            if (player.isPlaying())
+            {
+                player.pause();
+            }
+
+            return;
+        }
+
+        float time = player.getPlaybackPosition();
+        float diff = Math.abs(tickTime - time);
+
+        /* Seek before starting playback to avoid stale-offset bursts on rapid play/pause. */
+        if (diff > 0.05F)
+        {
+            player.setPlaybackPosition(tickTime);
+        }
+
+        if (!player.isPlaying())
+        {
+            player.play();
+        }
+    }
+
+    /**
+     * Stop an owner's sound and forget it from this context's active set.
+     */
+    public static void stopAudio(ClipContext context, Object owner)
+    {
+        Set<Object> previousOwners = ACTIVE_OWNERS.get(context);
+
+        if (previousOwners != null)
+        {
+            previousOwners.remove(owner);
+        }
+
+        BBSModClient.getSounds().stopOwned(owner);
     }
 
     @Override
@@ -180,14 +201,7 @@ public class AudioClientClip extends AudioClip
     @Override
     public void shutdown(ClipContext context)
     {
-        Set<Object> previousOwners = ACTIVE_OWNERS.get(context);
-
-        if (previousOwners != null)
-        {
-            previousOwners.remove(this);
-        }
-
-        BBSModClient.getSounds().stopOwned(this);
+        stopAudio(context, this);
     }
 
     /**

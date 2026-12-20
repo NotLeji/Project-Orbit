@@ -128,7 +128,7 @@ public class ProceduralShakeClip extends ComponentClip
     {
         /* Guard: ProceduralShakeClip is a modifier clip. It must not accumulate runaway drift
          * into unmanaged camera orientations when running past the end of base camera clips. */
-        if (context.count == 0 && (this.layer.get() == 0 || !context.applyUnderneath(context.ticks, context.transition, new Position())))
+        if (!this.hasBaseClip(context))
         {
             return;
         }

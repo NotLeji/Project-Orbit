@@ -1,7 +1,9 @@
 package mchorse.bbs_mod.camera.clips.modifiers;
 
 import mchorse.bbs_mod.camera.clips.CameraClip;
+import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
+import mchorse.bbs_mod.utils.clips.ClipContext;
 
 public abstract class ComponentClip extends CameraClip
 {
@@ -24,5 +26,13 @@ public abstract class ComponentClip extends CameraClip
     public boolean isActive(int bit)
     {
         return (this.active.get() >> bit & 1) == 1;
+    }
+
+    /**
+     * Whether an underlying camera clip has already written a base position for this frame.
+     */
+    protected boolean hasBaseClip(ClipContext context)
+    {
+        return context.count > 0 || (this.layer.get() > 0 && context.applyUnderneath(context.ticks, context.transition, new Position()));
     }
 }
