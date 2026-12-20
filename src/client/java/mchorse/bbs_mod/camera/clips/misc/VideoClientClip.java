@@ -22,7 +22,7 @@ public class VideoClientClip extends VideoClip
     @Override
     public void shutdown(ClipContext context)
     {
-        BBSModClient.getSounds().stopOwned(this);
+        AudioClientClip.stopAudio(context, this);
         BBSModClient.getVideos().release(this.overlay);
     }
 

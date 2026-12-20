@@ -1,8 +1,13 @@
 package mchorse.bbs_mod.camera.clips;
 
 import java.util.List;
+import mchorse.bbs_mod.camera.clips.misc.AudioClip;
 import mchorse.bbs_mod.camera.clips.modifiers.ProceduralShakeClip;
+import mchorse.bbs_mod.camera.clips.modifiers.ShakeClip;
+import mchorse.bbs_mod.camera.clips.overwrite.IdleClip;
 import mchorse.bbs_mod.camera.data.Position;
+import mchorse.bbs_mod.utils.clips.Clip;
+import mchorse.bbs_mod.utils.clips.Clips;
 import mchorse.bbs_mod.data.DataStorageUtils;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
@@ -29,6 +34,7 @@ public class ProceduralShakeClipTest
         testNoise();
         testPresetsAndDeterminism();
         testPreventRunawayDrift();
+        testShakeClipPreventRunawayDrift();
         testSerializationRoundtrip();
         testIllusion();
 
@@ -141,6 +147,151 @@ public class ProceduralShakeClipTest
 
         check(Math.abs(initialYaw - pos.angle.yaw) < 1e-6F, "Shake must not mutate orientation without a base camera clip");
         check(Math.abs(initialPitch - pos.angle.pitch) < 1e-6F, "Shake must not mutate orientation without a base camera clip");
+    }
+
+
+    private static void testShakeClipPreventRunawayDrift()
+    {
+        /* 1. Unbacked ShakeClip (sine and noise) paused in middle must not mutate position. */
+        for (boolean noiseMode : new boolean[] {false, true})
+        {
+            ShakeClip shake = new ShakeClip();
+
+            shake.duration.set(30);
+            shake.shake.set(2F);
+            shake.shakeAmount.set(5F);
+            shake.noise.set(noiseMode);
+
+            CameraClipContext emptyContext = new CameraClipContext();
+
+            emptyContext.setup(5, 5, 0.5F, 0);
+
+            Position pos = new Position();
+
+            pos.angle.yaw = 12F;
+            pos.angle.pitch = -4F;
+            shake.apply(emptyContext, pos);
+
+            check(Math.abs(pos.angle.yaw - 12F) < 1e-6F, "ShakeClip (noise=" + noiseMode + ") must not drift yaw without base clip");
+            check(Math.abs(pos.angle.pitch + 4F) < 1e-6F, "ShakeClip (noise=" + noiseMode + ") must not drift pitch without base clip");
+        }
+
+        /* 2. Exclusive end boundary via applyLast() with no following clip must not mutate position. */
+        Clips endClips = new Clips("camera", null);
+        ShakeClip endShake = new ShakeClip();
+
+        endShake.tick.set(0);
+        endShake.duration.set(30);
+        endShake.layer.set(1);
+        endShake.shake.set(2F);
+        endShake.shakeAmount.set(5F);
+        endClips.addClip(endShake);
+
+        CameraClipContext endContext = new CameraClipContext();
+
+        endContext.clips = endClips;
+
+        Position endPos = new Position();
+
+        endPos.angle.yaw = 20F;
+        endPos.angle.pitch = 10F;
+        endShake.applyLast(endContext, endPos);
+
+        check(Math.abs(endPos.angle.yaw - 20F) < 1e-6F, "ShakeClip.applyLast must not drift yaw with no following clip");
+        check(Math.abs(endPos.angle.pitch - 10F) < 1e-6F, "ShakeClip.applyLast must not drift pitch with no following clip");
+
+        /* 3. Disabled IdleClip or global AudioClip underneath must not satisfy base-clip check. */
+        Clips nonBaseClips = new Clips("camera", null);
+        IdleClip disabledIdle = new IdleClip();
+
+        disabledIdle.tick.set(0);
+        disabledIdle.duration.set(30);
+        disabledIdle.layer.set(0);
+        disabledIdle.enabled.set(false);
+        nonBaseClips.addClip(disabledIdle);
+
+        AudioClip audioClip = new AudioClip();
+
+        audioClip.tick.set(0);
+        audioClip.duration.set(30);
+        audioClip.layer.set(0);
+        nonBaseClips.addClip(audioClip);
+
+        ShakeClip aboveNonBase = new ShakeClip();
+
+        aboveNonBase.tick.set(0);
+        aboveNonBase.duration.set(30);
+        aboveNonBase.layer.set(1);
+        aboveNonBase.shake.set(2F);
+        aboveNonBase.shakeAmount.set(5F);
+        nonBaseClips.addClip(aboveNonBase);
+
+        CameraClipContext nonBaseContext = new CameraClipContext();
+
+        nonBaseContext.clips = nonBaseClips;
+        nonBaseContext.setup(5, 0.5F);
+
+        Position nonBasePos = new Position();
+
+        nonBasePos.angle.yaw = 33F;
+        nonBasePos.angle.pitch = -7F;
+
+        for (Clip clip : nonBaseClips.getClips(5))
+        {
+            nonBaseContext.apply(clip, nonBasePos);
+        }
+
+        check(Math.abs(nonBasePos.angle.yaw - 33F) < 1e-6F, "ShakeClip must not drift yaw over disabled IdleClip or AudioClip");
+        check(Math.abs(nonBasePos.angle.pitch + 7F) < 1e-6F, "ShakeClip must not drift pitch over disabled IdleClip or AudioClip");
+
+        /* 4. Enabled IdleClip underneath must apply shake normally and stay deterministic when paused. */
+        Clips backedClips = new Clips("camera", null);
+        IdleClip idle = new IdleClip();
+
+        idle.tick.set(0);
+        idle.duration.set(30);
+        idle.layer.set(0);
+        idle.position.get().angle.yaw = 45F;
+        idle.position.get().angle.pitch = 15F;
+        backedClips.addClip(idle);
+
+        ShakeClip backedShake = new ShakeClip();
+
+        backedShake.tick.set(0);
+        backedShake.duration.set(30);
+        backedShake.layer.set(1);
+        backedShake.shake.set(2F);
+        backedShake.shakeAmount.set(5F);
+        backedClips.addClip(backedShake);
+
+        CameraClipContext backedContext = new CameraClipContext();
+
+        backedContext.clips = backedClips;
+
+        Position frame1 = new Position();
+
+        backedContext.setup(5, 0.25F);
+
+        for (Clip clip : backedClips.getClips(5))
+        {
+            backedContext.apply(clip, frame1);
+        }
+
+        Position frame2 = new Position();
+
+        frame2.copy(frame1);
+        backedContext.setup(5, 0.25F);
+
+        for (Clip clip : backedClips.getClips(5))
+        {
+            backedContext.apply(clip, frame2);
+        }
+
+        boolean changedFromBase = Math.abs(frame1.angle.yaw - 45F) > 1e-4F || Math.abs(frame1.angle.pitch - 15F) > 1e-4F;
+
+        check(changedFromBase, "ShakeClip must still shake when backed by enabled IdleClip");
+        check(Math.abs(frame1.angle.yaw - frame2.angle.yaw) < 1e-6F, "Backed ShakeClip yaw must not drift across paused frames");
+        check(Math.abs(frame1.angle.pitch - frame2.angle.pitch) < 1e-6F, "Backed ShakeClip pitch must not drift across paused frames");
     }
 
 

@@ -3,6 +3,7 @@ package mchorse.bbs_mod.editor;
 import mchorse.bbs_mod.actions.types.AttackActionClip;
 import mchorse.bbs_mod.actions.types.DamageActionClip;
 import mchorse.bbs_mod.camera.clips.ClipFactoryData;
+import mchorse.bbs_mod.camera.clips.misc.AudioClientClip;
 import mchorse.bbs_mod.camera.clips.misc.ImageClip;
 import mchorse.bbs_mod.camera.clips.modifiers.LookClip;
 import mchorse.bbs_mod.camera.clips.modifiers.ProceduralShakeClip;
@@ -77,7 +78,9 @@ import java.io.File;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 
@@ -105,6 +108,7 @@ public class EditorToolsTest
         testCensorForm();
         testTabListClose();
         testPerformanceOptimizations();
+        testAudioStaleOwnerEviction();
         mchorse.bbs_mod.camera.clips.ProceduralShakeClipTest.main(args);
         mchorse.bbs_mod.camera.clips.ScreenClipsTest.main(args);
 
@@ -963,6 +967,33 @@ public class EditorToolsTest
         check(tabs.getTabCount() == 1 && openId[0] == null && tabs.get(0).dataId == null,
             "Closing the last remaining tab empties it");
         check(saveCount[0] > 0, "Tab switches and closes flush open document via saveOpen");
+    }
+
+
+    private static void testAudioStaleOwnerEviction()
+    {
+        Object clipA = new Object();
+        Object clipB = new Object();
+        Object clipC = new Object();
+
+        Set<Object> previous = Collections.newSetFromMap(new IdentityHashMap<>());
+        Set<Object> current = Collections.newSetFromMap(new IdentityHashMap<>());
+
+        previous.add(clipA);
+        previous.add(clipB);
+        current.add(clipB);
+        current.add(clipC);
+
+        List<Object> stale = AudioClientClip.collectStaleOwners(previous, current);
+
+        check(stale.size() == 1 && stale.get(0) == clipA, "Evicts disabled/removed audio owner clipA immediately");
+        check(!previous.contains(clipA) && previous.contains(clipB), "Removes stale owner and retains active owner clipB");
+
+        /* Clearing all active clips evicts remaining owners. */
+        List<Object> remainingStale = AudioClientClip.collectStaleOwners(previous, Collections.emptySet());
+
+        check(remainingStale.size() == 1 && remainingStale.get(0) == clipB, "Evicts remaining owner clipB when playback map empties");
+        check(previous.isEmpty(), "Previous owners set is empty after evicting all clips");
     }
 
 
