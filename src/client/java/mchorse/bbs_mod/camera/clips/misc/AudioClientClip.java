@@ -3,6 +3,7 @@ package mchorse.bbs_mod.camera.clips.misc;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.audio.SoundPlayer;
+import mchorse.bbs_mod.camera.clips.CameraClipContext;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.camera.utils.TimeUtils;
 import mchorse.bbs_mod.resources.Link;
@@ -10,7 +11,10 @@ import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.ClipContext;
 import org.lwjgl.openal.AL10;
 
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class AudioClientClip extends AudioClip
@@ -46,13 +50,41 @@ public class AudioClientClip extends AudioClip
         boolean muteFilmAudioDuringVideoCapture = BBSSettings.videoMuteAudioWhileRender.get()
             && BBSModClient.getVideoRecorder().isRecording();
 
+        if (context instanceof CameraClipContext cameraContext)
+        {
+            Set<Object> previousOwners = cameraContext.getActiveAudioOwners();
+            Set<Object> nextOwners = Collections.newSetFromMap(new IdentityHashMap<>());
+
+            for (Map.Entry<Object, Playback> entry : playback.entrySet())
+            {
+                Playback state = entry.getValue();
+
+                if (state.link != null && state.seconds >= 0F)
+                {
+                    nextOwners.add(entry.getKey());
+                }
+            }
+
+            /* Stop sources whose clip was deleted, undone, replaced, or dropped from an empty timeline */
+            for (Object previous : previousOwners)
+            {
+                if (!nextOwners.contains(previous))
+                {
+                    BBSModClient.getSounds().stopOwned(previous);
+                }
+            }
+
+            previousOwners.clear();
+            previousOwners.addAll(nextOwners);
+        }
+
         for (Map.Entry<Object, Playback> entry : playback.entrySet())
         {
             Object owner = entry.getKey();
             Playback state = entry.getValue();
             float tickTime = state.seconds;
 
-            if (tickTime < 0F)
+            if (tickTime < 0F || state.link == null)
             {
                 /* Release inactive clips' OpenAL sources instead of hoarding one per clip in the film */
                 BBSModClient.getSounds().stopOwned(owner);
@@ -120,6 +152,60 @@ public class AudioClientClip extends AudioClip
         }
     }
 
+    public static void pauseSounds(ClipContext context)
+    {
+        if (context == null)
+        {
+            return;
+        }
+
+        Set<Object> owners = Collections.newSetFromMap(new IdentityHashMap<>());
+
+        owners.addAll(getPlayback(context).keySet());
+
+        if (context instanceof CameraClipContext cameraContext)
+        {
+            owners.addAll(cameraContext.getActiveAudioOwners());
+        }
+
+        if (context.clips != null)
+        {
+            for (Clip clip : context.clips.get())
+            {
+                if (clip instanceof AudioClip)
+                {
+                    owners.add(clip);
+                }
+            }
+        }
+
+        for (Object owner : owners)
+        {
+            SoundPlayer existing = BBSModClient.getSounds().getOwned(owner);
+
+            if (existing != null)
+            {
+                if (existing.isPlaying())
+                {
+                    existing.pause();
+                }
+
+                existing.refresh();
+            }
+        }
+    }
+
+    @Override
+    protected void onDisabled(ClipContext context)
+    {
+        BBSModClient.getSounds().stopOwned(this);
+
+        if (context instanceof CameraClipContext cameraContext)
+        {
+            cameraContext.getActiveAudioOwners().remove(this);
+        }
+    }
+
     @Override
     public boolean isGlobal()
     {
@@ -130,6 +216,11 @@ public class AudioClientClip extends AudioClip
     public void shutdown(ClipContext context)
     {
         BBSModClient.getSounds().stopOwned(this);
+
+        if (context instanceof CameraClipContext cameraContext)
+        {
+            cameraContext.getActiveAudioOwners().remove(this);
+        }
     }
 
     /**
@@ -148,32 +239,36 @@ public class AudioClientClip extends AudioClip
     public static void scheduleAudio(ClipContext context, AudioClip clip, float gain, float loopSeconds)
     {
         Link link = clip.audio.get();
+        Map<Object, Playback> playback = getPlayback(context);
 
-        if (link != null)
+        if (link == null)
         {
-            float tickTime = (context.relativeTick + context.transition) / 20F;
-            Map<Object, Playback> playback = getPlayback(context);
+            playback.put(clip, new Playback(null, -1F, 0F));
 
-            if (context.relativeTick >= clip.duration.get() || tickTime < 0F)
-            {
-                playback.putIfAbsent(clip, new Playback(link, -1F, gain));
-            }
-            else
-            {
-                float position = TimeUtils.toSeconds(clip.offset.get()) + tickTime;
+            return;
+        }
 
-                if (loopSeconds > 0F)
+        float tickTime = (context.relativeTick + context.transition) / 20F;
+
+        if (context.relativeTick >= clip.duration.get() || tickTime < 0F)
+        {
+            playback.putIfAbsent(clip, new Playback(link, -1F, gain));
+        }
+        else
+        {
+            float position = TimeUtils.toSeconds(clip.offset.get()) + tickTime;
+
+            if (loopSeconds > 0F)
+            {
+                position = position % loopSeconds;
+
+                if (position < 0F)
                 {
-                    position = position % loopSeconds;
-
-                    if (position < 0F)
-                    {
-                        position += loopSeconds;
-                    }
+                    position += loopSeconds;
                 }
-
-                playback.put(clip, new Playback(link, position, gain));
             }
+
+            playback.put(clip, new Playback(link, position, gain));
         }
     }
 

@@ -21,6 +21,9 @@ public abstract class CameraClip extends Clip
     public void shutdown(ClipContext context)
     {}
 
+    protected void onDisabled(ClipContext context)
+    {}
+
     public void fromCamera(Camera camera)
     {}
 
@@ -35,6 +38,8 @@ public abstract class CameraClip extends Clip
     {
         if (!this.enabled.get())
         {
+            this.onDisabled(context);
+
             return;
         }
 

@@ -23,10 +23,26 @@ public class VideoClientClip extends VideoClip
     }
 
     @Override
+    protected void onDisabled(ClipContext context)
+    {
+        BBSModClient.getSounds().stopOwned(this);
+
+        if (context instanceof CameraClipContext cameraContext)
+        {
+            cameraContext.getActiveAudioOwners().remove(this);
+        }
+    }
+
+    @Override
     public void shutdown(ClipContext context)
     {
         BBSModClient.getSounds().stopOwned(this);
         BBSModClient.getVideos().release(this.overlay);
+
+        if (context instanceof CameraClipContext cameraContext)
+        {
+            cameraContext.getActiveAudioOwners().remove(this);
+        }
     }
 
     @Override
@@ -36,6 +52,8 @@ public class VideoClientClip extends VideoClip
 
         if (link == null)
         {
+            AudioClientClip.scheduleAudio(context, this, 0F, 0F);
+
             return;
         }
 

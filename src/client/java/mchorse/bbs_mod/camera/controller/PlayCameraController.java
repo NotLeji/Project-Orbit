@@ -33,6 +33,8 @@ public class PlayCameraController extends CameraWorkCameraController
     {
         if (this.filmController != null)
         {
+            this.context.playing = !this.filmController.paused;
+
             float cursor = PovPlaybackContext.getPlaybackCursor(this.filmController, this.filmController.paused ? 0F : transition);
             int evalTick = (int) Math.floor(cursor);
             float evalFrac = cursor - evalTick;

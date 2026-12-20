@@ -4,6 +4,7 @@ import mchorse.bbs_mod.BBSSettings;
 
 import mchorse.bbs_mod.camera.Camera;
 import mchorse.bbs_mod.camera.clips.CameraClip;
+import mchorse.bbs_mod.camera.clips.misc.AudioClientClip;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.pov.camera.PovPlaybackContext;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
@@ -46,6 +47,11 @@ public class RunnerCameraController extends CameraWorkCameraController
         }
 
         this.context.playing = playing;
+
+        if (!playing)
+        {
+            AudioClientClip.pauseSounds(this.context);
+        }
 
         if (this.callback != null)
         {

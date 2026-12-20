@@ -222,6 +222,7 @@ public class SoundManager implements IWatchDogListener
      */
     public SoundPlayer acquireOwned(Object owner, Link link)
     {
+        SoundPlayer matched = null;
         Iterator<SoundPlayer> it = this.sounds.iterator();
 
         while (it.hasNext())
@@ -233,19 +234,23 @@ public class SoundManager implements IWatchDogListener
                 continue;
             }
 
-            if (player.isValid() && player.getBuffer().getId().equals(link))
+            if (matched == null && player.isValid() && player.getBuffer().getId().equals(link))
             {
                 player.refresh();
+                matched = player;
 
-                return player;
+                continue;
             }
 
-            /* The owner points at another file now (or its source became invalid) */
+            /* Stop and remove stale, invalid, or duplicate sources belonging to the same owner */
             player.stop();
             player.delete();
             it.remove();
+        }
 
-            break;
+        if (matched != null)
+        {
+            return matched;
         }
 
         SoundBuffer buffer = this.get(link, true);

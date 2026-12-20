@@ -64,6 +64,19 @@ public class WorldFilmController extends BaseFilmController
     }
 
     @Override
+    public void togglePause()
+    {
+        super.togglePause();
+
+        this.context.playing = !this.paused;
+
+        if (this.paused)
+        {
+            AudioClientClip.pauseSounds(this.context);
+        }
+    }
+
+    @Override
     public void render(WorldRenderContext context)
     {
         super.render(context);
@@ -71,21 +84,20 @@ public class WorldFilmController extends BaseFilmController
         int tick = Math.max(this.tick, 0);
         List<Clip> clips = this.context.clips.getClips(tick);
 
+        this.context.playing = !this.paused;
         this.context.clipData.clear();
 
-        if (clips.isEmpty())
+        if (!clips.isEmpty())
         {
-            return;
+            this.context.setup(tick, context.tickCounter().getTickDelta(false));
+
+            for (Clip clip : clips)
+            {
+                this.context.apply(clip, this.position);
+            }
+
+            this.context.currentLayer = 0;
         }
-
-        this.context.setup(tick, context.tickCounter().getTickDelta(false));
-
-        for (Clip clip : clips)
-        {
-            this.context.apply(clip, this.position);
-        }
-
-        this.context.currentLayer = 0;
 
         AudioClientClip.manageSounds(this.context);
     }
