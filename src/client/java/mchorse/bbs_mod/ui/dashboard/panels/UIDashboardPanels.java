@@ -285,6 +285,7 @@ public class UIDashboardPanels extends UIElement
         return this.shown && this.panel == candidate;
     }
 
+
     private void setPanelPlacement(UIDashboardPanel panel)
     {
         panel.resetFlex().relative(this);

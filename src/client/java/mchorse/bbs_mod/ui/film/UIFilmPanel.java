@@ -979,6 +979,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         this.applyPreviewSizeToBBS();
     }
 
+
     public boolean isEditingOnScreen()
     {
         return this.dashboard != null

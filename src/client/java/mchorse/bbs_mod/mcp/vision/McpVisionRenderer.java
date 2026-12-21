@@ -7,6 +7,7 @@ import mchorse.bbs_mod.graphics.InverseView;
 import mchorse.bbs_mod.lezylight.iris.IrisCompat;
 import mchorse.bbs_mod.mcp.agent.McpAgentManager;
 import mchorse.bbs_mod.mcp.agent.McpAgentPlayer;
+import mchorse.bbs_mod.ui.utils.UIUtils;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.impl.client.rendering.WorldRenderContextImpl;
 import net.minecraft.client.MinecraftClient;
@@ -263,8 +264,7 @@ public class McpVisionRenderer
         Framebuffer prevFramebuffer = mc.framebuffer;
         int prevDrawFbo = GL30.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         int prevReadFbo = GL30.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-        int[] prevViewport = new int[4];
-        GL11.glGetIntegerv(GL11.GL_VIEWPORT, prevViewport);
+        int[] prevViewport = UIUtils.currentViewport();
 
         boolean prevHudHidden = mc.options.hudHidden;
         boolean prevChunkCulling = mc.chunkCullingEnabled;
@@ -305,7 +305,7 @@ public class McpVisionRenderer
 
             GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDrawFbo);
             GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevReadFbo);
-            RenderSystem.viewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
+            UIUtils.restoreViewport(prevViewport);
         }
     }
 
