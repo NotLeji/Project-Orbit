@@ -260,7 +260,6 @@ public class McpVisionRenderer
         FrameReadback readback
     ) throws Exception
     {
-        SimpleFramebuffer fbo = OFFSCREEN_FBO.ensureSize(pose.getWidth(), pose.getHeight());
         Framebuffer prevFramebuffer = mc.framebuffer;
         int prevDrawFbo = GL30.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         int prevReadFbo = GL30.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
@@ -276,10 +275,12 @@ public class McpVisionRenderer
         activePose = pose;
         mc.options.hudHidden = pose.isHideHud();
         mc.chunkCullingEnabled = false;
-        mc.framebuffer = fbo;
 
         try
         {
+            SimpleFramebuffer fbo = OFFSCREEN_FBO.ensureSize(pose.getWidth(), pose.getHeight());
+
+            mc.framebuffer = fbo;
             fbo.beginWrite(true);
             RenderSystem.clear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT, MinecraftClient.IS_SYSTEM_MAC);
             mc.gameRenderer.renderWorld(tickCounter);
@@ -297,14 +298,14 @@ public class McpVisionRenderer
             mc.crosshairTarget = prevCrosshair;
             mc.targetedEntity = prevTargeted;
 
-            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDrawFbo);
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevReadFbo);
-            RenderSystem.viewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
-
             if (prevFramebuffer != null)
             {
                 prevFramebuffer.beginWrite(false);
             }
+
+            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDrawFbo);
+            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevReadFbo);
+            RenderSystem.viewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
         }
     }
 

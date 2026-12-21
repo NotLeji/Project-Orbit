@@ -277,7 +277,10 @@ public class UIFilmPreview extends UIElement
     {
         if (film == null)
         {
-            BBSRendering.setDualPreviewEnabled(false);
+            if (this.panel.isEditingOnScreen())
+            {
+                BBSRendering.setDualPreviewEnabled(false);
+            }
 
             return;
         }
@@ -302,7 +305,10 @@ public class UIFilmPreview extends UIElement
             this.panel.getController().setFocusedPane(0);
         }
 
-        BBSRendering.setDualPreviewEnabled(enabled);
+        if (this.panel.isEditingOnScreen())
+        {
+            BBSRendering.setDualPreviewEnabled(enabled);
+        }
     }
 
 

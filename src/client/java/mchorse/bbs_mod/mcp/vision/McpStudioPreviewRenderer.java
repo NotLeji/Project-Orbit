@@ -421,7 +421,6 @@ public final class McpStudioPreviewRenderer
         int tick
     )
     {
-        SimpleFramebuffer fbo = STUDIO_FBO.ensureSize(width, height);
         int[] prevViewport = UIUtils.currentViewport();
         int prevDraw = GL30.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         int prevRead = GL30.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
@@ -447,6 +446,8 @@ public final class McpStudioPreviewRenderer
 
         try
         {
+            SimpleFramebuffer fbo = STUDIO_FBO.ensureSize(width, height);
+
             fbo.beginWrite(false);
             RenderSystem.viewport(0, 0, width, height);
             RenderSystem.disableScissor();

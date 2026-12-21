@@ -50,6 +50,7 @@ import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
 import mchorse.bbs_mod.ui.film.utils.UIFilmUndoHandler;
 import mchorse.bbs_mod.ui.film.utils.undo.UIUndoHistoryOverlay;
 import mchorse.bbs_mod.ui.framework.UIContext;
+import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.ui.pov.UIPovEditor;
 import mchorse.bbs_mod.ui.onboarding.TourAnchors;
 import mchorse.bbs_mod.ui.framework.elements.utils.ScrollMemory;
@@ -978,6 +979,14 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         this.applyPreviewSizeToBBS();
     }
 
+    public boolean isEditingOnScreen()
+    {
+        return this.dashboard != null
+            && this.dashboard.getPanels().isPanelShown(this)
+            && UIScreen.getCurrentMenu() == this.dashboard;
+    }
+
+
     /**
      * Applies the preview or export size to BBSRendering. When the camera editor is
      * visible, uses export resolution so the preview matches export proportions.
@@ -986,7 +995,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
      */
     private void applyPreviewSizeToBBS()
     {
-        if (this.recorder.isExporting())
+        if (this.recorder.isExporting() || !this.isEditingOnScreen())
         {
             return;
         }
