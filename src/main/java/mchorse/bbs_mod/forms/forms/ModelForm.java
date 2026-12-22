@@ -33,12 +33,16 @@ import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.pose.Pose;
+import mchorse.bbs_mod.vfx.forms.IModelSmearChannels;
+import mchorse.bbs_mod.vfx.forms.ValueLinesPose;
+import mchorse.bbs_mod.vfx.forms.ValueSmearPose;
+import mchorse.bbs_mod.settings.values.base.BaseKeyframeFactoryValue;
 import org.joml.Vector3f;
 
 import java.util.HashMap;
 import java.util.Map;
 
-public class ModelForm extends Form implements IPosedForm, IModelPhysicsForm
+public class ModelForm extends Form implements IPosedForm, IModelPhysicsForm, IModelSmearChannels
 {
     /** Also what its main tab in the form editor wears — see {@link Form#getIcon()}. */
     public static final Icon ICON = Icons.POSE;
@@ -113,6 +117,8 @@ public class ModelForm extends Form implements IPosedForm, IModelPhysicsForm
     private RagdollState chainState;
     private PhysicsKnobValue[] chainKnobs;
     private PhysicsKnobValue[] ragdollKnobs;
+    private ValueSmearPose vfxSmear;
+    private ValueLinesPose vfxLines;
 
     public ModelForm()
     {
@@ -163,6 +169,11 @@ public class ModelForm extends Form implements IPosedForm, IModelPhysicsForm
 
         this.add(this.ragdoll);
         this.add(this.chain);
+
+        this.vfxSmear = new ValueSmearPose("smear_frames", new Pose());
+        this.vfxLines = new ValueLinesPose("motion_lines", new Pose());
+        this.add(this.vfxSmear);
+        this.add(this.vfxLines);
 
         this.chainKnobs = new PhysicsKnobValue[ChainKnob.values().length];
         this.ragdollKnobs = new PhysicsKnobValue[RagdollKnob.values().length];
@@ -294,5 +305,19 @@ public class ModelForm extends Form implements IPosedForm, IModelPhysicsForm
     public void bbs_physics$setRagdollState(RagdollState state)
     {
         this.ragdollState = state;
+    }
+
+
+    @Override
+    public BaseKeyframeFactoryValue<Pose> vfxSmearPose()
+    {
+        return this.vfxSmear;
+    }
+
+
+    @Override
+    public BaseKeyframeFactoryValue<Pose> vfxLinesPose()
+    {
+        return this.vfxLines;
     }
 }

@@ -19,6 +19,13 @@ import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframes;
 import mchorse.bbs_mod.ui.framework.elements.input.list.UIStringList;
 import mchorse.bbs_mod.ui.utils.pose.UIPoseEditor;
+import mchorse.bbs_mod.ui.utils.UI;
+import mchorse.bbs_mod.ui.UIKeys;
+import mchorse.bbs_mod.vfx.ui.IBlendPoseEditor;
+import mchorse.bbs_mod.vfx.ui.ISmearPoseEditor;
+import mchorse.bbs_mod.vfx.ui.UIBlendKeyframeFactory;
+import mchorse.bbs_mod.vfx.ui.UILinesKeyframeFactory;
+import mchorse.bbs_mod.vfx.ui.UISmearKeyframeFactory;
 import mchorse.bbs_mod.utils.CollectionUtils;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
 import mchorse.bbs_mod.utils.pose.Pose;
@@ -112,6 +119,45 @@ public class UIPoseKeyframeFactory extends UIKeyframeFactory<Pose>
         }
 
         super.resize();
+
+        if (this instanceof UISmearKeyframeFactory || this instanceof UIBlendKeyframeFactory || this instanceof UILinesKeyframeFactory)
+        {
+            this.applyVfxPoseLayout();
+        }
+    }
+
+
+    private void applyVfxPoseLayout()
+    {
+        ISmearPoseEditor smear = this.poseEditor;
+        IBlendPoseEditor blend = this.poseEditor;
+
+        if (this instanceof UISmearKeyframeFactory || this instanceof UIBlendKeyframeFactory)
+        {
+            this.poseEditor.removeAll();
+            UIElement bones = UI.column(UI.label(UIKeys.FORMS_EDITOR_BONE), this.poseEditor.groups);
+            UIElement panel = this instanceof UISmearKeyframeFactory ? smear.vfxSmearBlock() : blend.vfxBlendBlock();
+
+            if (this.getFlex().getW() > 240)
+            {
+                this.poseEditor.add(UI.row(panel, bones));
+            }
+            else
+            {
+                this.poseEditor.add(bones, panel);
+            }
+
+            for (UIElement child : this.scroll.getChildren(UIElement.class))
+            {
+                child.noCulling();
+            }
+        }
+        else if (this instanceof UILinesKeyframeFactory)
+        {
+            this.poseEditor.add(smear.vfxLinesBlock());
+        }
+
+        this.scroll.resize();
     }
 
     public static class UIPoseFactoryEditor extends UIPoseEditor

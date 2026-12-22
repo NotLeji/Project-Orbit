@@ -6,6 +6,9 @@ import mchorse.bbs_mod.lezylight.render.FlarePass;
 import mchorse.bbs_mod.lezylight.render.LightCompositor;
 import mchorse.bbs_mod.lezylight.render.VolumetricPass;
 import mchorse.bbs_mod.lezylight.shadow.ShadowMapper;
+import mchorse.bbs_mod.vfx.impact.ImpactShader;
+import mchorse.bbs_mod.vfx.smear.SmearDissolveShader;
+import mchorse.bbs_mod.vfx.smear.SmearRenderState;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.ShaderProgram;
 import net.minecraft.client.render.VertexFormats;
@@ -146,10 +149,22 @@ public class BBSShaders
         ShadowMapper.setGlassShader(lightGlass);
         DustPass.setShader(lightDust);
         FlarePass.setShader(lightFlare);
+        SmearDissolveShader.build();
+        ImpactShader.build();
     }
 
     public static ShaderProgram getModel()
     {
+        if (SmearRenderState.active && SmearRenderState.dissolve > 0F)
+        {
+            ShaderProgram dissolve = SmearDissolveShader.get();
+
+            if (dissolve != null)
+            {
+                return dissolve;
+            }
+        }
+
         return model;
     }
 

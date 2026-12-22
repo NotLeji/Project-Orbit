@@ -22,9 +22,13 @@ import mchorse.bbs_mod.api.events.ModelBlockEntityUpdateCallback;
 import mchorse.bbs_mod.film.BaseFilmController;
 import mchorse.bbs_mod.film.WorldFilmController;
 import mchorse.bbs_mod.forms.FormRenderLast;
+import mchorse.bbs_mod.vfx.blend.FormBlend;
+import mchorse.bbs_mod.vfx.blend.VfxOIT;
 import mchorse.bbs_mod.vfx.camera.BbsVfxImpactState;
 import mchorse.bbs_mod.vfx.impact.ImpactShader;
 import mchorse.bbs_mod.vfx.impact.ImpactSilhouette;
+import mchorse.bbs_mod.vfx.smear.AtlasDissolve;
+import mchorse.bbs_mod.vfx.smear.DissolveTexture;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.utils.RecolorVertexConsumer;
 import mchorse.bbs_mod.forms.structure.StructureWand;
@@ -758,6 +762,9 @@ public class BBSRendering
         PovRecordingSession.sampleCursor(mc.getRenderTickCounter().getTickDelta(false));
         PovOverlayRenderer.renderWorldEnd();
 
+        VfxOIT.render(mc.getFramebuffer());
+        FormBlend.render(mc.getFramebuffer());
+
         if (BbsVfxImpactState.active && BbsVfxImpactState.silhouette > 0.004F)
         {
             ImpactSilhouette.render();
@@ -765,6 +772,8 @@ public class BBSRendering
 
         ImpactShader.render(mc.getFramebuffer());
         BbsVfxImpactState.reset();
+        DissolveTexture.processPending();
+        AtlasDissolve.processPending();
 
         if (BBSModClient.getCameraController().getCurrent() instanceof PlayCameraController controller)
         {

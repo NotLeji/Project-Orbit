@@ -118,8 +118,17 @@ import mchorse.bbs_mod.physics.client.collision.UICollisionFormPanel;
 import mchorse.bbs_mod.physics.client.forms.BalloonFormRenderer;
 import mchorse.bbs_mod.physics.client.forms.ChainFormRenderer;
 import mchorse.bbs_mod.physics.client.forms.ClothFormRenderer;
+import mchorse.bbs_mod.vfx.blend.FormBlend;
+import mchorse.bbs_mod.vfx.blend.VfxOIT;
 import mchorse.bbs_mod.vfx.camera.ImpactClip;
+import mchorse.bbs_mod.vfx.forms.VfxKeyframeFactories;
+import mchorse.bbs_mod.vfx.forms.VfxPoseFactories;
+import mchorse.bbs_mod.vfx.ui.UIBlendKeyframeFactory;
+import mchorse.bbs_mod.vfx.ui.UIBlendModeKeyframeFactory;
+import mchorse.bbs_mod.vfx.ui.UIFormSmearKeyframeFactory;
 import mchorse.bbs_mod.vfx.ui.UIImpactClip;
+import mchorse.bbs_mod.vfx.ui.UILinesKeyframeFactory;
+import mchorse.bbs_mod.vfx.ui.UISmearKeyframeFactory;
 import mchorse.bbs_mod.physics.client.forms.PhysicsFormSection;
 import mchorse.bbs_mod.vfx.ui.VfxFormSection;
 import mchorse.bbs_mod.physics.client.forms.PhysicsKeys;
@@ -876,6 +885,15 @@ public class BBSModClient implements ClientModInitializer
 
         UIKeyframeFactory.setup();
         UIKeyframeFactory.registerProperty(FormProperties.LIPSYNC_PROPERTY, UILipSyncKeyframeFactory::new);
+        UIKeyframeFactory.register(VfxPoseFactories.SMEAR, UISmearKeyframeFactory::new);
+        UIKeyframeFactory.register(VfxPoseFactories.LINES, UILinesKeyframeFactory::new);
+        UIKeyframeFactory.register(VfxPoseFactories.FORM_SMEAR, UIFormSmearKeyframeFactory::new);
+        UIKeyframeFactory.register(VfxPoseFactories.BLEND, UIBlendKeyframeFactory::new);
+        UIKeyframeFactory.register(VfxKeyframeFactories.BLEND_MODE, UIBlendModeKeyframeFactory::new);
+        UIKeyframeFactory.registerProperty("smear_frames", UISmearKeyframeFactory::new);
+        UIKeyframeFactory.registerProperty("motion_lines", UILinesKeyframeFactory::new);
+        UIKeyframeFactory.registerProperty("smear", UIFormSmearKeyframeFactory::new);
+        UIKeyframeFactory.registerProperty("blend", UIBlendKeyframeFactory::new);
         LezyLightRenderer.register();
         PovHeadLookEvaluator.register();
         BBSMod.events.post(new RegisterKeyframeEditorsEvent());
@@ -893,6 +911,16 @@ public class BBSModClient implements ClientModInitializer
         TrackStyle.register(FormProperties.LIPSYNC_PROPERTY, Icons.VOICE, 0xf06292);
         TrackStyle.registerLabel(FormProperties.LIPSYNC_PROPERTY, LipSyncKeys.TRACK_LIPSYNC);
         this.registerPhysicsTrackStyles();
+        TrackStyle.register("smear_frames", Icons.POSE, 0xffaa00);
+        TrackStyle.registerLabel("smear_frames", IKey.constant("Smear Frames"));
+        TrackStyle.register("motion_lines", Icons.ARC, 0x00d0ff);
+        TrackStyle.registerLabel("motion_lines", IKey.constant("Motion Lines"));
+        TrackStyle.register("smear", Icons.POSE, 0xffaa00);
+        TrackStyle.registerLabel("smear", IKey.constant("Smear"));
+        TrackStyle.register("blend", Icons.EXCHANGE, 0x9b6bff);
+        TrackStyle.registerLabel("blend", IKey.constant("Blend"));
+        TrackStyle.register("blend_mode", Icons.EXCHANGE, 0x9b6bff);
+        TrackStyle.registerLabel("blend_mode", IKey.constant("Blend mode"));
         BBSMod.events.post(new RegisterTrackStylesEvent());
 
         Importers.setup();
@@ -1034,6 +1062,7 @@ public class BBSModClient implements ClientModInitializer
 
             BBSRendering.endEntityPass();
 
+            VfxOIT.captureDepth();
             ChromaSkyBillboard.render(context);
         });
 
@@ -1044,6 +1073,7 @@ public class BBSModClient implements ClientModInitializer
 
         WorldRenderEvents.LAST.register((context) ->
         {
+            FormBlend.captureDepth();
             UISubtitleRenderer.captureWorldCamera(context.positionMatrix(), context.projectionMatrix(), context.camera().getPos());
 
             if (videoRecorder.isRecording() && BBSRendering.canRender)

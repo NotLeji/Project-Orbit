@@ -90,7 +90,9 @@
         "AbstractSoundInstanceAccessor",
         "DrawContextGuiMixin",
         "SoundManagerMixin",
-        "GlyphAtlasTextureMixin"
+        "GlyphAtlasTextureMixin",
+        "vfx.RenderLayerBlendReapplyMixin",
+        "vfx.TextureManagerVanillaDissolveMixin"
     ],
     "injectors": {
         "defaultRequire": 1

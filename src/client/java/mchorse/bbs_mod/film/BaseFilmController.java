@@ -15,6 +15,8 @@ import mchorse.bbs_mod.client.renderer.ThirdPersonItemUse;
 import mchorse.bbs_mod.cubic.animation.ItemUsePose;
 import mchorse.bbs_mod.entity.ActorEntity;
 import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.vfx.impact.ImpactSilhouette;
+import mchorse.bbs_mod.vfx.smear.SmearReplayState;
 import mchorse.bbs_mod.film.replays.ReplayItemUse;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.film.replays.LookTrack;
@@ -891,7 +893,22 @@ public abstract class BaseFilmController
 
         filmContext.transition = getTransition(entity, context.tickCounter().getTickDelta(false));
 
-        FilmEntityRenderer.renderEntity(filmContext);
+        int baseTick = replay.getTick(this.getTick());
+        float delta = this.getTransition(entity, context.tickCounter().getTickDelta(false));
+        int index = this.film != null ? this.film.replays.getList().indexOf(replay) : -1;
+
+        SmearReplayState.begin(replay, entity, baseTick, delta, index);
+        ImpactSilhouette.setCurrentReplayIndex(index);
+
+        try
+        {
+            FilmEntityRenderer.renderEntity(filmContext);
+        }
+        finally
+        {
+            ImpactSilhouette.setCurrentReplayIndex(-1);
+            SmearReplayState.end();
+        }
     }
 
     protected FilmControllerContext getFilmControllerContext(WorldRenderContext context, Replay replay, IEntity entity)

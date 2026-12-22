@@ -10,6 +10,8 @@ import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.cubic.IBoneHierarchy;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.IEntity;
+import mchorse.bbs_mod.forms.forms.TrailForm;
+import mchorse.bbs_mod.vfx.smear.SmearRenderState;
 import mchorse.bbs_mod.forms.forms.BodyPart;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
@@ -346,6 +348,23 @@ public abstract class FormRenderer <T extends Form>
 
     protected void renderBodyPart(BodyPart part, FormRenderingContext context)
     {
+        if (SmearRenderState.active && this == SmearRenderState.target)
+        {
+            if (part.getForm() instanceof TrailForm)
+            {
+                return;
+            }
+
+            if (SmearRenderState.hide != null)
+            {
+                String bone = part.bone.get();
+
+                if (bone == null || bone.isEmpty() || SmearRenderState.hide.contains(bone))
+                {
+                    return;
+                }
+            }
+        }
         IEntity oldEntity = context.entity;
 
         context.entity = part.getRenderEntity(oldEntity);

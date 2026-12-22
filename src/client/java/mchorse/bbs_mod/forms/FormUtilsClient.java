@@ -37,7 +37,9 @@ import mchorse.bbs_mod.forms.renderers.ParticleFormRenderer;
 import mchorse.bbs_mod.forms.renderers.StructureFormRenderer;
 import mchorse.bbs_mod.forms.renderers.TrailFormRenderer;
 import mchorse.bbs_mod.forms.renderers.VanillaParticleFormRenderer;
+import mchorse.bbs_mod.vfx.blend.FormBlend;
 import mchorse.bbs_mod.vfx.impact.ImpactSilhouette;
+import mchorse.bbs_mod.vfx.smear.SmearRenderer;
 import mchorse.bbs_mod.forms.renderers.VideoFormRenderer;
 import mchorse.bbs_mod.forms.structure.BakedStructure;
 import mchorse.bbs_mod.ui.framework.UIContext;
@@ -273,6 +275,11 @@ public class FormUtilsClient
             return;
         }
 
+        if (FormBlend.beginFormRender(form, context))
+        {
+            return;
+        }
+
         ImpactSilhouette.capture(form, context);
 
         FormRenderer renderer = getRenderer(form);
@@ -285,7 +292,7 @@ public class FormUtilsClient
 
             try
             {
-                renderer.render(context);
+                SmearRenderer.render(renderer, context);
             }
             catch (Exception e)
             {
@@ -298,6 +305,8 @@ public class FormUtilsClient
 
             currentForm.pop();
         }
+
+        FormBlend.endFormRender();
     }
 
     /**

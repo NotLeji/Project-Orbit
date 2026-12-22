@@ -39,6 +39,9 @@ public class FormUtils
             || name.startsWith("pose")
             || name.startsWith("pose_overlay")
             || name.startsWith("shape_keys")
+            || name.startsWith("follow_offset")
+            || "smear_frames".equals(name)
+            || "motion_lines".equals(name)
             || "lipsync".equals(name);
     }
 
