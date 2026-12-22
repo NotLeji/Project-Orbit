@@ -164,6 +164,11 @@ public class DestructionBoxForm extends Form
      */
     public final ValueInt physMaxBodies = new ValueInt("phys_max_bodies", 0, 0, 200_000);
 
+    public final ValueBoolean hasCaptureOrigin = new ValueBoolean("has_capture_origin", false);
+    public final ValueInt captureOriginX = new ValueInt("capture_origin_x", 0);
+    public final ValueInt captureOriginY = new ValueInt("capture_origin_y", 0);
+    public final ValueInt captureOriginZ = new ValueInt("capture_origin_z", 0);
+
     public DestructionBoxForm()
     {
         super();
@@ -203,6 +208,10 @@ public class DestructionBoxForm extends Form
         this.physShatter.invisible();
         this.physShatterStrength.invisible();
         this.physMaxBodies.invisible();
+        this.hasCaptureOrigin.invisible();
+        this.captureOriginX.invisible();
+        this.captureOriginY.invisible();
+        this.captureOriginZ.invisible();
 
         this.add(this.blocks);
         this.add(this.destruction);
@@ -240,6 +249,10 @@ public class DestructionBoxForm extends Form
         this.add(this.physShatter);
         this.add(this.physShatterStrength);
         this.add(this.physMaxBodies);
+        this.add(this.hasCaptureOrigin);
+        this.add(this.captureOriginX);
+        this.add(this.captureOriginY);
+        this.add(this.captureOriginZ);
     }
 
     @Override

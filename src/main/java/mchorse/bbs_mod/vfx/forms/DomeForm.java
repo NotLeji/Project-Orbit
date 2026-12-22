@@ -65,6 +65,10 @@ public class DomeForm extends Form
     public final ValueBoolean destruction = new ValueBoolean("destruction", false);
     public final ValueFloat clearSpan = new ValueFloat("clear_span", 3.5F, 0.5F, 32F);
     public final DestructionBlockList blocks = new DestructionBlockList("blocks");
+    public final ValueBoolean hasCaptureOrigin = new ValueBoolean("has_capture_origin", false);
+    public final ValueInt captureOriginX = new ValueInt("capture_origin_x", 0);
+    public final ValueInt captureOriginY = new ValueInt("capture_origin_y", 0);
+    public final ValueInt captureOriginZ = new ValueInt("capture_origin_z", 0);
 
 
     public DomeForm()
@@ -112,6 +116,10 @@ public class DomeForm extends Form
         this.smokeRise.invisible();
         this.destruction.invisible();
         this.clearSpan.invisible();
+        this.hasCaptureOrigin.invisible();
+        this.captureOriginX.invisible();
+        this.captureOriginY.invisible();
+        this.captureOriginZ.invisible();
 
         this.add(this.progress);
         this.add(this.opacity);
@@ -155,6 +163,10 @@ public class DomeForm extends Form
         this.add(this.destruction);
         this.add(this.clearSpan);
         this.add(this.blocks);
+        this.add(this.hasCaptureOrigin);
+        this.add(this.captureOriginX);
+        this.add(this.captureOriginY);
+        this.add(this.captureOriginZ);
     }
 
 

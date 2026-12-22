@@ -95,7 +95,7 @@ public class UIReplaysListPanel extends UIElement
                     this.replays.refreshReplayList();
                     this.replays.panel.getController().createEntities();
                 });
-                menu.action(Icons.UNDO, IKey.constant("Undo the last cut"), DestructionCapture::undo);
+                menu.action(Icons.UNDO, IKey.constant("Restore Last Captured Blocks"), DestructionCapture::undo);
             }));
         this.vfxCapture.tooltip(IKey.constant("Capture VFX from selection"));
 

@@ -125,6 +125,11 @@ public final class DestructionCapture
         }
 
         /* Add the structure as an actor at the box origin (in-place). */
+        form.hasCaptureOrigin.set(true);
+        form.captureOriginX.set(min.getX());
+        form.captureOriginY.set(min.getY());
+        form.captureOriginZ.set(min.getZ());
+
         Replay replay = film.replays.addReplay();
 
         replay.category.set("");
@@ -155,6 +160,7 @@ public final class DestructionCapture
                 lastCutPos = cut;
                 lastCutState = old;
                 lastWorld = world.getRegistryKey();
+                recordHistory(server, world.getRegistryKey(), cut, old);
             }
         }
 
@@ -295,6 +301,11 @@ public final class DestructionCapture
             min.getX() + px, min.getY() + py, min.getZ() + pz,
             ecx, ecy, ecz, radiusSq, bendR, cut, old);
 
+        form.hasCaptureOrigin.set(true);
+        form.captureOriginX.set(min.getX());
+        form.captureOriginY.set(min.getY());
+        form.captureOriginZ.set(min.getZ());
+
         Replay replay = film.replays.addReplay();
 
         replay.category.set("");
@@ -324,6 +335,7 @@ public final class DestructionCapture
                 lastCutPos = cut;
                 lastCutState = old;
                 lastWorld = world.getRegistryKey();
+                recordHistory(server, world.getRegistryKey(), cut, old);
             }
         }
 
@@ -620,9 +632,15 @@ public final class DestructionCapture
             }
         }));
 
+        form.hasCaptureOrigin.set(true);
+        form.captureOriginX.set(ox);
+        form.captureOriginY.set(oy);
+        form.captureOriginZ.set(oz);
+
         lastCutPos = cut;
         lastCutState = old;
         lastWorld = world.getRegistryKey();
+        recordHistory(server, world.getRegistryKey(), cut, old);
 
         DestructionSelection.clear();
     }
@@ -814,6 +832,12 @@ public final class DestructionCapture
             lastCutState = old;
             lastWorld = world.getRegistryKey();
         }
+
+        form.hasCaptureOrigin.set(true);
+        form.captureOriginX.set(ox);
+        form.captureOriginY.set(oy);
+        form.captureOriginZ.set(oz);
+        recordHistory(server, world.getRegistryKey(), cut, old);
     }
 
     /**
@@ -1352,30 +1376,125 @@ public final class DestructionCapture
         }
     }
 
-    /** Restore the blocks removed by the last capture. */
+    /** Restore the blocks removed by the last capture (in-memory or persisted recovery log). */
     public static void undo()
     {
-        if (lastCutPos == null || lastWorld == null)
+        if (lastCutPos != null && lastWorld != null)
         {
-            return;
+            MinecraftServer server = MinecraftClient.getInstance().getServer();
+
+            if (server != null)
+            {
+                ServerWorld serverWorld = server.getWorld(lastWorld);
+
+                if (serverWorld != null)
+                {
+                    List<BlockPos> positions = lastCutPos;
+                    List<BlockState> states = lastCutState;
+
+                    server.execute(() -> withDamageControlSuspended(() ->
+                    {
+                        for (int i = 0; i < positions.size(); i++)
+                        {
+                            serverWorld.setBlockState(positions.get(i), states.get(i), 2);
+                        }
+                    }));
+
+                    lastCutPos = null;
+                    lastCutState = null;
+                    lastWorld = null;
+
+                    return;
+                }
+            }
         }
 
-        MinecraftServer server = MinecraftClient.getInstance().getServer();
+        restoreLastPersisted();
+    }
 
-        if (server == null)
+
+    /** Restore all captured blocks (and foliage for ExplosionForm) stored on a VFX form back into the world. */
+    public static boolean restoreFormBlocks(mchorse.bbs_mod.forms.forms.Form form)
+    {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        MinecraftServer server = mc.getServer();
+
+        if (server == null || mc.world == null || form == null)
         {
-            return;
+            return false;
         }
 
-        ServerWorld serverWorld = server.getWorld(lastWorld);
+        boolean hasOrigin = false;
+        int ox = 0;
+        int oy = 0;
+        int oz = 0;
+        List<DestructionBlock> blocks = null;
+        List<DestructionBlock> foliage = null;
+
+        if (form instanceof DestructionBoxForm box)
+        {
+            hasOrigin = box.hasCaptureOrigin.get();
+            ox = box.captureOriginX.get();
+            oy = box.captureOriginY.get();
+            oz = box.captureOriginZ.get();
+            blocks = box.blocks.getAllTyped();
+
+            if (box instanceof ExplosionForm exp)
+            {
+                foliage = exp.foliage.getAllTyped();
+            }
+        }
+        else if (form instanceof BeamForm beam)
+        {
+            hasOrigin = beam.hasCaptureOrigin.get();
+            ox = beam.captureOriginX.get();
+            oy = beam.captureOriginY.get();
+            oz = beam.captureOriginZ.get();
+            blocks = beam.blocks.getAllTyped();
+        }
+        else if (form instanceof DomeForm dome)
+        {
+            hasOrigin = dome.hasCaptureOrigin.get();
+            ox = dome.captureOriginX.get();
+            oy = dome.captureOriginY.get();
+            oz = dome.captureOriginZ.get();
+            blocks = dome.blocks.getAllTyped();
+        }
+
+        if (!hasOrigin || blocks == null || (blocks.isEmpty() && (foliage == null || foliage.isEmpty())))
+        {
+            return false;
+        }
+
+        List<BlockPos> positions = new ArrayList<>(blocks.size() + (foliage != null ? foliage.size() : 0));
+        List<BlockState> states = new ArrayList<>(positions.size());
+
+        for (DestructionBlock b : blocks)
+        {
+            positions.add(new BlockPos(ox + b.x.get(), oy + b.y.get(), oz + b.z.get()));
+            states.add(b.blockState());
+        }
+
+        if (foliage != null)
+        {
+            for (DestructionBlock b : foliage)
+            {
+                positions.add(new BlockPos(ox + b.x.get(), oy + b.y.get(), oz + b.z.get()));
+                states.add(b.blockState());
+            }
+        }
+
+        ServerWorld serverWorld = server.getWorld(mc.world.getRegistryKey());
 
         if (serverWorld == null)
         {
-            return;
+            return false;
         }
 
-        List<BlockPos> positions = lastCutPos;
-        List<BlockState> states = lastCutState;
+        for (int i = 0; i < positions.size(); i++)
+        {
+            mc.world.setBlockState(positions.get(i), states.get(i), 2);
+        }
 
         server.execute(() -> withDamageControlSuspended(() ->
         {
@@ -1385,8 +1504,194 @@ public final class DestructionCapture
             }
         }));
 
-        lastCutPos = null;
-        lastCutState = null;
-        lastWorld = null;
+        return true;
     }
+
+
+    private static java.io.File recoveryFile(MinecraftServer server)
+    {
+        java.io.File dir = new java.io.File(
+            server.getSavePath(net.minecraft.util.WorldSavePath.ROOT).toFile(),
+            "bbs");
+
+        dir.mkdirs();
+
+        return new java.io.File(dir, "vfx_captured_blocks.dat");
+    }
+
+
+    private static final int RECOVERY_MAGIC = 0x56465852;
+    private static final int MAX_RECOVERY_ENTRIES = 10;
+
+
+    private static void recordHistory(MinecraftServer server, RegistryKey<World> worldKey,
+        List<BlockPos> positions, List<BlockState> states)
+    {
+        if (server == null || positions == null || states == null || positions.isEmpty())
+        {
+            return;
+        }
+
+        List<BlockPos> posCopy = new ArrayList<>(positions);
+        List<BlockState> stateCopy = new ArrayList<>(states);
+        String dimId = worldKey.getValue().toString();
+
+        server.execute(() ->
+        {
+            try
+            {
+                List<RecoveryEntry> entries = readHistory(recoveryFile(server));
+
+                entries.add(new RecoveryEntry(dimId, posCopy, stateCopy));
+
+                while (entries.size() > MAX_RECOVERY_ENTRIES)
+                {
+                    entries.remove(0);
+                }
+
+                writeHistory(recoveryFile(server), entries);
+            }
+            catch (Exception e)
+            {
+                org.slf4j.LoggerFactory.getLogger("bbs").warn("[bbsvfx] Failed to save capture recovery log", e);
+            }
+        });
+    }
+
+
+    public static boolean restoreLastPersisted()
+    {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        MinecraftServer server = mc.getServer();
+
+        if (server == null)
+        {
+            return false;
+        }
+
+        java.io.File file = recoveryFile(server);
+
+        if (!file.isFile())
+        {
+            return false;
+        }
+
+        try
+        {
+            List<RecoveryEntry> entries = readHistory(file);
+
+            if (entries.isEmpty())
+            {
+                return false;
+            }
+
+            RecoveryEntry entry = entries.remove(entries.size() - 1);
+            RegistryKey<World> key = RegistryKey.of(net.minecraft.registry.RegistryKeys.WORLD,
+                net.minecraft.util.Identifier.of(entry.dimId));
+            ServerWorld serverWorld = server.getWorld(key);
+
+            if (serverWorld != null)
+            {
+                if (mc.world != null && mc.world.getRegistryKey().equals(key))
+                {
+                    for (int i = 0; i < entry.positions.size(); i++)
+                    {
+                        mc.world.setBlockState(entry.positions.get(i), entry.states.get(i), 2);
+                    }
+                }
+
+                server.execute(() -> withDamageControlSuspended(() ->
+                {
+                    for (int i = 0; i < entry.positions.size(); i++)
+                    {
+                        serverWorld.setBlockState(entry.positions.get(i), entry.states.get(i), 2);
+                    }
+                }));
+            }
+
+            writeHistory(file, entries);
+
+            return true;
+        }
+        catch (Exception e)
+        {
+            org.slf4j.LoggerFactory.getLogger("bbs").warn("[bbsvfx] Failed to restore capture recovery log", e);
+
+            return false;
+        }
+    }
+
+
+    private static List<RecoveryEntry> readHistory(java.io.File file) throws java.io.IOException
+    {
+        List<RecoveryEntry> entries = new ArrayList<>();
+
+        if (!file.isFile())
+        {
+            return entries;
+        }
+
+        try (java.io.DataInputStream in = new java.io.DataInputStream(new java.io.BufferedInputStream(new java.io.FileInputStream(file))))
+        {
+            if (in.readInt() != RECOVERY_MAGIC)
+            {
+                return entries;
+            }
+
+            int count = in.readInt();
+
+            for (int e = 0; e < count; e++)
+            {
+                String dimId = in.readUTF();
+                int len = in.readInt();
+                List<BlockPos> positions = new ArrayList<>(len);
+                List<BlockState> states = new ArrayList<>(len);
+
+                for (int i = 0; i < len; i++)
+                {
+                    int x = in.readInt();
+                    int y = in.readInt();
+                    int z = in.readInt();
+                    int rawState = in.readInt();
+
+                    positions.add(new BlockPos(x, y, z));
+                    states.add(net.minecraft.block.Block.getStateFromRawId(rawState));
+                }
+
+                entries.add(new RecoveryEntry(dimId, positions, states));
+            }
+        }
+
+        return entries;
+    }
+
+
+    private static void writeHistory(java.io.File file, List<RecoveryEntry> entries) throws java.io.IOException
+    {
+        try (java.io.DataOutputStream out = new java.io.DataOutputStream(new java.io.BufferedOutputStream(new java.io.FileOutputStream(file))))
+        {
+            out.writeInt(RECOVERY_MAGIC);
+            out.writeInt(entries.size());
+
+            for (RecoveryEntry entry : entries)
+            {
+                out.writeUTF(entry.dimId);
+                out.writeInt(entry.positions.size());
+
+                for (int i = 0; i < entry.positions.size(); i++)
+                {
+                    BlockPos pos = entry.positions.get(i);
+
+                    out.writeInt(pos.getX());
+                    out.writeInt(pos.getY());
+                    out.writeInt(pos.getZ());
+                    out.writeInt(net.minecraft.block.Block.getRawIdFromState(entry.states.get(i)));
+                }
+            }
+        }
+    }
+
+
+    private record RecoveryEntry(String dimId, List<BlockPos> positions, List<BlockState> states)
+    {}
 }
