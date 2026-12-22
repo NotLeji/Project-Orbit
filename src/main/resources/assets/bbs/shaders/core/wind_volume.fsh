@@ -33,6 +33,7 @@ uniform vec3  uColor;
 const int STEPS = 16;
 const int STEPS_VORTEX = 28;
 uniform int uSteps;
+uniform int uAlphaOnly;
 
 in vec2 vUv;
 
@@ -108,19 +109,24 @@ vec2 densityVortex(float u, float v, float h)
      * sizes just looks like static; the sine gives large, coherent stripes that visibly spiral upward. */
     float helix = 0.5 + 0.5 * sin(phi * 3.0 - h * 0.32);
 
-    /* LOW-frequency noise only, for organic breakup. High frequencies = per-pixel speckle. */
-    vec3 nc = vec3(phi * 0.55, h * 0.07 - uTime * uSpeed * 0.05, r * 0.05) * uScale;
-    float n = smoothstep(0.28, 0.86, fbm3d(nc));
-
     /* Fade the very top into the sky and glue the foot to the ground. */
     float hf = smoothstep(uHeight, uHeight * 0.62, h) * smoothstep(-0.6, 0.6, h);
+    float shellWeight = band * edge * hf;
+    float wisp = 0.0;
 
-    float wisp = band * edge * hf * (0.25 + 0.75 * helix) * (0.45 + 0.75 * n);
+    if (shellWeight > 0.01)
+    {
+        /* LOW-frequency noise only, for organic breakup. High frequencies = per-pixel speckle. */
+        vec3 nc = vec3(phi * 0.55, h * 0.07 - uTime * uSpeed * 0.05, r * 0.05) * uScale;
+        float n = smoothstep(0.28, 0.86, fbm3d(nc));
+
+        wisp = shellWeight * (0.25 + 0.75 * helix) * (0.45 + 0.75 * n);
+    }
 
     /* Debris skirt: dust kicked up around the funnel FOOT. */
     float dust = 0.0;
 
-    if (uDust > 0.0)
+    if (uDust > 0.0 && h <= uHeight * 0.2)
     {
         /* Low skirt, tapering upward. */
         float dh = smoothstep(uHeight * 0.18, -0.3, h);
@@ -195,11 +201,11 @@ void main()
 {
     if (uDensity <= 0.001 && uDust <= 0.001)
     {
-        fragColor = vec4(texture(Sampler0, vUv).rgb, 1.0);
+        fragColor = uAlphaOnly != 0 ? vec4(0.0) : vec4(texture(Sampler0, vUv).rgb, 1.0);
         return;
     }
 
-    vec3 scene = texture(Sampler0, vUv).rgb;
+    vec3 scene = uAlphaOnly != 0 ? vec3(0.0) : texture(Sampler0, vUv).rgb;
     float depth = texture(Sampler1, vUv).r;
 
     vec3 p = viewPos(vUv, depth);
@@ -228,7 +234,7 @@ void main()
 
     if (disc < 0.0 || a < 1e-6)
     {
-        fragColor = vec4(scene, 1.0);
+        fragColor = uAlphaOnly != 0 ? vec4(0.0) : vec4(scene, 1.0);
         return;
     }
 
@@ -250,7 +256,7 @@ void main()
 
     if (tExit <= tEnter)
     {
-        fragColor = vec4(scene, 1.0);
+        fragColor = uAlphaOnly != 0 ? vec4(0.0) : vec4(scene, 1.0);
         return;
     }
 
@@ -289,13 +295,19 @@ void main()
             accum += (1.0 - alpha) * vec3(0.62, 0.54, 0.42) * da;
             alpha += (1.0 - alpha) * da;
 
-            if (alpha > 0.985)
+            if (alpha > 0.97)
             {
                 break;
             }
         }
 
         t += stepLen;
+    }
+
+    if (uAlphaOnly != 0)
+    {
+        fragColor = vec4(accum, alpha);
+        return;
     }
 
     vec3 outc = scene * (1.0 - alpha) + accum;

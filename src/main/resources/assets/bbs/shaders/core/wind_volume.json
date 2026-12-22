@@ -237,6 +237,14 @@
 			"values": [
 				28
 			]
+		},
+		{
+			"name": "uAlphaOnly",
+			"type": "int",
+			"count": 1,
+			"values": [
+				0
+			]
 		}
 	]
 }

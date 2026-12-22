@@ -55,8 +55,10 @@ public final class WindVolume
     private static Uniform uCoreR;
     private static Uniform uFlare;
     private static Uniform uSteps;
+    private static Uniform uAlphaOnly;
 
     private static Framebuffer scratch;
+    private static Framebuffer scaledOut;
     private static int depthFbo = -1;
     private static int depthTex = -1;
     private static int handFbo = -1;
@@ -89,6 +91,7 @@ public final class WindVolume
             uCoreR = PROGRAM.getUniformOrDefault("uCoreR");
             uFlare = PROGRAM.getUniformOrDefault("uFlare");
             uSteps = PROGRAM.getUniformOrDefault("uSteps");
+            uAlphaOnly = PROGRAM.getUniformOrDefault("uAlphaOnly");
         }
     }
 
@@ -169,7 +172,17 @@ public final class WindVolume
             return;
         }
 
+        float renderScale = VfxQuality.getWindRenderScale();
+        boolean useScaled = renderScale < 0.99F;
+        int outW = useScaled ? Math.max(1, Math.round(w * renderScale)) : w;
+        int outH = useScaled ? Math.max(1, Math.round(h * renderScale)) : h;
+
         ensureScratch(w, h);
+
+        if (useScaled)
+        {
+            ensureScaledOut(outW, outH);
+        }
 
         Matrix4f invProj = new Matrix4f(PROJ).invert();
         int prevDraw = GL30.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
@@ -179,13 +192,23 @@ public final class WindVolume
 
         for (Entry e : entries)
         {
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, main.fbo);
-            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, scratch.id);
-            GL30.glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevRead);
-            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDraw);
+            if (!useScaled)
+            {
+                GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, main.fbo);
+                GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, scratch.id);
+                GL30.glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
+                GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevRead);
+                GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDraw);
 
-            main.beginWrite(true);
+                main.beginWrite(true);
+            }
+            else
+            {
+                GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, scaledOut.id);
+                GL11.glViewport(0, 0, outW, outH);
+                GL11.glClearColor(0F, 0F, 0F, 0F);
+                GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
+            }
 
             RenderSystem.colorMask(true, true, true, true);
             GL11.glColorMask(true, true, true, true);
@@ -223,6 +246,7 @@ public final class WindVolume
             if (uCoreR != null) uCoreR.set(e.coreR);
             if (uFlare != null) uFlare.set(e.flare);
             if (uSteps != null) uSteps.set(VfxQuality.getWindSteps(e.mode > 0.5F));
+            if (uAlphaOnly != null) uAlphaOnly.set(useScaled ? 1 : 0);
 
             BufferBuilder buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE);
 
@@ -231,6 +255,23 @@ public final class WindVolume
             buffer.vertex(1F, 1F, 0F).texture(1F, 1F);
             buffer.vertex(-1F, 1F, 0F).texture(0F, 1F);
             BufferRenderer.drawWithGlobalProgram(buffer.end());
+
+            if (useScaled)
+            {
+                main.beginWrite(true);
+                RenderSystem.enableBlend();
+                RenderSystem.blendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
+                RenderSystem.setShaderTexture(0, scaledOut.getMainTexture().id);
+                RenderSystem.setShader(net.minecraft.client.render.GameRenderer::getPositionTexProgram);
+
+                BufferBuilder quad = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE);
+
+                quad.vertex(-1F, -1F, 0F).texture(0F, 0F);
+                quad.vertex(1F, -1F, 0F).texture(1F, 0F);
+                quad.vertex(1F, 1F, 0F).texture(1F, 1F);
+                quad.vertex(-1F, 1F, 0F).texture(0F, 1F);
+                BufferRenderer.drawWithGlobalProgram(quad.end());
+            }
         }
 
         RenderSystem.enableCull();
@@ -261,6 +302,29 @@ public final class WindVolume
         if (scratch.getMainTexture().width != w || scratch.getMainTexture().height != h)
         {
             scratch.resize(w, h);
+        }
+    }
+
+
+    private static void ensureScaledOut(int w, int h)
+    {
+        if (scaledOut == null)
+        {
+            scaledOut = new Framebuffer();
+
+            Texture color = new Texture();
+
+            color.setSize(2, 2);
+            color.setFilter(GL11.GL_LINEAR);
+            color.setWrap(GL13.GL_CLAMP_TO_EDGE);
+
+            scaledOut.attach(color, GL30.GL_COLOR_ATTACHMENT0);
+            scaledOut.unbind();
+        }
+
+        if (scaledOut.getMainTexture().width != w || scaledOut.getMainTexture().height != h)
+        {
+            scaledOut.resize(w, h);
         }
     }
 

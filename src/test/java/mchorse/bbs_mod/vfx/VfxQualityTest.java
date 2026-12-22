@@ -42,6 +42,7 @@ public final class VfxQualityTest
         assertEq(4, VfxQuality.getExplosionOctaves(), "high explosion octaves");
         assertEq(28, VfxQuality.getWindSteps(true), "high wind vortex steps");
         assertEq(16, VfxQuality.getWindSteps(false), "high wind ambient steps");
+        assertClose(0.75F, VfxQuality.getWindRenderScale(), "high wind preview scale");
         assertEq(48, VfxQuality.getBeamSteps(), "high beam steps");
         assertEq(20, VfxQuality.getSmokeSteps(), "high smoke steps");
         assertEq(24, VfxQuality.getCracksSteps(), "high cracks steps");
@@ -57,6 +58,7 @@ public final class VfxQualityTest
         assertEq(3, VfxQuality.getExplosionOctaves(), "medium explosion octaves");
         assertEq(20, VfxQuality.getWindSteps(true), "medium wind vortex steps");
         assertEq(12, VfxQuality.getWindSteps(false), "medium wind ambient steps");
+        assertClose(0.65F, VfxQuality.getWindRenderScale(), "medium wind preview scale");
         assertEq(24, VfxQuality.getBeamSteps(), "medium beam steps");
         assertEq(14, VfxQuality.getSmokeSteps(), "medium smoke steps");
         assertEq(16, VfxQuality.getCracksSteps(), "medium cracks steps");
@@ -72,6 +74,7 @@ public final class VfxQualityTest
         assertEq(2, VfxQuality.getExplosionOctaves(), "low explosion octaves");
         assertEq(14, VfxQuality.getWindSteps(true), "low wind vortex steps");
         assertEq(8, VfxQuality.getWindSteps(false), "low wind ambient steps");
+        assertClose(0.5F, VfxQuality.getWindRenderScale(), "low wind preview scale");
         assertEq(16, VfxQuality.getBeamSteps(), "low beam steps");
         assertEq(8, VfxQuality.getSmokeSteps(), "low smoke steps");
         assertEq(10, VfxQuality.getCracksSteps(), "low cracks steps");
@@ -149,6 +152,7 @@ public final class VfxQualityTest
         assertEq(5, VfxQuality.getImpactBlurSamples(), "export impact blur");
         assertEq(24, VfxQuality.getImpactShapesMax(), "export impact shapes");
         assertClose(1F, VfxQuality.getSilhouetteScale(), "export silhouette scale");
+        assertClose(1F, VfxQuality.getWindRenderScale(), "export wind render scale");
         assertEq(0, VfxQuality.getPhysMaxBodiesCap(0), "export phys cap unlimited");
 
         VfxQuality.setExportOverrideForTest(false);
