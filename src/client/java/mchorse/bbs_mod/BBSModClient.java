@@ -157,6 +157,7 @@ import mchorse.bbs_mod.vfx.ui.UIFollowCurveClip;
 import mchorse.bbs_mod.vfx.ui.UIFormSmearKeyframeFactory;
 import mchorse.bbs_mod.vfx.ui.UIImpactClip;
 import mchorse.bbs_mod.vfx.ui.UIWindForm;
+import mchorse.bbs_mod.vfx.quality.VfxQuality;
 import mchorse.bbs_mod.vfx.wind.WindFoliage;
 import mchorse.bbs_mod.vfx.wind.WindFormRenderer;
 import mchorse.bbs_mod.vfx.wind.WindVolume;
@@ -1161,6 +1162,7 @@ public class BBSModClient implements ClientModInitializer
 
             BBSRendering.startTick();
             WindFoliage.tick();
+            VfxQuality.tick(client);
 
             getFormCategories().getUserForms().flush();
         });

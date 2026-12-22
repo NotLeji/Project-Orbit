@@ -3109,6 +3109,8 @@
 	"bbs.config.performance.perf_skip_distance-comment": "Distance in blocks beyond which replay pose evaluation is completely skipped.",
 	"bbs.config.performance.perf_throttle_ticks": "Throttle interval (ticks)",
 	"bbs.config.performance.perf_throttle_ticks-comment": "How many ticks between evaluations for replays in the throttle distance band (0 = disabled, 1 = every tick).",
+	"bbs.config.performance.vfx_quality": "VFX Preview Quality",
+	"bbs.config.performance.vfx_quality-comment": "Controls volumetric, impact, and particle quality during live viewport preview (Auto adapts to FPS). Video export and recording ALWAYS render at High quality.",
 	"bbs.config.performance.ui_async_keys": "Async File Scanning",
 	"bbs.config.performance.ui_async_keys-comment": "Scans BBS directories (films, models, particles) on a background thread with caching, preventing UI freeze when opening panels.",
 	"bbs.config.performance.ui_world_skip": "Skip World Under Opaque Dashboard",

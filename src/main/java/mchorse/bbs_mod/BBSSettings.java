@@ -254,6 +254,7 @@ public class BBSSettings {
 	public static ValueDouble perfThrottleDistance;
 	public static ValueDouble perfSkipDistance;
 	public static ValueInt perfThrottleTicks;
+	public static ValueInt vfxQuality;
 
 	public static ValueBoolean snapPlayerToPreview;
 
@@ -930,6 +931,12 @@ public class BBSSettings {
 		perfThrottleDistance = builder.getDouble("perf_throttle_distance", 32.0D);
 		perfSkipDistance = builder.getDouble("perf_skip_distance", 96.0D);
 		perfThrottleTicks = builder.getInt("perf_throttle_ticks", 4, 0, 20);
+		vfxQuality = builder.getInt("vfx_quality", 0, 0, 3).modes(
+			IKey.constant("Auto"),
+			IKey.constant("High"),
+			IKey.constant("Medium"),
+			IKey.constant("Low")
+		);
 		uiAsyncKeys = builder.getBoolean("ui_async_keys", true);
 		uiWorldSkip = builder.getBoolean("ui_world_skip", false);
 		thumbnailDiskCache = builder.getBoolean("thumbnail_disk_cache", true);
