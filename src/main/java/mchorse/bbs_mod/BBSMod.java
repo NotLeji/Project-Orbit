@@ -57,7 +57,9 @@ import mchorse.bbs_mod.camera.clips.screen.MotionClip;
 import mchorse.bbs_mod.camera.clips.screen.RetroClip;
 import mchorse.bbs_mod.camera.clips.screen.VignetteClip;
 import mchorse.bbs_mod.camera.clips.screen.RadialBlurClip;
+import mchorse.bbs_mod.vfx.camera.FollowCurveClip;
 import mchorse.bbs_mod.vfx.camera.ImpactClip;
+import mchorse.bbs_mod.vfx.forms.CurveForm;
 import mchorse.bbs_mod.entity.ActorEntity;
 import mchorse.bbs_mod.entity.GunProjectileEntity;
 import mchorse.bbs_mod.api.BBSAddonMod;
@@ -541,7 +543,8 @@ public class BBSMod implements ModInitializer
             .register(Link.bbs("ambient_light"), AmbientLightForm.class, null)
             .register(new Link(BBSPhysics.MOD_ID, "cloth"), ClothForm.class, null)
             .register(new Link(BBSPhysics.MOD_ID, "balloon"), BalloonForm.class, null)
-            .register(new Link(BBSPhysics.MOD_ID, "chain"), ChainForm.class, null);
+            .register(new Link(BBSPhysics.MOD_ID, "chain"), ChainForm.class, null)
+            .register(Link.bbs("curve"), CurveForm.class, null);
 
         events.post(new RegisterFormsEvent(forms));
         events.post(new RegisterFormModifiersEvent());
@@ -595,6 +598,7 @@ public class BBSMod implements ModInitializer
             .register(Link.bbs("atmosphere"), AtmosphereClip.class, new ClipFactoryData(Icons.GLOBE, 0x3399cc))
             .register(Link.bbs("motion"), MotionClip.class, new ClipFactoryData(Icons.FADING, 0x66aa44))
             .register(Link.bbs("impact"), ImpactClip.class, new ClipFactoryData(Icons.FOUR_STAR, 0xe65b06))
+            .register(Link.bbs("follow_curve"), FollowCurveClip.class, new ClipFactoryData(Icons.CURVES, 0x3ec6ff))
             .register(Link.bbs("pov"), PovClip.class, new ClipFactoryData(Icons.VISIBLE, 0x55AAFF));
 
         events.post(new RegisterCameraClipsEvent(factoryCameraClips));

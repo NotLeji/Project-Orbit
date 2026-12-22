@@ -4,6 +4,7 @@ import mchorse.bbs_mod.forms.FormCategories;
 import mchorse.bbs_mod.forms.categories.FormCategory;
 import mchorse.bbs_mod.forms.sections.FormSection;
 import mchorse.bbs_mod.l10n.keys.IKey;
+import mchorse.bbs_mod.vfx.forms.CurveForm;
 
 import java.util.Collections;
 import java.util.List;
@@ -27,6 +28,7 @@ public class VfxFormSection extends FormSection
     {
         this.vfxCategory = new FormCategory(IKey.constant("VFX"), this.parent.preferences.visible("vfx"))
             .icon(VfxIcons.EXPLOSION);
+        this.vfxCategory.addForm(new CurveForm());
     }
 
 

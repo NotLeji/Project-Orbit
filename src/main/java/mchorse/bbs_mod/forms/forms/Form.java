@@ -238,6 +238,14 @@ public abstract class Form extends ValueGroup implements IPhysicsForm, ISmearHol
 
         this.vfxSmearProps = new SmearProperties("xavin_smear");
         this.add(this.vfxSmearProps);
+        this.add(new ValueFloat("follow_offset", 0F, 0F, 1F)
+        {
+            @Override
+            public void setRuntimeValue(Float value)
+            {
+                super.setRuntimeValue(value == null ? null : Math.max(0F, Math.min(1F, value)));
+            }
+        });
 
         if (!(this instanceof LabelForm))
         {

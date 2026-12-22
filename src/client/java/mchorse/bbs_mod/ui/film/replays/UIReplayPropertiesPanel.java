@@ -7,6 +7,11 @@ import java.util.function.BiFunction;
 import java.util.function.Supplier;
 
 import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
+import mchorse.bbs_mod.settings.values.numeric.ValueInt;
+import mchorse.bbs_mod.vfx.forms.CurveForm;
+import mchorse.bbs_mod.vfx.ui.VfxUI;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.lights.LightForm;
@@ -77,6 +82,11 @@ public class UIReplayPropertiesPanel extends UIElement
     private UIStringList lightGroupsList;
     private UIToggle lightGroupsFilter;
     private LightForm lightForm;
+
+    private UIToggle vfxFollowEnabled;
+    private UIButton vfxFollowCurve;
+    private UIToggle vfxFollowAlign;
+    private int vfxFollowTarget = -1;
 
     private UIReplayList list;
 
@@ -230,6 +240,7 @@ public class UIReplayPropertiesPanel extends UIElement
 
         this.initLightGroups(filmPanel);
         this.properties.add(this.lightGroupsSection);
+        this.initFollowCurveSection();
         this.properties.resize();
 
         this.add(this.properties);
@@ -320,6 +331,106 @@ public class UIReplayPropertiesPanel extends UIElement
             }
 
             this.properties.resize();
+        }
+
+        if (replay != null && this.vfxFollowEnabled != null)
+        {
+            if (replay.get("xavin_follow_enabled") instanceof ValueBoolean enabled)
+            {
+                this.vfxFollowEnabled.setValue(enabled.get());
+            }
+
+            if (replay.get("xavin_follow_align") instanceof ValueBoolean align)
+            {
+                this.vfxFollowAlign.setValue(align.get());
+            }
+
+            this.vfxFollowTarget = replay.get("xavin_follow_target") instanceof ValueInt target ? target.get() : -1;
+            this.vfxFollowCurve.label = IKey.constant(this.vfxCurveLabel(this.vfxFollowTarget));
+        }
+    }
+
+
+    private void initFollowCurveSection()
+    {
+        this.vfxFollowEnabled = new UIToggle(IKey.constant("Enabled"),
+            (b) -> this.edit((replay) -> this.vfxSetBool(replay, "xavin_follow_enabled", b.getValue())));
+        this.vfxFollowCurve = new UIButton(IKey.constant("(no curve)"), (b) -> this.vfxCycleCurve());
+        this.vfxFollowCurve.tooltip(IKey.constant("Curve actor to follow (cycles through curve actors)"));
+        this.vfxFollowAlign = new UIToggle(IKey.constant("Align to curve"),
+            (b) -> this.edit((replay) -> this.vfxSetBool(replay, "xavin_follow_align", b.getValue())));
+
+        this.properties.add(VfxUI.section(IKey.constant("Follow curve"),
+            this.vfxFollowEnabled, this.vfxFollowCurve, this.vfxFollowAlign));
+    }
+
+
+    private void vfxCycleCurve()
+    {
+        List<Integer> curves = this.vfxCurveActors();
+
+        if (curves.isEmpty())
+        {
+            return;
+        }
+
+        int idx = curves.indexOf(this.vfxFollowTarget);
+        int next = curves.get((idx + 1) % curves.size());
+
+        this.vfxFollowTarget = next;
+        this.edit((replay) ->
+        {
+            if (replay.get("xavin_follow_target") instanceof ValueInt target)
+            {
+                target.set(next);
+            }
+        });
+        this.vfxFollowCurve.label = IKey.constant(this.vfxCurveLabel(next));
+    }
+
+
+    private List<Integer> vfxCurveActors()
+    {
+        List<Integer> out = new ArrayList<>();
+        Film film = this.filmPanel.getData();
+
+        if (film != null)
+        {
+            List<Replay> replays = film.replays.getList();
+
+            for (int i = 0; i < replays.size(); i++)
+            {
+                if (replays.get(i).form.get() instanceof CurveForm)
+                {
+                    out.add(i);
+                }
+            }
+        }
+
+        return out;
+    }
+
+
+    private String vfxCurveLabel(int index)
+    {
+        Film film = this.filmPanel.getData();
+
+        if (film == null || index < 0 || index >= film.replays.getList().size())
+        {
+            return "(no curve)";
+        }
+
+        String label = film.replays.getList().get(index).label.get();
+
+        return (label == null || label.isEmpty() ? "Curve" : label) + " #" + index;
+    }
+
+
+    private void vfxSetBool(Replay replay, String key, boolean value)
+    {
+        if (replay.get(key) instanceof ValueBoolean v)
+        {
+            v.set(value);
         }
     }
 

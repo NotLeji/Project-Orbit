@@ -120,11 +120,17 @@ import mchorse.bbs_mod.physics.client.forms.ChainFormRenderer;
 import mchorse.bbs_mod.physics.client.forms.ClothFormRenderer;
 import mchorse.bbs_mod.vfx.blend.FormBlend;
 import mchorse.bbs_mod.vfx.blend.VfxOIT;
+import mchorse.bbs_mod.vfx.camera.FollowCurveClip;
 import mchorse.bbs_mod.vfx.camera.ImpactClip;
+import mchorse.bbs_mod.vfx.curve.CurveFormRenderer;
+import mchorse.bbs_mod.vfx.curve.FollowCurveClientClip;
+import mchorse.bbs_mod.vfx.forms.CurveForm;
 import mchorse.bbs_mod.vfx.forms.VfxKeyframeFactories;
 import mchorse.bbs_mod.vfx.forms.VfxPoseFactories;
 import mchorse.bbs_mod.vfx.ui.UIBlendKeyframeFactory;
 import mchorse.bbs_mod.vfx.ui.UIBlendModeKeyframeFactory;
+import mchorse.bbs_mod.vfx.ui.UICurveForm;
+import mchorse.bbs_mod.vfx.ui.UIFollowCurveClip;
 import mchorse.bbs_mod.vfx.ui.UIFormSmearKeyframeFactory;
 import mchorse.bbs_mod.vfx.ui.UIImpactClip;
 import mchorse.bbs_mod.vfx.ui.UILinesKeyframeFactory;
@@ -855,7 +861,8 @@ public class BBSModClient implements ClientModInitializer
             .register(Link.bbs("audio"), AudioClientClip.class, new ClipFactoryData(Icons.SOUND, 0xffc825))
             .register(Link.bbs("video"), VideoClientClip.class, new ClipFactoryData(Icons.VIDEO_CAMERA, 0xd21f3c))
             .register(Link.bbs("tracker"), TrackerClientClip.class, new ClipFactoryData(Icons.USER, 0x4cedfc))
-            .register(Link.bbs("curve"), CurveClientClip.class, new ClipFactoryData(Icons.ARC, 0xff1493));
+            .register(Link.bbs("curve"), CurveClientClip.class, new ClipFactoryData(Icons.ARC, 0xff1493))
+            .register(Link.bbs("follow_curve"), FollowCurveClientClip.class, new ClipFactoryData(Icons.CURVES, 0x3ec6ff));
 
         /* The client-side registries, each followed by the event that lets addons add to it.
          * They used to fill themselves in static initialisers, so the moment depended on who
@@ -864,12 +871,14 @@ public class BBSModClient implements ClientModInitializer
         FormUtilsClient.register(ClothForm.class, ClothFormRenderer::new);
         FormUtilsClient.register(BalloonForm.class, BalloonFormRenderer::new);
         FormUtilsClient.register(ChainForm.class, ChainFormRenderer::new);
+        FormUtilsClient.register(CurveForm.class, CurveFormRenderer::new);
         BBSMod.events.post(new RegisterFormRenderersEvent());
 
         UIFormEditor.setup();
         UIFormEditor.register(ClothForm.class, () -> new UISoftForm<>(UIClothFormPanel::new, PhysicsKeys.CLOTH_TITLE, Icons.MATERIAL));
         UIFormEditor.register(BalloonForm.class, () -> new UISoftForm<>(UIBalloonFormPanel::new, PhysicsKeys.BALLOON_TITLE, Icons.SPHERE));
         UIFormEditor.register(ChainForm.class, () -> new UISoftForm<>(UIChainFormPanel::new, PhysicsKeys.CHAIN_TITLE, Icons.CURVES));
+        UIFormEditor.register(CurveForm.class, UICurveForm::new);
         BBSMod.events.post(new RegisterFormEditorsEvent());
         this.registerPhysicsFormPanels();
         this.registerLipSyncFormPanels();
@@ -881,6 +890,7 @@ public class BBSModClient implements ClientModInitializer
         UIClip.register(ImpulseActionClip.class, UIImpulseActionClip::new);
         UIClip.register(TearActionClip.class, UITearActionClip::new);
         UIClip.register(ImpactClip.class, UIImpactClip::new);
+        UIClip.register(FollowCurveClip.class, UIFollowCurveClip::new);
         BBSMod.events.post(new RegisterClipPanelsEvent());
 
         UIKeyframeFactory.setup();
@@ -921,6 +931,8 @@ public class BBSModClient implements ClientModInitializer
         TrackStyle.registerLabel("blend", IKey.constant("Blend"));
         TrackStyle.register("blend_mode", Icons.EXCHANGE, 0x9b6bff);
         TrackStyle.registerLabel("blend_mode", IKey.constant("Blend mode"));
+        TrackStyle.register("follow_offset", Icons.CURVES, 0xffd54f);
+        TrackStyle.registerLabel("follow_offset", IKey.constant("Follow offset"));
         BBSMod.events.post(new RegisterTrackStylesEvent());
 
         Importers.setup();
