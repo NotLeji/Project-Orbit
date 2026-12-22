@@ -210,7 +210,7 @@ public class DestructionStaticVAO
             for (int v = range[0]; v < range[1]; v++)
             {
                 float wx = pos[v * 3], wy = pos[v * 3 + 1], wz = pos[v * 3 + 2];
-                int sumB = 0, sumS = 0;
+                int sumB = 0, sumS = 0, countB = 0, countS = 0;
 
                 for (int c = 0; c < 8; c++)
                 {
@@ -223,16 +223,31 @@ public class DestructionStaticVAO
                     {
                         sumB += ownB;
                         sumS += ownS;
+                        countB++;
+                        countS++;
                     }
                     else
                     {
-                        sumB += l & 0xFFFF;
-                        sumS += (l >> 16) & 0xFFFF;
+                        int lb = l & 0xFFFF;
+                        int ls = (l >> 16) & 0xFFFF;
+
+                        /* Never let buried subsurface cells drag exposed surface vertices darker. */
+                        if (lb >= ownB)
+                        {
+                            sumB += lb;
+                            countB++;
+                        }
+
+                        if (ls >= ownS)
+                        {
+                            sumS += ls;
+                            countS++;
+                        }
                     }
                 }
 
-                lights[v * 2] = sumB >> 3;
-                lights[v * 2 + 1] = sumS >> 3;
+                lights[v * 2] = Math.max(ownB, countB > 0 ? sumB / countB : ownB);
+                lights[v * 2 + 1] = Math.max(ownS, countS > 0 ? sumS / countS : ownS);
             }
         }
 
