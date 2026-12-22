@@ -205,7 +205,7 @@ public final class WindVolume
             else
             {
                 GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, scaledOut.id);
-                GL11.glViewport(0, 0, outW, outH);
+                GlStateManager._viewport(0, 0, outW, outH);
                 GL11.glClearColor(0F, 0F, 0F, 0F);
                 GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
             }
@@ -259,6 +259,7 @@ public final class WindVolume
             if (useScaled)
             {
                 main.beginWrite(true);
+                GlStateManager._viewport(0, 0, w, h);
                 RenderSystem.enableBlend();
                 RenderSystem.blendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
                 RenderSystem.setShaderTexture(0, scaledOut.getMainTexture().id);

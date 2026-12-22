@@ -86,6 +86,12 @@ public class KeyCache
         }
     }
 
+    public void clear()
+    {
+        this.states.clear();
+    }
+
+
     public void invalidate(Object key)
     {
         Entry entry = this.states.get(key);

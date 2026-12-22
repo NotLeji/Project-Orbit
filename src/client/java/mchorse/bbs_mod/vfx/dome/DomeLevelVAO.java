@@ -2,13 +2,17 @@ package mchorse.bbs_mod.vfx.dome;
 
 import mchorse.bbs_mod.cubic.render.vao.ModelVAORenderer;
 import mchorse.bbs_mod.vfx.forms.DestructionBlock;
+import net.minecraft.block.BlockState;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.GlUniform;
 import net.minecraft.client.gl.ShaderProgram;
 import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.model.BakedQuad;
 import net.minecraft.client.texture.Sprite;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.screen.PlayerScreenHandler;
+import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.random.Random;
 import org.lwjgl.opengl.ARBDrawInstanced;
 import org.lwjgl.opengl.ARBInstancedArrays;
 import org.lwjgl.opengl.GL;
@@ -26,6 +30,19 @@ import java.util.List;
 public class DomeLevelVAO
 {
     public static ShaderProgram PROGRAM;
+
+    private static Sprite resolveBlockSprite(MinecraftClient mc, BlockState state)
+    {
+        List<BakedQuad> quads = mc.getBlockRenderManager().getModel(state).getQuads(state, Direction.UP, Random.create(42L));
+
+        if (!quads.isEmpty())
+        {
+            return quads.get(0).getSprite();
+        }
+
+        return mc.getBlockRenderManager().getModels().getModelParticleSprite(state);
+    }
+
 
     private static Boolean supported;
 
@@ -202,7 +219,7 @@ public class DomeLevelVAO
             orig[k * 3 + 1] = block.y.get();
             orig[k * 3 + 2] = block.z.get();
 
-            Sprite sprite = mc.getBlockRenderManager().getModels().getModelParticleSprite(block.blockState());
+            Sprite sprite = resolveBlockSprite(mc, block.blockState());
 
             uvRect[k * 4] = sprite.getMinU();
             uvRect[k * 4 + 1] = sprite.getMinV();

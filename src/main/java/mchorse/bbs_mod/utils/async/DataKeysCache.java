@@ -56,6 +56,12 @@ public final class DataKeysCache
         }
     }
 
+    public static void clear()
+    {
+        CACHE.clear();
+    }
+
+
     public static void invalidate(FolderManager<?> manager)
     {
         CACHE.invalidate(manager);

@@ -128,6 +128,7 @@ import mchorse.bbs_mod.pov.actions.PovActionTimelineFactory;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.resources.AssetProvider;
 import mchorse.bbs_mod.resources.ISourcePack;
+import mchorse.bbs_mod.utils.async.DataKeysCache;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.resources.packs.DynamicSourcePack;
 import mchorse.bbs_mod.resources.packs.ExternalAssetsSourcePack;
@@ -702,6 +703,7 @@ public class BBSMod implements ModInitializer
         ServerLifecycleEvents.SERVER_STARTED.register((event) ->
         {
             worldFolder = event.getSavePath(WorldSavePath.ROOT).toFile();
+            DataKeysCache.clear();
             server = event;
             McpDispatcher.setServer(event);
 
@@ -747,6 +749,7 @@ public class BBSMod implements ModInitializer
 
         ServerLifecycleEvents.SERVER_STOPPED.register((stopped) ->
         {
+            DataKeysCache.clear();
             actions.reset();
             ServerNetwork.reset();
 

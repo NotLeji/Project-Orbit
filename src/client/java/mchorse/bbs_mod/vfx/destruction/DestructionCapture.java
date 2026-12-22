@@ -20,8 +20,10 @@ import mchorse.bbs_mod.vfx.forms.DestructionBlock;
 import mchorse.bbs_mod.vfx.forms.DestructionBoxForm;
 import mchorse.bbs_mod.vfx.forms.ExplosionForm;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Deque;
 import java.util.List;
 
 /**
@@ -34,6 +36,9 @@ import java.util.List;
  */
 public final class DestructionCapture
 {
+    private static final int MAX_RECOVERY_ENTRIES = 16;
+    private static final Deque<RecoveryEntry> RECOVERY_STACK = new ArrayDeque<>();
+
     private static List<BlockPos> lastCutPos;
     private static List<BlockState> lastCutState;
     private static RegistryKey<World> lastWorld;
@@ -1376,9 +1381,14 @@ public final class DestructionCapture
         }
     }
 
-    /** Restore the blocks removed by the last capture (in-memory or persisted recovery log). */
+    /** Restore the blocks removed by the last capture from the RAM-only session stack. */
     public static void undo()
     {
+        if (restoreLastPersisted())
+        {
+            return;
+        }
+
         if (lastCutPos != null && lastWorld != null)
         {
             MinecraftServer server = MinecraftClient.getInstance().getServer();
@@ -1403,13 +1413,9 @@ public final class DestructionCapture
                     lastCutPos = null;
                     lastCutState = null;
                     lastWorld = null;
-
-                    return;
                 }
             }
         }
-
-        restoreLastPersisted();
     }
 
 
@@ -1508,54 +1514,40 @@ public final class DestructionCapture
     }
 
 
-    private static java.io.File recoveryFile(MinecraftServer server)
+    /** Drop all RAM-only captured block recovery state (called on world disconnect). */
+    public static void clearSession()
     {
-        java.io.File dir = new java.io.File(
-            server.getSavePath(net.minecraft.util.WorldSavePath.ROOT).toFile(),
-            "bbs");
+        synchronized (RECOVERY_STACK)
+        {
+            RECOVERY_STACK.clear();
+        }
 
-        dir.mkdirs();
-
-        return new java.io.File(dir, "vfx_captured_blocks.dat");
+        lastCutPos = null;
+        lastCutState = null;
+        lastWorld = null;
     }
-
-
-    private static final int RECOVERY_MAGIC = 0x56465852;
-    private static final int MAX_RECOVERY_ENTRIES = 10;
 
 
     private static void recordHistory(MinecraftServer server, RegistryKey<World> worldKey,
         List<BlockPos> positions, List<BlockState> states)
     {
-        if (server == null || positions == null || states == null || positions.isEmpty())
+        if (worldKey == null || positions == null || states == null || positions.isEmpty())
         {
             return;
         }
 
         List<BlockPos> posCopy = new ArrayList<>(positions);
         List<BlockState> stateCopy = new ArrayList<>(states);
-        String dimId = worldKey.getValue().toString();
 
-        server.execute(() ->
+        synchronized (RECOVERY_STACK)
         {
-            try
+            RECOVERY_STACK.addLast(new RecoveryEntry(worldKey, posCopy, stateCopy));
+
+            while (RECOVERY_STACK.size() > MAX_RECOVERY_ENTRIES)
             {
-                List<RecoveryEntry> entries = readHistory(recoveryFile(server));
-
-                entries.add(new RecoveryEntry(dimId, posCopy, stateCopy));
-
-                while (entries.size() > MAX_RECOVERY_ENTRIES)
-                {
-                    entries.remove(0);
-                }
-
-                writeHistory(recoveryFile(server), entries);
+                RECOVERY_STACK.removeFirst();
             }
-            catch (Exception e)
-            {
-                org.slf4j.LoggerFactory.getLogger("bbs").warn("[bbsvfx] Failed to save capture recovery log", e);
-            }
-        });
+        }
     }
 
 
@@ -1569,129 +1561,49 @@ public final class DestructionCapture
             return false;
         }
 
-        java.io.File file = recoveryFile(server);
+        RecoveryEntry entry;
 
-        if (!file.isFile())
+        synchronized (RECOVERY_STACK)
         {
-            return false;
-        }
-
-        try
-        {
-            List<RecoveryEntry> entries = readHistory(file);
-
-            if (entries.isEmpty())
+            if (RECOVERY_STACK.isEmpty())
             {
                 return false;
             }
 
-            RecoveryEntry entry = entries.remove(entries.size() - 1);
-            RegistryKey<World> key = RegistryKey.of(net.minecraft.registry.RegistryKeys.WORLD,
-                net.minecraft.util.Identifier.of(entry.dimId));
-            ServerWorld serverWorld = server.getWorld(key);
-
-            if (serverWorld != null)
-            {
-                if (mc.world != null && mc.world.getRegistryKey().equals(key))
-                {
-                    for (int i = 0; i < entry.positions.size(); i++)
-                    {
-                        mc.world.setBlockState(entry.positions.get(i), entry.states.get(i), 2);
-                    }
-                }
-
-                server.execute(() -> withDamageControlSuspended(() ->
-                {
-                    for (int i = 0; i < entry.positions.size(); i++)
-                    {
-                        serverWorld.setBlockState(entry.positions.get(i), entry.states.get(i), 2);
-                    }
-                }));
-            }
-
-            writeHistory(file, entries);
-
-            return true;
+            entry = RECOVERY_STACK.removeLast();
         }
-        catch (Exception e)
-        {
-            org.slf4j.LoggerFactory.getLogger("bbs").warn("[bbsvfx] Failed to restore capture recovery log", e);
 
+        lastCutPos = null;
+        lastCutState = null;
+        lastWorld = null;
+
+        ServerWorld serverWorld = server.getWorld(entry.worldKey);
+
+        if (serverWorld == null)
+        {
             return false;
         }
-    }
 
-
-    private static List<RecoveryEntry> readHistory(java.io.File file) throws java.io.IOException
-    {
-        List<RecoveryEntry> entries = new ArrayList<>();
-
-        if (!file.isFile())
+        if (mc.world != null && mc.world.getRegistryKey().equals(entry.worldKey))
         {
-            return entries;
-        }
-
-        try (java.io.DataInputStream in = new java.io.DataInputStream(new java.io.BufferedInputStream(new java.io.FileInputStream(file))))
-        {
-            if (in.readInt() != RECOVERY_MAGIC)
+            for (int i = 0; i < entry.positions.size(); i++)
             {
-                return entries;
-            }
-
-            int count = in.readInt();
-
-            for (int e = 0; e < count; e++)
-            {
-                String dimId = in.readUTF();
-                int len = in.readInt();
-                List<BlockPos> positions = new ArrayList<>(len);
-                List<BlockState> states = new ArrayList<>(len);
-
-                for (int i = 0; i < len; i++)
-                {
-                    int x = in.readInt();
-                    int y = in.readInt();
-                    int z = in.readInt();
-                    int rawState = in.readInt();
-
-                    positions.add(new BlockPos(x, y, z));
-                    states.add(net.minecraft.block.Block.getStateFromRawId(rawState));
-                }
-
-                entries.add(new RecoveryEntry(dimId, positions, states));
+                mc.world.setBlockState(entry.positions.get(i), entry.states.get(i), 2);
             }
         }
 
-        return entries;
-    }
-
-
-    private static void writeHistory(java.io.File file, List<RecoveryEntry> entries) throws java.io.IOException
-    {
-        try (java.io.DataOutputStream out = new java.io.DataOutputStream(new java.io.BufferedOutputStream(new java.io.FileOutputStream(file))))
+        server.execute(() -> withDamageControlSuspended(() ->
         {
-            out.writeInt(RECOVERY_MAGIC);
-            out.writeInt(entries.size());
-
-            for (RecoveryEntry entry : entries)
+            for (int i = 0; i < entry.positions.size(); i++)
             {
-                out.writeUTF(entry.dimId);
-                out.writeInt(entry.positions.size());
-
-                for (int i = 0; i < entry.positions.size(); i++)
-                {
-                    BlockPos pos = entry.positions.get(i);
-
-                    out.writeInt(pos.getX());
-                    out.writeInt(pos.getY());
-                    out.writeInt(pos.getZ());
-                    out.writeInt(net.minecraft.block.Block.getRawIdFromState(entry.states.get(i)));
-                }
+                serverWorld.setBlockState(entry.positions.get(i), entry.states.get(i), 2);
             }
-        }
+        }));
+
+        return true;
     }
 
 
-    private record RecoveryEntry(String dimId, List<BlockPos> positions, List<BlockState> states)
+    private record RecoveryEntry(RegistryKey<World> worldKey, List<BlockPos> positions, List<BlockState> states)
     {}
 }

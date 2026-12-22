@@ -930,6 +930,7 @@ public class BBSModClient implements ClientModInitializer
         UIClip.register(TearActionClip.class, UITearActionClip::new);
         UIClip.register(ImpactClip.class, UIImpactClip::new);
         UIClip.register(FollowCurveClip.class, UIFollowCurveClip::new);
+        UIClip.register(FollowCurveClientClip.class, UIFollowCurveClip::new);
         BBSMod.events.post(new RegisterClipPanelsEvent());
 
         UIKeyframeFactory.setup();
@@ -1273,6 +1274,9 @@ public class BBSModClient implements ClientModInitializer
             films = new Films();
 
             ClientNetwork.resetHandshake();
+            DataKeysCache.clear();
+            DestructionCapture.clearSession();
+            BeamFormRenderer.clearCache();
             films.reset();
             McpWorkspace.getDefault().reset();
             cameraController.reset();

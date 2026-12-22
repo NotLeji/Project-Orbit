@@ -338,13 +338,17 @@ public class StructureWand
     {
         MinecraftClient mc = MinecraftClient.getInstance();
 
-        if (mc.player == null || !isHolding(mc.player) || shouldHideInFilmPreview())
+        if (mc.player == null || !isHolding(mc.player)
+            || BBSModClient.getVideoRecorder().isRecording()
+            || BBSModClient.getCameraController().getCurrent() != null)
         {
             face = null;
             pick = null;
 
             return;
         }
+
+        boolean hideGhost = shouldHideInFilmPreview();
 
         float tickDelta = context.tickCounter().getTickDelta(false);
         Vec3d camera = context.camera().getPos();
@@ -378,7 +382,7 @@ public class StructureWand
             renderCorner(stack, camera, b, COLOR_B);
         }
 
-        if (!pick.equals(a) && !pick.equals(b))
+        if (!hideGhost && !pick.equals(a) && !pick.equals(b))
         {
             renderGhost(stack, camera, pick);
         }

@@ -13,6 +13,7 @@ import mchorse.bbs_mod.vfx.destruction.DestructionPhysVAO;
 import mchorse.bbs_mod.vfx.destruction.DestructionPhysics;
 import mchorse.bbs_mod.vfx.forms.BeamForm;
 import mchorse.bbs_mod.vfx.forms.DestructionBlock;
+import mchorse.bbs_mod.vfx.quality.VfxQuality;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.BufferBuilder;
 import net.minecraft.client.render.BufferRenderer;
@@ -41,10 +42,17 @@ public class BeamFormRenderer extends FormRenderer<BeamForm>
 {
     private static final Identifier WHITE_TEX = Identifier.of("bbs", "beam/white");
     private static final int FULL = 0xF000F0;
-    private static final int MAX_SHATTER_BLOCKS = 512;
-    private static final int MAX_DEVOUR_UNITS = 6000;
+    private static final int MAX_SHATTER_BLOCKS = 256;
+    private static final int MAX_DEVOUR_UNITS_PREVIEW = 2400;
+    private static final int MAX_DEVOUR_UNITS_RECORD = 4000;
     private static final float[] ACC = new float[3 * 9];
     private static final Map<Long, DestructionPhysics.Bake> DEVOUR_BAKES = new HashMap<>();
+
+
+    public static void clearCache()
+    {
+        DEVOUR_BAKES.clear();
+    }
 
     private static boolean whiteTexReady;
     private static int accN;
@@ -1085,7 +1093,9 @@ public class BeamFormRenderer extends FormRenderer<BeamForm>
             return;
         }
 
-        DestructionPhysics.Bake bake = bakeFor(devourStamp(blocks), blocks, this.form.radius.get());
+        int maxUnits = VfxQuality.isExporting() ? MAX_DEVOUR_UNITS_RECORD : MAX_DEVOUR_UNITS_PREVIEW;
+        long stamp = devourStamp(blocks) ^ (maxUnits * 0x9e3779b97f4a7c15L);
+        DestructionPhysics.Bake bake = bakeFor(stamp, blocks, this.form.radius.get(), maxUnits);
         DestructionPhysVAO vao = DestructionPhysVAO.of(bake, blocks);
 
         if (vao == null || bake.units <= 0)
@@ -1234,7 +1244,7 @@ public class BeamFormRenderer extends FormRenderer<BeamForm>
     }
 
 
-    private static DestructionPhysics.Bake bakeFor(long stamp, List<DestructionBlock> blocks, float beamRadius)
+    private static DestructionPhysics.Bake bakeFor(long stamp, List<DestructionBlock> blocks, float beamRadius, int maxUnits)
     {
         DestructionPhysics.Bake bake = DEVOUR_BAKES.get(stamp);
 
@@ -1263,13 +1273,13 @@ public class BeamFormRenderer extends FormRenderer<BeamForm>
             float dz = b.z.get() + 0.5F;
             boolean nearCore = dx * dx + dz * dz <= coreRadiusSq;
 
-            if (nearCore && shatterCount < MAX_SHATTER_BLOCKS && hash01(i, 40) < shatterFrac && units + 8 <= MAX_DEVOUR_UNITS)
+            if (nearCore && shatterCount < MAX_SHATTER_BLOCKS && hash01(i, 40) < shatterFrac && units + 8 <= maxUnits)
             {
                 shatter[i] = true;
                 shatterCount++;
                 units += 8;
             }
-            else if (units < MAX_DEVOUR_UNITS)
+            else if (units < maxUnits)
             {
                 units++;
             }
