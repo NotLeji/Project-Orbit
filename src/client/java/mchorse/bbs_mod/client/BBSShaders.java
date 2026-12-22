@@ -6,8 +6,13 @@ import mchorse.bbs_mod.lezylight.render.FlarePass;
 import mchorse.bbs_mod.lezylight.render.LightCompositor;
 import mchorse.bbs_mod.lezylight.render.VolumetricPass;
 import mchorse.bbs_mod.lezylight.shadow.ShadowMapper;
+import mchorse.bbs_mod.vfx.beam.BeamHeat;
+import mchorse.bbs_mod.vfx.beam.BeamVolume;
+import mchorse.bbs_mod.vfx.dome.DomeLevelVAO;
+import mchorse.bbs_mod.vfx.dome.DomeVolume;
 import mchorse.bbs_mod.vfx.impact.ImpactShader;
 import mchorse.bbs_mod.vfx.smear.SmearDissolveShader;
+import mchorse.bbs_mod.vfx.wind.WindVolume;
 import mchorse.bbs_mod.vfx.smear.SmearRenderState;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.ShaderProgram;
@@ -151,6 +156,34 @@ public class BBSShaders
         FlarePass.setShader(lightFlare);
         SmearDissolveShader.build();
         ImpactShader.build();
+        loadVfxVolumetricShaders();
+    }
+
+
+    private static void loadVfxVolumetricShaders()
+    {
+        ResourceFactory factory = createProxyFactory(MinecraftClient.getInstance().getResourceManager());
+
+        BeamHeat.PROGRAM = loadVfxShader(factory, "beam_heat", VertexFormats.POSITION_TEXTURE_COLOR);
+        BeamVolume.PROGRAM = loadVfxShader(factory, "beam_volume", VertexFormats.POSITION_TEXTURE);
+        DomeVolume.PROGRAM = loadVfxShader(factory, "dome_volume", VertexFormats.POSITION_TEXTURE);
+        DomeLevelVAO.PROGRAM = loadVfxShader(factory, "dome_level_inst", VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL);
+        WindVolume.PROGRAM = loadVfxShader(factory, "wind_volume", VertexFormats.POSITION_TEXTURE);
+    }
+
+
+    private static ShaderProgram loadVfxShader(ResourceFactory factory, String name, net.minecraft.client.render.VertexFormat format)
+    {
+        try
+        {
+            return new ShaderProgram(factory, name, format);
+        }
+        catch (IOException e)
+        {
+            e.printStackTrace();
+
+            return null;
+        }
     }
 
     public static ShaderProgram getModel()

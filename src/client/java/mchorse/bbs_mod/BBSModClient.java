@@ -118,21 +118,35 @@ import mchorse.bbs_mod.physics.client.collision.UICollisionFormPanel;
 import mchorse.bbs_mod.physics.client.forms.BalloonFormRenderer;
 import mchorse.bbs_mod.physics.client.forms.ChainFormRenderer;
 import mchorse.bbs_mod.physics.client.forms.ClothFormRenderer;
+import mchorse.bbs_mod.vfx.beam.BeamFormRenderer;
+import mchorse.bbs_mod.vfx.beam.BeamHeat;
+import mchorse.bbs_mod.vfx.beam.BeamVolume;
 import mchorse.bbs_mod.vfx.blend.FormBlend;
 import mchorse.bbs_mod.vfx.blend.VfxOIT;
 import mchorse.bbs_mod.vfx.camera.FollowCurveClip;
 import mchorse.bbs_mod.vfx.camera.ImpactClip;
 import mchorse.bbs_mod.vfx.curve.CurveFormRenderer;
 import mchorse.bbs_mod.vfx.curve.FollowCurveClientClip;
+import mchorse.bbs_mod.vfx.dome.DomeFormRenderer;
+import mchorse.bbs_mod.vfx.dome.DomeVolume;
+import mchorse.bbs_mod.vfx.forms.BeamForm;
 import mchorse.bbs_mod.vfx.forms.CurveForm;
+import mchorse.bbs_mod.vfx.forms.DomeForm;
 import mchorse.bbs_mod.vfx.forms.VfxKeyframeFactories;
 import mchorse.bbs_mod.vfx.forms.VfxPoseFactories;
+import mchorse.bbs_mod.vfx.forms.WindForm;
+import mchorse.bbs_mod.vfx.ui.UIBeamForm;
 import mchorse.bbs_mod.vfx.ui.UIBlendKeyframeFactory;
 import mchorse.bbs_mod.vfx.ui.UIBlendModeKeyframeFactory;
 import mchorse.bbs_mod.vfx.ui.UICurveForm;
+import mchorse.bbs_mod.vfx.ui.UIDomeForm;
 import mchorse.bbs_mod.vfx.ui.UIFollowCurveClip;
 import mchorse.bbs_mod.vfx.ui.UIFormSmearKeyframeFactory;
 import mchorse.bbs_mod.vfx.ui.UIImpactClip;
+import mchorse.bbs_mod.vfx.ui.UIWindForm;
+import mchorse.bbs_mod.vfx.wind.WindFoliage;
+import mchorse.bbs_mod.vfx.wind.WindFormRenderer;
+import mchorse.bbs_mod.vfx.wind.WindVolume;
 import mchorse.bbs_mod.vfx.ui.UILinesKeyframeFactory;
 import mchorse.bbs_mod.vfx.ui.UISmearKeyframeFactory;
 import mchorse.bbs_mod.physics.client.forms.PhysicsFormSection;
@@ -872,6 +886,9 @@ public class BBSModClient implements ClientModInitializer
         FormUtilsClient.register(BalloonForm.class, BalloonFormRenderer::new);
         FormUtilsClient.register(ChainForm.class, ChainFormRenderer::new);
         FormUtilsClient.register(CurveForm.class, CurveFormRenderer::new);
+        FormUtilsClient.register(BeamForm.class, BeamFormRenderer::new);
+        FormUtilsClient.register(DomeForm.class, DomeFormRenderer::new);
+        FormUtilsClient.register(WindForm.class, WindFormRenderer::new);
         BBSMod.events.post(new RegisterFormRenderersEvent());
 
         UIFormEditor.setup();
@@ -879,6 +896,9 @@ public class BBSModClient implements ClientModInitializer
         UIFormEditor.register(BalloonForm.class, () -> new UISoftForm<>(UIBalloonFormPanel::new, PhysicsKeys.BALLOON_TITLE, Icons.SPHERE));
         UIFormEditor.register(ChainForm.class, () -> new UISoftForm<>(UIChainFormPanel::new, PhysicsKeys.CHAIN_TITLE, Icons.CURVES));
         UIFormEditor.register(CurveForm.class, UICurveForm::new);
+        UIFormEditor.register(BeamForm.class, UIBeamForm::new);
+        UIFormEditor.register(DomeForm.class, UIDomeForm::new);
+        UIFormEditor.register(WindForm.class, UIWindForm::new);
         BBSMod.events.post(new RegisterFormEditorsEvent());
         this.registerPhysicsFormPanels();
         this.registerLipSyncFormPanels();
@@ -1085,6 +1105,10 @@ public class BBSModClient implements ClientModInitializer
 
         WorldRenderEvents.LAST.register((context) ->
         {
+            WindVolume.captureDepth();
+            BeamVolume.captureDepth();
+            DomeVolume.captureDepth();
+            BeamHeat.captureDepth();
             FormBlend.captureDepth();
             UISubtitleRenderer.captureWorldCamera(context.positionMatrix(), context.projectionMatrix(), context.camera().getPos());
 
@@ -1111,6 +1135,7 @@ public class BBSModClient implements ClientModInitializer
             fonts.update();
 
             BBSRendering.startTick();
+            WindFoliage.tick();
 
             getFormCategories().getUserForms().flush();
         });

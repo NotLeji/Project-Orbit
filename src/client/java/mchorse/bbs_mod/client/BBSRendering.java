@@ -25,8 +25,12 @@ import mchorse.bbs_mod.forms.FormRenderLast;
 import mchorse.bbs_mod.vfx.blend.FormBlend;
 import mchorse.bbs_mod.vfx.blend.VfxOIT;
 import mchorse.bbs_mod.vfx.camera.BbsVfxImpactState;
+import mchorse.bbs_mod.vfx.beam.BeamHeat;
+import mchorse.bbs_mod.vfx.beam.BeamVolume;
+import mchorse.bbs_mod.vfx.dome.DomeVolume;
 import mchorse.bbs_mod.vfx.impact.ImpactShader;
 import mchorse.bbs_mod.vfx.impact.ImpactSilhouette;
+import mchorse.bbs_mod.vfx.wind.WindVolume;
 import mchorse.bbs_mod.vfx.smear.AtlasDissolve;
 import mchorse.bbs_mod.vfx.smear.DissolveTexture;
 import mchorse.bbs_mod.forms.forms.Form;
@@ -763,6 +767,10 @@ public class BBSRendering
         PovOverlayRenderer.renderWorldEnd();
 
         VfxOIT.render(mc.getFramebuffer());
+        WindVolume.render(mc.getFramebuffer());
+        BeamVolume.render(mc.getFramebuffer());
+        DomeVolume.render(mc.getFramebuffer());
+        BeamHeat.render(mc.getFramebuffer());
         FormBlend.render(mc.getFramebuffer());
 
         if (BbsVfxImpactState.active && BbsVfxImpactState.silhouette > 0.004F)

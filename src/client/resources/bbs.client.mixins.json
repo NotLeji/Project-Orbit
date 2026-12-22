@@ -92,7 +92,8 @@
         "SoundManagerMixin",
         "GlyphAtlasTextureMixin",
         "vfx.RenderLayerBlendReapplyMixin",
-        "vfx.TextureManagerVanillaDissolveMixin"
+        "vfx.TextureManagerVanillaDissolveMixin",
+        "vfx.EntityRenderDispatcherNullMixin"
     ],
     "injectors": {
         "defaultRequire": 1
