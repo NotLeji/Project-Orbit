@@ -606,8 +606,13 @@ public class StructureWand
      */
     private static boolean shouldHideInFilmPreview()
     {
+        mchorse.bbs_mod.ui.dashboard.UIDashboard dashboard = BBSModClient.getBuiltDashboard();
+        boolean editingFilm = dashboard != null
+            && dashboard.getPanels().panel instanceof UIFilmPanel filmPanel
+            && filmPanel.isEditingOnScreen();
+
         return PreviewSnap.active
-            || UIFilmPanel.isEditingOnScreen()
+            || editingFilm
             || BBSModClient.getCameraController().getCurrent() != null
             || BBSModClient.getVideoRecorder().isRecording();
     }

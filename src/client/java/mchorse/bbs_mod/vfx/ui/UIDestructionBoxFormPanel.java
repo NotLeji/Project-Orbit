@@ -183,43 +183,87 @@ public class UIDestructionBoxFormPanel extends UIFormPanel<DestructionBoxForm>
         this.count = UI.label(IKey.constant(""));
         this.physStatus = UI.label(IKey.constant(""));
 
-        this.destructionSection = VfxUI.section("Destruction", this.destruction, this.pointMode, this.physicsMode);
-        this.physicsSection = VfxUI.section("Physics",
-            this.physStatus,
-            UI.label(IKey.constant("Max duration (s)")), this.physDuration,
-            UI.label(IKey.constant("Max bodies (0 = all, rest fly ballistic)")), this.physMaxBodies,
-            UI.label(IKey.constant("Gravity")), this.physGravity,
-            UI.row(this.physFriction, this.physBounciness),
-            this.physGround,
-            this.physWorld,
-            UI.label(IKey.constant("World margin (0 = auto)")), this.physWorldMargin,
-            this.physRebake);
-        /* The epicenter transform editor must be in the tree for the gizmo ray-drag (its own instance —
-         * the point-mode section owns the other one; a widget can't have two parents). */
-        this.explosionSection = VfxUI.section("Explosion",
+        UIButton presetBtn = VfxUI.tip(new UIButton(IKey.constant("Preset..."), (b) ->
+        {
+            b.getContext().replaceContextMenu((menu) ->
+            {
+                menu.action(VfxIcons.DESTRUCTION, IKey.constant("Wall Collapse"), () ->
+                {
+                    this.form.physicsMode.set(true);
+                    this.form.pointMode.set(false);
+                    this.form.physExplosionStrength.set(4F);
+                    this.form.physSupport.set(true);
+                    this.form.physClusterSize.set(2);
+                    this.form.physShatter.set(0F);
+                    this.startEdit(this.form);
+                });
+                menu.action(VfxIcons.EXPLOSION, IKey.constant("Cinematic Blast"), () ->
+                {
+                    this.form.physicsMode.set(true);
+                    this.form.pointMode.set(false);
+                    this.form.physExplosionStrength.set(18F);
+                    this.form.physExplosionRadius.set(10F);
+                    this.form.physShatter.set(0.35F);
+                    this.startEdit(this.form);
+                });
+                menu.action(VfxIcons.DESTRUCTION, IKey.constant("Slow-Mo Shatter"), () ->
+                {
+                    this.form.physicsMode.set(true);
+                    this.form.pointMode.set(false);
+                    this.form.physGravity.set(4F);
+                    this.form.physExplosionStrength.set(9F);
+                    this.form.physShatter.set(0.5F);
+                    this.startEdit(this.form);
+                });
+            });
+        }), "Apply a ready-made destruction preset");
+
+        UIButton restoreBlocks = VfxUI.tip(new UIButton(IKey.constant("Restore Blocks"), (b) ->
+            mchorse.bbs_mod.vfx.destruction.DestructionCapture.restoreFormBlocks(this.form)),
+            "Restore captured world blocks back to their original positions");
+
+        this.destructionSection = VfxUI.section("Destruction Essentials", true,
+            presetBtn,
+            VfxUI.tip(this.destruction, "Scrub progress (0 = intact, 1 = settled)"),
+            UI.row(
+                VfxUI.tip(this.pointMode, "Parametric pull/push from point"),
+                VfxUI.tip(this.physicsMode, "Rigid-body Jolt physics bake")),
+            UI.row(VfxUI.tip(this.physRebake, "Clear cache and re-simulate physics"), restoreBlocks),
+            this.physStatus);
+        this.physicsSection = VfxUI.section("Physics Tuning", false,
+            UI.label(IKey.constant("Max duration (s)")), VfxUI.tip(this.physDuration, "Maximum simulated seconds"),
+            UI.label(IKey.constant("Max bodies (0 = all, rest fly ballistic)")), VfxUI.tip(this.physMaxBodies, "Tier-A rigid body cap"),
+            UI.label(IKey.constant("Gravity")), VfxUI.tip(this.physGravity, "Gravity acceleration (negative floats)"),
+            UI.row(
+                VfxUI.tip(this.physFriction, "Surface friction (0..2)"),
+                VfxUI.tip(this.physBounciness, "Restitution bounce (0..1)")),
+            VfxUI.tip(this.physGround, "Collide with infinite flat plane at base"),
+            VfxUI.tip(this.physWorld, "Collide with real world terrain"),
+            UI.label(IKey.constant("World margin (0 = auto)")), VfxUI.tip(this.physWorldMargin, "Extra collider scan radius"));
+        this.explosionSection = VfxUI.section("Explosion", false,
             ((UIDestructionBoxForm) this.editor).explosionGizmo(),
-            UI.label(IKey.constant("Strength")), this.physExplosionStrength,
-            UI.row(this.physExplosionRadius, this.physExplosionCone),
+            UI.label(IKey.constant("Strength")), VfxUI.tip(this.physExplosionStrength, "Radial blast impulse"),
+            UI.row(
+                VfxUI.tip(this.physExplosionRadius, "Blast falloff radius"),
+                VfxUI.tip(this.physExplosionCone, "0 = sphere, 1 = directed cone")),
             UI.label(IKey.constant("Radius / Cone (0 = sphere, 1 = directed)")));
-        this.waveSection = VfxUI.section("Staged collapse",
-            this.physWave,
-            UI.label(IKey.constant("Wave time (s)")), this.physWaveTime,
-            this.physInvertOrder,
-            this.physSupport);
-        this.fractureSection = VfxUI.section("Fracture",
-            UI.label(IKey.constant("Cluster size (1 = off)")), this.physClusterSize,
-            UI.label(IKey.constant("Cluster strength (0 = unbreakable)")), this.physClusterStrength,
-            UI.label(IKey.constant("Sub-block shatter (0..1 of radius)")), this.physShatter,
-            UI.label(IKey.constant("Shatter strength")), this.physShatterStrength);
-        this.directionSection = VfxUI.section("Direction / radial",
+        this.waveSection = VfxUI.section("Staged collapse", false,
+            VfxUI.tip(this.physWave, "Release blocks sequentially in a wave"),
+            UI.label(IKey.constant("Wave time (s)")), VfxUI.tip(this.physWaveTime, "Total wave release span"),
+            VfxUI.tip(this.physInvertOrder, "Release farthest blocks first"),
+            VfxUI.tip(this.physSupport, "Drop unsupported overhangs automatically"));
+        this.fractureSection = VfxUI.section("Fracture", false,
+            UI.label(IKey.constant("Cluster size (1 = off)")), VfxUI.tip(this.physClusterSize, "Glue neighboring blocks into chunks"),
+            UI.label(IKey.constant("Cluster strength (0 = unbreakable)")), VfxUI.tip(this.physClusterStrength, "Break force for clusters"),
+            UI.label(IKey.constant("Sub-block shatter (0..1 of radius)")), VfxUI.tip(this.physShatter, "Split core blocks into 8 octants"),
+            UI.label(IKey.constant("Shatter strength")), VfxUI.tip(this.physShatterStrength, "Octant glue break force"));
+        this.directionSection = VfxUI.section("Direction / radial", false,
             UI.row(this.dirYaw, this.dirPitch), this.dirStrength, this.radialStrength);
-        /* The point's transform editor (X/Y/Z + the gizmo's drag handler) must be in the tree to render —
-         * a detached UIPropTransform never processes its drag, so the gizmo wouldn't move. */
-        this.pointSection = VfxUI.section("Point", ((UIDestructionBoxForm) this.editor).pointGizmo(),
+        this.pointSection = VfxUI.section("Point", false, ((UIDestructionBoxForm) this.editor).pointGizmo(),
             this.pointStrength, this.stagger, this.pointAway, this.invertOrder);
-        this.randomSection = VfxUI.section("Random", UI.row(this.randomAmount, this.seed));
-        this.rotationSection = VfxUI.section("Rotation", this.rotationAmount);
-        this.blocksSection = VfxUI.section("Blocks (debug)", this.count,
+        this.randomSection = VfxUI.section("Random", false, UI.row(this.randomAmount, this.seed));
+        this.rotationSection = VfxUI.section("Rotation", false, this.rotationAmount);
+        this.blocksSection = VfxUI.section("Blocks (debug)", false, this.count,
             UI.label(IKey.constant("Cube size")), this.fillSize, this.fillTest, this.clear);
 
         this.bbsvfx$rebuildOptions();

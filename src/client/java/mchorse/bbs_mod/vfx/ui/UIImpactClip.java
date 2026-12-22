@@ -40,7 +40,10 @@ public class UIImpactClip extends UIClip<ImpactClip>
         "Color Swap (aura)",
         "Manga Speed Lines",
         "Spider-Verse Pop",
-        "White Flash Hit");
+        "White Flash Hit",
+        "Classic B&W (PR #73)",
+        "Inverted Negative (PR #73)",
+        "Manga Halftone");
 
     private static final int[] KF_COLORS = {
         0xFFFF5A5A, 0xFFFFA64D, 0xFFFFE14D, 0xFF9BD34D, 0xFF4DD39B, 0xFF4DC3D3,
@@ -125,6 +128,12 @@ public class UIImpactClip extends UIClip<ImpactClip>
     public UITrackpad flashStarGlow;
     public UITrackpad flashStarRotation;
     public UIColor flashStarColor;
+
+    public UITrackpad outline;
+    public UITrackpad outlineThreshold;
+    public UIColor outlineColor;
+    public UITrackpad halftone;
+    public UITrackpad halftoneScale;
 
     private final FoldState<String> folds = new FoldState<>(true);
     private int colorIdx;
@@ -350,6 +359,21 @@ public class UIImpactClip extends UIClip<ImpactClip>
 
         this.shapesDelay = new UITrackpad((value) -> this.clip.shapesDelay.set(value.floatValue()));
         this.shapesDelay.limit(0F, 20F).tooltip(IKey.constant("Delay scattered shapes by N ticks"));
+
+        this.outline = new UITrackpad((value) -> this.clip.outline.set(value.floatValue()));
+        this.outline.limit(0F, 1F).tooltip(IKey.constant("Sobel ink outline opacity (from PR #73)"));
+
+        this.outlineThreshold = new UITrackpad((value) -> this.clip.outlineThreshold.set(value.floatValue()));
+        this.outlineThreshold.limit(0.05F, 0.95F).tooltip(IKey.constant("Sobel edge detection threshold"));
+
+        this.outlineColor = new UIColor((c) -> this.clip.outlineColor.set(c)).noLabel();
+        this.outlineColor.tooltip(IKey.constant("Ink outline color"));
+
+        this.halftone = new UITrackpad((value) -> this.clip.halftone.set(value.floatValue()));
+        this.halftone.limit(0F, 1F).tooltip(IKey.constant("Manga halftone dot screen-tone overlay"));
+
+        this.halftoneScale = new UITrackpad((value) -> this.clip.halftoneScale.set(value.floatValue()));
+        this.halftoneScale.limit(20F, 400F).increment(10F).tooltip(IKey.constant("Halftone dot grid density"));
     }
 
 
@@ -359,11 +383,18 @@ public class UIImpactClip extends UIClip<ImpactClip>
         super.registerPanels();
 
         this.panels.add(this.preset.marginTop(UIConstants.SECTION_GAP));
-        this.panels.add(VfxUI.section(IKey.constant("Keyframes"), this.editKeyframes));
+        this.panels.add(VfxUI.section(IKey.constant("Essentials"), true,
+            this.editKeyframes,
+            UI.row(this.invert, this.flash, this.grayscale),
+            UI.row(this.threshold, this.silhouette, this.outline),
+            UI.row(this.darkColor, this.lightColor)));
+
+        this.panels.add(VfxUI.section(IKey.constant("Outlines & halftone"), false,
+            UI.row(this.outlineThreshold, this.outlineColor),
+            UI.row(this.halftone, this.halftoneScale)));
 
         this.panels.add(VfxUI.section(
-            IKey.constant("Silhouette / negative space"),
-            UI.row(this.silhouette),
+            IKey.constant("Silhouette / negative space"), false,
             this.target,
             this.palette,
             UI.row(this.silColor, this.bgColor),
@@ -372,43 +403,35 @@ public class UIImpactClip extends UIClip<ImpactClip>
             UI.row(this.silStrokeScale)));
 
         this.panels.add(VfxUI.section(
-            IKey.constant("Ink burst"),
+            IKey.constant("Ink burst"), false,
             UI.row(this.inkBurst, this.inkColor),
             UI.row(this.inkRadius, this.inkInner),
             UI.row(this.inkSpikes, this.inkRough),
             UI.row(this.inkSeed)));
 
         this.panels.add(VfxUI.section(
-            IKey.constant("Shockwave"),
+            IKey.constant("Shockwave"), false,
             UI.row(this.shockwave, this.shockwaveProgress),
             UI.row(this.shockwaveColor),
             UI.row(this.shockwaveRadius, this.shockwaveWidth)));
 
         this.panels.add(VfxUI.section(
-            IKey.constant("Flash star"),
+            IKey.constant("Flash star"), false,
             UI.row(this.flashStar, this.flashStarColor),
             UI.row(this.flashStarSize, this.flashStarWidth),
             UI.row(this.flashStarGlow, this.flashStarRotation)));
 
         this.panels.add(VfxUI.section(
-            IKey.constant("Impact"),
-            UI.row(this.invert, this.flash, this.grayscale)));
-
-        this.panels.add(VfxUI.section(
-            IKey.constant("Threshold"),
-            UI.row(this.threshold, this.thresholdLevel, this.thresholdSoft),
-            UI.row(this.darkColor, this.lightColor)));
-
-        this.panels.add(VfxUI.section(
-            IKey.constant("Chromatic aberration + focus"),
+            IKey.constant("Threshold & Chroma"), false,
+            UI.row(this.thresholdLevel, this.thresholdSoft),
             UI.row(this.chroma, this.focusX, this.focusY)));
 
         this.panels.add(VfxUI.section(
-            IKey.constant("Zoom blur"),
+            IKey.constant("Zoom blur"), false,
             UI.row(this.zoomBlur, this.blurMode)));
 
         this.panels.add(VfxUI.section(
-            IKey.constant("Lines (zoom / vertical / horizontal)"),
+            IKey.constant("Lines (zoom / vertical / horizontal)"), false,
             UI.row(this.linesMode),
             UI.row(this.zoomLines, this.linesCount),
             UI.row(this.linesThickness, this.linesInner),
@@ -416,7 +439,7 @@ public class UIImpactClip extends UIClip<ImpactClip>
             UI.row(this.linesColor)));
 
         this.panels.add(VfxUI.section(
-            IKey.constant("Shapes (stars + ring circles)"),
+            IKey.constant("Shapes (stars + ring circles)"), false,
             UI.row(this.shapes, this.shapesCount, this.shapesSize),
             UI.row(this.shapesSpread, this.shapesDelay),
             UI.row(this.centerStar, this.centerCircle),
@@ -495,6 +518,12 @@ public class UIImpactClip extends UIClip<ImpactClip>
         this.centerCircle.setValue(this.clip.centerCircle.get() != 0F);
         this.shapesColor.setColor(this.clip.shapesColor.get());
         this.shapesDelay.setValue(this.clip.shapesDelay.get());
+
+        this.outline.setValue(this.clip.outline.get());
+        this.outlineThreshold.setValue(this.clip.outlineThreshold.get());
+        this.outlineColor.setColor(this.clip.outlineColor.get());
+        this.halftone.setValue(this.clip.halftone.get());
+        this.halftoneScale.setValue(this.clip.halftoneScale.get());
     }
 
 
@@ -523,8 +552,8 @@ public class UIImpactClip extends UIClip<ImpactClip>
             new KeyframeChannel[]{c.focusXKf, c.focusYKf},
             new String[]{"Focus Y"});
         this.addSection(view, "Full-screen",
-            new KeyframeChannel[]{c.invertKf, c.flashKf, c.grayscaleKf, c.thresholdKf, c.thresholdLevelKf, c.thresholdSoftKf, c.chromaKf},
-            new String[]{"Flash", "Grayscale", "Threshold", "Thr. level", "Thr. soft", "Chroma"});
+            new KeyframeChannel[]{c.invertKf, c.flashKf, c.grayscaleKf, c.thresholdKf, c.thresholdLevelKf, c.thresholdSoftKf, c.chromaKf, c.outlineKf, c.halftoneKf},
+            new String[]{"Flash", "Grayscale", "Threshold", "Thr. level", "Thr. soft", "Chroma", "Outline", "Halftone"});
         this.addSection(view, "Zoom blur",
             new KeyframeChannel[]{c.zoomBlurKf},
             new String[]{});
@@ -591,6 +620,8 @@ public class UIImpactClip extends UIClip<ImpactClip>
         this.clip.shapes.set(0F);
         this.clip.centerStar.set(0F);
         this.clip.centerCircle.set(0F);
+        this.clip.outline.set(0F);
+        this.clip.halftone.set(0F);
     }
 
 
@@ -606,11 +637,49 @@ public class UIImpactClip extends UIClip<ImpactClip>
             case 3 -> this.applyMangaSpeedLinesPreset();
             case 4 -> this.applySpiderVersePopPreset();
             case 5 -> this.applyWhiteFlashHitPreset();
+            case 6 -> this.applyClassicBwPreset();
+            case 7 -> this.applyInvertedNegativePreset();
+            case 8 -> this.applyMangaHalftonePreset();
             default -> {}
         }
 
         this.preset.label = IKey.constant("Preset: " + PRESET_NAMES.get(presetIdx));
         this.fillData();
+    }
+
+
+    private void applyClassicBwPreset()
+    {
+        this.clip.threshold.set(1F);
+        this.clip.thresholdLevel.set(0.5F);
+        this.clip.thresholdSoft.set(0.03F);
+        this.clip.darkColor.set(0x000000);
+        this.clip.lightColor.set(0xFFFFFF);
+        this.clip.outline.set(0.85F);
+        this.clip.outlineThreshold.set(0.22F);
+        this.clip.outlineColor.set(0x000000);
+    }
+
+
+    private void applyInvertedNegativePreset()
+    {
+        this.clip.invert.set(1F);
+        this.clip.outline.set(0.75F);
+        this.clip.outlineColor.set(0xFFFFFF);
+        this.clip.chroma.set(0.25F);
+    }
+
+
+    private void applyMangaHalftonePreset()
+    {
+        this.clip.grayscale.set(1F);
+        this.clip.halftone.set(0.85F);
+        this.clip.halftoneScale.set(160F);
+        this.clip.outline.set(0.9F);
+        this.clip.outlineThreshold.set(0.24F);
+        this.clip.outlineColor.set(0x000000);
+        this.clip.zoomLines.set(0.55F);
+        this.clip.linesCount.set(90F);
     }
 
 

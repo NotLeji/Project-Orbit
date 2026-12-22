@@ -55,46 +55,46 @@ public class UICurveFormPanel extends UIFormPanel<CurveForm>
     {
         super(editor);
 
-        this.color = new UIColor((c) -> this.form.color.set(Color.rgba(c))).withAlpha();
-        this.width = new UITrackpad((v) -> this.form.width.set(v.floatValue()));
+        this.color = VfxUI.tip(new UIColor((c) -> this.form.color.set(Color.rgba(c))).withAlpha(), "Ribbon base color and alpha");
+        this.width = VfxUI.tip(new UITrackpad((v) -> this.form.width.set(v.floatValue())), "Ribbon width in blocks");
         this.width.limit(0.001F, Float.POSITIVE_INFINITY).values(0.01F).increment(0.05F);
-        this.closed = new UIToggle(IKey.constant("Closed"), (b) -> this.form.closed.set(b.getValue()));
-        this.resolution = new UITrackpad((v) -> this.form.resolution.set(v.intValue()));
+        this.closed = VfxUI.tip(new UIToggle(IKey.constant("Closed"), (b) -> this.form.closed.set(b.getValue())), "Connect the last point back to the first point");
+        this.resolution = VfxUI.tip(new UITrackpad((v) -> this.form.resolution.set(v.intValue())), "Spline subdivision segments per span");
         this.resolution.limit(1, 256, true).increment(1);
 
-        this.extrudeSolid = new UIToggle(IKey.constant("Extrude Solid"), (b) -> this.form.extrudeSolid.set(b.getValue()));
-        this.extrudeBlocks = new UIToggle(IKey.constant("Extrude Block"), (b) -> this.form.extrudeBlocks.set(b.getValue()));
+        this.extrudeSolid = VfxUI.tip(new UIToggle(IKey.constant("Extrude Solid"), (b) -> this.form.extrudeSolid.set(b.getValue())), "Render a solid tube/ribbon along the curve");
+        this.extrudeBlocks = VfxUI.tip(new UIToggle(IKey.constant("Extrude Block"), (b) -> this.form.extrudeBlocks.set(b.getValue())), "Stamp Minecraft blocks along the curve path");
         this.extrudeBlock = new UIBlockStateEditor((s) -> this.form.extrudeBlock.set(s));
-        this.extrudeSpacing = new UITrackpad((v) -> this.form.extrudeSpacing.set(v.floatValue()));
+        this.extrudeSpacing = VfxUI.tip(new UITrackpad((v) -> this.form.extrudeSpacing.set(v.floatValue())), "Spacing between extruded blocks");
         this.extrudeSpacing.limit(0.05F, Float.POSITIVE_INFINITY).values(0.1F);
-        this.extrudeScale = new UITrackpad((v) -> this.form.extrudeScale.set(v.floatValue()));
+        this.extrudeScale = VfxUI.tip(new UITrackpad((v) -> this.form.extrudeScale.set(v.floatValue())), "Scale of extruded blocks");
         this.extrudeScale.limit(0.01F, Float.POSITIVE_INFINITY).values(0.05F);
-        this.extrudeAlign = new UIToggle(IKey.constant("Align to curve"), (b) -> this.form.extrudeAlign.set(b.getValue()));
-        this.extrudeConnect = new UIToggle(IKey.constant("Connect (no gaps)"), (b) -> this.form.extrudeConnect.set(b.getValue()));
+        this.extrudeAlign = VfxUI.tip(new UIToggle(IKey.constant("Align to curve"), (b) -> this.form.extrudeAlign.set(b.getValue())), "Rotate extruded blocks to face curve tangent");
+        this.extrudeConnect = VfxUI.tip(new UIToggle(IKey.constant("Connect (no gaps)"), (b) -> this.form.extrudeConnect.set(b.getValue())), "Stretch extruded segments so no gaps appear");
 
-        this.taperEnabled = new UIToggle(IKey.constant("Enable taper"), (b) -> this.form.taperEnabled.set(b.getValue()));
-        this.taperStart = new UITrackpad((v) -> this.form.taperStart.set(v.floatValue()));
+        this.taperEnabled = VfxUI.tip(new UIToggle(IKey.constant("Enable taper"), (b) -> this.form.taperEnabled.set(b.getValue())), "Taper ribbon width at start and end");
+        this.taperStart = VfxUI.tip(new UITrackpad((v) -> this.form.taperStart.set(v.floatValue())), "Start taper fraction (0..1)");
         this.taperStart.limit(0F, 1F).values(0.05F);
-        this.taperEnd = new UITrackpad((v) -> this.form.taperEnd.set(v.floatValue()));
+        this.taperEnd = VfxUI.tip(new UITrackpad((v) -> this.form.taperEnd.set(v.floatValue())), "End taper fraction (0..1)");
         this.taperEnd.limit(0F, 1F).values(0.05F);
-        this.taperCurve = new UIButton(IKey.constant("Linear"), (b) ->
+        this.taperCurve = VfxUI.tip(new UIButton(IKey.constant("Linear"), (b) ->
         {
             int next = (this.form.taperCurve.get() + 1) % TAPER_NAMES.length;
 
             this.form.taperCurve.set(next);
             this.taperCurve.label = IKey.constant(TAPER_NAMES[next]);
-        });
+        }), "Easing curve for taper falloff");
 
-        this.trimStart = new UITrackpad((v) -> this.form.trimStart.set(v.floatValue()));
+        this.trimStart = VfxUI.tip(new UITrackpad((v) -> this.form.trimStart.set(v.floatValue())), "Clip start of the curve (0..1)");
         this.trimStart.limit(0F, 1F).values(0.05F);
-        this.trimEnd = new UITrackpad((v) -> this.form.trimEnd.set(v.floatValue()));
+        this.trimEnd = VfxUI.tip(new UITrackpad((v) -> this.form.trimEnd.set(v.floatValue())), "Clip end of the curve (0..1)");
         this.trimEnd.limit(0F, 1F).values(0.05F);
 
         this.pointsList = new UIStringList((l) -> this.onPickPoint());
         this.pointsList.background().h(UIStringList.DEFAULT_HEIGHT * 6);
-        this.addPoint = new UIButton(IKey.constant("Add point"), (b) -> this.addPoint());
-        this.removePoint = new UIButton(IKey.constant("Remove"), (b) -> this.removePoint());
-        this.pointWidth = new UITrackpad((v) ->
+        this.addPoint = VfxUI.tip(new UIButton(IKey.constant("Add point"), (b) -> this.addPoint()), "Append a control point along the path");
+        this.removePoint = VfxUI.tip(new UIButton(IKey.constant("Remove"), (b) -> this.removePoint()), "Delete the selected control point");
+        this.pointWidth = VfxUI.tip(new UITrackpad((v) ->
         {
             CurvePoint point = this.selectedPoint();
 
@@ -102,17 +102,19 @@ public class UICurveFormPanel extends UIFormPanel<CurveForm>
             {
                 point.width.set(v.floatValue());
             }
-        });
+        }), "Per-point ribbon width multiplier");
         this.pointWidth.limit(0.001F, Float.POSITIVE_INFINITY).values(0.05F);
         this.pointWidthLabel = UI.label(IKey.constant("Point width"));
 
-        this.options.add(VfxUI.section("Curve", this.color, this.width, this.closed, this.resolution));
-        this.options.add(VfxUI.section("Extrude", this.extrudeSolid, this.extrudeBlocks, this.extrudeBlock,
-            UI.row(this.extrudeSpacing, this.extrudeScale), UI.row(this.extrudeAlign, this.extrudeConnect)));
-        this.options.add(VfxUI.section("Taper", this.taperEnabled, UI.row(this.taperStart, this.taperEnd), this.taperCurve));
-        this.options.add(VfxUI.section("Trim", UI.row(this.trimStart, this.trimEnd)));
-        this.options.add(VfxUI.section("Points", UI.row(this.addPoint, this.removePoint), this.pointsList,
+        this.options.add(VfxUI.section("Curve (Essentials)", true,
+            UI.label(IKey.constant("Tip: Add Follow Curve clip on Camera -> pick this actor -> keyframe Offset 0..1")),
+            this.color, this.width, this.closed, this.resolution));
+        this.options.add(VfxUI.section("Points", true, UI.row(this.addPoint, this.removePoint), this.pointsList,
             ((UICurveForm) this.editor).pointGizmo(), this.pointWidthLabel, this.pointWidth));
+        this.options.add(VfxUI.section("Extrude (Advanced)", false, this.extrudeSolid, this.extrudeBlocks, this.extrudeBlock,
+            UI.row(this.extrudeSpacing, this.extrudeScale), UI.row(this.extrudeAlign, this.extrudeConnect)));
+        this.options.add(VfxUI.section("Taper (Advanced)", false, this.taperEnabled, UI.row(this.taperStart, this.taperEnd), this.taperCurve));
+        this.options.add(VfxUI.section("Trim (Advanced)", false, UI.row(this.trimStart, this.trimEnd)));
     }
 
 

@@ -118,41 +118,34 @@ public class UIWindFormPanel extends UIFormPanel<WindForm>
             }
         });
 
-        this.vortexSection = VfxUI.section("Vortex (funnel)",
-            UI.label(IKey.constant("Core radius / flare")), UI.row(this.coreRadius, this.funnelFlare),
-            UI.label(IKey.constant("Funnel height")), this.funnelHeight,
-            UI.label(IKey.constant("Swirl / updraft / suction")), UI.row(this.swirl, this.updraft, this.suction));
+        this.vortexSection = VfxUI.section("Vortex (funnel)", false,
+            UI.label(IKey.constant("Core radius / flare")), UI.row(
+                VfxUI.tip(this.coreRadius, "Funnel radius at ground"),
+                VfxUI.tip(this.funnelFlare, "How wide the funnel opens toward the top")),
+            UI.label(IKey.constant("Funnel height")), VfxUI.tip(this.funnelHeight, "Funnel height in blocks"),
+            UI.label(IKey.constant("Swirl / updraft / suction")), UI.row(
+                VfxUI.tip(this.swirl, "Leaf swirl speed"),
+                VfxUI.tip(this.updraft, "Leaf lift speed"),
+                VfxUI.tip(this.suction, "Inward pull toward funnel core")));
 
-        this.progress = new UITrackpad((v) -> this.form.progress.set(v.floatValue()));
+        this.progress = VfxUI.tip(new UITrackpad((v) -> this.form.progress.set(v.floatValue())), "Timeline progress (0..1)");
         this.progress.limit(0F, 1F).values(0.01F);
-        this.opacity = new UITrackpad((v) -> this.form.opacity.set(v.floatValue()));
+        this.opacity = VfxUI.tip(new UITrackpad((v) -> this.form.opacity.set(v.floatValue())), "Overall wind opacity");
         this.opacity.limit(0F, 1F).values(0.01F);
-        this.duration = new UITrackpad((v) -> this.form.duration.set(v.floatValue()));
+        this.duration = VfxUI.tip(new UITrackpad((v) -> this.form.duration.set(v.floatValue())), "Loop duration in seconds");
         this.duration.limit(0.1F, 600F).values(0.1F);
 
-        this.windSection = VfxUI.section("Wind",
-            this.scan,
-            UI.label(IKey.constant("Scan range (blocks)")), this.scanRadius,
-            UI.label(IKey.constant("Field type")), this.windType, this.preset,
-            UI.label(IKey.constant("Strength")), this.strength,
-            UI.label(IKey.constant("Streaks / leaves / dust")), UI.row(this.streaks, this.leaves, this.dust),
-            UI.label(IKey.constant("Wind colour")), this.color);
-
-        this.directionSection = VfxUI.section("Direction",
-            UI.label(IKey.constant("Wind direction angle (0-360)")), this.windAngle,
-            ((UIWindForm) this.editor).pointGizmo());
-
-        this.sway = new UIToggle(IKey.constant("Sway foliage (film only)"), (b) ->
+        this.sway = VfxUI.tip(new UIToggle(IKey.constant("Sway foliage (film only)"), (b) ->
         {
             if (this.form != null)
             {
                 this.form.sway.set(b.getValue());
             }
-        });
-        this.swayAmount = new UITrackpad((v) -> this.form.swayAmount.set(v.floatValue()));
+        }), "Replace nearby trees/plants with swaying proxy geometry");
+        this.swayAmount = VfxUI.tip(new UITrackpad((v) -> this.form.swayAmount.set(v.floatValue())), "Maximum foliage bend angle in degrees");
         this.swayAmount.limit(0F, 45F).values(0.5F);
 
-        this.restore = new UIButton(IKey.constant("Restore foliage"), (b) ->
+        this.restore = VfxUI.tip(new UIButton(IKey.constant("Restore foliage"), (b) ->
         {
             if (this.form != null)
             {
@@ -161,14 +154,30 @@ public class UIWindFormPanel extends UIFormPanel<WindForm>
             }
 
             WindFoliage.restore();
-        });
+        }), "Restore swapped world foliage blocks back to vanilla");
 
-        this.swaySection = VfxUI.section("Foliage sway",
-            this.sway,
-            UI.label(IKey.constant("Sway amount (deg)")), this.swayAmount,
+        this.windSection = VfxUI.section("Wind Essentials", true,
+            VfxUI.tip(this.scan, "Scan surrounding trees and plants for wind sway"),
+            UI.label(IKey.constant("Scan range (blocks)")), VfxUI.tip(this.scanRadius, "Wind cylinder radius in blocks"),
+            UI.label(IKey.constant("Field type")), VfxUI.tip(this.windType, "Switch Directional, Storm, or Tornado"),
+            VfxUI.tip(this.preset, "Apply default values for selected field type"),
+            UI.label(IKey.constant("Strength")), VfxUI.tip(this.strength, "Wind force multiplier"),
+            UI.label(IKey.constant("Wind colour")), VfxUI.tip(this.color, "Volumetric streak tint color"),
             this.restore);
 
-        this.timelineSection = VfxUI.section("Timeline",
+        this.directionSection = VfxUI.section("Direction", false,
+            UI.label(IKey.constant("Wind direction angle (0-360)")), VfxUI.tip(this.windAngle, "Horizontal compass angle"),
+            ((UIWindForm) this.editor).pointGizmo());
+
+        this.swaySection = VfxUI.section("Streaks & Foliage", false,
+            UI.label(IKey.constant("Streaks / leaves / dust")), UI.row(
+                VfxUI.tip(this.streaks, "Volumetric air streak density"),
+                VfxUI.tip(this.leaves, "Drifting leaf particle density"),
+                VfxUI.tip(this.dust, "Low ground dust haze density")),
+            this.sway,
+            UI.label(IKey.constant("Sway amount (deg)")), this.swayAmount);
+
+        this.timelineSection = VfxUI.section("Timeline", false,
             UI.label(IKey.constant("Progress / opacity")), UI.row(this.progress, this.opacity),
             UI.label(IKey.constant("Duration (s)")), this.duration);
 

@@ -434,6 +434,13 @@ public class DestructionPhysics
     }
 
 
+    /** Public wrapper for headless physics regression tests. */
+    public static Bake simulateForTest(BakeInput in)
+    {
+        return simulate(in);
+    }
+
+
     /** Blocking Jolt simulation, worker thread only. */
     private static Bake simulate(BakeInput in)
     {

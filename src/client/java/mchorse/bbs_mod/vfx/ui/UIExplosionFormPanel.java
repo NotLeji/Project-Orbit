@@ -92,7 +92,7 @@ public class UIExplosionFormPanel extends UIDestructionBoxFormPanel
         this.windHold = new UITrackpad((v) -> this.explosion().windHold.set(v.floatValue()));
         this.windHold.limit(0F, 15F).values(0.25F);
 
-        this.windSection = VfxUI.section("Wind",
+        this.windSection = VfxUI.section("Wind", false,
             UI.label(IKey.constant("Blast shove / front speed (bl/s)")),
             UI.row(this.windStrength, this.windFrontSpeed),
             UI.label(IKey.constant("Punch decay (s) / blast wind hold (s)")),
@@ -114,7 +114,7 @@ public class UIExplosionFormPanel extends UIDestructionBoxFormPanel
         this.mushroomScale = new UITrackpad((v) -> this.explosion().mushroomScale.set(v.floatValue()));
         this.mushroomScale.limit(0F, 5F).values(0.1F);
 
-        this.fireSection = VfxUI.section("Fire & smoke",
+        this.fireSection = VfxUI.section("Fire & smoke", false,
             UI.label(IKey.constant("Ignited blocks (0 = off) / burn time (s)")),
             UI.row(this.fireCount, this.fireDuration),
             UI.label(IKey.constant("Flame size / smoke scale")),
@@ -190,7 +190,7 @@ public class UIExplosionFormPanel extends UIDestructionBoxFormPanel
         this.windStreaksUI = new UITrackpad((v) -> this.explosion().windStreaks.set(v.floatValue()));
         this.windStreaksUI.limit(0F, 5F).values(0.1F);
 
-        this.worldSection = VfxUI.section("World reaction",
+        this.worldSection = VfxUI.section("World reaction", false,
             UI.label(IKey.constant("World reach (blocks)")), this.worldReach,
             UI.label(IKey.constant("Ground wave / lingering haze")),
             UI.row(this.groundWave, this.hazeScale),
@@ -217,7 +217,7 @@ public class UIExplosionFormPanel extends UIDestructionBoxFormPanel
         this.bendLeaves = new UITrackpad((v) -> this.explosion().bendLeaves.set(v.floatValue()));
         this.bendLeaves.limit(0F, 3F).values(0.1F);
 
-        this.bendSection = VfxUI.section("Environment bend",
+        this.bendSection = VfxUI.section("Environment bend", false,
             UI.label(IKey.constant("Scan range (rescan to apply)")), this.bendScanRadius,
             rescanFoliage,
             UI.label(IKey.constant("Sway reach / amount (deg)")),

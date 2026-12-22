@@ -40,7 +40,7 @@ public class UIFollowCurveClip extends UIClip<FollowCurveClip>
     {
         super.registerUI();
 
-        this.selector = new UIButton(IKey.constant("Curve actor"), (b) ->
+        this.selector = VfxUI.tip(new UIButton(IKey.constant("Curve actor"), (b) ->
         {
             UIFilmPanel panel = this.getParent(UIFilmPanel.class);
 
@@ -49,9 +49,10 @@ public class UIFollowCurveClip extends UIClip<FollowCurveClip>
                 UIAnchorKeyframeFactory.displayActors(this.getContext(), panel.getController().getEntities(),
                     this.clip.selector.get(), (i) -> this.clip.selector.set(i));
             }
-        });
+        }), "Pick the replay actor holding a 3D Curve form to follow");
 
-        this.align = new UIToggle(IKey.constant("Align to curve"), (b) -> this.clip.align.set(b.getValue()));
+        this.align = VfxUI.tip(new UIToggle(IKey.constant("Align to curve"), (b) -> this.clip.align.set(b.getValue())),
+            "Rotate camera forward along the curve tangent direction");
         this.offset = new UIPointModule(this.editor, IKey.constant("Offset")).contextMenu();
 
         /* Keyframe editor for the along-curve offset (embedded into the timeline area on Edit). */
@@ -62,13 +63,13 @@ public class UIFollowCurveClip extends UIClip<FollowCurveClip>
         this.keyframes.view.single().duration(() -> this.clip.duration.get());
         this.keyframes.setUndoId("bbs_follow_curve_progress");
 
-        this.edit = new UIButton(IKey.constant("Edit offset keyframes"), (b) ->
+        this.edit = VfxUI.tip(new UIButton(IKey.constant("Edit offset keyframes"), (b) ->
         {
             this.editor.embedView(this.keyframes);
             this.keyframes.view.resetView();
             this.keyframes.view.editSheet(this.keyframes.view.getGraph().getSheets().get(0));
             this.keyframes.view.getGraph().clearSelection();
-        });
+        }), "Animate progress along the curve (0 = start, 1 = end)");
     }
 
 
@@ -77,9 +78,10 @@ public class UIFollowCurveClip extends UIClip<FollowCurveClip>
     {
         super.registerPanels();
 
-        this.panels.add(VfxUI.section(IKey.constant("Follow curve"), this.selector, this.align));
-        this.panels.add(this.offset.marginTop(UIConstants.SECTION_GAP));
-        this.panels.add(VfxUI.section(IKey.constant("Offset along curve"), this.edit));
+        this.panels.add(VfxUI.section(IKey.constant("Follow curve"),
+            mchorse.bbs_mod.ui.utils.UI.label(IKey.constant("1. Pick Curve actor  2. Keyframe offset 0 -> 1")),
+            this.selector, this.align, this.edit));
+        this.panels.add(VfxUI.section(IKey.constant("Camera offset"), false, this.offset));
     }
 
 

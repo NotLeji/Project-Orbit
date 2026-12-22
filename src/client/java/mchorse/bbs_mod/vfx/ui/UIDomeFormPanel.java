@@ -125,73 +125,128 @@ public class UIDomeFormPanel extends UIFormPanel<DomeForm>
         this.ringWidth = new UITrackpad((v) -> this.form.ringWidth.set(v.floatValue()));
         this.ringWidth.limit(0.05F, Float.POSITIVE_INFINITY).values(0.05F);
 
-        this.options.add(VfxUI.section("Dome",
-            UI.label(IKey.constant("Progress / opacity")), UI.row(this.progress, this.opacity),
-            UI.label(IKey.constant("Duration (s)")), this.duration,
-            UI.label(IKey.constant("Max radius / expand span")), UI.row(this.maxRadius, this.expandAt),
-            UI.label(IKey.constant("Impact at / lull (progress)")), UI.row(this.impactAt, this.lull),
-            UI.label(IKey.constant("Height scale")), this.heightScale));
+        this.options.add(VfxUI.tip(new UIButton(IKey.constant("Preset..."), (b) ->
+        {
+            b.getContext().replaceContextMenu((menu) ->
+            {
+                menu.action(VfxIcons.DOME, IKey.constant("Shockwave"), () ->
+                {
+                    this.form.maxRadius.set(16F);
+                    this.form.beamTail.set(true);
+                    this.form.baseRing.set(true);
+                    this.form.cracks.set(false);
+                    this.form.smoke.set(false);
+                    this.startEdit(this.form);
+                });
+                menu.action(VfxIcons.DOME, IKey.constant("Domain Barrier"), () ->
+                {
+                    this.form.maxRadius.set(24F);
+                    this.form.beamTail.set(false);
+                    this.form.baseRing.set(true);
+                    this.form.fill.set(0.45F);
+                    this.form.rimPower.set(2.5F);
+                    this.startEdit(this.form);
+                });
+                menu.action(VfxIcons.DOME, IKey.constant("Collapse"), () ->
+                {
+                    this.form.maxRadius.set(30F);
+                    this.form.cracks.set(true);
+                    this.form.smoke.set(true);
+                    this.form.destruction.set(true);
+                    this.startEdit(this.form);
+                });
+            });
+        }), "Apply a ready-made dome preset"));
 
-        this.options.add(VfxUI.section("Beam tail & impact",
-            this.beamTail,
+        UIButton restoreBlocks = VfxUI.tip(new UIButton(IKey.constant("Restore Blocks"), (b) ->
+            DestructionCapture.restoreFormBlocks(this.form)),
+            "Restore captured world blocks back to their original positions");
+
+        this.options.add(VfxUI.section("Dome Essentials", true,
+            UI.label(IKey.constant("Progress / opacity")), UI.row(
+                VfxUI.tip(this.progress, "Animation progress (0..1)"),
+                VfxUI.tip(this.opacity, "Overall dome opacity")),
+            UI.label(IKey.constant("Max radius")), VfxUI.tip(this.maxRadius, "Maximum dome radius in blocks"),
+            UI.label(IKey.constant("Body / rim colour")), UI.row(
+                VfxUI.tip(this.color, "Inner dome energy color"),
+                VfxUI.tip(this.rimColor, "Fresnel edge highlight color")),
+            restoreBlocks));
+
+        this.options.add(VfxUI.section("Timing & beam tail", false,
+            UI.label(IKey.constant("Duration (s)")), VfxUI.tip(this.duration, "Total duration in seconds"),
+            UI.label(IKey.constant("Expand span")), VfxUI.tip(this.expandAt, "Progress fraction spent expanding"),
+            UI.label(IKey.constant("Impact at / lull (progress)")), UI.row(
+                VfxUI.tip(this.impactAt, "When incoming beam hits ground"),
+                VfxUI.tip(this.lull, "Brief pause before dome expands")),
+            UI.label(IKey.constant("Height scale")), VfxUI.tip(this.heightScale, "Vertical dome stretch"),
+            VfxUI.tip(this.beamTail, "Show vertical beam leading into the dome"),
             UI.label(IKey.constant("Beam height / radius")), UI.row(this.beamHeight, this.beamRadius),
             UI.label(IKey.constant("Beam fade span")), this.beamFade,
-            this.impactBurst));
+            VfxUI.tip(this.impactBurst, "Burst sparks when beam strikes")));
 
-        this.options.add(VfxUI.section("Energy look",
-            UI.label(IKey.constant("Body / rim colour")), UI.row(this.color, this.rimColor),
-            UI.label(IKey.constant("Rim power / fill")), UI.row(this.rimPower, this.fill),
-            UI.label(IKey.constant("Turbulence / swirl speed")), UI.row(this.turbulence, this.swirlSpeed),
-            UI.label(IKey.constant("Lightning arcs / dust")), UI.row(this.lightning, this.dust),
+        this.options.add(VfxUI.section("Energy look", false,
+            UI.label(IKey.constant("Rim power / fill")), UI.row(
+                VfxUI.tip(this.rimPower, "Edge fresnel sharpness"),
+                VfxUI.tip(this.fill, "Interior fill opacity")),
+            UI.label(IKey.constant("Turbulence / swirl speed")), UI.row(
+                VfxUI.tip(this.turbulence, "Surface noise distortion"),
+                VfxUI.tip(this.swirlSpeed, "Energy swirl speed")),
+            UI.label(IKey.constant("Lightning arcs / dust")), UI.row(
+                VfxUI.tip(this.lightning, "Arc count around dome"),
+                VfxUI.tip(this.dust, "Ground dust particle count")),
             UI.label(IKey.constant("White-out flash / fade")), UI.row(this.flash, this.flashFade),
             UI.label(IKey.constant("Segments / rings (mesh)")), UI.row(this.segments, this.ringsRes)));
 
-        this.options.add(VfxUI.section("Shockwave ring",
-            this.baseRing,
-            UI.label(IKey.constant("Ring width (blocks)")), this.ringWidth));
+        this.options.add(VfxUI.section("Shockwave ring", false,
+            VfxUI.tip(this.baseRing, "Render ground ring around dome perimeter"),
+            UI.label(IKey.constant("Ring width (blocks)")), VfxUI.tip(this.ringWidth, "Ground ring width")));
 
-        this.cracks = new UIToggle(IKey.constant("Ground cracks"), (b) -> this.form.cracks.set(b.getValue()));
-        this.crackColor = new UIColor((c) -> this.form.crackColor.set(Color.rgba(c)));
-        this.crackReach = new UITrackpad((v) -> this.form.crackReach.set(v.floatValue()));
+        this.cracks = VfxUI.tip(new UIToggle(IKey.constant("Ground cracks"), (b) -> this.form.cracks.set(b.getValue())),
+            "Render volumetric glowing ground fissures");
+        this.crackColor = VfxUI.tip(new UIColor((c) -> this.form.crackColor.set(Color.rgba(c))), "Glow color of cracks");
+        this.crackReach = VfxUI.tip(new UITrackpad((v) -> this.form.crackReach.set(v.floatValue())), "Crack reach multiplier");
         this.crackReach.limit(0.05F, 4F).values(0.05F);
-        this.crackScale = new UITrackpad((v) -> this.form.crackScale.set(v.floatValue()));
+        this.crackScale = VfxUI.tip(new UITrackpad((v) -> this.form.crackScale.set(v.floatValue())), "Crack pattern frequency");
         this.crackScale.limit(0.02F, 2F).values(0.01F);
-        this.crackGlow = new UITrackpad((v) -> this.form.crackGlow.set(v.floatValue()));
+        this.crackGlow = VfxUI.tip(new UITrackpad((v) -> this.form.crackGlow.set(v.floatValue())), "Emissive glow intensity");
         this.crackGlow.limit(0F, 8F).values(0.05F);
-        this.crackDepth = new UITrackpad((v) -> this.form.crackDepth.set(v.floatValue()));
+        this.crackDepth = VfxUI.tip(new UITrackpad((v) -> this.form.crackDepth.set(v.floatValue())), "Parallax depth in blocks");
         this.crackDepth.limit(1F, 32F).values(0.5F);
 
-        this.options.add(VfxUI.section("Ground cracks",
+        this.options.add(VfxUI.section("Ground cracks", false,
             this.cracks,
             UI.label(IKey.constant("Magma colour")), this.crackColor,
             UI.label(IKey.constant("Reach (x radius) / pattern scale")), UI.row(this.crackReach, this.crackScale),
             UI.label(IKey.constant("Glow / depth (blocks)")), UI.row(this.crackGlow, this.crackDepth)));
 
-        this.smoke = new UIToggle(IKey.constant("Rising smoke"), (b) -> this.form.smoke.set(b.getValue()));
-        this.smokeColor = new UIColor((c) -> this.form.smokeColor.set(Color.rgba(c)));
-        this.smokeHeight = new UITrackpad((v) -> this.form.smokeHeight.set(v.floatValue()));
+        this.smoke = VfxUI.tip(new UIToggle(IKey.constant("Rising smoke"), (b) -> this.form.smoke.set(b.getValue())),
+            "Render volumetric rising smoke around dome");
+        this.smokeColor = VfxUI.tip(new UIColor((c) -> this.form.smokeColor.set(Color.rgba(c))), "Smoke color");
+        this.smokeHeight = VfxUI.tip(new UITrackpad((v) -> this.form.smokeHeight.set(v.floatValue())), "Smoke column height");
         this.smokeHeight.limit(1F, 96F).values(0.5F);
-        this.smokeDensity = new UITrackpad((v) -> this.form.smokeDensity.set(v.floatValue()));
+        this.smokeDensity = VfxUI.tip(new UITrackpad((v) -> this.form.smokeDensity.set(v.floatValue())), "Smoke opacity density");
         this.smokeDensity.limit(0F, 4F).values(0.05F);
-        this.smokeScale = new UITrackpad((v) -> this.form.smokeScale.set(v.floatValue()));
+        this.smokeScale = VfxUI.tip(new UITrackpad((v) -> this.form.smokeScale.set(v.floatValue())), "Noise wisp scale");
         this.smokeScale.limit(0.02F, 1F).values(0.01F);
-        this.smokeRise = new UITrackpad((v) -> this.form.smokeRise.set(v.floatValue()));
+        this.smokeRise = VfxUI.tip(new UITrackpad((v) -> this.form.smokeRise.set(v.floatValue())), "Smoke upward speed");
         this.smokeRise.limit(0F, 4F).values(0.05F);
 
-        this.options.add(VfxUI.section("Rising smoke",
+        this.options.add(VfxUI.section("Rising smoke", false,
             this.smoke,
             UI.label(IKey.constant("Smoke colour")), this.smokeColor,
             UI.label(IKey.constant("Height / density")), UI.row(this.smokeHeight, this.smokeDensity),
             UI.label(IKey.constant("Wisp scale / rise speed")), UI.row(this.smokeScale, this.smokeRise)));
 
-        this.destruction = new UIToggle(IKey.constant("Level the world"), (b) -> this.form.destruction.set(b.getValue()));
-        this.clearSpan = new UITrackpad((v) -> this.form.clearSpan.set(v.floatValue()));
+        this.destruction = VfxUI.tip(new UIToggle(IKey.constant("Level the world"), (b) -> this.form.destruction.set(b.getValue())),
+            "Show captured razed blocks flying outward with the front");
+        this.clearSpan = VfxUI.tip(new UITrackpad((v) -> this.form.clearSpan.set(v.floatValue())),
+            "Blocks cleared ahead of expanding dome edge");
         this.clearSpan.limit(0.5F, 32F).values(0.1F);
 
-        UIButton recut = new UIButton(IKey.constant("Re-cut world to radius"),
-            (b) -> DestructionCapture.recutDome(this.form));
+        UIButton recut = VfxUI.tip(new UIButton(IKey.constant("Re-cut world to radius"),
+            (b) -> DestructionCapture.recutDome(this.form)), "Restore old cut and re-capture at current Max radius");
 
-        this.options.add(VfxUI.section("Destruction",
+        this.options.add(VfxUI.section("Destruction", false,
             this.destruction,
             UI.label(IKey.constant("Clear span (blocks past front)")), this.clearSpan,
             recut));

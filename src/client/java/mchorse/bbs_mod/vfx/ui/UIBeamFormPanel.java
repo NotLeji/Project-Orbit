@@ -3,6 +3,7 @@ package mchorse.bbs_mod.vfx.ui;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIForm;
 import mchorse.bbs_mod.ui.forms.editors.panels.UIFormPanel;
+import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
 import mchorse.bbs_mod.ui.framework.elements.input.UIColor;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
@@ -102,36 +103,101 @@ public class UIBeamFormPanel extends UIFormPanel<BeamForm>
         this.groundRadius = new UITrackpad((v) -> this.form.groundRadius.set(v.floatValue()));
         this.groundRadius.limit(0F, Float.POSITIVE_INFINITY).values(0.25F);
 
-        this.options.add(VfxUI.section("Beam",
-            UI.label(IKey.constant("Progress / opacity")), UI.row(this.progress, this.opacity),
-            UI.label(IKey.constant("Duration (s) / strands")), UI.row(this.duration, this.strands),
-            UI.label(IKey.constant("Height / radius")), UI.row(this.height, this.radius),
-            this.fromSky,
-            UI.label(IKey.constant("Softness (edge blur)")), this.softness,
-            UI.label(IKey.constant("Core / rim colour")), UI.row(this.color, this.rimColor)));
+        this.options.add(VfxUI.tip(new UIButton(IKey.constant("Preset..."), (b) ->
+        {
+            b.getContext().replaceContextMenu((menu) ->
+            {
+                menu.action(VfxIcons.BEAM, IKey.constant("Orbital Strike"), () ->
+                {
+                    this.form.direction.set(1);
+                    this.form.height.set(48F);
+                    this.form.radius.set(1.2F);
+                    this.form.helix.set(true);
+                    this.form.rings.set(8);
+                    this.form.destruction.set(false);
+                    this.startEdit(this.form);
+                });
+                menu.action(VfxIcons.BEAM, IKey.constant("Ground Erupt"), () ->
+                {
+                    this.form.direction.set(0);
+                    this.form.height.set(28F);
+                    this.form.radius.set(0.9F);
+                    this.form.helix.set(true);
+                    this.form.rings.set(6);
+                    this.form.destruction.set(false);
+                    this.startEdit(this.form);
+                });
+                menu.action(VfxIcons.BEAM, IKey.constant("Devouring"), () ->
+                {
+                    this.form.direction.set(1);
+                    this.form.height.set(40F);
+                    this.form.radius.set(2.0F);
+                    this.form.destruction.set(true);
+                    this.form.destructRadius.set(10F);
+                    this.startEdit(this.form);
+                });
+            });
+        }), "Apply a ready-made beam preset"));
 
-        this.options.add(VfxUI.section("Helix", this.helix,
-            UI.label(IKey.constant("Count / radius (x beam)")), UI.row(this.helixCount, this.helixRadius),
-            UI.label(IKey.constant("Turns / thickness")), UI.row(this.helixTurns, this.helixThickness),
-            UI.label(IKey.constant("Spin (turns/s)")), this.helixSpin));
+        UIButton restoreBlocks = VfxUI.tip(new UIButton(IKey.constant("Restore Blocks"), (b) ->
+            mchorse.bbs_mod.vfx.destruction.DestructionCapture.restoreFormBlocks(this.form)),
+            "Restore captured world blocks back to their original positions");
 
-        this.options.add(VfxUI.section("Rings",
-            UI.label(IKey.constant("Count / max radius (x beam)")), UI.row(this.rings, this.ringMax),
-            UI.label(IKey.constant("Rise (bl/s) / thickness")), UI.row(this.ringRise, this.ringThickness)));
-
-        this.options.add(VfxUI.section("Sparks & glow",
-            UI.label(IKey.constant("Dashes / rise speed")), UI.row(this.dashes, this.dashSpeed),
-            UI.label(IKey.constant("Ground glow radius")), this.groundRadius));
-
-        this.destruction = new UIToggle(IKey.constant("Devour terrain"), (b) -> this.form.destruction.set(b.getValue()));
-        this.destructRadius = new UITrackpad((v) -> this.form.destructRadius.set(v.floatValue()));
+        this.destruction = VfxUI.tip(new UIToggle(IKey.constant("Devour terrain"), (b) -> this.form.destruction.set(b.getValue())),
+            "Pull captured world blocks upward into the beam");
+        this.destructRadius = VfxUI.tip(new UITrackpad((v) -> this.form.destructRadius.set(v.floatValue())),
+            "Radius around beam center to devour");
         this.destructRadius.limit(1F, 64F).increment(1);
-        this.destructDepth = new UITrackpad((v) -> this.form.destructDepth.set(v.floatValue()));
+        this.destructDepth = VfxUI.tip(new UITrackpad((v) -> this.form.destructDepth.set(v.floatValue())),
+            "Maximum crater depth in blocks");
         this.destructDepth.limit(1F, 32F).increment(1);
-        this.impactAt = new UITrackpad((v) -> this.form.impactAt.set(v.floatValue()));
+        this.impactAt = VfxUI.tip(new UITrackpad((v) -> this.form.impactAt.set(v.floatValue())),
+            "Normalized progress (0..1) when beam hits the ground");
         this.impactAt.limit(0F, 1F).values(0.01F);
 
-        this.options.add(VfxUI.section("Destruction",
+        this.options.add(VfxUI.section("Beam Essentials", true,
+            UI.label(IKey.constant("Progress / opacity")), UI.row(
+                VfxUI.tip(this.progress, "Animation progress (0..1)"),
+                VfxUI.tip(this.opacity, "Overall beam opacity")),
+            UI.label(IKey.constant("Height / radius")), UI.row(
+                VfxUI.tip(this.height, "Beam length in blocks"),
+                VfxUI.tip(this.radius, "Core beam radius in blocks")),
+            VfxUI.tip(this.fromSky, "Fire downward from sky instead of erupting upward"),
+            UI.label(IKey.constant("Core / rim colour")), UI.row(
+                VfxUI.tip(this.color, "Hot inner core color"),
+                VfxUI.tip(this.rimColor, "Outer glow/rim color")),
+            restoreBlocks));
+
+        this.options.add(VfxUI.section("Timing & Core", false,
+            UI.label(IKey.constant("Duration (s) / strands")), UI.row(
+                VfxUI.tip(this.duration, "Total duration in seconds"),
+                VfxUI.tip(this.strands, "Number of internal energy ribbons")),
+            UI.label(IKey.constant("Softness (edge blur)")), VfxUI.tip(this.softness, "Volumetric edge softness")));
+
+        this.options.add(VfxUI.section("Helix", false, VfxUI.tip(this.helix, "Enable spiraling helix ribbons"),
+            UI.label(IKey.constant("Count / radius (x beam)")), UI.row(
+                VfxUI.tip(this.helixCount, "Number of helix strands"),
+                VfxUI.tip(this.helixRadius, "Helix orbit radius multiplier")),
+            UI.label(IKey.constant("Turns / thickness")), UI.row(
+                VfxUI.tip(this.helixTurns, "Number of spirals along height"),
+                VfxUI.tip(this.helixThickness, "Helix ribbon thickness")),
+            UI.label(IKey.constant("Spin (turns/s)")), VfxUI.tip(this.helixSpin, "Helix rotation speed")));
+
+        this.options.add(VfxUI.section("Rings", false,
+            UI.label(IKey.constant("Count / max radius (x beam)")), UI.row(
+                VfxUI.tip(this.rings, "Shockwave ring count"),
+                VfxUI.tip(this.ringMax, "Maximum expanded ring radius")),
+            UI.label(IKey.constant("Rise (bl/s) / thickness")), UI.row(
+                VfxUI.tip(this.ringRise, "Ring travel speed"),
+                VfxUI.tip(this.ringThickness, "Ring thickness"))));
+
+        this.options.add(VfxUI.section("Sparks & glow", false,
+            UI.label(IKey.constant("Dashes / rise speed")), UI.row(
+                VfxUI.tip(this.dashes, "Rising energy spark count"),
+                VfxUI.tip(this.dashSpeed, "Spark vertical speed")),
+            UI.label(IKey.constant("Ground glow radius")), VfxUI.tip(this.groundRadius, "Impact glow circle radius")));
+
+        this.options.add(VfxUI.section("Devour terrain", false,
             this.destruction,
             UI.label(IKey.constant("Radius / crater depth")), UI.row(this.destructRadius, this.destructDepth),
             UI.label(IKey.constant("Impact at (progress)")), this.impactAt));
