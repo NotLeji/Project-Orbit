@@ -65,6 +65,12 @@ uniform float CenterCircle;
 uniform vec3 ShapesColor;
 
 uniform float Aspect;
+uniform float Outline;
+uniform float OutlineThreshold;
+uniform vec3 OutlineColor;
+uniform float Halftone;
+uniform float HalftoneScale;
+uniform vec2 TexelSize;
 
 in vec2 texCoord;
 
@@ -482,9 +488,44 @@ void main()
     float l = dot(col, LUMA);
     col = mix(col, vec3(l), clamp(Grayscale, 0.0, 1.0));
 
+    // Halftone manga screen-tone overlay (combines with duotone, grayscale, silhouette, and outlines).
+    if (Halftone > 0.001)
+    {
+        vec2 hUv = (texCoord - 0.5) * vec2(Aspect, 1.0);
+        float c45 = 0.70710678;
+        vec2 rot = vec2(hUv.x * c45 - hUv.y * c45, hUv.x * c45 + hUv.y * c45) * HalftoneScale;
+        vec2 cell = fract(rot) - 0.5;
+        float dotDist = length(cell);
+        float lum = dot(col, LUMA);
+        float radius = clamp(sqrt(max(0.0, 1.0 - lum)) * 0.58, 0.0, 0.58);
+        float aa = fwidth(dotDist) + 0.02;
+        float dotMask = 1.0 - smoothstep(radius - aa, radius + aa, dotDist);
+        vec3 halftoneCol = mix(LightColor, DarkColor, dotMask);
+        col = mix(col, halftoneCol, clamp(Halftone, 0.0, 1.0));
+    }
+
     // Priority 2 - threshold duotone: below the level -> dark colour, above -> light colour.
     float t = smoothstep(ThresholdLevel - ThresholdSoft, ThresholdLevel + ThresholdSoft, dot(col, LUMA));
     col = mix(col, mix(DarkColor, LightColor, t), clamp(Threshold, 0.0, 1.0));
+
+    // Sobel ink outline (ported from PR #73 ImpactFrameRenderer).
+    if (Outline > 0.001)
+    {
+        vec2 texel = TexelSize;
+        float tl = dot(texture(Sampler0, clamp(texCoord + vec2(-texel.x, texel.y), 0.0, 1.0)).rgb, LUMA);
+        float tc = dot(texture(Sampler0, clamp(texCoord + vec2(0.0, texel.y), 0.0, 1.0)).rgb, LUMA);
+        float tr = dot(texture(Sampler0, clamp(texCoord + vec2(texel.x, texel.y), 0.0, 1.0)).rgb, LUMA);
+        float ml = dot(texture(Sampler0, clamp(texCoord + vec2(-texel.x, 0.0), 0.0, 1.0)).rgb, LUMA);
+        float mr = dot(texture(Sampler0, clamp(texCoord + vec2(texel.x, 0.0), 0.0, 1.0)).rgb, LUMA);
+        float bl = dot(texture(Sampler0, clamp(texCoord + vec2(-texel.x, -texel.y), 0.0, 1.0)).rgb, LUMA);
+        float bc = dot(texture(Sampler0, clamp(texCoord + vec2(0.0, -texel.y), 0.0, 1.0)).rgb, LUMA);
+        float br = dot(texture(Sampler0, clamp(texCoord + vec2(texel.x, -texel.y), 0.0, 1.0)).rgb, LUMA);
+        float gx = -tl - 2.0 * ml - bl + tr + 2.0 * mr + br;
+        float gy = -tl - 2.0 * tc - tr + bl + 2.0 * bc + br;
+        float edge = clamp(length(vec2(gx, gy)), 0.0, 1.0);
+        float edgeMask = smoothstep(OutlineThreshold * 0.5, OutlineThreshold + 0.25, edge);
+        col = mix(col, OutlineColor, edgeMask * clamp(Outline, 0.0, 1.0));
+    }
 
     // Invert, then flash.
     col = mix(col, vec3(1.0) - col, clamp(Invert, 0.0, 1.0));

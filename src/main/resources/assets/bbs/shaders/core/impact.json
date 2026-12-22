@@ -487,6 +487,57 @@
 			"values": [
 				24
 			]
+		},
+		{
+			"name": "Outline",
+			"type": "float",
+			"count": 1,
+			"values": [
+				0.0
+			]
+		},
+		{
+			"name": "OutlineThreshold",
+			"type": "float",
+			"count": 1,
+			"values": [
+				0.25
+			]
+		},
+		{
+			"name": "OutlineColor",
+			"type": "float",
+			"count": 3,
+			"values": [
+				0.0,
+				0.0,
+				0.0
+			]
+		},
+		{
+			"name": "Halftone",
+			"type": "float",
+			"count": 1,
+			"values": [
+				0.0
+			]
+		},
+		{
+			"name": "HalftoneScale",
+			"type": "float",
+			"count": 1,
+			"values": [
+				140.0
+			]
+		},
+		{
+			"name": "TexelSize",
+			"type": "float",
+			"count": 2,
+			"values": [
+				0.001,
+				0.001
+			]
 		}
 	]
 }

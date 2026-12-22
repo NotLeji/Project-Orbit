@@ -86,6 +86,12 @@ public class ImpactClip extends CameraClip
     public final ValueInt shapesColor = new ValueInt("shapesColor", 0xFFFFFF).color();
     public final ValueFloat shapesDelay = new ValueFloat("shapesDelay", 0F, 0F, 20F);
 
+    public final ValueFloat outline = new ValueFloat("outline", 0F, 0F, 1F);
+    public final ValueFloat outlineThreshold = new ValueFloat("outlineThreshold", 0.25F, 0.05F, 0.95F);
+    public final ValueInt outlineColor = new ValueInt("outlineColor", 0x000000).color();
+    public final ValueFloat halftone = new ValueFloat("halftone", 0F, 0F, 1F);
+    public final ValueFloat halftoneScale = new ValueFloat("halftoneScale", 140F, 20F, 400F);
+
     public final KeyframeChannel<Double> silhouetteKf = new KeyframeChannel<>("silhouette_kf", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> silStrokesKf = new KeyframeChannel<>("silStrokes_kf", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> inkBurstKf = new KeyframeChannel<>("inkBurst_kf", KeyframeFactories.DOUBLE);
@@ -129,6 +135,8 @@ public class ImpactClip extends CameraClip
     public final KeyframeChannel<Double> shapesSizeKf = new KeyframeChannel<>("shapesSize_kf", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> shapesSpreadKf = new KeyframeChannel<>("shapesSpread_kf", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> shapesDelayKf = new KeyframeChannel<>("shapesDelay_kf", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> outlineKf = new KeyframeChannel<>("outline_kf", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> halftoneKf = new KeyframeChannel<>("halftone_kf", KeyframeFactories.DOUBLE);
 
     public final List<KeyframeChannel<Double>> kfChannels = new ArrayList<>();
     public final List<String> kfNames = new ArrayList<>();
@@ -200,6 +208,11 @@ public class ImpactClip extends CameraClip
         this.add(this.centerCircle);
         this.add(this.shapesColor);
         this.add(this.shapesDelay);
+        this.add(this.outline);
+        this.add(this.outlineThreshold);
+        this.add(this.outlineColor);
+        this.add(this.halftone);
+        this.add(this.halftoneScale);
     }
 
 
@@ -248,6 +261,8 @@ public class ImpactClip extends CameraClip
         this.kf(this.shapesSizeKf, "Shapes size");
         this.kf(this.shapesSpreadKf, "Shapes spread");
         this.kf(this.shapesDelayKf, "Shapes delay");
+        this.kf(this.outlineKf, "Outline");
+        this.kf(this.halftoneKf, "Halftone");
     }
 
 
@@ -382,6 +397,17 @@ public class ImpactClip extends CameraClip
         BbsVfxImpactState.shapesR = shapesCol.r;
         BbsVfxImpactState.shapesG = shapesCol.g;
         BbsVfxImpactState.shapesB = shapesCol.b;
+
+        BbsVfxImpactState.outline = this.kf(this.outlineKf, this.outline, t) * factor;
+        BbsVfxImpactState.outlineThreshold = this.outlineThreshold.get();
+
+        Color outlineCol = Color.rgb(this.outlineColor.get());
+        BbsVfxImpactState.outlineR = outlineCol.r;
+        BbsVfxImpactState.outlineG = outlineCol.g;
+        BbsVfxImpactState.outlineB = outlineCol.b;
+
+        BbsVfxImpactState.halftone = this.kf(this.halftoneKf, this.halftone, t) * factor;
+        BbsVfxImpactState.halftoneScale = this.halftoneScale.get();
     }
 
 

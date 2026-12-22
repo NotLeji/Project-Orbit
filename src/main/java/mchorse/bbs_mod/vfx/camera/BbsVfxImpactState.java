@@ -98,6 +98,14 @@ public final class BbsVfxImpactState
     public static float shapesG = 1F;
     public static float shapesB = 1F;
 
+    public static float outline;
+    public static float outlineThreshold = 0.25F;
+    public static float outlineR;
+    public static float outlineG;
+    public static float outlineB;
+    public static float halftone;
+    public static float halftoneScale = 140F;
+
 
     /** Clear only the per-frame effect amounts; settings and focus persist. */
     public static void reset()
@@ -117,6 +125,8 @@ public final class BbsVfxImpactState
         shapes = 0F;
         centerStar = 0F;
         centerCircle = 0F;
+        outline = 0F;
+        halftone = 0F;
     }
 
 
@@ -125,7 +135,7 @@ public final class BbsVfxImpactState
         return active && (silhouette > EPS || inkBurst > EPS || shockwave > EPS || flashStar > EPS
             || invert > EPS || flash > EPS || grayscale > EPS || threshold > EPS
             || chroma > EPS || zoomBlur > EPS || zoomLines > EPS || shapes > EPS
-            || centerStar > EPS || centerCircle > EPS);
+            || centerStar > EPS || centerCircle > EPS || outline > EPS || halftone > EPS);
     }
 
 

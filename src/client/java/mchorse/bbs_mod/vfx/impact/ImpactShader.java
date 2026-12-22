@@ -90,6 +90,12 @@ public final class ImpactShader
     private static Uniform uAspect;
     private static Uniform uBlurSamples;
     private static Uniform uShapesMax;
+    private static Uniform uOutline;
+    private static Uniform uOutlineThreshold;
+    private static Uniform uOutlineColor;
+    private static Uniform uHalftone;
+    private static Uniform uHalftoneScale;
+    private static Uniform uTexelSize;
 
 
     /** Rebuild the program on the render thread. */
@@ -179,6 +185,12 @@ public final class ImpactShader
         uAspect = program.getUniformOrDefault("Aspect");
         uBlurSamples = program.getUniformOrDefault("uBlurSamples");
         uShapesMax = program.getUniformOrDefault("uShapesMax");
+        uOutline = program.getUniformOrDefault("Outline");
+        uOutlineThreshold = program.getUniformOrDefault("OutlineThreshold");
+        uOutlineColor = program.getUniformOrDefault("OutlineColor");
+        uHalftone = program.getUniformOrDefault("Halftone");
+        uHalftoneScale = program.getUniformOrDefault("HalftoneScale");
+        uTexelSize = program.getUniformOrDefault("TexelSize");
     }
 
 
@@ -321,6 +333,36 @@ public final class ImpactShader
         if (uShapesMax != null)
         {
             uShapesMax.set(VfxQuality.getImpactShapesMax());
+        }
+
+        if (uOutline != null)
+        {
+            uOutline.set(BbsVfxImpactState.outline);
+        }
+
+        if (uOutlineThreshold != null)
+        {
+            uOutlineThreshold.set(BbsVfxImpactState.outlineThreshold);
+        }
+
+        if (uOutlineColor != null)
+        {
+            uOutlineColor.set(BbsVfxImpactState.outlineR, BbsVfxImpactState.outlineG, BbsVfxImpactState.outlineB);
+        }
+
+        if (uHalftone != null)
+        {
+            uHalftone.set(BbsVfxImpactState.halftone);
+        }
+
+        if (uHalftoneScale != null)
+        {
+            uHalftoneScale.set(BbsVfxImpactState.halftoneScale);
+        }
+
+        if (uTexelSize != null)
+        {
+            uTexelSize.set(1.5F / Math.max(1F, (float) w), 1.5F / Math.max(1F, (float) h));
         }
     }
 

@@ -68,7 +68,16 @@ public class ImpactClipTest
         BbsVfxImpactState.flashStar = 0.9F;
         check(BbsVfxImpactState.hasEffect(), "flashStar triggers hasEffect");
 
+        BbsVfxImpactState.flashStar = 0F;
+        BbsVfxImpactState.outline = 0.6F;
+        check(BbsVfxImpactState.hasEffect(), "outline triggers hasEffect");
+
+        BbsVfxImpactState.outline = 0F;
+        BbsVfxImpactState.halftone = 0.5F;
+        check(BbsVfxImpactState.hasEffect(), "halftone triggers hasEffect");
+
         BbsVfxImpactState.reset();
+        check(BbsVfxImpactState.outline == 0F && BbsVfxImpactState.halftone == 0F, "outline and halftone reset to 0");
     }
 
 

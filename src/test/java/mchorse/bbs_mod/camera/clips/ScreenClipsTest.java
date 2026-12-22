@@ -16,6 +16,15 @@ import mchorse.bbs_mod.camera.clips.screen.ColorMaskShape;
 import mchorse.bbs_mod.camera.clips.screen.GrainEffect;
 import mchorse.bbs_mod.camera.clips.screen.HalftoneEffect;
 import mchorse.bbs_mod.camera.clips.screen.HalftoneClip;
+import mchorse.bbs_mod.camera.clips.screen.ImpactFrameClip;
+import mchorse.bbs_mod.camera.clips.screen.ImpactFrameEffect;
+import mchorse.bbs_mod.camera.clips.screen.ImpactFramePreset;
+import mchorse.bbs_mod.camera.clips.screen.ShaderClip;
+import mchorse.bbs_mod.camera.clips.screen.ShaderEffect;
+import mchorse.bbs_mod.camera.clips.screen.ShaderPreset;
+import mchorse.bbs_mod.forms.forms.FxForm;
+import mchorse.bbs_mod.forms.forms.FxParams;
+import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.camera.clips.screen.LayeredEffect;
 import mchorse.bbs_mod.camera.clips.screen.LensOpticsClip;
 import mchorse.bbs_mod.camera.clips.screen.LetterboxEffect;
@@ -88,6 +97,9 @@ public class ScreenClipsTest
         testAtmosphereAndMotionClips();
         testLensRadiusAndOverscan();
         testAllFiveClipsSerializationRoundTrip();
+        testImpactFrameClip();
+        testShaderClip();
+        testFxFormAndParams();
 
         if (failures > 0)
         {
@@ -1440,6 +1452,129 @@ public class ScreenClipsTest
             && Math.abs(clipRound.curvesChannel.interpolate(5F).evaluate(ColorCurveData.LUMA, 0.5F) - 0.5F) < 1e-4F,
             "ColorClip curves property and curvesChannel round-trip through NBT data");
     }
+
+    private static void testImpactFrameClip()
+    {
+        ImpactFrameClip clip = new ImpactFrameClip();
+
+        check(clip.copy() instanceof ImpactFrameClip, "ImpactFrameClip.copy returns ImpactFrameClip");
+        clip.applyPreset(ImpactFramePreset.MANGA_SPEEDLINES);
+        check(clip.highlightColor.get() == ImpactFramePreset.MANGA_SPEEDLINES.highlightColor
+            && Math.abs(clip.radialLinesBase.get() - ImpactFramePreset.MANGA_SPEEDLINES.radialLines) < 1e-4D,
+            "ImpactFrameClip.applyPreset populates base parameters from preset");
+
+        clip.threshold.insert(0F, 0.25D);
+        clip.threshold.insert(10F, 0.75D);
+
+        ClipContext<Clip, Position> ctx = dummyContext(5, 0F);
+
+        clip.apply(ctx, new Position());
+
+        List<ImpactFrameEffect> effects = ImpactFrameClip.getEffects(ctx);
+
+        double expectedThreshold = (ImpactFramePreset.MANGA_SPEEDLINES.threshold - ImpactFrameClip.DEFAULT_THRESHOLD) + 0.5D;
+
+        check(effects.size() == 1
+            && Math.abs(effects.get(0).threshold - expectedThreshold) < 1e-3F
+            && effects.get(0).highlightColor == ImpactFramePreset.MANGA_SPEEDLINES.highlightColor,
+            "ImpactFrameClip evaluates keyframed threshold and preset colors into ImpactFrameEffect");
+
+        ImpactFrameClip round = new ImpactFrameClip();
+
+        round.fromData(clip.toData());
+        check(round.preset.get() == ImpactFramePreset.MANGA_SPEEDLINES.ordinal()
+            && Math.abs(round.threshold.interpolate(5F) - 0.5D) < 1e-3D,
+            "ImpactFrameClip round-trips via toData/fromData");
+
+        List<Integer> layers = ScreenEffectRenderer.collectLayers(
+            List.of(), List.of(), List.of(), List.of(), List.of(),
+            effects, List.of()
+        );
+
+        check(layers.size() == 1 && layers.get(0) == clip.layer.get(),
+            "ScreenEffectRenderer.collectLayers includes ImpactFrameEffect layers");
+    }
+
+
+    private static void testShaderClip()
+    {
+        ShaderClip clip = new ShaderClip();
+
+        check(clip.copy() instanceof ShaderClip, "ShaderClip.copy returns ShaderClip");
+        clip.applyPresetDefaults(ShaderPreset.CRIMSON_FLASH);
+        check(clip.preset.get() == ShaderPreset.CRIMSON_FLASH.ordinal()
+            && clip.color1.get() == ShaderPreset.CRIMSON_FLASH.defaultColor1
+            && Math.abs(clip.param1Base.get() - ShaderPreset.CRIMSON_FLASH.defaultParam1) < 1e-4D,
+            "ShaderClip.applyPresetDefaults sets Crimson Flash preset, colors, and default parameters");
+
+        clip.applyPresetDefaults(ShaderPreset.ELECTRIC_CYAN);
+        check(clip.color1.get() == ShaderPreset.ELECTRIC_CYAN.defaultColor1,
+            "ShaderClip.applyPresetDefaults sets Electric Cyan colors");
+
+        clip.applyPresetDefaults(ShaderPreset.SOLAR_BURN);
+        check(clip.color1.get() == ShaderPreset.SOLAR_BURN.defaultColor1,
+            "ShaderClip.applyPresetDefaults sets Solar Burn colors");
+
+        Link customLink = Link.assets("shaders/custom_test.fsh");
+
+        clip.preset.set(ShaderPreset.CUSTOM_FILE.ordinal());
+        clip.shader.set(customLink);
+        clip.intensity.insert(0F, 0.5D);
+        clip.intensity.insert(10F, 1.5D);
+
+        ClipContext<Clip, Position> ctx = dummyContext(5, 0F);
+
+        clip.apply(ctx, new Position());
+
+        List<ShaderEffect> effects = ShaderClip.getEffects(ctx);
+
+        check(effects.size() == 1
+            && effects.get(0).preset == ShaderPreset.CUSTOM_FILE
+            && customLink.equals(effects.get(0).shaderLink)
+            && Math.abs(effects.get(0).intensity - 1.0F) < 1e-3F,
+            "ShaderClip evaluates custom .fsh Link and keyframed intensity into ShaderEffect");
+
+        ShaderClip round = new ShaderClip();
+
+        round.fromData(clip.toData());
+        check(round.preset.get() == ShaderPreset.CUSTOM_FILE.ordinal()
+            && customLink.equals(round.shader.get())
+            && Math.abs(round.intensity.interpolate(5F) - 1.0D) < 1e-3D,
+            "ShaderClip round-trips via toData/fromData");
+    }
+
+
+    private static void testFxFormAndParams()
+    {
+        check(FxParams.count(24, 24) == 24 && FxParams.count(24, 1) == 3, "FxParams.count clamps minimum to 3");
+        check(Math.abs(FxParams.thickness(0.12F) - 1F) < 1e-4F, "FxParams.thickness normalizes around 0.12");
+        check(Math.abs(FxParams.mix(0.5F, 0.4F) - 0.4F) < 1e-4F, "FxParams.mix preserves base at neutral 0.5");
+        check(Math.abs(FxParams.life(0.5F, true, 2F) - 1F) < 1e-4F, "FxParams.life stays 1 when looping");
+
+        FxForm form = new FxForm();
+
+        form.effect.set(FxForm.FX_LIGHTNING);
+        form.size.set(4.5F);
+        form.count.set(32);
+        form.additive.set(false);
+
+        MapType fxData = new MapType();
+
+        fxData.put("effect", form.effect.toData());
+        fxData.put("size", form.size.toData());
+        fxData.put("count", form.count.toData());
+        fxData.put("additive", form.additive.toData());
+
+        FxForm round = new FxForm();
+
+        round.fromData(fxData);
+        check(round.effect.get() == FxForm.FX_LIGHTNING
+            && Math.abs(round.size.get() - 4.5F) < 1e-4F
+            && round.count.get() == 32
+            && !round.additive.get(),
+            "FxForm properties round-trip via fromData");
+    }
+
 
     @SuppressWarnings("unchecked")
     private static ClipContext<Clip, Position> dummyContext(int ticks, float transition)
