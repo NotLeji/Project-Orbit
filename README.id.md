@@ -131,7 +131,7 @@ Terima kasih khusus kepada kreator asli dan kontributor upstream yang menjadi fo
 ## Lisensi
 
 - **Kode inti BBS Orbit & kontribusi PR**: Berlisensi **GNU LGPL v3.0 atau lebih baru (`LGPL-3.0-or-later`)** ([LICENSE-LGPL-3.0.txt](LICENSE-LGPL-3.0.txt)).
-- **Addon API (`mchorse.bbs_mod.api`)**: Berlisensi **MIT** ([LICENSE-MIT.txt](LICENSE-MIT.txt)). Addon yang hanya menggunakan Addon API tanpa melakukan Mixin langsung ke internal BBS Orbit bebas dari ketentuan LGPLv3 (boleh untuk pemakaian pribadi maupun komersial).
+- **Addon API (`mchorse.bbs_mod.api`)**: Berlisensi **MIT + NO CLAUDE (`MITNC-1.0`)** ([LICENSE-MITNC-1.0.txt](LICENSE-MITNC-1.0.txt)). Addon yang hanya menggunakan Addon API tanpa melakukan Mixin langsung ke internal BBS Orbit bebas dari ketentuan LGPLv3 (boleh untuk pemakaian pribadi maupun komersial, dengan pengecualian Anthropic sesuai MITNC-1.0).
 - **Kode upstream BBS**: Tetap mempertahankan lisensi **MIT** dan kredit hak cipta aslinya.
 
 Detail lisensi lengkap dapat dilihat di [LICENSE.md](LICENSE.md).

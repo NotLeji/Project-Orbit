@@ -2,7 +2,6 @@ MIT License
 
 Copyright 2025 McHorse
 Copyright 2026 Wemppy (Wemppy4)
-Copyright 2026 BBS Orbit Contributors (Addon API)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of
 this software and associated documentation files (the "Software"), to deal in
