@@ -49,7 +49,25 @@ public class PreviewSnap
      */
     public static boolean shouldHidePlayer(Entity entity)
     {
-        if (!active || entity == null)
+        if (entity == null)
+        {
+            return false;
+        }
+
+        boolean cameraActive = active;
+
+        if (!cameraActive)
+        {
+            try
+            {
+                cameraActive = mchorse.bbs_mod.BBSModClient.getCameraController() != null
+                    && mchorse.bbs_mod.BBSModClient.getCameraController().getCurrent() != null;
+            }
+            catch (Throwable ignored)
+            {}
+        }
+
+        if (!cameraActive)
         {
             return false;
         }

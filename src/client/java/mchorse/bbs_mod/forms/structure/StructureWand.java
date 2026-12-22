@@ -5,6 +5,7 @@ import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.PreviewSnap;
+import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.forms.forms.StructureForm;
 import mchorse.bbs_mod.graphics.Draw;
 import mchorse.bbs_mod.graphics.window.Window;
@@ -337,7 +338,7 @@ public class StructureWand
     {
         MinecraftClient mc = MinecraftClient.getInstance();
 
-        if (mc.player == null || !isHolding(mc.player))
+        if (mc.player == null || !isHolding(mc.player) || shouldHideInFilmPreview())
         {
             face = null;
             pick = null;
@@ -603,11 +604,20 @@ public class StructureWand
      * <p>Wheel entries appear only while a face is under the crosshair, which is also what tells
      * the user the wheel is about to reshape the box rather than switch the slot.</p>
      */
+    private static boolean shouldHideInFilmPreview()
+    {
+        return PreviewSnap.active
+            || UIFilmPanel.isEditingOnScreen()
+            || BBSModClient.getCameraController().getCurrent() != null
+            || BBSModClient.getVideoRecorder().isRecording();
+    }
+
+
     public static void renderHud(Batcher2D batcher)
     {
         MinecraftClient mc = MinecraftClient.getInstance();
 
-        if (mc.player == null || mc.currentScreen != null || mc.options.hudHidden || !isHolding(mc.player))
+        if (mc.player == null || mc.currentScreen != null || mc.options.hudHidden || !isHolding(mc.player) || shouldHideInFilmPreview())
         {
             return;
         }
