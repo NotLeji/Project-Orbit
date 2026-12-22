@@ -41,11 +41,16 @@ public class BeamFormRenderer extends FormRenderer<BeamForm>
 {
     private static final Identifier WHITE_TEX = Identifier.of("bbs", "beam/white");
     private static final int FULL = 0xF000F0;
+    private static final int MAX_SHATTER_BLOCKS = 512;
+    private static final int MAX_DEVOUR_UNITS = 6000;
     private static final float[] ACC = new float[3 * 9];
     private static final Map<Long, DestructionPhysics.Bake> DEVOUR_BAKES = new HashMap<>();
 
     private static boolean whiteTexReady;
     private static int accN;
+
+    private float[] devourPose = new float[0];
+    private float[] devourScale = new float[0];
 
 
     private static void buildTriangles(VertexConsumer b, Matrix4f mat, Vector3f cam, BeamForm form,
@@ -1080,19 +1085,26 @@ public class BeamFormRenderer extends FormRenderer<BeamForm>
             return;
         }
 
-        DestructionPhysics.Bake bake = bakeFor(devourStamp(blocks), blocks);
+        DestructionPhysics.Bake bake = bakeFor(devourStamp(blocks), blocks, this.form.radius.get());
         DestructionPhysVAO vao = DestructionPhysVAO.of(bake, blocks);
 
-        if (vao == null)
+        if (vao == null || bake.units <= 0)
         {
             return;
         }
 
-        float[] pose = new float[bake.units * 7];
-        float[] scale = new float[bake.units];
+        if (this.devourPose.length < bake.units * 7)
+        {
+            this.devourPose = new float[bake.units * 7];
+        }
 
-        this.computeDevourPoses(pose, scale, bake, blocks, st);
-        vao.render(pose, scale, bake.units, context.stack, 1F, 1F, 1F, 1F, context.light, OverlayTexture.DEFAULT_UV);
+        if (this.devourScale.length < bake.units)
+        {
+            this.devourScale = new float[bake.units];
+        }
+
+        this.computeDevourPoses(this.devourPose, this.devourScale, bake, blocks, st);
+        vao.render(this.devourPose, this.devourScale, bake.units, context.stack, 1F, 1F, 1F, 1F, context.light, OverlayTexture.DEFAULT_UV);
     }
 
 
@@ -1222,7 +1234,7 @@ public class BeamFormRenderer extends FormRenderer<BeamForm>
     }
 
 
-    private static DestructionPhysics.Bake bakeFor(long stamp, List<DestructionBlock> blocks)
+    private static DestructionPhysics.Bake bakeFor(long stamp, List<DestructionBlock> blocks, float beamRadius)
     {
         DestructionPhysics.Bake bake = DEVOUR_BAKES.get(stamp);
 
@@ -1238,20 +1250,38 @@ public class BeamFormRenderer extends FormRenderer<BeamForm>
 
         int n = blocks.size();
         float shatterFrac = 0.4F;
+        float coreRadius = Math.max(2F, beamRadius * 1.4F);
+        float coreRadiusSq = coreRadius * coreRadius;
+        boolean[] shatter = new boolean[n];
+        int shatterCount = 0;
         int units = 0;
 
         for (int i = 0; i < n; i++)
         {
-            units += hash01(i, 40) < shatterFrac ? 8 : 1;
+            DestructionBlock b = blocks.get(i);
+            float dx = b.x.get() + 0.5F;
+            float dz = b.z.get() + 0.5F;
+            boolean nearCore = dx * dx + dz * dz <= coreRadiusSq;
+
+            if (nearCore && shatterCount < MAX_SHATTER_BLOCKS && hash01(i, 40) < shatterFrac && units + 8 <= MAX_DEVOUR_UNITS)
+            {
+                shatter[i] = true;
+                shatterCount++;
+                units += 8;
+            }
+            else if (units < MAX_DEVOUR_UNITS)
+            {
+                units++;
+            }
         }
 
         int[] unitBlock = new int[units];
         byte[] unitOctant = new byte[units];
         int k = 0;
 
-        for (int i = 0; i < n; i++)
+        for (int i = 0; i < n && k < units; i++)
         {
-            if (hash01(i, 40) < shatterFrac)
+            if (shatter[i] && k + 8 <= units)
             {
                 for (int oct = 0; oct < 8; oct++)
                 {

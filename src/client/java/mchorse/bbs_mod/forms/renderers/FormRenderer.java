@@ -207,24 +207,29 @@ public abstract class FormRenderer <T extends Form>
         u = (int) Lerps.lerp(u, LightmapTextureManager.MAX_BLOCK_LIGHT_COORDINATE, lf);
         context.light = u | v << 16;
 
-        this.render3D(context);
-
-        if (isPicking)
+        try
         {
-            this.updateStencilMap(context);
+            this.render3D(context);
+
+            if (isPicking)
+            {
+                this.updateStencilMap(context);
+            }
+
+            this.renderBodyParts(context);
         }
-
-        this.renderBodyParts(context);
-
-        context.stack.pop();
-        if (context.world != null)
+        finally
         {
-            context.world.pop();
+            context.stack.pop();
+
+            if (context.world != null)
+            {
+                context.world.pop();
+            }
+
+            context.light = light;
+            this.form.unapplyStates();
         }
-
-        context.light = light;
-
-        this.form.unapplyStates();
 
         FormIllusionRenderer.render(this.form, context);
     }

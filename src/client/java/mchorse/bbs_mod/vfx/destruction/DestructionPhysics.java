@@ -611,6 +611,7 @@ public class DestructionPhysics
             settings.setAngularDamping(0.15F);
             settings.setMotionQuality(EMotionQuality.LinearCast);
             settings.setAllowSleeping(true);
+            settings.setAllowDynamicOrKinematic(true);
 
             Body body = bodies.createBody(settings);
             int id = body.getId();
@@ -821,7 +822,9 @@ public class DestructionPhysics
             record(bodies, bodyIds, data, step, tmpPos, tmpRot);
             baked++;
 
-            if (in.gravityCurve == null && releasedCount >= units && step % 5 == 0
+            int minSettleStep = Math.min(steps - 1, Math.round(1.5F / Math.max(dt, 1e-4F)));
+
+            if (in.gravityCurve == null && releasedCount >= units && step >= minSettleStep && step % 5 == 0
                 && (!wind || t > windOver) && allAsleep(bodies, bodyIds))
             {
                 break;

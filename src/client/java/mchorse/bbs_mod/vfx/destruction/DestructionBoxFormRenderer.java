@@ -660,16 +660,20 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
 
         if (foliage != null)
         {
+            float foliageDuration = Math.max(bake != null ? bake.duration : 0F,
+                Math.max(this.physSrc.physDuration.get(), explosion.windHold.get() + 6F));
+            float foliageSimTime = t * foliageDuration;
+
             this.color.set(context.color);
             FormColorBlend.blend(this.color, this.blockForm.color.get());
-            foliage.render(explosion, simTime, stack, this.color.r, this.color.g, this.color.b, this.color.a,
+            foliage.render(explosion, foliageSimTime, stack, this.color.r, this.color.g, this.color.b, this.color.a,
                 context.light, context.overlay);
 
             /* Leaf shed + birds off the captured trees (world placement only — the bursts go through
              * the deferred particle pass). */
-            if (context.entity != null && simTime > 0F && !BBSRendering.isIrisShadowPass())
+            if (context.entity != null && foliageSimTime > 0F && !BBSRendering.isIrisShadowPass())
             {
-                ExplosionFx.renderFoliageBursts(explosion, foliage, simTime, ox, oy, oz, context.light);
+                ExplosionFx.renderFoliageBursts(explosion, foliage, foliageSimTime, ox, oy, oz, context.light);
             }
         }
 
@@ -691,7 +695,7 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
     /** Bump when BAKE-AFFECTING logic changes (unit layout, shatter selection, collider building...) —
      *  the content key can't see code, so a stale PERSISTED bake would otherwise resurrect the old
      *  behaviour (e.g. pre-gate trapdoor shatter duplicates surviving the non-full-cube fix). */
-    private static final int BAKE_LOGIC_VERSION = 6;
+    private static final int BAKE_LOGIC_VERSION = 7;
 
     private long physKey(List<DestructionBlock> blocks, boolean withWorld, FormRenderingContext context)
     {
