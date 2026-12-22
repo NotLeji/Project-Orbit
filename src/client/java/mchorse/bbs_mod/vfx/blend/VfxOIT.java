@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.systems.VertexSorter;
 import mchorse.bbs_mod.client.BBSShaders;
+import mchorse.bbs_mod.lezylight.render.RenderPassHelper;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.ShaderProgram;
 import net.minecraft.client.render.BufferBuilder;
@@ -119,14 +120,9 @@ public final class VfxOIT
         ensure(mw, mh);
 
         int bound = GL30.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-        int prevRead = GL30.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
         int src = bound != 0 ? bound : main.fbo;
 
-        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, src);
-        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, fbo);
-        GL30.glBlitFramebuffer(0, 0, mw, mh, 0, 0, mw, mh, GL11.GL_DEPTH_BUFFER_BIT, GL11.GL_NEAREST);
-        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevRead);
-        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, bound);
+        RenderPassHelper.blitDepthTexture(src, fbo, depthTex, mw, mh);
 
         PROJ.set(RenderSystem.getProjectionMatrix());
         depthReady = true;

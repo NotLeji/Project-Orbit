@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.graphics.Framebuffer;
 import mchorse.bbs_mod.graphics.texture.Texture;
+import mchorse.bbs_mod.lezylight.render.RenderPassHelper;
 import mchorse.bbs_mod.vfx.blend.VfxForeignPass;
 import mchorse.bbs_mod.vfx.quality.VfxQuality;
 import net.minecraft.client.MinecraftClient;
@@ -103,7 +104,7 @@ public final class BeamVolume
             return;
         }
 
-        QUEUE.add(new Entry(new Matrix4f(mat), len, radius, softness, opacity, emit,
+        QUEUE.add(new Entry(new Matrix4f(RenderSystem.getModelViewMatrix()).mul(mat), len, radius, softness, opacity, emit,
             helixOn ? 1 : 0, helixCount, helixRadius, helixTurns, helixThickness, helixSpin,
             st, colR, colG, colB, rimR, rimG, rimB));
     }
@@ -134,14 +135,9 @@ public final class BeamVolume
         ensureDepth(w, h);
 
         int boundFbo = GL30.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-        int prevRead = GL30.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
         int src = boundFbo != 0 ? boundFbo : main.fbo;
 
-        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, src);
-        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, depthFbo);
-        GL30.glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL11.GL_DEPTH_BUFFER_BIT, GL11.GL_NEAREST);
-        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevRead);
-        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, boundFbo);
+        RenderPassHelper.blitDepthTexture(src, depthFbo, depthTex, w, h);
 
         PROJ.set(RenderSystem.getProjectionMatrix());
         depthReady = true;

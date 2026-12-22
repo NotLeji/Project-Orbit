@@ -7,6 +7,7 @@ import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.graphics.Framebuffer;
 import mchorse.bbs_mod.graphics.texture.Texture;
+import mchorse.bbs_mod.lezylight.render.RenderPassHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.ShaderProgram;
@@ -89,7 +90,7 @@ public final class SmokeVolume
             return;
         }
 
-        QUEUE.add(new Entry(new Matrix4f(mat), reach, height, density, scale, rise, crackScale, crackReach,
+        QUEUE.add(new Entry(new Matrix4f(RenderSystem.getModelViewMatrix()).mul(mat), reach, height, density, scale, rise, crackScale, crackReach,
             st, colR, colG, colB));
     }
 
@@ -118,14 +119,9 @@ public final class SmokeVolume
         ensureDepth(w, h);
 
         int boundFbo = GL30.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-        int prevRead = GL30.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
         int src = boundFbo != 0 ? boundFbo : main.fbo;
 
-        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, src);
-        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, depthFbo);
-        GL30.glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL11.GL_DEPTH_BUFFER_BIT, GL11.GL_NEAREST);
-        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevRead);
-        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, boundFbo);
+        RenderPassHelper.blitDepthTexture(src, depthFbo, depthTex, w, h);
 
         PROJ.set(RenderSystem.getProjectionMatrix());
         depthReady = true;

@@ -7,6 +7,7 @@ import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.graphics.Framebuffer;
 import mchorse.bbs_mod.graphics.texture.Texture;
+import mchorse.bbs_mod.lezylight.render.RenderPassHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.ShaderProgram;
@@ -121,7 +122,7 @@ public final class ExplosionSmokeVolume
             return;
         }
 
-        QUEUE.add(new Entry(new Matrix4f(mat), capY, capR, stemR, density, scale, rise, heat, emit, fade,
+        QUEUE.add(new Entry(new Matrix4f(RenderSystem.getModelViewMatrix()).mul(mat), capY, capR, stemR, density, scale, rise, heat, emit, fade,
             st, colR, colG, colB, driftX, driftZ, ballR, ballHeat, shape, sphereR, sphereHeat));
     }
 
@@ -150,14 +151,9 @@ public final class ExplosionSmokeVolume
         ensureDepth(w, h);
 
         int boundFbo = GL30.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-        int prevRead = GL30.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
         int src = boundFbo != 0 ? boundFbo : main.fbo;
 
-        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, src);
-        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, depthFbo);
-        GL30.glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL11.GL_DEPTH_BUFFER_BIT, GL11.GL_NEAREST);
-        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevRead);
-        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, boundFbo);
+        RenderPassHelper.blitDepthTexture(src, depthFbo, depthTex, w, h);
 
         PROJ.set(RenderSystem.getProjectionMatrix());
         depthReady = true;
@@ -201,11 +197,7 @@ public final class ExplosionSmokeVolume
         /* Snapshot the current main depth = the first-person HAND (drawn after the world snapshot; its pass
          * cleared depth, so the background reads 1.0). The shader clips the march at it so streaks don't
          * show through the hand. */
-        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, main.fbo);
-        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, handFbo);
-        GL30.glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL11.GL_DEPTH_BUFFER_BIT, GL11.GL_NEAREST);
-        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevRead);
-        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDraw);
+        RenderPassHelper.blitDepthTexture(main.fbo, handFbo, handTex, w, h);
 
         for (Entry e : entries)
         {

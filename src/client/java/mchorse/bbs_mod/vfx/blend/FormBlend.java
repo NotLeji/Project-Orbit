@@ -14,6 +14,7 @@ import mchorse.bbs_mod.forms.renderers.FormRenderer;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import mchorse.bbs_mod.graphics.Framebuffer;
 import mchorse.bbs_mod.graphics.texture.Texture;
+import mchorse.bbs_mod.lezylight.render.RenderPassHelper;
 import mchorse.bbs_mod.utils.pose.Pose;
 import mchorse.bbs_mod.utils.pose.PoseTransform;
 import mchorse.bbs_mod.vfx.forms.BlendMode;
@@ -236,14 +237,9 @@ public final class FormBlend
         ensureSceneDepth(w, h);
 
         int boundFbo = GL30.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-        int prevRead = GL30.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
         int srcFbo = boundFbo != 0 ? boundFbo : main.fbo;
 
-        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, srcFbo);
-        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, sceneDepthFbo);
-        GL30.glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL11.GL_DEPTH_BUFFER_BIT, GL11.GL_NEAREST);
-        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevRead);
-        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, boundFbo);
+        RenderPassHelper.blitDepthTexture(srcFbo, sceneDepthFbo, sceneDepthTex, w, h);
 
         depthReady = true;
     }
@@ -345,14 +341,7 @@ public final class FormBlend
     {
         if (depthReady)
         {
-            int prevDraw = GL30.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-            int prevRead = GL30.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, sceneDepthFbo);
-            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, formFbo.id);
-            GL30.glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL11.GL_DEPTH_BUFFER_BIT, GL11.GL_NEAREST);
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevRead);
-            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDraw);
+            RenderPassHelper.blitDepthTexture(sceneDepthFbo, formFbo.id, depthTex, w, h);
         }
 
         formFbo.bind();
