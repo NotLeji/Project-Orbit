@@ -119,6 +119,7 @@ import mchorse.bbs_mod.physics.client.forms.BalloonFormRenderer;
 import mchorse.bbs_mod.physics.client.forms.ChainFormRenderer;
 import mchorse.bbs_mod.physics.client.forms.ClothFormRenderer;
 import mchorse.bbs_mod.physics.client.forms.PhysicsFormSection;
+import mchorse.bbs_mod.vfx.ui.VfxFormSection;
 import mchorse.bbs_mod.physics.client.forms.PhysicsKeys;
 import mchorse.bbs_mod.physics.client.forms.UIBalloonFormPanel;
 import mchorse.bbs_mod.physics.client.forms.UIChainFormPanel;
@@ -692,6 +693,7 @@ public class BBSModClient implements ClientModInitializer
          * on every asset reload — so the moment to add to them is before the first build. */
         BBSMod.events.post(new RegisterModelLoadersEvent());
         FormCategories.registerSection(PhysicsFormSection::new);
+        FormCategories.registerSection(VfxFormSection::new);
         BBSMod.events.post(new RegisterFormSectionsEvent());
 
         models = new ModelManager(provider);

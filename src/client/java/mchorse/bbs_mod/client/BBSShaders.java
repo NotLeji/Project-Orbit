@@ -247,6 +247,12 @@ public class BBSShaders
         return lightFlare;
     }
 
+    public static ResourceFactory createProxyFactory(ResourceManager manager)
+    {
+        return new ProxyResourceFactory(manager);
+    }
+
+
     private static class ProxyResourceFactory implements ResourceFactory
     {
         private ResourceManager manager;

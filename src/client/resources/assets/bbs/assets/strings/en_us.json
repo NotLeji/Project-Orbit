@@ -3491,5 +3491,9 @@
 	"lipsync.config.timing.min_pause": "Pause before closing the mouth (ticks)",
 	"lipsync.config.timing.min_pause-comment": "The mouth closes only when the pause between words lasts at least this long. Shorter gaps hold the last shape, so the mouth doesn't snap shut for a single tick.",
 	"lipsync.config.timing.close_delay": "Delay before closing the mouth (ticks)",
-	"lipsync.config.timing.close_delay-comment": "How many ticks the mouth keeps its last shape after a word ends before it closes. At 0 it closes right when the sound stops."
+	"lipsync.config.timing.close_delay-comment": "How many ticks the mouth keeps its last shape after a word ends before it closes. At 0 it closes right when the sound stops.",
+	"bbs.ui.camera.clips.bbs:impact": "Impact Frame",
+	"bbs.ui.camera.clips.bbs:follow_curve": "Follow Curve",
+	"bbs.ui.film.replays.category.vfx": "VFX",
+	"bbs.ui.film.replays.category.vfx.tooltip": "VFX tracks (Progress, Destruction, Physics, Wind)"
 }

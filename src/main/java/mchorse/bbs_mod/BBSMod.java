@@ -70,6 +70,8 @@ import mchorse.bbs_mod.api.events.RegisterFormsEvent;
 import mchorse.bbs_mod.api.events.RegisterKeyframeFactoriesEvent;
 import mchorse.bbs_mod.api.events.RegisterSettingsEvent;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
+import mchorse.bbs_mod.vfx.forms.VfxKeyframeFactories;
+import mchorse.bbs_mod.vfx.forms.VfxPoseFactories;
 import mchorse.bbs_mod.api.events.RegisterSourcePacksEvent;
 import mchorse.bbs_mod.film.FilmManager;
 import mchorse.bbs_mod.forms.FormArchitect;
@@ -473,6 +475,8 @@ public class BBSMod implements ModInitializer
          * the same addon's. */
         KeyframeFactories.setup();
         LightFactories.register();
+        VfxKeyframeFactories.register();
+        VfxPoseFactories.register();
 
         events.post(new RegisterKeyframeFactoriesEvent());
 
