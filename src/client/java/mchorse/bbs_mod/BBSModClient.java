@@ -118,6 +118,8 @@ import mchorse.bbs_mod.physics.client.collision.UICollisionFormPanel;
 import mchorse.bbs_mod.physics.client.forms.BalloonFormRenderer;
 import mchorse.bbs_mod.physics.client.forms.ChainFormRenderer;
 import mchorse.bbs_mod.physics.client.forms.ClothFormRenderer;
+import mchorse.bbs_mod.vfx.camera.ImpactClip;
+import mchorse.bbs_mod.vfx.ui.UIImpactClip;
 import mchorse.bbs_mod.physics.client.forms.PhysicsFormSection;
 import mchorse.bbs_mod.vfx.ui.VfxFormSection;
 import mchorse.bbs_mod.physics.client.forms.PhysicsKeys;
@@ -869,6 +871,7 @@ public class BBSModClient implements ClientModInitializer
         UIClip.setup();
         UIClip.register(ImpulseActionClip.class, UIImpulseActionClip::new);
         UIClip.register(TearActionClip.class, UITearActionClip::new);
+        UIClip.register(ImpactClip.class, UIImpactClip::new);
         BBSMod.events.post(new RegisterClipPanelsEvent());
 
         UIKeyframeFactory.setup();

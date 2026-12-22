@@ -22,6 +22,9 @@ import mchorse.bbs_mod.api.events.ModelBlockEntityUpdateCallback;
 import mchorse.bbs_mod.film.BaseFilmController;
 import mchorse.bbs_mod.film.WorldFilmController;
 import mchorse.bbs_mod.forms.FormRenderLast;
+import mchorse.bbs_mod.vfx.camera.BbsVfxImpactState;
+import mchorse.bbs_mod.vfx.impact.ImpactShader;
+import mchorse.bbs_mod.vfx.impact.ImpactSilhouette;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.utils.RecolorVertexConsumer;
 import mchorse.bbs_mod.forms.structure.StructureWand;
@@ -754,6 +757,14 @@ public class BBSRendering
 
         PovRecordingSession.sampleCursor(mc.getRenderTickCounter().getTickDelta(false));
         PovOverlayRenderer.renderWorldEnd();
+
+        if (BbsVfxImpactState.active && BbsVfxImpactState.silhouette > 0.004F)
+        {
+            ImpactSilhouette.render();
+        }
+
+        ImpactShader.render(mc.getFramebuffer());
+        BbsVfxImpactState.reset();
 
         if (BBSModClient.getCameraController().getCurrent() instanceof PlayCameraController controller)
         {
