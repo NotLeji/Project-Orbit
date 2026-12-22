@@ -6,7 +6,9 @@ import mchorse.bbs_mod.forms.sections.FormSection;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.vfx.forms.BeamForm;
 import mchorse.bbs_mod.vfx.forms.CurveForm;
+import mchorse.bbs_mod.vfx.forms.DestructionBoxForm;
 import mchorse.bbs_mod.vfx.forms.DomeForm;
+import mchorse.bbs_mod.vfx.forms.ExplosionForm;
 import mchorse.bbs_mod.vfx.forms.WindForm;
 
 import java.util.Collections;
@@ -35,6 +37,8 @@ public class VfxFormSection extends FormSection
         this.vfxCategory.addForm(new BeamForm());
         this.vfxCategory.addForm(new DomeForm());
         this.vfxCategory.addForm(new WindForm());
+        this.vfxCategory.addForm(new DestructionBoxForm());
+        this.vfxCategory.addForm(new ExplosionForm());
     }
 
 

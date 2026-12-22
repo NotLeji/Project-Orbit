@@ -8,8 +8,12 @@ import mchorse.bbs_mod.lezylight.render.VolumetricPass;
 import mchorse.bbs_mod.lezylight.shadow.ShadowMapper;
 import mchorse.bbs_mod.vfx.beam.BeamHeat;
 import mchorse.bbs_mod.vfx.beam.BeamVolume;
+import mchorse.bbs_mod.vfx.destruction.DestructionShader;
 import mchorse.bbs_mod.vfx.dome.DomeLevelVAO;
 import mchorse.bbs_mod.vfx.dome.DomeVolume;
+import mchorse.bbs_mod.vfx.explosion.CracksVolume;
+import mchorse.bbs_mod.vfx.explosion.ExplosionSmokeVolume;
+import mchorse.bbs_mod.vfx.explosion.SmokeVolume;
 import mchorse.bbs_mod.vfx.impact.ImpactShader;
 import mchorse.bbs_mod.vfx.smear.SmearDissolveShader;
 import mchorse.bbs_mod.vfx.wind.WindVolume;
@@ -168,6 +172,12 @@ public class BBSShaders
         BeamVolume.PROGRAM = loadVfxShader(factory, "beam_volume", VertexFormats.POSITION_TEXTURE);
         DomeVolume.PROGRAM = loadVfxShader(factory, "dome_volume", VertexFormats.POSITION_TEXTURE);
         DomeLevelVAO.PROGRAM = loadVfxShader(factory, "dome_level_inst", VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL);
+        DestructionShader.DOME = DomeLevelVAO.PROGRAM;
+        DestructionShader.PROGRAM = loadVfxShader(factory, "destruction_box", VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL);
+        DestructionShader.BALLISTIC = loadVfxShader(factory, "destruction_ballistic", VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL);
+        CracksVolume.PROGRAM = loadVfxShader(factory, "cracks_volume", VertexFormats.POSITION_TEXTURE);
+        SmokeVolume.PROGRAM = loadVfxShader(factory, "smoke_volume", VertexFormats.POSITION_TEXTURE);
+        ExplosionSmokeVolume.PROGRAM = loadVfxShader(factory, "explosion_smoke", VertexFormats.POSITION_TEXTURE);
         WindVolume.PROGRAM = loadVfxShader(factory, "wind_volume", VertexFormats.POSITION_TEXTURE);
     }
 

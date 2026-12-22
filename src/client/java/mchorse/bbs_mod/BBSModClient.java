@@ -70,6 +70,7 @@ import mchorse.bbs_mod.api.client.events.RegisterFormRenderersEvent;
 import mchorse.bbs_mod.api.client.events.RegisterKeyframeEditorsEvent;
 import mchorse.bbs_mod.api.client.events.RegisterValueWidgetsEvent;
 import mchorse.bbs_mod.forms.FormUtilsClient;
+import mchorse.bbs_mod.forms.renderers.FormRenderer;
 import mchorse.bbs_mod.particles.vanilla.VanillaParticlePreview;
 import mchorse.bbs_mod.settings.ui.UIValueMap;
 import mchorse.bbs_mod.ui.film.clips.UIClip;
@@ -125,13 +126,22 @@ import mchorse.bbs_mod.vfx.blend.FormBlend;
 import mchorse.bbs_mod.vfx.blend.VfxOIT;
 import mchorse.bbs_mod.vfx.camera.FollowCurveClip;
 import mchorse.bbs_mod.vfx.camera.ImpactClip;
+import mchorse.bbs_mod.actions.DamageControl;
 import mchorse.bbs_mod.vfx.curve.CurveFormRenderer;
 import mchorse.bbs_mod.vfx.curve.FollowCurveClientClip;
+import mchorse.bbs_mod.vfx.destruction.DestructionBoxFormRenderer;
+import mchorse.bbs_mod.vfx.destruction.DestructionCapture;
 import mchorse.bbs_mod.vfx.dome.DomeFormRenderer;
 import mchorse.bbs_mod.vfx.dome.DomeVolume;
+import mchorse.bbs_mod.vfx.explosion.CracksVolume;
+import mchorse.bbs_mod.vfx.explosion.ExplosionFx;
+import mchorse.bbs_mod.vfx.explosion.ExplosionSmokeVolume;
+import mchorse.bbs_mod.vfx.explosion.SmokeVolume;
 import mchorse.bbs_mod.vfx.forms.BeamForm;
 import mchorse.bbs_mod.vfx.forms.CurveForm;
+import mchorse.bbs_mod.vfx.forms.DestructionBoxForm;
 import mchorse.bbs_mod.vfx.forms.DomeForm;
+import mchorse.bbs_mod.vfx.forms.ExplosionForm;
 import mchorse.bbs_mod.vfx.forms.VfxKeyframeFactories;
 import mchorse.bbs_mod.vfx.forms.VfxPoseFactories;
 import mchorse.bbs_mod.vfx.forms.WindForm;
@@ -139,7 +149,10 @@ import mchorse.bbs_mod.vfx.ui.UIBeamForm;
 import mchorse.bbs_mod.vfx.ui.UIBlendKeyframeFactory;
 import mchorse.bbs_mod.vfx.ui.UIBlendModeKeyframeFactory;
 import mchorse.bbs_mod.vfx.ui.UICurveForm;
+import mchorse.bbs_mod.vfx.ui.UIDestructionBoxForm;
+import mchorse.bbs_mod.vfx.ui.UIDestructionKeyframeFactory;
 import mchorse.bbs_mod.vfx.ui.UIDomeForm;
+import mchorse.bbs_mod.vfx.ui.UIExplosionForm;
 import mchorse.bbs_mod.vfx.ui.UIFollowCurveClip;
 import mchorse.bbs_mod.vfx.ui.UIFormSmearKeyframeFactory;
 import mchorse.bbs_mod.vfx.ui.UIImpactClip;
@@ -889,6 +902,9 @@ public class BBSModClient implements ClientModInitializer
         FormUtilsClient.register(BeamForm.class, BeamFormRenderer::new);
         FormUtilsClient.register(DomeForm.class, DomeFormRenderer::new);
         FormUtilsClient.register(WindForm.class, WindFormRenderer::new);
+        FormUtilsClient.register(DestructionBoxForm.class, DestructionBoxFormRenderer::new);
+        FormUtilsClient.register(ExplosionForm.class, (form) -> (FormRenderer<ExplosionForm>) (FormRenderer<?>) new DestructionBoxFormRenderer(form));
+        DamageControl.setOnRestoreListener(DestructionCapture::onDamageRestored);
         BBSMod.events.post(new RegisterFormRenderersEvent());
 
         UIFormEditor.setup();
@@ -899,6 +915,8 @@ public class BBSModClient implements ClientModInitializer
         UIFormEditor.register(BeamForm.class, UIBeamForm::new);
         UIFormEditor.register(DomeForm.class, UIDomeForm::new);
         UIFormEditor.register(WindForm.class, UIWindForm::new);
+        UIFormEditor.register(DestructionBoxForm.class, UIDestructionBoxForm::new);
+        UIFormEditor.register(ExplosionForm.class, UIExplosionForm::new);
         BBSMod.events.post(new RegisterFormEditorsEvent());
         this.registerPhysicsFormPanels();
         this.registerLipSyncFormPanels();
@@ -924,6 +942,7 @@ public class BBSModClient implements ClientModInitializer
         UIKeyframeFactory.registerProperty("motion_lines", UILinesKeyframeFactory::new);
         UIKeyframeFactory.registerProperty("smear", UIFormSmearKeyframeFactory::new);
         UIKeyframeFactory.registerProperty("blend", UIBlendKeyframeFactory::new);
+        UIKeyframeFactory.registerProperty("destruction", UIDestructionKeyframeFactory::new);
         LezyLightRenderer.register();
         PovHeadLookEvaluator.register();
         BBSMod.events.post(new RegisterKeyframeEditorsEvent());
@@ -953,6 +972,8 @@ public class BBSModClient implements ClientModInitializer
         TrackStyle.registerLabel("blend_mode", IKey.constant("Blend mode"));
         TrackStyle.register("follow_offset", Icons.CURVES, 0xffd54f);
         TrackStyle.registerLabel("follow_offset", IKey.constant("Follow offset"));
+        TrackStyle.register("destruction", mchorse.bbs_mod.vfx.ui.VfxIcons.DESTRUCTION, Colors.NEGATIVE);
+        TrackStyle.registerLabel("destruction", IKey.constant("Destruction"));
         BBSMod.events.post(new RegisterTrackStylesEvent());
 
         Importers.setup();
@@ -1107,9 +1128,13 @@ public class BBSModClient implements ClientModInitializer
         {
             WindVolume.captureDepth();
             BeamVolume.captureDepth();
+            CracksVolume.captureDepth(context);
             DomeVolume.captureDepth();
+            SmokeVolume.captureDepth(context);
+            ExplosionSmokeVolume.captureDepth(context);
             BeamHeat.captureDepth();
             FormBlend.captureDepth();
+            ExplosionFx.drawDeferred(context);
             UISubtitleRenderer.captureWorldCamera(context.positionMatrix(), context.projectionMatrix(), context.camera().getPos());
 
             if (videoRecorder.isRecording() && BBSRendering.canRender)

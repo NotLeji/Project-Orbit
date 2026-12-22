@@ -161,6 +161,15 @@ public class DamageControl
      * position outside the world - must not cost the rest of them, so every entry is put back
      * on its own and the snapshot is emptied whatever happens.
      */
+    private static Runnable onRestoreListener;
+
+
+    public static void setOnRestoreListener(Runnable listener)
+    {
+        onRestoreListener = listener;
+    }
+
+
     public void restore()
     {
         try
@@ -189,6 +198,11 @@ public class DamageControl
         {
             this.blocks.clear();
             this.entities.clear();
+
+            if (onRestoreListener != null)
+            {
+                onRestoreListener.run();
+            }
         }
     }
 

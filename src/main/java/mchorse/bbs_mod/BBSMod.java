@@ -61,7 +61,9 @@ import mchorse.bbs_mod.vfx.camera.FollowCurveClip;
 import mchorse.bbs_mod.vfx.camera.ImpactClip;
 import mchorse.bbs_mod.vfx.forms.BeamForm;
 import mchorse.bbs_mod.vfx.forms.CurveForm;
+import mchorse.bbs_mod.vfx.forms.DestructionBoxForm;
 import mchorse.bbs_mod.vfx.forms.DomeForm;
+import mchorse.bbs_mod.vfx.forms.ExplosionForm;
 import mchorse.bbs_mod.vfx.forms.WindForm;
 import mchorse.bbs_mod.entity.ActorEntity;
 import mchorse.bbs_mod.entity.GunProjectileEntity;
@@ -550,7 +552,9 @@ public class BBSMod implements ModInitializer
             .register(Link.bbs("curve"), CurveForm.class, null)
             .register(Link.bbs("beam"), BeamForm.class, null)
             .register(Link.bbs("dome"), DomeForm.class, null)
-            .register(Link.bbs("wind"), WindForm.class, null);
+            .register(Link.bbs("wind"), WindForm.class, null)
+            .register(Link.bbs("destruction_box"), DestructionBoxForm.class, null)
+            .register(Link.bbs("explosion"), ExplosionForm.class, null);
 
         events.post(new RegisterFormsEvent(forms));
         events.post(new RegisterFormModifiersEvent());

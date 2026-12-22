@@ -8,6 +8,7 @@ import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.vfx.blend.VfxForeignPass;
+import mchorse.bbs_mod.vfx.explosion.ExplosionFoliageVAO;
 import mchorse.bbs_mod.vfx.forms.WindForm;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.Camera;
@@ -24,6 +25,9 @@ public class WindFormRenderer extends FormRenderer<WindForm>
 
     private double lastFlow = Double.NaN;
     private double lastLeafFlow = Double.NaN;
+    private float fixX;
+    private float fixY;
+    private float fixZ;
 
 
     public WindFormRenderer(WindForm form)
@@ -70,6 +74,7 @@ public class WindFormRenderer extends FormRenderer<WindForm>
         float len = (float) Math.sqrt(dir.x * dir.x + dir.z * dir.z);
         float wu = len > 1.0E-4F ? dir.x / len : 1F;
         float wv = len > 1.0E-4F ? dir.z / len : 0F;
+        float gust = 1F;
         double flowTime = tFlow;
 
         if (this.form.isStorm())
@@ -81,6 +86,7 @@ public class WindFormRenderer extends FormRenderer<WindForm>
             double w2 = 0.47D;
             double p2 = 1.7D;
 
+            gust = (float) (1.0D + a1 * Math.sin(w1 * t) + a2 * Math.sin(w2 * t + p2));
             flowTime = t - (a1 / w1) * Math.cos(w1 * t) - (a2 / w2) * Math.cos(w2 * t + p2);
 
             float wob = (float) Math.toRadians(7.0D * Math.sin(t * 0.13D + 2.1D));
@@ -139,14 +145,40 @@ public class WindFormRenderer extends FormRenderer<WindForm>
             ox = cam.x + rel.x;
             oy = cam.y + rel.y;
             oz = cam.z + rel.z;
+
+            this.fixX = (float) (WindFoliage.scanCx() - ox);
+            this.fixY = (float) (WindFoliage.scanCy() - oy);
+            this.fixZ = (float) (WindFoliage.scanCz() - oz);
         }
 
         if (wantsSway)
         {
-            /* Foliage sway proxy rendering wired in Phase 6 once ExplosionFoliageVAO is ported. */
             if (!shadow)
             {
                 WindFoliage.ensure(this.form, ox, oy, oz, radius);
+            }
+
+            ExplosionFoliageVAO vao = ExplosionFoliageVAO.of(WindFoliage.proxyBlocks());
+
+            if (vao != null)
+            {
+                boolean vx = this.form.isVortex();
+                float driver = vx ? this.form.swirl.get() : this.form.strength.get();
+                float windScale = Math.max(0F, driver / (vx ? 12F : 6F));
+                float raw = this.form.swayAmount.get() * windScale * gust;
+                float cap = 28F;
+                float swayDeg = cap * (1F - (float) Math.exp(-raw / cap));
+                float rate = Math.max(0.25F, Math.min(3F, windScale));
+
+                context.stack.push();
+                context.stack.translate(this.fixX, this.fixY, this.fixZ);
+
+                vao.renderWind(context.stack, flowTime, wu, wv, swayDeg,
+                    1F, 1F, 1F, 1F, context.light, context.overlay,
+                    vx, this.form.coreRadius.get(), this.form.swirl.get(),
+                    this.form.suction.get(), this.form.updraft.get(), rate);
+
+                context.stack.pop();
             }
         }
         else if (!shadow && WindFoliage.isActive())

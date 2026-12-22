@@ -9,7 +9,15 @@ import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.vfx.beam.BeamFormRenderer;
+import mchorse.bbs_mod.vfx.destruction.DestructionCapture;
+import mchorse.bbs_mod.vfx.destruction.DestructionPhysVAO;
+import mchorse.bbs_mod.vfx.destruction.DestructionPhysics;
+import mchorse.bbs_mod.vfx.destruction.DestructionShader;
+import mchorse.bbs_mod.vfx.destruction.DestructionStaticVAO;
+import mchorse.bbs_mod.vfx.explosion.CracksVolume;
+import mchorse.bbs_mod.vfx.explosion.SmokeVolume;
 import mchorse.bbs_mod.vfx.forms.BeamForm;
+import mchorse.bbs_mod.vfx.forms.DestructionBlock;
 import mchorse.bbs_mod.vfx.forms.DomeForm;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.OverlayTexture;
@@ -19,7 +27,15 @@ import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.texture.NativeImageBackedTexture;
 import net.minecraft.util.Identifier;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Renders a {@link DomeForm}: raymarched hemisphere via {@link DomeVolume} in world,
@@ -38,6 +54,11 @@ public class DomeFormRenderer extends FormRenderer<DomeForm>
     private static boolean whiteReady;
     private static boolean dustReady;
     private static float lumScale = 1F;
+
+    private static final int LEVEL_GPU_MAX = 4;
+    private static final LinkedHashMap<Long, DomeLevelVAO> LEVEL_GPU = new LinkedHashMap<>(8, 0.75F, true);
+    private static final LinkedHashMap<Long, IrisChunks> IRIS_CHUNKS = new LinkedHashMap<>(4, 0.75F, true);
+    private static final Map<Long, DestructionPhysics.Bake> LEVEL_BAKES = new HashMap<>();
 
     private BeamFormRenderer beamRenderer;
     private BeamForm beamForm;
@@ -811,9 +832,17 @@ public class DomeFormRenderer extends FormRenderer<DomeForm>
 
         float radius = this.form.currentRadius();
 
+        if (context.type != FormRenderType.PREVIEW && this.form.destruction.get() && context.entity != null)
+        {
+            Vector3f ft = this.form.transform.get().translate;
+
+            DestructionCapture.noteDomeForm(this.form,
+                context.entity.getX() + ft.x, context.entity.getY() + ft.y, context.entity.getZ() + ft.z);
+        }
+
         if (this.form.destruction.get() && !this.form.blocks.getList().isEmpty())
         {
-            /* Level rendering & DestructionCapture note wired in Phase 6. */
+            this.renderLevel(context, radius);
         }
 
         if (this.form.beamTail.get())
@@ -858,7 +887,24 @@ public class DomeFormRenderer extends FormRenderer<DomeForm>
                 DomeVolume.queue(mat, radius, this.form.heightScale.get(), opacity, this.form.fill.get(),
                     this.form.rimPower.get(), 1F, st,
                     tint.r, tint.g, tint.b, rimC.r, rimC.g, rimC.b);
-                /* CracksVolume and SmokeVolume queuing wired in Phase 6. */
+
+                if (this.form.cracks.get())
+                {
+                    Color cc = this.form.crackColor.get();
+
+                    CracksVolume.queue(mat, radius * this.form.crackReach.get(), this.form.crackScale.get(),
+                        1.2F, this.form.crackGlow.get(), this.form.crackDepth.get(), st, cc.r, cc.g, cc.b);
+                }
+
+                if (this.form.smoke.get())
+                {
+                    Color sc = this.form.smokeColor.get();
+                    float crackReach = radius * this.form.crackReach.get();
+
+                    SmokeVolume.queue(mat, crackReach, this.form.smokeHeight.get(), this.form.smokeDensity.get(),
+                        this.form.smokeScale.get(), this.form.smokeRise.get(),
+                        this.form.crackScale.get(), crackReach, st, sc.r, sc.g, sc.b);
+                }
             }
             else
             {
@@ -1072,6 +1118,432 @@ public class DomeFormRenderer extends FormRenderer<DomeForm>
                 p0[0] = p1[0];
                 p0[1] = p1[1];
                 p0[2] = p1[2];
+            }
+        }
+    }
+
+
+    private void renderLevel(FormRenderingContext context, float radius)
+    {
+        List<DestructionBlock> blocks = this.form.blocks.getAllTyped();
+
+        if (blocks.isEmpty())
+        {
+            return;
+        }
+
+        long stamp = levelStamp(blocks);
+
+        if (DestructionShader.DOME != null && DomeLevelVAO.isSupported() && !BBSRendering.isIrisShadersEnabled())
+        {
+            DomeLevelVAO vao = LEVEL_GPU.get(stamp);
+
+            if (vao == null || !vao.isBuilt())
+            {
+                while (LEVEL_GPU.size() >= LEVEL_GPU_MAX)
+                {
+                    Iterator<DomeLevelVAO> it = LEVEL_GPU.values().iterator();
+
+                    it.next().delete();
+                    it.remove();
+                }
+
+                vao = new DomeLevelVAO();
+                vao.build(blocks);
+                LEVEL_GPU.put(stamp, vao);
+            }
+
+            vao.render(context.stack, radius, this.form.clearSpan.get(), launchFactor(this.form), context.light, OverlayTexture.DEFAULT_UV);
+
+            return;
+        }
+
+        if (BBSRendering.isIrisShadersEnabled())
+        {
+            this.renderLevelIris(context, stamp, blocks, radius);
+
+            return;
+        }
+
+        DestructionPhysics.Bake bake = bakeFor(stamp, blocks);
+        DestructionPhysVAO vao = DestructionPhysVAO.of(bake, blocks);
+
+        if (vao == null)
+        {
+            return;
+        }
+
+        float[] pose = new float[bake.units * 7];
+        float[] scale = new float[bake.units];
+
+        this.computeLevelPoses(pose, scale, bake, blocks, radius, launchFactor(this.form));
+        vao.render(pose, scale, bake.units, context.stack, 1F, 1F, 1F, 1F, context.light, OverlayTexture.DEFAULT_UV);
+    }
+
+
+    @SuppressWarnings("unchecked")
+    private void renderLevelIris(FormRenderingContext context, long stamp, List<DestructionBlock> blocks, float radius)
+    {
+        IrisChunks ch = IRIS_CHUNKS.get(stamp);
+
+        if (ch == null)
+        {
+            while (IRIS_CHUNKS.size() >= 2)
+            {
+                Iterator<IrisChunks> it = IRIS_CHUNKS.values().iterator();
+
+                it.next().delete();
+                it.remove();
+            }
+
+            int cs = Math.max(3, Math.min(8, Math.round(this.form.maxRadius.get() / 12F)));
+            HashMap<Long, Integer> cell = new HashMap<>();
+            List<List<DestructionBlock>> lists = new ArrayList<>();
+
+            for (DestructionBlock b : blocks)
+            {
+                long key = ((long) Math.floorDiv(b.x.get(), cs) & 0x1FFFFF)
+                    | (((long) Math.floorDiv(b.y.get(), cs) & 0x1FFFFF) << 21)
+                    | (((long) Math.floorDiv(b.z.get(), cs) & 0x1FFFFF) << 42);
+                Integer idx = cell.get(key);
+
+                if (idx == null)
+                {
+                    idx = lists.size();
+                    cell.put(key, idx);
+                    lists.add(new ArrayList<>());
+                }
+
+                lists.get(idx).add(b);
+            }
+
+            int n = lists.size();
+
+            ch = new IrisChunks();
+            ch.vaos = new DestructionStaticVAO[n];
+            ch.subs = new List[n];
+            ch.tried = new boolean[n];
+            ch.cx = new float[n];
+            ch.cy = new float[n];
+            ch.cz = new float[n];
+            ch.cd = new float[n];
+            ch.hash = new int[n];
+
+            for (int i = 0; i < n; i++)
+            {
+                List<DestructionBlock> sub = lists.get(i);
+
+                ch.subs[i] = sub;
+
+                float sx = 0F;
+                float sy = 0F;
+                float sz = 0F;
+
+                for (DestructionBlock b : sub)
+                {
+                    sx += b.x.get() + 0.5F;
+                    sy += b.y.get() + 0.5F;
+                    sz += b.z.get() + 0.5F;
+                }
+
+                ch.cx[i] = sx / sub.size();
+                ch.cy[i] = sy / sub.size();
+                ch.cz[i] = sz / sub.size();
+                ch.cd[i] = (float) Math.sqrt(ch.cx[i] * ch.cx[i] + ch.cz[i] * ch.cz[i]);
+                ch.hash[i] = Float.floatToIntBits(ch.cx[i]) * 73856093
+                    ^ Float.floatToIntBits(ch.cy[i]) * 19349663
+                    ^ Float.floatToIntBits(ch.cz[i]) * 83492791;
+            }
+
+            IRIS_CHUNKS.put(stamp, ch);
+        }
+
+        float lt = launchFactor(this.form);
+        float riseE = 1F - (1F - lt) * (1F - lt);
+        float span = Math.max(0.5F, this.form.clearSpan.get());
+        float dw = span + 8F;
+        int built = 0;
+
+        for (int i = 0; i < ch.subs.length; i++)
+        {
+            float e = radius - ch.cd[i];
+            float dp = e <= 0F ? 0F : Math.min(1F, e / dw);
+
+            if (dp >= 1F)
+            {
+                continue;
+            }
+
+            float diss = domeSmooth(dp);
+            int h = ch.hash[i];
+            float launchY = (1.5F + domeHash01(h, 1) * 3F) * riseE + diss * (2F + domeHash01(h, 8) * 3F);
+            float outA = domeHash01(h, 2) * 6.2831853F;
+            float outD = (0.5F + domeHash01(h, 3)) * lt;
+            float lxo = (float) Math.cos(outA) * outD;
+            float lzo = (float) Math.sin(outA) * outD;
+            float ang = lt * (domeHash01(h, 4) * 2F - 1F) * 4F + diss * 2F;
+            float ax = domeHash01(h, 5) - 0.5F;
+            float ay = domeHash01(h, 6) - 0.5F;
+            float az = domeHash01(h, 7) - 0.5F;
+            float al = (float) Math.sqrt(ax * ax + ay * ay + az * az);
+
+            if (al < 1e-4F)
+            {
+                ax = 0F;
+                ay = 1F;
+                az = 0F;
+                al = 1F;
+            }
+
+            ax /= al;
+            ay /= al;
+            az /= al;
+
+            float s = 1F - diss;
+
+            if (ch.vaos[i] == null && !ch.tried[i])
+            {
+                if (built >= 2)
+                {
+                    continue;
+                }
+
+                ch.tried[i] = true;
+                built++;
+
+                int[] idx = new int[ch.subs[i].size()];
+
+                for (int k = 0; k < idx.length; k++)
+                {
+                    idx[k] = k;
+                }
+
+                ch.vaos[i] = DestructionStaticVAO.create(ch.subs[i], idx);
+            }
+
+            if (ch.vaos[i] == null)
+            {
+                continue;
+            }
+
+            context.stack.push();
+            context.stack.translate(ch.cx[i] + lxo, ch.cy[i] + launchY, ch.cz[i] + lzo);
+            context.stack.multiply(new Quaternionf().fromAxisAngleRad(ax, ay, az, ang));
+            context.stack.scale(s, s, s);
+            context.stack.translate(-ch.cx[i], -ch.cy[i], -ch.cz[i]);
+            ch.vaos[i].render(context.stack, 1F, 1F, 1F, 1F, context.light, OverlayTexture.DEFAULT_UV);
+            context.stack.pop();
+        }
+    }
+
+
+    private static float launchFactor(DomeForm form)
+    {
+        if (!form.beamTail.get())
+        {
+            return 0F;
+        }
+
+        float impact = form.impactAt.get();
+        float t = (form.progress.get() - impact) / Math.max(0.001F, 1F - impact);
+
+        return t < 0F ? 0F : (t > 1F ? 1F : t);
+    }
+
+
+    private void computeLevelPoses(float[] pose, float[] scale, DestructionPhysics.Bake bake, List<DestructionBlock> blocks, float radius, float lt)
+    {
+        float span = Math.max(0.5F, this.form.clearSpan.get());
+        float riseE = 1F - (1F - lt) * (1F - lt);
+
+        for (int u = 0; u < bake.units; u++)
+        {
+            int bi = bake.unitBlock[u];
+            DestructionBlock b = blocks.get(bi);
+            int oct = bake.unitOctant[u];
+            float sx = oct < 0 ? 0F : ((oct & 1) == 0 ? -1F : 1F);
+            float sy = oct < 0 ? 0F : ((oct & 2) == 0 ? -1F : 1F);
+            float sz = oct < 0 ? 0F : ((oct & 4) == 0 ? -1F : 1F);
+            float bcx = b.x.get() + 0.5F;
+            float bcy = b.y.get() + 0.5F;
+            float bcz = b.z.get() + 0.5F;
+            float d = (float) Math.sqrt(bcx * bcx + bcz * bcz);
+            float e = radius - d;
+            int o = u * 7;
+
+            int ckey = Math.floorDiv(b.x.get(), 3) * 73856093 ^ Math.floorDiv(b.y.get(), 3) * 19349663 ^ Math.floorDiv(b.z.get(), 3) * 83492791;
+            float upH = 1.5F + domeHash01(ckey, 1) * 3F;
+            float launchY = upH * riseE;
+            float outA = domeHash01(ckey, 2) * 6.2831853F;
+            float outD = (0.5F + domeHash01(ckey, 3)) * lt;
+            float lx = (float) Math.cos(outA) * outD;
+            float lz = (float) Math.sin(outA) * outD;
+            float cang = lt * (domeHash01(ckey, 4) * 2F - 1F) * 4F;
+            float cax = domeHash01(ckey, 5) - 0.5F;
+            float cay = domeHash01(ckey, 6) - 0.5F;
+            float caz = domeHash01(ckey, 7) - 0.5F;
+            float cal = (float) Math.sqrt(cax * cax + cay * cay + caz * caz);
+
+            if (cal < 1e-4F)
+            {
+                cax = 0F;
+                cay = 1F;
+                caz = 0F;
+                cal = 1F;
+            }
+
+            cax /= cal;
+            cay /= cal;
+            caz /= cal;
+
+            float cs = (float) Math.sin(cang * 0.5F);
+            float ccw = (float) Math.cos(cang * 0.5F);
+
+            if (e <= 0F)
+            {
+                pose[o] = bcx + lx + sx * 0.25F;
+                pose[o + 1] = bcy + launchY + sy * 0.25F;
+                pose[o + 2] = bcz + lz + sz * 0.25F;
+                pose[o + 3] = cax * cs;
+                pose[o + 4] = cay * cs;
+                pose[o + 5] = caz * cs;
+                pose[o + 6] = ccw;
+                scale[u] = 1F;
+
+                continue;
+            }
+
+            float p = Math.min(1F, e / span);
+            float sp = domeSmooth(p);
+            float x = bcx + lx + (domeHash01(bi, 21) - 0.5F) * 0.6F * sp;
+            float z = bcz + lz + (domeHash01(bi, 23) - 0.5F) * 0.6F * sp;
+            float y = bcy + launchY + sp * (1F + domeHash01(bi, 22) * 2F);
+            float off = 0.25F + 0.28F * sp;
+
+            pose[o] = x + sx * off;
+            pose[o + 1] = y + sy * off;
+            pose[o + 2] = z + sz * off;
+            scale[u] = 1F - sp;
+            pose[o + 3] = cax * cs;
+            pose[o + 4] = cay * cs;
+            pose[o + 5] = caz * cs;
+            pose[o + 6] = ccw;
+        }
+    }
+
+
+    private static DestructionPhysics.Bake bakeFor(long stamp, List<DestructionBlock> blocks)
+    {
+        DestructionPhysics.Bake bake = LEVEL_BAKES.get(stamp);
+
+        if (bake != null && bake.count == blocks.size())
+        {
+            return bake;
+        }
+
+        if (LEVEL_BAKES.size() > 32)
+        {
+            LEVEL_BAKES.clear();
+        }
+
+        int n = blocks.size();
+        float shatterFrac = 0.3F;
+        int units = 0;
+
+        for (int i = 0; i < n; i++)
+        {
+            units += domeHash01(i, 40) < shatterFrac ? 8 : 1;
+        }
+
+        int[] unitBlock = new int[units];
+        byte[] unitOctant = new byte[units];
+        int k = 0;
+
+        for (int i = 0; i < n; i++)
+        {
+            if (domeHash01(i, 40) < shatterFrac)
+            {
+                for (int oct = 0; oct < 8; oct++)
+                {
+                    unitBlock[k] = i;
+                    unitOctant[k] = (byte) oct;
+                    k++;
+                }
+            }
+            else
+            {
+                unitBlock[k] = i;
+                unitOctant[k] = -1;
+                k++;
+            }
+        }
+
+        bake = DestructionPhysics.customUnitBake(n, unitBlock, unitOctant);
+        LEVEL_BAKES.put(stamp, bake);
+
+        return bake;
+    }
+
+
+    private static long levelStamp(List<DestructionBlock> blocks)
+    {
+        long h = blocks.size();
+        int step = Math.max(1, blocks.size() / 16);
+
+        for (int i = 0; i < blocks.size(); i += step)
+        {
+            DestructionBlock b = blocks.get(i);
+
+            h = h * 1099511628211L + (b.x.get() * 31L + b.y.get()) * 31L + b.z.get();
+        }
+
+        return h;
+    }
+
+
+    private static float domeHash01(int a, int b)
+    {
+        int i = a * 374761393 + b * 668265263;
+
+        i = (i ^ (i >>> 13)) * 1274126177;
+
+        return ((i ^ (i >>> 16)) & 0x7FFFFFFF) / (float) 0x7FFFFFFF;
+    }
+
+
+    private static float domeSmooth(float t)
+    {
+        t = t < 0F ? 0F : (t > 1F ? 1F : t);
+
+        return t * t * (3F - 2F * t);
+    }
+
+
+    private static final class IrisChunks
+    {
+        DestructionStaticVAO[] vaos;
+        List<DestructionBlock>[] subs;
+        boolean[] tried;
+        float[] cx;
+        float[] cy;
+        float[] cz;
+        float[] cd;
+        int[] hash;
+
+
+        void delete()
+        {
+            if (this.vaos == null)
+            {
+                return;
+            }
+
+            for (DestructionStaticVAO vao : this.vaos)
+            {
+                if (vao != null)
+                {
+                    vao.delete();
+                }
             }
         }
     }

@@ -9,6 +9,7 @@ import mchorse.bbs_mod.ui.framework.elements.input.UIColor;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.utils.colors.Color;
+import mchorse.bbs_mod.vfx.destruction.DestructionCapture;
 import mchorse.bbs_mod.vfx.forms.DomeForm;
 
 /**
@@ -187,10 +188,8 @@ public class UIDomeFormPanel extends UIFormPanel<DomeForm>
         this.clearSpan = new UITrackpad((v) -> this.form.clearSpan.set(v.floatValue()));
         this.clearSpan.limit(0.5F, 32F).values(0.1F);
 
-        UIButton recut = new UIButton(IKey.constant("Re-cut world to radius"), (b) ->
-        {
-            /* Wired in Phase 6 once DestructionCapture is ported. */
-        });
+        UIButton recut = new UIButton(IKey.constant("Re-cut world to radius"),
+            (b) -> DestructionCapture.recutDome(this.form));
 
         this.options.add(VfxUI.section("Destruction",
             this.destruction,

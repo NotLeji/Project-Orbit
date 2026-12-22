@@ -28,6 +28,9 @@ import mchorse.bbs_mod.vfx.camera.BbsVfxImpactState;
 import mchorse.bbs_mod.vfx.beam.BeamHeat;
 import mchorse.bbs_mod.vfx.beam.BeamVolume;
 import mchorse.bbs_mod.vfx.dome.DomeVolume;
+import mchorse.bbs_mod.vfx.explosion.CracksVolume;
+import mchorse.bbs_mod.vfx.explosion.ExplosionSmokeVolume;
+import mchorse.bbs_mod.vfx.explosion.SmokeVolume;
 import mchorse.bbs_mod.vfx.impact.ImpactShader;
 import mchorse.bbs_mod.vfx.impact.ImpactSilhouette;
 import mchorse.bbs_mod.vfx.wind.WindVolume;
@@ -769,7 +772,10 @@ public class BBSRendering
         VfxOIT.render(mc.getFramebuffer());
         WindVolume.render(mc.getFramebuffer());
         BeamVolume.render(mc.getFramebuffer());
+        CracksVolume.render(mc.getFramebuffer());
         DomeVolume.render(mc.getFramebuffer());
+        SmokeVolume.render(mc.getFramebuffer());
+        ExplosionSmokeVolume.render(mc.getFramebuffer());
         BeamHeat.render(mc.getFramebuffer());
         FormBlend.render(mc.getFramebuffer());
 
