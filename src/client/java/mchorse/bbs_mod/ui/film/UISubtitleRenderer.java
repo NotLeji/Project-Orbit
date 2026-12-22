@@ -153,7 +153,7 @@ public class UISubtitleRenderer
     {
         return BBSModClient.getFramebuffers().getFramebuffer(Link.bbs("camera_subtitles"), (f) ->
         {
-            Texture texture = BBSModClient.getTextures().createTexture(Link.bbs("test"));
+            Texture texture = new Texture();
 
             texture.setFilter(GL11.GL_NEAREST);
             texture.setWrap(GL13.GL_CLAMP_TO_EDGE);

@@ -11,7 +11,6 @@ import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.ui.framework.elements.utils.Batcher2D;
 import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.colors.Colors;
-import mchorse.bbs_mod.utils.pose.Transform;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.util.math.MatrixStack;
 import org.joml.Matrix4f;
@@ -124,13 +123,13 @@ public class UIImageRenderer
 
             image.box.set(x - w * anchorX, y - h * anchorY, w, h, width);
 
-            Transform transform = new Transform();
-
-            transform.lerp(image.transform, 1F - image.factor);
-
             stack.push();
             stack.translate(x, y, 0);
-            MatrixStackUtils.applyTransform(stack, transform);
+
+            if (image.transform != null)
+            {
+                MatrixStackUtils.applyTransform(stack, image.transform);
+            }
 
             batcher.texturedBox(texture, image.color, -w * anchorX, -h * anchorY, w, h, 0, 0, texture.width, texture.height, texture.width, texture.height);
 
