@@ -87,7 +87,7 @@ Strict adherence to `CONTRIBUTING.md` is mandatory:
 - `src/main/java/mchorse/bbs_mod/network/ServerNetwork.java`: Authoritative `CustomPayload` channel IDs and server packet handlers.
 - `src/client/java/mchorse/bbs_mod/client/BBSShaders.java` & `src/client/java/mchorse/bbs_mod/lezylight/LezyLightRenderer.java`: Shader program loader and client LezyLight bootstrap/constant check.
 - `src/main/resources/assets/bbs/shaders/include/lezylight_model.glsl`: Shared GLSL lighting/shadow/toon model (its `LEZY_TILE`/`LEZY_NEAR` defaults must stay synced with `ShadowAtlas`).
-- `CONTRIBUTING.md`, `ADDONS.md` & `LICENSE.md`: Mandatory code style & PR screenshot rules, public addon API guide, and dual-scope licensing (`LGPL-3.0-or-later` core/PRs, `MIT` for `mchorse.bbs_mod.api` Addon API, preserved upstream MIT notices).
+- `CONTRIBUTING.md`, `ADDONS.md` & `LICENSE.md`: Mandatory code style & PR screenshot rules, public addon API guide, and dual-scope licensing (`LGPL-3.0-or-later` core/PRs, `MITNC-1.0` (`MIT + NO CLAUDE`) for `mchorse.bbs_mod.api` Addon API, preserved upstream MIT notices).
 
 ## Runtime/Tooling Preferences
 - **Java**: Java 21 (`options.release = 21`).

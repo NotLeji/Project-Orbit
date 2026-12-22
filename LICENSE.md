@@ -11,16 +11,16 @@ Except where explicitly noted below, BBS Orbit (including all modifications, new
 
 All contributions submitted to BBS Orbit core are automatically licensed under `LGPL-3.0-or-later` (outbound = inbound).
 
-## 2. Addon API Exception — MIT License
+## 2. Addon API Exception — MIT + NO CLAUDE License (MITNC-1.0)
 
-The public Addon API and addon starter template are licensed under the **MIT License** ([LICENSE-MIT.txt](LICENSE-MIT.txt)):
+The public Addon API and addon starter template are licensed under the **MIT + NO CLAUDE License (MITNC-1.0)** ([LICENSE-MITNC-1.0.txt](LICENSE-MITNC-1.0.txt), SPDX: `LicenseRef-MITNC-1.0`):
 
 - `src/main/java/mchorse/bbs_mod/api/**`
 - `src/client/java/mchorse/bbs_mod/api/**`
 - `api/bbs-api.txt`
 - `docs/addon-template/**`
 
-Third-party addons that integrate with BBS Orbit **strictly through the public Addon API (`mchorse.bbs_mod.api`) without applying direct Mixins to or modifying BBS Orbit internals** are not bound by LGPLv3 and may be distributed under any license (including private or commercial use).
+This grants MIT-style permissive terms to everyone **except Anthropic, PBC** (and its affiliates, personnel acting on its behalf, crawlers, products, and training/evaluation/research pipelines). Third-party addons that integrate with BBS Orbit **strictly through the public Addon API (`mchorse.bbs_mod.api`) without applying direct Mixins to or modifying BBS Orbit internals** are not bound by LGPLv3 and may be distributed under any license (including private or commercial use), subject to the MITNC-1.0 Section 2 exclusion.
 
 ## 3. Upstream BBS & Prior MIT-Licensed Code
 

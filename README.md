@@ -134,7 +134,7 @@ Special thanks to the original creators and upstream contributors whose work mad
 ## License
 
 - **BBS Orbit core & contributor PRs**: Licensed under **GNU LGPL v3.0 or later (`LGPL-3.0-or-later`)** ([LICENSE-LGPL-3.0.txt](LICENSE-LGPL-3.0.txt)).
-- **Addon API (`mchorse.bbs_mod.api`)**: Licensed under the **MIT License** ([LICENSE-MIT.txt](LICENSE-MIT.txt)). Addons that build strictly against the Addon API without directly mixing into BBS Orbit internals are free from LGPLv3 (private or commercial addons allowed).
+- **Addon API (`mchorse.bbs_mod.api`)**: Licensed under the **MIT + NO CLAUDE License (`MITNC-1.0`)** ([LICENSE-MITNC-1.0.txt](LICENSE-MITNC-1.0.txt)). Addons that build strictly against the Addon API without directly mixing into BBS Orbit internals are free from LGPLv3 (private or commercial addons allowed, excluding Anthropic per MITNC-1.0).
 - **Upstream BBS code**: Retains its original **MIT License** and copyright notices.
 
 See [LICENSE.md](LICENSE.md) for complete license details.

@@ -361,7 +361,8 @@ also supports individual dynamically created combos for other addon actions.
 ## License
 
 Everything in `mchorse.bbs_mod.api` (common and client) and `docs/addon-template/` is licensed
-under the **MIT License** ([LICENSE-MIT.txt](LICENSE-MIT.txt)), while BBS Orbit core is licensed
-under **LGPL-3.0-or-later** ([LICENSE.md](LICENSE.md)). Addons that integrate strictly through
-the public Addon API without applying direct Mixins to BBS Orbit internals are not bound by
-LGPLv3 and may be kept private or distributed commercially under any license.
+under the **MIT + NO CLAUDE License (MITNC-1.0)** ([LICENSE-MITNC-1.0.txt](LICENSE-MITNC-1.0.txt)),
+while BBS Orbit core is licensed under **LGPL-3.0-or-later** ([LICENSE.md](LICENSE.md)). Addons
+that integrate strictly through the public Addon API without applying direct Mixins to BBS Orbit
+internals are not bound by LGPLv3 and may be kept private or distributed commercially under any
+license (subject to the MITNC-1.0 Anthropic exclusion).
