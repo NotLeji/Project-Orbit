@@ -46,6 +46,9 @@ public class BeamForm extends Form
     public final ValueFloat destructDepth = new ValueFloat("destruct_depth", 7F, 1F, 32F);
     public final ValueFloat impactAt = new ValueFloat("impact_at", 0.2F, 0F, 1F);
     public final DestructionBlockList blocks = new DestructionBlockList("blocks");
+    public final ValueBoolean bloom = new ValueBoolean("bloom", true);
+    public final ValueFloat bloomIntensity = new ValueFloat("bloom_intensity", 1.0F, 0F, 3F);
+
     public final ValueBoolean hasCaptureOrigin = new ValueBoolean("has_capture_origin", false);
     public final ValueInt captureOriginX = new ValueInt("capture_origin_x", 0);
     public final ValueInt captureOriginY = new ValueInt("capture_origin_y", 0);
@@ -83,6 +86,8 @@ public class BeamForm extends Form
         this.destructRadius.invisible();
         this.destructDepth.invisible();
         this.impactAt.invisible();
+        this.bloom.invisible();
+        this.bloomIntensity.invisible();
         this.hasCaptureOrigin.invisible();
         this.captureOriginX.invisible();
         this.captureOriginY.invisible();
@@ -116,6 +121,8 @@ public class BeamForm extends Form
         this.add(this.destructDepth);
         this.add(this.impactAt);
         this.add(this.blocks);
+        this.add(this.bloom);
+        this.add(this.bloomIntensity);
         this.add(this.hasCaptureOrigin);
         this.add(this.captureOriginX);
         this.add(this.captureOriginY);

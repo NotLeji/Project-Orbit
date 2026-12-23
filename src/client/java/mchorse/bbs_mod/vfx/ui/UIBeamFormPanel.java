@@ -44,6 +44,9 @@ public class UIBeamFormPanel extends UIFormPanel<BeamForm>
     public final UITrackpad dashSpeed;
     public final UITrackpad groundRadius;
 
+    public final UIToggle bloom;
+    public final UITrackpad bloomIntensity;
+
     public final UIToggle destruction;
     public final UITrackpad destructRadius;
     public final UITrackpad destructDepth;
@@ -139,6 +142,12 @@ public class UIBeamFormPanel extends UIFormPanel<BeamForm>
             });
         }), "Apply a ready-made beam preset"));
 
+        this.bloom = VfxUI.tip(new UIToggle(IKey.constant("Bloom"), (b) -> this.form.bloom.set(b.getValue())),
+            "Dual-Kawase HDR glow bloom (great with shaders)");
+        this.bloomIntensity = VfxUI.tip(new UITrackpad((v) -> this.form.bloomIntensity.set(v.floatValue())),
+            "Bloom glow intensity (0..3)");
+        this.bloomIntensity.limit(0F, 3F).values(0.05F);
+
         this.destruction = VfxUI.tip(new UIToggle(IKey.constant("Devour terrain"), (b) -> this.form.destruction.set(b.getValue())),
             "Pull captured world blocks upward into the beam");
         this.destructRadius = VfxUI.tip(new UITrackpad((v) -> this.form.destructRadius.set(v.floatValue())),
@@ -161,7 +170,8 @@ public class UIBeamFormPanel extends UIFormPanel<BeamForm>
             VfxUI.tip(this.fromSky, "Fire downward from sky instead of erupting upward"),
             UI.label(IKey.constant("Core / rim colour")), UI.row(
                 VfxUI.tip(this.color, "Hot inner core color"),
-                VfxUI.tip(this.rimColor, "Outer glow/rim color"))));
+                VfxUI.tip(this.rimColor, "Outer glow/rim color")),
+            UI.row(this.bloom, this.bloomIntensity)));
 
         this.options.add(VfxUI.section("Timing & Core", false,
             UI.label(IKey.constant("Duration (s) / strands")), UI.row(
@@ -227,6 +237,8 @@ public class UIBeamFormPanel extends UIFormPanel<BeamForm>
         this.dashes.setValue(form.dashes.get());
         this.dashSpeed.setValue(form.dashSpeed.get());
         this.groundRadius.setValue(form.groundRadius.get());
+        this.bloom.setValue(form.bloom.get());
+        this.bloomIntensity.setValue(form.bloomIntensity.get());
         this.destruction.setValue(form.destruction.get());
         this.destructRadius.setValue(form.destructRadius.get());
         this.destructDepth.setValue(form.destructDepth.get());

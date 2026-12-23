@@ -41,7 +41,7 @@ public final class WindFoliage
 
     public static void tick()
     {
-        if (isActive() && ++unseen > 40)
+        if (isActive() && ++unseen > 5)
         {
             restore();
         }

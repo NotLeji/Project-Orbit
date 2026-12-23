@@ -63,6 +63,9 @@ public class UIDomeFormPanel extends UIFormPanel<DomeForm>
     public final UITrackpad smokeScale;
     public final UITrackpad smokeRise;
 
+    public final UIToggle bloom;
+    public final UITrackpad bloomIntensity;
+
     public final UIToggle destruction;
     public final UITrackpad clearSpan;
 
@@ -158,6 +161,12 @@ public class UIDomeFormPanel extends UIFormPanel<DomeForm>
             });
         }), "Apply a ready-made dome preset"));
 
+        this.bloom = VfxUI.tip(new UIToggle(IKey.constant("Bloom"), (b) -> this.form.bloom.set(b.getValue())),
+            "Dual-Kawase HDR glow bloom (great with shaders)");
+        this.bloomIntensity = VfxUI.tip(new UITrackpad((v) -> this.form.bloomIntensity.set(v.floatValue())),
+            "Bloom glow intensity (0..3)");
+        this.bloomIntensity.limit(0F, 3F).values(0.05F);
+
         this.options.add(VfxUI.section("Dome Essentials", true,
             UI.label(IKey.constant("Progress / opacity")), UI.row(
                 VfxUI.tip(this.progress, "Animation progress (0..1)"),
@@ -165,7 +174,8 @@ public class UIDomeFormPanel extends UIFormPanel<DomeForm>
             UI.label(IKey.constant("Max radius")), VfxUI.tip(this.maxRadius, "Maximum dome radius in blocks"),
             UI.label(IKey.constant("Body / rim colour")), UI.row(
                 VfxUI.tip(this.color, "Inner dome energy color"),
-                VfxUI.tip(this.rimColor, "Fresnel edge highlight color"))));
+                VfxUI.tip(this.rimColor, "Fresnel edge highlight color")),
+            UI.row(this.bloom, this.bloomIntensity)));
 
         this.options.add(VfxUI.section("Timing & beam tail", false,
             UI.label(IKey.constant("Duration (s)")), VfxUI.tip(this.duration, "Total duration in seconds"),
@@ -292,6 +302,8 @@ public class UIDomeFormPanel extends UIFormPanel<DomeForm>
         this.smokeDensity.setValue(form.smokeDensity.get());
         this.smokeScale.setValue(form.smokeScale.get());
         this.smokeRise.setValue(form.smokeRise.get());
+        this.bloom.setValue(form.bloom.get());
+        this.bloomIntensity.setValue(form.bloomIntensity.get());
         this.destruction.setValue(form.destruction.get());
         this.clearSpan.setValue(form.clearSpan.get());
     }

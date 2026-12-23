@@ -1074,10 +1074,17 @@ public class BeamFormRenderer extends FormRenderer<BeamForm>
             Color bc = this.form.color.get();
             Color br = this.form.rimColor.get();
 
-            BeamVolume.queue(new Matrix4f(drawMat), spanLen, radius, this.form.softness.get(), opacity, 1.6F,
+            float bloomBoost = this.form.bloom.get() ? Math.max(0F, this.form.bloomIntensity.get()) : 0F;
+
+            BeamVolume.queue(new Matrix4f(drawMat), spanLen, radius, this.form.softness.get(), opacity, 1.6F + 1.2F * bloomBoost,
                 this.form.helix.get(), this.form.helixCount.get(), this.form.helixRadius.get(),
                 this.form.helixTurns.get(), this.form.helixThickness.get(), this.form.helixSpin.get(),
                 st, bc.r, bc.g, bc.b, br.r, br.g, br.b);
+
+            if (bloomBoost > 0.001F)
+            {
+                mchorse.bbs_mod.graphics.screen.DeepGlowPass.queueVfxBloom(bloomBoost * opacity);
+            }
             BeamHeat.queue(new Matrix4f(drawMat), spanLen, radius, st, opacity);
         }
     }

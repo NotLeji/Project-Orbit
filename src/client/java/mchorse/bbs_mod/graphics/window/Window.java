@@ -459,6 +459,20 @@ public class Window
         currentCursorShape = shape;
     }
 
+    public static void clearCursorHolders()
+    {
+        cursorHolders.clear();
+        currentCursorShape = -1;
+
+        long window = getWindow();
+
+        if (window != 0L)
+        {
+            GLFW.glfwSetCursor(window, 0L);
+        }
+    }
+
+
     public static void resetCursor()
     {
         setStandardCursor(GLFW.GLFW_ARROW_CURSOR);

@@ -190,6 +190,9 @@ public class ExplosionForm extends DestructionBoxForm
      */
     public final ValueFloat bendFell = new ValueFloat("bend_fell", 0.45F, 0F, 1F);
 
+    public final ValueBoolean bloom = new ValueBoolean("bloom", true);
+    public final ValueFloat bloomIntensity = new ValueFloat("bloom_intensity", 1.0F, 0F, 3F);
+
     /** The captured foliage blocks (form-local coords, same origin as {@link #blocks}). */
     public final DestructionBlockList foliage = new DestructionBlockList("foliage");
 
@@ -237,6 +240,8 @@ public class ExplosionForm extends DestructionBoxForm
         this.bendFell.invisible();
         this.bendGusts.invisible();
         this.bendLeaves.invisible();
+        this.bloom.invisible();
+        this.bloomIntensity.invisible();
         this.foliage.invisible();
 
         this.add(this.scanRadius);
@@ -280,6 +285,8 @@ public class ExplosionForm extends DestructionBoxForm
         this.add(this.bendFell);
         this.add(this.bendGusts);
         this.add(this.bendLeaves);
+        this.add(this.bloom);
+        this.add(this.bloomIntensity);
         this.add(this.foliage);
 
         /* Blast-friendly defaults: the physics bake drives everything, the outward push comes from the

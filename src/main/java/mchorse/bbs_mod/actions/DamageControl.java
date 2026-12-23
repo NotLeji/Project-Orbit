@@ -114,6 +114,14 @@ public class DamageControl
      * while a film holds a snapshot, so a cut made with the editor open would be undone on the way
      * out — the build would come back and stand inside the form made from it.</p>
      */
+    public void forgetPositions(java.util.Collection<BlockPos> positions)
+    {
+        for (BlockPos pos : positions)
+        {
+            this.blocks.remove(pos);
+        }
+    }
+
     public void forget(BlockPos min, BlockPos max)
     {
         this.blocks.keySet().removeIf((pos) ->

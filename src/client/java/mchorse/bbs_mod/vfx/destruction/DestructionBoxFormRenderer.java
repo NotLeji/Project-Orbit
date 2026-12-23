@@ -616,6 +616,13 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
         }
 
         float simTime = t * (bake != null ? bake.duration : this.physSrc.physDuration.get());
+
+        if (simTime > 0.001F && context.type != FormRenderType.PREVIEW
+            && explosion.bloom.get() && explosion.bloomIntensity.get() > 0.001F)
+        {
+            mchorse.bbs_mod.graphics.screen.DeepGlowPass.queueVfxBloom(explosion.bloomIntensity.get());
+        }
+
         double ox = 0D, oy = 0D, oz = 0D;
 
         if (context.entity != null)

@@ -1,15 +1,21 @@
 package mchorse.bbs_mod.graphics.screen;
 
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.camera.clips.screen.ShaderEffect;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.graphics.texture.TextureFormat;
+import mchorse.bbs_mod.vfx.quality.VfxQuality;
 import net.minecraft.client.gl.Framebuffer;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL13;
+import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
+import org.lwjgl.system.MemoryUtil;
+
+import java.nio.FloatBuffer;
 
 /**
  * 5-level Dual-Kawase bloom pass (Deep Glow) ported from BBS FX Toolkit (MIT License, Copyright 2026 ZCode)
@@ -126,6 +132,223 @@ public final class DeepGlowPass
     private static final int[] levelH = new int[LEVELS];
     private static int cachedW;
     private static int cachedH;
+
+    private static Texture vfxSourceTex;
+    private static int vfxSourceFbo;
+    private static int vfxSourceW;
+    private static int vfxSourceH;
+    private static int vfxQuadVao;
+    private static int vfxQuadVbo;
+    private static float queuedVfxBloom;
+
+
+    public static void queueVfxBloom(float intensity)
+    {
+        if (intensity > queuedVfxBloom)
+        {
+            queuedVfxBloom = Math.min(3F, intensity);
+        }
+    }
+
+
+    public static void renderQueuedVfxBloom(Framebuffer fb)
+    {
+        float intensity = queuedVfxBloom;
+
+        queuedVfxBloom = 0F;
+
+        if (intensity <= 0.001F || fb == null || fb.textureWidth <= 0 || fb.textureHeight <= 0)
+        {
+            return;
+        }
+
+        if (!ensureReady())
+        {
+            return;
+        }
+
+        int fbW = fb.textureWidth;
+        int fbH = fb.textureHeight;
+
+        ensureTargets(fbW, fbH);
+        ensureVfxSource(fbW, fbH);
+        ensureVfxQuad();
+
+        int levels = switch (VfxQuality.getEffectiveTier())
+        {
+            case VfxQuality.TIER_LOW -> 3;
+            case VfxQuality.TIER_MEDIUM -> 4;
+            default -> 5;
+        };
+
+        int prevDraw = GL30.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+        int prevRead = GL30.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+
+        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, fb.fbo);
+        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, vfxSourceFbo);
+        GL30.glBlitFramebuffer(0, 0, fbW, fbH, 0, 0, fbW, fbH, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
+        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevRead);
+        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDraw);
+
+        int[] prevViewport = new int[4];
+
+        GL11.glGetIntegerv(GL11.GL_VIEWPORT, prevViewport);
+
+        RenderSystem.disableDepthTest();
+        RenderSystem.depthMask(false);
+        RenderSystem.disableBlend();
+        RenderSystem.disableCull();
+        GlStateManager._disableScissorTest();
+
+        /* Extract bright VFX pixels into level 0. */
+        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, levelFbo[0]);
+        GlStateManager._viewport(0, 0, levelW[0], levelH[0]);
+        GL20.glUseProgram(extractProg);
+        GL13.glActiveTexture(GL13.GL_TEXTURE0);
+        vfxSourceTex.bind();
+        GL20.glUniform1i(GL20.glGetUniformLocation(extractProg, "u_sampler"), 0);
+        GL20.glUniform1f(GL20.glGetUniformLocation(extractProg, "u_threshold"), 0.78F);
+        GL20.glUniform1f(GL20.glGetUniformLocation(extractProg, "u_knee"), 0.25F);
+        drawQuad(vfxQuadVao);
+
+        /* Downsample pyramid capped by VFX quality tier. */
+        GL20.glUseProgram(downProg);
+        GL20.glUniform1i(GL20.glGetUniformLocation(downProg, "u_sampler"), 0);
+        int uDownTexel = GL20.glGetUniformLocation(downProg, "u_texel");
+
+        for (int i = 1; i < levels; i++)
+        {
+            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, levelFbo[i]);
+            GlStateManager._viewport(0, 0, levelW[i], levelH[i]);
+            levelTex[i - 1].bind();
+            GL20.glUniform2f(uDownTexel, 1.35F / levelW[i - 1], 1.35F / levelH[i - 1]);
+            drawQuad(vfxQuadVao);
+        }
+
+        /* Additive tent upsample back to level 0. */
+        RenderSystem.enableBlend();
+        RenderSystem.blendFunc(GL11.GL_ONE, GL11.GL_ONE);
+        GL20.glUseProgram(upProg);
+        GL20.glUniform1i(GL20.glGetUniformLocation(upProg, "u_sampler"), 0);
+        int uUpTexel = GL20.glGetUniformLocation(upProg, "u_texel");
+        int uUpInt = GL20.glGetUniformLocation(upProg, "u_intensity");
+
+        for (int i = levels - 1; i > 0; i--)
+        {
+            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, levelFbo[i - 1]);
+            GlStateManager._viewport(0, 0, levelW[i - 1], levelH[i - 1]);
+            levelTex[i].bind();
+            GL20.glUniform2f(uUpTexel, 1.35F / levelW[i], 1.35F / levelH[i]);
+            GL20.glUniform1f(uUpInt, 0.82F);
+            drawQuad(vfxQuadVao);
+        }
+
+        /* Composite back onto main framebuffer. */
+        RenderSystem.disableBlend();
+        fb.beginWrite(false);
+        GlStateManager._viewport(0, 0, fbW, fbH);
+        GL20.glUseProgram(compositeProg);
+
+        GL13.glActiveTexture(GL13.GL_TEXTURE0);
+        vfxSourceTex.bind();
+        GL20.glUniform1i(GL20.glGetUniformLocation(compositeProg, "u_sampler"), 0);
+
+        GL13.glActiveTexture(GL13.GL_TEXTURE1);
+        levelTex[0].bind();
+        GL20.glUniform1i(GL20.glGetUniformLocation(compositeProg, "u_glowTex"), 1);
+
+        GL20.glUniform3f(GL20.glGetUniformLocation(compositeProg, "u_tint"), 1F, 1F, 1F);
+        GL20.glUniform1f(GL20.glGetUniformLocation(compositeProg, "u_exposure"), 1.15F);
+        GL20.glUniform1f(GL20.glGetUniformLocation(compositeProg, "u_intensity"), intensity * 0.65F);
+        drawQuad(vfxQuadVao);
+
+        GL20.glUseProgram(0);
+        GL13.glActiveTexture(GL13.GL_TEXTURE1);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+        GL13.glActiveTexture(GL13.GL_TEXTURE0);
+        vfxSourceTex.unbind();
+
+        RenderSystem.enableCull();
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.depthMask(true);
+        RenderSystem.enableDepthTest();
+        GlStateManager._viewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
+        fb.beginWrite(false);
+    }
+
+
+    private static void ensureVfxSource(int fbW, int fbH)
+    {
+        if (vfxSourceTex != null && vfxSourceW == fbW && vfxSourceH == fbH)
+        {
+            return;
+        }
+
+        if (vfxSourceTex != null)
+        {
+            vfxSourceTex.delete();
+        }
+
+        if (vfxSourceFbo != 0)
+        {
+            GL30.glDeleteFramebuffers(vfxSourceFbo);
+        }
+
+        vfxSourceW = fbW;
+        vfxSourceH = fbH;
+        vfxSourceTex = new Texture();
+        vfxSourceTex.setFormat(TextureFormat.RGBA_U8);
+        vfxSourceTex.setFilter(GL11.GL_LINEAR);
+        vfxSourceTex.setWrap(GL12.GL_CLAMP_TO_EDGE);
+        vfxSourceTex.setSize(fbW, fbH);
+
+        vfxSourceFbo = GL30.glGenFramebuffers();
+        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, vfxSourceFbo);
+        GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, vfxSourceTex.id, 0);
+        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, 0);
+    }
+
+
+    private static void ensureVfxQuad()
+    {
+        if (vfxQuadVao != 0)
+        {
+            return;
+        }
+
+        float[] verts = new float[]
+        {
+            -1F, -1F, 0F, 0F,
+             1F, -1F, 1F, 0F,
+             1F,  1F, 1F, 1F,
+            -1F, -1F, 0F, 0F,
+             1F,  1F, 1F, 1F,
+            -1F,  1F, 0F, 1F
+        };
+
+        vfxQuadVao = GL30.glGenVertexArrays();
+        vfxQuadVbo = GL15.glGenBuffers();
+
+        GL30.glBindVertexArray(vfxQuadVao);
+        GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, vfxQuadVbo);
+
+        FloatBuffer buf = MemoryUtil.memAllocFloat(verts.length);
+
+        buf.put(verts).flip();
+        GL15.glBufferData(GL15.GL_ARRAY_BUFFER, buf, GL15.GL_STATIC_DRAW);
+        MemoryUtil.memFree(buf);
+
+        int stride = 4 * Float.BYTES;
+
+        GL20.glVertexAttribPointer(0, 2, GL11.GL_FLOAT, false, stride, 0L);
+        GL20.glEnableVertexAttribArray(0);
+        GL20.glVertexAttribPointer(1, 2, GL11.GL_FLOAT, false, stride, 2L * Float.BYTES);
+        GL20.glEnableVertexAttribArray(1);
+
+        GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
+        GL30.glBindVertexArray(0);
+    }
 
 
     private DeepGlowPass()

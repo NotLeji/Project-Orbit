@@ -1426,9 +1426,14 @@ public final class DestructionCapture
                     {
                         withDamageControlSuspended(() ->
                         {
+                            for (DamageControl control : BBSMod.getActions().getDamageControls())
+                            {
+                                control.forgetPositions(positions);
+                            }
+
                             for (int i = 0; i < positions.size(); i++)
                             {
-                                serverWorld.setBlockState(positions.get(i), states.get(i), 2);
+                                serverWorld.setBlockState(positions.get(i), states.get(i), 3);
                             }
                         });
                         popPersisted(server);
@@ -1545,16 +1550,31 @@ public final class DestructionCapture
             return false;
         }
 
+        if (form == lastForm)
+        {
+            lastForm = null;
+            lastOrigin = null;
+        }
+
+        lastCutPos = null;
+        lastCutState = null;
+        lastWorld = null;
+
         for (int i = 0; i < positions.size(); i++)
         {
-            mc.world.setBlockState(positions.get(i), states.get(i), 2);
+            mc.world.setBlockState(positions.get(i), states.get(i), 3);
         }
 
         server.execute(() -> withDamageControlSuspended(() ->
         {
+            for (DamageControl control : BBSMod.getActions().getDamageControls())
+            {
+                control.forgetPositions(positions);
+            }
+
             for (int i = 0; i < positions.size(); i++)
             {
-                serverWorld.setBlockState(positions.get(i), states.get(i), 2);
+                serverWorld.setBlockState(positions.get(i), states.get(i), 3);
             }
         }));
 
@@ -1679,15 +1699,23 @@ public final class DestructionCapture
                 {
                     for (int i = 0; i < entry.positions.size(); i++)
                     {
-                        mc.world.setBlockState(entry.positions.get(i), entry.states.get(i), 2);
+                        mc.world.setBlockState(entry.positions.get(i), entry.states.get(i), 3);
                     }
                 }
 
+                lastForm = null;
+                lastOrigin = null;
+
                 server.execute(() -> withDamageControlSuspended(() ->
                 {
+                    for (DamageControl control : BBSMod.getActions().getDamageControls())
+                    {
+                        control.forgetPositions(entry.positions);
+                    }
+
                     for (int i = 0; i < entry.positions.size(); i++)
                     {
-                        serverWorld.setBlockState(entry.positions.get(i), entry.states.get(i), 2);
+                        serverWorld.setBlockState(entry.positions.get(i), entry.states.get(i), 3);
                     }
                 }));
             }

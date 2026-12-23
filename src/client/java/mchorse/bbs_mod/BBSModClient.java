@@ -1212,6 +1212,16 @@ public class BBSModClient implements ClientModInitializer
 
             /* Build the dashboard while nothing is asking for it, so that the key below
              * opens one that is already there */
+            if (mc.currentScreen == null && mc.isWindowFocused() && mc.mouse != null && mc.mouse.isCursorLocked())
+            {
+                long win = mchorse.bbs_mod.graphics.window.Window.getWindow();
+
+                if (win != 0L && GLFW.glfwGetInputMode(win, GLFW.GLFW_CURSOR) != GLFW.GLFW_CURSOR_DISABLED)
+                {
+                    GLFW.glfwSetInputMode(win, GLFW.GLFW_CURSOR, GLFW.GLFW_CURSOR_DISABLED);
+                }
+            }
+
             DashboardWarmup.tick(mc);
             PovPlaybackInput.tick(mc);
             DiscordRpcManager.getInstance().tick(mc);
@@ -1279,6 +1289,7 @@ public class BBSModClient implements ClientModInitializer
             DestructionCapture.clearSession();
             DestructionPhysics.clearCache();
             BeamFormRenderer.clearCache();
+            WindFoliage.restore();
             films.reset();
             McpWorkspace.getDefault().reset();
             cameraController.reset();

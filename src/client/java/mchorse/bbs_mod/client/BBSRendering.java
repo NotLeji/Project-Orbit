@@ -777,6 +777,7 @@ public class BBSRendering
         SmokeVolume.render(mc.getFramebuffer());
         ExplosionSmokeVolume.render(mc.getFramebuffer());
         BeamHeat.render(mc.getFramebuffer());
+        mchorse.bbs_mod.graphics.screen.DeepGlowPass.renderQueuedVfxBloom(mc.getFramebuffer());
         FormBlend.render(mc.getFramebuffer());
 
         if (BbsVfxImpactState.active && BbsVfxImpactState.silhouette > 0.004F)

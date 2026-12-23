@@ -888,6 +888,11 @@ public class DomeFormRenderer extends FormRenderer<DomeForm>
                     this.form.rimPower.get(), 1F, st,
                     tint.r, tint.g, tint.b, rimC.r, rimC.g, rimC.b);
 
+                if (this.form.bloom.get() && this.form.bloomIntensity.get() > 0.001F)
+                {
+                    mchorse.bbs_mod.graphics.screen.DeepGlowPass.queueVfxBloom(this.form.bloomIntensity.get() * opacity);
+                }
+
                 if (this.form.cracks.get())
                 {
                     Color cc = this.form.crackColor.get();

@@ -61,6 +61,9 @@ public class UIExplosionFormPanel extends UIDestructionBoxFormPanel
     public UITrackpad sparkColorG;
     public UITrackpad sparkColorB;
 
+    public mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle bloom;
+    public UITrackpad bloomIntensity;
+
     public mchorse.bbs_mod.ui.framework.elements.UISection windSection;
     public mchorse.bbs_mod.ui.framework.elements.UISection fireSection;
     public mchorse.bbs_mod.ui.framework.elements.UISection shapeSection;
@@ -91,6 +94,13 @@ public class UIExplosionFormPanel extends UIDestructionBoxFormPanel
         this.windSuction.limit(0F, 2F).values(0.05F);
         this.windHold = new UITrackpad((v) -> this.explosion().windHold.set(v.floatValue()));
         this.windHold.limit(0F, 15F).values(0.25F);
+
+        this.bloom = VfxUI.tip(new mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle(
+            IKey.constant("Bloom"), (b) -> this.explosion().bloom.set(b.getValue())),
+            "Dual-Kawase HDR glow bloom (great with shaders)");
+        this.bloomIntensity = VfxUI.tip(new UITrackpad((v) -> this.explosion().bloomIntensity.set(v.floatValue())),
+            "Bloom glow intensity (0..3)");
+        this.bloomIntensity.limit(0F, 3F).values(0.05F);
 
         this.windSection = VfxUI.section("Wind", false,
             UI.label(IKey.constant("Blast shove / front speed (bl/s)")),
@@ -248,6 +258,7 @@ public class UIExplosionFormPanel extends UIDestructionBoxFormPanel
 
         this.options.removeAll();
         this.options.add(this.destructionSection);
+        this.options.add(UI.row(this.bloom, this.bloomIntensity));
         this.options.add(this.explosionSection);
         this.options.add(this.windSection);
         this.options.add(this.fireSection);
@@ -317,6 +328,8 @@ public class UIExplosionFormPanel extends UIDestructionBoxFormPanel
             this.sparkColorR.setValue(explosion.sparkColorR.get());
             this.sparkColorG.setValue(explosion.sparkColorG.get());
             this.sparkColorB.setValue(explosion.sparkColorB.get());
+            this.bloom.setValue(explosion.bloom.get());
+            this.bloomIntensity.setValue(explosion.bloomIntensity.get());
 
             /* Rebuild so the Sphere section matches the loaded shape value. */
             this.bbsvfx$rebuildOptions();
