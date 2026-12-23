@@ -49,7 +49,7 @@ public class UIFollowCurveClip extends UIClip<FollowCurveClip>
                 UIAnchorKeyframeFactory.displayActors(this.getContext(), panel.getController().getEntities(),
                     this.clip.selector.get(), (i) -> this.clip.selector.set(i));
             }
-        }), "Pick the replay actor holding a 3D Curve form to follow");
+        }), "Pick a 3D Curve actor (keyframe offset 0..1) or any replay actor (tracks its live motion)");
 
         this.align = VfxUI.tip(new UIToggle(IKey.constant("Align to curve"), (b) -> this.clip.align.set(b.getValue())),
             "Rotate camera forward along the curve tangent direction");
@@ -80,7 +80,7 @@ public class UIFollowCurveClip extends UIClip<FollowCurveClip>
         super.registerPanels();
 
         this.panels.add(VfxUI.section(IKey.constant("Follow curve"),
-            mchorse.bbs_mod.ui.utils.UI.label(IKey.constant("1. Pick Curve actor  2. Keyframe offset 0 -> 1")),
+            mchorse.bbs_mod.ui.utils.UI.label(IKey.constant("1. Pick Curve or replay actor  2. Keyframe offset (Curve only)")),
             this.selector, this.align, this.edit));
         this.panels.add(VfxUI.section(IKey.constant("Camera offset"), false, this.offset));
     }
