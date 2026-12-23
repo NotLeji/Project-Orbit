@@ -65,16 +65,16 @@ public class WindFormRenderer extends FormRenderer<WindForm>
                 {
                     float f0 = i / (float) segs;
                     float f1 = (i + 1) / (float) segs;
-                    float r0 = 0.25F + 0.55F * flare * f0 * f0;
-                    float r1 = 0.25F + 0.55F * flare * f1 * f1;
+                    float r0 = 0.14F + 0.24F * flare * f0 * f0;
+                    float r1 = 0.14F + 0.24F * flare * f1 * f1;
                     float ang0 = baseAng + spin + f0 * 5.2F;
                     float ang1 = baseAng + spin + f1 * 5.2F;
                     float x0 = (float) Math.cos(ang0) * r0;
                     float z0 = (float) Math.sin(ang0) * r0;
                     float x1 = (float) Math.cos(ang1) * r1;
                     float z1 = (float) Math.sin(ang1) * r1;
-                    float y0 = f0 * 2.2F;
-                    float y1 = f1 * 2.2F;
+                    float y0 = f0 * 1.6F;
+                    float y1 = f1 * 1.6F;
 
                     vc.vertex(mat, x0, y0, z0).color(col.r, col.g, col.b, a).normal(0F, 1F, 0F);
                     vc.vertex(mat, x1, y1, z1).color(col.r, col.g, col.b, a * 0.6F).normal(0F, 1F, 0F);

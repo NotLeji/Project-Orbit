@@ -207,8 +207,8 @@ public final class DeepGlowPass
         GL13.glActiveTexture(GL13.GL_TEXTURE0);
         vfxSourceTex.bind();
         GL20.glUniform1i(GL20.glGetUniformLocation(extractProg, "u_sampler"), 0);
-        GL20.glUniform1f(GL20.glGetUniformLocation(extractProg, "u_threshold"), 0.78F);
-        GL20.glUniform1f(GL20.glGetUniformLocation(extractProg, "u_knee"), 0.25F);
+        GL20.glUniform1f(GL20.glGetUniformLocation(extractProg, "u_threshold"), 0.86F);
+        GL20.glUniform1f(GL20.glGetUniformLocation(extractProg, "u_knee"), 0.20F);
         drawQuad(vfxQuadVao);
 
         /* Downsample pyramid capped by VFX quality tier. */
