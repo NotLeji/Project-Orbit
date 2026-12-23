@@ -95,12 +95,12 @@
 7. [x] Build embedded MCP server for AI access
 8. [x] Migrate to Sodium 0.8.x
 9. [x] Add mask support for Color Grade and intensity sliders for color wheels
-10. [ ] Port lip-sync feature
+10. [x] Port lip-sync feature
 11. [ ] Build Flashback feature (`NotLeji` only)
 12. [ ] Build a node system for future features
 13. [ ] Build a Blender-style NPR shader (high complexity)
 14. [ ] Overhaul the UI
-15. [ ] Add Discord Rich Presence (RPC)
+15. [x] Add Discord Rich Presence (RPC)
 16. [ ] Expand POV capabilities (e.g. pause menu controls and overlays)
 
 ### Future Features
