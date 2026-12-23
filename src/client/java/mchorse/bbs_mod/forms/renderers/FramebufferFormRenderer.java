@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.forms.renderers;
 
+import mchorse.bbs_mod.vfx.blend.BlendGL;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.systems.VertexSorter;
 import mchorse.bbs_mod.BBSModClient;
@@ -264,7 +265,7 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
          * is the state everything else assumes. */
         GL14.glBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ZERO);
         GL11.glEnable(GL11.GL_BLEND);
-        RenderSystem.defaultBlendFunc();
+        BlendGL.applyActiveOrDefault();
         RenderSystem.enableBlend();
 
         try
@@ -408,7 +409,7 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
         this.fill(format, builder, matrix, quad.p4.x, quad.p4.y, color, uvQuad.p4.x, uvQuad.p4.y, overlay, light, entry, -1F);
         this.fill(format, builder, matrix, quad.p3.x, quad.p3.y, color, uvQuad.p3.x, uvQuad.p3.y, overlay, light, entry, -1F);
 
-        RenderSystem.defaultBlendFunc();
+        BlendGL.applyActiveOrDefault();
         RenderSystem.enableBlend();
 
         BuiltBuffer built = builder.endNullable();

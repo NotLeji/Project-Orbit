@@ -5,6 +5,7 @@ import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.camera.Camera;
 import mchorse.bbs_mod.camera.clips.CameraClip;
 import mchorse.bbs_mod.camera.data.Position;
+import mchorse.bbs_mod.vfx.camera.FollowCurveClip;
 import mchorse.bbs_mod.pov.camera.PovPlaybackContext;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
@@ -102,7 +103,11 @@ public class RunnerCameraController extends CameraWorkCameraController
             this.cursorFraction = 0F;
             this.lastTransition = 0F;
 
-            if (this.ticks >= this.context.clips.calculateDuration())
+            int duration = this.panel != null && this.panel.getData() != null
+                ? this.panel.getData().calculateDuration()
+                : this.context.clips.calculateDuration();
+
+            if (this.ticks >= duration)
             {
                 this.setPlaying(false);
             }
@@ -125,6 +130,14 @@ public class RunnerCameraController extends CameraWorkCameraController
         if (clip instanceof CameraClip cameraClip && ticks == clip.tick.get() + clip.duration.get())
         {
             cameraClip.applyLast(this.context, this.position);
+        }
+
+        for (FollowCurveClip followClip : this.context.clips.getClips(FollowCurveClip.class))
+        {
+            if (followClip.enabled.get() && followClip.tick.get() + followClip.duration.get() == ticks)
+            {
+                followClip.applyLast(this.context, this.position);
+            }
         }
     }
 

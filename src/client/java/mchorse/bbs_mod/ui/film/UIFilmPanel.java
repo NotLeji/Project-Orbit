@@ -1812,7 +1812,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
             max = clips.loopMax;
         }
 
-        max = Math.min(max, this.data.camera.calculateDuration());
+        max = Math.min(max, this.data.calculateDuration());
 
         return new Vector2i(min, max);
     }

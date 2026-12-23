@@ -51,12 +51,22 @@ import mchorse.bbs_mod.camera.clips.screen.ChromaticAberrationClip;
 import mchorse.bbs_mod.camera.clips.screen.CinematicClip;
 import mchorse.bbs_mod.camera.clips.screen.ColorClip;
 import mchorse.bbs_mod.camera.clips.screen.HalftoneClip;
+import mchorse.bbs_mod.camera.clips.screen.ImpactFrameClip;
+import mchorse.bbs_mod.camera.clips.screen.ShaderClip;
 import mchorse.bbs_mod.camera.clips.screen.LensOpticsClip;
 import mchorse.bbs_mod.camera.clips.screen.LetterboxClip;
 import mchorse.bbs_mod.camera.clips.screen.MotionClip;
 import mchorse.bbs_mod.camera.clips.screen.RetroClip;
 import mchorse.bbs_mod.camera.clips.screen.VignetteClip;
 import mchorse.bbs_mod.camera.clips.screen.RadialBlurClip;
+import mchorse.bbs_mod.vfx.camera.FollowCurveClip;
+import mchorse.bbs_mod.vfx.camera.ImpactClip;
+import mchorse.bbs_mod.vfx.forms.BeamForm;
+import mchorse.bbs_mod.vfx.forms.CurveForm;
+import mchorse.bbs_mod.vfx.forms.DestructionBoxForm;
+import mchorse.bbs_mod.vfx.forms.DomeForm;
+import mchorse.bbs_mod.vfx.forms.ExplosionForm;
+import mchorse.bbs_mod.vfx.forms.WindForm;
 import mchorse.bbs_mod.entity.ActorEntity;
 import mchorse.bbs_mod.entity.GunProjectileEntity;
 import mchorse.bbs_mod.api.BBSAddonMod;
@@ -70,6 +80,8 @@ import mchorse.bbs_mod.api.events.RegisterFormsEvent;
 import mchorse.bbs_mod.api.events.RegisterKeyframeFactoriesEvent;
 import mchorse.bbs_mod.api.events.RegisterSettingsEvent;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
+import mchorse.bbs_mod.vfx.forms.VfxKeyframeFactories;
+import mchorse.bbs_mod.vfx.forms.VfxPoseFactories;
 import mchorse.bbs_mod.api.events.RegisterSourcePacksEvent;
 import mchorse.bbs_mod.film.FilmManager;
 import mchorse.bbs_mod.forms.FormArchitect;
@@ -80,6 +92,7 @@ import mchorse.bbs_mod.forms.forms.BlockForm;
 import mchorse.bbs_mod.forms.forms.CensorForm;
 import mchorse.bbs_mod.forms.forms.ExtrudedForm;
 import mchorse.bbs_mod.forms.forms.FramebufferForm;
+import mchorse.bbs_mod.forms.forms.FxForm;
 import mchorse.bbs_mod.forms.forms.ItemForm;
 import mchorse.bbs_mod.forms.forms.LabelForm;
 import mchorse.bbs_mod.forms.forms.MobForm;
@@ -115,6 +128,7 @@ import mchorse.bbs_mod.pov.actions.PovActionTimelineFactory;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.resources.AssetProvider;
 import mchorse.bbs_mod.resources.ISourcePack;
+import mchorse.bbs_mod.utils.async.DataKeysCache;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.resources.packs.DynamicSourcePack;
 import mchorse.bbs_mod.resources.packs.ExternalAssetsSourcePack;
@@ -473,6 +487,8 @@ public class BBSMod implements ModInitializer
          * the same addon's. */
         KeyframeFactories.setup();
         LightFactories.register();
+        VfxKeyframeFactories.register();
+        VfxPoseFactories.register();
 
         events.post(new RegisterKeyframeFactoriesEvent());
 
@@ -527,6 +543,7 @@ public class BBSMod implements ModInitializer
             .register(Link.bbs("mob"), MobForm.class, null)
             .register(Link.bbs("vanilla_particles"), VanillaParticleForm.class, null)
             .register(Link.bbs("trail"), TrailForm.class, null)
+            .register(Link.bbs("fx"), FxForm.class, null)
             .register(Link.bbs("framebuffer"), FramebufferForm.class, null)
             .register(Link.bbs("censor"), CensorForm.class, null)
             .register(Link.bbs("structure"), StructureForm.class, null)
@@ -536,7 +553,13 @@ public class BBSMod implements ModInitializer
             .register(Link.bbs("ambient_light"), AmbientLightForm.class, null)
             .register(new Link(BBSPhysics.MOD_ID, "cloth"), ClothForm.class, null)
             .register(new Link(BBSPhysics.MOD_ID, "balloon"), BalloonForm.class, null)
-            .register(new Link(BBSPhysics.MOD_ID, "chain"), ChainForm.class, null);
+            .register(new Link(BBSPhysics.MOD_ID, "chain"), ChainForm.class, null)
+            .register(Link.bbs("curve"), CurveForm.class, null)
+            .register(Link.bbs("beam"), BeamForm.class, null)
+            .register(Link.bbs("dome"), DomeForm.class, null)
+            .register(Link.bbs("wind"), WindForm.class, null)
+            .register(Link.bbs("destruction_box"), DestructionBoxForm.class, null)
+            .register(Link.bbs("explosion"), ExplosionForm.class, null);
 
         events.post(new RegisterFormsEvent(forms));
         events.post(new RegisterFormModifiersEvent());
@@ -589,6 +612,10 @@ public class BBSMod implements ModInitializer
             .register(Link.bbs("retro"), RetroClip.class, new ClipFactoryData(Icons.FILM, 0xcc7722))
             .register(Link.bbs("atmosphere"), AtmosphereClip.class, new ClipFactoryData(Icons.GLOBE, 0x3399cc))
             .register(Link.bbs("motion"), MotionClip.class, new ClipFactoryData(Icons.FADING, 0x66aa44))
+            .register(Link.bbs("impact"), ImpactClip.class, new ClipFactoryData(Icons.FOUR_STAR, 0xe65b06))
+            .register(Link.bbs("follow_curve"), FollowCurveClip.class, new ClipFactoryData(Icons.CURVES, 0x3ec6ff))
+            .register(Link.bbs("impact_frame"), ImpactFrameClip.class, new ClipFactoryData(Icons.LIGHT, 0xee2244).hidden())
+            .register(Link.bbs("shader"), ShaderClip.class, new ClipFactoryData(Icons.FILTER, 0x44ccff))
             .register(Link.bbs("pov"), PovClip.class, new ClipFactoryData(Icons.VISIBLE, 0x55AAFF));
 
         events.post(new RegisterCameraClipsEvent(factoryCameraClips));
@@ -676,6 +703,7 @@ public class BBSMod implements ModInitializer
         ServerLifecycleEvents.SERVER_STARTED.register((event) ->
         {
             worldFolder = event.getSavePath(WorldSavePath.ROOT).toFile();
+            DataKeysCache.clear();
             server = event;
             McpDispatcher.setServer(event);
 
@@ -721,6 +749,7 @@ public class BBSMod implements ModInitializer
 
         ServerLifecycleEvents.SERVER_STOPPED.register((stopped) ->
         {
+            DataKeysCache.clear();
             actions.reset();
             ServerNetwork.reset();
 

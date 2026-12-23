@@ -6,6 +6,8 @@ import mchorse.bbs_mod.utils.colors.Color;
 import net.minecraft.client.gl.VertexBuffer;
 import net.minecraft.client.render.BufferBuilder;
 import net.minecraft.client.render.BuiltBuffer;
+import mchorse.bbs_mod.vfx.blend.BlendGL;
+import mchorse.bbs_mod.vfx.blend.BlendState;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexConsumerProvider;
@@ -32,6 +34,11 @@ public class CustomVertexConsumerProvider extends VertexConsumerProvider.Immedia
         if (runnables != null)
         {
             runnables.accept(layer);
+        }
+
+        if (BlendState.active)
+        {
+            BlendGL.apply(BlendState.mode, BlendState.factor);
         }
     }
 

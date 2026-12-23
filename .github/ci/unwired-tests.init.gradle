@@ -26,7 +26,15 @@ allprojects {
                 'mchorse.bbs_mod.obj.ObjTransparencyTest',
                 'mchorse.bbs_mod.physics.client.scene.PovHandPhysicsTest',
                 'mchorse.bbs_mod.pov.PovTest',
-                'mchorse.bbs_mod.utils.pose.PoseVisibilityTest'
+                'mchorse.bbs_mod.utils.pose.PoseVisibilityTest',
+                'mchorse.bbs_mod.vfx.BeamMathTest',
+                'mchorse.bbs_mod.vfx.BlendModeTest',
+                'mchorse.bbs_mod.vfx.CurveSplineTest',
+                'mchorse.bbs_mod.vfx.DestructionPhysicsTest',
+                'mchorse.bbs_mod.vfx.ImpactClipTest',
+                'mchorse.bbs_mod.vfx.SmearPropertiesTest',
+                'mchorse.bbs_mod.vfx.VfxQualityTest',
+                'mchorse.bbs_mod.vfx.WindFieldTest'
             ]
 
             proj.tasks.register('runUnwiredTests') {

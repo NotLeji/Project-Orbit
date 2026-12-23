@@ -29,6 +29,7 @@ import mchorse.bbs_mod.ui.Keys;
 import mchorse.bbs_mod.forms.structure.StructureCut;
 import mchorse.bbs_mod.forms.structure.StructureManager;
 import mchorse.bbs_mod.forms.structure.StructureSelection;
+import mchorse.bbs_mod.vfx.destruction.DestructionCapture;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.UIFilmMoveOverlayPanel;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
@@ -138,6 +139,11 @@ public class UIReplayList extends UIList<ReplayListEntry>
 
         menu.icon(MenuVerb.ADD, this::addReplay).label(UIKeys.SCENE_REPLAYS_CONTEXT_ADD);
         menu.icon(MenuVerb.REMOVE, this::removeReplay).label(UIKeys.SCENE_REPLAYS_CONTEXT_REMOVE).enabled(this.hasReplaySelection());
+
+        if (this.hasCapturedVfxSelection())
+        {
+            menu.action(Icons.UNDO, IKey.constant("Restore Blocks"), this::restoreCapturedReplayBlocks);
+        }
 
         /* Asked for on a folder row, a new category is made inside that folder: nesting
          * without anyone having to know that a path is spelled with a slash. */
@@ -2126,6 +2132,44 @@ public class UIReplayList extends UIList<ReplayListEntry>
         if (last != null)
         {
             this.showNewReplay(last);
+        }
+    }
+
+    private boolean hasCapturedVfxSelection()
+    {
+        for (Replay replay : this.getSelectedReplays())
+        {
+            if (DestructionCapture.hasCapturedBlocks(replay.form.get()))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void restoreCapturedReplayBlocks()
+    {
+        if (!this.hasReplaySelection())
+        {
+            return;
+        }
+
+        for (Replay replay : this.getSelectedReplays())
+        {
+            Form form = replay.form.get();
+
+            if (DestructionCapture.hasCapturedBlocks(form))
+            {
+                DestructionCapture.restoreFormBlocks(form);
+            }
+        }
+
+        this.removeReplay();
+
+        if (this.panel.getUndoHandler() != null && this.panel.getUndoHandler().getUndoManager() != null)
+        {
+            this.panel.getUndoHandler().getUndoManager().markLastUndoNoMerging();
         }
     }
 

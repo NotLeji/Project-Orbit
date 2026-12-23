@@ -30,6 +30,9 @@ import mchorse.bbs_mod.utils.pose.Pose;
 import mchorse.bbs_mod.utils.pose.PoseManager;
 import mchorse.bbs_mod.utils.pose.PoseTransform;
 import mchorse.bbs_mod.utils.pose.Transform;
+import mchorse.bbs_mod.vfx.ui.IBlendPoseEditor;
+import mchorse.bbs_mod.vfx.ui.ISmearPoseEditor;
+import mchorse.bbs_mod.vfx.ui.UIPoseVfxControls;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
@@ -41,7 +44,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
-public class UIPoseEditor extends UIElement
+public class UIPoseEditor extends UIElement implements IBlendPoseEditor, ISmearPoseEditor
 {
     public static final int WIDE_WIDTH = (UIConstants.VALUE_WIDTH + 80) * 2;
 
@@ -64,6 +67,7 @@ public class UIPoseEditor extends UIElement
     /** Only the bone list and the transform: for a pose whose material and fix never show (a model's sneaking pose). */
     private boolean poseOnly;
     private Pose pose;
+    private UIPoseVfxControls vfxControls;
     protected IBoneHierarchy model;
     protected ModelForm modelForm;
     protected IModel rawModel;
@@ -524,6 +528,46 @@ public class UIPoseEditor extends UIElement
         this.overlay.setColor(poseTransform.overlay.getARGBColor());
         this.lighting.setValue(poseTransform.lighting);
         this.transform.setTransform(poseTransform);
+        this.ensureVfxControls().sync(bones);
+    }
+
+
+    private UIPoseVfxControls ensureVfxControls()
+    {
+        if (this.vfxControls == null)
+        {
+            this.vfxControls = new UIPoseVfxControls(this, () -> this.pose, this::forEachSelectedPose);
+        }
+
+        return this.vfxControls;
+    }
+
+
+    @Override
+    public UIElement vfxBlendBlock()
+    {
+        return this.ensureVfxControls().blendBlock;
+    }
+
+
+    @Override
+    public void vfxSyncBlend()
+    {
+        this.ensureVfxControls().syncWhole();
+    }
+
+
+    @Override
+    public UIElement vfxSmearBlock()
+    {
+        return this.ensureVfxControls().smearSection;
+    }
+
+
+    @Override
+    public UIElement vfxLinesBlock()
+    {
+        return this.ensureVfxControls().linesSection;
     }
 
     private void forEachSelectedPose(Consumer<? super PoseTransform> consumer)

@@ -344,8 +344,8 @@ public class GameRendererMixin
 
         UIDashboardPanel panel = dashboard.getPanels().panel;
 
-        /* The film editor draws the world inside its own preview block. */
-        if (panel instanceof UIFilmPanel || BBSSettings.backgroundImage.get() != null)
+        /* The film editor draws the world inside its own preview block when a film is open. */
+        if ((panel instanceof UIFilmPanel filmPanel && filmPanel.getData() != null) || BBSSettings.backgroundImage.get() != null)
         {
             return false;
         }

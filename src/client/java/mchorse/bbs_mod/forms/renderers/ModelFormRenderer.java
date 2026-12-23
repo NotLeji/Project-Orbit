@@ -64,6 +64,17 @@ import mchorse.bbs_mod.utils.joml.Vectors;
 import mchorse.bbs_mod.utils.pose.Pose;
 import mchorse.bbs_mod.utils.pose.PoseTransform;
 import mchorse.bbs_mod.utils.profiler.BBSProfiler;
+import mchorse.bbs_mod.vfx.blend.BlendBoneState;
+import mchorse.bbs_mod.vfx.blend.BlendGL;
+import mchorse.bbs_mod.vfx.blend.BlendState;
+import mchorse.bbs_mod.vfx.forms.IModelSmearChannels;
+import mchorse.bbs_mod.vfx.forms.ISmearBone;
+import mchorse.bbs_mod.vfx.impact.ImpactSilhouette;
+import mchorse.bbs_mod.vfx.smear.IArcTrailDrawer;
+import mchorse.bbs_mod.vfx.smear.IMotionLineDrawer;
+import mchorse.bbs_mod.vfx.smear.MotionLines;
+import mchorse.bbs_mod.vfx.smear.SmearRenderState;
+import mchorse.bbs_mod.vfx.smear.SmearReplayState;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.ShaderProgram;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
@@ -93,7 +104,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
 
-public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITickable
+public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITickable, IArcTrailDrawer, IMotionLineDrawer
 {
     private static Matrix4f uiMatrix = new Matrix4f();
 
@@ -116,6 +127,8 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
      * edits the model's geometry against.
      */
     private boolean rest;
+    private boolean vfxBlendApplied;
+    private Matrix4f vfxLineMat;
 
     @Override
     protected void applyTransforms(MatrixStack stack, boolean origin, float transition)
@@ -218,7 +231,126 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
             this.applyPose(pose, lipSyncPose);
         }
 
+        if (ImpactSilhouette.replaying)
+        {
+            for (PoseTransform pt : pose.transforms.values())
+            {
+                pt.color.a = 1F;
+            }
+        }
+
+        if (this.form instanceof IModelSmearChannels channels)
+        {
+            this.vfxCopySmear(pose, channels.vfxSmearPose().get());
+        }
+
+        if (BlendBoneState.active && !BlendBoneState.hide.isEmpty())
+        {
+            for (String bone : BlendBoneState.hide)
+            {
+                pose.getOrCreate(bone).color.a = 0F;
+            }
+        }
+
+        if (SmearRenderState.active && SmearRenderState.target == this)
+        {
+            this.vfxApplySmearToPose(pose);
+        }
+
         return pose;
+    }
+
+
+    private void vfxCopySmear(Pose target, Pose source)
+    {
+        for (Map.Entry<String, PoseTransform> entry : source.transforms.entrySet())
+        {
+            ISmearBone src = entry.getValue();
+
+            if (!src.vfxHasSmear() && src.vfxSmearCount() == 0F && src.vfxSmearFalloff() == 0F && src.vfxSmearDissolve() == 0F)
+            {
+                continue;
+            }
+
+            ISmearBone dst = target.getOrCreate(entry.getKey());
+
+            dst.vfxSetSmear(src.vfxSmearX(), src.vfxSmearY(), src.vfxSmearZ());
+            dst.vfxSetSmearCount(src.vfxSmearCount());
+            dst.vfxSetSmearFalloff(src.vfxSmearFalloff());
+            dst.vfxSetSmearDissolve(src.vfxSmearDissolve());
+            dst.vfxSetSmearManual(src.vfxSmearManual());
+            dst.vfxSetSmearArc(src.vfxSmearArc());
+            dst.vfxSetSmearTime(src.vfxSmearTime());
+            dst.vfxSetSmearStretch(src.vfxSmearStretch());
+            dst.vfxSetSmearDensity(src.vfxSmearDensity());
+            dst.vfxSetSmearOpacity(src.vfxSmearOpacity());
+        }
+    }
+
+
+    private void vfxApplySmearToPose(Pose pose)
+    {
+        if (SmearRenderState.hide != null)
+        {
+            for (String bone : SmearRenderState.hide)
+            {
+                pose.getOrCreate(bone).color.a = 0F;
+            }
+        }
+
+        if (SmearRenderState.arc)
+        {
+            float s = SmearRenderState.arcStretch;
+            float taper = SmearRenderState.arcTaper;
+
+            if (s > 0F)
+            {
+                float along = 1F + s;
+                float across = 1F / (float) Math.sqrt(along);
+                float shrink = 1F - 0.12F * taper;
+
+                for (PoseTransform pt : pose.transforms.values())
+                {
+                    if (pt.vfxSmearArc() > 0F)
+                    {
+                        pt.scale.x *= across * shrink;
+                        pt.scale.y *= along * shrink;
+                        pt.scale.z *= across * shrink;
+                    }
+                }
+            }
+
+            return;
+        }
+
+        float f = SmearRenderState.fraction;
+        float stretch = Math.abs(f) * SmearRenderState.stretch;
+
+        for (PoseTransform pt : pose.transforms.values())
+        {
+            if (!pt.vfxHasSmear())
+            {
+                continue;
+            }
+
+            float sx = pt.vfxSmearX();
+            float sy = pt.vfxSmearY();
+            float sz = pt.vfxSmearZ();
+
+            pt.translate.add(sx * f, sy * f, sz * f);
+
+            if (stretch > 0F)
+            {
+                float len = (float) Math.sqrt(sx * sx + sy * sy + sz * sz);
+
+                if (len > 1e-5F)
+                {
+                    pt.scale.x *= 1F + stretch * Math.abs(sx) / len;
+                    pt.scale.y *= 1F + stretch * Math.abs(sy) / len;
+                    pt.scale.z *= 1F + stretch * Math.abs(sz) / len;
+                }
+            }
+        }
     }
 
     private Link resolveDefaultTexture(ModelInstance model)
@@ -272,6 +404,10 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
      */
     private void evaluateChannels(IEntity entity, ModelInstance model, float transition)
     {
+        if (model != null && ((SmearRenderState.active && SmearRenderState.target == this) || BlendBoneState.active || ImpactSilhouette.replaying))
+        {
+            model.clearChannels();
+        }
         /* The asset already holds this exact evaluation (same form, entity, transition, frame
          * and pose version) — every render pass of a frame used to redo it: the main render,
          * the shadow displacement's two samples, the stencil pass, the Iris shadow pass.
@@ -458,7 +594,12 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         }
 
         RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
+        this.vfxBlendApplied = BlendState.active && BlendGL.apply(BlendState.mode, BlendState.factor);
+
+        if (!this.vfxBlendApplied)
+        {
+            RenderSystem.defaultBlendFunc();
+        }
         GameRenderer gameRenderer = MinecraftClient.getInstance().gameRenderer;
 
         gameRenderer.getLightmapTextureManager().enable();
@@ -555,6 +696,11 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
         gameRenderer.getLightmapTextureManager().disable();
         gameRenderer.getOverlayTexture().teardownOverlayColor();
+        if (this.vfxBlendApplied)
+        {
+            BlendGL.resetEquation();
+            this.vfxBlendApplied = false;
+        }
         RenderSystem.disableBlend();
 
         if (!model.isCulling() && !BBSRendering.isIrisShadowPass())
@@ -690,6 +836,10 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
     private void applyPhysics(IEntity target, ModelInstance model, float transition, Matrix4f baseTransform)
     {
+        if (SmearRenderState.active && SmearRenderState.target == this)
+        {
+            return;
+        }
         FormPoseEvents.MODEL_POSE.invoker().apply(this.form, target, model, transition, baseTransform, FormPoseEvents.Pass.RENDER);
         model.lastBaseTransform = baseTransform;
         model.form = this.form;
@@ -1388,6 +1538,11 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
                     FormTranslucentQueue.restore(wasActive);
                 }
             }
+
+            if (context.stencilMap == null)
+            {
+                MotionLines.captureArcTrail(this, this.bones);
+            }
         }
     }
 
@@ -1470,6 +1625,21 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
             if (context.world != null)
             {
                 context.world.pop();
+            }
+        }
+
+        if (context.stencilMap == null && !SmearRenderState.active && SmearReplayState.has(context.entity)
+            && this.form instanceof IModelSmearChannels)
+        {
+            Matrix4f mat = new Matrix4f(context.stack.peek().getPositionMatrix());
+
+            if (SmearRenderState.linesPending)
+            {
+                this.vfxLineMat = mat;
+            }
+            else
+            {
+                MotionLines.draw(this, this.animator, this.bones, () -> this.captureMatrices(model), mat, context.entity, context.getTransition());
             }
         }
 
@@ -1675,6 +1845,36 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
         return result;
     }
+
+    @Override
+    public void vfxDrawDeferredLines()
+    {
+        if (this.vfxLineMat == null)
+        {
+            return;
+        }
+
+        Matrix4f mat = this.vfxLineMat;
+
+        this.vfxLineMat = null;
+
+        if (!(this.form instanceof IModelSmearChannels) || SmearReplayState.replay == null)
+        {
+            return;
+        }
+
+        ModelInstance model = this.getModel();
+
+        MotionLines.draw(this, this.animator, this.bones, () -> this.captureMatrices(model), mat, SmearReplayState.entity, SmearReplayState.transition);
+    }
+
+
+    @Override
+    public void vfxDrawArcTrail(FormRenderingContext context)
+    {
+        MotionLines.drawArcTrail(this, context);
+    }
+
 
     @Override
     public void tick(IEntity entity)

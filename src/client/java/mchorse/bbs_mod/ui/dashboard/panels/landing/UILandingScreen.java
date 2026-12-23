@@ -225,7 +225,7 @@ public class UILandingScreen extends UIElement
 
         for (Entry entry : BBSSettings.recentData.get(this.host.getRecentType()))
         {
-            if (this.known == null || this.known.contains(entry.id))
+            if (this.known != null && this.known.contains(entry.id))
             {
                 entries.add(entry);
             }

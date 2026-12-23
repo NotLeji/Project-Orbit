@@ -46,6 +46,11 @@ import mchorse.bbs_mod.utils.StringUtils;
 import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.pose.Transform;
 import mchorse.bbs_mod.utils.pose.Pose;
+import mchorse.bbs_mod.vfx.forms.IFormSmear;
+import mchorse.bbs_mod.vfx.forms.ISmearHolder;
+import mchorse.bbs_mod.vfx.forms.SmearProperties;
+import mchorse.bbs_mod.vfx.forms.ValueBlendPose;
+import mchorse.bbs_mod.vfx.forms.ValueFormSmearPose;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.attribute.EntityAttributes;
 
@@ -54,7 +59,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 
-public abstract class Form extends ValueGroup implements IPhysicsForm
+public abstract class Form extends ValueGroup implements IPhysicsForm, ISmearHolder, IFormSmear
 {
     /** Sentinel in {@link #disabledTracks} meaning every track of this form is hidden on the timeline. */
     public static final String DISABLED_ALL = "*";
@@ -124,6 +129,8 @@ public abstract class Form extends ValueGroup implements IPhysicsForm
     private ValueFloat authority;
     private PhysicsBodyState bodyState;
     private PhysicsKnobValue[] bodyKnobs;
+    private SmearProperties vfxSmearProps;
+    private ValueFormSmearPose vfxFormSmear;
 
     /**
      * Bumped whenever anything that can move this form's evaluated pose changes: every value
@@ -228,6 +235,33 @@ public abstract class Form extends ValueGroup implements IPhysicsForm
         this.add(this.collision);
         this.add(this.body);
         this.add(this.authority);
+
+        this.vfxSmearProps = new SmearProperties("xavin_smear");
+        this.add(this.vfxSmearProps);
+        this.add(new ValueFloat("follow_offset", 0F, -1F, 1F)
+        {
+            @Override
+            public void setRuntimeValue(Float value)
+            {
+                super.setRuntimeValue(value == null ? null : Math.max(-1F, Math.min(1F, value)));
+            }
+        });
+
+        if (!(this instanceof LabelForm))
+        {
+            this.add(new ValueBlendPose("blend", new Pose()));
+        }
+
+        if (!(this instanceof ModelForm) && !(this instanceof ParticleForm)
+            && !(this instanceof VanillaParticleForm) && !(this instanceof TrailForm)
+            && this.vfxSupportsWholeFormSmear())
+        {
+            Pose smearPose = new Pose();
+
+            smearPose.getOrCreate(IFormSmear.SENTINEL);
+            this.vfxFormSmear = new ValueFormSmearPose("smear", smearPose);
+            this.add(this.vfxFormSmear);
+        }
 
         BodyKnob[] knobs = BodyKnob.values();
 
@@ -727,5 +761,25 @@ public abstract class Form extends ValueGroup implements IPhysicsForm
     public void bbs_physics$setBodyState(PhysicsBodyState state)
     {
         this.bodyState = state;
+    }
+
+
+    @Override
+    public SmearProperties vfxSmear()
+    {
+        return this.vfxSmearProps;
+    }
+
+
+    @Override
+    public Pose vfxFormSmearPose()
+    {
+        return this.vfxFormSmear == null ? null : this.vfxFormSmear.get();
+    }
+
+
+    protected boolean vfxSupportsWholeFormSmear()
+    {
+        return true;
     }
 }

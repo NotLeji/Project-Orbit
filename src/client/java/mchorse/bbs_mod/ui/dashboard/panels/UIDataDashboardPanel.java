@@ -266,6 +266,14 @@ public abstract class UIDataDashboardPanel <T extends ValueGroup> extends UICRUD
     }
 
     @Override
+    public void openDataManager()
+    {
+        this.requestNames();
+        super.openDataManager();
+    }
+
+
+    @Override
     public void requestNames()
     {
         UIDataUtils.requestNames(this.getType(), this::fillNames);

@@ -248,7 +248,10 @@ public class Pose implements IMapSerializable
             }
         }
 
-        data.put("pose", pose);
+        if (!pose.isEmpty())
+        {
+            data.put("pose", pose);
+        }
     }
 
     @Override

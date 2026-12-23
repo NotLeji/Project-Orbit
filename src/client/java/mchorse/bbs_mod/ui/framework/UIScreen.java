@@ -207,6 +207,7 @@ public class UIScreen extends Screen implements IFileDropListener
         super.removed();
 
         this.menu.onClose(null);
+        Window.clearCursorHolders();
 
         if (this.menu.canHideHUD())
         {

@@ -22,9 +22,24 @@ import mchorse.bbs_mod.api.events.ModelBlockEntityUpdateCallback;
 import mchorse.bbs_mod.film.BaseFilmController;
 import mchorse.bbs_mod.film.WorldFilmController;
 import mchorse.bbs_mod.forms.FormRenderLast;
+import mchorse.bbs_mod.vfx.blend.FormBlend;
+import mchorse.bbs_mod.vfx.blend.VfxOIT;
+import mchorse.bbs_mod.vfx.camera.BbsVfxImpactState;
+import mchorse.bbs_mod.vfx.beam.BeamHeat;
+import mchorse.bbs_mod.vfx.beam.BeamVolume;
+import mchorse.bbs_mod.vfx.dome.DomeVolume;
+import mchorse.bbs_mod.vfx.explosion.CracksVolume;
+import mchorse.bbs_mod.vfx.explosion.ExplosionSmokeVolume;
+import mchorse.bbs_mod.vfx.explosion.SmokeVolume;
+import mchorse.bbs_mod.vfx.impact.ImpactShader;
+import mchorse.bbs_mod.vfx.impact.ImpactSilhouette;
+import mchorse.bbs_mod.vfx.wind.WindVolume;
+import mchorse.bbs_mod.vfx.smear.AtlasDissolve;
+import mchorse.bbs_mod.vfx.smear.DissolveTexture;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.utils.RecolorVertexConsumer;
 import mchorse.bbs_mod.forms.structure.StructureWand;
+import mchorse.bbs_mod.graphics.screen.DeepGlowPass;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.graphics.texture.TextureFormat;
 import mchorse.bbs_mod.ui.UIKeys;
@@ -744,6 +759,7 @@ public class BBSRendering
     {
         if (McpVisionRenderer.isRendering())
         {
+            DeepGlowPass.clearQueuedVfxBloom();
             VolumetricPass.renderPost();
             renderingWorld = false;
 
@@ -754,6 +770,27 @@ public class BBSRendering
 
         PovRecordingSession.sampleCursor(mc.getRenderTickCounter().getTickDelta(false));
         PovOverlayRenderer.renderWorldEnd();
+
+        VfxOIT.render(mc.getFramebuffer());
+        WindVolume.render(mc.getFramebuffer());
+        BeamVolume.render(mc.getFramebuffer());
+        CracksVolume.render(mc.getFramebuffer());
+        DomeVolume.render(mc.getFramebuffer());
+        SmokeVolume.render(mc.getFramebuffer());
+        ExplosionSmokeVolume.render(mc.getFramebuffer());
+        BeamHeat.render(mc.getFramebuffer());
+        DeepGlowPass.renderQueuedVfxBloom(mc.getFramebuffer());
+        FormBlend.render(mc.getFramebuffer());
+
+        if (BbsVfxImpactState.active && BbsVfxImpactState.silhouette > 0.004F)
+        {
+            ImpactSilhouette.render();
+        }
+
+        ImpactShader.render(mc.getFramebuffer());
+        BbsVfxImpactState.reset();
+        DissolveTexture.processPending();
+        AtlasDissolve.processPending();
 
         if (BBSModClient.getCameraController().getCurrent() instanceof PlayCameraController controller)
         {

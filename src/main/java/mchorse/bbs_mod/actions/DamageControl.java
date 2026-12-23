@@ -10,6 +10,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -114,6 +115,14 @@ public class DamageControl
      * while a film holds a snapshot, so a cut made with the editor open would be undone on the way
      * out — the build would come back and stand inside the form made from it.</p>
      */
+    public void forgetPositions(Collection<BlockPos> positions)
+    {
+        for (BlockPos pos : positions)
+        {
+            this.blocks.remove(pos);
+        }
+    }
+
     public void forget(BlockPos min, BlockPos max)
     {
         this.blocks.keySet().removeIf((pos) ->
@@ -161,6 +170,15 @@ public class DamageControl
      * position outside the world - must not cost the rest of them, so every entry is put back
      * on its own and the snapshot is emptied whatever happens.
      */
+    private static Runnable onRestoreListener;
+
+
+    public static void setOnRestoreListener(Runnable listener)
+    {
+        onRestoreListener = listener;
+    }
+
+
     public void restore()
     {
         try
@@ -189,6 +207,11 @@ public class DamageControl
         {
             this.blocks.clear();
             this.entities.clear();
+
+            if (onRestoreListener != null)
+            {
+                onRestoreListener.run();
+            }
         }
     }
 

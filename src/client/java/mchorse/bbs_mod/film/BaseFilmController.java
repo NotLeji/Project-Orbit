@@ -15,6 +15,9 @@ import mchorse.bbs_mod.client.renderer.ThirdPersonItemUse;
 import mchorse.bbs_mod.cubic.animation.ItemUsePose;
 import mchorse.bbs_mod.entity.ActorEntity;
 import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.vfx.forms.CurveForm;
+import mchorse.bbs_mod.vfx.impact.ImpactSilhouette;
+import mchorse.bbs_mod.vfx.smear.SmearReplayState;
 import mchorse.bbs_mod.film.replays.ReplayItemUse;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.film.replays.LookTrack;
@@ -40,6 +43,11 @@ import mchorse.bbs_mod.pov.hand.PovHandDepthManager;
 import mchorse.bbs_mod.pov.hand.PovHandRenderer;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.settings.values.core.ValueTransform;
+import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
+import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
+import mchorse.bbs_mod.settings.values.numeric.ValueInt;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import mchorse.bbs_mod.utils.Pair;
 import mchorse.bbs_mod.utils.interps.Lerps;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
@@ -548,6 +556,135 @@ public abstract class BaseFilmController
                 }
             }
         }
+
+        this.applyFollowCurves(replays, transition);
+    }
+
+
+    private void applyFollowCurves(List<Replay> replays, float transition)
+    {
+        for (int i = 0; i < replays.size(); i++)
+        {
+            Replay replay = replays.get(i);
+            IEntity entity = this.entities.get(replay.getId());
+
+            if (entity == null)
+            {
+                continue;
+            }
+
+            Form form = entity.getForm();
+
+            if (form == null
+                || !(replay.get(CurveForm.FOLLOW_ENABLED) instanceof ValueBoolean enabled) || !enabled.get()
+                || !(replay.get(CurveForm.FOLLOW_TARGET) instanceof ValueInt targetValue))
+            {
+                continue;
+            }
+
+            float[] outOffset = new float[1];
+            IEntity curveEntity = this.resolveCurveChain(replays, i, outOffset);
+
+            if (curveEntity == null || curveEntity == entity || !(curveEntity.getForm() instanceof CurveForm curve))
+            {
+                continue;
+            }
+
+            float off = outOffset[0];
+
+            Vector3f localPos = new Vector3f();
+            Vector3f localTangent = new Vector3f();
+
+            curve.arcPoint(off, localPos, localTangent);
+
+            Matrix4f world = FilmMatrices.getMatrixForRenderWithRotation(curveEntity, 0D, 0D, 0D, transition);
+            Vector3f worldPos = world.transformPosition(new Vector3f(localPos));
+
+            entity.setPosition(worldPos.x, worldPos.y, worldPos.z);
+            entity.setPrevX(worldPos.x);
+            entity.setPrevY(worldPos.y);
+            entity.setPrevZ(worldPos.z);
+
+            boolean align = !(replay.get(CurveForm.FOLLOW_ALIGN) instanceof ValueBoolean alignValue) || alignValue.get();
+
+            if (!align)
+            {
+                continue;
+            }
+
+            Vector3f worldTangent = world.transformDirection(new Vector3f(localTangent));
+
+            if (worldTangent.lengthSquared() < 1e-9F)
+            {
+                continue;
+            }
+
+            worldTangent.normalize();
+
+            float yaw = (float) Math.toDegrees(Math.atan2(-worldTangent.x, worldTangent.z));
+
+            entity.setBodyYaw(yaw);
+            entity.setYaw(yaw);
+            entity.setHeadYaw(yaw);
+            entity.setPrevBodyYaw(yaw);
+            entity.setPrevYaw(yaw);
+            entity.setPrevHeadYaw(yaw);
+
+            float pitch = (float) Math.asin(Math.max(-1F, Math.min(1F, -worldTangent.y)));
+            float roll = (float) Math.toRadians(curve.rotationAt(off).z);
+
+            form.transform.get().rotate.x = pitch;
+            form.transform.get().rotate.z = roll;
+        }
+    }
+
+
+    private IEntity resolveCurveChain(List<Replay> replays, int replayIndex, float[] outOffset)
+    {
+        boolean[] visited = new boolean[replays.size()];
+        int cur = replayIndex;
+        float sumOffset = 0F;
+
+        visited[cur] = true;
+
+        while (true)
+        {
+            Replay r = replays.get(cur);
+            IEntity e = this.entities.get(r.getId());
+
+            if (e == null || e.getForm() == null)
+            {
+                return null;
+            }
+
+            if (cur != replayIndex && e.getForm() instanceof CurveForm)
+            {
+                outOffset[0] = Math.max(0F, Math.min(1F, sumOffset));
+
+                return e;
+            }
+
+            if (!(r.get(CurveForm.FOLLOW_ENABLED) instanceof ValueBoolean en) || !en.get()
+                || !(r.get(CurveForm.FOLLOW_TARGET) instanceof ValueInt tv))
+            {
+                return null;
+            }
+
+            int next = tv.get();
+
+            if (next < 0 || next >= replays.size() || visited[next])
+            {
+                return null;
+            }
+
+            if (e.getForm().get(CurveForm.FOLLOW_OFFSET) instanceof ValueFloat vf)
+            {
+                sumOffset += vf.get();
+            }
+
+            visited[next] = true;
+            cur = next;
+        }
     }
 
 
@@ -891,7 +1028,22 @@ public abstract class BaseFilmController
 
         filmContext.transition = getTransition(entity, context.tickCounter().getTickDelta(false));
 
-        FilmEntityRenderer.renderEntity(filmContext);
+        int baseTick = replay.getTick(this.getTick());
+        float delta = this.getTransition(entity, context.tickCounter().getTickDelta(false));
+        int index = this.film != null ? this.film.replays.getList().indexOf(replay) : -1;
+
+        SmearReplayState.begin(replay, entity, baseTick, delta, index);
+        ImpactSilhouette.setCurrentReplayIndex(index);
+
+        try
+        {
+            FilmEntityRenderer.renderEntity(filmContext);
+        }
+        finally
+        {
+            ImpactSilhouette.setCurrentReplayIndex(-1);
+            SmearReplayState.end();
+        }
     }
 
     protected FilmControllerContext getFilmControllerContext(WorldRenderContext context, Replay replay, IEntity entity)

@@ -70,6 +70,7 @@ import mchorse.bbs_mod.api.client.events.RegisterFormRenderersEvent;
 import mchorse.bbs_mod.api.client.events.RegisterKeyframeEditorsEvent;
 import mchorse.bbs_mod.api.client.events.RegisterValueWidgetsEvent;
 import mchorse.bbs_mod.forms.FormUtilsClient;
+import mchorse.bbs_mod.forms.renderers.FormRenderer;
 import mchorse.bbs_mod.particles.vanilla.VanillaParticlePreview;
 import mchorse.bbs_mod.settings.ui.UIValueMap;
 import mchorse.bbs_mod.ui.film.clips.UIClip;
@@ -118,7 +119,53 @@ import mchorse.bbs_mod.physics.client.collision.UICollisionFormPanel;
 import mchorse.bbs_mod.physics.client.forms.BalloonFormRenderer;
 import mchorse.bbs_mod.physics.client.forms.ChainFormRenderer;
 import mchorse.bbs_mod.physics.client.forms.ClothFormRenderer;
+import mchorse.bbs_mod.vfx.beam.BeamFormRenderer;
+import mchorse.bbs_mod.vfx.beam.BeamHeat;
+import mchorse.bbs_mod.vfx.beam.BeamVolume;
+import mchorse.bbs_mod.vfx.blend.FormBlend;
+import mchorse.bbs_mod.vfx.blend.VfxOIT;
+import mchorse.bbs_mod.vfx.camera.FollowCurveClip;
+import mchorse.bbs_mod.vfx.camera.ImpactClip;
+import mchorse.bbs_mod.actions.DamageControl;
+import mchorse.bbs_mod.vfx.curve.CurveFormRenderer;
+import mchorse.bbs_mod.vfx.curve.FollowCurveClientClip;
+import mchorse.bbs_mod.vfx.destruction.DestructionBoxFormRenderer;
+import mchorse.bbs_mod.vfx.destruction.DestructionCapture;
+import mchorse.bbs_mod.vfx.destruction.DestructionPhysics;
+import mchorse.bbs_mod.vfx.dome.DomeFormRenderer;
+import mchorse.bbs_mod.vfx.dome.DomeVolume;
+import mchorse.bbs_mod.vfx.explosion.CracksVolume;
+import mchorse.bbs_mod.vfx.explosion.ExplosionFx;
+import mchorse.bbs_mod.vfx.explosion.ExplosionSmokeVolume;
+import mchorse.bbs_mod.vfx.explosion.SmokeVolume;
+import mchorse.bbs_mod.vfx.forms.BeamForm;
+import mchorse.bbs_mod.vfx.forms.CurveForm;
+import mchorse.bbs_mod.vfx.forms.DestructionBoxForm;
+import mchorse.bbs_mod.vfx.forms.DomeForm;
+import mchorse.bbs_mod.vfx.forms.ExplosionForm;
+import mchorse.bbs_mod.vfx.forms.VfxKeyframeFactories;
+import mchorse.bbs_mod.vfx.forms.VfxPoseFactories;
+import mchorse.bbs_mod.vfx.forms.WindForm;
+import mchorse.bbs_mod.vfx.ui.UIBeamForm;
+import mchorse.bbs_mod.vfx.ui.UIBlendKeyframeFactory;
+import mchorse.bbs_mod.vfx.ui.UIBlendModeKeyframeFactory;
+import mchorse.bbs_mod.vfx.ui.UICurveForm;
+import mchorse.bbs_mod.vfx.ui.UIDestructionBoxForm;
+import mchorse.bbs_mod.vfx.ui.UIDestructionKeyframeFactory;
+import mchorse.bbs_mod.vfx.ui.UIDomeForm;
+import mchorse.bbs_mod.vfx.ui.UIExplosionForm;
+import mchorse.bbs_mod.vfx.ui.UIFollowCurveClip;
+import mchorse.bbs_mod.vfx.ui.UIFormSmearKeyframeFactory;
+import mchorse.bbs_mod.vfx.ui.UIImpactClip;
+import mchorse.bbs_mod.vfx.ui.UIWindForm;
+import mchorse.bbs_mod.vfx.quality.VfxQuality;
+import mchorse.bbs_mod.vfx.wind.WindFoliage;
+import mchorse.bbs_mod.vfx.wind.WindFormRenderer;
+import mchorse.bbs_mod.vfx.wind.WindVolume;
+import mchorse.bbs_mod.vfx.ui.UILinesKeyframeFactory;
+import mchorse.bbs_mod.vfx.ui.UISmearKeyframeFactory;
 import mchorse.bbs_mod.physics.client.forms.PhysicsFormSection;
+import mchorse.bbs_mod.vfx.ui.VfxFormSection;
 import mchorse.bbs_mod.physics.client.forms.PhysicsKeys;
 import mchorse.bbs_mod.physics.client.forms.UIBalloonFormPanel;
 import mchorse.bbs_mod.physics.client.forms.UIChainFormPanel;
@@ -692,6 +739,7 @@ public class BBSModClient implements ClientModInitializer
          * on every asset reload — so the moment to add to them is before the first build. */
         BBSMod.events.post(new RegisterModelLoadersEvent());
         FormCategories.registerSection(PhysicsFormSection::new);
+        FormCategories.registerSection(VfxFormSection::new);
         BBSMod.events.post(new RegisterFormSectionsEvent());
 
         models = new ModelManager(provider);
@@ -842,7 +890,8 @@ public class BBSModClient implements ClientModInitializer
             .register(Link.bbs("audio"), AudioClientClip.class, new ClipFactoryData(Icons.SOUND, 0xffc825))
             .register(Link.bbs("video"), VideoClientClip.class, new ClipFactoryData(Icons.VIDEO_CAMERA, 0xd21f3c))
             .register(Link.bbs("tracker"), TrackerClientClip.class, new ClipFactoryData(Icons.USER, 0x4cedfc))
-            .register(Link.bbs("curve"), CurveClientClip.class, new ClipFactoryData(Icons.ARC, 0xff1493));
+            .register(Link.bbs("curve"), CurveClientClip.class, new ClipFactoryData(Icons.ARC, 0xff1493))
+            .register(Link.bbs("follow_curve"), FollowCurveClientClip.class, new ClipFactoryData(Icons.CURVES, 0x3ec6ff));
 
         /* The client-side registries, each followed by the event that lets addons add to it.
          * They used to fill themselves in static initialisers, so the moment depended on who
@@ -851,12 +900,25 @@ public class BBSModClient implements ClientModInitializer
         FormUtilsClient.register(ClothForm.class, ClothFormRenderer::new);
         FormUtilsClient.register(BalloonForm.class, BalloonFormRenderer::new);
         FormUtilsClient.register(ChainForm.class, ChainFormRenderer::new);
+        FormUtilsClient.register(CurveForm.class, CurveFormRenderer::new);
+        FormUtilsClient.register(BeamForm.class, BeamFormRenderer::new);
+        FormUtilsClient.register(DomeForm.class, DomeFormRenderer::new);
+        FormUtilsClient.register(WindForm.class, WindFormRenderer::new);
+        FormUtilsClient.register(DestructionBoxForm.class, DestructionBoxFormRenderer::new);
+        FormUtilsClient.register(ExplosionForm.class, (form) -> (FormRenderer<ExplosionForm>) (FormRenderer<?>) new DestructionBoxFormRenderer(form));
+        DamageControl.setOnRestoreListener(DestructionCapture::onDamageRestored);
         BBSMod.events.post(new RegisterFormRenderersEvent());
 
         UIFormEditor.setup();
         UIFormEditor.register(ClothForm.class, () -> new UISoftForm<>(UIClothFormPanel::new, PhysicsKeys.CLOTH_TITLE, Icons.MATERIAL));
         UIFormEditor.register(BalloonForm.class, () -> new UISoftForm<>(UIBalloonFormPanel::new, PhysicsKeys.BALLOON_TITLE, Icons.SPHERE));
         UIFormEditor.register(ChainForm.class, () -> new UISoftForm<>(UIChainFormPanel::new, PhysicsKeys.CHAIN_TITLE, Icons.CURVES));
+        UIFormEditor.register(CurveForm.class, UICurveForm::new);
+        UIFormEditor.register(BeamForm.class, UIBeamForm::new);
+        UIFormEditor.register(DomeForm.class, UIDomeForm::new);
+        UIFormEditor.register(WindForm.class, UIWindForm::new);
+        UIFormEditor.register(DestructionBoxForm.class, UIDestructionBoxForm::new);
+        UIFormEditor.register(ExplosionForm.class, UIExplosionForm::new);
         BBSMod.events.post(new RegisterFormEditorsEvent());
         this.registerPhysicsFormPanels();
         this.registerLipSyncFormPanels();
@@ -867,10 +929,23 @@ public class BBSModClient implements ClientModInitializer
         UIClip.setup();
         UIClip.register(ImpulseActionClip.class, UIImpulseActionClip::new);
         UIClip.register(TearActionClip.class, UITearActionClip::new);
+        UIClip.register(ImpactClip.class, UIImpactClip::new);
+        UIClip.register(FollowCurveClip.class, UIFollowCurveClip::new);
+        UIClip.register(FollowCurveClientClip.class, UIFollowCurveClip::new);
         BBSMod.events.post(new RegisterClipPanelsEvent());
 
         UIKeyframeFactory.setup();
         UIKeyframeFactory.registerProperty(FormProperties.LIPSYNC_PROPERTY, UILipSyncKeyframeFactory::new);
+        UIKeyframeFactory.register(VfxPoseFactories.SMEAR, UISmearKeyframeFactory::new);
+        UIKeyframeFactory.register(VfxPoseFactories.LINES, UILinesKeyframeFactory::new);
+        UIKeyframeFactory.register(VfxPoseFactories.FORM_SMEAR, UIFormSmearKeyframeFactory::new);
+        UIKeyframeFactory.register(VfxPoseFactories.BLEND, UIBlendKeyframeFactory::new);
+        UIKeyframeFactory.register(VfxKeyframeFactories.BLEND_MODE, UIBlendModeKeyframeFactory::new);
+        UIKeyframeFactory.registerProperty("smear_frames", UISmearKeyframeFactory::new);
+        UIKeyframeFactory.registerProperty("motion_lines", UILinesKeyframeFactory::new);
+        UIKeyframeFactory.registerProperty("smear", UIFormSmearKeyframeFactory::new);
+        UIKeyframeFactory.registerProperty("blend", UIBlendKeyframeFactory::new);
+        UIKeyframeFactory.registerProperty("destruction", UIDestructionKeyframeFactory::new);
         LezyLightRenderer.register();
         PovHeadLookEvaluator.register();
         BBSMod.events.post(new RegisterKeyframeEditorsEvent());
@@ -888,6 +963,20 @@ public class BBSModClient implements ClientModInitializer
         TrackStyle.register(FormProperties.LIPSYNC_PROPERTY, Icons.VOICE, 0xf06292);
         TrackStyle.registerLabel(FormProperties.LIPSYNC_PROPERTY, LipSyncKeys.TRACK_LIPSYNC);
         this.registerPhysicsTrackStyles();
+        TrackStyle.register("smear_frames", Icons.POSE, 0xffaa00);
+        TrackStyle.registerLabel("smear_frames", IKey.constant("Smear Frames"));
+        TrackStyle.register("motion_lines", Icons.ARC, 0x00d0ff);
+        TrackStyle.registerLabel("motion_lines", IKey.constant("Motion Lines"));
+        TrackStyle.register("smear", Icons.POSE, 0xffaa00);
+        TrackStyle.registerLabel("smear", IKey.constant("Smear"));
+        TrackStyle.register("blend", Icons.EXCHANGE, 0x9b6bff);
+        TrackStyle.registerLabel("blend", IKey.constant("Blend"));
+        TrackStyle.register("blend_mode", Icons.EXCHANGE, 0x9b6bff);
+        TrackStyle.registerLabel("blend_mode", IKey.constant("Blend mode"));
+        TrackStyle.register("follow_offset", Icons.CURVES, 0xffd54f);
+        TrackStyle.registerLabel("follow_offset", IKey.constant("Follow offset"));
+        TrackStyle.register("destruction", mchorse.bbs_mod.vfx.ui.VfxIcons.DESTRUCTION, Colors.NEGATIVE);
+        TrackStyle.registerLabel("destruction", IKey.constant("Destruction"));
         BBSMod.events.post(new RegisterTrackStylesEvent());
 
         Importers.setup();
@@ -1029,6 +1118,7 @@ public class BBSModClient implements ClientModInitializer
 
             BBSRendering.endEntityPass();
 
+            VfxOIT.captureDepth();
             ChromaSkyBillboard.render(context);
         });
 
@@ -1039,6 +1129,15 @@ public class BBSModClient implements ClientModInitializer
 
         WorldRenderEvents.LAST.register((context) ->
         {
+            WindVolume.captureDepth();
+            BeamVolume.captureDepth();
+            CracksVolume.captureDepth(context);
+            DomeVolume.captureDepth();
+            SmokeVolume.captureDepth(context);
+            ExplosionSmokeVolume.captureDepth(context);
+            BeamHeat.captureDepth();
+            FormBlend.captureDepth();
+            ExplosionFx.drawDeferred(context);
             UISubtitleRenderer.captureWorldCamera(context.positionMatrix(), context.projectionMatrix(), context.camera().getPos());
 
             if (videoRecorder.isRecording() && BBSRendering.canRender)
@@ -1064,6 +1163,8 @@ public class BBSModClient implements ClientModInitializer
             fonts.update();
 
             BBSRendering.startTick();
+            WindFoliage.tick();
+            VfxQuality.tick(client);
 
             getFormCategories().getUserForms().flush();
         });
@@ -1111,6 +1212,16 @@ public class BBSModClient implements ClientModInitializer
 
             /* Build the dashboard while nothing is asking for it, so that the key below
              * opens one that is already there */
+            if (mc.currentScreen == null && mc.isWindowFocused() && mc.mouse != null && mc.mouse.isCursorLocked())
+            {
+                long win = mchorse.bbs_mod.graphics.window.Window.getWindow();
+
+                if (win != 0L && GLFW.glfwGetInputMode(win, GLFW.GLFW_CURSOR) != GLFW.GLFW_CURSOR_DISABLED)
+                {
+                    GLFW.glfwSetInputMode(win, GLFW.GLFW_CURSOR, GLFW.GLFW_CURSOR_DISABLED);
+                }
+            }
+
             DashboardWarmup.tick(mc);
             PovPlaybackInput.tick(mc);
             DiscordRpcManager.getInstance().tick(mc);
@@ -1174,6 +1285,11 @@ public class BBSModClient implements ClientModInitializer
             films = new Films();
 
             ClientNetwork.resetHandshake();
+            DataKeysCache.clear();
+            DestructionCapture.clearSession();
+            DestructionPhysics.clearCache();
+            BeamFormRenderer.clearCache();
+            WindFoliage.restore();
             films.reset();
             McpWorkspace.getDefault().reset();
             cameraController.reset();

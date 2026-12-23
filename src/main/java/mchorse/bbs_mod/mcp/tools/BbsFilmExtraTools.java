@@ -18,6 +18,9 @@ import mchorse.bbs_mod.mcp.McpTool;
 import mchorse.bbs_mod.mcp.McpToolRegistry;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
+import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
+import mchorse.bbs_mod.settings.values.numeric.ValueInt;
+import mchorse.bbs_mod.vfx.forms.CurveForm;
 import mchorse.bbs_mod.utils.categories.Categories;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.interps.IInterp;
@@ -103,6 +106,21 @@ public class BbsFilmExtraTools
         out.addProperty("povCameraShake", replay.povCameraShake.get());
         out.addProperty("actionsCount", replay.actions.get().size());
         out.addProperty("povActionsCount", replay.povActions.get().size());
+
+        if (replay.get(CurveForm.FOLLOW_ENABLED) instanceof ValueBoolean followEnabled)
+        {
+            out.addProperty("followCurveEnabled", followEnabled.get());
+        }
+
+        if (replay.get(CurveForm.FOLLOW_TARGET) instanceof ValueInt followTarget)
+        {
+            out.addProperty("followCurveTarget", followTarget.get());
+        }
+
+        if (replay.get(CurveForm.FOLLOW_ALIGN) instanceof ValueBoolean followAlign)
+        {
+            out.addProperty("followCurveAlign", followAlign.get());
+        }
 
         if (replay.form.get() != null)
         {
@@ -345,6 +363,24 @@ public class BbsFilmExtraTools
         if (McpToolHelpers.hasArg(args, "povHandPhysics")) replay.povHandPhysics.set(args.get("povHandPhysics").getAsBoolean());
         if (McpToolHelpers.hasArg(args, "povEnabled")) replay.povEnabled.set(args.get("povEnabled").getAsBoolean());
         if (McpToolHelpers.hasArg(args, "povCameraShake")) replay.povCameraShake.set(args.get("povCameraShake").getAsBoolean());
+
+        if (McpToolHelpers.hasArg(args, "followCurveEnabled")
+            && replay.get(CurveForm.FOLLOW_ENABLED) instanceof ValueBoolean followEnabled)
+        {
+            followEnabled.set(args.get("followCurveEnabled").getAsBoolean());
+        }
+
+        if (McpToolHelpers.hasArg(args, "followCurveTarget")
+            && replay.get(CurveForm.FOLLOW_TARGET) instanceof ValueInt followTarget)
+        {
+            followTarget.set(args.get("followCurveTarget").getAsInt());
+        }
+
+        if (McpToolHelpers.hasArg(args, "followCurveAlign")
+            && replay.get(CurveForm.FOLLOW_ALIGN) instanceof ValueBoolean followAlign)
+        {
+            followAlign.set(args.get("followCurveAlign").getAsBoolean());
+        }
     }
 
 
@@ -931,6 +967,9 @@ public class BbsFilmExtraTools
             "povHandPhysics", "boolean", "POV hand physics toggle",
             "povEnabled", "boolean", "POV HUD/overlay playback enabled",
             "povCameraShake", "boolean", "POV camera shake toggle",
+            "followCurveEnabled", "boolean", "Attach replay to a 3D Curve or chained replay",
+            "followCurveTarget", "integer", "Target replay index for follow-curve chaining (-1 clears)",
+            "followCurveAlign", "boolean", "Align replay rotation along the followed curve tangent",
             "count", "integer", "Count (duplicate 1..100, or place 1..64)",
             "mode", "string", "Bake mode: ik | look_at | physics (bake)",
             "from", "integer", "Bake start tick",

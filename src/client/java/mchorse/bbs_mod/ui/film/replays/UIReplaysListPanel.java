@@ -18,6 +18,8 @@ import mchorse.bbs_mod.ui.framework.elements.input.text.UITextbox;
 import mchorse.bbs_mod.ui.utils.Scroll;
 import mchorse.bbs_mod.ui.utils.UIConstants;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
+import mchorse.bbs_mod.vfx.destruction.DestructionCapture;
+import mchorse.bbs_mod.vfx.ui.VfxIcons;
 
 import java.util.List;
 import java.util.function.Consumer;
@@ -33,6 +35,7 @@ public class UIReplaysListPanel extends UIElement
     public final UIElement content = new UIElement();
     public final UIElement bar = new UIElement();
     public final UIIcon addReplay;
+    public final UIIcon vfxCapture;
     public final UIIcon toTop;
     public final UIIcon toBottom;
     /**
@@ -65,6 +68,37 @@ public class UIReplaysListPanel extends UIElement
         this.addReplay = new UIIcon(Icons.ADD, (b) -> this.replays.addReplay());
         this.addReplay.tooltip(UIKeys.SCENE_REPLAYS_CONTEXT_ADD);
 
+        this.vfxCapture = new UIIcon(VfxIcons.DESTRUCTION, (b) ->
+            b.getContext().replaceContextMenu((menu) ->
+            {
+                menu.action(VfxIcons.DESTRUCTION, IKey.constant("Capture Destruction Box"), () ->
+                {
+                    DestructionCapture.capture(this.replays.panel.getData());
+                    this.replays.refreshReplayList();
+                    this.replays.panel.getController().createEntities();
+                });
+                menu.action(VfxIcons.EXPLOSION, IKey.constant("Capture Explosion (sphere)"), () ->
+                {
+                    DestructionCapture.captureExplosion(this.replays.panel.getData());
+                    this.replays.refreshReplayList();
+                    this.replays.panel.getController().createEntities();
+                });
+                menu.action(VfxIcons.BEAM, IKey.constant("Capture devouring Beam"), () ->
+                {
+                    DestructionCapture.captureBeam(this.replays.panel.getData());
+                    this.replays.refreshReplayList();
+                    this.replays.panel.getController().createEntities();
+                });
+                menu.action(VfxIcons.DOME, IKey.constant("Capture levelling Dome"), () ->
+                {
+                    DestructionCapture.captureDome(this.replays.panel.getData());
+                    this.replays.refreshReplayList();
+                    this.replays.panel.getController().createEntities();
+                });
+                menu.action(Icons.UNDO, IKey.constant("Restore Last Captured Blocks"), DestructionCapture::undo);
+            }));
+        this.vfxCapture.tooltip(IKey.constant("Capture VFX from selection"));
+
         this.toTop = new UIIcon(Icons.ARROW_UP, (b) -> this.scrollToTop());
         this.toTop.tooltip(UIKeys.FILM_REPLAYS_TOP);
 
@@ -77,11 +111,12 @@ public class UIReplaysListPanel extends UIElement
         this.bar.relative(this.content).x(0).y(0).w(1F).h(BAR_HEIGHT);
 
         this.addReplay.relative(this.bar).x(0).y(0).w(BAR_ICON_SIZE).h(BAR_HEIGHT);
-        this.search.relative(this.bar).x(BAR_ICON_SIZE + BAR_ICON_MARGIN).y(0).w(1F, -3 * BAR_ICON_SIZE - 3 * BAR_ICON_MARGIN).h(BAR_HEIGHT);
+        this.vfxCapture.relative(this.bar).x(BAR_ICON_SIZE + BAR_ICON_MARGIN).y(0).w(BAR_ICON_SIZE).h(BAR_HEIGHT);
+        this.search.relative(this.bar).x(2 * BAR_ICON_SIZE + 2 * BAR_ICON_MARGIN).y(0).w(1F, -4 * BAR_ICON_SIZE - 4 * BAR_ICON_MARGIN).h(BAR_HEIGHT);
         this.toTop.relative(this.bar).x(1F, -2 * BAR_ICON_SIZE - BAR_ICON_MARGIN).y(0).w(BAR_ICON_SIZE).h(BAR_HEIGHT);
         this.toBottom.relative(this.bar).x(1F, -BAR_ICON_SIZE).y(0).w(BAR_ICON_SIZE).h(BAR_HEIGHT);
 
-        this.bar.add(this.addReplay, this.search, this.toTop, this.toBottom);
+        this.bar.add(this.addReplay, this.vfxCapture, this.search, this.toTop, this.toBottom);
 
         this.keys().register(Keys.REPLAYS_TOP, this::scrollToTop).inside().active(() -> this.filmPanel.getData() != null).category(UIKeys.FILM_REPLAY_TITLE);
         this.keys().register(Keys.REPLAYS_BOTTOM, this::scrollToBottom).inside().active(() -> this.filmPanel.getData() != null).category(UIKeys.FILM_REPLAY_TITLE);

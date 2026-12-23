@@ -18,6 +18,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -459,6 +460,12 @@ public class ActionManager
             control.forget(min, max);
         }
     }
+
+    public Collection<DamageControl> getDamageControls()
+    {
+        return this.dc.values();
+    }
+
 
     public void spawnedEntity(Entity entity)
     {

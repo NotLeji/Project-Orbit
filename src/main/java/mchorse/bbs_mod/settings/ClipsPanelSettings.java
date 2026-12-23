@@ -8,6 +8,10 @@ import mchorse.bbs_mod.camera.clips.modifiers.ShakePreset;
 import mchorse.bbs_mod.camera.clips.screen.AspectRatioPreset;
 import mchorse.bbs_mod.camera.clips.screen.ColorClip;
 import mchorse.bbs_mod.camera.clips.screen.HalftoneClip;
+import mchorse.bbs_mod.camera.clips.screen.ImpactFrameClip;
+import mchorse.bbs_mod.camera.clips.screen.ImpactFramePreset;
+import mchorse.bbs_mod.camera.clips.screen.ShaderClip;
+import mchorse.bbs_mod.camera.clips.screen.ShaderPreset;
 import mchorse.bbs_mod.camera.clips.screen.LetterboxClip;
 import mchorse.bbs_mod.camera.clips.screen.VignetteClip;
 import mchorse.bbs_mod.camera.data.Position;
@@ -475,6 +479,18 @@ public class ClipsPanelSettings
         {
             copy.modes(IKey.constant("B&W"), IKey.constant("Color"));
         }
+        else if (template instanceof ImpactFrameClip && id.equals("preset"))
+        {
+            copy.modes(enumModeLabels(ImpactFramePreset.values(), ImpactFramePreset::getLabel));
+        }
+        else if (template instanceof ImpactFrameClip && id.equals("mode"))
+        {
+            copy.modes(IKey.constant("B&W / Duotone"), IKey.constant("Ink Overlay"), IKey.constant("Negative Invert"));
+        }
+        else if (template instanceof ShaderClip && id.equals("preset"))
+        {
+            copy.modes(enumModeLabels(ShaderPreset.values(), ShaderPreset::getLabel));
+        }
         else if (template instanceof LetterboxClip && id.equals("aspectPreset"))
         {
             copy.modes(enumModeLabels(AspectRatioPreset.values(), AspectRatioPreset::getLabel));
@@ -507,6 +523,16 @@ public class ClipsPanelSettings
         }
 
         if (template instanceof ColorClip && (id.equals("shadowTint") || id.equals("midtoneTint") || id.equals("highlightTint") || id.equals("overlayColor")))
+        {
+            return true;
+        }
+
+        if (template instanceof ImpactFrameClip && (id.equals("shadowColor") || id.equals("highlightColor") || id.equals("flashColor")))
+        {
+            return true;
+        }
+
+        if (template instanceof ShaderClip && (id.equals("color1") || id.equals("color2")))
         {
             return true;
         }

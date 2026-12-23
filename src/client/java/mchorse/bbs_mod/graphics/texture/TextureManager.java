@@ -5,6 +5,8 @@ import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.resources.AssetProvider;
 import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.vfx.smear.DissolveTexture;
+import mchorse.bbs_mod.vfx.smear.SmearRenderState;
 import mchorse.bbs_mod.ui.forms.FormThumbnailCache;
 import mchorse.bbs_mod.utils.StringUtils;
 import mchorse.bbs_mod.utils.colors.Color;
@@ -399,6 +401,16 @@ public class TextureManager implements IWatchDogListener
                 this.failed.add(link);
 
                 return this.getError();
+            }
+        }
+
+        if (SmearRenderState.active && SmearRenderState.dissolve > 0F && texture != null)
+        {
+            Texture holed = DissolveTexture.get(link, SmearRenderState.dissolve, texture);
+
+            if (holed != texture)
+            {
+                return holed;
             }
         }
 
