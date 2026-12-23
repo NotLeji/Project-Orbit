@@ -46,7 +46,7 @@ import java.util.Map;
  */
 public class ExplosionFoliageVAO
 {
-    private static final int MAX_CACHED = 2;
+    private static final int MAX_CACHED = 6;
 
     /* Keyed by CONTENT STAMP, not list identity: BBS re-copies the form (and its foliage list) every
      * frame while the editor is open — an identity key rebuilt this 1M+-vert VBO per frame (GL churn
@@ -382,6 +382,7 @@ public class ExplosionFoliageVAO
         Recorder recorder = new Recorder();
         Provider provider = new Provider(recorder);
         MatrixStack ms = new MatrixStack();
+        BlockPos.Mutable seedPos = new BlockPos.Mutable();
 
         this.units = pivots.size();
         this.unitPivot = new float[this.units * 3];
@@ -414,8 +415,9 @@ public class ExplosionFoliageVAO
                 recorder.markBlock();
                 ms.push();
                 ms.translate(block.x.get(), block.y.get(), block.z.get());
+                seedPos.set(block.x.get(), block.y.get(), block.z.get());
                 DestructionBlockDraw.draw(block.blockState(), block.tint.get(),
-                    block.blockState().getRenderingSeed(new BlockPos(block.x.get(), block.y.get(), block.z.get())),
+                    block.blockState().getRenderingSeed(seedPos),
                     ms.peek(), provider, 0x00F000F0, OverlayTexture.DEFAULT_UV);
                 ms.pop();
 

@@ -16,7 +16,26 @@ public class CurveSplineTest
         sampleIsEndpointValid();
         analyticPointAndTangent();
         trimRestrictsParameterRange();
+        followOffsetAllowsNegativeChaining();
         System.out.println("CurveSplineTest passed");
+    }
+
+
+    private static void followOffsetAllowsNegativeChaining()
+    {
+        mchorse.bbs_mod.forms.forms.AnchorForm form = new mchorse.bbs_mod.forms.forms.AnchorForm();
+        mchorse.bbs_mod.settings.values.numeric.ValueFloat offset =
+            (mchorse.bbs_mod.settings.values.numeric.ValueFloat) form.get("follow_offset");
+
+        check(offset != null, "Form must expose follow_offset");
+        offset.set(-0.25F);
+        checkNear(-0.25F, offset.get(), 0.001F, "Negative follow_offset must be preserved");
+        offset.setRuntimeValue(-0.15F);
+        checkNear(-0.15F, offset.get(), 0.001F, "Runtime negative follow_offset must be preserved");
+        offset.setRuntimeValue(-2.5F);
+        checkNear(-1F, offset.get(), 0.001F, "Runtime follow_offset must clamp lower bound at -1");
+        offset.setRuntimeValue(2.5F);
+        checkNear(1F, offset.get(), 0.001F, "Runtime follow_offset must clamp upper bound at 1");
     }
 
 

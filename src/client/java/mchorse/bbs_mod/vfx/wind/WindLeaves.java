@@ -45,6 +45,8 @@ public final class WindLeaves
     private static double cz;
     private static int cRadius = -1;
     private static boolean scanned;
+    private static boolean provisional;
+    private static int rescanCooldown;
     private static int scanCx;
     private static int scanCy;
     private static int scanCz;
@@ -228,7 +230,12 @@ public final class WindLeaves
 
         if (stable && !CROWNS.isEmpty())
         {
-            return;
+            if (!provisional || ++rescanCooldown < 10)
+            {
+                return;
+            }
+
+            rescanCooldown = 0;
         }
 
         CROWNS.clear();
@@ -236,6 +243,7 @@ public final class WindLeaves
         int oxi = (int) Math.round(ox);
         int oyi = (int) Math.round(oy);
         int ozi = (int) Math.round(oz);
+        boolean hadUnloaded = false;
 
         if (WindFoliage.isActive())
         {
@@ -247,7 +255,7 @@ public final class WindLeaves
 
         if (CROWNS.isEmpty())
         {
-            crownsFromWorld(world, mc, oxi, oyi, ozi, radius);
+            hadUnloaded = crownsFromWorld(world, mc, oxi, oyi, ozi, radius);
             scanCx = oxi;
             scanCy = oyi;
             scanCz = ozi;
@@ -270,6 +278,7 @@ public final class WindLeaves
             scanCx = oxi;
             scanCy = oyi;
             scanCz = ozi;
+            hadUnloaded = true;
         }
 
         cx = ox;
@@ -277,6 +286,8 @@ public final class WindLeaves
         cz = oz;
         cRadius = radius;
         scanned = true;
+        provisional = hadUnloaded;
+        rescanCooldown = 0;
     }
 
 
@@ -319,9 +330,10 @@ public final class WindLeaves
     }
 
 
-    private static void crownsFromWorld(ClientWorld world, MinecraftClient mc, int oxi, int oyi, int ozi, int radius)
+    private static boolean crownsFromWorld(ClientWorld world, MinecraftClient mc, int oxi, int oyi, int ozi, int radius)
     {
         int rSq = radius * radius;
+        boolean hadUnloaded = false;
 
         for (int x = oxi - radius; x <= oxi + radius; x += 2)
         {
@@ -330,8 +342,15 @@ public final class WindLeaves
                 int ddx = x - oxi;
                 int ddz = z - ozi;
 
-                if (ddx * ddx + ddz * ddz > rSq || !world.getChunkManager().isChunkLoaded(x >> 4, z >> 4))
+                if (ddx * ddx + ddz * ddz > rSq)
                 {
+                    continue;
+                }
+
+                if (!world.getChunkManager().isChunkLoaded(x >> 4, z >> 4))
+                {
+                    hadUnloaded = true;
+
                     continue;
                 }
 
@@ -353,12 +372,16 @@ public final class WindLeaves
                 });
             }
         }
+
+        return hadUnloaded;
     }
 
 
     public static void reset()
     {
         scanned = false;
+        provisional = false;
+        rescanCooldown = 0;
         cRadius = -1;
         CROWNS.clear();
     }

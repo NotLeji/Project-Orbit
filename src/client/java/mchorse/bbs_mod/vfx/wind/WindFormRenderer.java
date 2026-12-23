@@ -242,10 +242,6 @@ public class WindFormRenderer extends FormRenderer<WindForm>
             ox = cam.x + rel.x;
             oy = cam.y + rel.y;
             oz = cam.z + rel.z;
-
-            this.fixX = (float) (WindFoliage.scanCx() - ox);
-            this.fixY = (float) (WindFoliage.scanCy() - oy);
-            this.fixZ = (float) (WindFoliage.scanCz() - oz);
         }
 
         if (wantsSway)
@@ -253,6 +249,9 @@ public class WindFormRenderer extends FormRenderer<WindForm>
             if (!shadow)
             {
                 WindFoliage.ensure(this.form, ox, oy, oz, radius);
+                this.fixX = (float) (WindFoliage.scanCx() - ox);
+                this.fixY = (float) (WindFoliage.scanCy() - oy);
+                this.fixZ = (float) (WindFoliage.scanCz() - oz);
             }
 
             ExplosionFoliageVAO vao = ExplosionFoliageVAO.of(WindFoliage.proxyBlocks());

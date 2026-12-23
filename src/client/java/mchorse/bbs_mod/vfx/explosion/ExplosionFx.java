@@ -1791,7 +1791,7 @@ public final class ExplosionFx
         Crowns cached = CROWNS.get(key);
         long now = System.currentTimeMillis();
 
-        if (cached != null && (!cached.provisional || now - cached.scanTime < 4000L))
+        if (cached != null && (!cached.provisional || now - cached.scanTime < 500L))
         {
             return cached;
         }

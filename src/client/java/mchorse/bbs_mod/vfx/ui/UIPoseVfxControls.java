@@ -106,8 +106,10 @@ public class UIPoseVfxControls
                 this.syncWhole();
             }
         });
+        this.wholeToggle.tooltip(IKey.constant("Enable blend mode compositing on the entire model"));
 
         this.wholeMode = new UIButton(IKey.constant("Blend mode"), (b) -> this.openWholePicker());
+        this.wholeMode.tooltip(IKey.constant("Select blend mode for the whole model (Add, Multiply, Screen, etc.)"));
         this.wholeFactor = new UITrackpad((v) ->
         {
             IBlendBone w = this.whole();
@@ -121,6 +123,7 @@ public class UIPoseVfxControls
         this.wholeFactor.tooltip(IKey.constant("Whole-model blend strength"));
 
         this.blendMode = new UIButton(IKey.constant("Blend mode"), (b) -> this.openBonePicker());
+        this.blendMode.tooltip(IKey.constant("Select blend mode for the selected bone"));
         this.blendFactor = new UITrackpad((v) -> this.forEachSelected.accept((s) -> s.vfxSetBlendFactor(v.floatValue())));
         this.blendFactor.limit(0, 1).values(0.05F);
         this.blendFactor.tooltip(IKey.constant("Blend strength"));
@@ -130,8 +133,11 @@ public class UIPoseVfxControls
             VfxUI.section(IKey.constant("Bone blend"), this.blendMode, this.blendFactor));
 
         this.smearX = new UITrackpad((v) -> this.applyAxis(0, v.floatValue())).values(0.05F);
+        this.smearX.tooltip(IKey.constant("Manual smear trail offset along X axis"));
         this.smearY = new UITrackpad((v) -> this.applyAxis(1, v.floatValue())).values(0.05F);
+        this.smearY.tooltip(IKey.constant("Manual smear trail offset along Y axis"));
         this.smearZ = new UITrackpad((v) -> this.applyAxis(2, v.floatValue())).values(0.05F);
+        this.smearZ.tooltip(IKey.constant("Manual smear trail offset along Z axis"));
 
         this.smearCount = new UITrackpad((v) -> this.forEachSelected.accept((s) -> s.vfxSetSmearCount(v.floatValue())));
         this.smearCount.limit(0F, 32F).increment(1).tooltip(IKey.constant("Smear copies (0 = default 4)"));

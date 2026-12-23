@@ -115,6 +115,8 @@ public class UIShaderClip extends UIKeyframedScreenClip<ShaderClip>
             this.preset.addLabel(IKey.raw(p.getLabel()));
         }
 
+        this.preset.tooltip(IKey.raw("Choose a built-in screen shader preset or load a custom .fsh file"));
+
         this.shaderPath = this.bind(new UITextbox(256, (text) ->
         {
             String trimmed = text.trim();
@@ -131,20 +133,27 @@ public class UIShaderClip extends UIKeyframedScreenClip<ShaderClip>
             this.updateShaderStatus();
         });
         this.shaderPath.placeholder(IKey.raw("assets:shaders/custom.fsh"));
+        this.shaderPath.tooltip(IKey.raw("Resource path to a custom GLSL fragment shader (assets:shaders/<name>.fsh)"));
 
         this.reloadShader = new UIButton(IKey.raw("Reload .fsh"), (b) ->
         {
             CustomShaderRenderer.reload(this.clip.shader.get());
             this.updateShaderStatus();
         });
+        this.reloadShader.tooltip(IKey.raw("Recompile and hot-reload the custom .fsh shader from disk"));
 
         this.statusLabel = UI.label(IKey.raw(""));
 
         this.intensity = this.autoTrackpad(this.clip.intensityBase, ShaderClip.DEFAULT_INTENSITY, this.clip.intensity).limit(0D, 4D).values(0.05D, 0.01D, 0.25D);
+        this.intensity.tooltip(IKey.raw("Overall blend strength of the shader effect (0 = off)"));
         this.param1 = this.autoTrackpad(this.clip.param1Base, ShaderClip.DEFAULT_PARAM1, this.clip.param1).limit(-1000D, 1000D).values(0.05D, 0.01D, 0.25D);
+        this.param1.tooltip(IKey.raw("Preset parameter 1 (label updates per selected preset)"));
         this.param2 = this.autoTrackpad(this.clip.param2Base, ShaderClip.DEFAULT_PARAM2, this.clip.param2).limit(-1000D, 1000D).values(0.05D, 0.01D, 0.25D);
+        this.param2.tooltip(IKey.raw("Preset parameter 2 (label updates per selected preset)"));
         this.param3 = this.autoTrackpad(this.clip.param3Base, ShaderClip.DEFAULT_PARAM3, this.clip.param3).limit(-1000D, 1000D).values(0.05D, 0.01D, 0.25D);
+        this.param3.tooltip(IKey.raw("Preset parameter 3 (label updates per selected preset)"));
         this.param4 = this.autoTrackpad(this.clip.param4Base, ShaderClip.DEFAULT_PARAM4, this.clip.param4).limit(-1000D, 1000D).values(0.05D, 0.01D, 0.25D);
+        this.param4.tooltip(IKey.raw("Preset parameter 4 (label updates per selected preset)"));
 
         this.param1Label = UI.label(IKey.raw("Param 1"));
         this.param2Label = UI.label(IKey.raw("Param 2"));
@@ -152,10 +161,15 @@ public class UIShaderClip extends UIKeyframedScreenClip<ShaderClip>
         this.param4Label = UI.label(IKey.raw("Param 4"));
 
         this.color1 = this.autoColorInt(this.clip.color1, Colors.WHITE, this.clip.color1Channel).withAlpha();
+        this.color1.tooltip(IKey.raw("Primary shader tint color with alpha"));
         this.color2 = this.autoColorInt(this.clip.color2, Colors.A100, this.clip.color2Channel).withAlpha();
+        this.color2.tooltip(IKey.raw("Secondary shader tint color with alpha"));
         this.centerX = this.autoTrackpad(this.clip.centerXBase, ShaderClip.DEFAULT_CENTER, this.clip.centerX).limit(0D, 1D).values(0.02D, 0.005D, 0.1D);
+        this.centerX.tooltip(IKey.raw("Horizontal screen focal center (0 = left, 1 = right)"));
         this.centerY = this.autoTrackpad(this.clip.centerYBase, ShaderClip.DEFAULT_CENTER, this.clip.centerY).limit(0D, 1D).values(0.02D, 0.005D, 0.1D);
+        this.centerY.tooltip(IKey.raw("Vertical screen focal center (0 = bottom, 1 = top)"));
         this.speed = this.autoTrackpad(this.clip.speedBase, ShaderClip.DEFAULT_SPEED, this.clip.speed).limit(-10D, 10D).values(0.1D, 0.02D, 0.5D);
+        this.speed.tooltip(IKey.raw("Animation time multiplier (negative reverses shader motion)"));
     }
 
 

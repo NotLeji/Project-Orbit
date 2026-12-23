@@ -582,22 +582,15 @@ public abstract class BaseFilmController
                 continue;
             }
 
-            int target = targetValue.get();
-
-            if (target < 0 || target >= replays.size())
-            {
-                continue;
-            }
-
-            IEntity curveEntity = this.entities.get(replays.get(target).getId());
+            float[] outOffset = new float[1];
+            IEntity curveEntity = this.resolveCurveChain(replays, i, outOffset);
 
             if (curveEntity == null || curveEntity == entity || !(curveEntity.getForm() instanceof CurveForm curve))
             {
                 continue;
             }
 
-            float off = form.get("follow_offset") instanceof ValueFloat offset
-                ? (float) Math.max(0D, Math.min(1D, offset.get())) : 0F;
+            float off = outOffset[0];
 
             Vector3f localPos = new Vector3f();
             Vector3f localTangent = new Vector3f();
@@ -642,6 +635,55 @@ public abstract class BaseFilmController
 
             form.transform.get().rotate.x = pitch;
             form.transform.get().rotate.z = roll;
+        }
+    }
+
+
+    private IEntity resolveCurveChain(List<Replay> replays, int replayIndex, float[] outOffset)
+    {
+        boolean[] visited = new boolean[replays.size()];
+        int cur = replayIndex;
+        float sumOffset = 0F;
+
+        visited[cur] = true;
+
+        while (true)
+        {
+            Replay r = replays.get(cur);
+            IEntity e = this.entities.get(r.getId());
+
+            if (e == null || e.getForm() == null)
+            {
+                return null;
+            }
+
+            if (cur != replayIndex && e.getForm() instanceof CurveForm)
+            {
+                outOffset[0] = Math.max(0F, Math.min(1F, sumOffset));
+
+                return e;
+            }
+
+            if (!(r.get("xavin_follow_enabled") instanceof ValueBoolean en) || !en.get()
+                || !(r.get("xavin_follow_target") instanceof ValueInt tv))
+            {
+                return null;
+            }
+
+            int next = tv.get();
+
+            if (next < 0 || next >= replays.size() || visited[next])
+            {
+                return null;
+            }
+
+            if (e.getForm().get("follow_offset") instanceof ValueFloat vf)
+            {
+                sumOffset += vf.get();
+            }
+
+            visited[next] = true;
+            cur = next;
         }
     }
 

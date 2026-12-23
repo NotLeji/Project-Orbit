@@ -109,30 +109,48 @@ public class UIImpactFrameClip extends UIKeyframedScreenClip<ImpactFrameClip>
             this.preset.addLabel(IKey.raw(p.getLabel()));
         }
 
+        this.preset.tooltip(IKey.raw("Apply a built-in impact frame style preset"));
+
         this.mode = this.bind(new UICirculate((b) -> this.editor.editMultiple(this.clip.mode, (v) -> v.set(b.getValue()))), () -> this.mode.setValue(this.clip.mode.get()));
         this.mode.addLabel(IKey.raw("B&W / Duotone"));
         this.mode.addLabel(IKey.raw("Ink Overlay"));
         this.mode.addLabel(IKey.raw("Negative Invert"));
+        this.mode.tooltip(IKey.raw("Compositing mode: duotone threshold, ink overlay, or negative invert"));
 
         this.shadowColor = this.autoColorInt(this.clip.shadowColor, Colors.A100, this.clip.shadowColorChannel);
+        this.shadowColor.tooltip(IKey.raw("Dark ink color for shadows in duotone/ink mode"));
         this.highlightColor = this.autoColorInt(this.clip.highlightColor, Colors.WHITE, this.clip.highlightColorChannel);
+        this.highlightColor.tooltip(IKey.raw("Bright paper color for highlights in duotone mode"));
         this.flashColor = this.autoColorInt(this.clip.flashColor, 0x00FFFFFF, this.clip.flashColorChannel).withAlpha();
+        this.flashColor.tooltip(IKey.raw("Additive screen flash tint overlaid during impact"));
 
         this.threshold = this.autoTrackpad(this.clip.thresholdBase, ImpactFrameClip.DEFAULT_THRESHOLD, this.clip.threshold).limit(0D, 1D).values(0.02D, 0.005D, 0.1D);
+        this.threshold.tooltip(IKey.raw("Luminance cutoff separating shadow ink from highlight"));
         this.contrast = this.autoTrackpad(this.clip.contrastBase, ImpactFrameClip.DEFAULT_CONTRAST, this.clip.contrast).limit(1D, 25D).values(0.25D, 0.05D, 1D);
+        this.contrast.tooltip(IKey.raw("Sharpness of the transition around the luminance threshold"));
         this.invert = this.autoTrackpad(this.clip.invertBase, ImpactFrameClip.DEFAULT_INVERT, this.clip.invert).limit(0D, 1D).values(0.05D, 0.01D, 0.25D);
+        this.invert.tooltip(IKey.raw("Blend toward inverted shadow/highlight polarity"));
         this.edgeStrength = this.autoTrackpad(this.clip.edgeStrengthBase, ImpactFrameClip.DEFAULT_EDGE_STRENGTH, this.clip.edgeStrength).limit(0D, 3D).values(0.05D, 0.01D, 0.2D);
+        this.edgeStrength.tooltip(IKey.raw("Intensity of detected ink outline edges"));
         this.opacity = this.autoTrackpad(this.clip.opacityBase, ImpactFrameClip.DEFAULT_OPACITY, this.clip.opacity).limit(0D, 1D).values(0.05D, 0.01D, 0.2D);
+        this.opacity.tooltip(IKey.raw("Overall impact frame blend opacity"));
 
         this.radialLines = this.autoTrackpad(this.clip.radialLinesBase, ImpactFrameClip.DEFAULT_RADIAL_LINES, this.clip.radialLines).limit(0D, 1D).values(0.05D, 0.01D, 0.2D);
+        this.radialLines.tooltip(IKey.raw("Strength of anime-style radial speedlines"));
         this.radialDensity = this.autoTrackpad(this.clip.radialDensityBase, ImpactFrameClip.DEFAULT_RADIAL_DENSITY, this.clip.radialDensity).limit(8D, 180D).values(2D, 0.5D, 10D);
+        this.radialDensity.tooltip(IKey.raw("Number of radial speedline rays around the focal center"));
         this.radialZoom = this.autoTrackpad(this.clip.radialZoomBase, ImpactFrameClip.DEFAULT_RADIAL_ZOOM, this.clip.radialZoom).limit(0D, 0.3D).values(0.01D, 0.002D, 0.05D);
+        this.radialZoom.tooltip(IKey.raw("Radial zoom blur pull away from the focal center"));
         this.chromaticBurst = this.autoTrackpad(this.clip.chromaticBurstBase, ImpactFrameClip.DEFAULT_CHROMATIC_BURST, this.clip.chromaticBurst).limit(0D, 1D).values(0.02D, 0.005D, 0.1D);
+        this.chromaticBurst.tooltip(IKey.raw("RGB split aberration expanding from the impact center"));
         this.centerX = this.autoTrackpad(this.clip.centerXBase, ImpactFrameClip.DEFAULT_CENTER, this.clip.centerX).limit(0D, 1D).values(0.02D, 0.005D, 0.1D);
+        this.centerX.tooltip(IKey.raw("Horizontal origin of speedlines, zoom, and chromatic burst (0..1)"));
         this.centerY = this.autoTrackpad(this.clip.centerYBase, ImpactFrameClip.DEFAULT_CENTER, this.clip.centerY).limit(0D, 1D).values(0.02D, 0.005D, 0.1D);
+        this.centerY.tooltip(IKey.raw("Vertical origin of speedlines, zoom, and chromatic burst (0..1)"));
 
         this.seed = this.bind(new UITrackpad((v) -> this.editor.editMultiple(this.clip.seed, (val) -> val.set((int) Math.round(v)))), () -> this.seed.setValue(this.clip.seed.get()));
         this.seed.limit(0D, 9999D, true);
+        this.seed.tooltip(IKey.raw("Random pattern seed for speedline placement"));
     }
 
 

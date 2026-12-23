@@ -115,7 +115,7 @@ public class DestructionBallisticVAO
             /* A build made while the surrounding chunks were still streaming in (world join) solved
              * those landings against the base plane — retry every few seconds until clean. */
             if (cached.unloadedColumns > 0 && world != null
-                && System.currentTimeMillis() - cached.builtAt > 4000L)
+                && System.currentTimeMillis() - cached.builtAt > 500L)
             {
                 CACHE.remove(key);
                 cached.delete();

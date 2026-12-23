@@ -53,7 +53,8 @@ public class UIFollowCurveClip extends UIClip<FollowCurveClip>
 
         this.align = VfxUI.tip(new UIToggle(IKey.constant("Align to curve"), (b) -> this.clip.align.set(b.getValue())),
             "Rotate camera forward along the curve tangent direction");
-        this.offset = new UIPointModule(this.editor, IKey.constant("Offset")).contextMenu();
+        this.offset = VfxUI.tip(new UIPointModule(this.editor, IKey.constant("Offset")).contextMenu(),
+            "World-space XYZ camera offset from the curve point");
 
         /* Keyframe editor for the along-curve offset (embedded into the timeline area on Edit). */
         this.keyframes = new UIKeyframeEditor((consumer) -> new UIFilmKeyframes(this.editor, consumer));
