@@ -139,10 +139,6 @@ public class UIBeamFormPanel extends UIFormPanel<BeamForm>
             });
         }), "Apply a ready-made beam preset"));
 
-        UIButton restoreBlocks = VfxUI.tip(new UIButton(IKey.constant("Restore Blocks"), (b) ->
-            mchorse.bbs_mod.vfx.destruction.DestructionCapture.restoreFormBlocks(this.form)),
-            "Restore captured world blocks back to their original positions");
-
         this.destruction = VfxUI.tip(new UIToggle(IKey.constant("Devour terrain"), (b) -> this.form.destruction.set(b.getValue())),
             "Pull captured world blocks upward into the beam");
         this.destructRadius = VfxUI.tip(new UITrackpad((v) -> this.form.destructRadius.set(v.floatValue())),
@@ -165,8 +161,7 @@ public class UIBeamFormPanel extends UIFormPanel<BeamForm>
             VfxUI.tip(this.fromSky, "Fire downward from sky instead of erupting upward"),
             UI.label(IKey.constant("Core / rim colour")), UI.row(
                 VfxUI.tip(this.color, "Hot inner core color"),
-                VfxUI.tip(this.rimColor, "Outer glow/rim color")),
-            restoreBlocks));
+                VfxUI.tip(this.rimColor, "Outer glow/rim color"))));
 
         this.options.add(VfxUI.section("Timing & Core", false,
             UI.label(IKey.constant("Duration (s) / strands")), UI.row(

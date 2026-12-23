@@ -1443,6 +1443,30 @@ public final class DestructionCapture
     }
 
 
+    /** Whether this form holds captured world blocks with a valid restore origin. */
+    public static boolean hasCapturedBlocks(mchorse.bbs_mod.forms.forms.Form form)
+    {
+        if (form instanceof DestructionBoxForm box)
+        {
+            return box.hasCaptureOrigin.get()
+                && (!box.blocks.getList().isEmpty()
+                    || (box instanceof ExplosionForm exp && !exp.foliage.getList().isEmpty()));
+        }
+
+        if (form instanceof BeamForm beam)
+        {
+            return beam.hasCaptureOrigin.get() && !beam.blocks.getList().isEmpty();
+        }
+
+        if (form instanceof DomeForm dome)
+        {
+            return dome.hasCaptureOrigin.get() && !dome.blocks.getList().isEmpty();
+        }
+
+        return false;
+    }
+
+
     /** Restore all captured blocks (and foliage for ExplosionForm) stored on a VFX form back into the world. */
     public static boolean restoreFormBlocks(mchorse.bbs_mod.forms.forms.Form form)
     {

@@ -42,7 +42,7 @@ public final class VfxQualityTest
         assertEq(4, VfxQuality.getExplosionOctaves(), "high explosion octaves");
         assertEq(28, VfxQuality.getWindSteps(true), "high wind vortex steps");
         assertEq(16, VfxQuality.getWindSteps(false), "high wind ambient steps");
-        assertClose(0.75F, VfxQuality.getWindRenderScale(), "high wind preview scale");
+        assertClose(1F, VfxQuality.getWindRenderScale(), "high wind preview scale");
         assertEq(48, VfxQuality.getBeamSteps(), "high beam steps");
         assertEq(20, VfxQuality.getSmokeSteps(), "high smoke steps");
         assertEq(24, VfxQuality.getCracksSteps(), "high cracks steps");

@@ -188,6 +188,11 @@ public class Film extends ValueGroup
             {
                 duration = Math.max(duration, (int) channel.getLength() + 1);
             }
+
+            for (KeyframeChannel<?> channel : replay.properties.tracks.values())
+            {
+                duration = Math.max(duration, (int) channel.getLength() + 1);
+            }
         }
 
         return duration;

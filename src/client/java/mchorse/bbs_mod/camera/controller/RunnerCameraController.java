@@ -103,7 +103,11 @@ public class RunnerCameraController extends CameraWorkCameraController
             this.cursorFraction = 0F;
             this.lastTransition = 0F;
 
-            if (this.ticks >= this.context.clips.calculateDuration())
+            int duration = this.panel != null && this.panel.getData() != null
+                ? this.panel.getData().calculateDuration()
+                : this.context.clips.calculateDuration();
+
+            if (this.ticks >= duration)
             {
                 this.setPlaying(false);
             }

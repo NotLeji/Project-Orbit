@@ -264,6 +264,15 @@ public final class WindVolume
                 RenderSystem.blendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
                 RenderSystem.setShaderTexture(0, scaledOut.getMainTexture().id);
                 RenderSystem.setShader(net.minecraft.client.render.GameRenderer::getPositionTexProgram);
+                RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
+                RenderSystem.backupProjectionMatrix();
+                RenderSystem.setProjectionMatrix(new Matrix4f(), com.mojang.blaze3d.systems.VertexSorter.BY_Z);
+
+                org.joml.Matrix4fStack mvStack = RenderSystem.getModelViewStack();
+
+                mvStack.pushMatrix();
+                mvStack.identity();
+                RenderSystem.applyModelViewMatrix();
 
                 BufferBuilder quad = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE);
 
@@ -272,6 +281,10 @@ public final class WindVolume
                 quad.vertex(1F, 1F, 0F).texture(1F, 1F);
                 quad.vertex(-1F, 1F, 0F).texture(0F, 1F);
                 BufferRenderer.drawWithGlobalProgram(quad.end());
+
+                mvStack.popMatrix();
+                RenderSystem.applyModelViewMatrix();
+                RenderSystem.restoreProjectionMatrix();
             }
         }
 

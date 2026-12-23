@@ -218,17 +218,13 @@ public class UIDestructionBoxFormPanel extends UIFormPanel<DestructionBoxForm>
             });
         }), "Apply a ready-made destruction preset");
 
-        UIButton restoreBlocks = VfxUI.tip(new UIButton(IKey.constant("Restore Blocks"), (b) ->
-            mchorse.bbs_mod.vfx.destruction.DestructionCapture.restoreFormBlocks(this.form)),
-            "Restore captured world blocks back to their original positions");
-
         this.destructionSection = VfxUI.section("Destruction Essentials", true,
             presetBtn,
             VfxUI.tip(this.destruction, "Scrub progress (0 = intact, 1 = settled)"),
             UI.row(
                 VfxUI.tip(this.pointMode, "Parametric pull/push from point"),
                 VfxUI.tip(this.physicsMode, "Rigid-body Jolt physics bake")),
-            UI.row(VfxUI.tip(this.physRebake, "Clear cache and re-simulate physics"), restoreBlocks),
+            VfxUI.tip(this.physRebake, "Clear cache and re-simulate physics"),
             this.physStatus);
         this.physicsSection = VfxUI.section("Physics Tuning", false,
             UI.label(IKey.constant("Max duration (s)")), VfxUI.tip(this.physDuration, "Maximum simulated seconds"),

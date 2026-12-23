@@ -158,10 +158,6 @@ public class UIDomeFormPanel extends UIFormPanel<DomeForm>
             });
         }), "Apply a ready-made dome preset"));
 
-        UIButton restoreBlocks = VfxUI.tip(new UIButton(IKey.constant("Restore Blocks"), (b) ->
-            DestructionCapture.restoreFormBlocks(this.form)),
-            "Restore captured world blocks back to their original positions");
-
         this.options.add(VfxUI.section("Dome Essentials", true,
             UI.label(IKey.constant("Progress / opacity")), UI.row(
                 VfxUI.tip(this.progress, "Animation progress (0..1)"),
@@ -169,8 +165,7 @@ public class UIDomeFormPanel extends UIFormPanel<DomeForm>
             UI.label(IKey.constant("Max radius")), VfxUI.tip(this.maxRadius, "Maximum dome radius in blocks"),
             UI.label(IKey.constant("Body / rim colour")), UI.row(
                 VfxUI.tip(this.color, "Inner dome energy color"),
-                VfxUI.tip(this.rimColor, "Fresnel edge highlight color")),
-            restoreBlocks));
+                VfxUI.tip(this.rimColor, "Fresnel edge highlight color"))));
 
         this.options.add(VfxUI.section("Timing & beam tail", false,
             UI.label(IKey.constant("Duration (s)")), VfxUI.tip(this.duration, "Total duration in seconds"),

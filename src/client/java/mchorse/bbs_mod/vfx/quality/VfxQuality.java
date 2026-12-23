@@ -251,7 +251,7 @@ public final class VfxQuality
         {
             case TIER_LOW -> 0.5F;
             case TIER_MEDIUM -> 0.65F;
-            default -> 0.75F;
+            default -> 1F;
         };
     }
 
