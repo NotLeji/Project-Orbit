@@ -92,23 +92,21 @@
 7. [x] Membuat embedded MCP server untuk akses AI
 8. [x] Migrasi ke Sodium 0.8.x
 9. [x] Fitur mask untuk Color Grade serta slider intensitas untuk Color Wheels
-10. [ ] Port fitur lip-sync
+10. [x] Port fitur lip-sync
 11. [ ] Membuat fitur Flashback (khusus pengerjaan `NotLeji`)
 12. [ ] Membuat node system untuk fitur masa depan
 13. [ ] Membuat NPR shader ala Blender (tingkat kesulitan sangat tinggi)
 14. [ ] Overhaul UI
-15. [ ] Fast draft export untuk loop MCP (render resolusi rendah tanpa menunggu real-time)
-16. [ ] Camera preview akurat untuk MCP (exact tick, frame kamera film, tanpa UI)
-17. [ ] Membuat Discord Rich Presence (RPC)
-18. [ ] Memperluas fungsi POV (seperti cakupan menu pause, dll.)
+15. [x] Membuat Discord Rich Presence (RPC)
+16. [ ] Memperluas fungsi POV (seperti cakupan menu pause, dll.)
 
 ### Fitur Mendatang (Future Features)
 1. [ ] Mode invert color untuk teks, gambar, dan video (teks meng-invert warna world di belakangnya, bukan warna teks itu sendiri)
 2. [ ] Mengubah label `"Record"` menjadi `"Export"`
 3. [ ] Menambahkan Mark In / Mark Out untuk memasukkan rentang render ke Render Queue ala DaVinci Resolve
 4. [ ] Menambahkan dukungan format FBX dan format lain (seperti addon S&B)
-5. [ ] Integrasi physics dengan TACZ serta perbaikan bullet spread pada Dual Preview dan rendering item
-6. [ ] Memperluas kontrol MCP dan membuat AI mengakses MCP sebagai player tersendiri (dengan vision sendiri) agar tidak mengganggu kontrol player utama
+5. [x] Memperluas kontrol MCP dan membuat AI mengakses MCP sebagai player tersendiri (dengan vision sendiri) agar tidak mengganggu kontrol player utama
+6. [ ] Membuat sistem Achievement agar tutorial terasa menyenangkan tanpa paksaan
 
 ### Untuk Sistem Addon (Addon System)
 1. Membuka akses Addon API ke UI agar komunitas bisa membuat addon atau kustomisasi tema secara luas tanpa mixin
