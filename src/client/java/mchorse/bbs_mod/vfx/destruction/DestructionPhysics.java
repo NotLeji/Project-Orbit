@@ -63,11 +63,16 @@ public class DestructionPhysics
     /** Bake sample rate. The renderer lerps between steps, so 30 Hz reads smooth at any playback speed. */
     private static final float SAMPLE_HZ = 30F;
 
-    /** Memory guard: cap a single bake's float count (~320 MB); the rate drops for huge structure x duration. */
-    private static final long MAX_FLOATS = 80_000_000L;
+    /** Memory guard: cap a single bake's float count (~64 MB); the rate drops for huge structure x duration. */
+    private static final long MAX_FLOATS = 16_000_000L;
 
-    /** Memory guard for the whole cache: evict old bakes past this total (~240 MB). */
-    private static final long MAX_CACHE_FLOATS = 60_000_000L;
+    /** Memory guard for the whole cache: evict old bakes past this total (~96 MB). */
+    private static final long MAX_CACHE_FLOATS = 24_000_000L;
+
+    /** Cap shattered blocks so Jolt never allocates tens of thousands of bodies/joints on huge blasts. */
+    private static final int MAX_SHATTER_BLOCKS = 400;
+
+    private static final int IO_CHUNK_FLOATS = 16_384;
 
     private static final int FLOATS_PER_BLOCK = 7;
     private static final int FILE_MAGIC = 0x58444231;
@@ -238,6 +243,18 @@ public class DestructionPhysics
     }
 
 
+    /** Drop all cached bakes (called on world disconnect so old worlds never stay pinned in RAM). */
+    public static void clearCache()
+    {
+        synchronized (CACHE)
+        {
+            CACHE.clear();
+        }
+
+        LAST_USED.clear();
+    }
+
+
     private static void storeBake(long key, Bake bake)
     {
         synchronized (CACHE)
@@ -337,13 +354,24 @@ public class DestructionPhysics
             input.readFully(unitOctant);
 
             int floats = input.readInt();
-            byte[] raw = new byte[floats * 4];
 
-            input.readFully(raw);
+            if (floats < 0 || floats > MAX_FLOATS)
+            {
+                throw new IOException("bake exceeds memory cap: " + floats + " floats");
+            }
 
             float[] data = new float[floats];
+            byte[] chunk = new byte[Math.min(floats, IO_CHUNK_FLOATS) * 4];
+            java.nio.FloatBuffer floatBuf = ByteBuffer.wrap(chunk).asFloatBuffer();
 
-            ByteBuffer.wrap(raw).asFloatBuffer().get(data);
+            for (int off = 0; off < floats; off += IO_CHUNK_FLOATS)
+            {
+                int n = Math.min(IO_CHUNK_FLOATS, floats - off);
+
+                input.readFully(chunk, 0, n * 4);
+                floatBuf.clear();
+                floatBuf.get(data, off, n);
+            }
 
             System.out.println("[bbsvfx] Destruction physics bake loaded from disk: " + count + " blocks (" + units + " units), "
                 + steps + " steps, " + ((System.nanoTime() - start) / 1_000_000L) + " ms");
@@ -380,11 +408,19 @@ public class DestructionPhysics
             out.write(bake.unitOctant);
 
             float[] data = bake.rawData();
-            byte[] raw = new byte[data.length * 4];
+            byte[] chunk = new byte[Math.min(data.length, IO_CHUNK_FLOATS) * 4];
+            java.nio.FloatBuffer floatBuf = ByteBuffer.wrap(chunk).asFloatBuffer();
 
-            ByteBuffer.wrap(raw).asFloatBuffer().put(data);
             out.writeInt(data.length);
-            out.write(raw);
+
+            for (int off = 0; off < data.length; off += IO_CHUNK_FLOATS)
+            {
+                int n = Math.min(IO_CHUNK_FLOATS, data.length - off);
+
+                floatBuf.clear();
+                floatBuf.put(data, off, n);
+                out.write(chunk, 0, n * 4);
+            }
         }
         catch (Exception e)
         {
@@ -448,13 +484,14 @@ public class DestructionPhysics
         int count = in.count;
         float duration = Math.max(0.5F, in.duration);
 
+        boolean[] shattered = capShattered(in.shattered, count);
         int[] firstUnit = new int[count];
         int units = 0;
 
         for (int i = 0; i < count; i++)
         {
             firstUnit[i] = units;
-            units += in.shattered != null && in.shattered[i] ? 8 : 1;
+            units += shattered != null && shattered[i] ? 8 : 1;
         }
 
         int[] unitBlock = new int[units];
@@ -462,7 +499,7 @@ public class DestructionPhysics
 
         for (int i = 0, u = 0; i < count; i++)
         {
-            if (in.shattered != null && in.shattered[i])
+            if (shattered != null && shattered[i])
             {
                 for (byte o = 0; o < 8; o++)
                 {
@@ -485,7 +522,8 @@ public class DestructionPhysics
             hz = Math.max(5F, MAX_FLOATS / ((float) units * FLOATS_PER_BLOCK * duration));
         }
 
-        int steps = Math.max(2, (int) (duration * hz) + 1);
+        long maxSteps = Math.max(2L, MAX_FLOATS / Math.max(1L, (long) units * FLOATS_PER_BLOCK));
+        int steps = (int) Math.min(maxSteps, Math.max(2L, (long) (duration * hz) + 1L));
         float dt = duration / (steps - 1);
         int staticsCount = (Float.isNaN(in.groundY) ? 0 : 1) + in.worldBoxes.length / 6;
         int maxBodies = Math.max(4096, units + staticsCount + 64);
@@ -544,7 +582,7 @@ public class DestructionPhysics
 
             releasedCount = createDynamicUnits(bodies, blockShape, sectorShape, in,
                 unitBlock, unitOctant, bodyIds, bodyObjs, released);
-            createJoints(system, in, count, firstUnit, neighbours, bodyObjs, joints);
+            createJoints(system, in, count, shattered, firstUnit, neighbours, bodyObjs, joints);
 
             float[] data = new float[steps * units * FLOATS_PER_BLOCK];
             RVec3 tmpPos = new RVec3();
@@ -639,16 +677,54 @@ public class DestructionPhysics
     }
 
 
-    private static void createJoints(PhysicsSystem system, BakeInput in, int count, int[] firstUnit,
+    private static boolean[] capShattered(boolean[] shattered, int count)
+    {
+        if (shattered == null)
+        {
+            return null;
+        }
+
+        int shatterCount = 0;
+
+        for (int i = 0; i < count && i < shattered.length; i++)
+        {
+            if (shattered[i])
+            {
+                shatterCount++;
+            }
+        }
+
+        if (shatterCount <= MAX_SHATTER_BLOCKS)
+        {
+            return shattered;
+        }
+
+        boolean[] capped = new boolean[count];
+        int kept = 0;
+
+        for (int i = 0; i < count && i < shattered.length && kept < MAX_SHATTER_BLOCKS; i++)
+        {
+            if (shattered[i])
+            {
+                capped[i] = true;
+                kept++;
+            }
+        }
+
+        return capped;
+    }
+
+
+    private static void createJoints(PhysicsSystem system, BakeInput in, int count, boolean[] shattered, int[] firstUnit,
         int[] neighbours, Body[] bodyObjs, List<JointEntry> joints)
     {
-        if (in.shattered != null)
+        if (shattered != null)
         {
             float breakForce = in.shatterBreak > 0F ? in.shatterBreak : Float.MAX_VALUE;
 
             for (int i = 0; i < count; i++)
             {
-                if (!in.shattered[i])
+                if (!shattered[i])
                 {
                     continue;
                 }
@@ -680,7 +756,7 @@ public class DestructionPhysics
 
             for (int i = 0; i < count; i++)
             {
-                if (in.shattered != null && in.shattered[i])
+                if (shattered != null && shattered[i])
                 {
                     continue;
                 }
@@ -689,7 +765,7 @@ public class DestructionPhysics
                 {
                     int j = neighbours[i * 6 + k];
 
-                    if (j <= i || in.clusterIds[i] != in.clusterIds[j] || (in.shattered != null && in.shattered[j]))
+                    if (j <= i || in.clusterIds[i] != in.clusterIds[j] || (shattered != null && shattered[j]))
                     {
                         continue;
                     }

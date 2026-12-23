@@ -131,6 +131,7 @@ import mchorse.bbs_mod.vfx.curve.CurveFormRenderer;
 import mchorse.bbs_mod.vfx.curve.FollowCurveClientClip;
 import mchorse.bbs_mod.vfx.destruction.DestructionBoxFormRenderer;
 import mchorse.bbs_mod.vfx.destruction.DestructionCapture;
+import mchorse.bbs_mod.vfx.destruction.DestructionPhysics;
 import mchorse.bbs_mod.vfx.dome.DomeFormRenderer;
 import mchorse.bbs_mod.vfx.dome.DomeVolume;
 import mchorse.bbs_mod.vfx.explosion.CracksVolume;
@@ -1276,6 +1277,7 @@ public class BBSModClient implements ClientModInitializer
             ClientNetwork.resetHandshake();
             DataKeysCache.clear();
             DestructionCapture.clearSession();
+            DestructionPhysics.clearCache();
             BeamFormRenderer.clearCache();
             films.reset();
             McpWorkspace.getDefault().reset();

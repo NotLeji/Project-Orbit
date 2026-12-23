@@ -340,7 +340,8 @@ public class StructureWand
 
         if (mc.player == null || !isHolding(mc.player)
             || BBSModClient.getVideoRecorder().isRecording()
-            || BBSModClient.getCameraController().getCurrent() != null)
+            || BBSModClient.isCapturingFrames()
+            || (BBSModClient.getCameraController().getCurrent() != null && !isEditingFilm()))
         {
             face = null;
             pick = null;
@@ -608,15 +609,20 @@ public class StructureWand
      * <p>Wheel entries appear only while a face is under the crosshair, which is also what tells
      * the user the wheel is about to reshape the box rather than switch the slot.</p>
      */
-    private static boolean shouldHideInFilmPreview()
+    private static boolean isEditingFilm()
     {
         mchorse.bbs_mod.ui.dashboard.UIDashboard dashboard = BBSModClient.getBuiltDashboard();
-        boolean editingFilm = dashboard != null
+
+        return dashboard != null
             && dashboard.getPanels().panel instanceof UIFilmPanel filmPanel
             && filmPanel.isEditingOnScreen();
+    }
 
+
+    private static boolean shouldHideInFilmPreview()
+    {
         return PreviewSnap.active
-            || editingFilm
+            || isEditingFilm()
             || BBSModClient.getCameraController().getCurrent() != null
             || BBSModClient.getVideoRecorder().isRecording();
     }

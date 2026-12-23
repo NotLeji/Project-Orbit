@@ -82,7 +82,7 @@ public class DestructionPhysVAO
         {
             built.build(bake, blocks);
         }
-        catch (Exception e)
+        catch (Throwable e)
         {
             System.err.println("[bbsvfx] Destruction physics VAO build failed: " + e);
             built.delete();
