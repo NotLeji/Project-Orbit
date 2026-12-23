@@ -33,7 +33,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Environment bend (Ф2b): the captured foliage rendered as PROXY UNITS that react to the blast — a
+ * Environment bend (Phase 2b): the captured foliage rendered as PROXY UNITS that react to the blast — a
  * tree (its logs + the leaves assigned to the nearest trunk) pivots at its root, a small plant tilts
  * at its base. When the wind front reaches a unit it kicks into a damped oscillator (lean away from
  * the epicenter, spring back, settle) — a CLOSED FORM of the scrub time, so the far field plays
@@ -463,7 +463,7 @@ public class ExplosionFoliageVAO
         /* PLANTS (cross models) render UNSHADED in the vanilla block pipeline (shade=false, full
          * brightness) — but the entity program applies directional diffuse by normal, and a cross
          * quad's sideways normal dimmed the proxies visibly darker than the world's own grass
-         * ("всё выделяется" report). Force plant normals UP: entity diffuse ≈ 1, matching vanilla. */
+         * ("everything stands out" report). Force plant normals UP: entity diffuse ≈ 1, matching vanilla. */
         for (int u = 0; u < this.units; u++)
         {
             if (this.unitType[u] != 1)
@@ -651,7 +651,7 @@ public class ExplosionFoliageVAO
 
                 /* THE SHOCKWAVE FELLS a share of the units: a per-unit hash roll against the fell
                  * chance × a steeper falloff — most fall near the blast, a few at the edge, the rest
-                 * just sway (для живости). */
+                 * just sway (for liveliness). */
                 if (fell > 0F)
                 {
                     float fellFalloff = (float) Math.pow(Math.max(0F, 1.05F - dist / reach), 1.2D);

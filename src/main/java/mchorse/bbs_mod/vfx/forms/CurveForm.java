@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.vfx.forms;
 
+import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.settings.values.core.ValueColor;
 import mchorse.bbs_mod.settings.values.core.ValuePose;
@@ -24,6 +25,11 @@ import java.util.Set;
  */
 public class CurveForm extends Form
 {
+    public static final String FOLLOW_ENABLED = "xavin_follow_enabled";
+    public static final String FOLLOW_TARGET = "xavin_follow_target";
+    public static final String FOLLOW_ALIGN = "xavin_follow_align";
+    public static final String FOLLOW_OFFSET = "follow_offset";
+
     /** Animatable per-point positions: one bone per control point (keyframed by the replay editor). */
     public final ValuePose pose = new ValuePose("pose", new Pose());
     public final CurvePointList points = new CurvePointList("points");
@@ -53,6 +59,37 @@ public class CurveForm extends Form
     /** Trim: render only the portion of the curve between these (animatable) 0..1 fractions. */
     public final ValueFloat trimStart = new ValueFloat("trim_start", 0F, 0F, 1F);
     public final ValueFloat trimEnd = new ValueFloat("trim_end", 1F, 0F, 1F);
+
+
+    /**
+     * Cycle-safe check whether following {@code startIndex} eventually resolves to a {@link CurveForm} replay.
+     */
+    public static boolean resolvesToCurve(List<Replay> replays, int startIndex, int forbiddenIndex)
+    {
+        boolean[] visited = new boolean[replays.size()];
+        int cur = startIndex;
+
+        while (cur >= 0 && cur < replays.size() && !visited[cur] && cur != forbiddenIndex)
+        {
+            visited[cur] = true;
+            Replay replay = replays.get(cur);
+
+            if (replay.form.get() instanceof CurveForm)
+            {
+                return true;
+            }
+
+            if (!(replay.get(FOLLOW_ENABLED) instanceof ValueBoolean enabled) || !enabled.get()
+                || !(replay.get(FOLLOW_TARGET) instanceof ValueInt target))
+            {
+                return false;
+            }
+
+            cur = target.get();
+        }
+
+        return false;
+    }
 
 
     private static float taperEase(float t, int mode)

@@ -142,6 +142,12 @@ public final class DeepGlowPass
     private static float queuedVfxBloom;
 
 
+    public static void clearQueuedVfxBloom()
+    {
+        queuedVfxBloom = 0F;
+    }
+
+
     public static void queueVfxBloom(float intensity)
     {
         if (intensity > queuedVfxBloom)
@@ -200,73 +206,7 @@ public final class DeepGlowPass
         RenderSystem.disableCull();
         GlStateManager._disableScissorTest();
 
-        /* Extract bright VFX pixels into level 0. */
-        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, levelFbo[0]);
-        GlStateManager._viewport(0, 0, levelW[0], levelH[0]);
-        GL20.glUseProgram(extractProg);
-        GL13.glActiveTexture(GL13.GL_TEXTURE0);
-        vfxSourceTex.bind();
-        GL20.glUniform1i(GL20.glGetUniformLocation(extractProg, "u_sampler"), 0);
-        GL20.glUniform1f(GL20.glGetUniformLocation(extractProg, "u_threshold"), 0.86F);
-        GL20.glUniform1f(GL20.glGetUniformLocation(extractProg, "u_knee"), 0.20F);
-        drawQuad(vfxQuadVao);
-
-        /* Downsample pyramid capped by VFX quality tier. */
-        GL20.glUseProgram(downProg);
-        GL20.glUniform1i(GL20.glGetUniformLocation(downProg, "u_sampler"), 0);
-        int uDownTexel = GL20.glGetUniformLocation(downProg, "u_texel");
-
-        for (int i = 1; i < levels; i++)
-        {
-            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, levelFbo[i]);
-            GlStateManager._viewport(0, 0, levelW[i], levelH[i]);
-            levelTex[i - 1].bind();
-            GL20.glUniform2f(uDownTexel, 1.35F / levelW[i - 1], 1.35F / levelH[i - 1]);
-            drawQuad(vfxQuadVao);
-        }
-
-        /* Additive tent upsample back to level 0. */
-        RenderSystem.enableBlend();
-        RenderSystem.blendFunc(GL11.GL_ONE, GL11.GL_ONE);
-        GL20.glUseProgram(upProg);
-        GL20.glUniform1i(GL20.glGetUniformLocation(upProg, "u_sampler"), 0);
-        int uUpTexel = GL20.glGetUniformLocation(upProg, "u_texel");
-        int uUpInt = GL20.glGetUniformLocation(upProg, "u_intensity");
-
-        for (int i = levels - 1; i > 0; i--)
-        {
-            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, levelFbo[i - 1]);
-            GlStateManager._viewport(0, 0, levelW[i - 1], levelH[i - 1]);
-            levelTex[i].bind();
-            GL20.glUniform2f(uUpTexel, 1.35F / levelW[i], 1.35F / levelH[i]);
-            GL20.glUniform1f(uUpInt, 0.82F);
-            drawQuad(vfxQuadVao);
-        }
-
-        /* Composite back onto main framebuffer. */
-        RenderSystem.disableBlend();
-        fb.beginWrite(false);
-        GlStateManager._viewport(0, 0, fbW, fbH);
-        GL20.glUseProgram(compositeProg);
-
-        GL13.glActiveTexture(GL13.GL_TEXTURE0);
-        vfxSourceTex.bind();
-        GL20.glUniform1i(GL20.glGetUniformLocation(compositeProg, "u_sampler"), 0);
-
-        GL13.glActiveTexture(GL13.GL_TEXTURE1);
-        levelTex[0].bind();
-        GL20.glUniform1i(GL20.glGetUniformLocation(compositeProg, "u_glowTex"), 1);
-
-        GL20.glUniform3f(GL20.glGetUniformLocation(compositeProg, "u_tint"), 1F, 1F, 1F);
-        GL20.glUniform1f(GL20.glGetUniformLocation(compositeProg, "u_exposure"), 1.15F);
-        GL20.glUniform1f(GL20.glGetUniformLocation(compositeProg, "u_intensity"), intensity * 0.65F);
-        drawQuad(vfxQuadVao);
-
-        GL20.glUseProgram(0);
-        GL13.glActiveTexture(GL13.GL_TEXTURE1);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
-        GL13.glActiveTexture(GL13.GL_TEXTURE0);
-        vfxSourceTex.unbind();
+        runDualKawase(fb, fbW, fbH, vfxSourceTex, vfxQuadVao, levels, 0.86F, 0.20F, 1.35F, 0.82F, 1F, 1F, 1F, 1.15F, intensity * 0.65F, true);
 
         RenderSystem.enableCull();
         RenderSystem.enableBlend();
@@ -351,10 +291,6 @@ public final class DeepGlowPass
     }
 
 
-    private DeepGlowPass()
-    {}
-
-
     public static void apply(Framebuffer fb, int fbW, int fbH, Texture sourceTex, int quadVao, ShaderEffect effect)
     {
         if (!ensureReady())
@@ -374,10 +310,31 @@ public final class DeepGlowPass
         float radius = Math.max(0.1F, effect.param2);
         float exposure = Math.max(0F, effect.param3);
         float knee = Math.max(0.01F, effect.param4);
+        int tint = effect.color1;
 
-        /* Pass 0: Bright-pass extract into level 0 */
+        runDualKawase(
+            fb, fbW, fbH, sourceTex, quadVao, LEVELS,
+            threshold, knee, radius, 0.85F,
+            ((tint >> 16) & 0xFF) / 255F,
+            ((tint >> 8) & 0xFF) / 255F,
+            (tint & 0xFF) / 255F,
+            exposure, effect.intensity, false
+        );
+
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.viewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
+        fb.beginWrite(false);
+    }
+
+
+    private static void runDualKawase(
+        Framebuffer fb, int fbW, int fbH, Texture sourceTex, int quadVao, int levels,
+        float threshold, float knee, float radius, float upIntensity,
+        float tintR, float tintG, float tintB, float exposure, float intensity, boolean directViewport)
+    {
         GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, levelFbo[0]);
-        RenderSystem.viewport(0, 0, levelW[0], levelH[0]);
+        setViewport(0, 0, levelW[0], levelH[0], directViewport);
         GL20.glUseProgram(extractProg);
         GL13.glActiveTexture(GL13.GL_TEXTURE0);
         sourceTex.bind();
@@ -386,21 +343,19 @@ public final class DeepGlowPass
         GL20.glUniform1f(GL20.glGetUniformLocation(extractProg, "u_knee"), knee);
         drawQuad(quadVao);
 
-        /* Downsample chain: 0 -> 1 -> 2 -> 3 -> 4 */
         GL20.glUseProgram(downProg);
         GL20.glUniform1i(GL20.glGetUniformLocation(downProg, "u_sampler"), 0);
         int uDownTexel = GL20.glGetUniformLocation(downProg, "u_texel");
 
-        for (int i = 1; i < LEVELS; i++)
+        for (int i = 1; i < levels; i++)
         {
             GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, levelFbo[i]);
-            RenderSystem.viewport(0, 0, levelW[i], levelH[i]);
+            setViewport(0, 0, levelW[i], levelH[i], directViewport);
             levelTex[i - 1].bind();
             GL20.glUniform2f(uDownTexel, radius / levelW[i - 1], radius / levelH[i - 1]);
             drawQuad(quadVao);
         }
 
-        /* Additive tent upsample chain: 4 -> 3 -> 2 -> 1 -> 0 */
         RenderSystem.enableBlend();
         RenderSystem.blendFunc(GL11.GL_ONE, GL11.GL_ONE);
         GL20.glUseProgram(upProg);
@@ -408,20 +363,19 @@ public final class DeepGlowPass
         int uUpTexel = GL20.glGetUniformLocation(upProg, "u_texel");
         int uUpInt = GL20.glGetUniformLocation(upProg, "u_intensity");
 
-        for (int i = LEVELS - 1; i > 0; i--)
+        for (int i = levels - 1; i > 0; i--)
         {
             GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, levelFbo[i - 1]);
-            RenderSystem.viewport(0, 0, levelW[i - 1], levelH[i - 1]);
+            setViewport(0, 0, levelW[i - 1], levelH[i - 1], directViewport);
             levelTex[i].bind();
             GL20.glUniform2f(uUpTexel, radius / levelW[i], radius / levelH[i]);
-            GL20.glUniform1f(uUpInt, 0.85F);
+            GL20.glUniform1f(uUpInt, upIntensity);
             drawQuad(quadVao);
         }
 
-        /* Composite onto main framebuffer */
         RenderSystem.disableBlend();
         fb.beginWrite(false);
-        RenderSystem.viewport(0, 0, fbW, fbH);
+        setViewport(0, 0, fbW, fbH, directViewport);
         GL20.glUseProgram(compositeProg);
 
         GL13.glActiveTexture(GL13.GL_TEXTURE0);
@@ -432,16 +386,9 @@ public final class DeepGlowPass
         levelTex[0].bind();
         GL20.glUniform1i(GL20.glGetUniformLocation(compositeProg, "u_glowTex"), 1);
 
-        int tint = effect.color1;
-        GL20.glUniform3f(
-            GL20.glGetUniformLocation(compositeProg, "u_tint"),
-            ((tint >> 16) & 0xFF) / 255F,
-            ((tint >> 8) & 0xFF) / 255F,
-            (tint & 0xFF) / 255F
-        );
+        GL20.glUniform3f(GL20.glGetUniformLocation(compositeProg, "u_tint"), tintR, tintG, tintB);
         GL20.glUniform1f(GL20.glGetUniformLocation(compositeProg, "u_exposure"), exposure);
-        GL20.glUniform1f(GL20.glGetUniformLocation(compositeProg, "u_intensity"), effect.intensity);
-
+        GL20.glUniform1f(GL20.glGetUniformLocation(compositeProg, "u_intensity"), intensity);
         drawQuad(quadVao);
 
         GL20.glUseProgram(0);
@@ -449,11 +396,19 @@ public final class DeepGlowPass
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
         GL13.glActiveTexture(GL13.GL_TEXTURE0);
         sourceTex.unbind();
+    }
 
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.viewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
-        fb.beginWrite(false);
+
+    private static void setViewport(int x, int y, int width, int height, boolean directViewport)
+    {
+        if (directViewport)
+        {
+            GlStateManager._viewport(x, y, width, height);
+        }
+        else
+        {
+            RenderSystem.viewport(x, y, width, height);
+        }
     }
 
 
@@ -527,4 +482,8 @@ public final class DeepGlowPass
             h = Math.max(1, h / 2);
         }
     }
+
+
+    private DeepGlowPass()
+    {}
 }

@@ -68,7 +68,7 @@ public class DestructionBallisticVAO
 
     /**
      * Instancing availability: MC 1.20.x asks GLFW for an OpenGL 3.2 CORE context, so the GL 3.3 core
-     * {@code glVertexAttribDivisor} is NOT callable (LWJGL aborts the JVM — the Ф1 test crash) — but
+     * {@code glVertexAttribDivisor} is NOT callable (LWJGL aborts the JVM — the Phase 1 test crash) — but
      * virtually every driver exposes the same entry points via the ARB extensions. Checked once.
      */
     private static Boolean supported;

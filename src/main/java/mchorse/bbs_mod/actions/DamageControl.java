@@ -10,6 +10,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -114,7 +115,7 @@ public class DamageControl
      * while a film holds a snapshot, so a cut made with the editor open would be undone on the way
      * out — the build would come back and stand inside the form made from it.</p>
      */
-    public void forgetPositions(java.util.Collection<BlockPos> positions)
+    public void forgetPositions(Collection<BlockPos> positions)
     {
         for (BlockPos pos : positions)
         {

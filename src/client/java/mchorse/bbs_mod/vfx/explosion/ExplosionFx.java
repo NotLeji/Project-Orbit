@@ -26,7 +26,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Fire & smoke of the {@code bbsvfx:explosion} form (Ф3 skeleton). NOT vanilla particles: our own
+ * Fire & smoke of the {@code bbsvfx:explosion} form (Phase 3 skeleton). NOT vanilla particles: our own
  * camera-facing billboards over PROCEDURAL flipbook atlases, emitted through BBS's consumer provider
  * with the vanilla entity-translucent layer — packs light the smoke, flames render fullbright.
  *
@@ -1908,7 +1908,7 @@ public final class ExplosionFx
 
     /**
      * Draw the queued smoke through the PARTICLE program — called from a {@code WorldRenderEvents.LAST}
-     * hook. Depth-tested but not depth-written: soft against everything, никаких «ядер».
+     * hook. Depth-tested but not depth-written: soft against everything, no hard "cores".
      */
     public static void drawDeferred(net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext context)
     {

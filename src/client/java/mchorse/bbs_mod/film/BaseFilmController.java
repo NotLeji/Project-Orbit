@@ -576,8 +576,8 @@ public abstract class BaseFilmController
             Form form = entity.getForm();
 
             if (form == null
-                || !(replay.get("xavin_follow_enabled") instanceof ValueBoolean enabled) || !enabled.get()
-                || !(replay.get("xavin_follow_target") instanceof ValueInt targetValue))
+                || !(replay.get(CurveForm.FOLLOW_ENABLED) instanceof ValueBoolean enabled) || !enabled.get()
+                || !(replay.get(CurveForm.FOLLOW_TARGET) instanceof ValueInt targetValue))
             {
                 continue;
             }
@@ -605,7 +605,7 @@ public abstract class BaseFilmController
             entity.setPrevY(worldPos.y);
             entity.setPrevZ(worldPos.z);
 
-            boolean align = !(replay.get("xavin_follow_align") instanceof ValueBoolean alignValue) || alignValue.get();
+            boolean align = !(replay.get(CurveForm.FOLLOW_ALIGN) instanceof ValueBoolean alignValue) || alignValue.get();
 
             if (!align)
             {
@@ -664,8 +664,8 @@ public abstract class BaseFilmController
                 return e;
             }
 
-            if (!(r.get("xavin_follow_enabled") instanceof ValueBoolean en) || !en.get()
-                || !(r.get("xavin_follow_target") instanceof ValueInt tv))
+            if (!(r.get(CurveForm.FOLLOW_ENABLED) instanceof ValueBoolean en) || !en.get()
+                || !(r.get(CurveForm.FOLLOW_TARGET) instanceof ValueInt tv))
             {
                 return null;
             }
@@ -677,7 +677,7 @@ public abstract class BaseFilmController
                 return null;
             }
 
-            if (e.getForm().get("follow_offset") instanceof ValueFloat vf)
+            if (e.getForm().get(CurveForm.FOLLOW_OFFSET) instanceof ValueFloat vf)
             {
                 sumOffset += vf.get();
             }

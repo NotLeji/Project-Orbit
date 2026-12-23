@@ -7,6 +7,7 @@ import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.renderers.FormRenderType;
 import mchorse.bbs_mod.forms.renderers.FormRenderer;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
+import mchorse.bbs_mod.graphics.screen.DeepGlowPass;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.vfx.destruction.DestructionPhysVAO;
@@ -1083,7 +1084,7 @@ public class BeamFormRenderer extends FormRenderer<BeamForm>
 
             if (bloomBoost > 0.001F)
             {
-                mchorse.bbs_mod.graphics.screen.DeepGlowPass.queueVfxBloom(bloomBoost * opacity);
+                DeepGlowPass.queueVfxBloom(bloomBoost * opacity);
             }
             BeamHeat.queue(new Matrix4f(drawMat), spanLen, radius, st, opacity);
         }

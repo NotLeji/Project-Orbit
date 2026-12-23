@@ -38,6 +38,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.FloatBuffer;
 import java.nio.DoubleBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -362,7 +363,7 @@ public class DestructionPhysics
 
             float[] data = new float[floats];
             byte[] chunk = new byte[Math.min(floats, IO_CHUNK_FLOATS) * 4];
-            java.nio.FloatBuffer floatBuf = ByteBuffer.wrap(chunk).asFloatBuffer();
+            FloatBuffer floatBuf = ByteBuffer.wrap(chunk).asFloatBuffer();
 
             for (int off = 0; off < floats; off += IO_CHUNK_FLOATS)
             {
@@ -409,7 +410,7 @@ public class DestructionPhysics
 
             float[] data = bake.rawData();
             byte[] chunk = new byte[Math.min(data.length, IO_CHUNK_FLOATS) * 4];
-            java.nio.FloatBuffer floatBuf = ByteBuffer.wrap(chunk).asFloatBuffer();
+            FloatBuffer floatBuf = ByteBuffer.wrap(chunk).asFloatBuffer();
 
             out.writeInt(data.length);
 

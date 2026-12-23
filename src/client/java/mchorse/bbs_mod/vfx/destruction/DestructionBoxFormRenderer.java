@@ -19,6 +19,7 @@ import mchorse.bbs_mod.forms.renderers.FormRenderer;
 import mchorse.bbs_mod.forms.renderers.FormRenderType;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import mchorse.bbs_mod.forms.renderers.utils.FormColorBlend;
+import mchorse.bbs_mod.graphics.screen.DeepGlowPass;
 import mchorse.bbs_mod.graphics.Draw;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.utils.colors.Color;
@@ -620,7 +621,7 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
         if (simTime > 0.001F && context.type != FormRenderType.PREVIEW
             && explosion.bloom.get() && explosion.bloomIntensity.get() > 0.001F)
         {
-            mchorse.bbs_mod.graphics.screen.DeepGlowPass.queueVfxBloom(explosion.bloomIntensity.get());
+            DeepGlowPass.queueVfxBloom(explosion.bloomIntensity.get());
         }
 
         double ox = 0D, oy = 0D, oz = 0D;

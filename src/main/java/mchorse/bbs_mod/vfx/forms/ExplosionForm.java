@@ -26,7 +26,7 @@ public class ExplosionForm extends DestructionBoxForm
      */
     public final ValueBoolean scanHemisphere = new ValueBoolean("scan_hemisphere", false);
 
-    /* --- Global wind (Ф2a): ONE field every subsystem samples. ------------------------------------
+    /* --- Global wind (Phase 2a): ONE field every subsystem samples. ------------------------------------
      * The blast wind is an expanding FRONT: it leaves the epicenter at windFrontSpeed and, as it
      * passes a piece of debris, shoves it radially with windStrength, decaying over windDecay seconds
      * — the far field visibly reacts LATER than the core, which is what sells the scale. On top, an
@@ -61,7 +61,7 @@ public class ExplosionForm extends DestructionBoxForm
      */
     public final ValueFloat windSuction = new ValueFloat("wind_suction", 0.6F, 0F, 2F);
 
-    /* --- Fire & smoke (Ф3): visual burning, FIXED cost regardless of the scan size. -----------------
+    /* --- Fire & smoke (Phase 3): visual burning, FIXED cost regardless of the scan size. -----------------
      * The wind front IGNITES the nearest fireCount blocks as it passes their rest sites (the crater
      * area burns — flying debris doesn't carry flames yet); each site gets a flickering flame that
      * burns for fireDuration and a stream of smoke puffs that rise, grow, darken and drift on the SAME
@@ -87,7 +87,7 @@ public class ExplosionForm extends DestructionBoxForm
      *  white-orange into dark smoke and spreads into a cap over a dust stem. 0 = off. */
     public final ValueFloat mushroomScale = new ValueFloat("mushroom_scale", 1F, 0F, 5F);
 
-    /* --- Hero cloud SHAPE + big spark fountain (Ф3 follow-up). -------------------------------------
+    /* --- Hero cloud SHAPE + big spark fountain (Phase 3 follow-up). -------------------------------------
      * The hero cloud can be the classic mushroom (cap over a dust stem) or a plain SPHERE — a single
      * roiling fireball that stays at the epicentre (cinematic fuel-air / gas-explosion look). The big
      * sparks are a separate, configurable fountain on top of the built-in ember spray: bright heads
@@ -155,7 +155,7 @@ public class ExplosionForm extends DestructionBoxForm
      *  decaying gusts for ~15 s (a ground-hugging band + an airborne band). Makes the AIR visible. */
     public final ValueFloat windStreaks = new ValueFloat("wind_streaks", 1F, 0F, 5F);
 
-    /* --- Environment bend extras (Ф2b follow-ups). ------------------------------------------------ */
+    /* --- Environment bend extras (Phase 2b follow-ups). ------------------------------------------------ */
 
     /** Turbulent GUSTS after the front: the forest keeps rocking with decaying noise for ~10 s instead
      *  of freezing the moment the main swing settles. Amount relative to the bend, 0 = off. */
@@ -164,7 +164,7 @@ public class ExplosionForm extends DestructionBoxForm
     /** LEAF SHED: a tree hit by the front sheds a burst of leaves ∝ its bend, tumbling downwind. */
     public final ValueFloat bendLeaves = new ValueFloat("bend_leaves", 1F, 0F, 3F);
 
-    /* --- Environment bend (Ф2b): the world REACTS beyond the crater. -------------------------------
+    /* --- Environment bend (Phase 2b): the world REACTS beyond the crater. -------------------------------
      * The capture also grabs the FOLIAGE (logs+leaves as trees, small plants as grass) in bendRadius
      * around the epicenter — the real blocks are cut (same undo) and re-rendered as proxy units: a
      * tree pivots at its root, grass shears at its base. When the wind front arrives, each unit kicks
@@ -184,8 +184,8 @@ public class ExplosionForm extends DestructionBoxForm
 
     /**
      * The shockwave FELLS a share of the trees: each tree rolls a hash against this chance scaled by
-     * the distance falloff — most fall near the epicenter, a few at the edge, the rest just sway (для
-     * живости). A felled tree topples away from the blast (with a per-tree delay and a landing
+     * the distance falloff — most fall near the epicenter, a few at the edge, the rest just sway (for
+     * liveliness). A felled tree topples away from the blast (with a per-tree delay and a landing
      * bounce) and stays down; grass in the hot zone stays flattened. 0 = everything springs back.
      */
     public final ValueFloat bendFell = new ValueFloat("bend_fell", 0.45F, 0F, 1F);

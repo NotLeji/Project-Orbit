@@ -7,6 +7,7 @@ import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.actions.DamageControl;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.forms.forms.Form;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
@@ -18,11 +19,13 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.WorldSavePath;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.Heightmap;
 import net.minecraft.world.World;
-import mchorse.bbs_mod.vfx.destruction.DestructionSelection;
 import mchorse.bbs_mod.vfx.forms.DestructionBlock;
 import mchorse.bbs_mod.vfx.forms.DestructionBoxForm;
 import mchorse.bbs_mod.vfx.forms.ExplosionForm;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -32,9 +35,14 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.WeakHashMap;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
@@ -50,10 +58,22 @@ public final class DestructionCapture
 {
     private static final int RECOVERY_MAGIC = 0x56465853;
     private static final int MAX_RECOVERY_ENTRIES = 16;
+    private static final float DOME_EXTENT_DEFAULT = 40F;
+    private static final Logger LOGGER = LoggerFactory.getLogger("bbs");
+    private static final Object HISTORY_LOCK = new Object();
+    private static final WeakHashMap<ExplosionForm, double[]> ORIGINS = new WeakHashMap<>();
 
     private static List<BlockPos> lastCutPos;
     private static List<BlockState> lastCutState;
     private static RegistryKey<World> lastWorld;
+    private static volatile double[] lastOrigin;
+    private static volatile ExplosionForm lastForm;
+    private static DomeForm lastDomeForm;
+    private static Replay lastDomeReplay;
+    private static int lastDomeOx;
+    private static int lastDomeOz;
+    private static volatile DomeForm renderedDomeForm;
+    private static volatile double[] lastDomeOrigin;
 
     private DestructionCapture()
     {}
@@ -503,9 +523,6 @@ public final class DestructionCapture
     /* The actor origin of each rendered explosion, noted by the renderer every frame — the FORM
      * EDITOR's own origin matrix is preview-space (identity), which sent the first rescan's restore
      * to world ~0,0,0 and wiped the foliage. */
-    private static final java.util.WeakHashMap<ExplosionForm, double[]> ORIGINS = new java.util.WeakHashMap<>();
-    private static volatile double[] lastOrigin;
-    private static volatile ExplosionForm lastForm;
 
     /** Called by the renderer with the actor's world origin (entity + form transform). */
     public static void noteOrigin(ExplosionForm form, double ox, double oy, double oz)
@@ -726,22 +743,7 @@ public final class DestructionCapture
         DestructionSelection.clear();
     }
 
-    /** Generous default dome radius for a fresh levelling sequence (blocks) — the wand doesn't size it. */
-    private static final float DOME_EXTENT_DEFAULT = 40F;
-
-    private static mchorse.bbs_mod.vfx.forms.DomeForm lastDomeForm;
-    private static Replay lastDomeReplay;
-    private static int lastDomeOx, lastDomeOz;
-
-    /** The DomeForm instance the SCENE renderer actually draws (noted each frame) — the one Re-cut must
-     *  fill, since the editor and scene keep separate copies of the form. */
-    private static volatile mchorse.bbs_mod.vfx.forms.DomeForm renderedDomeForm;
-
-    /** The dome actor's WORLD origin, noted at render time — re-cut must work in a LATER session than
-     *  the capture (the lastDome* statics are gone after a restart), so the origin comes from here. */
-    private static volatile double[] lastDomeOrigin;
-
-    public static void noteDomeForm(mchorse.bbs_mod.vfx.forms.DomeForm form, double ox, double oy, double oz)
+    public static void noteDomeForm(DomeForm form, double ox, double oy, double oz)
     {
         renderedDomeForm = form;
         lastDomeOrigin = new double[] {ox, oy, oz};
@@ -764,12 +766,12 @@ public final class DestructionCapture
          * the min would raze every column down to the deepest point in the radius, so a single tall
          * mountain / valley blows the block count to hundreds of thousands (the crash). Raze only what
          * sits ABOVE the centre plane; MAX_RAZE caps a tall spike, MAX_BLOCKS is a hard safety ceiling. */
-        int centerSurf = world.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING, ox, oz) - 1;
-        int scour = 1;              // scour one layer below the plane so dead-flat ground still reacts
+        int centerSurf = world.getTopY(Heightmap.Type.MOTION_BLOCKING, ox, oz) - 1;
+        int scour = 1;              /* scour one layer below the plane so dead-flat ground still reacts */
         int floorY = centerSurf - scour;
-        int oy = centerSurf;        // dome base sits on the centre ground surface
+        int oy = centerSurf;        /* dome base sits on the centre ground surface */
 
-        final int MAX_RAZE = 48;    // max blocks razed per column (bounds tall spikes)
+        final int MAX_RAZE = 48;    /* max blocks razed per column (bounds tall spikes) */
         final int MAX_BLOCKS = 220000;
 
         form.blocks.clearBlocks();
@@ -788,8 +790,8 @@ public final class DestructionCapture
                 }
 
                 int wx = ox + dx, wz = oz + dz;
-                int surf = world.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING, wx, wz) - 1;
-                int top = Math.min(surf, floorY + MAX_RAZE);   // cap the column height
+                int surf = world.getTopY(Heightmap.Type.MOTION_BLOCKING, wx, wz) - 1;
+                int top = Math.min(surf, floorY + MAX_RAZE);   /* cap the column height */
 
                 for (int y = top; y > floorY; y--)
                 {
@@ -1448,32 +1450,49 @@ public final class DestructionCapture
     }
 
 
-    /** Whether this form holds captured world blocks with a valid restore origin. */
-    public static boolean hasCapturedBlocks(mchorse.bbs_mod.forms.forms.Form form)
+    private static CapturedBlocks extractCapturedBlocks(Form form)
     {
-        if (form instanceof DestructionBoxForm box)
+        if (form instanceof DestructionBoxForm box && box.hasCaptureOrigin.get())
         {
-            return box.hasCaptureOrigin.get()
-                && (!box.blocks.getList().isEmpty()
-                    || (box instanceof ExplosionForm exp && !exp.foliage.getList().isEmpty()));
+            List<DestructionBlock> foliage = box instanceof ExplosionForm exp ? exp.foliage.getAllTyped() : null;
+
+            return new CapturedBlocks(
+                box.captureOriginX.get(), box.captureOriginY.get(), box.captureOriginZ.get(),
+                box.blocks.getAllTyped(), foliage
+            );
         }
 
-        if (form instanceof BeamForm beam)
+        if (form instanceof BeamForm beam && beam.hasCaptureOrigin.get())
         {
-            return beam.hasCaptureOrigin.get() && !beam.blocks.getList().isEmpty();
+            return new CapturedBlocks(
+                beam.captureOriginX.get(), beam.captureOriginY.get(), beam.captureOriginZ.get(),
+                beam.blocks.getAllTyped(), null
+            );
         }
 
-        if (form instanceof DomeForm dome)
+        if (form instanceof DomeForm dome && dome.hasCaptureOrigin.get())
         {
-            return dome.hasCaptureOrigin.get() && !dome.blocks.getList().isEmpty();
+            return new CapturedBlocks(
+                dome.captureOriginX.get(), dome.captureOriginY.get(), dome.captureOriginZ.get(),
+                dome.blocks.getAllTyped(), null
+            );
         }
 
-        return false;
+        return null;
+    }
+
+
+    /** Whether this form holds captured world blocks with a valid restore origin. */
+    public static boolean hasCapturedBlocks(Form form)
+    {
+        CapturedBlocks captured = extractCapturedBlocks(form);
+
+        return captured != null && (!captured.blocks.isEmpty() || (captured.foliage != null && !captured.foliage.isEmpty()));
     }
 
 
     /** Restore all captured blocks (and foliage for ExplosionForm) stored on a VFX form back into the world. */
-    public static boolean restoreFormBlocks(mchorse.bbs_mod.forms.forms.Form form)
+    public static boolean restoreFormBlocks(Form form)
     {
         MinecraftClient mc = MinecraftClient.getInstance();
         MinecraftServer server = mc.getServer();
@@ -1483,47 +1502,18 @@ public final class DestructionCapture
             return false;
         }
 
-        boolean hasOrigin = false;
-        int ox = 0;
-        int oy = 0;
-        int oz = 0;
-        List<DestructionBlock> blocks = null;
-        List<DestructionBlock> foliage = null;
+        CapturedBlocks captured = extractCapturedBlocks(form);
 
-        if (form instanceof DestructionBoxForm box)
-        {
-            hasOrigin = box.hasCaptureOrigin.get();
-            ox = box.captureOriginX.get();
-            oy = box.captureOriginY.get();
-            oz = box.captureOriginZ.get();
-            blocks = box.blocks.getAllTyped();
-
-            if (box instanceof ExplosionForm exp)
-            {
-                foliage = exp.foliage.getAllTyped();
-            }
-        }
-        else if (form instanceof BeamForm beam)
-        {
-            hasOrigin = beam.hasCaptureOrigin.get();
-            ox = beam.captureOriginX.get();
-            oy = beam.captureOriginY.get();
-            oz = beam.captureOriginZ.get();
-            blocks = beam.blocks.getAllTyped();
-        }
-        else if (form instanceof DomeForm dome)
-        {
-            hasOrigin = dome.hasCaptureOrigin.get();
-            ox = dome.captureOriginX.get();
-            oy = dome.captureOriginY.get();
-            oz = dome.captureOriginZ.get();
-            blocks = dome.blocks.getAllTyped();
-        }
-
-        if (!hasOrigin || blocks == null || (blocks.isEmpty() && (foliage == null || foliage.isEmpty())))
+        if (captured == null || (captured.blocks.isEmpty() && (captured.foliage == null || captured.foliage.isEmpty())))
         {
             return false;
         }
+
+        int ox = captured.ox;
+        int oy = captured.oy;
+        int oz = captured.oz;
+        List<DestructionBlock> blocks = captured.blocks;
+        List<DestructionBlock> foliage = captured.foliage;
 
         List<BlockPos> positions = new ArrayList<>(blocks.size() + (foliage != null ? foliage.size() : 0));
         List<BlockState> states = new ArrayList<>(positions.size());
@@ -1554,11 +1544,10 @@ public final class DestructionCapture
         {
             lastForm = null;
             lastOrigin = null;
+            lastCutPos = null;
+            lastCutState = null;
+            lastWorld = null;
         }
-
-        lastCutPos = null;
-        lastCutState = null;
-        lastWorld = null;
 
         for (int i = 0; i < positions.size(); i++)
         {
@@ -1603,26 +1592,29 @@ public final class DestructionCapture
 
     private static void popPersisted(MinecraftServer server)
     {
-        File file = recoveryFile(server);
-
-        if (!file.isFile())
+        synchronized (HISTORY_LOCK)
         {
-            return;
-        }
+            File file = recoveryFile(server);
 
-        try
-        {
-            List<RecoveryEntry> entries = readHistory(file);
-
-            if (!entries.isEmpty())
+            if (!file.isFile())
             {
-                entries.remove(entries.size() - 1);
-                writeHistory(file, entries);
+                return;
             }
-        }
-        catch (Exception e)
-        {
-            org.slf4j.LoggerFactory.getLogger("bbs").warn("[bbsvfx] Failed to trim capture recovery log", e);
+
+            try
+            {
+                List<RecoveryEntry> entries = readHistory(file);
+
+                if (!entries.isEmpty())
+                {
+                    entries.remove(entries.size() - 1);
+                    writeHistory(file, entries);
+                }
+            }
+            catch (Exception e)
+            {
+                LOGGER.warn("[bbsvfx] Failed to trim capture recovery log", e);
+            }
         }
     }
 
@@ -1641,23 +1633,26 @@ public final class DestructionCapture
 
         server.execute(() ->
         {
-            try
+            synchronized (HISTORY_LOCK)
             {
-                File file = recoveryFile(server);
-                List<RecoveryEntry> entries = readHistory(file);
-
-                entries.add(new RecoveryEntry(dimId, posCopy, stateCopy));
-
-                while (entries.size() > MAX_RECOVERY_ENTRIES)
+                try
                 {
-                    entries.remove(0);
-                }
+                    File file = recoveryFile(server);
+                    List<RecoveryEntry> entries = readHistory(file);
 
-                writeHistory(file, entries);
-            }
-            catch (Exception e)
-            {
-                org.slf4j.LoggerFactory.getLogger("bbs").warn("[bbsvfx] Failed to save capture recovery log", e);
+                    entries.add(new RecoveryEntry(dimId, posCopy, stateCopy));
+
+                    while (entries.size() > MAX_RECOVERY_ENTRIES)
+                    {
+                        entries.remove(0);
+                    }
+
+                    writeHistory(file, entries);
+                }
+                catch (Exception e)
+                {
+                    LOGGER.warn("[bbsvfx] Failed to save capture recovery log", e);
+                }
             }
         });
     }
@@ -1673,63 +1668,68 @@ public final class DestructionCapture
             return false;
         }
 
-        File file = recoveryFile(server);
+        RecoveryEntry entry;
 
-        if (!file.isFile())
+        synchronized (HISTORY_LOCK)
         {
-            return false;
-        }
+            File file = recoveryFile(server);
 
-        try
-        {
-            List<RecoveryEntry> entries = readHistory(file);
-
-            if (entries.isEmpty())
+            if (!file.isFile())
             {
                 return false;
             }
 
-            RecoveryEntry entry = entries.remove(entries.size() - 1);
-            RegistryKey<World> key = RegistryKey.of(RegistryKeys.WORLD, Identifier.of(entry.dimId));
-            ServerWorld serverWorld = server.getWorld(key);
-
-            if (serverWorld != null)
+            try
             {
-                if (mc.world != null && mc.world.getRegistryKey().equals(key))
+                List<RecoveryEntry> entries = readHistory(file);
+
+                if (entries.isEmpty())
                 {
-                    for (int i = 0; i < entry.positions.size(); i++)
-                    {
-                        mc.world.setBlockState(entry.positions.get(i), entry.states.get(i), 3);
-                    }
+                    return false;
                 }
 
-                lastForm = null;
-                lastOrigin = null;
+                entry = entries.remove(entries.size() - 1);
+                writeHistory(file, entries);
+            }
+            catch (Exception e)
+            {
+                LOGGER.warn("[bbsvfx] Failed to restore capture recovery log", e);
 
-                server.execute(() -> withDamageControlSuspended(() ->
+                return false;
+            }
+        }
+
+        RegistryKey<World> key = RegistryKey.of(RegistryKeys.WORLD, Identifier.of(entry.dimId));
+        ServerWorld serverWorld = server.getWorld(key);
+
+        if (serverWorld != null)
+        {
+            if (mc.world != null && mc.world.getRegistryKey().equals(key))
+            {
+                for (int i = 0; i < entry.positions.size(); i++)
                 {
-                    for (DamageControl control : BBSMod.getActions().getDamageControls())
-                    {
-                        control.forgetPositions(entry.positions);
-                    }
-
-                    for (int i = 0; i < entry.positions.size(); i++)
-                    {
-                        serverWorld.setBlockState(entry.positions.get(i), entry.states.get(i), 3);
-                    }
-                }));
+                    mc.world.setBlockState(entry.positions.get(i), entry.states.get(i), 3);
+                }
             }
 
-            writeHistory(file, entries);
+            lastForm = null;
+            lastOrigin = null;
 
-            return true;
-        }
-        catch (Exception e)
-        {
-            org.slf4j.LoggerFactory.getLogger("bbs").warn("[bbsvfx] Failed to restore capture recovery log", e);
+            server.execute(() -> withDamageControlSuspended(() ->
+            {
+                for (DamageControl control : BBSMod.getActions().getDamageControls())
+                {
+                    control.forgetPositions(entry.positions);
+                }
 
-            return false;
+                for (int i = 0; i < entry.positions.size(); i++)
+                {
+                    serverWorld.setBlockState(entry.positions.get(i), entry.states.get(i), 3);
+                }
+            }));
         }
+
+        return true;
     }
 
 
@@ -1774,7 +1774,10 @@ public final class DestructionCapture
 
     private static void writeHistory(File file, List<RecoveryEntry> entries) throws IOException
     {
-        try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(new FileOutputStream(file)))))
+        Path target = file.toPath();
+        Path tmp = target.resolveSibling(file.getName() + ".tmp");
+
+        try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(Files.newOutputStream(tmp)))))
         {
             out.writeInt(RECOVERY_MAGIC);
             out.writeInt(entries.size());
@@ -1795,7 +1798,20 @@ public final class DestructionCapture
                 }
             }
         }
+
+        try
+        {
+            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        }
+        catch (AtomicMoveNotSupportedException e)
+        {
+            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+        }
     }
+
+
+    private record CapturedBlocks(int ox, int oy, int oz, List<DestructionBlock> blocks, List<DestructionBlock> foliage)
+    {}
 
 
     private record RecoveryEntry(String dimId, List<BlockPos> positions, List<BlockState> states)

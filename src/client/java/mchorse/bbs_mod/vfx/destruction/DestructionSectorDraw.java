@@ -40,12 +40,12 @@ public final class DestructionSectorDraw
 
     static
     {
-        FACE_AXES[Direction.WEST.ordinal()] = new int[] {2, 1};  // -x: u=z, v=y
-        FACE_AXES[Direction.EAST.ordinal()] = new int[] {1, 2};  // +x: u=y, v=z
-        FACE_AXES[Direction.DOWN.ordinal()] = new int[] {0, 2};  // -y: u=x, v=z
-        FACE_AXES[Direction.UP.ordinal()] = new int[] {2, 0};    // +y: u=z, v=x
-        FACE_AXES[Direction.NORTH.ordinal()] = new int[] {1, 0}; // -z: u=y, v=x
-        FACE_AXES[Direction.SOUTH.ordinal()] = new int[] {0, 1}; // +z: u=x, v=y
+        FACE_AXES[Direction.WEST.ordinal()] = new int[] {2, 1};  /* -x: u=z, v=y */
+        FACE_AXES[Direction.EAST.ordinal()] = new int[] {1, 2};  /* +x: u=y, v=z */
+        FACE_AXES[Direction.DOWN.ordinal()] = new int[] {0, 2};  /* -y: u=x, v=z */
+        FACE_AXES[Direction.UP.ordinal()] = new int[] {2, 0};    /* +y: u=z, v=x */
+        FACE_AXES[Direction.NORTH.ordinal()] = new int[] {1, 0}; /* -z: u=y, v=x */
+        FACE_AXES[Direction.SOUTH.ordinal()] = new int[] {0, 1}; /* +z: u=x, v=y */
     }
 
     private record Faces(float[][] uv, boolean[] tinted)

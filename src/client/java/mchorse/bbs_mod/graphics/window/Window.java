@@ -53,6 +53,14 @@ public class Window
     private static int x11ErrorLogCount;
     private static boolean x11ErrorHandlerInstalled;
 
+    /**
+     * Who is holding the pointer hidden. The mouse is an input rather than a cursor for more
+     * than one thing - a driven actor, the flight camera's free look - and they can want it at
+     * the same time, so each asks by its own key and the pointer only comes back once the last
+     * of them has let go.
+     */
+    private static final Set<Object> cursorHolders = new HashSet<>();
+
     private static final GLFWErrorCallback clipboardErrorPrint = GLFWErrorCallback.createPrint(System.err);
     private static final GLFWErrorCallback clipboardErrorCallback = GLFWErrorCallback.create((error, description) ->
     {
@@ -301,14 +309,6 @@ public class Window
         catch (Throwable ignored)
         {}
     }
-
-    /**
-     * Who is holding the pointer hidden. The mouse is an input rather than a cursor for more
-     * than one thing - a driven actor, the flight camera's free look - and they can want it at
-     * the same time, so each asks by its own key and the pointer only comes back once the last
-     * of them has let go.
-     */
-    private static final Set<Object> cursorHolders = new HashSet<>();
 
     /**
      * Hide or show the pointer on behalf of the given holder. Hidden is how the game itself

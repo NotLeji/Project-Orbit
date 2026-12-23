@@ -296,7 +296,7 @@ public final class ExplosionFireballVAO
         GL30.glDrawArrays(GL15.GL_TRIANGLES, 0, this.totalVerts);
         shader.unbind();
 
-        /* VOLUMETRIC SOFT SHELLS — «размыть сам файрбол»: the same geometry puffed outward along the
+        /* VOLUMETRIC SOFT SHELLS — "soften the fireball itself": the same geometry puffed outward along the
          * normals THREE times with falling alpha, drawn translucent over the opaque core. The edge
          * dissolves gradually like the smoke does instead of cutting a crisp cartoon silhouette. */
         RenderSystem.enableBlend();
@@ -376,7 +376,7 @@ public final class ExplosionFireballVAO
             return;
         }
 
-        /* Smooth cinematic gradient — the toon bands read «слишком мультяшно» against the world;
+        /* Smooth cinematic gradient — the toon bands read "too cartoonish" against the world;
          * a soft dark-red → orange → yellow → white ramp keeps the fire shape but blends like the
          * smoke does. */
         float[][] stops = {

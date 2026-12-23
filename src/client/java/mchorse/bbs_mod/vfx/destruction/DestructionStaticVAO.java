@@ -26,7 +26,7 @@ import java.util.Map;
  * Tier-C debris under IRIS: the far bulk drawn as a build-once STATIC shell at rest. A custom core
  * shader is not picked up by shaderpacks, so the ballistic path can't run there — instead the far rim
  * simply stays intact-looking while the tier-A hero zone (PhysX + the CPU VAO path) does the flying.
- * Known Ф1 compromise; impostors later.
+ * Known Phase 1 compromise; impostors later.
  *
  * <p>Because the shell NEVER moves, rest-adjacency face culling is valid: interior faces between two
  * occluding structure blocks are dropped at build, so a solid 80k-block rim collapses to its surface —

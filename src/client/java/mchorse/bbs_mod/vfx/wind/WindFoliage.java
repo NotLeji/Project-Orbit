@@ -119,151 +119,7 @@ public final class WindFoliage
 
         if (!scanned)
         {
-            scanCx = cx;
-            scanCy = cy;
-            scanCz = cz;
-            sx = ox;
-            sy = oy;
-            sz = oz;
-            sRadius = radius;
-
-            int rSq = radius * radius;
-            int minChunkX = (cx - radius) >> 4;
-            int maxChunkX = (cx + radius) >> 4;
-            int minChunkZ = (cz - radius) >> 4;
-            int maxChunkZ = (cz + radius) >> 4;
-            int minY = Math.max(world.getBottomY(), cy - 8);
-            int maxY = Math.min(world.getTopY() - 1, cy + 48);
-            int loadedChunks = 0;
-            int unloadedChunks = 0;
-
-            List<BlockPos> cand = new ArrayList<>();
-            List<BlockState> candState = new ArrayList<>();
-            Set<Long> logs = new HashSet<>();
-            Set<Long> leaves = new HashSet<>();
-
-            for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++)
-            {
-                int blockX0 = chunkX << 4;
-                int blockX1 = blockX0 + 15;
-                int nearX = Math.max(blockX0, Math.min(cx, blockX1));
-                int cdx = nearX - cx;
-
-                for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++)
-                {
-                    int blockZ0 = chunkZ << 4;
-                    int blockZ1 = blockZ0 + 15;
-                    int nearZ = Math.max(blockZ0, Math.min(cz, blockZ1));
-                    int cdz = nearZ - cz;
-
-                    if (cdx * cdx + cdz * cdz > rSq)
-                    {
-                        continue;
-                    }
-
-                    WorldChunk chunk = world.getChunkManager().getWorldChunk(chunkX, chunkZ);
-
-                    if (chunk == null)
-                    {
-                        unloadedChunks++;
-
-                        continue;
-                    }
-
-                    loadedChunks++;
-
-                    int minSec = chunk.getSectionIndex(minY);
-                    int maxSec = chunk.getSectionIndex(maxY);
-                    int xStart = Math.max(blockX0, cx - radius);
-                    int xEnd = Math.min(blockX1, cx + radius);
-                    int zStart = Math.max(blockZ0, cz - radius);
-                    int zEnd = Math.min(blockZ1, cz + radius);
-
-                    for (int secIdx = minSec; secIdx <= maxSec; secIdx++)
-                    {
-                        ChunkSection section = chunk.getSection(secIdx);
-
-                        if (section == null || section.isEmpty())
-                        {
-                            continue;
-                        }
-
-                        int secBaseY = chunk.sectionIndexToCoord(secIdx) << 4;
-                        int yStart = Math.max(secBaseY, minY);
-                        int yEnd = Math.min(secBaseY + 15, maxY);
-
-                        for (int y = yStart; y <= yEnd; y++)
-                        {
-                            int ly = y & 15;
-
-                            for (int x = xStart; x <= xEnd; x++)
-                            {
-                                int lx = x & 15;
-                                int ddx = x - cx;
-                                int ddxSq = ddx * ddx;
-
-                                for (int z = zStart; z <= zEnd; z++)
-                                {
-                                    int ddz = z - cz;
-
-                                    if (ddxSq + ddz * ddz > rSq)
-                                    {
-                                        continue;
-                                    }
-
-                                    BlockState state = section.getBlockState(lx, ly, z & 15);
-
-                                    if (state.isAir() || !DestructionCapture.isFoliage(state))
-                                    {
-                                        continue;
-                                    }
-
-                                    BlockPos pos = new BlockPos(x, y, z);
-
-                                    cand.add(pos);
-                                    candState.add(state);
-
-                                    if (state.isIn(BlockTags.LOGS))
-                                    {
-                                        logs.add(pos.asLong());
-                                    }
-                                    else if (state.isIn(BlockTags.LEAVES))
-                                    {
-                                        leaves.add(pos.asLong());
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Set<Long> treeLogs = treeLogs(logs, leaves);
-
-            for (int i = 0; i < cand.size(); i++)
-            {
-                BlockPos pos = cand.get(i);
-                BlockState state = candState.get(i);
-
-                if (state.isIn(BlockTags.LOGS) && !treeLogs.contains(pos.asLong()))
-                {
-                    continue;
-                }
-
-                int tint = mc.getBlockColors().getColor(state, world, pos, 0);
-                int light = DestructionCapture.captureLight(world, pos);
-
-                PROXY.addBlock(pos.getX() - cx, pos.getY() - cy, pos.getZ() - cz, state, tint, light);
-                CUT_POS.add(pos);
-                CUT_OLD.add(state);
-                world.setBlockState(pos, fillFor(state), 2);
-            }
-
-            provisional = unloadedChunks > 0;
-            lastLoadedChunks = loadedChunks;
-            rescanCooldown = 0;
-            scanned = true;
-            WindLeaves.reset();
+            scanFoliage(mc, world, ox, oy, oz, cx, cy, cz, radius);
 
             return;
         }
@@ -271,16 +127,180 @@ public final class WindFoliage
         if (++healCooldown >= 20)
         {
             healCooldown = 0;
+            healCutBlocks(world);
+        }
+    }
 
-            for (int i = 0; i < CUT_POS.size(); i++)
+
+    private static void scanFoliage(MinecraftClient mc, ClientWorld world, double ox, double oy, double oz,
+        int cx, int cy, int cz, int radius)
+    {
+        scanCx = cx;
+        scanCy = cy;
+        scanCz = cz;
+        sx = ox;
+        sy = oy;
+        sz = oz;
+        sRadius = radius;
+
+        int rSq = radius * radius;
+        int minChunkX = (cx - radius) >> 4;
+        int maxChunkX = (cx + radius) >> 4;
+        int minChunkZ = (cz - radius) >> 4;
+        int maxChunkZ = (cz + radius) >> 4;
+        int minY = Math.max(world.getBottomY(), cy - 8);
+        int maxY = Math.min(world.getTopY() - 1, cy + 48);
+        int loadedChunks = 0;
+        int unloadedChunks = 0;
+
+        List<BlockPos> cand = new ArrayList<>();
+        List<BlockState> candState = new ArrayList<>();
+        Set<Long> logs = new HashSet<>();
+        Set<Long> leaves = new HashSet<>();
+
+        for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++)
+        {
+            int blockX0 = chunkX << 4;
+            int blockX1 = blockX0 + 15;
+            int nearX = Math.max(blockX0, Math.min(cx, blockX1));
+            int cdx = nearX - cx;
+
+            for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++)
             {
-                BlockPos pos = CUT_POS.get(i);
-                BlockState fill = fillFor(CUT_OLD.get(i));
+                int blockZ0 = chunkZ << 4;
+                int blockZ1 = blockZ0 + 15;
+                int nearZ = Math.max(blockZ0, Math.min(cz, blockZ1));
+                int cdz = nearZ - cz;
 
-                if (world.getBlockState(pos) != fill)
+                if (cdx * cdx + cdz * cdz > rSq)
                 {
-                    world.setBlockState(pos, fill, 2);
+                    continue;
                 }
+
+                WorldChunk chunk = world.getChunkManager().getWorldChunk(chunkX, chunkZ);
+
+                if (chunk == null)
+                {
+                    unloadedChunks++;
+
+                    continue;
+                }
+
+                loadedChunks++;
+                collectChunkFoliage(chunk, cx, cz, radius, rSq, minY, maxY, blockX0, blockX1, blockZ0, blockZ1,
+                    cand, candState, logs, leaves);
+            }
+        }
+
+        Set<Long> treeLogs = treeLogs(logs, leaves);
+
+        for (int i = 0; i < cand.size(); i++)
+        {
+            BlockPos pos = cand.get(i);
+            BlockState state = candState.get(i);
+
+            if (state.isIn(BlockTags.LOGS) && !treeLogs.contains(pos.asLong()))
+            {
+                continue;
+            }
+
+            int tint = mc.getBlockColors().getColor(state, world, pos, 0);
+            int light = DestructionCapture.captureLight(world, pos);
+
+            PROXY.addBlock(pos.getX() - cx, pos.getY() - cy, pos.getZ() - cz, state, tint, light);
+            CUT_POS.add(pos);
+            CUT_OLD.add(state);
+            world.setBlockState(pos, fillFor(state), 2);
+        }
+
+        provisional = unloadedChunks > 0;
+        lastLoadedChunks = loadedChunks;
+        rescanCooldown = 0;
+        scanned = true;
+        WindLeaves.reset();
+    }
+
+
+    private static void collectChunkFoliage(WorldChunk chunk, int cx, int cz, int radius, int rSq,
+        int minY, int maxY, int blockX0, int blockX1, int blockZ0, int blockZ1,
+        List<BlockPos> cand, List<BlockState> candState, Set<Long> logs, Set<Long> leaves)
+    {
+        int minSec = chunk.getSectionIndex(minY);
+        int maxSec = chunk.getSectionIndex(maxY);
+        int xStart = Math.max(blockX0, cx - radius);
+        int xEnd = Math.min(blockX1, cx + radius);
+        int zStart = Math.max(blockZ0, cz - radius);
+        int zEnd = Math.min(blockZ1, cz + radius);
+
+        for (int secIdx = minSec; secIdx <= maxSec; secIdx++)
+        {
+            ChunkSection section = chunk.getSection(secIdx);
+
+            if (section == null || section.isEmpty())
+            {
+                continue;
+            }
+
+            int secBaseY = chunk.sectionIndexToCoord(secIdx) << 4;
+            int yStart = Math.max(secBaseY, minY);
+            int yEnd = Math.min(secBaseY + 15, maxY);
+
+            for (int y = yStart; y <= yEnd; y++)
+            {
+                int ly = y & 15;
+
+                for (int x = xStart; x <= xEnd; x++)
+                {
+                    int lx = x & 15;
+                    int ddx = x - cx;
+                    int ddxSq = ddx * ddx;
+
+                    for (int z = zStart; z <= zEnd; z++)
+                    {
+                        int ddz = z - cz;
+
+                        if (ddxSq + ddz * ddz > rSq)
+                        {
+                            continue;
+                        }
+
+                        BlockState state = section.getBlockState(lx, ly, z & 15);
+
+                        if (state.isAir() || !DestructionCapture.isFoliage(state))
+                        {
+                            continue;
+                        }
+
+                        BlockPos pos = new BlockPos(x, y, z);
+
+                        cand.add(pos);
+                        candState.add(state);
+
+                        if (state.isIn(BlockTags.LOGS))
+                        {
+                            logs.add(pos.asLong());
+                        }
+                        else if (state.isIn(BlockTags.LEAVES))
+                        {
+                            leaves.add(pos.asLong());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+
+    private static void healCutBlocks(ClientWorld world)
+    {
+        for (int i = 0; i < CUT_POS.size(); i++)
+        {
+            BlockPos pos = CUT_POS.get(i);
+            BlockState fill = fillFor(CUT_OLD.get(i));
+
+            if (world.getBlockState(pos) != fill)
+            {
+                world.setBlockState(pos, fill, 2);
             }
         }
     }

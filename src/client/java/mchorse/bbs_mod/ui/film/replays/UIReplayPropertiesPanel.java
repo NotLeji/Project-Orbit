@@ -337,21 +337,21 @@ public class UIReplayPropertiesPanel extends UIElement
 
         if (replay != null && this.vfxFollowEnabled != null)
         {
-            if (replay.get("xavin_follow_enabled") instanceof ValueBoolean enabled)
+            if (replay.get(CurveForm.FOLLOW_ENABLED) instanceof ValueBoolean enabled)
             {
                 this.vfxFollowEnabled.setValue(enabled.get());
             }
 
-            if (replay.get("xavin_follow_align") instanceof ValueBoolean align)
+            if (replay.get(CurveForm.FOLLOW_ALIGN) instanceof ValueBoolean align)
             {
                 this.vfxFollowAlign.setValue(align.get());
             }
 
-            this.vfxFollowTarget = replay.get("xavin_follow_target") instanceof ValueInt target ? target.get() : -1;
+            this.vfxFollowTarget = replay.get(CurveForm.FOLLOW_TARGET) instanceof ValueInt target ? target.get() : -1;
             this.vfxFollowCurve.label = IKey.constant(this.vfxCurveLabel(this.vfxFollowTarget));
 
             if (this.vfxFollowOffset != null && replay.form.get() != null
-                && replay.form.get().get("follow_offset") instanceof ValueFloat offset)
+                && replay.form.get().get(CurveForm.FOLLOW_OFFSET) instanceof ValueFloat offset)
             {
                 this.vfxFollowOffset.setValue(offset.get());
             }
@@ -362,22 +362,22 @@ public class UIReplayPropertiesPanel extends UIElement
     private void initFollowCurveSection()
     {
         this.vfxFollowEnabled = VfxUI.tip(new UIToggle(IKey.constant("Enabled"),
-            (b) -> this.edit((replay) -> this.vfxSetBool(replay, "xavin_follow_enabled", b.getValue()))),
+            (b) -> this.edit((replay) -> this.vfxSetBool(replay, CurveForm.FOLLOW_ENABLED, b.getValue()))),
             "Attach this replay to a 3D Curve or another replay following one");
         this.vfxFollowCurve = VfxUI.tip(new UIButton(IKey.constant("(no target)"), (b) -> this.vfxCycleCurve()),
             "Target Curve or chained replay (cycles available targets)");
         this.vfxFollowAlign = VfxUI.tip(new UIToggle(IKey.constant("Align to curve"),
-            (b) -> this.edit((replay) -> this.vfxSetBool(replay, "xavin_follow_align", b.getValue()))),
+            (b) -> this.edit((replay) -> this.vfxSetBool(replay, CurveForm.FOLLOW_ALIGN, b.getValue()))),
             "Rotate replay yaw/pitch/roll along the curve tangent");
         this.vfxFollowOffset = VfxUI.tip(this.bound(new UITrackpad((v) -> this.edit((replay) ->
         {
-            if (replay.form.get() != null && replay.form.get().get("follow_offset") instanceof ValueFloat offset)
+            if (replay.form.get() != null && replay.form.get().get(CurveForm.FOLLOW_OFFSET) instanceof ValueFloat offset)
             {
                 offset.set(v.floatValue());
             }
         })), (r) ->
         {
-            if (r.form.get() != null && r.form.get().get("follow_offset") instanceof ValueFloat offset)
+            if (r.form.get() != null && r.form.get().get(CurveForm.FOLLOW_OFFSET) instanceof ValueFloat offset)
             {
                 this.vfxFollowOffset.setValue(offset.get());
             }
@@ -405,7 +405,7 @@ public class UIReplayPropertiesPanel extends UIElement
         this.vfxFollowTarget = next;
         this.edit((replay) ->
         {
-            if (replay.get("xavin_follow_target") instanceof ValueInt target)
+            if (replay.get(CurveForm.FOLLOW_TARGET) instanceof ValueInt target)
             {
                 target.set(next);
             }
@@ -432,7 +432,7 @@ public class UIReplayPropertiesPanel extends UIElement
                 }
 
                 if (replays.get(i).form.get() instanceof CurveForm
-                    || this.vfxResolvesToCurve(replays, i, currentIndex))
+                    || CurveForm.resolvesToCurve(replays, i, currentIndex))
                 {
                     out.add(i);
                 }
@@ -440,34 +440,6 @@ public class UIReplayPropertiesPanel extends UIElement
         }
 
         return out;
-    }
-
-
-    private boolean vfxResolvesToCurve(List<Replay> replays, int startIndex, int forbiddenIndex)
-    {
-        boolean[] visited = new boolean[replays.size()];
-        int cur = startIndex;
-
-        while (cur >= 0 && cur < replays.size() && !visited[cur] && cur != forbiddenIndex)
-        {
-            visited[cur] = true;
-            Replay r = replays.get(cur);
-
-            if (r.form.get() instanceof CurveForm)
-            {
-                return true;
-            }
-
-            if (!(r.get("xavin_follow_enabled") instanceof ValueBoolean en) || !en.get()
-                || !(r.get("xavin_follow_target") instanceof ValueInt tv))
-            {
-                return false;
-            }
-
-            cur = tv.get();
-        }
-
-        return false;
     }
 
 

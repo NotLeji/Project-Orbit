@@ -2,6 +2,7 @@ package mchorse.bbs_mod.vfx.wind;
 
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.systems.VertexSorter;
 import mchorse.bbs_mod.graphics.Framebuffer;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.lezylight.render.RenderPassHelper;
@@ -16,6 +17,7 @@ import net.minecraft.client.render.Tessellator;
 import net.minecraft.client.render.VertexFormat;
 import net.minecraft.client.render.VertexFormats;
 import org.joml.Matrix4f;
+import org.joml.Matrix4fStack;
 import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
@@ -266,9 +268,9 @@ public final class WindVolume
                 RenderSystem.setShader(net.minecraft.client.render.GameRenderer::getPositionTexProgram);
                 RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
                 RenderSystem.backupProjectionMatrix();
-                RenderSystem.setProjectionMatrix(new Matrix4f(), com.mojang.blaze3d.systems.VertexSorter.BY_Z);
+                RenderSystem.setProjectionMatrix(new Matrix4f(), VertexSorter.BY_Z);
 
-                org.joml.Matrix4fStack mvStack = RenderSystem.getModelViewStack();
+                Matrix4fStack mvStack = RenderSystem.getModelViewStack();
 
                 mvStack.pushMatrix();
                 mvStack.identity();

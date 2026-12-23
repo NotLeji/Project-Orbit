@@ -6,6 +6,7 @@ import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.renderers.FormRenderType;
 import mchorse.bbs_mod.forms.renderers.FormRenderer;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
+import mchorse.bbs_mod.graphics.screen.DeepGlowPass;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.vfx.beam.BeamFormRenderer;
@@ -890,7 +891,7 @@ public class DomeFormRenderer extends FormRenderer<DomeForm>
 
                 if (this.form.bloom.get() && this.form.bloomIntensity.get() > 0.001F)
                 {
-                    mchorse.bbs_mod.graphics.screen.DeepGlowPass.queueVfxBloom(this.form.bloomIntensity.get() * opacity);
+                    DeepGlowPass.queueVfxBloom(this.form.bloomIntensity.get() * opacity);
                 }
 
                 if (this.form.cracks.get())

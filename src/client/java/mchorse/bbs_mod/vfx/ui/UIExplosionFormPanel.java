@@ -7,6 +7,7 @@ import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIForm;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UICirculate;
+import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.vfx.forms.ExplosionForm;
@@ -61,7 +62,7 @@ public class UIExplosionFormPanel extends UIDestructionBoxFormPanel
     public UITrackpad sparkColorG;
     public UITrackpad sparkColorB;
 
-    public mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle bloom;
+    public UIToggle bloom;
     public UITrackpad bloomIntensity;
 
     public mchorse.bbs_mod.ui.framework.elements.UISection windSection;
@@ -95,7 +96,7 @@ public class UIExplosionFormPanel extends UIDestructionBoxFormPanel
         this.windHold = new UITrackpad((v) -> this.explosion().windHold.set(v.floatValue()));
         this.windHold.limit(0F, 15F).values(0.25F);
 
-        this.bloom = VfxUI.tip(new mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle(
+        this.bloom = VfxUI.tip(new UIToggle(
             IKey.constant("Bloom"), (b) -> this.explosion().bloom.set(b.getValue())),
             "Dual-Kawase HDR glow bloom (great with shaders)");
         this.bloomIntensity = VfxUI.tip(new UITrackpad((v) -> this.explosion().bloomIntensity.set(v.floatValue())),

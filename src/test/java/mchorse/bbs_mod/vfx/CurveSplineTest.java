@@ -1,5 +1,7 @@
 package mchorse.bbs_mod.vfx;
 
+import mchorse.bbs_mod.forms.forms.AnchorForm;
+import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.vfx.forms.CurveSpline;
 import org.joml.Vector3f;
 
@@ -23,9 +25,8 @@ public class CurveSplineTest
 
     private static void followOffsetAllowsNegativeChaining()
     {
-        mchorse.bbs_mod.forms.forms.AnchorForm form = new mchorse.bbs_mod.forms.forms.AnchorForm();
-        mchorse.bbs_mod.settings.values.numeric.ValueFloat offset =
-            (mchorse.bbs_mod.settings.values.numeric.ValueFloat) form.get("follow_offset");
+        AnchorForm form = new AnchorForm();
+        ValueFloat offset = (ValueFloat) form.get("follow_offset");
 
         check(offset != null, "Form must expose follow_offset");
         offset.set(-0.25F);

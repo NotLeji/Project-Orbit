@@ -12,6 +12,7 @@ import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeEditor;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.UIAnchorKeyframeFactory;
+import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.UIConstants;
 import mchorse.bbs_mod.utils.clips.Clips;
 import mchorse.bbs_mod.utils.colors.Colors;
@@ -80,7 +81,7 @@ public class UIFollowCurveClip extends UIClip<FollowCurveClip>
         super.registerPanels();
 
         this.panels.add(VfxUI.section(IKey.constant("Follow curve"),
-            mchorse.bbs_mod.ui.utils.UI.label(IKey.constant("1. Pick Curve or replay actor  2. Keyframe offset (Curve only)")),
+            UI.label(IKey.constant("1. Pick Curve or replay actor  2. Keyframe offset (Curve only)")),
             this.selector, this.align, this.edit));
         this.panels.add(VfxUI.section(IKey.constant("Camera offset"), false, this.offset));
     }

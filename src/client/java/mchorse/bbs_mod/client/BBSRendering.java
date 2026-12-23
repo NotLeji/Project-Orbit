@@ -39,6 +39,7 @@ import mchorse.bbs_mod.vfx.smear.DissolveTexture;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.utils.RecolorVertexConsumer;
 import mchorse.bbs_mod.forms.structure.StructureWand;
+import mchorse.bbs_mod.graphics.screen.DeepGlowPass;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.graphics.texture.TextureFormat;
 import mchorse.bbs_mod.ui.UIKeys;
@@ -758,6 +759,7 @@ public class BBSRendering
     {
         if (McpVisionRenderer.isRendering())
         {
+            DeepGlowPass.clearQueuedVfxBloom();
             VolumetricPass.renderPost();
             renderingWorld = false;
 
@@ -777,7 +779,7 @@ public class BBSRendering
         SmokeVolume.render(mc.getFramebuffer());
         ExplosionSmokeVolume.render(mc.getFramebuffer());
         BeamHeat.render(mc.getFramebuffer());
-        mchorse.bbs_mod.graphics.screen.DeepGlowPass.renderQueuedVfxBloom(mc.getFramebuffer());
+        DeepGlowPass.renderQueuedVfxBloom(mc.getFramebuffer());
         FormBlend.render(mc.getFramebuffer());
 
         if (BbsVfxImpactState.active && BbsVfxImpactState.silhouette > 0.004F)
