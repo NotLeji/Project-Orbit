@@ -82,11 +82,17 @@ public class MobRigMatrices
     {
         LivingEntityRenderer renderer = VanillaPose.renderer(entity);
 
-        if (rig == null || renderer == null)
+        if (rig == null || entity == null)
         {
             return;
         }
 
+        if (renderer == null)
+        {
+            evaluateNonLiving(rig, pose, poseOverlay, cache);
+
+            return;
+        }
         LivingEntity living = (LivingEntity) entity;
         LivingEntityRendererInvoker invoker = (LivingEntityRendererInvoker) renderer;
         Map<ModelPart, Transform> saved = new IdentityHashMap<>();
@@ -129,6 +135,33 @@ public class MobRigMatrices
      * early-outs, so a bone that would not be drawn does not get a matrix here either and the two
      * paths agree on which bones exist.
      */
+    private static void evaluateNonLiving(MobRig rig, Pose pose, Pose poseOverlay, MatrixCache cache)
+    {
+        Map<ModelPart, Transform> saved = new IdentityHashMap<>();
+
+        try
+        {
+            MobPoseApplier.apply(rig, MobPoseApplier.merge(pose, poseOverlay), saved);
+
+            MatrixStack stack = new MatrixStack();
+
+            stack.scale(-1F, -1F, 1F);
+
+            Matrix4f baseInverse = new Matrix4f();
+
+            for (String root : rig.getRootGroupKeys())
+            {
+                walk(cache, baseInverse, rig, stack, rig.part(root));
+            }
+        }
+        finally
+        {
+            MobPoseApplier.restore(saved);
+        }
+    }
+
+
+
     private static void walk(MatrixCache cache, Matrix4f baseInverse, MobRig rig, MatrixStack stack, ModelPart part)
     {
         if (part == null || !part.visible)

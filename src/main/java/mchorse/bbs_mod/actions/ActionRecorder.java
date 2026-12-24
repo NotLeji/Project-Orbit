@@ -6,6 +6,7 @@ import mchorse.bbs_mod.actions.types.ActionClip;
 import mchorse.bbs_mod.actions.types.AttackActionClip;
 import mchorse.bbs_mod.actions.types.SwipeActionClip;
 import mchorse.bbs_mod.actions.types.blocks.InteractBlockActionClip;
+import mchorse.bbs_mod.actions.types.blocks.BreakBlockActionClip;
 import mchorse.bbs_mod.actions.types.chat.ChatActionClip;
 import mchorse.bbs_mod.actions.types.chat.CommandActionClip;
 import mchorse.bbs_mod.actions.types.item.UseItemActionClip;
@@ -14,6 +15,9 @@ import mchorse.bbs_mod.utils.clips.Clips;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Hand;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.math.BlockPos;
+import java.util.HashMap;
+import java.util.Map;
 
 public class ActionRecorder
 {
@@ -33,6 +37,8 @@ public class ActionRecorder
 
     /** The last block interaction, until it's known whether it opened a container. */
     private InteractBlockActionClip interactClip;
+    /** Active block-break crack clips by position so their duration spans until the next stage or reset. */
+    private final Map<BlockPos, BreakBlockActionClip> activeBreakClips = new HashMap<>();
 
 
     /**
@@ -176,6 +182,30 @@ public class ActionRecorder
             return;
         }
 
+        if (clip instanceof BreakBlockActionClip breakClip)
+        {
+            BlockPos pos = new BlockPos(breakClip.x.get(), breakClip.y.get(), breakClip.z.get());
+            BreakBlockActionClip previous = this.activeBreakClips.get(pos);
+
+            if (previous != null)
+            {
+                int span = Math.max(1, this.tick - previous.tick.get());
+                previous.duration.set(span);
+            }
+
+            if (breakClip.progress.get() < 0)
+            {
+                this.activeBreakClips.remove(pos);
+                clip.tick.set(this.tick);
+                clip.duration.set(1);
+                this.clips.addClip(clip);
+
+                return;
+            }
+
+            this.activeBreakClips.put(pos, breakClip);
+        }
+
         clip.tick.set(this.tick);
         clip.duration.set(1);
 
@@ -214,6 +244,11 @@ public class ActionRecorder
                 clip.damage.set(2F);
                 this.add(clip);
             }
+        }
+
+        for (BreakBlockActionClip breakClip : this.activeBreakClips.values())
+        {
+            breakClip.duration.set(Math.max(1, this.tick - breakClip.tick.get() + 1));
         }
 
         this.tick += 1;

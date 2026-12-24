@@ -6,6 +6,7 @@ import mchorse.bbs_mod.actions.ActionPlayer;
 import mchorse.bbs_mod.actions.ActionRecorder;
 import mchorse.bbs_mod.actions.types.AttackActionClip;
 import mchorse.bbs_mod.actions.types.DamageActionClip;
+import mchorse.bbs_mod.actions.types.blocks.BreakBlockActionClip;
 import mchorse.bbs_mod.client.renderer.ItemUseEffects;
 import mchorse.bbs_mod.actions.types.SwipeActionClip;
 import mchorse.bbs_mod.actions.types.chat.ChatActionClip;
@@ -90,6 +91,7 @@ import mchorse.bbs_mod.pov.hand.PovBodyPartGizmoDrag;
 import mchorse.bbs_mod.pov.hand.PovBodyPartPlayback;
 import mchorse.bbs_mod.pov.hand.PovHandDepthManager;
 import mchorse.bbs_mod.pov.hand.PovHandMatrices;
+import mchorse.bbs_mod.pov.hand.PovHandPicking;
 import mchorse.bbs_mod.pov.hand.PovHandRenderer;
 import mchorse.bbs_mod.pov.hand.PovItemPose;
 import mchorse.bbs_mod.pov.hud.AttackIndicatorRenderer;
@@ -97,6 +99,7 @@ import mchorse.bbs_mod.pov.hud.HeldItemTooltipRenderer;
 import mchorse.bbs_mod.pov.hud.HotbarLayoutTransform;
 import mchorse.bbs_mod.pov.hud.PovCrosshairRenderer;
 import mchorse.bbs_mod.pov.hud.PovHudRenderer;
+import mchorse.bbs_mod.ui.pov.UIPovClip;
 import mchorse.bbs_mod.pov.hud.VitalsRenderer;
 import mchorse.bbs_mod.pov.overlay.BossBarActionRenderer;
 import mchorse.bbs_mod.pov.overlay.ChatHistoryRenderer;
@@ -2986,6 +2989,73 @@ public class PovTest
             "ActionPlayer.formatActorDeathMessage replaces recording player attacker name with recording replay name");
         check("".equals(ActionPlayer.resolveActorName("", "player/steve")),
             "ActionPlayer.resolveActorName ignores raw model path fallback when nameTag and label are empty");
+        /* Issue #100: POV block-breaking cracks + Separate/World layer toggle */
+        BreakBlockActionClip breakClip = new BreakBlockActionClip();
+
+        check(breakClip.isClient(), "BreakBlockActionClip runs on client for deterministic scrub/playback cracks");
+
+        int breakerA = BreakBlockActionClip.computeBreakerId(0, 10, 64, -5);
+        int breakerA2 = BreakBlockActionClip.computeBreakerId(0, 10, 64, -5);
+        int breakerB = BreakBlockActionClip.computeBreakerId(1, 10, 64, -5);
+
+        check(breakerA < 0 && breakerB < 0, "BreakBlockActionClip breaker IDs are negative and never collide with local player ID");
+        check(breakerA == breakerA2, "BreakBlockActionClip breaker ID is deterministic");
+        check(breakerA != breakerB, "Distinct replays produce distinct breaker IDs");
+        check(BreakBlockActionClip.clampProgress(-5) == -1 && BreakBlockActionClip.clampProgress(0) == 0
+            && BreakBlockActionClip.clampProgress(9) == 9 && BreakBlockActionClip.clampProgress(15) == 9,
+            "BreakBlockActionClip clamps crack stages to -1..9");
+
+        float sepStd = PovHandDepthManager.computePreparedDepth(0.5F, 0.3F, false, false, false);
+        float sepIris = PovHandDepthManager.computePreparedDepth(0.5F, 0.3F, false, false, true);
+        float worldStd = PovHandDepthManager.computePreparedDepth(0.5F, 0.3F, true, true, false);
+        float worldIris = PovHandDepthManager.computePreparedDepth(0.5F, 0.3F, true, true, true);
+        float expectedWorldIris = PovHandDepthManager.IRIS_DEPTH_MIN + 0.3F * PovHandDepthManager.IRIS_DEPTH_RANGE;
+
+        check(Math.abs(sepStd - 1.0F) < 0.0001F, "Separate POV layer clears standard depth to 1.0F");
+        check(Math.abs(sepIris - 1.0F) < 0.0001F, "Separate POV layer clears Iris depth to far plane (1.0F)");
+        check(Math.abs(worldStd - 0.3F) < 0.0001F, "World integrated POV layer preserves post-replay depth in standard pass");
+        check(Math.abs(worldIris - expectedWorldIris) < 0.0001F, "World integrated POV layer compresses post-replay depth in Iris pass");
+
+        RecordedHandData layerHand = new RecordedHandData();
+
+        check(!UIPovClip.isWorldLayerEnabled(layerHand, 10F), "Default POV hand layer is Separate Layer (OFF)");
+        UIPovClip.applyWorldLayer(layerHand, 10F, true, false);
+        check(UIPovClip.isWorldLayerEnabled(layerHand, 10F), "Enabling World Layer sets both worldInteraction and replayInteraction");
+        UIPovClip.applyWorldLayer(layerHand, 10F, false, true);
+        check(!UIPovClip.isWorldLayerEnabled(layerHand, 10F), "Disabling World Layer keyframes Separate Layer at current tick");
+        /* Issue #108: POV Item Pose 3D Gizmo virtual bone resolution & matrix evaluation */
+        check(PovBodyPartGizmoDrag.isItemPoseBone(HandBoneUtils.VIRTUAL_MAIN_HAND_ITEM),
+            "PovBodyPartGizmoDrag recognizes main_hand_item virtual bone");
+        check(PovBodyPartGizmoDrag.isItemPoseBone(HandBoneUtils.VIRTUAL_OFF_HAND_ITEM),
+            "PovBodyPartGizmoDrag recognizes off_hand_item virtual bone");
+        check(!PovBodyPartGizmoDrag.isItemPoseBone("right_arm"),
+            "PovBodyPartGizmoDrag does not classify arm bones as item pose bones");
+        check(PovBodyPartGizmoDrag.resolveItemPoseHand(HandBoneUtils.VIRTUAL_MAIN_HAND_ITEM) == Hand.MAIN_HAND,
+            "resolveItemPoseHand maps main_hand_item to MAIN_HAND");
+        check(PovBodyPartGizmoDrag.resolveItemPoseHand(HandBoneUtils.VIRTUAL_OFF_HAND_ITEM) == Hand.OFF_HAND,
+            "resolveItemPoseHand maps off_hand_item to OFF_HAND");
+        check(PovBodyPartGizmoDrag.resolveItemPoseHand("right_arm") == null,
+            "resolveItemPoseHand returns null for non-item bones");
+
+        HandState itemGizmoState = new HandState();
+        PoseTransform itemTransform = new PoseTransform();
+
+        itemTransform.translate.set(4F, -8F, 12F);
+        itemGizmoState.itemPose.transforms.put(HandBoneUtils.VIRTUAL_MAIN_HAND_ITEM, itemTransform);
+
+        Matrix4f itemBase = new Matrix4f().translation(1F, 2F, 3F);
+        Matrix4f itemOrigin = PovBodyPartGizmoDrag.computeItemPoseMatrix(itemBase, itemGizmoState, Hand.MAIN_HAND, false);
+        Matrix4f itemFull = PovBodyPartGizmoDrag.computeItemPoseMatrix(itemBase, itemGizmoState, Hand.MAIN_HAND, true);
+        Vector3f originPos = itemOrigin.getTranslation(new Vector3f());
+        Vector3f fullPos = itemFull.getTranslation(new Vector3f());
+
+        check(Math.abs(originPos.x - 1F) < 0.001F && Math.abs(originPos.y - 2F) < 0.001F && Math.abs(originPos.z - 3F) < 0.001F,
+            "computeItemPoseMatrix(ownFrame=false) preserves base hand-object origin");
+        check(Math.abs(fullPos.x - 0.75F) < 0.001F && Math.abs(fullPos.y - 1.5F) < 0.001F && Math.abs(fullPos.z - 3.75F) < 0.001F,
+            "computeItemPoseMatrix(ownFrame=true) applies itemPose virtual bone transform");
+        check(PovHandPicking.shouldAllowGizmo(true, false), "PovHandPicking allows gizmo when active and not recording");
+        check(!PovHandPicking.shouldAllowGizmo(true, true), "PovHandPicking hides gizmo during video recording/export");
+
     }
 
 

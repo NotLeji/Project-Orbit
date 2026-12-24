@@ -113,6 +113,7 @@ public class DestructionBoxForm extends Form
      * {@link #physExplosionCone} shapes it: 0 = spherical blast, 1 = fully aimed along the Direction
      * yaw/pitch (a "shaped charge"). 0 strength = off.
      */
+    public final ValueBoolean physExplosionEnabled = new ValueBoolean("phys_explosion_enabled", true);
     public final ValueFloat physExplosionStrength = new ValueFloat("phys_explosion", 0F, 0F, Float.POSITIVE_INFINITY);
     public final ValueFloat physExplosionRadius = new ValueFloat("phys_explosion_radius", 12F, 1F, Float.POSITIVE_INFINITY);
     public final ValueFloat physExplosionCone = new ValueFloat("phys_explosion_cone", 0F, 0F, 1F);
@@ -155,6 +156,23 @@ public class DestructionBoxForm extends Form
 
     /** Sector glue break force (sectors are ~8× lighter than blocks, so this is lower than Cluster strength). */
     public final ValueFloat physShatterStrength = new ValueFloat("phys_shatter_strength", 150F, 0F, Float.POSITIVE_INFINITY);
+
+    /** Selected preset index (visible in keyframe tracks for timeline switching). */
+    public final ValueInt preset = new ValueInt("preset", 0, 0, Preset.values().length - 1);
+
+    /** Sub-block fracture geometry: 0 = Octant (2x2x2), 1 = Voronoi (Jagged), 2 = Voxel (Crumbled), 3 = Particles (Pebbles). */
+    public final ValueInt fractureStyle = new ValueInt("fracture_style", 1, 0, 3);
+
+    /** End-of-life shrink/fade for shattered pieces and particles (off = stay on the ground until destruction = 1). */
+    public final ValueBoolean shatterFade = new ValueBoolean("shatter_fade", false);
+
+    /** Per-shard scale jitter (0 = uniform cubes, 1 = irregular fractured chunks). */
+    public final ValueFloat shatterJitter = new ValueFloat("shatter_jitter", 0F, 0F, 1F);
+    /** Spawn vanilla block-crack particles when blocks/shards release during physics playback. */
+    public final ValueBoolean shatterParticles = new ValueBoolean("shatter_particles", false);
+
+    /** Number of block-crack particles per burst when {@link #shatterParticles} is enabled. */
+    public final ValueInt shatterParticleCount = new ValueInt("shatter_particle_count", 4, 1, 32);
 
     /**
      * LOD cap on the PhysX bodies (tier A): only the N blocks NEAREST the point (epicenter) are
@@ -238,6 +256,7 @@ public class DestructionBoxForm extends Form
         this.add(this.physGround);
         this.add(this.physWorld);
         this.add(this.physWorldMargin);
+        this.add(this.physExplosionEnabled);
         this.add(this.physExplosionStrength);
         this.add(this.physExplosionRadius);
         this.add(this.physExplosionCone);
@@ -248,6 +267,12 @@ public class DestructionBoxForm extends Form
         this.add(this.physClusterStrength);
         this.add(this.physShatter);
         this.add(this.physShatterStrength);
+        this.add(this.preset);
+        this.add(this.fractureStyle);
+        this.add(this.shatterFade);
+        this.add(this.shatterJitter);
+        this.add(this.shatterParticles);
+        this.add(this.shatterParticleCount);
         this.add(this.physMaxBodies);
         this.add(this.hasCaptureOrigin);
         this.add(this.captureOriginX);
@@ -259,6 +284,184 @@ public class DestructionBoxForm extends Form
     protected String getDefaultDisplayName()
     {
         return "Destruction box";
+    }
+
+
+    public enum Preset
+    {
+        WHOLE_BLOCKS("Whole Blocks"),
+        SHATTER_FRACTURED("Shatter / Fractured"),
+        FRACTURED_VOXEL("Fractured Voxel"),
+        COLLAPSE("Wall Collapse"),
+        SHATTER_PARTICLES("Block Particles"),
+        CINEMATIC_BLAST("Cinematic Blast"),
+        SLOW_MO_SHATTER("Slow-Mo Shatter");
+
+        public final String label;
+
+        Preset(String label)
+        {
+            this.label = label;
+        }
+    }
+
+
+    public float effectiveExplosionStrength()
+    {
+        return this.physExplosionEnabled.get() ? this.physExplosionStrength.get() : 0F;
+    }
+
+
+    public void applyPreset(Preset preset)
+    {
+        if (preset == null)
+        {
+            return;
+        }
+
+        this.preset.set(preset.ordinal());
+        this.physicsMode.set(true);
+        this.pointMode.set(false);
+        this.physGravity.set(16F);
+        this.dirStrength.set(0F);
+        this.radialStrength.set(0F);
+        this.physExplosionCone.set(0F);
+        this.physExplosionRadius.set(10F);
+        this.shatterFade.set(false);
+
+        if (preset == Preset.WHOLE_BLOCKS)
+        {
+            this.physExplosionEnabled.set(false);
+            this.physExplosionStrength.set(0F);
+            this.physShatter.set(0F);
+            this.physShatterStrength.set(150F);
+            this.fractureStyle.set(0);
+            this.shatterJitter.set(0F);
+            this.shatterParticles.set(false);
+            this.physSupport.set(false);
+            this.physWave.set(false);
+            this.physClusterSize.set(1);
+            this.randomAmount.set(0.25F);
+            this.rotationAmount.set(0.5F);
+        }
+        else if (preset == Preset.SHATTER_FRACTURED)
+        {
+            this.physExplosionEnabled.set(false);
+            this.physExplosionStrength.set(0F);
+            this.physShatter.set(1F);
+            /* 0 = free Voronoi polyhedral shards at launch falling under gravity. */
+            this.physShatterStrength.set(0F);
+            this.fractureStyle.set(1);
+            this.shatterJitter.set(0F);
+            this.shatterParticles.set(false);
+            this.physSupport.set(false);
+            this.physWave.set(false);
+            this.physClusterSize.set(1);
+            this.randomAmount.set(0.45F);
+            this.rotationAmount.set(1F);
+        }
+        else if (preset == Preset.FRACTURED_VOXEL)
+        {
+            this.physExplosionEnabled.set(false);
+            this.physExplosionStrength.set(0F);
+            this.physShatter.set(1F);
+            this.physShatterStrength.set(0F);
+            this.fractureStyle.set(2);
+            this.shatterJitter.set(0F);
+            this.shatterParticles.set(false);
+            this.physSupport.set(false);
+            this.physWave.set(false);
+            this.physClusterSize.set(1);
+            this.randomAmount.set(0.45F);
+            this.rotationAmount.set(1F);
+        }
+        else if (preset == Preset.COLLAPSE)
+        {
+            this.physExplosionEnabled.set(false);
+            this.physExplosionStrength.set(0F);
+            this.physSupport.set(true);
+            this.physWave.set(true);
+            this.physWaveTime.set(1F);
+            this.physClusterSize.set(2);
+            this.physClusterStrength.set(25F);
+            this.randomAmount.set(0.35F);
+            this.rotationAmount.set(0.7F);
+            this.physShatter.set(0F);
+            this.physShatterStrength.set(150F);
+            this.fractureStyle.set(0);
+            this.shatterJitter.set(0F);
+            this.shatterParticles.set(false);
+        }
+        else if (preset == Preset.SHATTER_PARTICLES)
+        {
+            this.physExplosionEnabled.set(false);
+            this.physExplosionStrength.set(0F);
+            this.physShatter.set(1F);
+            this.physShatterStrength.set(0F);
+            this.fractureStyle.set(3);
+            this.shatterJitter.set(0F);
+            this.shatterParticles.set(false);
+            this.shatterParticleCount.set(4);
+            this.physSupport.set(false);
+            this.physWave.set(false);
+            this.physClusterSize.set(1);
+            this.randomAmount.set(0.65F);
+            this.rotationAmount.set(1.2F);
+        }
+        else if (preset == Preset.CINEMATIC_BLAST)
+        {
+            this.physExplosionEnabled.set(true);
+            this.physExplosionStrength.set(8F);
+            this.physExplosionRadius.set(10F);
+            this.physShatter.set(0.5F);
+            this.physShatterStrength.set(0F);
+            this.fractureStyle.set(1);
+            this.shatterJitter.set(0F);
+            this.shatterParticles.set(false);
+            this.physSupport.set(false);
+            this.physWave.set(false);
+            this.physClusterSize.set(1);
+            this.randomAmount.set(0.8F);
+            this.rotationAmount.set(1.2F);
+        }
+        else if (preset == Preset.SLOW_MO_SHATTER)
+        {
+            this.physExplosionEnabled.set(true);
+            this.physExplosionStrength.set(5F);
+            this.physExplosionRadius.set(10F);
+            this.physGravity.set(4F);
+            this.physShatter.set(0.75F);
+            this.physShatterStrength.set(0F);
+            this.fractureStyle.set(1);
+            this.shatterJitter.set(0F);
+            this.shatterParticles.set(false);
+            this.physSupport.set(false);
+            this.physWave.set(false);
+            this.physClusterSize.set(1);
+            this.randomAmount.set(0.5F);
+            this.rotationAmount.set(0.9F);
+        }
+    }
+
+
+    public static float shardJitterScale(int blockIndex, int octant, int seed, float jitter, int axis)
+    {
+        if (jitter <= 0F || octant < 0)
+        {
+            return 1F;
+        }
+
+        int h = blockIndex * 73856093 ^ octant * 19349663 ^ seed * 83492791 ^ axis * 265443576;
+
+        h ^= (h >>> 16);
+        h *= 0x7FEB352D;
+        h ^= (h >>> 15);
+        h *= 0x846CA68B;
+        h ^= (h >>> 16);
+
+        float u = ((h & 0x7FFFFFFF) / (float) 0x7FFFFFFF) * 2F - 1F;
+
+        return 1F + u * Math.min(1F, jitter) * 0.35F;
     }
 
     /** Centre of the captured blocks' bounding box (local space). */
@@ -471,7 +674,7 @@ public class DestructionBoxForm extends Form
             v.add(randomUnit(this.seed.get(), index).mul(ran));
         }
 
-        float explosion = this.physExplosionStrength.get();
+        float explosion = this.effectiveExplosionStrength();
 
         if (explosion != 0F)
         {

@@ -1394,7 +1394,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
 
             ValueMotionPath motionPath = this.getMotionPath();
 
-            if (motionPath.enabled.get() && !this.isRecording())
+            if (shouldRenderMotionPath(motionPath.enabled.get(), this.isRecording(), BBSModClient.getVideoRecorder().isRecording(), BBSRendering.isIrisShadowPass(), this.isCovered()))
             {
                 boolean pinned = this.motionPathPin.isPinned();
                 Replay replay = pinned ? this.motionPathPin.getReplay() : this.getReplay();
@@ -1420,6 +1420,12 @@ public class UIFilmController extends UIElement implements GizmoViewport
             }
         }
     }
+
+    public static boolean shouldRenderMotionPath(boolean enabled, boolean actorRecording, boolean videoRecording, boolean irisShadowPass, boolean covered)
+    {
+        return enabled && !actorRecording && !videoRecording && !irisShadowPass && !covered;
+    }
+
 
     private void renderOrbitCenterMarker(WorldRenderContext context)
     {

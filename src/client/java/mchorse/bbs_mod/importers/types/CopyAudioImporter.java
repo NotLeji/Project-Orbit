@@ -15,8 +15,8 @@ import java.io.File;
  */
 public class CopyAudioImporter implements IImporter
 {
-    /** What the game's own readers take as they are. */
-    public static final String[] EXTENSIONS = {".wav", ".ogg", ".oga"};
+    /** Audio formats BBS reads natively or via FFmpeg without forcing WAV transcoding. */
+    public static final String[] EXTENSIONS = {".wav", ".ogg", ".oga", ".opus", ".aac", ".m4a", ".mp3", ".flac"};
 
     @Override
     public IKey getName()

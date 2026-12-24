@@ -72,11 +72,12 @@ public class DestructionPhysics
 
     /** Cap shattered blocks so Jolt never allocates tens of thousands of bodies/joints on huge blasts. */
     private static final int MAX_SHATTER_BLOCKS = 400;
+    private static final int MAX_PARTICLE_BLOCKS = 120;
 
     private static final int IO_CHUNK_FLOATS = 16_384;
 
     private static final int FLOATS_PER_BLOCK = 7;
-    private static final int FILE_MAGIC = 0x58444231;
+    private static final int FILE_MAGIC = 0x58444232;
     private static final long MAX_DISK_BYTES = 2_000_000_000L;
     private static final int MIN_TEMP_ALLOCATOR_BYTES = 16 * 1024 * 1024;
     private static final int MAX_TEMP_ALLOCATOR_BYTES = 64 * 1024 * 1024;
@@ -199,7 +200,7 @@ public class DestructionPhysics
             unitOctant[i] = -1;
         }
 
-        return new Bake(count, count, unitBlock, unitOctant, 0, 0F, new float[0]);
+        return new Bake(count, count, unitBlock, unitOctant, 0, 0, 0, 0F, new float[0]);
     }
 
 
@@ -208,7 +209,7 @@ public class DestructionPhysics
      */
     public static Bake customUnitBake(int count, int[] unitBlock, byte[] unitOctant)
     {
-        return new Bake(count, unitBlock.length, unitBlock, unitOctant, 0, 0F, new float[0]);
+        return new Bake(count, unitBlock.length, unitBlock, unitOctant, 0, 0, 0, 0F, new float[0]);
     }
 
 
@@ -371,11 +372,12 @@ public class DestructionPhysics
 
             int count = input.readInt();
             int units = input.readInt();
+            int fractureStyle = input.readInt();
+            int seed = input.readInt();
             int steps = input.readInt();
             float duration = input.readFloat();
             int[] unitBlock = new int[units];
             byte[] unitOctant = new byte[units];
-
             for (int u = 0; u < units; u++)
             {
                 unitBlock[u] = input.readInt();
@@ -406,7 +408,7 @@ public class DestructionPhysics
             System.out.println("[bbsvfx] Destruction physics bake loaded from disk: " + count + " blocks (" + units + " units), "
                 + steps + " steps, " + ((System.nanoTime() - start) / 1_000_000L) + " ms");
 
-            return new Bake(count, units, unitBlock, unitOctant, steps, duration, data);
+            return new Bake(count, units, unitBlock, unitOctant, fractureStyle, seed, steps, duration, data);
         }
         catch (Exception e)
         {
@@ -427,9 +429,10 @@ public class DestructionPhysics
             out.writeInt(FILE_MAGIC);
             out.writeInt(bake.count);
             out.writeInt(bake.units);
+            out.writeInt(bake.fractureStyle);
+            out.writeInt(bake.seed);
             out.writeInt(bake.steps);
             out.writeFloat(bake.duration);
-
             for (int u = 0; u < bake.units; u++)
             {
                 out.writeInt(bake.unitBlock[u]);
@@ -514,14 +517,17 @@ public class DestructionPhysics
         int count = in.count;
         float duration = Math.max(0.5F, in.duration);
 
-        boolean[] shattered = capShattered(in.shattered, count);
+        int style = DestructionFractureMesh.clampStyle(in.fractureStyle);
+        int pieces = DestructionFractureMesh.piecesPerBlock(style);
+        int shatterCap = style == DestructionFractureMesh.STYLE_PARTICLES ? MAX_PARTICLE_BLOCKS : MAX_SHATTER_BLOCKS;
+        boolean[] shattered = capShattered(in.shattered, count, shatterCap);
         int[] firstUnit = new int[count];
         int units = 0;
 
         for (int i = 0; i < count; i++)
         {
             firstUnit[i] = units;
-            units += shattered != null && shattered[i] ? 8 : 1;
+            units += shattered != null && shattered[i] ? pieces : 1;
         }
 
         int[] unitBlock = new int[units];
@@ -531,7 +537,7 @@ public class DestructionPhysics
         {
             if (shattered != null && shattered[i])
             {
-                for (byte o = 0; o < 8; o++)
+                for (byte o = 0; o < pieces; o++)
                 {
                     unitBlock[u] = i;
                     unitOctant[u++] = o;
@@ -590,9 +596,12 @@ public class DestructionPhysics
 
             BodyInterface bodies = system.getBodyInterface();
 
-            blockShape = new BoxShape(0.5F, 0.5F, 0.5F);
-            sectorShape = new BoxShape(0.25F, 0.25F, 0.25F);
+            float sectorHalf = style == DestructionFractureMesh.STYLE_PARTICLES
+                ? 0.075F
+                : (style == DestructionFractureMesh.STYLE_OCTANT ? 0.25F : 0.20F);
 
+            blockShape = new BoxShape(0.5F, 0.5F, 0.5F);
+            sectorShape = new BoxShape(sectorHalf, sectorHalf, sectorHalf);
             if (!Float.isNaN(in.groundY))
             {
                 addStaticBox(bodies, staticIds, in.groundCx, in.groundY - 1F, in.groundCz,
@@ -623,7 +632,7 @@ public class DestructionPhysics
             record(bodies, bodyIds, data, 0, tmpPos, tmpRot);
 
             int baked = runLoop(system, bodies, temp, jobs, in, count, units, steps, dt,
-                firstUnit, unitBlock, neighbours, bodyIds, released, releasedCount,
+                firstUnit, unitBlock, unitOctant, neighbours, bodyIds, released, releasedCount,
                 joints, data, tmpPos, tmpRot, tmpVec);
 
             if (baked < steps)
@@ -636,7 +645,7 @@ public class DestructionPhysics
                 + String.format("%.1f", (baked - 1) * dt) + "s), " + (staticIds.size() - (Float.isNaN(in.groundY) ? 0 : 1))
                 + " world colliders, " + joints.size() + " joints, " + ((System.nanoTime() - start) / 1_000_000L) + " ms");
 
-            return new Bake(count, units, unitBlock, unitOctant, baked, (baked - 1) * dt, data);
+            return new Bake(count, units, unitBlock, unitOctant, style, in.seed, baked, (baked - 1) * dt, data);
         }
         finally
         {
@@ -651,6 +660,8 @@ public class DestructionPhysics
     {
         int units = unitBlock.length;
         int releasedCount = 0;
+        int style = DestructionFractureMesh.clampStyle(in.fractureStyle);
+        float[] center = new float[3];
         RVec3 pos = new RVec3();
         Vec3 tmpVec = new Vec3();
 
@@ -665,13 +676,15 @@ public class DestructionPhysics
             }
             else
             {
+                int variant = DestructionFractureMesh.variantFor(i, in.seed);
+
+                DestructionFractureMesh.unitCenter(style, variant, o, center);
                 pos.set(
-                    in.rest[i * 3] + ((o & 1) == 0 ? 0.25D : 0.75D),
-                    in.rest[i * 3 + 1] + ((o & 2) == 0 ? 0.25D : 0.75D),
-                    in.rest[i * 3 + 2] + ((o & 4) == 0 ? 0.25D : 0.75D)
+                    in.rest[i * 3] + center[0],
+                    in.rest[i * 3 + 1] + center[1],
+                    in.rest[i * 3 + 2] + center[2]
                 );
             }
-
             boolean staged = in.releaseTimes != null && in.releaseTimes[i] > 0F;
             BodyCreationSettings settings = new BodyCreationSettings(
                 o < 0 ? blockShape : sectorShape,
@@ -698,7 +711,7 @@ public class DestructionPhysics
 
             if (!staged)
             {
-                launch(bodies, id, in, i, tmpVec);
+                launch(bodies, id, in, i, o, tmpVec);
                 released[u] = true;
                 releasedCount++;
             }
@@ -708,7 +721,7 @@ public class DestructionPhysics
     }
 
 
-    private static boolean[] capShattered(boolean[] shattered, int count)
+    private static boolean[] capShattered(boolean[] shattered, int count, int maxCap)
     {
         if (shattered == null)
         {
@@ -725,7 +738,7 @@ public class DestructionPhysics
             }
         }
 
-        if (shatterCount <= MAX_SHATTER_BLOCKS)
+        if (shatterCount <= maxCap)
         {
             return shattered;
         }
@@ -733,7 +746,7 @@ public class DestructionPhysics
         boolean[] capped = new boolean[count];
         int kept = 0;
 
-        for (int i = 0; i < count && i < shattered.length && kept < MAX_SHATTER_BLOCKS; i++)
+        for (int i = 0; i < count && i < shattered.length && kept < maxCap; i++)
         {
             if (shattered[i])
             {
@@ -749,7 +762,9 @@ public class DestructionPhysics
     private static void createJoints(PhysicsSystem system, BakeInput in, int count, boolean[] shattered, int[] firstUnit,
         int[] neighbours, Body[] bodyObjs, List<JointEntry> joints)
     {
-        if (shattered != null)
+        int style = DestructionFractureMesh.clampStyle(in.fractureStyle);
+
+        if (shattered != null && in.shatterBreak > 0F && style != DestructionFractureMesh.STYLE_PARTICLES)
         {
             float breakForce = in.shatterBreak > 0F ? in.shatterBreak : Float.MAX_VALUE;
 
@@ -831,7 +846,7 @@ public class DestructionPhysics
 
 
     private static int runLoop(PhysicsSystem system, BodyInterface bodies, TempAllocator temp, JobSystem jobs,
-        BakeInput in, int count, int units, int steps, float dt, int[] firstUnit, int[] unitBlock,
+        BakeInput in, int count, int units, int steps, float dt, int[] firstUnit, int[] unitBlock, byte[] unitOctant,
         int[] neighbours, int[] bodyIds, boolean[] released, int releasedCount, List<JointEntry> joints,
         float[] data, RVec3 tmpPos, Quat tmpRot, Vec3 tmpVec)
     {
@@ -890,7 +905,7 @@ public class DestructionPhysics
                     if (!released[u] && in.releaseTimes[unitBlock[u]] <= t)
                     {
                         bodies.setMotionType(bodyIds[u], EMotionType.Dynamic, EActivation.Activate);
-                        launch(bodies, bodyIds[u], in, unitBlock[u], tmpVec);
+                        launch(bodies, bodyIds[u], in, unitBlock[u], unitOctant[u], tmpVec);
                         bodies.activateBody(bodyIds[u]);
                         released[u] = true;
                         releasedCount++;
@@ -901,7 +916,7 @@ public class DestructionPhysics
 
             if (in.anchors != null && (supportDirty || releasedThisStep))
             {
-                releasedCount += supportCheck(in, bodies, bodyIds, released, firstUnit, neighbours, reached, queue);
+                releasedCount += supportCheck(in, bodies, bodyIds, released, firstUnit, neighbours, reached, queue, tmpVec);
                 supportDirty = false;
             }
 
@@ -1140,7 +1155,7 @@ public class DestructionPhysics
 
 
     private static int supportCheck(BakeInput in, BodyInterface bodies, int[] bodyIds,
-        boolean[] released, int[] firstUnit, int[] neighbours, boolean[] reached, int[] queue)
+        boolean[] released, int[] firstUnit, int[] neighbours, boolean[] reached, int[] queue, Vec3 tmpVec)
     {
         int count = in.count;
 
@@ -1183,12 +1198,23 @@ public class DestructionPhysics
                 continue;
             }
 
-            int unitsOfBlock = in.shattered != null && in.shattered[i] ? 8 : 1;
+            int endUnit = i + 1 < count ? firstUnit[i + 1] : bodyIds.length;
 
-            for (int u = firstUnit[i]; u < firstUnit[i] + unitsOfBlock; u++)
+            for (int u = firstUnit[i]; u < endUnit; u++)
             {
                 bodies.setMotionType(bodyIds[u], EMotionType.Dynamic, EActivation.Activate);
                 bodies.activateBody(bodyIds[u]);
+                /* Collapse topple nudge so unsupported blocks buckle instead of resting in static equilibrium. */
+                float latX = (hashUnit(i, u, in.seed, 10) - 0.5F) * 2.8F;
+                float latZ = (hashUnit(i, u, in.seed, 11) - 0.5F) * 2.8F;
+                tmpVec.set(latX, -1.8F, latZ);
+                bodies.setLinearVelocity(bodyIds[u], tmpVec);
+                tmpVec.set(
+                    (hashUnit(i, u, in.seed, 12) - 0.5F) * 3.0F,
+                    (hashUnit(i, u, in.seed, 13) - 0.5F) * 2.0F,
+                    (hashUnit(i, u, in.seed, 14) - 0.5F) * 3.0F
+                );
+                bodies.setAngularVelocity(bodyIds[u], tmpVec);
                 released[u] = true;
                 releasedNow++;
             }
@@ -1198,27 +1224,76 @@ public class DestructionPhysics
     }
 
 
-    private static void launch(BodyInterface bodies, int bodyId, BakeInput in, int i, Vec3 tmpVec)
+    private static void launch(BodyInterface bodies, int bodyId, BakeInput in, int i, int octant, Vec3 tmpVec)
     {
         float vx = in.linVel[i * 3];
         float vy = in.linVel[i * 3 + 1];
         float vz = in.linVel[i * 3 + 2];
 
+        float ax = in.angVel[i * 3];
+        float ay = in.angVel[i * 3 + 1];
+        float az = in.angVel[i * 3 + 2];
+
+        if (octant >= 0 && in.shatterSpread > 0F)
+        {
+            int style = DestructionFractureMesh.clampStyle(in.fractureStyle);
+            int variant = DestructionFractureMesh.variantFor(i, in.seed);
+            float[] center = new float[3];
+
+            DestructionFractureMesh.unitCenter(style, variant, octant, center);
+
+            float sx = center[0] - 0.5F;
+            float sy = center[1] - 0.5F;
+            float sz = center[2] - 0.5F;
+            float slen = (float) Math.sqrt(sx * sx + sy * sy + sz * sz);
+
+            if (slen > 1e-4F)
+            {
+                sx /= slen;
+                sy /= slen;
+                sz /= slen;
+            }
+            else
+            {
+                sx = (hashUnit(i, octant, in.seed, 6) - 0.5F) * 2F;
+                sy = 0.25F;
+                sz = (hashUnit(i, octant, in.seed, 7) - 0.5F) * 2F;
+            }
+
+            float spread = in.shatterSpread * (style == DestructionFractureMesh.STYLE_PARTICLES ? 2.2F : 2.8F);
+
+            vx += sx * spread * (0.45F + hashUnit(i, octant, in.seed, 0));
+            vy += (sy * 0.5F + 0.1F) * spread * (0.35F + hashUnit(i, octant, in.seed, 1)) + 0.35F * in.shatterSpread;
+            vz += sz * spread * (0.45F + hashUnit(i, octant, in.seed, 2));
+
+            float spin = in.shatterSpread * (style == DestructionFractureMesh.STYLE_PARTICLES ? 7F : 5F);
+
+            ax += (hashUnit(i, octant, in.seed, 3) - 0.5F) * spin;
+            ay += (hashUnit(i, octant, in.seed, 4) - 0.5F) * spin;
+            az += (hashUnit(i, octant, in.seed, 5) - 0.5F) * spin;
+        }
         if (vx * vx + vy * vy + vz * vz > 1e-8F)
         {
             tmpVec.set(vx, vy, vz);
             bodies.setLinearVelocity(bodyId, tmpVec);
         }
 
-        float ax = in.angVel[i * 3];
-        float ay = in.angVel[i * 3 + 1];
-        float az = in.angVel[i * 3 + 2];
-
         if (ax * ax + ay * ay + az * az > 1e-8F)
         {
             tmpVec.set(ax, ay, az);
             bodies.setAngularVelocity(bodyId, tmpVec);
         }
+    }
+
+
+    private static float hashUnit(int a, int b, int seed, int channel)
+    {
+        int h = a * 374761393 + b * 668265263 + seed * 1442695041 + channel * 224682251;
+
+        h = (h ^ (h >>> 13)) * 1274126177;
+        h ^= (h >>> 16);
+
+        return (h & 0x7FFFFFFF) / 2147483648F;
     }
 
 
@@ -1297,6 +1372,9 @@ public class DestructionPhysics
         public float clusterBreak;
         public boolean[] shattered;
         public float shatterBreak;
+        public float shatterSpread;
+        public int fractureStyle;
+        public int seed;
         public float windStrength;
         public float windFrontSpeed = 25F;
         public float windDecay = 0.8F;
@@ -1317,22 +1395,25 @@ public class DestructionPhysics
         public final int units;
         public final int[] unitBlock;
         public final byte[] unitOctant;
+        public final int fractureStyle;
+        public final int seed;
         public final int steps;
         public final float duration;
         private final float[] data;
 
 
-        private Bake(int count, int units, int[] unitBlock, byte[] unitOctant, int steps, float duration, float[] data)
+        private Bake(int count, int units, int[] unitBlock, byte[] unitOctant, int fractureStyle, int seed, int steps, float duration, float[] data)
         {
             this.count = count;
             this.units = units;
             this.unitBlock = unitBlock;
             this.unitOctant = unitOctant;
+            this.fractureStyle = fractureStyle;
+            this.seed = seed;
             this.steps = steps;
             this.duration = duration;
             this.data = data;
         }
-
 
         public int floats()
         {

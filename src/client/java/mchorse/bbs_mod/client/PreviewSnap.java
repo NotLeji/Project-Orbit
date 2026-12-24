@@ -3,6 +3,7 @@ package mchorse.bbs_mod.client;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.camera.Camera;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.network.ClientNetwork;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.PlayerUtils;
 import net.minecraft.client.MinecraftClient;
@@ -18,6 +19,7 @@ public class PreviewSnap
 {
     public static double[] snapshot = null;
     public static boolean active = false;
+    private static Boolean savedClientNoGravity = null;
 
     private static double lastSnapX = Double.NaN;
     private static double lastSnapY = Double.NaN;
@@ -198,6 +200,18 @@ public class PreviewSnap
 
             active = true;
 
+            if (savedClientNoGravity == null)
+            {
+                savedClientNoGravity = player.hasNoGravity();
+            }
+
+            player.setNoGravity(true);
+            player.setVelocity(0D, 0D, 0D);
+            player.fallDistance = 0F;
+            ClientNetwork.sendSnapLock(true);
+
+            teleportToCamera(panel, panel.getCamera());
+
             teleportToCamera(panel, panel.getCamera());
         }
         catch (Throwable ignored)
@@ -246,6 +260,10 @@ public class PreviewSnap
                 return;
             }
 
+            mc.player.setNoGravity(true);
+            mc.player.setVelocity(0D, 0D, 0D);
+            mc.player.fallDistance = 0F;
+
             teleportToCamera(panel, camera);
         }
         catch (Throwable ignored)
@@ -293,6 +311,28 @@ public class PreviewSnap
             lastSnapZ = Double.NaN;
             lastSnapYaw = Float.NaN;
             lastSnapPitch = Float.NaN;
+
+            try
+            {
+                MinecraftClient mc = MinecraftClient.getInstance();
+
+                if (mc != null && mc.player != null)
+                {
+                    if (savedClientNoGravity != null)
+                    {
+                        mc.player.setNoGravity(savedClientNoGravity);
+                    }
+
+                    mc.player.setVelocity(0D, 0D, 0D);
+                    mc.player.fallDistance = 0F;
+                }
+
+                ClientNetwork.sendSnapLock(false);
+            }
+            catch (Throwable ignored)
+            {}
+
+            savedClientNoGravity = null;
         }
     }
 

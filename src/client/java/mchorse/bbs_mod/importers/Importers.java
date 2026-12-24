@@ -36,8 +36,8 @@ public class Importers
      * The audio formats the importers claim. Kept here rather than inline so the list is one
      * place to read and to test: a format nobody claims is a file the player cannot import.
      */
-    public static final String[] MPEG_AUDIO = {".mp3", ".mp4", ".m4a", ".aac", ".opus", ".wma"};
-    public static final String[] FLAC_AUDIO = {".flac"};
+    public static final String[] MPEG_AUDIO = {".wma"};
+    public static final String[] FLAC_AUDIO = {};
     public static final String[] AIFF_AUDIO = {".aiff"};
     public static final String[] IMAGE_FILTER_PATTERNS = {"*.png", "*.jpg", "*.jpeg", "*.webp", "*.gif"};
     public static final String[] AUDIO_FILTER_PATTERNS = {"*.wav", "*.ogg", "*.oga", "*.mp3", "*.mp4", "*.m4a", "*.aac", "*.opus", "*.wma", "*.flac", "*.aiff"};
@@ -53,14 +53,13 @@ public class Importers
         importers.add(new ToPNGImporter(UIKeys.IMPORTER_WEBP, ".webp"));
         /* Before the transcoders: audio the game reads as-is is copied, never re-encoded. */
         importers.add(new CopyAudioImporter());
+        importers.add(new CopyVideoImporter());
         importers.add(new ToWAVImporter(UIKeys.IMPORTER_MPEG, MPEG_AUDIO));
-        importers.add(new ToWAVImporter(UIKeys.IMPORTER_FLAC, FLAC_AUDIO));
         importers.add(new ToWAVImporter(UIKeys.IMPORTER_AIFF, AIFF_AUDIO));
         importers.add(new GIFImporter());
         importers.add(new OldSkinImporter());
         importers.add(new PNGImporter());
         importers.add(new WAVImporter());
-        importers.add(new CopyVideoImporter());
     }
 
     /**

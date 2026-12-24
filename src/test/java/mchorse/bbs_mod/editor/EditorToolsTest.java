@@ -49,6 +49,7 @@ import mchorse.bbs_mod.ui.dashboard.textures.data.TextureLayer;
 import mchorse.bbs_mod.utils.pose.Transform;
 import mchorse.bbs_mod.ui.film.controller.ReplayPlacementMath;
 import mchorse.bbs_mod.ui.film.controller.ReplayViewportMarquee;
+import mchorse.bbs_mod.ui.film.controller.UIFilmController;
 import mchorse.bbs_mod.ui.film.replays.ReplayActions;
 import mchorse.bbs_mod.ui.film.replays.ReplayFactory;
 import mchorse.bbs_mod.ui.film.replays.ReplayMultiTransform;
@@ -109,6 +110,7 @@ public class EditorToolsTest
         testTabListClose();
         testPerformanceOptimizations();
         testAudioStaleOwnerEviction();
+        testMotionPathExportHide();
         mchorse.bbs_mod.camera.clips.ProceduralShakeClipTest.main(args);
         mchorse.bbs_mod.camera.clips.ScreenClipsTest.main(args);
 
@@ -995,6 +997,18 @@ public class EditorToolsTest
         check(remainingStale.size() == 1 && remainingStale.get(0) == clipB, "Evicts remaining owner clipB when playback map empties");
         check(previous.isEmpty(), "Previous owners set is empty after evicting all clips");
     }
+
+
+    private static void testMotionPathExportHide()
+    {
+        check(!UIFilmController.shouldRenderMotionPath(true, false, true, false, false), "Motion path must hide during video export (BBSRendering.isRecording)");
+        check(!UIFilmController.shouldRenderMotionPath(true, false, false, true, false), "Motion path must hide during Iris shadow pass");
+        check(!UIFilmController.shouldRenderMotionPath(true, true, false, false, false), "Motion path must hide during actor recording");
+        check(!UIFilmController.shouldRenderMotionPath(true, false, false, false, true), "Motion path must hide when viewport is covered");
+        check(!UIFilmController.shouldRenderMotionPath(false, false, false, false, false), "Motion path must hide when disabled");
+        check(UIFilmController.shouldRenderMotionPath(true, false, false, false, false), "Motion path should render in normal editor preview");
+    }
+
 
 
     private static void check(boolean condition, String description)

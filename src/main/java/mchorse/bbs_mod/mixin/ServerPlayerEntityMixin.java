@@ -2,17 +2,33 @@ package mchorse.bbs_mod.mixin;
 
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.actions.types.item.ItemDropActionClip;
+import mchorse.bbs_mod.network.ServerNetwork;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.math.Vec3d;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(ServerPlayerEntity.class)
 public class ServerPlayerEntityMixin
 {
+    @Inject(method = "tick", at = @At("HEAD"))
+    public void onTickSnapLock(CallbackInfo info)
+    {
+        ServerPlayerEntity player = (ServerPlayerEntity) (Object) this;
+
+        if (ServerNetwork.isSnapLocked(player.getUuid()))
+        {
+            player.setNoGravity(true);
+            player.setVelocity(Vec3d.ZERO);
+            player.velocityModified = true;
+            player.fallDistance = 0F;
+        }
+    }
+
     @Inject(method = "dropItem", at = @At("RETURN"))
     public void onDropItem(CallbackInfoReturnable<ItemEntity> info)
     {

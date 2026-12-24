@@ -406,6 +406,13 @@ public class PovBodyPartGizmoDrag
 
                 MatrixStackUtils.applyTransform(handStack, sidePose);
 
+                if (isItemPoseBone(key))
+                {
+                    PovHandRenderer.applyHandObjectTransform(handStack, arm, equipProgress, swingProgress);
+
+                    return computeItemPoseMatrix(handStack.peek().getPositionMatrix(), state, handSide, ownFrame);
+                }
+
                 if (hasItem)
                 {
                     PovHandRenderer.applyHandObjectTransform(handStack, arm, equipProgress, swingProgress);
@@ -464,11 +471,62 @@ public class PovBodyPartGizmoDrag
     }
 
 
+    public static boolean isItemPoseBone(String key)
+    {
+        return resolveItemPoseHand(key) != null;
+    }
+
+
+    public static Hand resolveItemPoseHand(String key)
+    {
+        if (HandBoneUtils.VIRTUAL_MAIN_HAND_ITEM.equals(key))
+        {
+            return Hand.MAIN_HAND;
+        }
+
+        if (HandBoneUtils.VIRTUAL_OFF_HAND_ITEM.equals(key))
+        {
+            return Hand.OFF_HAND;
+        }
+
+        return null;
+    }
+
+
+    public static Matrix4f computeItemPoseMatrix(Matrix4f handBaseMatrix, HandState state, Hand hand, boolean ownFrame)
+    {
+        if (handBaseMatrix == null)
+        {
+            return null;
+        }
+
+        Matrix4f base = new Matrix4f(handBaseMatrix);
+
+        if (!ownFrame || state == null || hand == null)
+        {
+            return base;
+        }
+
+        MatrixStack stack = new MatrixStack();
+
+        MatrixStackUtils.multiply(stack, base);
+        PovItemPose.apply(stack, state, hand);
+
+        return new Matrix4f(stack.peek().getPositionMatrix());
+    }
+
     private static Hand resolveHandForBone(Form form, String key)
     {
         if (form == null || key == null || key.isEmpty())
         {
             return null;
+        }
+
+        Hand itemPoseHand = resolveItemPoseHand(key);
+
+        if (itemPoseHand != null)
+        {
+            return itemPoseHand;
         }
 
         String mainBone = HandBoneUtils.resolveMainBone(form);

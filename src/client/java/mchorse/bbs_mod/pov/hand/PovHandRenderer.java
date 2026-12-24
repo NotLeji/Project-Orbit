@@ -529,9 +529,26 @@ public class PovHandRenderer
         {
             RenderTarget target = new RenderTarget(replay, entity, exactTick, transition, paused, cameraShake);
             VertexConsumerProvider.Immediate consumers = mc.getBufferBuilders().getEntityVertexConsumers();
+            /* When World layer is off, compress depth range so hands self-depth-test in front of world blocks without wiping world depth. */
+            boolean overrideWorldDepth = stencilMap == null && !state.worldInteraction && !state.replayInteraction;
 
-            renderHandsInternal(target, state, stack, consumers, light, stencilMap);
-            consumers.draw();
+            if (overrideWorldDepth)
+            {
+                org.lwjgl.opengl.GL11.glDepthRange(0.0, 0.05);
+            }
+
+            try
+            {
+                renderHandsInternal(target, state, stack, consumers, light, stencilMap);
+                consumers.draw();
+            }
+            finally
+            {
+                if (overrideWorldDepth)
+                {
+                    org.lwjgl.opengl.GL11.glDepthRange(0.0, 1.0);
+                }
+            }
 
             if (afterRender != null)
             {
@@ -704,6 +721,8 @@ public class PovHandRenderer
         {
             String armBone = isMain ? HandBoneUtils.resolveMainBone(workingForm) : HandBoneUtils.resolveOffhandBone(workingForm);
 
+            String itemBone = PovItemPose.getVirtualBone(hand);
+
             if (!hasItem)
             {
                 renderBareArm(workingForm, armBone, stack, light, overlay, hand, arm, equipProgress, swingProgress, sidePose, state, target.transition, stencilMap);
@@ -714,6 +733,9 @@ public class PovHandRenderer
                 applyHandObjectTransform(stack, arm, equipProgress, swingProgress);
                 PovHandMatrices.putFull(armBone, stack.peek().getPositionMatrix());
                 PovHandMatrices.putOrigin(armBone, stack.peek().getPositionMatrix());
+                PovHandMatrices.putOrigin(itemBone, stack.peek().getPositionMatrix());
+                PovItemPose.apply(stack, state, hand);
+                putItemGizmoMatrix(itemBone, stack, item, isRight ? net.minecraft.client.render.model.json.ModelTransformationMode.FIRST_PERSON_RIGHT_HAND : net.minecraft.client.render.model.json.ModelTransformationMode.FIRST_PERSON_LEFT_HAND, !isRight);
                 stack.pop();
 
                 renderHeldItem(state, hand, item, equipProgress, swingProgress, viewPitchForItem(state), stack, vertexConsumers, light);
@@ -721,6 +743,13 @@ public class PovHandRenderer
             else if (armVisible)
             {
                 renderBareArm(workingForm, armBone, stack, light, overlay, hand, arm, equipProgress, swingProgress, sidePose, state, target.transition, stencilMap);
+
+                stack.push();
+                applyHandObjectTransform(stack, arm, equipProgress, swingProgress);
+                PovHandMatrices.putOrigin(itemBone, stack.peek().getPositionMatrix());
+                PovItemPose.apply(stack, state, hand);
+                putItemGizmoMatrix(itemBone, stack, item, isRight ? net.minecraft.client.render.model.json.ModelTransformationMode.FIRST_PERSON_RIGHT_HAND : net.minecraft.client.render.model.json.ModelTransformationMode.FIRST_PERSON_LEFT_HAND, !isRight);
+                stack.pop();
             }
             else
             {
@@ -728,6 +757,9 @@ public class PovHandRenderer
                 applyHandObjectTransform(stack, arm, equipProgress, swingProgress);
                 PovHandMatrices.putFull(armBone, stack.peek().getPositionMatrix());
                 PovHandMatrices.putOrigin(armBone, stack.peek().getPositionMatrix());
+                PovHandMatrices.putOrigin(itemBone, stack.peek().getPositionMatrix());
+                PovItemPose.apply(stack, state, hand);
+                putItemGizmoMatrix(itemBone, stack, item, isRight ? net.minecraft.client.render.model.json.ModelTransformationMode.FIRST_PERSON_RIGHT_HAND : net.minecraft.client.render.model.json.ModelTransformationMode.FIRST_PERSON_LEFT_HAND, !isRight);
                 stack.pop();
             }
         }
@@ -736,6 +768,30 @@ public class PovHandRenderer
             restoreSideColorOverlay(workingForm, state);
             stack.pop();
         }
+    }
+
+
+    public static void putItemGizmoMatrix(String virtualBone, MatrixStack matrices, ItemStack stack, net.minecraft.client.render.model.json.ModelTransformationMode mode, boolean leftHanded)
+    {
+        MinecraftClient mc = MinecraftClient.getInstance();
+
+        if (mc != null && stack != null && !stack.isEmpty())
+        {
+            net.minecraft.client.render.model.BakedModel model = mc.getItemRenderer().getModel(stack, null, mc.player, 0);
+            net.minecraft.client.render.model.json.Transformation displayTransform = model != null ? model.getTransformation().getTransformation(mode) : null;
+
+            if (displayTransform != null && displayTransform != net.minecraft.client.render.model.json.Transformation.IDENTITY)
+            {
+                matrices.push();
+                displayTransform.apply(leftHanded, matrices);
+                PovHandMatrices.putFull(virtualBone, matrices.peek().getPositionMatrix());
+                matrices.pop();
+
+                return;
+            }
+        }
+
+        PovHandMatrices.putFull(virtualBone, matrices.peek().getPositionMatrix());
     }
 
 

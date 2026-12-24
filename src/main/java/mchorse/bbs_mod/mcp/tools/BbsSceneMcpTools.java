@@ -53,6 +53,7 @@ import mchorse.bbs_mod.physics.ragdoll.FormRagdolls;
 import mchorse.bbs_mod.physics.structure.StructureDestruction;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.utils.StructureSaver;
+import mchorse.bbs_mod.vfx.forms.DestructionBoxForm;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
@@ -844,9 +845,17 @@ public class BbsSceneMcpTools
 
         if ("set_destruction".equals(action))
         {
+            if (form instanceof DestructionBoxForm dbf)
+            {
+                applyDestructionBoxArgs(dbf, args);
+                McpToolHelpers.saveFilm(filmId, film);
+
+                return serializePhysicsForm(form);
+            }
+
             if (!(form instanceof StructureForm))
             {
-                throw new IllegalArgumentException("set_destruction requires a StructureForm");
+                throw new IllegalArgumentException("set_destruction requires a StructureForm or DestructionBoxForm");
             }
 
             float strength = BbsAnimationMcpTools.requireFloat(args, "strength");
@@ -927,7 +936,104 @@ public class BbsSceneMcpTools
             out.addProperty("balloonInflation", bf.inflation.get());
         }
 
+        if (form instanceof DestructionBoxForm dbf)
+        {
+            JsonObject db = new JsonObject();
+            db.addProperty("preset", dbf.preset.get());
+            db.addProperty("destruction", dbf.destruction.get());
+            db.addProperty("physicsMode", dbf.physicsMode.get());
+            db.addProperty("physExplosionEnabled", dbf.physExplosionEnabled.get());
+            db.addProperty("physExplosionStrength", dbf.physExplosionStrength.get());
+            db.addProperty("physExplosionRadius", dbf.physExplosionRadius.get());
+            db.addProperty("fractureStyle", dbf.fractureStyle.get());
+            db.addProperty("shatterFade", dbf.shatterFade.get());
+            db.addProperty("shatterJitter", dbf.shatterJitter.get());
+            db.addProperty("shatterParticles", dbf.shatterParticles.get());
+            db.addProperty("shatterParticleCount", dbf.shatterParticleCount.get());
+            db.addProperty("blockCount", dbf.blocks.getList().size());
+            out.add("destructionBox", db);
+        }
+
         return out;
+    }
+
+
+    private static void applyDestructionBoxArgs(DestructionBoxForm dbf, JsonObject args)
+    {
+        if (McpToolHelpers.hasArg(args, "preset"))
+        {
+            JsonElement pe = args.get("preset");
+            DestructionBoxForm.Preset[] presets = DestructionBoxForm.Preset.values();
+
+            if (pe.isJsonPrimitive() && pe.getAsJsonPrimitive().isNumber())
+            {
+                int idx = Math.max(0, Math.min(presets.length - 1, pe.getAsInt()));
+                dbf.applyPreset(presets[idx]);
+            }
+            else
+            {
+                String name = pe.getAsString().trim();
+
+                for (DestructionBoxForm.Preset p : presets)
+                {
+                    if (p.name().equalsIgnoreCase(name) || p.label.equalsIgnoreCase(name))
+                    {
+                        dbf.applyPreset(p);
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (McpToolHelpers.hasArg(args, "destruction"))
+        {
+            dbf.destruction.set(args.get("destruction").getAsFloat());
+        }
+
+        if (McpToolHelpers.hasArg(args, "enabled"))
+        {
+            dbf.physicsMode.set(args.get("enabled").getAsBoolean());
+        }
+
+        if (McpToolHelpers.hasArg(args, "explosionEnabled"))
+        {
+            dbf.physExplosionEnabled.set(args.get("explosionEnabled").getAsBoolean());
+        }
+
+        if (McpToolHelpers.hasArg(args, "strength"))
+        {
+            dbf.physExplosionStrength.set(args.get("strength").getAsFloat());
+        }
+
+        if (McpToolHelpers.hasArg(args, "radius"))
+        {
+            dbf.physExplosionRadius.set(args.get("radius").getAsFloat());
+        }
+
+        if (McpToolHelpers.hasArg(args, "fractureStyle"))
+        {
+            dbf.fractureStyle.set(args.get("fractureStyle").getAsInt());
+        }
+
+        if (McpToolHelpers.hasArg(args, "shatterFade"))
+        {
+            dbf.shatterFade.set(args.get("shatterFade").getAsBoolean());
+        }
+
+        if (McpToolHelpers.hasArg(args, "shatterJitter"))
+        {
+            dbf.shatterJitter.set(args.get("shatterJitter").getAsFloat());
+        }
+
+        if (McpToolHelpers.hasArg(args, "shatterParticles"))
+        {
+            dbf.shatterParticles.set(args.get("shatterParticles").getAsBoolean());
+        }
+
+        if (McpToolHelpers.hasArg(args, "shatterParticleCount"))
+        {
+            dbf.shatterParticleCount.set(args.get("shatterParticleCount").getAsInt());
+        }
     }
 
 
@@ -1622,7 +1728,16 @@ public class BbsSceneMcpTools
             "damping", "number", "Damping",
             "muscles", "number", "For form_set_ragdoll: muscle strength",
             "muscleDamping", "number", "For form_set_ragdoll: muscle damping",
-            "strength", "number", "For form_set_destruction: structure strength",
+            "strength", "number", "For form_set_destruction: structure strength or DestructionBox explosion strength",
+            "preset", "string", "For form_set_destruction (DestructionBoxForm): preset name/label or index (0..6)",
+            "destruction", "number", "For form_set_destruction (DestructionBoxForm): scrub progress 0..1",
+            "explosionEnabled", "boolean", "For form_set_destruction (DestructionBoxForm): toggle radial blast impulse",
+            "radius", "number", "For form_set_destruction (DestructionBoxForm): explosion radius",
+            "fractureStyle", "integer", "For form_set_destruction (DestructionBoxForm): 0=Octant, 1=Voronoi, 2=Voxel, 3=Particles",
+            "shatterFade", "boolean", "For form_set_destruction (DestructionBoxForm): fade/shrink pieces near destruction=1",
+            "shatterJitter", "number", "For form_set_destruction (DestructionBoxForm): shard jitter 0..1",
+            "shatterParticles", "boolean", "For form_set_destruction (DestructionBoxForm): extra dust burst toggle",
+            "shatterParticleCount", "integer", "For form_set_destruction (DestructionBoxForm): dust burst count 1..32",
             "tick", "number", "Target tick for scene_step",
             "start", "number", "Bake start tick (scene_bake)",
             "end", "number", "Bake end tick (scene_bake)"

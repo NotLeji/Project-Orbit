@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.vfx.destruction;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.cubic.render.vao.ModelVAORenderer;
 import net.minecraft.client.MinecraftClient;
@@ -12,6 +13,7 @@ import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.screen.PlayerScreenHandler;
+import net.minecraft.util.math.BlockPos;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL30;
 import mchorse.bbs_mod.vfx.forms.DestructionBlock;
@@ -111,6 +113,7 @@ public class DestructionPhysVAO
         MatrixStack identity = new MatrixStack();
 
         this.unitStart = new int[bake.units + 1];
+        float[] center = new float[3];
 
         for (int u = 0; u < bake.units; u++)
         {
@@ -122,23 +125,26 @@ public class DestructionPhysVAO
 
             recorder.beginUnit();
 
-            if (oct >= 0 && DestructionSectorDraw.canDraw(block.blockState()))
+            if (oct >= 0 && DestructionSectorDraw.canDrawForStyle(block.blockState(), bake.fractureStyle))
             {
-                DestructionSectorDraw.draw(block.blockState(), block.tint.get(), oct, identity.peek(), provider, 0, 0);
-                recorder.endUnit(
-                    (oct & 1) == 0 ? 0.25F : 0.75F,
-                    (oct & 2) == 0 ? 0.25F : 0.75F,
-                    (oct & 4) == 0 ? 0.25F : 0.75F, 1F);
+                int variant = DestructionFractureMesh.variantFor(bi, bake.seed);
+
+                DestructionSectorDraw.drawStyled(block.blockState(), block.tint.get(), bake.fractureStyle, variant, oct,
+                    identity.peek(), provider, 0, 0);
+                DestructionFractureMesh.unitCenter(bake.fractureStyle, variant, oct, center);
+                recorder.endUnit(center[0], center[1], center[2], 1F);
             }
             else if (oct >= 0)
             {
                 /* Non-sliceable model: half-scale whole model, centred like the render path. */
-                DestructionBlockDraw.draw(block.blockState(), block.tint.get(), block.blockState().getRenderingSeed(new net.minecraft.util.math.BlockPos(block.x.get(), block.y.get(), block.z.get())), identity.peek(), provider, 0, 0);
-                recorder.endUnit(0.5F, 0.5F, 0.5F, 0.5F);
+                float fallbackScale = bake.fractureStyle == DestructionFractureMesh.STYLE_PARTICLES ? 0.16F : 0.5F;
+
+                DestructionBlockDraw.draw(block.blockState(), block.tint.get(), block.blockState().getRenderingSeed(new BlockPos(block.x.get(), block.y.get(), block.z.get())), identity.peek(), provider, 0, 0);
+                recorder.endUnit(0.5F, 0.5F, 0.5F, fallbackScale);
             }
             else
             {
-                DestructionBlockDraw.draw(block.blockState(), block.tint.get(), block.blockState().getRenderingSeed(new net.minecraft.util.math.BlockPos(block.x.get(), block.y.get(), block.z.get())), identity.peek(), provider, 0, 0);
+                DestructionBlockDraw.draw(block.blockState(), block.tint.get(), block.blockState().getRenderingSeed(new BlockPos(block.x.get(), block.y.get(), block.z.get())), identity.peek(), provider, 0, 0);
                 recorder.endUnit(0.5F, 0.5F, 0.5F, 1F);
             }
         }
@@ -185,13 +191,27 @@ public class DestructionPhysVAO
         this.midUvBuffer = staticBuffer(8, 2, uvs, GL15.GL_STATIC_DRAW);
         this.tangentBuffer = staticBuffer(9, 4, this.tmpTangents, GL15.GL_DYNAMIC_DRAW);
 
+        int[] lights = this.computeSmoothLights(bake, blocks);
+
+        this.lightBuffer = GL30.glGenBuffers();
+        GL30.glBindBuffer(GL15.GL_ARRAY_BUFFER, this.lightBuffer);
+        GL30.glBufferData(GL15.GL_ARRAY_BUFFER, lights, GL15.GL_STATIC_DRAW);
+        GL30.glVertexAttribIPointer(4, 2, GL15.GL_INT, 0, 0L);
+
+        GL30.glBindVertexArray(previousVao);
+    }
+
+
+    private int[] computeSmoothLights(DestructionPhysics.Bake bake, List<DestructionBlock> blocks)
+    {
         /* PER-VERTEX light captured PRE-cut (cave debris stays dark, sunlit rubble stays bright)
          * instead of the one flat sample; -1 (old saves) → sky-lit. SMOOTHED like vanilla smooth
          * lighting: each vertex averages the captured light of the 8 cells around its corner — flat
          * per-block light made the resting zone a visible PATCHWORK against the world's interpolated
          * terrain (worst under shaderpacks). */
-        it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap lightMap =
-            new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap(blocks.size() * 2);
+        Long2IntOpenHashMap lightMap = new Long2IntOpenHashMap(blocks.size() * 2);
+        int[] lights = new int[this.vertexCount * 2];
+        float[] center = new float[3];
 
         lightMap.defaultReturnValue(Integer.MIN_VALUE);
 
@@ -199,11 +219,9 @@ public class DestructionPhysVAO
         {
             if (b.light.get() >= 0)
             {
-                lightMap.put(net.minecraft.util.math.BlockPos.asLong(b.x.get(), b.y.get(), b.z.get()), b.light.get().intValue());
+                lightMap.put(BlockPos.asLong(b.x.get(), b.y.get(), b.z.get()), b.light.get().intValue());
             }
         }
-
-        int[] lights = new int[this.vertexCount * 2];
 
         for (int u = 0; u < bake.units; u++)
         {
@@ -212,24 +230,42 @@ public class DestructionPhysVAO
             int packed = block.light.get();
             int ownB = packed >= 0 ? packed & 0xFFFF : 0;
             int ownS = packed >= 0 ? (packed >> 16) & 0xFFFF : 0xF0;
-            /* Unit rest centre in form-local space. */
-            float ucx = block.x.get() + (oct >= 0 ? ((oct & 1) == 0 ? 0.25F : 0.75F) : 0.5F);
-            float ucy = block.y.get() + (oct >= 0 ? ((oct & 2) == 0 ? 0.25F : 0.75F) : 0.5F);
-            float ucz = block.z.get() + (oct >= 0 ? ((oct & 4) == 0 ? 0.25F : 0.75F) : 0.5F);
+            float ucx;
+            float ucy;
+            float ucz;
+
+            if (oct >= 0)
+            {
+                int variant = DestructionFractureMesh.variantFor(bake.unitBlock[u], bake.seed);
+
+                DestructionFractureMesh.unitCenter(bake.fractureStyle, variant, oct, center);
+                ucx = block.x.get() + center[0];
+                ucy = block.y.get() + center[1];
+                ucz = block.z.get() + center[2];
+            }
+            else
+            {
+                ucx = block.x.get() + 0.5F;
+                ucy = block.y.get() + 0.5F;
+                ucz = block.z.get() + 0.5F;
+            }
 
             for (int v = this.unitStart[u], end = this.unitStart[u + 1]; v < end; v++)
             {
                 float wx = this.localPos[v * 3] + ucx;
                 float wy = this.localPos[v * 3 + 1] + ucy;
                 float wz = this.localPos[v * 3 + 2] + ucz;
-                int sumB = 0, sumS = 0, countB = 0, countS = 0;
+                int sumB = 0;
+                int sumS = 0;
+                int countB = 0;
+                int countS = 0;
 
                 for (int c = 0; c < 8; c++)
                 {
                     int cx = (int) Math.floor(wx + ((c & 1) == 0 ? -0.5F : 0.5F) * 0.99F);
                     int cy = (int) Math.floor(wy + ((c & 2) == 0 ? -0.5F : 0.5F) * 0.99F);
                     int cz = (int) Math.floor(wz + ((c & 4) == 0 ? -0.5F : 0.5F) * 0.99F);
-                    int l = lightMap.get(net.minecraft.util.math.BlockPos.asLong(cx, cy, cz));
+                    int l = lightMap.get(BlockPos.asLong(cx, cy, cz));
 
                     if (l == Integer.MIN_VALUE)
                     {
@@ -263,12 +299,7 @@ public class DestructionPhysVAO
             }
         }
 
-        this.lightBuffer = GL30.glGenBuffers();
-        GL30.glBindBuffer(GL15.GL_ARRAY_BUFFER, this.lightBuffer);
-        GL30.glBufferData(GL15.GL_ARRAY_BUFFER, lights, GL15.GL_STATIC_DRAW);
-        GL30.glVertexAttribIPointer(4, 2, GL15.GL_INT, 0, 0L);
-
-        GL30.glBindVertexArray(previousVao);
+        return lights;
     }
 
     private static int staticBuffer(int location, int size, float[] data, int usage)

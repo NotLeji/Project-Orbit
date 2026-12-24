@@ -589,6 +589,20 @@ public class ClientNetwork
         ClientPlayNetworking.send(ServerNetwork.BufPayload.from(buf, ServerNetwork.idFor(ServerNetwork.SERVER_PLAYER_TP)));
     }
 
+    public static void sendSnapLock(boolean locked)
+    {
+        if (MinecraftClient.getInstance().getNetworkHandler() == null)
+        {
+            return;
+        }
+
+        PacketByteBuf buf = PacketByteBufs.create();
+
+        buf.writeBoolean(locked);
+
+        ClientPlayNetworking.send(ServerNetwork.BufPayload.from(buf, ServerNetwork.idFor(ServerNetwork.SERVER_PLAYER_SNAP_LOCK)));
+    }
+
     public static void sendFormTrigger(String triggerId, int type)
     {
         PacketByteBuf buf = PacketByteBufs.create();
