@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.vfx.ui;
 
 import mchorse.bbs_mod.vfx.destruction.DestructionBoxFormRenderer;
+import mchorse.bbs_mod.vfx.destruction.DestructionFractureMesh;
 import mchorse.bbs_mod.vfx.destruction.DestructionPhysics;
 
 import mchorse.bbs_mod.l10n.keys.IKey;
@@ -35,6 +36,7 @@ public class UIDestructionBoxFormPanel extends UIFormPanel<DestructionBoxForm>
     public final UIToggle physWorld;
     public final UITrackpad physWorldMargin;
     public final UIButton physRebake;
+    public final UIToggle physExplosionEnabled;
     public final UITrackpad physExplosionStrength;
     public final UITrackpad physExplosionRadius;
     public final UITrackpad physExplosionCone;
@@ -44,9 +46,11 @@ public class UIDestructionBoxFormPanel extends UIFormPanel<DestructionBoxForm>
     public final UIToggle physSupport;
     public final UITrackpad physClusterSize;
     public final UITrackpad physClusterStrength;
+    public final UIButton fractureStyle;
     public final UITrackpad physShatter;
     public final UITrackpad physShatterStrength;
     public final UITrackpad shatterJitter;
+    public final UIToggle shatterFade;
     public final UIToggle shatterParticles;
     public final UITrackpad shatterParticleCount;
     public final UITrackpad dirYaw;
@@ -130,6 +134,7 @@ public class UIDestructionBoxFormPanel extends UIFormPanel<DestructionBoxForm>
             DestructionPhysics.rebakeNonce++;
             DestructionPhysics.clearPersisted();
         });
+        this.physExplosionEnabled = new UIToggle(IKey.constant("Explosion"), (b) -> this.form.physExplosionEnabled.set(b.getValue()));
         this.physExplosionStrength = new UITrackpad((v) -> this.form.physExplosionStrength.set(v.floatValue()));
         this.physExplosionStrength.limit(0F, Float.POSITIVE_INFINITY).values(0.5F);
         this.physExplosionRadius = new UITrackpad((v) -> this.form.physExplosionRadius.set(v.floatValue()));
@@ -146,13 +151,30 @@ public class UIDestructionBoxFormPanel extends UIFormPanel<DestructionBoxForm>
         this.physClusterSize.limit(1, 8, true).increment(1);
         this.physClusterStrength = new UITrackpad((v) -> this.form.physClusterStrength.set(v.floatValue()));
         this.physClusterStrength.limit(0F, Float.POSITIVE_INFINITY).values(10F);
+        this.fractureStyle = new UIButton(IKey.constant("Style: Voronoi (Jagged)"), (b) ->
+        {
+            b.getContext().replaceContextMenu((menu) ->
+            {
+                for (int s = 0; s <= DestructionFractureMesh.STYLE_PARTICLES; s++)
+                {
+                    int styleIndex = s;
+
+                    menu.action(VfxIcons.DESTRUCTION, IKey.constant(DestructionFractureMesh.styleLabel(styleIndex)), () ->
+                    {
+                        this.form.fractureStyle.set(styleIndex);
+                        this.bbsvfx$updateFractureStyleLabel();
+                    });
+                }
+            });
+        });
         this.physShatter = new UITrackpad((v) -> this.form.physShatter.set(v.floatValue()));
         this.physShatter.limit(0F, 1F).values(0.05F);
         this.physShatterStrength = new UITrackpad((v) -> this.form.physShatterStrength.set(v.floatValue()));
         this.physShatterStrength.limit(0F, Float.POSITIVE_INFINITY).values(10F);
         this.shatterJitter = new UITrackpad((v) -> this.form.shatterJitter.set(v.floatValue()));
         this.shatterJitter.limit(0F, 1F).values(0.05F);
-        this.shatterParticles = new UIToggle(IKey.constant("Shatter particles"), (b) -> this.form.shatterParticles.set(b.getValue()));
+        this.shatterFade = new UIToggle(IKey.constant("Fade out pieces"), (b) -> this.form.shatterFade.set(b.getValue()));
+        this.shatterParticles = new UIToggle(IKey.constant("Dust burst"), (b) -> this.form.shatterParticles.set(b.getValue()));
         this.shatterParticleCount = new UITrackpad((v) -> this.form.shatterParticleCount.set(v.intValue()));
         this.shatterParticleCount.limit(1, 32, true).increment(1);
         this.dirYaw = new UITrackpad((v) -> this.form.dirYaw.set(v.floatValue()));
@@ -191,46 +213,25 @@ public class UIDestructionBoxFormPanel extends UIFormPanel<DestructionBoxForm>
         this.count = UI.label(IKey.constant(""));
         this.physStatus = UI.label(IKey.constant(""));
 
+        this.initSections();
+        this.bbsvfx$rebuildOptions();
+    }
+
+
+    private void initSections()
+    {
         UIButton presetBtn = VfxUI.tip(new UIButton(IKey.constant("Preset..."), (b) ->
         {
             b.getContext().replaceContextMenu((menu) ->
             {
                 for (DestructionBoxForm.Preset preset : DestructionBoxForm.Preset.values())
                 {
-                    menu.action(VfxIcons.DESTRUCTION, IKey.constant(preset.label), () ->
+                    menu.action(preset == DestructionBoxForm.Preset.CINEMATIC_BLAST ? VfxIcons.EXPLOSION : VfxIcons.DESTRUCTION, IKey.constant(preset.label), () ->
                     {
                         this.form.applyPreset(preset);
                         this.startEdit(this.form);
                     });
                 }
-                menu.action(VfxIcons.DESTRUCTION, IKey.constant("Wall Collapse"), () ->
-                {
-                    this.form.physicsMode.set(true);
-                    this.form.pointMode.set(false);
-                    this.form.physExplosionStrength.set(4F);
-                    this.form.physSupport.set(true);
-                    this.form.physClusterSize.set(2);
-                    this.form.physShatter.set(0F);
-                    this.startEdit(this.form);
-                });
-                menu.action(VfxIcons.EXPLOSION, IKey.constant("Cinematic Blast"), () ->
-                {
-                    this.form.physicsMode.set(true);
-                    this.form.pointMode.set(false);
-                    this.form.physExplosionStrength.set(18F);
-                    this.form.physExplosionRadius.set(10F);
-                    this.form.physShatter.set(0.35F);
-                    this.startEdit(this.form);
-                });
-                menu.action(VfxIcons.DESTRUCTION, IKey.constant("Slow-Mo Shatter"), () ->
-                {
-                    this.form.physicsMode.set(true);
-                    this.form.pointMode.set(false);
-                    this.form.physGravity.set(4F);
-                    this.form.physExplosionStrength.set(9F);
-                    this.form.physShatter.set(0.5F);
-                    this.startEdit(this.form);
-                });
             });
         }), "Apply a ready-made destruction preset");
 
@@ -252,6 +253,7 @@ public class UIDestructionBoxFormPanel extends UIFormPanel<DestructionBoxForm>
             VfxUI.tip(this.physWorld, "Collide with real world terrain"),
             UI.label(IKey.constant("World margin (0 = auto)")), VfxUI.tip(this.physWorldMargin, "Extra collider scan radius"));
         this.explosionSection = VfxUI.section("Explosion", false,
+            VfxUI.tip(this.physExplosionEnabled, "Enable radial blast impulse (off = gravity crumble)"),
             ((UIDestructionBoxForm) this.editor).explosionGizmo(),
             UI.label(IKey.constant("Strength")), VfxUI.tip(this.physExplosionStrength, "Radial blast impulse"),
             UI.row(
@@ -264,13 +266,15 @@ public class UIDestructionBoxFormPanel extends UIFormPanel<DestructionBoxForm>
             VfxUI.tip(this.physInvertOrder, "Release farthest blocks first"),
             VfxUI.tip(this.physSupport, "Drop unsupported overhangs automatically"));
         this.fractureSection = VfxUI.section("Fracture", false,
+            UI.label(IKey.constant("Fracture style")), VfxUI.tip(this.fractureStyle, "Sub-block geometry: Octant, Voronoi shards, Voxel rubble, or 3D Pebble Particles"),
             UI.label(IKey.constant("Cluster size (1 = off)")), VfxUI.tip(this.physClusterSize, "Glue neighboring blocks into chunks"),
             UI.label(IKey.constant("Cluster strength (0 = unbreakable)")), VfxUI.tip(this.physClusterStrength, "Break force for clusters"),
-            UI.label(IKey.constant("Sub-block shatter (0..1 of radius)")), VfxUI.tip(this.physShatter, "Split core blocks into 8 octants"),
-            UI.label(IKey.constant("Shatter strength")), VfxUI.tip(this.physShatterStrength, "Octant glue break force"),
-            UI.label(IKey.constant("Fracture jitter")), VfxUI.tip(this.shatterJitter, "Irregular shard proportions (0 = cubes, 1 = jagged)"),
-            VfxUI.tip(this.shatterParticles, "Spawn block-crack particles on shard release"),
-            UI.label(IKey.constant("Particle count")), VfxUI.tip(this.shatterParticleCount, "Particles spawned per released shard"));
+            UI.label(IKey.constant("Sub-block shatter (0..1 of radius)")), VfxUI.tip(this.physShatter, "Fraction of blast radius to fracture into sub-block pieces"),
+            UI.label(IKey.constant("Shatter strength")), VfxUI.tip(this.physShatterStrength, "Sub-block glue break force (0 = free immediately)"),
+            UI.label(IKey.constant("Fracture jitter")), VfxUI.tip(this.shatterJitter, "Optional scale jitter for non-particle shards"),
+            VfxUI.tip(this.shatterFade, "Shrink/fade pieces near destruction = 1 (off = stay on floor)"),
+            VfxUI.tip(this.shatterParticles, "Spawn extra vanilla block-crack dust particles on release"),
+            UI.label(IKey.constant("Dust count")), VfxUI.tip(this.shatterParticleCount, "Extra dust particles spawned per released piece"));
         this.directionSection = VfxUI.section("Direction / radial", false,
             UI.label(IKey.constant("Direction yaw / pitch")),
             UI.row(
@@ -286,8 +290,6 @@ public class UIDestructionBoxFormPanel extends UIFormPanel<DestructionBoxForm>
         this.rotationSection = VfxUI.section("Rotation", false, this.rotationAmount);
         this.blocksSection = VfxUI.section("Blocks (debug)", false, this.count,
             UI.label(IKey.constant("Cube size")), this.fillSize, this.fillTest, this.clear);
-
-        this.bbsvfx$rebuildOptions();
     }
 
     /** (Re)build the option list for the current mode — the inactive modes' sections are left out entirely. */
@@ -330,6 +332,15 @@ public class UIDestructionBoxFormPanel extends UIFormPanel<DestructionBoxForm>
     private void bbsvfx$updateCount()
     {
         this.count.label = IKey.constant(this.form.blocks.getList().size() + " blocks");
+    }
+
+
+    private void bbsvfx$updateFractureStyleLabel()
+    {
+        if (this.form != null)
+        {
+            this.fractureStyle.label = IKey.constant(DestructionFractureMesh.styleLabel(this.form.fractureStyle.get()));
+        }
     }
 
     /**
@@ -427,6 +438,7 @@ public class UIDestructionBoxFormPanel extends UIFormPanel<DestructionBoxForm>
         this.physGround.setValue(form.physGround.get());
         this.physWorld.setValue(form.physWorld.get());
         this.physWorldMargin.setValue(form.physWorldMargin.get());
+        this.physExplosionEnabled.setValue(form.physExplosionEnabled.get());
         this.physExplosionStrength.setValue(form.physExplosionStrength.get());
         this.physExplosionRadius.setValue(form.physExplosionRadius.get());
         this.physExplosionCone.setValue(form.physExplosionCone.get());
@@ -439,8 +451,10 @@ public class UIDestructionBoxFormPanel extends UIFormPanel<DestructionBoxForm>
         this.physShatter.setValue(form.physShatter.get());
         this.physShatterStrength.setValue(form.physShatterStrength.get());
         this.shatterJitter.setValue(form.shatterJitter.get());
+        this.shatterFade.setValue(form.shatterFade.get());
         this.shatterParticles.setValue(form.shatterParticles.get());
         this.shatterParticleCount.setValue(form.shatterParticleCount.get());
+        this.bbsvfx$updateFractureStyleLabel();
         this.dirYaw.setValue(form.dirYaw.get());
         this.dirPitch.setValue(form.dirPitch.get());
         this.dirStrength.setValue(form.dirStrength.get());

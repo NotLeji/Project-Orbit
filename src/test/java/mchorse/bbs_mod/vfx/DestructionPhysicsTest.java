@@ -152,25 +152,55 @@ public class DestructionPhysicsTest
 
         form.applyPreset(DestructionBoxForm.Preset.SHATTER_FRACTURED);
 
-        if (!form.physicsMode.get() || Math.abs(form.physShatter.get() - 1.0F) > 1e-4F || form.shatterJitter.get() <= 0F)
+        if (!form.physicsMode.get() || Math.abs(form.physShatter.get() - 1.0F) > 1e-4F || form.fractureStyle.get() != 1 || form.shatterFade.get())
         {
-            throw new AssertionError("SHATTER_FRACTURED preset must enable physicsMode, physShatter=1.0F, and shatterJitter>0");
+            throw new AssertionError("SHATTER_FRACTURED preset must enable physicsMode, physShatter=1.0F, fractureStyle=Voronoi(1), and shatterFade=false");
+        }
+
+        form.applyPreset(DestructionBoxForm.Preset.FRACTURED_VOXEL);
+
+        if (!form.physicsMode.get() || Math.abs(form.physShatter.get() - 1.0F) > 1e-4F || form.fractureStyle.get() != 2 || form.shatterFade.get())
+        {
+            throw new AssertionError("FRACTURED_VOXEL preset must enable physicsMode, physShatter=1.0F, fractureStyle=Voxel(2), and shatterFade=false");
         }
 
         form.applyPreset(DestructionBoxForm.Preset.COLLAPSE);
 
-        if (!form.physicsMode.get() || !form.physSupport.get() || !form.physWave.get() || form.physExplosionStrength.get() > 5F)
+        if (!form.physicsMode.get() || !form.physSupport.get() || !form.physWave.get() || form.effectiveExplosionStrength() > 0F)
         {
-            throw new AssertionError("COLLAPSE preset must enable physSupport + physWave with low explosion strength");
+            throw new AssertionError("COLLAPSE preset must enable physSupport + physWave with explosion disabled");
         }
 
         form.applyPreset(DestructionBoxForm.Preset.SHATTER_PARTICLES);
 
-        if (!form.shatterParticles.get() || form.shatterParticleCount.get() < 1 || form.physShatter.get() < 0.99F)
+        if (form.fractureStyle.get() != 3 || form.physShatter.get() < 0.99F || form.shatterFade.get())
         {
-            throw new AssertionError("SHATTER_PARTICLES preset must enable shatterParticles and physShatter");
+            throw new AssertionError("SHATTER_PARTICLES preset must use fractureStyle=Particles(3), physShatter=1.0F, and shatterFade=false");
         }
 
+        if (!form.preset.isVisible() || !form.physExplosionEnabled.isVisible() || !form.fractureStyle.isVisible()
+            || !form.shatterFade.isVisible() || !form.shatterJitter.isVisible()
+            || !form.shatterParticles.isVisible() || !form.shatterParticleCount.isVisible())
+        {
+            throw new AssertionError("New DestructionBoxForm settings must remain visible for keyframe tracks");
+        }
+
+        for (int v = 0; v < mchorse.bbs_mod.vfx.destruction.DestructionFractureMesh.VARIANT_COUNT; v++)
+        {
+            for (int p = 0; p < mchorse.bbs_mod.vfx.destruction.DestructionFractureMesh.PARTICLE_COUNT; p++)
+            {
+                mchorse.bbs_mod.vfx.destruction.DestructionFractureMesh.ParticlePebble pebble =
+                    mchorse.bbs_mod.vfx.destruction.DestructionFractureMesh.particlePebble(v, p);
+
+                if (pebble.size < 0.119F || pebble.size > 0.201F
+                    || pebble.uvA0 < 0F || pebble.uvB0 < 0F
+                    || pebble.uvA0 + pebble.size > 1.001F || pebble.uvB0 + pebble.size > 1.001F)
+                {
+                    throw new AssertionError("Particle pebble UV/size out of bounds: size=" + pebble.size
+                        + " uvA0=" + pebble.uvA0 + " uvB0=" + pebble.uvB0);
+                }
+            }
+        }
         float j0 = DestructionBoxForm.shardJitterScale(0, 0, 42, 0.35F, 0);
         float j0Repeat = DestructionBoxForm.shardJitterScale(0, 0, 42, 0.35F, 0);
         float j1 = DestructionBoxForm.shardJitterScale(0, 1, 42, 0.35F, 0);
@@ -231,6 +261,45 @@ public class DestructionPhysicsTest
             if (bake == null || bake.units != 64)
             {
                 throw new AssertionError("Expected 8 blocks * 8 octants = 64 shattered shard units, got " + (bake == null ? "null" : bake.units));
+            }
+
+            /* Verify Voronoi (style=1) and Particles (style=3, 27 pebbles/block) simulate and drop under gravity. */
+            DestructionPhysics.BakeInput pIn = new DestructionPhysics.BakeInput();
+
+            pIn.count = 1;
+            pIn.rest = new int[] {0, 2, 0};
+            pIn.linVel = new float[3];
+            pIn.angVel = new float[3];
+            pIn.duration = 1.0F;
+            pIn.gravity = 16F;
+            pIn.friction = 0.6F;
+            pIn.restitution = 0.1F;
+            pIn.groundY = 0F;
+            pIn.groundCx = 0.5F;
+            pIn.groundCz = 0.5F;
+            pIn.worldBoxes = new float[0];
+            pIn.shattered = new boolean[] {true};
+            pIn.fractureStyle = 3;
+            pIn.shatterBreak = 0F;
+            pIn.shatterSpread = 0.45F;
+
+            DestructionPhysics.Bake pBake = DestructionPhysics.simulateForTest(pIn);
+
+            if (pBake == null || pBake.units != 27 || pBake.fractureStyle != 3)
+            {
+                throw new AssertionError("Expected 1 block * 27 pebble particles = 27 units, got " + (pBake == null ? "null" : pBake.units));
+            }
+
+            org.joml.Vector3f pos0 = new org.joml.Vector3f();
+            org.joml.Vector3f pos1 = new org.joml.Vector3f();
+            org.joml.Quaternionf rot = new org.joml.Quaternionf();
+
+            pBake.sample(0, 0F, pos0, rot);
+            pBake.sample(0, 1F, pos1, rot);
+
+            if (pos1.y >= pos0.y - 0.5F)
+            {
+                throw new AssertionError("Expected particle pebble to fall under gravity, startY=" + pos0.y + ", endY=" + pos1.y);
             }
         }
     }

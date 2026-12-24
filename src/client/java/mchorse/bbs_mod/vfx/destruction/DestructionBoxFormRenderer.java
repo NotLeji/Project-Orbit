@@ -448,6 +448,8 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
 
         /* Pass 1: sample the bake (or the rest pose while the worker is still simulating); per-block
          * progress (any unit moved) feeds the culling test. */
+        float[] unitCenter = new float[3];
+
         for (int u = 0; u < unitCount; u++)
         {
             int bi = bake != null ? bake.unitBlock[u] : u;
@@ -455,9 +457,25 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
             DestructionBlock block = blocks.get(bi);
             int o = u * 7;
 
-            float rx = block.x.get() + (oct < 0 ? 0.5F : (oct & 1) == 0 ? 0.25F : 0.75F);
-            float ry = block.y.get() + (oct < 0 ? 0.5F : (oct & 2) == 0 ? 0.25F : 0.75F);
-            float rz = block.z.get() + (oct < 0 ? 0.5F : (oct & 4) == 0 ? 0.25F : 0.75F);
+            float rx;
+            float ry;
+            float rz;
+
+            if (oct < 0 || bake == null)
+            {
+                rx = block.x.get() + 0.5F;
+                ry = block.y.get() + 0.5F;
+                rz = block.z.get() + 0.5F;
+            }
+            else
+            {
+                int variant = DestructionFractureMesh.variantFor(bi, bake.seed);
+
+                DestructionFractureMesh.unitCenter(bake.fractureStyle, variant, oct, unitCenter);
+                rx = block.x.get() + unitCenter[0];
+                ry = block.y.get() + unitCenter[1];
+                rz = block.z.get() + unitCenter[2];
+            }
 
             if (bake == null)
             {
@@ -507,7 +525,7 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
             {
                 this.color.set(context.color);
                 FormColorBlend.blend(this.color, this.blockForm.color.get());
-                float[] shardScale = this.buildShardScaleArray(bake, unitCount);
+                float[] shardScale = this.buildShardScaleArray(bake, unitCount, t);
 
                 vaoPath.render(this.physPose, shardScale, unitCount, stack, this.color.r, this.color.g, this.color.b, this.color.a,
                     context.light, context.overlay);
@@ -565,28 +583,25 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
             /* Per-block light captured pre-cut; -1 = old save → the single actor sample. */
             int bLight = block.light.get() >= 0 ? block.light.get() : light;
 
-            if (oct >= 0 && DestructionSectorDraw.canDraw(block.blockState()))
+            int style = bake != null ? bake.fractureStyle : this.form.fractureStyle.get();
+
+            if (oct >= 0 && DestructionSectorDraw.canDrawForStyle(block.blockState(), style))
             {
-                /* Honest sector: move to BLOCK-space origin (the unit centre is the octant centre) and
-                 * emit the octant's UV-cropped piece of the block's own texture. */
-                float jitter = this.physSrc.shatterJitter.get();
-
-                if (jitter > 0.001F && this.physUnitMoved[u])
+                int bakeSeed = bake != null ? bake.seed : this.physSrc.seed.get();
+                int variant = DestructionFractureMesh.variantFor(bi, bakeSeed);
+                float jitter = this.form.shatterJitter.get();
+                if (jitter > 0.001F && this.physUnitMoved[u] && style != DestructionFractureMesh.STYLE_PARTICLES)
                 {
-                    int s = this.physSrc.seed.get();
-
                     stack.scale(
-                        DestructionBoxForm.shardJitterScale(bi, oct, s, jitter, 0),
-                        DestructionBoxForm.shardJitterScale(bi, oct, s, jitter, 1),
-                        DestructionBoxForm.shardJitterScale(bi, oct, s, jitter, 2)
+                        DestructionBoxForm.shardJitterScale(bi, oct, bakeSeed, jitter, 0),
+                        DestructionBoxForm.shardJitterScale(bi, oct, bakeSeed, jitter, 1),
+                        DestructionBoxForm.shardJitterScale(bi, oct, bakeSeed, jitter, 2)
                     );
                 }
 
-                stack.translate(
-                    -((oct & 1) == 0 ? 0.25F : 0.75F),
-                    -((oct & 2) == 0 ? 0.25F : 0.75F),
-                    -((oct & 4) == 0 ? 0.25F : 0.75F));
-                DestructionSectorDraw.draw(block.blockState(), block.tint.get(), oct, stack.peek(), consumers, bLight, overlay);
+                DestructionFractureMesh.unitCenter(style, variant, oct, unitCenter);
+                stack.translate(-unitCenter[0], -unitCenter[1], -unitCenter[2]);
+                DestructionSectorDraw.drawStyled(block.blockState(), block.tint.get(), style, variant, oct, stack.peek(), consumers, bLight, overlay);
                 stack.pop();
 
                 continue;
@@ -594,9 +609,10 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
 
             if (oct >= 0)
             {
-                /* Fallback for non-full-cube models: the whole block model at half scale. The scale
-                 * also halves the -0.5 centring offset below. */
-                stack.scale(0.5F, 0.5F, 0.5F);
+                /* Fallback for non-full-cube models: scaled whole block model. */
+                float fallbackScale = bake != null && bake.fractureStyle == DestructionFractureMesh.STYLE_PARTICLES ? 0.16F : 0.5F;
+
+                stack.scale(fallbackScale, fallbackScale, fallbackScale);
             }
 
             stack.translate(-0.5F, -0.5F, -0.5F);
@@ -631,11 +647,12 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
     private DestructionPhysics.Bake fxBake;
     private int[] fxFirstUnit;
 
-    private float[] buildShardScaleArray(DestructionPhysics.Bake bake, int unitCount)
+    private float[] buildShardScaleArray(DestructionPhysics.Bake bake, int unitCount, float t)
     {
-        float jitter = this.physSrc.shatterJitter.get();
+        float jitter = this.form.shatterJitter.get();
+        boolean fade = this.form.shatterFade.get();
 
-        if (jitter <= 0.001F || bake == null)
+        if ((!fade && jitter <= 0.001F) || bake == null)
         {
             return null;
         }
@@ -646,6 +663,19 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
         }
 
         int s = this.physSrc.seed.get();
+        float lifeFade = 1F;
+
+        if (fade)
+        {
+            float progress = Math.max(0F, Math.min(1F, t));
+
+            if (progress > 0.70F)
+            {
+                lifeFade = Math.max(0.01F, 1F - (progress - 0.70F) / 0.30F);
+            }
+        }
+
+        boolean isParticles = bake.fractureStyle == DestructionFractureMesh.STYLE_PARTICLES;
 
         for (int u = 0; u < unitCount; u++)
         {
@@ -653,7 +683,15 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
 
             if (oct >= 0 && this.physUnitMoved[u])
             {
-                this.physShardScale[u] = DestructionBoxForm.shardJitterScale(bake.unitBlock[u], oct, s, jitter, 0);
+                float base = (!isParticles && jitter > 0.001F)
+                    ? DestructionBoxForm.shardJitterScale(bake.unitBlock[u], oct, s, jitter, 0)
+                    : 1F;
+
+                this.physShardScale[u] = base * lifeFade;
+            }
+            else if (fade && this.physUnitMoved[u])
+            {
+                this.physShardScale[u] = lifeFade;
             }
             else
             {
@@ -878,7 +916,7 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
     /** Bump when BAKE-AFFECTING logic changes (unit layout, shatter selection, collider building...) —
      *  the content key can't see code, so a stale PERSISTED bake would otherwise resurrect the old
      *  behaviour (e.g. pre-gate trapdoor shatter duplicates surviving the non-full-cube fix). */
-    private static final int BAKE_LOGIC_VERSION = 7;
+    private static final int BAKE_LOGIC_VERSION = 11;
 
     private long physKey(List<DestructionBlock> blocks, boolean withWorld, FormRenderingContext context)
     {
@@ -916,7 +954,7 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
         h = h * 31 + (withWorld ? 1 : 0);
         h = h * 31 + DestructionPhysics.rebakeNonce;
 
-        float explosion = this.physSrc.physExplosionStrength.get();
+        float explosion = this.form.physExplosionEnabled.get() ? this.physSrc.physExplosionStrength.get() : 0F;
         boolean wave = this.physSrc.physWave.get();
 
         h = h * 31 + Float.floatToIntBits(explosion);
@@ -938,6 +976,7 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
 
         if (shatter > 0F)
         {
+            h = h * 31 + this.form.fractureStyle.get();
             h = h * 31 + Float.floatToIntBits(this.physSrc.physShatterStrength.get());
             h = h * 31 + Float.floatToIntBits(this.physSrc.physExplosionRadius.get());
         }
@@ -1211,7 +1250,7 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
         h = h * 31 + Float.floatToIntBits(this.physSrc.radialStrength.get());
         h = h * 31 + Float.floatToIntBits(this.physSrc.randomAmount.get());
         h = h * 31 + Float.floatToIntBits(this.physSrc.rotationAmount.get());
-        h = h * 31 + Float.floatToIntBits(this.physSrc.physExplosionStrength.get());
+        h = h * 31 + Float.floatToIntBits(this.physSrc.effectiveExplosionStrength());
         h = h * 31 + Float.floatToIntBits(this.physSrc.physExplosionRadius.get());
         h = h * 31 + Float.floatToIntBits(this.physSrc.physExplosionCone.get());
         h = h * 31 + Float.floatToIntBits(this.physSrc.pointX.get());
@@ -1364,14 +1403,14 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
             boolean[] shattered = new boolean[count];
             boolean any = false;
 
+            int style = DestructionFractureMesh.clampStyle(this.form.fractureStyle.get());
+
             for (int i = 0; i < count && budget > 0; i++)
             {
                 float d = new Vector3f(input.rest[i * 3] + 0.5F, input.rest[i * 3 + 1] + 0.5F, input.rest[i * 3 + 2] + 0.5F).distance(point);
 
-                /* Only blocks whose sectors can be honestly UV-cropped (full cubes) shatter — anything
-                 * else (trapdoors, slabs, stairs) hit the half-scale whole-model fallback, which reads
-                 * as the block DUPLICATED into identical mini copies (tester report). They stay whole. */
-                if (d < radius && DestructionSectorDraw.canDraw(blocks.get(i).state.get()))
+                /* Octant style requires full-cube faces; Voronoi/Voxel/Particles also support non-full blocks via particle sprite fallback. */
+                if (d < radius && DestructionSectorDraw.canDrawForStyle(blocks.get(i).state.get(), style))
                 {
                     shattered[i] = true;
                     any = true;
@@ -1387,7 +1426,14 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
             if (any)
             {
                 input.shattered = shattered;
+                boolean hasExplosion = this.form.physExplosionEnabled.get() && this.physSrc.physExplosionStrength.get() > 0F;
+
+                input.fractureStyle = style;
                 input.shatterBreak = this.physSrc.physShatterStrength.get();
+                input.seed = this.physSrc.seed.get();
+                input.shatterSpread = style == DestructionFractureMesh.STYLE_PARTICLES
+                    ? (hasExplosion ? 0.85F : 0.45F)
+                    : (this.physSrc.physShatterStrength.get() <= 0F ? (hasExplosion ? 0.55F : 0.25F) : 0.20F);
             }
         }
 
@@ -1464,16 +1510,29 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
             /* Support-only: the initial damage is the explosion radius (knocked out at t=0); everything
              * else stays intact until the connectivity check finds it unsupported. */
             Vector3f point = this.physSrc.point();
-            float explosion = this.physSrc.physExplosionStrength.get();
+            float explosion = this.physSrc.effectiveExplosionStrength();
             float radius = Math.max(1F, this.physSrc.physExplosionRadius.get());
 
             input.releaseTimes = new float[count];
 
+            boolean anyInRadius = false;
+
             for (int i = 0; i < count; i++)
             {
                 float d = new Vector3f(input.rest[i * 3] + 0.5F, input.rest[i * 3 + 1] + 0.5F, input.rest[i * 3 + 2] + 0.5F).distance(point);
+                boolean releaseNow = d < radius;
 
-                input.releaseTimes[i] = explosion > 0F && d < radius ? 0F : Float.POSITIVE_INFINITY;
+                input.releaseTimes[i] = releaseNow ? 0F : Float.POSITIVE_INFINITY;
+
+                if (releaseNow)
+                {
+                    anyInRadius = true;
+                }
+            }
+
+            if (explosion <= 0F && !anyInRadius)
+            {
+                java.util.Arrays.fill(input.releaseTimes, 0F);
             }
         }
 
@@ -1647,7 +1706,7 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
         }
 
         float speed = this.physSrc.dirStrength.get() + this.physSrc.radialStrength.get()
-            + this.physSrc.randomAmount.get() + this.physSrc.physExplosionStrength.get();
+            + this.physSrc.randomAmount.get() + this.physSrc.effectiveExplosionStrength();
 
         /* The wind's net velocity kick (impulse ≈ strength × decay) + the ambient push carry debris
          * well past the impulse-only estimate. */

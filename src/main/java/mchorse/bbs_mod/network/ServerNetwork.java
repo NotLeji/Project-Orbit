@@ -101,6 +101,32 @@ public class ServerNetwork
     public static final Identifier SERVER_APPLY_FILM_PLAYER_SETTINGS = Identifier.of(BBSMod.MOD_ID, "s14");
     public static final Identifier SERVER_SAVE_STRUCTURE = Identifier.of(BBSMod.MOD_ID, "s15");
     public static final Identifier SERVER_CUT_STRUCTURE = Identifier.of(BBSMod.MOD_ID, "s16");
+    public static final Identifier SERVER_PLAYER_SNAP_LOCK = Identifier.of(BBSMod.MOD_ID, "s17");
+
+    private static final java.util.Map<java.util.UUID, Boolean> SNAP_LOCKS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    public static boolean isSnapLocked(java.util.UUID uuid)
+    {
+        return uuid != null && SNAP_LOCKS.containsKey(uuid);
+    }
+
+    public static void releaseSnapLock(ServerPlayerEntity player)
+    {
+        if (player == null)
+        {
+            return;
+        }
+
+        Boolean previous = SNAP_LOCKS.remove(player.getUuid());
+
+        if (previous != null)
+        {
+            player.setNoGravity(previous);
+            player.setVelocity(net.minecraft.util.math.Vec3d.ZERO);
+            player.velocityModified = true;
+            player.fallDistance = 0F;
+        }
+    }
 
     private static ServerPacketCrusher crusher = new ServerPacketCrusher();
 
@@ -142,6 +168,7 @@ public class ServerNetwork
         registerC2S(SERVER_APPLY_FILM_PLAYER_SETTINGS);
         registerC2S(SERVER_SAVE_STRUCTURE);
         registerC2S(SERVER_CUT_STRUCTURE);
+        registerC2S(SERVER_PLAYER_SNAP_LOCK);
 
         registerS2C(CLIENT_CLICKED_MODEL_BLOCK_PACKET);
         registerS2C(CLIENT_PLAYER_FORM_PACKET);
@@ -180,6 +207,7 @@ public class ServerNetwork
         ServerPlayNetworking.registerGlobalReceiver(idFor(SERVER_APPLY_FILM_PLAYER_SETTINGS), (payload, context) -> handleApplyFilmPlayerSettings(context.server(), context.player(), payload.asPacketByteBuf()));
         ServerPlayNetworking.registerGlobalReceiver(idFor(SERVER_SAVE_STRUCTURE), (payload, context) -> handleSaveStructure(context.server(), context.player(), payload.asPacketByteBuf()));
         ServerPlayNetworking.registerGlobalReceiver(idFor(SERVER_CUT_STRUCTURE), (payload, context) -> handleCutStructure(context.server(), context.player(), payload.asPacketByteBuf()));
+        ServerPlayNetworking.registerGlobalReceiver(idFor(SERVER_PLAYER_SNAP_LOCK), (payload, context) -> handleSnapLock(context.server(), context.player(), payload.asPacketByteBuf()));
     }
 
     public record BufPayload(byte[] data, CustomPayload.Id<BufPayload> id) implements CustomPayload
@@ -696,6 +724,40 @@ public class ServerNetwork
             player.setHeadYaw(yaw);
             player.setBodyYaw(bodyYaw);
             player.setPitch(pitch);
+
+            if (isSnapLocked(player.getUuid()))
+            {
+                player.setNoGravity(true);
+                player.setVelocity(net.minecraft.util.math.Vec3d.ZERO);
+                player.velocityModified = true;
+                player.fallDistance = 0F;
+            }
+        });
+    }
+
+    private static void handleSnapLock(MinecraftServer server, ServerPlayerEntity player, PacketByteBuf buf)
+    {
+        if (!PermissionUtils.arePanelsAllowed(server, player))
+        {
+            return;
+        }
+
+        boolean locked = buf.readBoolean();
+
+        server.execute(() ->
+        {
+            if (locked)
+            {
+                SNAP_LOCKS.putIfAbsent(player.getUuid(), player.hasNoGravity());
+                player.setNoGravity(true);
+                player.setVelocity(net.minecraft.util.math.Vec3d.ZERO);
+                player.velocityModified = true;
+                player.fallDistance = 0F;
+            }
+            else
+            {
+                releaseSnapLock(player);
+            }
         });
     }
 

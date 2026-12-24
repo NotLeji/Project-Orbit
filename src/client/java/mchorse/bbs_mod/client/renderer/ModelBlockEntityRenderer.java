@@ -116,15 +116,10 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
     @Override
     public boolean rendersOutsideBoundingBox(ModelBlockEntity blockEntity)
     {
-        ModelProperties properties = blockEntity.getProperties();
-        Form form = properties.getForm();
-
-        if (properties.isGlobal() || exceedsUnitBlock(form) || isTransformOversized(properties.getTransform()))
-        {
-            return true;
-        }
-
-        return false;
+        /* Always place ModelBlockEntity in the global (no-culling) list for vanilla & Sodium.
+         * A newly placed block starts with form == null and its BlockState never changes when
+         * a large/offset form is assigned later, so chunk-section culling would permanently hide it. */
+        return true;
     }
 
 

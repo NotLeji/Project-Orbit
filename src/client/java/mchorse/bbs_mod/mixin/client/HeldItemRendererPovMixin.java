@@ -151,7 +151,7 @@ public abstract class HeldItemRendererPovMixin implements PovHandRenderer.HeldIt
             PovHandMatrices.putOrigin(virtualBone, matrices.peek().getPositionMatrix());
             matrices.push();
             PovItemPose.apply(matrices, HandPlaybackSession.getCurrentState(), activeHand);
-            PovHandMatrices.putFull(virtualBone, matrices.peek().getPositionMatrix());
+            PovHandRenderer.putItemGizmoMatrix(virtualBone, matrices, stack, mode, leftHanded);
             original.call(instance, entity, stack, mode, leftHanded, matrices, vertexConsumers, light);
             matrices.pop();
 
