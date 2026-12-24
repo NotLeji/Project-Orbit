@@ -15,7 +15,7 @@ import com.github.stephengold.joltjni.PhysicsSystem;
 import com.github.stephengold.joltjni.Quat;
 import com.github.stephengold.joltjni.RVec3;
 import com.github.stephengold.joltjni.TempAllocator;
-import com.github.stephengold.joltjni.TempAllocatorImpl;
+import com.github.stephengold.joltjni.TempAllocatorImplWithMallocFallback;
 import com.github.stephengold.joltjni.Vec3;
 import com.github.stephengold.joltjni.enumerate.EActivation;
 import com.github.stephengold.joltjni.enumerate.EConstraintSpace;
@@ -78,7 +78,9 @@ public class DestructionPhysics
     private static final int FLOATS_PER_BLOCK = 7;
     private static final int FILE_MAGIC = 0x58444231;
     private static final long MAX_DISK_BYTES = 2_000_000_000L;
-    private static final int TEMP_ALLOCATOR_BYTES = 16 * 1024 * 1024;
+    private static final int MIN_TEMP_ALLOCATOR_BYTES = 16 * 1024 * 1024;
+    private static final int MAX_TEMP_ALLOCATOR_BYTES = 64 * 1024 * 1024;
+    private static final int BYTES_PER_BODY_ESTIMATE = 2048;
     private static final int JOB_QUEUE = 2048;
 
     /** Bumped by the UI "Rebake" button — part of the bake key, forces a re-simulation. */
@@ -118,6 +120,33 @@ public class DestructionPhysics
         float falloff = Math.max(0F, 1F - dist / r);
 
         return strength * falloff * falloff;
+    }
+
+
+    /**
+     * Scales the pre-allocated Jolt temp slab by body count while clamping to [16 MiB, 64 MiB].
+     * Larger single-step spikes spill safely to malloc via TempAllocatorImplWithMallocFallback.
+     */
+    public static int computeTempAllocatorBytes(int maxBodies)
+    {
+        long estimated = (long) Math.max(1, maxBodies) * BYTES_PER_BODY_ESTIMATE;
+        long clamped = Math.max(MIN_TEMP_ALLOCATOR_BYTES, Math.min(MAX_TEMP_ALLOCATOR_BYTES, estimated));
+
+        return (int) clamped;
+    }
+
+
+    /**
+     * Computes overflow-safe {maxBodies, maxPairs, maxContacts} limits for Jolt PhysicsSystem.init.
+     */
+    public static int[] computeSystemLimits(int units, int staticsCount)
+    {
+        long bodies = Math.max(4096L, (long) units + (long) staticsCount + 64L);
+        int maxBodies = (int) Math.min(Integer.MAX_VALUE / 8L, bodies);
+        int maxPairs = (int) Math.min(Integer.MAX_VALUE / 4L, Math.max(8192L, (long) maxBodies * 4L));
+        int maxContacts = (int) Math.min(Integer.MAX_VALUE / 4L, Math.max(8192L, (long) maxBodies * 4L));
+
+        return new int[] {maxBodies, maxPairs, maxContacts};
     }
 
 
@@ -527,9 +556,10 @@ public class DestructionPhysics
         int steps = (int) Math.min(maxSteps, Math.max(2L, (long) (duration * hz) + 1L));
         float dt = duration / (steps - 1);
         int staticsCount = (Float.isNaN(in.groundY) ? 0 : 1) + in.worldBoxes.length / 6;
-        int maxBodies = Math.max(4096, units + staticsCount + 64);
-        int maxPairs = Math.max(8192, maxBodies * 4);
-        int maxContacts = Math.max(8192, maxBodies * 4);
+        int[] limits = computeSystemLimits(units, staticsCount);
+        int maxBodies = limits[0];
+        int maxPairs = limits[1];
+        int maxContacts = limits[2];
 
         ObjectLayerPairFilterTable pairFilter = null;
         BroadPhaseLayerInterfaceTable broadPhaseLayers = null;
@@ -555,7 +585,7 @@ public class DestructionPhysics
             system.init(maxBodies, 0, maxPairs, maxContacts, broadPhaseLayers, broadPhaseFilter, pairFilter);
             system.setGravity(0F, -in.gravity, 0F);
 
-            temp = new TempAllocatorImpl(TEMP_ALLOCATOR_BYTES);
+            temp = new TempAllocatorImplWithMallocFallback(computeTempAllocatorBytes(maxBodies));
             jobs = new JobSystemSingleThreaded(JOB_QUEUE);
 
             BodyInterface bodies = system.getBodyInterface();
