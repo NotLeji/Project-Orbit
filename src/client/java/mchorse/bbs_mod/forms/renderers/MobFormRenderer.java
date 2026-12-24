@@ -13,6 +13,7 @@ import mchorse.bbs_mod.forms.forms.BodyPart;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.MobForm;
 import mchorse.bbs_mod.forms.renderers.mob.MobRenderContext;
+import mchorse.bbs_mod.forms.renderers.mob.MobModelResolver;
 import mchorse.bbs_mod.forms.renderers.mob.MobPoseApplier;
 import mchorse.bbs_mod.forms.renderers.mob.MobPickerVertexConsumer;
 import mchorse.bbs_mod.forms.renderers.mob.MobRig;
@@ -90,9 +91,9 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
     {
         this.ensureEntity();
 
-        if (this.entity != null && MinecraftClient.getInstance().getEntityRenderDispatcher().getRenderer(this.entity) instanceof LivingEntityRenderer renderer)
+        if (this.entity != null)
         {
-            return MobRigs.of(renderer.getModel());
+            return MobRigs.of(MobModelResolver.resolveModel(MinecraftClient.getInstance().getEntityRenderDispatcher().getRenderer(this.entity), this.entity));
         }
 
         return null;
@@ -443,6 +444,11 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
 
             try
             {
+                if (!(this.entity instanceof LivingEntity))
+                {
+                    mob.applyPose();
+                }
+
                 MinecraftClient.getInstance().getEntityRenderDispatcher().render(this.entity, 0D, 0D, 0D, 0F, context.getTransition(), context.stack, consumers, light);
             }
             finally

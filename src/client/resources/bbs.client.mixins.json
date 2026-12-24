@@ -27,6 +27,8 @@
         "PlayerEntityFilmPoseMixin",
         "LivingEntityUpdateMixin",
         "LivingEntityRendererMixin",
+        "MinecartEntityRendererAccessor",
+        "BoatEntityRendererAccessor",
         "ModelPartMixin",
         "iris.SystemTimeUniformsTimerMixin",
         "iris.CelestialUniformsMixin",
