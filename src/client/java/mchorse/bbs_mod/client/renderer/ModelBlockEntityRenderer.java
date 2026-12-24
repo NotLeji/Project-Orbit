@@ -14,6 +14,10 @@ import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.MobForm;
 import mchorse.bbs_mod.forms.forms.ModelForm;
+import mchorse.bbs_mod.forms.forms.BillboardForm;
+import mchorse.bbs_mod.forms.forms.StructureForm;
+import mchorse.bbs_mod.settings.values.core.ValueTransform;
+import mchorse.bbs_mod.vfx.forms.DestructionBoxForm;
 import mchorse.bbs_mod.forms.renderers.FormRenderType;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
@@ -112,14 +116,70 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
     @Override
     public boolean rendersOutsideBoundingBox(ModelBlockEntity blockEntity)
     {
-        Form form = blockEntity.getProperties().getForm();
+        ModelProperties properties = blockEntity.getProperties();
+        Form form = properties.getForm();
 
-        if (form != null && form.illusion.get().enabled && form.illusion.get().count > 0)
+        if (properties.isGlobal() || exceedsUnitBlock(form) || isTransformOversized(properties.getTransform()))
         {
             return true;
         }
 
-        return blockEntity.getProperties().isGlobal();
+        return false;
+    }
+
+
+    public static boolean exceedsUnitBlock(Form form)
+    {
+        if (form == null)
+        {
+            return false;
+        }
+
+        if (form.illusion.get().enabled && form.illusion.get().count > 0)
+        {
+            return true;
+        }
+
+        if (form instanceof ModelForm || form instanceof StructureForm || form instanceof DestructionBoxForm || form instanceof BillboardForm)
+        {
+            return true;
+        }
+
+        if (!form.parts.getAllTyped().isEmpty())
+        {
+            return true;
+        }
+
+        if (isTransformOversized(form.transform.get()) || isTransformOversized(form.transformOverlay.get()))
+        {
+            return true;
+        }
+
+        for (ValueTransform extra : form.additionalTransforms)
+        {
+            if (isTransformOversized(extra.get()))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+
+    private static boolean isTransformOversized(Transform t)
+    {
+        if (t == null)
+        {
+            return false;
+        }
+
+        if (t.translate.lengthSquared() > 0.0001F)
+        {
+            return true;
+        }
+
+        return Math.abs(t.scale.x) > 1.001F || Math.abs(t.scale.y) > 1.001F || Math.abs(t.scale.z) > 1.001F;
     }
 
     @Override

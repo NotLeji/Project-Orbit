@@ -31,6 +31,11 @@ import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.entities.MCEntity;
 import mchorse.bbs_mod.forms.entities.StubEntity;
 import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.forms.forms.BillboardForm;
+import mchorse.bbs_mod.forms.forms.BodyPart;
+import mchorse.bbs_mod.forms.forms.ModelForm;
+import mchorse.bbs_mod.forms.forms.StructureForm;
+import mchorse.bbs_mod.vfx.forms.DestructionBoxForm;
 import mchorse.bbs_mod.forms.forms.utils.Anchor;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.film.lod.LodEngine;
@@ -937,18 +942,84 @@ public abstract class BaseFilmController
 
     public static double computeCullingRadius(Form form)
     {
-        double radius = CULL_RADIUS;
+        return computeCullingRadius(form, 0);
+    }
 
-        if (form == null)
+
+    private static double computeCullingRadius(Form form, int depth)
+    {
+        double baseExtent = CULL_RADIUS;
+
+        if (form == null || depth > 8)
         {
-            return radius;
+            return baseExtent;
         }
+
+        if (form instanceof StructureForm || form instanceof DestructionBoxForm)
+        {
+            baseExtent = Math.max(baseExtent, 64D);
+        }
+        else if (form instanceof BillboardForm)
+        {
+            baseExtent = Math.max(baseExtent, 48D);
+        }
+
+        double maxScale = computeMaxTransformScale(form);
+        double offset = computeTransformOffset(form);
+        double radius = baseExtent * maxScale + offset;
 
         if (form.illusion.get().enabled && form.illusion.get().count > 0)
         {
-            radius = Math.max(radius, form.illusion.get().spread + 8D);
+            radius = Math.max(radius, (form.illusion.get().spread + 8D) * maxScale + offset);
         }
 
+        for (BodyPart part : form.parts.getAllTyped())
+        {
+            double partOffset = part.transform.get().translate.length();
+            double childRadius = part.getForm() != null ? computeCullingRadius(part.getForm(), depth + 1) : 0D;
+
+            radius = Math.max(radius, offset + (partOffset + childRadius) * maxScale);
+        }
+
+        return radius;
+    }
+
+
+    private static double computeMaxTransformScale(Form form)
+    {
+        double scale = maxAxisScale(form.transform.get()) * maxAxisScale(form.transformOverlay.get());
+
+        for (ValueTransform extra : form.additionalTransforms)
+        {
+            Transform t = extra.get();
+
+            if (t != null)
+            {
+                scale *= maxAxisScale(t);
+            }
+        }
+
+        return Math.max(1D, scale);
+    }
+
+
+    private static double maxAxisScale(Transform t)
+    {
+        if (t == null)
+        {
+            return 1D;
+        }
+
+        double sx = Math.abs(t.scale.x);
+        double sy = Math.abs(t.scale.y);
+        double sz = Math.abs(t.scale.z);
+
+        return Math.max(1D, Math.max(sx, Math.max(sy, sz)));
+    }
+
+
+    private static double computeTransformOffset(Form form)
+    {
         double offset = form.transform.get().translate.length() + form.transformOverlay.get().translate.length();
 
         for (ValueTransform extra : form.additionalTransforms)
@@ -961,12 +1032,7 @@ public abstract class BaseFilmController
             }
         }
 
-        if (offset > 0D)
-        {
-            radius = Math.max(radius, CULL_RADIUS + offset);
-        }
-
-        return radius;
+        return offset;
     }
 
     /**
