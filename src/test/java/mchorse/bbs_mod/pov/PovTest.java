@@ -6,6 +6,7 @@ import mchorse.bbs_mod.actions.ActionPlayer;
 import mchorse.bbs_mod.actions.ActionRecorder;
 import mchorse.bbs_mod.actions.types.AttackActionClip;
 import mchorse.bbs_mod.actions.types.DamageActionClip;
+import mchorse.bbs_mod.actions.types.blocks.BreakBlockActionClip;
 import mchorse.bbs_mod.client.renderer.ItemUseEffects;
 import mchorse.bbs_mod.actions.types.SwipeActionClip;
 import mchorse.bbs_mod.actions.types.chat.ChatActionClip;
@@ -97,6 +98,7 @@ import mchorse.bbs_mod.pov.hud.HeldItemTooltipRenderer;
 import mchorse.bbs_mod.pov.hud.HotbarLayoutTransform;
 import mchorse.bbs_mod.pov.hud.PovCrosshairRenderer;
 import mchorse.bbs_mod.pov.hud.PovHudRenderer;
+import mchorse.bbs_mod.ui.pov.UIPovClip;
 import mchorse.bbs_mod.pov.hud.VitalsRenderer;
 import mchorse.bbs_mod.pov.overlay.BossBarActionRenderer;
 import mchorse.bbs_mod.pov.overlay.ChatHistoryRenderer;
@@ -2986,6 +2988,41 @@ public class PovTest
             "ActionPlayer.formatActorDeathMessage replaces recording player attacker name with recording replay name");
         check("".equals(ActionPlayer.resolveActorName("", "player/steve")),
             "ActionPlayer.resolveActorName ignores raw model path fallback when nameTag and label are empty");
+        /* Issue #100: POV block-breaking cracks + Separate/World layer toggle */
+        BreakBlockActionClip breakClip = new BreakBlockActionClip();
+
+        check(breakClip.isClient(), "BreakBlockActionClip runs on client for deterministic scrub/playback cracks");
+
+        int breakerA = BreakBlockActionClip.computeBreakerId(0, 10, 64, -5);
+        int breakerA2 = BreakBlockActionClip.computeBreakerId(0, 10, 64, -5);
+        int breakerB = BreakBlockActionClip.computeBreakerId(1, 10, 64, -5);
+
+        check(breakerA < 0 && breakerB < 0, "BreakBlockActionClip breaker IDs are negative and never collide with local player ID");
+        check(breakerA == breakerA2, "BreakBlockActionClip breaker ID is deterministic");
+        check(breakerA != breakerB, "Distinct replays produce distinct breaker IDs");
+        check(BreakBlockActionClip.clampProgress(-5) == -1 && BreakBlockActionClip.clampProgress(0) == 0
+            && BreakBlockActionClip.clampProgress(9) == 9 && BreakBlockActionClip.clampProgress(15) == 9,
+            "BreakBlockActionClip clamps crack stages to -1..9");
+
+        float sepStd = PovHandDepthManager.computePreparedDepth(0.5F, 0.3F, false, false, false);
+        float sepIris = PovHandDepthManager.computePreparedDepth(0.5F, 0.3F, false, false, true);
+        float worldStd = PovHandDepthManager.computePreparedDepth(0.5F, 0.3F, true, true, false);
+        float worldIris = PovHandDepthManager.computePreparedDepth(0.5F, 0.3F, true, true, true);
+        float expectedWorldIris = PovHandDepthManager.IRIS_DEPTH_MIN + 0.3F * PovHandDepthManager.IRIS_DEPTH_RANGE;
+
+        check(Math.abs(sepStd - 1.0F) < 0.0001F, "Separate POV layer clears standard depth to 1.0F");
+        check(Math.abs(sepIris - 1.0F) < 0.0001F, "Separate POV layer clears Iris depth to far plane (1.0F)");
+        check(Math.abs(worldStd - 0.3F) < 0.0001F, "World integrated POV layer preserves post-replay depth in standard pass");
+        check(Math.abs(worldIris - expectedWorldIris) < 0.0001F, "World integrated POV layer compresses post-replay depth in Iris pass");
+
+        RecordedHandData layerHand = new RecordedHandData();
+
+        check(!UIPovClip.isWorldLayerEnabled(layerHand, 10F), "Default POV hand layer is Separate Layer (OFF)");
+        UIPovClip.applyWorldLayer(layerHand, 10F, true, false);
+        check(UIPovClip.isWorldLayerEnabled(layerHand, 10F), "Enabling World Layer sets both worldInteraction and replayInteraction");
+        UIPovClip.applyWorldLayer(layerHand, 10F, false, true);
+        check(!UIPovClip.isWorldLayerEnabled(layerHand, 10F), "Disabling World Layer keyframes Separate Layer at current tick");
+
     }
 
 

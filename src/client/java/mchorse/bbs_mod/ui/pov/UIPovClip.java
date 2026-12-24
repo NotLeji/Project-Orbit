@@ -5,6 +5,7 @@ import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.pov.clip.PovClip;
+import mchorse.bbs_mod.pov.data.RecordedHandData;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.base.BaseValueBasic;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
@@ -69,6 +70,7 @@ public class UIPovClip extends UIClip<PovClip>
     public UIButton cursorCrop;
 
     public UIToggle hands;
+    public UIToggle worldLayer;
     public UIToggle actions;
     public UIToggle screenEffects;
 
@@ -296,6 +298,27 @@ public class UIPovClip extends UIClip<PovClip>
     {
         this.hands = this.quickToggle(IKey.constant("1P Hands"), this.clip.hands, true, this.clip.handsKeyframes, "Hands");
         this.hands.tooltip(IKey.constant("Render animated first-person hands and held items"));
+        this.worldLayer = new UIToggle(IKey.constant("World layer"), (b) ->
+        {
+            Replay target = this.resolveTargetReplay();
+
+            if (target == null)
+            {
+                return;
+            }
+
+            float tick = this.getRelativeCursor();
+            boolean autoKeyframe = this.shouldAutoKeyframe();
+
+            applyWorldLayer(target.keyframes.hand, tick, b.getValue(), autoKeyframe);
+        });
+        this.worldLayer.tooltip(IKey.constant("OFF = separate POV layer (no wall clipping); ON = depth-test with world & actors"));
+        this.bind(this.worldLayer, () ->
+        {
+            Replay target = this.resolveTargetReplay();
+
+            this.worldLayer.setValue(target != null && isWorldLayerEnabled(target.keyframes.hand, this.getRelativeCursor()));
+        });
         this.actions = this.quickToggle(IKey.constant("World Actions & Chat"), this.clip.actions, true, this.clip.actionsKeyframes, "Actions");
         this.actions.tooltip(IKey.constant("Render chat, boss bars, toasts, status icons, and 1P particles"));
         this.screenEffects = this.quickToggle(IKey.constant("Screen effects"), this.clip.screenEffects, true, this.clip.screenEffectsKeyframes, "Screen Effects");
@@ -357,6 +380,7 @@ public class UIPovClip extends UIClip<PovClip>
         UISection layers = this.section(
             IKey.constant("POV Layers"),
             this.hands,
+            this.worldLayer,
             this.actions,
             this.screenEffects
         );
@@ -524,6 +548,13 @@ public class UIPovClip extends UIClip<PovClip>
         this.resetTrack(this.clip.hands, true, this.clip.handsKeyframes);
         this.resetTrack(this.clip.actions, true, this.clip.actionsKeyframes);
         this.resetTrack(this.clip.screenEffects, true, this.clip.screenEffectsKeyframes);
+        Replay target = this.resolveTargetReplay();
+
+        if (target != null)
+        {
+            target.keyframes.hand.worldInteraction.removeAll();
+            target.keyframes.hand.replayInteraction.removeAll();
+        }
     }
 
 
@@ -580,6 +611,61 @@ public class UIPovClip extends UIClip<PovClip>
             this.editor.editMultiple(channel, KeyframeChannel::removeAll);
         }
     }
+
+
+    public static boolean isWorldLayerEnabled(RecordedHandData hand, float tick)
+    {
+        if (hand == null)
+        {
+            return false;
+        }
+
+        boolean world = !hand.worldInteraction.isEmpty() && hand.worldInteraction.interpolate(tick, false);
+        boolean replay = !hand.replayInteraction.isEmpty() && hand.replayInteraction.interpolate(tick, false);
+
+        return world && replay;
+    }
+
+
+    public static void applyWorldLayer(RecordedHandData hand, float tick, boolean enabled, boolean autoKeyframe)
+    {
+        if (hand == null)
+        {
+            return;
+        }
+
+        if (autoKeyframe)
+        {
+            hand.worldInteraction.insert(tick, enabled);
+            hand.replayInteraction.insert(tick, enabled);
+        }
+        else
+        {
+            hand.worldInteraction.removeAll();
+            hand.replayInteraction.removeAll();
+
+            if (enabled)
+            {
+                hand.worldInteraction.insert(0F, true);
+                hand.replayInteraction.insert(0F, true);
+            }
+        }
+    }
+
+
+    private Replay resolveTargetReplay()
+    {
+        Film film = this.resolveFilm();
+        int index = this.clip.selector.get();
+
+        if (film == null || index < 0 || index >= film.replays.getList().size())
+        {
+            return null;
+        }
+
+        return film.replays.getList().get(index);
+    }
+
 
 
     private Film resolveFilm()

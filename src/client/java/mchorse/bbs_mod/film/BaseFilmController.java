@@ -3,6 +3,7 @@ package mchorse.bbs_mod.film;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.actions.types.DamageActionClip;
+import mchorse.bbs_mod.actions.types.blocks.BreakBlockActionClip;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -255,6 +256,8 @@ public abstract class BaseFilmController
         this.syncLiveActorStates(ticks);
 
         FilmEvents.TICK_BEFORE.invoker().onFilmTick(this, ticks);
+        BreakBlockActionClip.beginClientBreakFrame();
+
 
         List<Replay> replays = this.replays();
 
@@ -346,6 +349,9 @@ public abstract class BaseFilmController
                 }
             }
         }
+
+        BreakBlockActionClip.endClientBreakFrame(MinecraftClient.getInstance().world);
+
 
         FilmEvents.TICK_AFTER.invoker().onFilmTick(this, ticks);
     }
@@ -1130,6 +1136,7 @@ public abstract class BaseFilmController
         ThirdPersonItemUse.clear();
         ItemUseEffects.clear();
         LivePlayerItemUse.clear();
+        BreakBlockActionClip.clearClientBreaks(MinecraftClient.getInstance().world);
     }
 
     public static enum UpdateMode
