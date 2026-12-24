@@ -340,6 +340,14 @@ public class HandEditorSection extends UIElement
             {
                 return new Pair<>(current, poseFactory.poseEditor.transform.getSpace());
             }
+
+            UIKeyframeSheet sheet = this.keyframeEditor.view.getGraph().getSheet(poseFactory.getKeyframe());
+            String channelId = sheet != null && sheet.channel != null ? sheet.channel.getId() : null;
+
+            if ("pov_hand_item_pose".equals(channelId))
+            {
+                return new Pair<>(HandBoneUtils.VIRTUAL_MAIN_HAND_ITEM, poseFactory.poseEditor.transform.getSpace());
+            }
         }
 
         if (this.keyframeEditor.editor instanceof UIPoseTransformKeyframeFactory poseTransform && this.replay != null)

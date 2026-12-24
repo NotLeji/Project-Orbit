@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.pov.hand;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
@@ -51,8 +52,17 @@ public class PovHandPicking
         Replay replay = panel.getReplay();
         IEntity entity = controller.getCurrentEntity();
 
-        return controller.editorController != null
+        boolean worldSpaceActive = controller.editorController != null
             && controller.editorController.isWorldSpacePovHandsActiveInFocusedPane(replay, entity);
+        boolean recording = BBSModClient.getVideoRecorder().isRecording();
+
+        return shouldAllowGizmo(worldSpaceActive, recording);
+    }
+
+
+    public static boolean shouldAllowGizmo(boolean worldSpaceActive, boolean recording)
+    {
+        return worldSpaceActive && !recording;
     }
 
 

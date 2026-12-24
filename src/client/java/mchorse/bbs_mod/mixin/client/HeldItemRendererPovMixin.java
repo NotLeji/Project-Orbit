@@ -3,6 +3,7 @@ package mchorse.bbs_mod.mixin.client;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import mchorse.bbs_mod.pov.hand.HandPlaybackSession;
+import mchorse.bbs_mod.pov.hand.PovHandMatrices;
 import mchorse.bbs_mod.pov.hand.PovHandRenderer;
 import mchorse.bbs_mod.pov.hand.PovItemPose;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
@@ -138,13 +139,19 @@ public abstract class HeldItemRendererPovMixin implements PovHandRenderer.HeldIt
     {
         if (HandPlaybackSession.isActive())
         {
-            if (!PovItemPose.isVisible(HandPlaybackSession.getCurrentState(), PovHandRenderer.getActiveRenderHand()))
+            Hand activeHand = PovHandRenderer.getActiveRenderHand();
+
+            if (!PovItemPose.isVisible(HandPlaybackSession.getCurrentState(), activeHand))
             {
                 return;
             }
 
+            String virtualBone = PovItemPose.getVirtualBone(activeHand);
+
+            PovHandMatrices.putOrigin(virtualBone, matrices.peek().getPositionMatrix());
             matrices.push();
-            PovItemPose.apply(matrices, HandPlaybackSession.getCurrentState(), PovHandRenderer.getActiveRenderHand());
+            PovItemPose.apply(matrices, HandPlaybackSession.getCurrentState(), activeHand);
+            PovHandMatrices.putFull(virtualBone, matrices.peek().getPositionMatrix());
             original.call(instance, entity, stack, mode, leftHanded, matrices, vertexConsumers, light);
             matrices.pop();
 

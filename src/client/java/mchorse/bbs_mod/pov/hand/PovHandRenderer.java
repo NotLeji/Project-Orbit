@@ -704,6 +704,8 @@ public class PovHandRenderer
         {
             String armBone = isMain ? HandBoneUtils.resolveMainBone(workingForm) : HandBoneUtils.resolveOffhandBone(workingForm);
 
+            String itemBone = PovItemPose.getVirtualBone(hand);
+
             if (!hasItem)
             {
                 renderBareArm(workingForm, armBone, stack, light, overlay, hand, arm, equipProgress, swingProgress, sidePose, state, target.transition, stencilMap);
@@ -714,6 +716,9 @@ public class PovHandRenderer
                 applyHandObjectTransform(stack, arm, equipProgress, swingProgress);
                 PovHandMatrices.putFull(armBone, stack.peek().getPositionMatrix());
                 PovHandMatrices.putOrigin(armBone, stack.peek().getPositionMatrix());
+                PovHandMatrices.putOrigin(itemBone, stack.peek().getPositionMatrix());
+                PovItemPose.apply(stack, state, hand);
+                PovHandMatrices.putFull(itemBone, stack.peek().getPositionMatrix());
                 stack.pop();
 
                 renderHeldItem(state, hand, item, equipProgress, swingProgress, viewPitchForItem(state), stack, vertexConsumers, light);
@@ -721,6 +726,13 @@ public class PovHandRenderer
             else if (armVisible)
             {
                 renderBareArm(workingForm, armBone, stack, light, overlay, hand, arm, equipProgress, swingProgress, sidePose, state, target.transition, stencilMap);
+
+                stack.push();
+                applyHandObjectTransform(stack, arm, equipProgress, swingProgress);
+                PovHandMatrices.putOrigin(itemBone, stack.peek().getPositionMatrix());
+                PovItemPose.apply(stack, state, hand);
+                PovHandMatrices.putFull(itemBone, stack.peek().getPositionMatrix());
+                stack.pop();
             }
             else
             {
@@ -728,6 +740,9 @@ public class PovHandRenderer
                 applyHandObjectTransform(stack, arm, equipProgress, swingProgress);
                 PovHandMatrices.putFull(armBone, stack.peek().getPositionMatrix());
                 PovHandMatrices.putOrigin(armBone, stack.peek().getPositionMatrix());
+                PovHandMatrices.putOrigin(itemBone, stack.peek().getPositionMatrix());
+                PovItemPose.apply(stack, state, hand);
+                PovHandMatrices.putFull(itemBone, stack.peek().getPositionMatrix());
                 stack.pop();
             }
         }

@@ -91,6 +91,7 @@ import mchorse.bbs_mod.pov.hand.PovBodyPartGizmoDrag;
 import mchorse.bbs_mod.pov.hand.PovBodyPartPlayback;
 import mchorse.bbs_mod.pov.hand.PovHandDepthManager;
 import mchorse.bbs_mod.pov.hand.PovHandMatrices;
+import mchorse.bbs_mod.pov.hand.PovHandPicking;
 import mchorse.bbs_mod.pov.hand.PovHandRenderer;
 import mchorse.bbs_mod.pov.hand.PovItemPose;
 import mchorse.bbs_mod.pov.hud.AttackIndicatorRenderer;
@@ -3022,6 +3023,38 @@ public class PovTest
         check(UIPovClip.isWorldLayerEnabled(layerHand, 10F), "Enabling World Layer sets both worldInteraction and replayInteraction");
         UIPovClip.applyWorldLayer(layerHand, 10F, false, true);
         check(!UIPovClip.isWorldLayerEnabled(layerHand, 10F), "Disabling World Layer keyframes Separate Layer at current tick");
+        /* Issue #108: POV Item Pose 3D Gizmo virtual bone resolution & matrix evaluation */
+        check(PovBodyPartGizmoDrag.isItemPoseBone(HandBoneUtils.VIRTUAL_MAIN_HAND_ITEM),
+            "PovBodyPartGizmoDrag recognizes main_hand_item virtual bone");
+        check(PovBodyPartGizmoDrag.isItemPoseBone(HandBoneUtils.VIRTUAL_OFF_HAND_ITEM),
+            "PovBodyPartGizmoDrag recognizes off_hand_item virtual bone");
+        check(!PovBodyPartGizmoDrag.isItemPoseBone("right_arm"),
+            "PovBodyPartGizmoDrag does not classify arm bones as item pose bones");
+        check(PovBodyPartGizmoDrag.resolveItemPoseHand(HandBoneUtils.VIRTUAL_MAIN_HAND_ITEM) == Hand.MAIN_HAND,
+            "resolveItemPoseHand maps main_hand_item to MAIN_HAND");
+        check(PovBodyPartGizmoDrag.resolveItemPoseHand(HandBoneUtils.VIRTUAL_OFF_HAND_ITEM) == Hand.OFF_HAND,
+            "resolveItemPoseHand maps off_hand_item to OFF_HAND");
+        check(PovBodyPartGizmoDrag.resolveItemPoseHand("right_arm") == null,
+            "resolveItemPoseHand returns null for non-item bones");
+
+        HandState itemGizmoState = new HandState();
+        PoseTransform itemTransform = new PoseTransform();
+
+        itemTransform.translate.set(4F, -8F, 12F);
+        itemGizmoState.itemPose.transforms.put(HandBoneUtils.VIRTUAL_MAIN_HAND_ITEM, itemTransform);
+
+        Matrix4f itemBase = new Matrix4f().translation(1F, 2F, 3F);
+        Matrix4f itemOrigin = PovBodyPartGizmoDrag.computeItemPoseMatrix(itemBase, itemGizmoState, Hand.MAIN_HAND, false);
+        Matrix4f itemFull = PovBodyPartGizmoDrag.computeItemPoseMatrix(itemBase, itemGizmoState, Hand.MAIN_HAND, true);
+        Vector3f originPos = itemOrigin.getTranslation(new Vector3f());
+        Vector3f fullPos = itemFull.getTranslation(new Vector3f());
+
+        check(Math.abs(originPos.x - 1F) < 0.001F && Math.abs(originPos.y - 2F) < 0.001F && Math.abs(originPos.z - 3F) < 0.001F,
+            "computeItemPoseMatrix(ownFrame=false) preserves base hand-object origin");
+        check(Math.abs(fullPos.x - 0.75F) < 0.001F && Math.abs(fullPos.y - 1.5F) < 0.001F && Math.abs(fullPos.z - 3.75F) < 0.001F,
+            "computeItemPoseMatrix(ownFrame=true) applies itemPose virtual bone transform");
+        check(PovHandPicking.shouldAllowGizmo(true, false), "PovHandPicking allows gizmo when active and not recording");
+        check(!PovHandPicking.shouldAllowGizmo(true, true), "PovHandPicking hides gizmo during video recording/export");
 
     }
 
