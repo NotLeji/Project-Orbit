@@ -11,7 +11,7 @@ import com.github.stephengold.joltjni.ObjectVsBroadPhaseLayerFilterTable;
 import com.github.stephengold.joltjni.PhysicsSystem;
 import com.github.stephengold.joltjni.SoftBodyCreationSettings;
 import com.github.stephengold.joltjni.TempAllocator;
-import com.github.stephengold.joltjni.TempAllocatorImpl;
+import com.github.stephengold.joltjni.TempAllocatorImplWithMallocFallback;
 import com.github.stephengold.joltjni.enumerate.EActivation;
 
 /**
@@ -86,7 +86,7 @@ public class PhysicsWorld implements AutoCloseable
         this.system.setGravity(0F, -EARTH_GRAVITY, 0F);
         this.bodies = this.system.getBodyInterface();
 
-        this.temp = new TempAllocatorImpl(TEMP_ALLOCATOR_BYTES);
+        this.temp = new TempAllocatorImplWithMallocFallback(TEMP_ALLOCATOR_BYTES);
 
         /* Single-threaded deliberately, for now. Jolt claims the same result whatever the thread
          * count, but a film has to look identical on every machine that opens it, and that claim
