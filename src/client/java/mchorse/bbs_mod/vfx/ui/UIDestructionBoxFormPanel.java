@@ -46,6 +46,9 @@ public class UIDestructionBoxFormPanel extends UIFormPanel<DestructionBoxForm>
     public final UITrackpad physClusterStrength;
     public final UITrackpad physShatter;
     public final UITrackpad physShatterStrength;
+    public final UITrackpad shatterJitter;
+    public final UIToggle shatterParticles;
+    public final UITrackpad shatterParticleCount;
     public final UITrackpad dirYaw;
     public final UITrackpad dirPitch;
     public final UITrackpad dirStrength;
@@ -147,6 +150,11 @@ public class UIDestructionBoxFormPanel extends UIFormPanel<DestructionBoxForm>
         this.physShatter.limit(0F, 1F).values(0.05F);
         this.physShatterStrength = new UITrackpad((v) -> this.form.physShatterStrength.set(v.floatValue()));
         this.physShatterStrength.limit(0F, Float.POSITIVE_INFINITY).values(10F);
+        this.shatterJitter = new UITrackpad((v) -> this.form.shatterJitter.set(v.floatValue()));
+        this.shatterJitter.limit(0F, 1F).values(0.05F);
+        this.shatterParticles = new UIToggle(IKey.constant("Shatter particles"), (b) -> this.form.shatterParticles.set(b.getValue()));
+        this.shatterParticleCount = new UITrackpad((v) -> this.form.shatterParticleCount.set(v.intValue()));
+        this.shatterParticleCount.limit(1, 32, true).increment(1);
         this.dirYaw = new UITrackpad((v) -> this.form.dirYaw.set(v.floatValue()));
         this.dirPitch = new UITrackpad((v) -> this.form.dirPitch.set(v.floatValue()));
         this.dirStrength = new UITrackpad((v) -> this.form.dirStrength.set(v.floatValue()));
@@ -187,6 +195,14 @@ public class UIDestructionBoxFormPanel extends UIFormPanel<DestructionBoxForm>
         {
             b.getContext().replaceContextMenu((menu) ->
             {
+                for (DestructionBoxForm.Preset preset : DestructionBoxForm.Preset.values())
+                {
+                    menu.action(VfxIcons.DESTRUCTION, IKey.constant(preset.label), () ->
+                    {
+                        this.form.applyPreset(preset);
+                        this.startEdit(this.form);
+                    });
+                }
                 menu.action(VfxIcons.DESTRUCTION, IKey.constant("Wall Collapse"), () ->
                 {
                     this.form.physicsMode.set(true);
@@ -251,7 +267,10 @@ public class UIDestructionBoxFormPanel extends UIFormPanel<DestructionBoxForm>
             UI.label(IKey.constant("Cluster size (1 = off)")), VfxUI.tip(this.physClusterSize, "Glue neighboring blocks into chunks"),
             UI.label(IKey.constant("Cluster strength (0 = unbreakable)")), VfxUI.tip(this.physClusterStrength, "Break force for clusters"),
             UI.label(IKey.constant("Sub-block shatter (0..1 of radius)")), VfxUI.tip(this.physShatter, "Split core blocks into 8 octants"),
-            UI.label(IKey.constant("Shatter strength")), VfxUI.tip(this.physShatterStrength, "Octant glue break force"));
+            UI.label(IKey.constant("Shatter strength")), VfxUI.tip(this.physShatterStrength, "Octant glue break force"),
+            UI.label(IKey.constant("Fracture jitter")), VfxUI.tip(this.shatterJitter, "Irregular shard proportions (0 = cubes, 1 = jagged)"),
+            VfxUI.tip(this.shatterParticles, "Spawn block-crack particles on shard release"),
+            UI.label(IKey.constant("Particle count")), VfxUI.tip(this.shatterParticleCount, "Particles spawned per released shard"));
         this.directionSection = VfxUI.section("Direction / radial", false,
             UI.label(IKey.constant("Direction yaw / pitch")),
             UI.row(
@@ -419,6 +438,9 @@ public class UIDestructionBoxFormPanel extends UIFormPanel<DestructionBoxForm>
         this.physClusterStrength.setValue(form.physClusterStrength.get());
         this.physShatter.setValue(form.physShatter.get());
         this.physShatterStrength.setValue(form.physShatterStrength.get());
+        this.shatterJitter.setValue(form.shatterJitter.get());
+        this.shatterParticles.setValue(form.shatterParticles.get());
+        this.shatterParticleCount.setValue(form.shatterParticleCount.get());
         this.dirYaw.setValue(form.dirYaw.get());
         this.dirPitch.setValue(form.dirPitch.get());
         this.dirStrength.setValue(form.dirStrength.get());

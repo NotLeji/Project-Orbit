@@ -1,6 +1,9 @@
 package mchorse.bbs_mod.vfx;
 
 import mchorse.bbs_mod.vfx.destruction.DestructionPhysics;
+import mchorse.bbs_mod.vfx.destruction.DestructionBoxFormRenderer;
+import mchorse.bbs_mod.vfx.forms.DestructionBoxForm;
+import java.util.List;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -28,6 +31,7 @@ public class DestructionPhysicsTest
 
         testStagedBodyGravity();
         testTempAllocatorScalingAndLargeBake();
+        testShatterFractureCollapseAndParticlesPresets();
 
         System.out.println("DestructionPhysicsTest passed");
     }
@@ -138,6 +142,96 @@ public class DestructionPhysicsTest
         if (bake == null || bake.units != count || bake.steps < 2)
         {
             throw new AssertionError("Expected successful 18,000-body Jolt bake without TempAllocator OOM");
+        }
+    }
+
+
+    private static void testShatterFractureCollapseAndParticlesPresets()
+    {
+        DestructionBoxForm form = new DestructionBoxForm();
+
+        form.applyPreset(DestructionBoxForm.Preset.SHATTER_FRACTURED);
+
+        if (!form.physicsMode.get() || Math.abs(form.physShatter.get() - 1.0F) > 1e-4F || form.shatterJitter.get() <= 0F)
+        {
+            throw new AssertionError("SHATTER_FRACTURED preset must enable physicsMode, physShatter=1.0F, and shatterJitter>0");
+        }
+
+        form.applyPreset(DestructionBoxForm.Preset.COLLAPSE);
+
+        if (!form.physicsMode.get() || !form.physSupport.get() || !form.physWave.get() || form.physExplosionStrength.get() > 5F)
+        {
+            throw new AssertionError("COLLAPSE preset must enable physSupport + physWave with low explosion strength");
+        }
+
+        form.applyPreset(DestructionBoxForm.Preset.SHATTER_PARTICLES);
+
+        if (!form.shatterParticles.get() || form.shatterParticleCount.get() < 1 || form.physShatter.get() < 0.99F)
+        {
+            throw new AssertionError("SHATTER_PARTICLES preset must enable shatterParticles and physShatter");
+        }
+
+        float j0 = DestructionBoxForm.shardJitterScale(0, 0, 42, 0.35F, 0);
+        float j0Repeat = DestructionBoxForm.shardJitterScale(0, 0, 42, 0.35F, 0);
+        float j1 = DestructionBoxForm.shardJitterScale(0, 1, 42, 0.35F, 0);
+        float jOff = DestructionBoxForm.shardJitterScale(0, 0, 42, 0F, 0);
+
+        if (Math.abs(j0 - j0Repeat) > 1e-6F || Math.abs(jOff - 1F) > 1e-6F || Math.abs(j0 - j1) < 1e-4F)
+        {
+            throw new AssertionError("shardJitterScale must be deterministic and vary across octants: j0=" + j0 + ", j1=" + j1);
+        }
+
+        boolean[] emitted = new boolean[4];
+        boolean[] moved = new boolean[] {true, false, true, false};
+        List<Integer> bursts = DestructionBoxFormRenderer.collectParticleBurstIndices(emitted, moved, 0.0F, 0.25F, 4, 16);
+
+        if (bursts.size() != 2 || bursts.get(0) != 0 || bursts.get(1) != 2)
+        {
+            throw new AssertionError("Expected 2 newly-released particle bursts [0, 2], got " + bursts);
+        }
+
+        List<Integer> repeat = DestructionBoxFormRenderer.collectParticleBurstIndices(emitted, moved, 0.25F, 0.30F, 4, 16);
+
+        if (!repeat.isEmpty())
+        {
+            throw new AssertionError("Already-emitted units must not re-burst on next forward frame");
+        }
+
+        List<Integer> afterRewind = DestructionBoxFormRenderer.collectParticleBurstIndices(emitted, moved, 0.30F, 0.05F, 4, 16);
+
+        if (afterRewind.size() != 2)
+        {
+            throw new AssertionError("Backward scrub must reset emitted flags so particles replay deterministically");
+        }
+
+        if (DestructionPhysics.available())
+        {
+            DestructionPhysics.BakeInput in = new DestructionPhysics.BakeInput();
+
+            in.count = 8;
+            in.rest = new int[] {
+                0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0,
+                0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1
+            };
+            in.linVel = new float[24];
+            in.angVel = new float[24];
+            in.duration = 0.5F;
+            in.gravity = 16F;
+            in.friction = 0.6F;
+            in.restitution = 0.1F;
+            in.groundY = 0F;
+            in.groundCx = 0.5F;
+            in.groundCz = 0.5F;
+            in.worldBoxes = new float[0];
+            in.shattered = new boolean[] {true, true, true, true, true, true, true, true};
+            in.shatterBreak = 80F;
+
+            DestructionPhysics.Bake bake = DestructionPhysics.simulateForTest(in);
+
+            if (bake == null || bake.units != 64)
+            {
+                throw new AssertionError("Expected 8 blocks * 8 octants = 64 shattered shard units, got " + (bake == null ? "null" : bake.units));
+            }
         }
     }
 }

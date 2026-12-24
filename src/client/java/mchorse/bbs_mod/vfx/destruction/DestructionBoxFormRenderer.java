@@ -33,6 +33,10 @@ import mchorse.bbs_mod.vfx.forms.DestructionBlock;
 import mchorse.bbs_mod.vfx.forms.DestructionBoxForm;
 
 import java.util.HashMap;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.particle.BlockStateParticleEffect;
+import net.minecraft.particle.ParticleTypes;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -107,6 +111,10 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
     public int physStatusUnits;
     public int physStatusSteps;
     public float physStatusDuration;
+    private float[] physShardScale = new float[0];
+    private boolean[] particleEmitted = new boolean[0];
+    private float lastParticleT = -1F;
+    private DestructionPhysics.Bake particleBake;
 
     private DestructionBoxForm physSourceForm(FormRenderingContext context)
     {
@@ -499,11 +507,13 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
             {
                 this.color.set(context.color);
                 FormColorBlend.blend(this.color, this.blockForm.color.get());
-                vaoPath.render(this.physPose, unitCount, stack, this.color.r, this.color.g, this.color.b, this.color.a,
+                float[] shardScale = this.buildShardScaleArray(bake, unitCount);
+
+                vaoPath.render(this.physPose, shardScale, unitCount, stack, this.color.r, this.color.g, this.color.b, this.color.a,
                     context.light, context.overlay);
 
+                this.emitShatterParticles(context, blocks, bake, unitCount, t);
                 this.renderExplosionFx(context, allBlocks, bake, t, stack);
-
                 if (context.type == FormRenderType.PREVIEW)
                 {
                     Vector3f point = this.physSrc.point();
@@ -559,6 +569,19 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
             {
                 /* Honest sector: move to BLOCK-space origin (the unit centre is the octant centre) and
                  * emit the octant's UV-cropped piece of the block's own texture. */
+                float jitter = this.physSrc.shatterJitter.get();
+
+                if (jitter > 0.001F && this.physUnitMoved[u])
+                {
+                    int s = this.physSrc.seed.get();
+
+                    stack.scale(
+                        DestructionBoxForm.shardJitterScale(bi, oct, s, jitter, 0),
+                        DestructionBoxForm.shardJitterScale(bi, oct, s, jitter, 1),
+                        DestructionBoxForm.shardJitterScale(bi, oct, s, jitter, 2)
+                    );
+                }
+
                 stack.translate(
                     -((oct & 1) == 0 ? 0.25F : 0.75F),
                     -((oct & 2) == 0 ? 0.25F : 0.75F),
@@ -588,6 +611,7 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
         CustomVertexConsumerProvider.clearRunnables();
         RenderSystem.enableDepthTest();
 
+        this.emitShatterParticles(context, blocks, bake, unitCount, t);
         this.renderExplosionFx(context, allBlocks, bake, t, stack);
 
         /* Editor preview only: the explosion epicenter marker (same as the point-mode marker). */
@@ -606,6 +630,157 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
      * the baked debris; block → first-unit map cached per bake. */
     private DestructionPhysics.Bake fxBake;
     private int[] fxFirstUnit;
+
+    private float[] buildShardScaleArray(DestructionPhysics.Bake bake, int unitCount)
+    {
+        float jitter = this.physSrc.shatterJitter.get();
+
+        if (jitter <= 0.001F || bake == null)
+        {
+            return null;
+        }
+
+        if (this.physShardScale.length < unitCount)
+        {
+            this.physShardScale = new float[unitCount];
+        }
+
+        int s = this.physSrc.seed.get();
+
+        for (int u = 0; u < unitCount; u++)
+        {
+            int oct = bake.unitOctant[u];
+
+            if (oct >= 0 && this.physUnitMoved[u])
+            {
+                this.physShardScale[u] = DestructionBoxForm.shardJitterScale(bake.unitBlock[u], oct, s, jitter, 0);
+            }
+            else
+            {
+                this.physShardScale[u] = 1F;
+            }
+        }
+
+        return this.physShardScale;
+    }
+
+
+    public static List<Integer> collectParticleBurstIndices(boolean[] emitted, boolean[] moved, float prevT, float currT, int unitCount, int maxBurstsPerFrame)
+    {
+        List<Integer> result = new ArrayList<>();
+
+        if (emitted == null || moved == null || unitCount <= 0 || maxBurstsPerFrame <= 0)
+        {
+            return result;
+        }
+
+        if (currT <= 0.001F || currT < prevT - 0.0001F)
+        {
+            java.util.Arrays.fill(emitted, 0, Math.min(emitted.length, unitCount), false);
+        }
+
+        if (currT <= 0.001F)
+        {
+            return result;
+        }
+
+        int limit = Math.min(unitCount, Math.min(emitted.length, moved.length));
+
+        for (int u = 0; u < limit; u++)
+        {
+            if (moved[u] && !emitted[u])
+            {
+                emitted[u] = true;
+
+                if (result.size() < maxBurstsPerFrame)
+                {
+                    result.add(u);
+                }
+            }
+        }
+
+        return result;
+    }
+
+
+    private void emitShatterParticles(FormRenderingContext context, List<DestructionBlock> blocks, DestructionPhysics.Bake bake, int unitCount, float t)
+    {
+        if (!this.physSrc.shatterParticles.get() || context.type == FormRenderType.PREVIEW || bake == null)
+        {
+            return;
+        }
+
+        MinecraftClient mc = MinecraftClient.getInstance();
+
+        if (mc == null || mc.world == null)
+        {
+            return;
+        }
+
+        if (this.particleBake != bake || this.particleEmitted.length < unitCount)
+        {
+            this.particleBake = bake;
+            this.particleEmitted = new boolean[unitCount];
+            this.lastParticleT = -1F;
+        }
+
+        List<Integer> bursts = collectParticleBurstIndices(this.particleEmitted, this.physUnitMoved, this.lastParticleT, t, unitCount, 24);
+
+        this.lastParticleT = t;
+
+        if (bursts.isEmpty())
+        {
+            return;
+        }
+
+        double ox = 0D;
+        double oy = 0D;
+        double oz = 0D;
+
+        if (context.entity != null)
+        {
+            Vector3f ft = this.physSrc.transform.get().translate;
+
+            ox = context.entity.getX() + ft.x;
+            oy = context.entity.getY() + ft.y;
+            oz = context.entity.getZ() + ft.z;
+        }
+
+        int countPerBurst = Math.max(1, this.physSrc.shatterParticleCount.get());
+
+        for (int u : bursts)
+        {
+            int bi = bake.unitBlock[u];
+
+            if (bi < 0 || bi >= blocks.size())
+            {
+                continue;
+            }
+
+            BlockState state = blocks.get(bi).blockState();
+
+            if (state == null || state.isAir())
+            {
+                continue;
+            }
+
+            int o = u * 7;
+            double px = ox + this.physPose[o];
+            double py = oy + this.physPose[o + 1];
+            double pz = oz + this.physPose[o + 2];
+            BlockStateParticleEffect effect = new BlockStateParticleEffect(ParticleTypes.BLOCK, state);
+
+            for (int p = 0; p < countPerBurst; p++)
+            {
+                float vx = (DestructionBoxForm.shardJitterScale(bi, p, this.physSrc.seed.get(), 1F, 0) - 1F) * 0.8F;
+                float vy = Math.abs(DestructionBoxForm.shardJitterScale(bi, p, this.physSrc.seed.get(), 1F, 1) - 1F) * 0.9F + 0.05F;
+                float vz = (DestructionBoxForm.shardJitterScale(bi, p, this.physSrc.seed.get(), 1F, 2) - 1F) * 0.8F;
+
+                mc.world.addParticle(effect, px, py, pz, vx, vy, vz);
+            }
+        }
+    }
+
 
     /** Fire + smoke + dust overlay of the explosion form — same scrub clock as the debris. */
     private void renderExplosionFx(FormRenderingContext context, List<DestructionBlock> allBlocks,

@@ -156,6 +156,15 @@ public class DestructionBoxForm extends Form
     /** Sector glue break force (sectors are ~8× lighter than blocks, so this is lower than Cluster strength). */
     public final ValueFloat physShatterStrength = new ValueFloat("phys_shatter_strength", 150F, 0F, Float.POSITIVE_INFINITY);
 
+    /** Per-shard scale jitter (0 = uniform cubes, 1 = irregular fractured chunks). */
+    public final ValueFloat shatterJitter = new ValueFloat("shatter_jitter", 0F, 0F, 1F);
+
+    /** Spawn vanilla block-crack particles when blocks/shards release during physics playback. */
+    public final ValueBoolean shatterParticles = new ValueBoolean("shatter_particles", false);
+
+    /** Number of block-crack particles per burst when {@link #shatterParticles} is enabled. */
+    public final ValueInt shatterParticleCount = new ValueInt("shatter_particle_count", 4, 1, 32);
+
     /**
      * LOD cap on the PhysX bodies (tier A): only the N blocks NEAREST the point (epicenter) are
      * simulated; the rest fly on cheap analytic ballistics (launch velocity + gravity, GPU-instanced,
@@ -207,6 +216,9 @@ public class DestructionBoxForm extends Form
         this.physClusterStrength.invisible();
         this.physShatter.invisible();
         this.physShatterStrength.invisible();
+        this.shatterJitter.invisible();
+        this.shatterParticles.invisible();
+        this.shatterParticleCount.invisible();
         this.physMaxBodies.invisible();
         this.hasCaptureOrigin.invisible();
         this.captureOriginX.invisible();
@@ -248,6 +260,9 @@ public class DestructionBoxForm extends Form
         this.add(this.physClusterStrength);
         this.add(this.physShatter);
         this.add(this.physShatterStrength);
+        this.add(this.shatterJitter);
+        this.add(this.shatterParticles);
+        this.add(this.shatterParticleCount);
         this.add(this.physMaxBodies);
         this.add(this.hasCaptureOrigin);
         this.add(this.captureOriginX);
@@ -259,6 +274,97 @@ public class DestructionBoxForm extends Form
     protected String getDefaultDisplayName()
     {
         return "Destruction box";
+    }
+
+
+    public enum Preset
+    {
+        WHOLE_BLOCKS("Whole Blocks"),
+        SHATTER_FRACTURED("Shatter / Fractured"),
+        COLLAPSE("Collapse"),
+        SHATTER_PARTICLES("Shatter + Particles");
+
+        public final String label;
+
+        Preset(String label)
+        {
+            this.label = label;
+        }
+    }
+
+
+    public void applyPreset(Preset preset)
+    {
+        if (preset == null)
+        {
+            return;
+        }
+
+        this.physicsMode.set(true);
+        this.pointMode.set(false);
+
+        if (preset == Preset.WHOLE_BLOCKS)
+        {
+            this.physShatter.set(0F);
+            this.shatterJitter.set(0F);
+            this.shatterParticles.set(false);
+            this.physSupport.set(false);
+            this.physWave.set(false);
+            this.physClusterSize.set(1);
+            this.physExplosionStrength.set(10F);
+            this.physExplosionRadius.set(10F);
+        }
+        else if (preset == Preset.SHATTER_FRACTURED)
+        {
+            this.physShatter.set(1.0F);
+            this.physShatterStrength.set(80F);
+            this.shatterJitter.set(0.35F);
+            this.shatterParticles.set(false);
+            this.physSupport.set(false);
+            this.physWave.set(false);
+            this.physClusterSize.set(1);
+            this.physExplosionStrength.set(14F);
+            this.physExplosionRadius.set(12F);
+        }
+        else if (preset == Preset.COLLAPSE)
+        {
+            this.physSupport.set(true);
+            this.physWave.set(true);
+            this.physWaveTime.set(1.8F);
+            this.physExplosionStrength.set(2.5F);
+            this.physExplosionRadius.set(8F);
+            this.physClusterSize.set(2);
+            this.physShatter.set(0F);
+            this.shatterJitter.set(0F);
+            this.shatterParticles.set(false);
+        }
+        else if (preset == Preset.SHATTER_PARTICLES)
+        {
+            this.applyPreset(Preset.SHATTER_FRACTURED);
+            this.shatterParticles.set(true);
+            this.shatterParticleCount.set(6);
+        }
+    }
+
+
+    public static float shardJitterScale(int blockIndex, int octant, int seed, float jitter, int axis)
+    {
+        if (jitter <= 0F || octant < 0)
+        {
+            return 1F;
+        }
+
+        int h = blockIndex * 73856093 ^ octant * 19349663 ^ seed * 83492791 ^ axis * 265443576;
+
+        h ^= (h >>> 16);
+        h *= 0x7FEB352D;
+        h ^= (h >>> 15);
+        h *= 0x846CA68B;
+        h ^= (h >>> 16);
+
+        float u = ((h & 0x7FFFFFFF) / (float) 0x7FFFFFFF) * 2F - 1F;
+
+        return 1F + u * Math.min(1F, jitter) * 0.35F;
     }
 
     /** Centre of the captured blocks' bounding box (local space). */
