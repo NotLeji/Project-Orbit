@@ -13,7 +13,7 @@ import java.io.File;
  */
 public class CopyVideoImporter implements IImporter
 {
-    public static final String[] EXTENSIONS = {".mov", ".mkv", ".webm", ".avi", ".m4v"};
+    public static final String[] EXTENSIONS = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v"};
 
 
     @Override

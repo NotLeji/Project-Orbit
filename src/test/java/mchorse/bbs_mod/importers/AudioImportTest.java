@@ -57,14 +57,17 @@ public class AudioImportTest
         }
 
         check(mpeg.needsFFMpeg() && flac.needsFFMpeg() && aiff.needsFFMpeg(), "transcoders ask for ffmpeg");
-        check(!copy.canImport(context(".mp3")), "a compressed format is never copied blindly");
+        check(!copy.canImport(context(".wma")), "wma is not copied blindly");
+        check(copy.canImport(context(".opus")), ".opus is copied natively without forcing WAV");
+        check(copy.canImport(context(".aac")), ".aac is copied natively without forcing WAV");
         check(!mpeg.canImport(context(".txt")), "an unrelated file is not claimed");
-        check(!copy.canImport(context(".wav", ".mp3")), "a mixed drop is not copied blindly");
+        check(!copy.canImport(context(".wav", ".wma")), "a mixed drop with unsupported format is not copied blindly");
         check(!AudioReader.isSupported("audio/readme.txt"), "text files are not listed as audio");
         check(!AudioReader.isSupported("audio/cover.png"), "image files are not listed as audio");
         check(AudioReader.isSupported("audio/TRACK.MP3".toLowerCase(Locale.ROOT)), "uppercase audio extension is supported");
 
         checkVideoAndClipboardImport();
+        checkContainerSniffing();
 
         if (failures > 0)
         {
@@ -85,7 +88,7 @@ public class AudioImportTest
             check(!video.needsFFMpeg(), extension + " imports without ffmpeg");
         }
 
-        check(!video.canImport(context(".mp4")), "mp4 keeps existing audio transcoder precedence");
+        check(video.canImport(context(".mp4")), "mp4 is claimed by video importer rather than forced to WAV");
         check(!ImporterUtils.checkFileExtension(Collections.emptyList(), ".png"), "empty drop list is never claimed");
 
         File tempDir = null;
@@ -126,6 +129,60 @@ public class AudioImportTest
             deleteRecursively(tempDir);
         }
     }
+
+
+    private static void checkContainerSniffing()
+    {
+        byte[] wavPcm = new byte[] {
+            'R', 'I', 'F', 'F', 36, 0, 0, 0,
+            'W', 'A', 'V', 'E', 'f', 'm', 't', ' ',
+            16, 0, 0, 0, 1, 0, 2, 0,
+            0x44, (byte) 0xAC, 0, 0, 0x10, (byte) 0xB1, 0x02, 0,
+            4, 0, 16, 0
+        };
+        byte[] wavAdpcm = new byte[] {
+            'R', 'I', 'F', 'F', 36, 0, 0, 0,
+            'W', 'A', 'V', 'E', 'f', 'm', 't', ' ',
+            16, 0, 0, 0, 0x11, 0, 2, 0
+        };
+        byte[] oggVorbis = new byte[] {
+            'O', 'g', 'g', 'S', 0, 2, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 30,
+            1, 'v', 'o', 'r', 'b', 'i', 's'
+        };
+        byte[] oggOpus = new byte[] {
+            'O', 'g', 'g', 'S', 0, 2, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 19,
+            'O', 'p', 'u', 's', 'H', 'e', 'a', 'd'
+        };
+        byte[] mp4Iso = new byte[] {
+            0, 0, 0, 0x18, 'f', 't', 'y', 'p', 'M', '4', 'A', ' '
+        };
+        byte[] webmMkv = new byte[] {
+            0x1A, 0x45, (byte) 0xDF, (byte) 0xA3, 0x01, 0, 0, 0
+        };
+        byte[] flac = new byte[] {
+            'f', 'L', 'a', 'C', 0, 0, 0, 34
+        };
+        byte[] mp3Id3 = new byte[] {
+            'I', 'D', '3', 3, 0, 0, 0, 0
+        };
+        byte[] adtsSync = new byte[] {
+            (byte) 0xFF, (byte) 0xF1, 0x50, (byte) 0x80
+        };
+
+        check(AudioReader.detectContainer(wavPcm, wavPcm.length) == AudioReader.ContainerType.WAV_PCM, "RIFF/WAVE PCM header detected as WAV_PCM");
+        check(AudioReader.detectContainer(wavAdpcm, wavAdpcm.length) == AudioReader.ContainerType.WAV_NON_PCM, "RIFF/WAVE ADPCM header detected as WAV_NON_PCM");
+        check(AudioReader.detectContainer(oggVorbis, oggVorbis.length) == AudioReader.ContainerType.OGG_VORBIS, "OggS vorbis header detected as OGG_VORBIS");
+        check(AudioReader.detectContainer(oggOpus, oggOpus.length) == AudioReader.ContainerType.OGG_OPUS, "OggS OpusHead header detected as OGG_OPUS");
+        check(AudioReader.detectContainer(mp4Iso, mp4Iso.length) == AudioReader.ContainerType.MP4_ISO, "ISO BMFF ftyp header detected as MP4_ISO");
+        check(AudioReader.detectContainer(webmMkv, webmMkv.length) == AudioReader.ContainerType.WEBM_MKV, "EBML header detected as WEBM_MKV");
+        check(AudioReader.detectContainer(flac, flac.length) == AudioReader.ContainerType.FLAC, "fLaC header detected as FLAC");
+        check(AudioReader.detectContainer(mp3Id3, mp3Id3.length) == AudioReader.ContainerType.MP3_ADTS, "ID3 header detected as MP3_ADTS");
+        check(AudioReader.detectContainer(adtsSync, adtsSync.length) == AudioReader.ContainerType.MP3_ADTS, "ADTS sync header detected as MP3_ADTS");
+        check(AudioReader.detectContainer(new byte[] {1, 2, 3}, 3) == AudioReader.ContainerType.UNKNOWN, "Short/unknown header detected as UNKNOWN");
+    }
+
 
 
     private static void deleteRecursively(File file)
