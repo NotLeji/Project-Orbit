@@ -287,13 +287,13 @@ public class Replay extends ValueGroup
     {
         tick = this.getTick(tick);
 
-        if (tick == this.lastClientActionTick && entity == this.lastClientActionEntity)
-        {
-            return;
-        }
+        boolean sameTick = tick == this.lastClientActionTick && entity == this.lastClientActionEntity;
 
-        this.lastClientActionTick = tick;
-        this.lastClientActionEntity = entity;
+        if (!sameTick)
+        {
+            this.lastClientActionTick = tick;
+            this.lastClientActionEntity = entity;
+        }
 
         List<Clip> clips = this.actions.getClips(tick);
 
@@ -301,7 +301,15 @@ public class Replay extends ValueGroup
         {
             if (clip instanceof ActionClip actionClip && actionClip.isClient())
             {
-                actionClip.applyClient(entity, film, this, tick);
+                if (actionClip.enabled.get())
+                {
+                    actionClip.applyClientRange(entity, film, this, tick);
+                }
+
+                if (!sameTick)
+                {
+                    actionClip.applyClient(entity, film, this, tick);
+                }
             }
         }
     }
