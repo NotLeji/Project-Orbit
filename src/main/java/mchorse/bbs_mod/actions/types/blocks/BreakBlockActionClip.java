@@ -122,7 +122,7 @@ public class BreakBlockActionClip extends BlockActionClip
 
 
     @Override
-    protected void applyClientAction(IEntity entity, Film film, Replay replay, int tick)
+    protected void applyClientRange(IEntity entity, Film film, Replay replay, int tick)
     {
         if (entity == null || entity.getWorld() == null || !entity.getWorld().isClient())
         {

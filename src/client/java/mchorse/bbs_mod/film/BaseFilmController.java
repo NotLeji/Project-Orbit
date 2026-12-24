@@ -295,6 +295,7 @@ public abstract class BaseFilmController
                 ItemUseEffects.tick(replay, entity, replayTicks);
 
                 Map<String, Integer> actors = this.getActors();
+                boolean clientActionsApplied = false;
 
                 if (actors != null)
                 {
@@ -333,6 +334,7 @@ public abstract class BaseFilmController
                             entity.setHurtTimer(Math.max(entity.getHurtTimer(), actor.hurtTime));
 
                             replay.applyClientActions(replayTicks, new MCEntity(anEntity), this.film);
+                            clientActionsApplied = true;
                         }
                         else if (anEntity instanceof PlayerEntity player)
                         {
@@ -346,6 +348,11 @@ public abstract class BaseFilmController
                             player.setVelocity(x - prevX, y - prevY, z - prevZ);
                         }
                     }
+                }
+
+                if (!clientActionsApplied)
+                {
+                    replay.applyClientActions(replayTicks, entity, this.film);
                 }
             }
         }

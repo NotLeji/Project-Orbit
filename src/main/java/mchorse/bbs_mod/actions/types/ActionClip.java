@@ -34,6 +34,8 @@ public abstract class ActionClip extends Clip
             return;
         }
 
+        this.applyClientRange(entity, film, replay, tick);
+
         int relaive = tick - this.tick.get();
         int frequency = this.frequency.get();
 
@@ -49,6 +51,9 @@ public abstract class ActionClip extends Clip
             this.applyClientAction(entity, film, replay, tick);
         }
     }
+
+    protected void applyClientRange(IEntity entity, Film film, Replay replay, int tick)
+    {}
 
     protected void applyClientAction(IEntity entity, Film film, Replay replay, int tick)
     {}
