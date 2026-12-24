@@ -221,11 +221,10 @@ public class UIDestructionBoxFormPanel extends UIFormPanel<DestructionBoxForm>
         this.destructionSection = VfxUI.section("Destruction Essentials", true,
             presetBtn,
             VfxUI.tip(this.destruction, "Scrub progress (0 = intact, 1 = settled)"),
-            UI.row(
-                VfxUI.tip(this.pointMode, "Parametric pull/push from point"),
-                VfxUI.tip(this.physicsMode, "Rigid-body Jolt physics bake")),
+            VfxUI.tip(this.pointMode, "Parametric pull/push from point"),
+            VfxUI.tip(this.physicsMode, "Rigid-body Jolt physics bake"),
             VfxUI.tip(this.physRebake, "Clear cache and re-simulate physics"),
-            this.physStatus);
+            VfxUI.tip(this.physStatus, "Physics bake status (scrub Destruction to play)"));
         this.physicsSection = VfxUI.section("Physics Tuning", false,
             UI.label(IKey.constant("Max duration (s)")), VfxUI.tip(this.physDuration, "Maximum simulated seconds"),
             UI.label(IKey.constant("Max bodies (0 = all, rest fly ballistic)")), VfxUI.tip(this.physMaxBodies, "Tier-A rigid body cap"),
@@ -254,7 +253,14 @@ public class UIDestructionBoxFormPanel extends UIFormPanel<DestructionBoxForm>
             UI.label(IKey.constant("Sub-block shatter (0..1 of radius)")), VfxUI.tip(this.physShatter, "Split core blocks into 8 octants"),
             UI.label(IKey.constant("Shatter strength")), VfxUI.tip(this.physShatterStrength, "Octant glue break force"));
         this.directionSection = VfxUI.section("Direction / radial", false,
-            UI.row(this.dirYaw, this.dirPitch), this.dirStrength, this.radialStrength);
+            UI.label(IKey.constant("Direction yaw / pitch")),
+            UI.row(
+                VfxUI.tip(this.dirYaw, "Horizontal blast direction (degrees)"),
+                VfxUI.tip(this.dirPitch, "Vertical blast direction (degrees)")),
+            UI.label(IKey.constant("Direction strength")),
+            VfxUI.tip(this.dirStrength, "Linear launch speed along yaw/pitch"),
+            UI.label(IKey.constant("Radial strength")),
+            VfxUI.tip(this.radialStrength, "Outward burst speed from box center"));
         this.pointSection = VfxUI.section("Point", false, ((UIDestructionBoxForm) this.editor).pointGizmo(),
             this.pointStrength, this.stagger, this.pointAway, this.invertOrder);
         this.randomSection = VfxUI.section("Random", false, UI.row(this.randomAmount, this.seed));
@@ -347,8 +353,8 @@ public class UIDestructionBoxFormPanel extends UIFormPanel<DestructionBoxForm>
         else if (status == DestructionBoxFormRenderer.PHYS_STATUS_READY
             && mchorse.bbs_mod.forms.FormUtilsClient.getRenderer(this.form) instanceof DestructionBoxFormRenderer renderer)
         {
-            line = "Simulated: " + renderer.physStatusUnits + " bodies, "
-                + String.format("%.1f", renderer.physStatusDuration) + "s - scrub Destruction to play";
+            line = "Baked: " + renderer.physStatusUnits + " bodies ("
+                + String.format("%.1f", renderer.physStatusDuration) + "s)";
         }
 
         this.physStatus.label = IKey.constant(line);
