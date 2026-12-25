@@ -3,6 +3,7 @@ package mchorse.bbs_mod.importers;
 import mchorse.bbs_mod.audio.AudioReader;
 import mchorse.bbs_mod.importers.types.CopyAudioImporter;
 import mchorse.bbs_mod.importers.types.CopyVideoImporter;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.importers.types.ToWAVImporter;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.resources.AssetProvider;
@@ -232,6 +233,22 @@ public class AudioImportTest
 
             check(media.delete(), "Deleted temporary external media file");
             check(!provider.hasAsset(link), "AssetProvider detects missing external file after deletion");
+
+            Project projectA = new Project(null, null);
+            Project projectB = new Project(null, null);
+            Link assetLink = Link.assets("audio/global.wav");
+
+            projectA.addMediaLink(link);
+            projectA.addMediaLink(link);
+            projectA.addMediaLink(assetLink);
+
+            check(projectA.getMediaLinks().size() == 1 && link.equals(projectA.getMediaLinks().get(0)), "Project.addMediaLink stores deduplicated file: link only");
+            check(projectB.getMediaLinks().isEmpty(), "Project media links are scoped strictly per project");
+
+            Project roundTrip = new Project(null, null);
+
+            roundTrip.fromData(projectA.toData());
+            check(roundTrip.getMediaLinks().size() == 1 && link.equals(roundTrip.getMediaLinks().get(0)), "Project media links round-trip via toData/fromData");
         }
         catch (IOException e)
         {

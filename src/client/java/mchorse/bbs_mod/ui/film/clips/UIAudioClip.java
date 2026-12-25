@@ -53,8 +53,19 @@ public class UIAudioClip <T extends AudioClip> extends UIClip<T>
 
         this.pickAudio = new UIButton(UIKeys.CAMERA_PANELS_AUDIO_PICK_AUDIO, (b) ->
         {
-            UISoundOverlayPanel panel = new UISoundOverlayPanel((l) -> this.clip.audio.set(l), this.getContext());
+            UISoundOverlayPanel panel = new UISoundOverlayPanel((l) ->
+            {
+                this.clip.audio.set(l);
 
+                Project project = this.editor.getFilm();
+
+                if (project != null)
+                {
+                    project.addMediaLink(l);
+                }
+            }, this.getContext());
+
+            panel.setProject(this.editor.getFilm());
             UIOverlay.addOverlay(this.getContext(), panel.set(this.clip.audio.get()));
         });
 
@@ -168,8 +179,14 @@ public class UIAudioClip <T extends AudioClip> extends UIClip<T>
 
         this.clip.audio.set(newLink);
 
-        File folder = picked.getParentFile();
         Project film = this.editor.getFilm();
+
+        if (film != null)
+        {
+            film.addMediaLink(newLink);
+        }
+
+        File folder = picked.getParentFile();
 
         if (folder != null && folder.isDirectory() && film != null)
         {
@@ -192,7 +209,10 @@ public class UIAudioClip <T extends AudioClip> extends UIClip<T>
 
                 if (!fileName.isEmpty() && match.isFile())
                 {
-                    audioClip.audio.set(Link.file(match));
+                    Link matchedLink = Link.file(match);
+
+                    audioClip.audio.set(matchedLink);
+                    film.addMediaLink(matchedLink);
                 }
             }
         }

@@ -12,6 +12,7 @@ import mchorse.bbs_mod.audio.SoundPlayer;
 import mchorse.bbs_mod.audio.Wave;
 import mchorse.bbs_mod.audio.ogg.VorbisReader;
 import mchorse.bbs_mod.audio.wav.WaveReader;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.importers.Importers;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.UIKeys;
@@ -61,6 +62,7 @@ public class UISoundOverlayPanel extends UIStringOverlayPanel
     private ViewMode currentMode = null;
     private final UIContext context;
     private final Consumer<Link> originalCallback;
+    private Project project;
     private String selectedSound;
 
     public UISoundOverlayPanel(Consumer<Link> callback)
@@ -344,9 +346,28 @@ public class UISoundOverlayPanel extends UIStringOverlayPanel
         }
     }
 
+    public UISoundOverlayPanel setProject(Project project)
+    {
+        this.project = project;
+        this.refreshSoundList();
+
+        return this;
+    }
+
     public void refreshSoundList()
     {
         Set<String> soundEvents = getSoundEvents();
+
+        if (this.project != null)
+        {
+            for (Link link : this.project.getMediaLinks())
+            {
+                if (!AudioReader.isVideo(link.path.toLowerCase(Locale.ROOT)))
+                {
+                    soundEvents.add(link.toString());
+                }
+            }
+        }
 
         UILikeableStringList list = (UILikeableStringList) this.strings.list;
         list.getList().clear();
@@ -700,6 +721,11 @@ public class UISoundOverlayPanel extends UIStringOverlayPanel
             if (link == null)
             {
                 return;
+            }
+
+            if (this.project != null)
+            {
+                this.project.addMediaLink(link);
             }
 
             if (this.originalCallback != null)

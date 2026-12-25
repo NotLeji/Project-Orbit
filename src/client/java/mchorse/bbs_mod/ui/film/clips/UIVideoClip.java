@@ -5,6 +5,7 @@ import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSResources;
 import mchorse.bbs_mod.audio.AudioReader;
 import mchorse.bbs_mod.camera.clips.misc.VideoClientClip;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.camera.data.Placement;
 import mchorse.bbs_mod.importers.ImporterUtils;
 import mchorse.bbs_mod.importers.Importers;
@@ -48,6 +49,12 @@ public class UIVideoClip extends UIAudioClip<VideoClientClip>
 
     public static List<Link> getVideoLinks()
     {
+        return getVideoLinks(null);
+    }
+
+
+    public static List<Link> getVideoLinks(Project project)
+    {
         List<Link> links = new ArrayList<>();
 
         for (Link link : BBSMod.getProvider().getLinksFromPath(Link.assets("video")))
@@ -55,6 +62,17 @@ public class UIVideoClip extends UIAudioClip<VideoClientClip>
             if (AudioReader.isVideo(link.path.toLowerCase()))
             {
                 links.add(link);
+            }
+        }
+
+        if (project != null)
+        {
+            for (Link link : project.getMediaLinks())
+            {
+                if (AudioReader.isVideo(link.path.toLowerCase()) && !links.contains(link))
+                {
+                    links.add(link);
+                }
             }
         }
 
@@ -102,12 +120,22 @@ public class UIVideoClip extends UIAudioClip<VideoClientClip>
 
         this.pickAudio = new UIButton(UIKeys.CAMERA_PANELS_VIDEO_PICK, (b) ->
         {
-            UIStringOverlayPanel panel = UIStringOverlayPanel.links(UIKeys.CAMERA_PANELS_VIDEO_PICK, getVideoLinks(), (l) -> this.clip.audio.set(l));
+            UIStringOverlayPanel panel = UIStringOverlayPanel.links(UIKeys.CAMERA_PANELS_VIDEO_PICK, getVideoLinks(this.editor.getFilm()), (l) -> this.clip.audio.set(l));
 
             UIOverlay.addOverlay(this.getContext(), panel.set(this.clip.audio.get()));
         });
 
-        this.importVideo = new UIIcon(Icons.UPLOAD, (b) -> promptImportVideo(this.getContext(), (l) -> this.clip.audio.set(l)));
+        this.importVideo = new UIIcon(Icons.UPLOAD, (b) -> promptImportVideo(this.getContext(), (l) ->
+        {
+            this.clip.audio.set(l);
+
+            Project project = this.editor.getFilm();
+
+            if (project != null)
+            {
+                project.addMediaLink(l);
+            }
+        }));
         this.importVideo.tooltip(UIKeys.CAMERA_PANELS_VIDEO_IMPORT);
 
         this.openFolder = new UIIcon(Icons.FOLDER, (b) ->

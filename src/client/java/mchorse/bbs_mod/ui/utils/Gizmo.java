@@ -95,7 +95,7 @@ public class Gizmo
     private final static float AXIS_SIZE = 0.25F;
 
     /** Half-thickness of the axis bars before the scale and thickness settings. */
-    private final static float AXIS_OFFSET = 0.008F;
+    private final static float AXIS_OFFSET = 0.0115F;
 
     private final static float SCALE_CUBE_HALF = 0.032F;
 
@@ -1348,7 +1348,7 @@ public class Gizmo
         {
             float scale = BBSSettings.axesScale.get();
             float radius = 0.22F * scale;
-            float ringThickness = 0.02F * scale * BBSSettings.axesThickness.get();
+            float ringThickness = 0.026F * scale * BBSSettings.axesThickness.get();
 
             /* A target may own only some of the three rotation axes (a replay's root turns
              * about Y and pitches about X, but has nowhere to put roll), so each ring is
@@ -1578,44 +1578,6 @@ public class Gizmo
             building = true;
 
             BufferBuilder boxes = builder;
-            int outlineColor = GizmoPalette.outlineColor();
-            float outlinePad = axisOffset * 0.28F;
-
-            if (GizmoPalette.isOutlineEnabled())
-            {
-                this.collectHandles(layout, new HandleSink()
-                {
-                    @Override
-                    public void box(Handle handle, float x1, float y1, float z1, float x2, float y2, float z2, int color)
-                    {
-                        float boost = handle.index == Gizmo.this.index && active == null ? outlinePad * 1.5F : outlinePad;
-
-                        Draw.fillBox(boxes, stack, x1 - boost, y1 - boost, z1 - boost, x2 + boost, y2 + boost, z2 + boost, outlineColor);
-                    }
-
-                    @Override
-                    public void shaft(Handle handle, Axis axis, float start, float end, float radius, int color)
-                    {
-                        float boost = handle.index == Gizmo.this.index && active == null ? radius * 1.18F : radius;
-
-                        Draw.fillCylinder(boxes, stack, axis, start, end, boost + outlinePad, 12, outlineColor);
-                    }
-
-                    @Override
-                    public void cone(Handle handle, Axis axis, float base, float length, float radius, int color)
-                    {
-                        float boost = handle.index == Gizmo.this.index && active == null ? 1.18F : 1F;
-
-                        Draw.fillCone(boxes, stack, axis, base - outlinePad * 0.5F, length * boost + outlinePad, radius * boost + outlinePad, 14, outlineColor);
-                    }
-
-                    @Override
-                    public void plane(Handle handle, Axis normalAxis, float x1, float y1, float z1, float x2, float y2, float z2, int color, int borderColor)
-                    {
-                        /* Planar handles draw their own crisp border instead of a solid outline box. */
-                    }
-                });
-            }
 
             this.collectHandles(layout, new HandleSink()
             {

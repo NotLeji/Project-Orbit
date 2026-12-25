@@ -598,9 +598,17 @@ public class UIClips extends UITimelineCanvas implements IFileDropListener
                 }
 
                 clip.tick.set(tick);
+                clip.duration.set(100);
                 clip.layer.set(this.clips.findFreeLayer(clip));
                 this.clips.addClip(clip);
                 this.addSelected(clip);
+
+                Project project = this.delegate.getFilm();
+
+                if (project != null)
+                {
+                    project.addMediaLink(link);
+                }
             }
 
             this.pickLastSelectedClip();

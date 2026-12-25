@@ -10,7 +10,9 @@ import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.film.markers.ProjectMarkers;
 import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.film.replays.Characters;
+import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.core.ValueGroup;
+import mchorse.bbs_mod.settings.values.core.ValueLinkList;
 import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
@@ -27,6 +29,8 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 public class Project extends ValueGroup
@@ -65,6 +69,9 @@ public class Project extends ValueGroup
     public final ValueBoolean dualPreviewVertical = new ValueBoolean("dual_preview_vertical", false);
     public final ValueFloat dualPreviewSplit = new ValueFloat("dual_preview_split", 0.6F, 0.15F, 0.85F);
     public final ValueInt dualPreviewSecondaryMode = new ValueInt("dual_preview_secondary_mode", -1);
+
+    /** External media links scoped strictly to this project (NLE-style, no copy into assets). */
+    public final ValueLinkList media = new ValueLinkList("media");
 
     public Project()
     {
@@ -105,6 +112,34 @@ public class Project extends ValueGroup
         this.add(this.dualPreviewVertical);
         this.add(this.dualPreviewSplit);
         this.add(this.dualPreviewSecondaryMode);
+        this.add(this.media);
+    }
+
+    /**
+     * Registers an external {@code file:} media link on this project only (deduplicated).
+     */
+    public void addMediaLink(Link link)
+    {
+        if (link == null || !Link.FILE.equals(link.source))
+        {
+            return;
+        }
+
+        List<Link> current = this.media.get();
+
+        if (!current.contains(link))
+        {
+            current.add(link);
+            this.media.postNotify();
+        }
+    }
+
+    /**
+     * Returns a snapshot copy of external media links owned by this project.
+     */
+    public List<Link> getMediaLinks()
+    {
+        return new ArrayList<>(this.media.get());
     }
 
     @Override

@@ -18,7 +18,7 @@ public final class GizmoPalette
 
     private static final int[][] AXIS_COLORS = {
         /* Default (Axiom-tuned vivid RGB) */
-        {0xFFE5484D, 0xFF46A758, 0xFF3E8EF7},
+        {0xFFFF3B4E, 0xFF38D858, 0xFF3B8BFF},
         /* Deuteranopia (Okabe-Ito colorblind-safe) */
         {0xFFD55E00, 0xFFF0E442, 0xFF0072B2},
         /* Protanopia (high-contrast amber / sky / deep blue) */
@@ -55,6 +55,11 @@ public final class GizmoPalette
      */
     public static int paletteIndex()
     {
+        if (BBSSettings.gizmoColorblind == null || !BBSSettings.gizmoColorblind.get())
+        {
+            return DEFAULT;
+        }
+
         if (BBSSettings.gizmoPalette == null)
         {
             return DEFAULT;
