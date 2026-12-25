@@ -149,7 +149,7 @@ public class BoneChainRig implements SceneRig
      * @param rig    the actor's kinematic bones, for hanging a strand off a marked-up bone; may be null
      * @param group  the actor's collision group, shared with its bones and ragdolls
      */
-    public static BoneChainRig build(PhysicsWorld physics, ModelForm form, String formPath, List<CollisionCollector.Piece> claimed, BoneRig rig, MatrixCache matrices, Matrix4f actorWorld, FilmScene scene, ActorCollisionGroup group)
+    public static BoneChainRig build(PhysicsWorld physics, ModelForm form, String formPath, List<CollisionCollector.Piece> claimed, BoneRig rig, MatrixCache matrices, Matrix4f actorWorld, ProjectScene scene, ActorCollisionGroup group)
     {
         FormChain config = FormChains.get(form);
 
@@ -194,7 +194,7 @@ public class BoneChainRig implements SceneRig
     }
 
 
-    private Map<String, Segment> buildSegments(PhysicsWorld physics, IModel model, FormChain config, String formPath, Map<String, CollisionCollector.Piece> marked, MatrixCache matrices, Matrix4f actorWorld, FilmScene scene, ActorCollisionGroup group)
+    private Map<String, Segment> buildSegments(PhysicsWorld physics, IModel model, FormChain config, String formPath, Map<String, CollisionCollector.Piece> marked, MatrixCache matrices, Matrix4f actorWorld, ProjectScene scene, ActorCollisionGroup group)
     {
         BodyInterface bodies = physics.getBodies();
         Map<String, Segment> byBone = new HashMap<>();
@@ -303,7 +303,7 @@ public class BoneChainRig implements SceneRig
     }
 
 
-    private void buildJoints(PhysicsWorld physics, IModel model, FormChain config, String formPath, BoneRig rig, MatrixCache matrices, Matrix4f actorWorld, FilmScene scene, ActorCollisionGroup group, Map<String, Segment> byBone)
+    private void buildJoints(PhysicsWorld physics, IModel model, FormChain config, String formPath, BoneRig rig, MatrixCache matrices, Matrix4f actorWorld, ProjectScene scene, ActorCollisionGroup group, Map<String, Segment> byBone)
     {
         Map<String, Integer> depths = new HashMap<>();
         Map<String, String> roots = new HashMap<>();
@@ -402,7 +402,7 @@ public class BoneChainRig implements SceneRig
      * thing anyone marks up, so without it the common case — tick the hair, nothing else — would
      * leave every strand hanging from nothing.</p>
      */
-    private Anchor anchorFor(PhysicsWorld physics, RigBone parentGroup, String formPath, BoneRig rig, MatrixCache matrices, Matrix4f actorWorld, FilmScene scene, ActorCollisionGroup group)
+    private Anchor anchorFor(PhysicsWorld physics, RigBone parentGroup, String formPath, BoneRig rig, MatrixCache matrices, Matrix4f actorWorld, ProjectScene scene, ActorCollisionGroup group)
     {
         if (parentGroup == null)
         {
@@ -465,7 +465,7 @@ public class BoneChainRig implements SceneRig
      * @param index how far down its strand this bone sits, the strand's top bone being 0 — the
      *              spring softens towards the tip, see {@link PhysicsJoints#tune}
      */
-    private SwingTwistConstraint joint(PhysicsWorld physics, FilmScene scene, Body anchor, Segment segment, MatrixCache matrices, Matrix4f actorWorld, FormChain config, int index, int count)
+    private SwingTwistConstraint joint(PhysicsWorld physics, ProjectScene scene, Body anchor, Segment segment, MatrixCache matrices, Matrix4f actorWorld, FormChain config, int index, int count)
     {
         MatrixCacheEntry entry = matrices.get(segment.path);
 
@@ -530,7 +530,7 @@ public class BoneChainRig implements SceneRig
         this.move.setDeltaTime(update.physics.getDeltaTime());
 
         PhysicsWorld physics = update.physics;
-        FilmScene scene = update.scene;
+        ProjectScene scene = update.scene;
         MatrixCache matrices = update.matrices;
         Matrix4f actorWorld = update.actorWorld;
         boolean reset = update.reset;
@@ -738,7 +738,7 @@ public class BoneChainRig implements SceneRig
      * because the renderer substitutes both through the same applier.
      */
     @Override
-    public void record(PhysicsWorld physics, FilmScene scene, PhysicsCache cache, int tick)
+    public void record(PhysicsWorld physics, ProjectScene scene, PhysicsCache cache, int tick)
     {
         float authority = PhysicsForms.getAuthority(this.form);
 

@@ -5,9 +5,9 @@ import com.google.gson.JsonObject;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.film.IKBake;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.mcp.McpDispatcher;
 import mchorse.bbs_mod.mcp.McpProtocol;
 import mchorse.bbs_mod.mcp.McpTool;
@@ -19,8 +19,8 @@ import mchorse.bbs_mod.mcp.vision.McpTextVision;
 import mchorse.bbs_mod.mcp.vision.McpVisionRenderer;
 import mchorse.bbs_mod.mcp.workspace.McpWorkspace;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.film.controller.UIFilmController;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
+import mchorse.bbs_mod.ui.film.controller.UIProjectController;
 import mchorse.bbs_mod.ui.film.replays.LookAtHelper;
 import net.minecraft.client.MinecraftClient;
 
@@ -84,7 +84,7 @@ public class BbsClientExtraTools
         if ("user_ui".equalsIgnoreCase(target))
         {
             McpWorkspace.assertUserUiAllowed("bbs_export start", McpAgentManager.isUserControlAllowed());
-            UIFilmPanel panel = args.has("id") && !args.get("id").isJsonNull()
+            UIProjectPanel panel = args.has("id") && !args.get("id").isJsonNull()
                 ? BbsClientTools.openFilmInPanel(args.get("id").getAsString())
                 : BbsClientTools.requireOpenPanel();
 
@@ -118,7 +118,7 @@ public class BbsClientExtraTools
             }
 
             int prevPov = panel.getController().getPovMode();
-            panel.getController().setPov(UIFilmController.CAMERA_MODE_CAMERA);
+            panel.getController().setPov(UIProjectController.CAMERA_MODE_CAMERA);
 
             String prevFilenameFormat = BBSSettings.videoExportFilenameFormat.get();
 
@@ -136,7 +136,7 @@ public class BbsClientExtraTools
             });
 
             panel.setCursor(startTick);
-            UIFilmPanel.applyExportSizeToBBS();
+            UIProjectPanel.applyExportSizeToBBS();
             BBSRendering.scheduleAfterNextExportFrame(() ->
             {
                 panel.recorder.startRecording(duration, BBSRendering.getTexture().id, BBSRendering.getVideoWidth(), BBSRendering.getVideoHeight());
@@ -152,7 +152,7 @@ public class BbsClientExtraTools
             return out;
         }
 
-        Film film = McpWorkspace.getDefault().resolveOrOpenFilm(args);
+        Project film = McpWorkspace.getDefault().resolveOrOpenFilm(args);
         int width = args.has("width") && !args.get("width").isJsonNull() ? args.get("width").getAsInt() : BBSSettings.videoWidth.get();
         int height = args.has("height") && !args.get("height").isJsonNull() ? args.get("height").getAsInt() : BBSSettings.videoHeight.get();
         float fps = args.has("fps") && !args.get("fps").isJsonNull() ? args.get("fps").getAsFloat() : BBSSettings.videoFrameRate.get();
@@ -171,13 +171,13 @@ public class BbsClientExtraTools
     {
         return switch (pov)
         {
-            case UIFilmController.CAMERA_MODE_CAMERA -> "camera";
-            case UIFilmController.CAMERA_MODE_FREE -> "free";
-            case UIFilmController.CAMERA_MODE_ORBIT -> "orbit";
-            case UIFilmController.CAMERA_MODE_FIRST_PERSON -> "first_person";
-            case UIFilmController.CAMERA_MODE_THIRD_PERSON_BACK -> "third_person_back";
-            case UIFilmController.CAMERA_MODE_THIRD_PERSON_FRONT -> "third_person_front";
-            case UIFilmController.CAMERA_MODE_POV -> "pov";
+            case UIProjectController.CAMERA_MODE_CAMERA -> "camera";
+            case UIProjectController.CAMERA_MODE_FREE -> "free";
+            case UIProjectController.CAMERA_MODE_ORBIT -> "orbit";
+            case UIProjectController.CAMERA_MODE_FIRST_PERSON -> "first_person";
+            case UIProjectController.CAMERA_MODE_THIRD_PERSON_BACK -> "third_person_back";
+            case UIProjectController.CAMERA_MODE_THIRD_PERSON_FRONT -> "third_person_front";
+            case UIProjectController.CAMERA_MODE_POV -> "pov";
             default -> "unknown";
         };
     }
@@ -199,13 +199,13 @@ public class BbsClientExtraTools
 
         return switch (mode)
         {
-            case "camera" -> UIFilmController.CAMERA_MODE_CAMERA;
-            case "free" -> UIFilmController.CAMERA_MODE_FREE;
-            case "orbit" -> UIFilmController.CAMERA_MODE_ORBIT;
-            case "first_person" -> UIFilmController.CAMERA_MODE_FIRST_PERSON;
-            case "third_person_back" -> UIFilmController.CAMERA_MODE_THIRD_PERSON_BACK;
-            case "third_person_front" -> UIFilmController.CAMERA_MODE_THIRD_PERSON_FRONT;
-            case "pov" -> UIFilmController.CAMERA_MODE_POV;
+            case "camera" -> UIProjectController.CAMERA_MODE_CAMERA;
+            case "free" -> UIProjectController.CAMERA_MODE_FREE;
+            case "orbit" -> UIProjectController.CAMERA_MODE_ORBIT;
+            case "first_person" -> UIProjectController.CAMERA_MODE_FIRST_PERSON;
+            case "third_person_back" -> UIProjectController.CAMERA_MODE_THIRD_PERSON_BACK;
+            case "third_person_front" -> UIProjectController.CAMERA_MODE_THIRD_PERSON_FRONT;
+            case "pov" -> UIProjectController.CAMERA_MODE_POV;
             default -> throw new IllegalArgumentException("Unknown camera mode: " + mode);
         };
     }
@@ -215,7 +215,7 @@ public class BbsClientExtraTools
     {
         boolean offscreenCancelled = McpOffscreenVideoExporter.getInstance().cancel();
         UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
-        UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
+        UIProjectPanel panel = dashboard != null ? dashboard.getPanel(UIProjectPanel.class) : null;
         boolean uiCancelled = panel != null && panel.recorder.isExporting() && McpAgentManager.isUserControlAllowed();
 
         if (uiCancelled)
@@ -239,8 +239,8 @@ public class BbsClientExtraTools
         if ("user_ui".equalsIgnoreCase(target))
         {
             McpWorkspace.assertUserUiAllowed("bbs_camera set_mode", McpAgentManager.isUserControlAllowed());
-            UIFilmPanel panel = BbsClientTools.requireOpenPanel();
-            UIFilmController controller = panel.getController();
+            UIProjectPanel panel = BbsClientTools.requireOpenPanel();
+            UIProjectController controller = panel.getController();
 
             if (controller == null)
             {
@@ -292,7 +292,7 @@ public class BbsClientExtraTools
         McpCameraPose pose = McpDispatcher.runOnClient(() ->
         {
             McpWorkspace ws = McpWorkspace.getDefault();
-            Film film = ws.resolveOrOpenFilm(args);
+            Project film = ws.resolveOrOpenFilm(args);
             ws.setCameraMode("film_camera");
             ws.seek(tick);
 
@@ -327,7 +327,7 @@ public class BbsClientExtraTools
     {
         MinecraftClient mc = MinecraftClient.getInstance();
         UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
-        UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
+        UIProjectPanel panel = dashboard != null ? dashboard.getPanel(UIProjectPanel.class) : null;
         JsonObject out = new JsonObject();
         out.addProperty("gameRunning", mc.world != null);
         out.add("aiWorkspace", McpWorkspace.getDefault().buildStatusJson());
@@ -368,7 +368,7 @@ public class BbsClientExtraTools
     {
         JsonObject out = McpOffscreenVideoExporter.getInstance().getStatusJson();
         UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
-        UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
+        UIProjectPanel panel = dashboard != null ? dashboard.getPanel(UIProjectPanel.class) : null;
 
         if (panel != null)
         {
@@ -403,7 +403,7 @@ public class BbsClientExtraTools
 
         if ("user_ui".equals(target))
         {
-            UIFilmPanel panel = BbsClientTools.requireOpenPanel();
+            UIProjectPanel panel = BbsClientTools.requireOpenPanel();
             panel.startQueueExportFromOpenTabs();
 
             JsonObject out = new JsonObject();
@@ -414,7 +414,7 @@ public class BbsClientExtraTools
             return out;
         }
 
-        Film film = McpWorkspace.getDefault().resolveOrOpenFilm(args);
+        Project film = McpWorkspace.getDefault().resolveOrOpenFilm(args);
 
         return McpOffscreenVideoExporter.getInstance().startExport(
             film, 0, Math.max(1, film.camera.calculateDuration()),
@@ -424,7 +424,7 @@ public class BbsClientExtraTools
     }
 
 
-    public static JsonObject bakeReplay(Film film, Replay replay, int replayIndex, JsonObject args)
+    public static JsonObject bakeReplay(Project film, Character replay, int replayIndex, JsonObject args)
     {
         String mode = McpToolHelpers.optionalString(args, "mode", "ik");
 
@@ -433,7 +433,7 @@ public class BbsClientExtraTools
             return BbsDirectorClientTools.handlePhysicsScene("bake", film, args);
         }
 
-        List<Replay> replays = film.replays.getList();
+        List<Character> replays = film.replays.getList();
         int start = args.has("start") && !args.get("start").isJsonNull() ? args.get("start").getAsInt() : 0;
         int end = args.has("end") && !args.get("end").isJsonNull() ? args.get("end").getAsInt() : film.camera.calculateDuration();
         int step = args.has("step") && !args.get("step").isJsonNull() ? Math.max(1, args.get("step").getAsInt()) : 1;
@@ -452,7 +452,7 @@ public class BbsClientExtraTools
             }
 
             UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
-            UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
+            UIProjectPanel panel = dashboard != null ? dashboard.getPanel(UIProjectPanel.class) : null;
 
             LookAtHelper.bakeLookAt(panel, replay, replays.get(targetIndex), start, end, step);
             ok = true;

@@ -1,6 +1,6 @@
 package mchorse.bbs_mod.ui.film.replays;
 
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.Keys;
 import mchorse.bbs_mod.ui.UIKeys;
@@ -38,14 +38,14 @@ public class UIRecordOverlayPanel extends UIMessageOverlayPanel
         this.callback = callback;
 
         this.all = new UIIcon(Icons.SPHERE, (b) -> this.submit(null));
-        this.left = new UIIcon(Icons.LEFT_STICK, (b) -> this.submit(Arrays.asList(ReplayKeyframes.GROUP_LEFT_STICK)));
-        this.right = new UIIcon(Icons.RIGHT_STICK, (b) -> this.submit(Arrays.asList(ReplayKeyframes.GROUP_RIGHT_STICK)));
-        this.triggers = new UIIcon(Icons.TRIGGER, (b) -> this.submit(Arrays.asList(ReplayKeyframes.GROUP_TRIGGERS)));
-        this.extra1 = new UIIcon(Icons.GRAPH, (b) -> this.submit(Arrays.asList(ReplayKeyframes.GROUP_EXTRA1)));
-        this.extra2 = new UIIcon(Icons.CURVES, (b) -> this.submit(Arrays.asList(ReplayKeyframes.GROUP_EXTRA2)));
-        this.position = new UIIcon(Icons.ALL_DIRECTIONS, (b) -> this.submit(Arrays.asList(ReplayKeyframes.GROUP_POSITION)));
-        this.rotation = new UIIcon(Icons.REFRESH, (b) -> this.submit(Arrays.asList(ReplayKeyframes.GROUP_ROTATION)));
-        this.posRot = new UIIcon(Icons.FULLSCREEN, (b) -> this.submit(Arrays.asList(ReplayKeyframes.GROUP_POSITION, ReplayKeyframes.GROUP_ROTATION)));
+        this.left = new UIIcon(Icons.LEFT_STICK, (b) -> this.submit(Arrays.asList(CharacterKeyframes.GROUP_LEFT_STICK)));
+        this.right = new UIIcon(Icons.RIGHT_STICK, (b) -> this.submit(Arrays.asList(CharacterKeyframes.GROUP_RIGHT_STICK)));
+        this.triggers = new UIIcon(Icons.TRIGGER, (b) -> this.submit(Arrays.asList(CharacterKeyframes.GROUP_TRIGGERS)));
+        this.extra1 = new UIIcon(Icons.GRAPH, (b) -> this.submit(Arrays.asList(CharacterKeyframes.GROUP_EXTRA1)));
+        this.extra2 = new UIIcon(Icons.CURVES, (b) -> this.submit(Arrays.asList(CharacterKeyframes.GROUP_EXTRA2)));
+        this.position = new UIIcon(Icons.ALL_DIRECTIONS, (b) -> this.submit(Arrays.asList(CharacterKeyframes.GROUP_POSITION)));
+        this.rotation = new UIIcon(Icons.REFRESH, (b) -> this.submit(Arrays.asList(CharacterKeyframes.GROUP_ROTATION)));
+        this.posRot = new UIIcon(Icons.FULLSCREEN, (b) -> this.submit(Arrays.asList(CharacterKeyframes.GROUP_POSITION, CharacterKeyframes.GROUP_ROTATION)));
 
         this.all.tooltip(UIKeys.FILM_GROUPS_ALL);
         this.left.tooltip(UIKeys.FILM_GROUPS_LEFT_STICK);

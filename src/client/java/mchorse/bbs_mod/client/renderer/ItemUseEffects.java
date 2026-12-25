@@ -2,13 +2,13 @@ package mchorse.bbs_mod.client.renderer;
 
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.cubic.animation.ItemUsePose;
-import mchorse.bbs_mod.film.BaseFilmController;
-import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.film.replays.ReplayItemUse;
+import mchorse.bbs_mod.film.BaseProjectController;
+import mchorse.bbs_mod.film.replays.Character;
+import mchorse.bbs_mod.film.replays.CharacterItemUse;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.mixin.client.AbstractSoundInstanceAccessor;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.sound.MovingSoundInstance;
@@ -48,7 +48,7 @@ public class ItemUseEffects
     /** The last film tick each hand emitted on, per actor. */
     private static final Map<IEntity, int[]> LAST = new WeakHashMap<>();
 
-    public static void tick(Replay replay, IEntity entity, int tick)
+    public static void tick(Character replay, IEntity entity, int tick)
     {
         emit(replay, entity, tick, true);
         emit(replay, entity, tick, false);
@@ -92,7 +92,7 @@ public class ItemUseEffects
         return Math.round(beforeElapsed) + 1 >= max;
     }
 
-    private static void emit(Replay replay, IEntity entity, int tick, boolean mainHand)
+    private static void emit(Character replay, IEntity entity, int tick, boolean mainHand)
     {
         int[] last = LAST.computeIfAbsent(entity, (e) -> new int[] {Integer.MIN_VALUE, Integer.MIN_VALUE});
         int index = mainHand ? 0 : 1;
@@ -108,13 +108,13 @@ public class ItemUseEffects
         }
 
         LivingEntity user = ItemUsePose.livingOf(entity);
-        ItemUsePose.Use before = ReplayItemUse.compute(replay, tick - 1, mainHand, user);
-        ItemUsePose.Use use = ReplayItemUse.compute(replay, tick, mainHand, user);
+        ItemUsePose.Use before = CharacterItemUse.compute(replay, tick - 1, mainHand, user);
+        ItemUsePose.Use use = CharacterItemUse.compute(replay, tick, mainHand, user);
         boolean continuing = use != null && Math.round(use.elapsed()) > 0;
 
         if (before != null)
         {
-            int beforeMax = Math.round(ReplayItemUse.naturalWindow(before.action(), before.stack(), user));
+            int beforeMax = Math.round(CharacterItemUse.naturalWindow(before.action(), before.stack(), user));
 
             if (shouldEmitEatFinish(before.action(), before.elapsed(), beforeMax, continuing))
             {
@@ -131,7 +131,7 @@ public class ItemUseEffects
         /* shouldSpawnConsumptionEffects: 1.21.1 dropped the snack exception the
          * older versions had - the crumbs start once 21.875% of the item's
          * vanilla maxUseTime is behind, and then fly every 4th tick left. */
-        int max = Math.round(ReplayItemUse.naturalWindow(use.action(), use.stack(), user));
+        int max = Math.round(CharacterItemUse.naturalWindow(use.action(), use.stack(), user));
         int elapsed = Math.round(use.elapsed());
 
         if (shouldEmitConsumptionStep(elapsed, max))
@@ -239,7 +239,7 @@ public class ItemUseEffects
 
     private static boolean isAnyFilmPlaying()
     {
-        for (BaseFilmController controller : BBSModClient.getFilms().getControllers())
+        for (BaseProjectController controller : BBSModClient.getFilms().getControllers())
         {
             if (controller != null && !controller.paused)
             {
@@ -247,7 +247,7 @@ public class ItemUseEffects
             }
         }
 
-        if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIFilmPanel filmPanel)
+        if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIProjectPanel filmPanel)
         {
             return filmPanel.getRunner().isRunning();
         }

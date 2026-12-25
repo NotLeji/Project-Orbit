@@ -67,7 +67,7 @@ import java.util.Map;
  */
 final class SceneBuilder
 {
-    private final FilmScene scene;
+    private final ProjectScene scene;
     private final PhysicsWorld world;
 
     /**
@@ -78,7 +78,7 @@ final class SceneBuilder
      */
     private int group;
 
-    SceneBuilder(FilmScene scene, PhysicsWorld world)
+    SceneBuilder(ProjectScene scene, PhysicsWorld world)
     {
         this.scene = scene;
         this.world = world;
@@ -656,7 +656,7 @@ final class SceneBuilder
     {
         try
         {
-            return FilmScene.evaluatePose(entity, root);
+            return ProjectScene.evaluatePose(entity, root);
         }
         catch (Throwable e)
         {

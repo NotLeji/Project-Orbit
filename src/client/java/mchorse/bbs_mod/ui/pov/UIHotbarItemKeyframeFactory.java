@@ -1,6 +1,6 @@
 package mchorse.bbs_mod.ui.pov;
 
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.pov.data.RecordedHudData;
 import mchorse.bbs_mod.ui.forms.editors.panels.widgets.UIItemStack;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
@@ -40,9 +40,9 @@ public class UIHotbarItemKeyframeFactory extends UIKeyframeFactory<ItemStack>
 
         registered = true;
 
-        for (int i = 0; i < ReplayKeyframes.HOTBAR_SIZE; i++)
+        for (int i = 0; i < CharacterKeyframes.HOTBAR_SIZE; i++)
         {
-            UIKeyframeFactory.registerProperty(ReplayKeyframes.hotbarChannelId(i), UIHotbarItemKeyframeFactory::new);
+            UIKeyframeFactory.registerProperty(CharacterKeyframes.hotbarChannelId(i), UIHotbarItemKeyframeFactory::new);
         }
 
         for (int i = 0; i < RecordedHudData.INVENTORY_SIZE; i++)

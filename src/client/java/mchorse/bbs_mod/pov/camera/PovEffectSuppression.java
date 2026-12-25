@@ -3,13 +3,13 @@ package mchorse.bbs_mod.pov.camera;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.camera.controller.PlayCameraController;
 import mchorse.bbs_mod.client.PreviewSnap;
-import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.pov.gui.LiveGuiPreviewRenderer;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.film.controller.UIFilmController;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
+import mchorse.bbs_mod.ui.film.controller.UIProjectController;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import net.minecraft.client.MinecraftClient;
 
@@ -83,9 +83,9 @@ public class PovEffectSuppression
             return true;
         }
 
-        if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIFilmPanel filmPanel)
+        if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIProjectPanel filmPanel)
         {
-            Film film = filmPanel.getData();
+            Project film = filmPanel.getData();
 
             if (film == null || !filmPanel.isVisible())
             {
@@ -94,12 +94,12 @@ public class PovEffectSuppression
 
             int mode = filmPanel.getController().getRenderPovMode();
 
-            if (mode == UIFilmController.CAMERA_MODE_POV)
+            if (mode == UIProjectController.CAMERA_MODE_POV)
             {
                 return true;
             }
 
-            if (mode == UIFilmController.CAMERA_MODE_CAMERA)
+            if (mode == UIProjectController.CAMERA_MODE_CAMERA)
             {
                 float cursor = PovPlaybackContext.getRunnerCursor(filmPanel.getRunner(), 0F);
                 PovClip activeClip = PovCameraClips.getActivePovClip(film.camera, (int) Math.floor(cursor));

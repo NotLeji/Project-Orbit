@@ -3,8 +3,8 @@ package mchorse.bbs_mod.actions.types;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.actions.SuperFakePlayer;
 import mchorse.bbs_mod.entity.ActorEntity;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.entities.MCEntity;
 import mchorse.bbs_mod.settings.values.core.ValueString;
@@ -82,7 +82,7 @@ public class DamageActionClip extends ActionClip
     /**
      * Returns whether {@code replay} has an active damage flash window covering {@code exactTick}.
      */
-    public static boolean hasHurtAt(Replay replay, float exactTick)
+    public static boolean hasHurtAt(Character replay, float exactTick)
     {
         if (replay == null)
         {
@@ -147,7 +147,7 @@ public class DamageActionClip extends ActionClip
      * damage bookkeeping — a replay is not a player, so nothing else can play them.
      */
     @Override
-    protected void applyClientAction(IEntity entity, Film film, Replay replay, int tick)
+    protected void applyClientAction(IEntity entity, Project film, Character replay, int tick)
     {
         if (entity == null || this.damage.get() <= 0F)
         {
@@ -186,7 +186,7 @@ public class DamageActionClip extends ActionClip
     }
 
     @Override
-    public void applyAction(LivingEntity actor, SuperFakePlayer player, Film film, Replay replay, int tick)
+    public void applyAction(LivingEntity actor, SuperFakePlayer player, Project film, Character replay, int tick)
     {
         float damage = this.damage.get();
 

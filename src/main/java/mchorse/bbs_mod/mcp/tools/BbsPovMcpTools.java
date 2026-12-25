@@ -7,8 +7,8 @@ import mchorse.bbs_mod.camera.clips.ClipFactoryData;
 import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.mcp.McpToolRegistry;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.ClipsPanelSettings;
@@ -38,10 +38,10 @@ public class BbsPovMcpTools
 
     public static JsonObject handleReplayActions(JsonObject args, String action, boolean pov)
     {
-        Film film = McpToolHelpers.resolveFilm(args);
+        Project film = McpToolHelpers.resolveFilm(args);
         String filmId = film.getId();
         int replayIndex = MinecraftServerTools.requireInt(args, "replayIndex");
-        Replay replay = McpToolHelpers.requireReplay(film, replayIndex);
+        Character replay = McpToolHelpers.requireReplay(film, replayIndex);
         Clips clips = pov ? replay.povActions : replay.actions;
         IFactory<Clip, ClipFactoryData> factory = clips.getFactory();
 
@@ -171,7 +171,7 @@ public class BbsPovMcpTools
     }
 
 
-    private static JsonObject addActionClip(JsonObject args, String filmId, Film film, int replayIndex, Clips clips, IFactory<Clip, ClipFactoryData> factory, boolean pov)
+    private static JsonObject addActionClip(JsonObject args, String filmId, Project film, int replayIndex, Clips clips, IFactory<Clip, ClipFactoryData> factory, boolean pov)
     {
         String type = MinecraftServerTools.requireString(args, "type");
         int tick = MinecraftServerTools.requireInt(args, "tick");
@@ -210,7 +210,7 @@ public class BbsPovMcpTools
     }
 
 
-    private static JsonObject setActionClip(JsonObject args, String filmId, Film film, int replayIndex, Clips clips)
+    private static JsonObject setActionClip(JsonObject args, String filmId, Project film, int replayIndex, Clips clips)
     {
         int clipIndex = MinecraftServerTools.requireInt(args, "clipIndex");
         Clip clip = requireClip(clips, clipIndex);
@@ -239,7 +239,7 @@ public class BbsPovMcpTools
     }
 
 
-    private static JsonObject removeActionClip(JsonObject args, String filmId, Film film, int replayIndex, Clips clips)
+    private static JsonObject removeActionClip(JsonObject args, String filmId, Project film, int replayIndex, Clips clips)
     {
         int clipIndex = MinecraftServerTools.requireInt(args, "clipIndex");
         Clip clip = requireClip(clips, clipIndex);
@@ -258,7 +258,7 @@ public class BbsPovMcpTools
     }
 
 
-    private static JsonObject addClipKeyframe(JsonObject args, String filmId, Film film, Clips clips)
+    private static JsonObject addClipKeyframe(JsonObject args, String filmId, Project film, Clips clips)
     {
         int clipIndex = MinecraftServerTools.requireInt(args, "clipIndex");
         String channelName = MinecraftServerTools.requireString(args, "channel");
@@ -282,7 +282,7 @@ public class BbsPovMcpTools
 
     public static JsonObject handleCameraClipKeyframe(JsonObject args)
     {
-        Film film = McpToolHelpers.resolveFilm(args);
+        Project film = McpToolHelpers.resolveFilm(args);
         String filmId = film.getId();
         int clipIndex = MinecraftServerTools.requireInt(args, "clipIndex");
         String subAction = McpToolHelpers.optionalString(args, "subAction", McpToolHelpers.optionalString(args, "action", "list"));

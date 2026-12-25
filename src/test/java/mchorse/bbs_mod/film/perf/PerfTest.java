@@ -9,9 +9,9 @@ import mchorse.bbs_mod.utils.resources.Pixels;
 import mchorse.bbs_mod.settings.values.core.ValueString;
 
 import mchorse.bbs_mod.actions.types.ActionClip;
-import mchorse.bbs_mod.film.BaseFilmController;
+import mchorse.bbs_mod.film.BaseProjectController;
 import mchorse.bbs_mod.film.lod.LodEngine;
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.forms.entities.StubEntity;
 import mchorse.bbs_mod.forms.forms.BillboardForm;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
@@ -440,7 +440,7 @@ public class PerfTest
 
     private static void testResolveWorldPositionSkyDescent()
     {
-        ReplayKeyframes keyframes = new ReplayKeyframes("keyframes");
+        CharacterKeyframes keyframes = new CharacterKeyframes("keyframes");
 
         keyframes.x.insert(0F, 10D);
         keyframes.y.insert(0F, 64D);
@@ -485,7 +485,7 @@ public class PerfTest
 
         form.transform.get().translate.set(0F, 80F, 0F);
 
-        double radius = BaseFilmController.computeCullingRadius(form);
+        double radius = BaseProjectController.computeCullingRadius(form);
 
         check(radius >= 112D, "computeCullingRadius expands by form transform translation so offset forms are not frustum-culled");
     }
@@ -493,7 +493,7 @@ public class PerfTest
 
     private static void testActionClipRelativePosition()
     {
-        ReplayKeyframes keyframes = new ReplayKeyframes("keyframes");
+        CharacterKeyframes keyframes = new CharacterKeyframes("keyframes");
 
         keyframes.x.insert(0F, 5D);
         keyframes.y.insert(0F, 70D);
@@ -545,7 +545,7 @@ public class PerfTest
             entityA.setPosition(0D, 64D, 20D);
             entityB.setPosition(0D, 64D, -20D);
 
-            BaseFilmController controller = new BaseFilmController(null)
+            BaseProjectController controller = new BaseProjectController(null)
             {
                 @Override
                 public Map<String, Integer> getActors()

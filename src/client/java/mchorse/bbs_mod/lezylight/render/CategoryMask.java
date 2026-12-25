@@ -3,7 +3,7 @@ package mchorse.bbs_mod.lezylight.render;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.systems.VertexSorter;
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.lezylight.LezyLightAPI;
 import mchorse.bbs_mod.lezylight.Light;
@@ -340,9 +340,9 @@ public final class CategoryMask
     }
 
 
-    private static int categoryIndex(Replay replay)
+    private static int categoryIndex(Character replay)
     {
-        String name = Replay.normalizeCategory(replay.category.get());
+        String name = Character.normalizeCategory(replay.category.get());
 
         if (name.isEmpty())
         {

@@ -1,8 +1,8 @@
 package mchorse.bbs_mod.physics.client.scene;
 
 import mchorse.bbs_mod.camera.data.Point;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.physics.actions.ImpulseActionClip;
 import mchorse.bbs_mod.physics.client.collision.CollisionWireframe;
 import mchorse.bbs_mod.physics.client.collision.JointWireframe;
@@ -44,7 +44,7 @@ public final class SceneDebugRenderer
     private SceneDebugRenderer()
     {}
 
-    public static void render(FilmScene scene, WorldRenderContext context)
+    public static void render(ProjectScene scene, WorldRenderContext context)
     {
         Camera camera = context.camera();
 
@@ -107,16 +107,16 @@ public final class SceneDebugRenderer
      * shove's arrow when it is directed rather than radial. Drawn from the film's data directly —
      * the marks must follow the panel's numbers as they are typed, not the recording.
      */
-    private static void drawImpulses(FilmScene scene, MatrixStack stack, Camera camera)
+    private static void drawImpulses(ProjectScene scene, MatrixStack stack, Camera camera)
     {
-        Film film = scene.getFilm();
+        Project film = scene.getFilm();
 
         if (film == null)
         {
             return;
         }
 
-        for (Replay replay : film.replays.getList())
+        for (Character replay : film.replays.getList())
         {
             if (!replay.enabled.get())
             {

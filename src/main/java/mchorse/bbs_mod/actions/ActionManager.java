@@ -4,8 +4,8 @@ import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.actions.types.ActionClip;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.entity.ActorEntity;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.mcp.agent.McpAgentPlayer;
 import mchorse.bbs_mod.utils.CollectionUtils;
 import mchorse.bbs_mod.utils.DataPath;
@@ -200,17 +200,17 @@ public class ActionManager
         return null;
     }
 
-    public ActionPlayer play(ServerPlayerEntity serverPlayer, ServerWorld world, Film film, int tick)
+    public ActionPlayer play(ServerPlayerEntity serverPlayer, ServerWorld world, Project film, int tick)
     {
         return this.play(serverPlayer, world, film, tick, 0, -1, PlayerType.NORMAL);
     }
 
-    public ActionPlayer play(ServerPlayerEntity serverPlayer, ServerWorld world, Film film, int tick, PlayerType type)
+    public ActionPlayer play(ServerPlayerEntity serverPlayer, ServerWorld world, Project film, int tick, PlayerType type)
     {
         return this.play(serverPlayer, world, film, tick, 0, -1, type);
     }
 
-    public ActionPlayer play(ServerPlayerEntity serverPlayer, ServerWorld world, Film film, int tick, int countdown, int exception, PlayerType type)
+    public ActionPlayer play(ServerPlayerEntity serverPlayer, ServerWorld world, Project film, int tick, int countdown, int exception, PlayerType type)
     {
         if (film != null)
         {
@@ -253,7 +253,7 @@ public class ActionManager
 
     /* Actions recording */
 
-    public void startRecording(Film film, ServerPlayerEntity entity, int tick, int countdown, int replayId)
+    public void startRecording(Project film, ServerPlayerEntity entity, int tick, int countdown, int replayId)
     {
         /* Recorded action ticks remain relative to 0 because UIFilmPanel shifts copied clips by initialTick. */
         ActionRecorder recorder = new ActionRecorder(film, entity, 0, countdown, replayId);
@@ -328,7 +328,7 @@ public class ActionManager
             return false;
         }
 
-        Replay replay = CollectionUtils.getSafe(recorder.getFilm().replays.getList(), recorder.getRecordingReplayId());
+        Character replay = CollectionUtils.getSafe(recorder.getFilm().replays.getList(), recorder.getRecordingReplayId());
         boolean isActor = replay != null && replay.actor.get();
 
         return shouldRecordPlayerDamage(isActor, isReplayAttackSource(source));
@@ -344,7 +344,7 @@ public class ActionManager
             return "";
         }
 
-        Replay replay = CollectionUtils.getSafe(recorder.getFilm().replays.getList(), recorder.getRecordingReplayId());
+        Character replay = CollectionUtils.getSafe(recorder.getFilm().replays.getList(), recorder.getRecordingReplayId());
 
         return ActionPlayer.resolveActorName(replay);
     }

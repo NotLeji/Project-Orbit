@@ -5,6 +5,7 @@ import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSResources;
 import mchorse.bbs_mod.audio.AudioReader;
 import mchorse.bbs_mod.camera.clips.misc.VideoClientClip;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.camera.data.Placement;
 import mchorse.bbs_mod.importers.ImporterUtils;
 import mchorse.bbs_mod.importers.Importers;
@@ -48,6 +49,12 @@ public class UIVideoClip extends UIAudioClip<VideoClientClip>
 
     public static List<Link> getVideoLinks()
     {
+        return getVideoLinks(null);
+    }
+
+
+    public static List<Link> getVideoLinks(Project project)
+    {
         List<Link> links = new ArrayList<>();
 
         for (Link link : BBSMod.getProvider().getLinksFromPath(Link.assets("video")))
@@ -58,12 +65,23 @@ public class UIVideoClip extends UIAudioClip<VideoClientClip>
             }
         }
 
+        if (project != null)
+        {
+            for (Link link : project.getMediaLinks())
+            {
+                if (AudioReader.isVideo(link.path.toLowerCase()) && !links.contains(link))
+                {
+                    links.add(link);
+                }
+            }
+        }
+
         return links;
     }
 
 
     /**
-     * Open a native file picker to import video files into {@code assets/video}.
+     * Open a native file picker to link external video files directly via {@code file:} links.
      */
     public static void promptImportVideo(UIContext context, Consumer<Link> callback)
     {
@@ -71,22 +89,19 @@ public class UIVideoClip extends UIAudioClip<VideoClientClip>
 
         UIFileDialogs.pickFiles(UIKeys.CAMERA_PANELS_VIDEO_IMPORT, folder, Importers.VIDEO_FILTER_PATTERNS, UIKeys.CAMERA_PANELS_VIDEO_IMPORT_FILTER, (files) ->
         {
-            List<File> copied = ImporterUtils.copyFiles(files, folder);
-
-            if (!copied.isEmpty())
+            if (files != null && !files.isEmpty())
             {
+                Link link = Link.file(files.get(0));
                 UIBaseMenu menu = context != null ? context.menu : UIScreen.getCurrentMenu();
-
-                BBSResources.markAssetsChanged();
 
                 if (menu != null)
                 {
                     menu.context.notifySuccess(UIKeys.IMPORTER_SUCCESS_NOTIFICATION.format(UIKeys.IMPORTER_VIDEO));
                 }
 
-                if (callback != null)
+                if (callback != null && link != null)
                 {
-                    callback.accept(Link.assets("video/" + copied.get(0).getName()));
+                    callback.accept(link);
                 }
             }
         });
@@ -105,20 +120,44 @@ public class UIVideoClip extends UIAudioClip<VideoClientClip>
 
         this.pickAudio = new UIButton(UIKeys.CAMERA_PANELS_VIDEO_PICK, (b) ->
         {
-            UIStringOverlayPanel panel = UIStringOverlayPanel.links(UIKeys.CAMERA_PANELS_VIDEO_PICK, getVideoLinks(), (l) -> this.clip.audio.set(l));
+            UIStringOverlayPanel panel = UIStringOverlayPanel.links(UIKeys.CAMERA_PANELS_VIDEO_PICK, getVideoLinks(this.editor.getFilm()), (l) -> this.clip.audio.set(l));
 
             UIOverlay.addOverlay(this.getContext(), panel.set(this.clip.audio.get()));
         });
 
-        this.importVideo = new UIIcon(Icons.UPLOAD, (b) -> promptImportVideo(this.getContext(), (l) -> this.clip.audio.set(l)));
+        this.importVideo = new UIIcon(Icons.UPLOAD, (b) -> promptImportVideo(this.getContext(), (l) ->
+        {
+            this.clip.audio.set(l);
+
+            Project project = this.editor.getFilm();
+
+            if (project != null)
+            {
+                project.addMediaLink(l);
+            }
+        }));
         this.importVideo.tooltip(UIKeys.CAMERA_PANELS_VIDEO_IMPORT);
 
         this.openFolder = new UIIcon(Icons.FOLDER, (b) ->
         {
+            Link link = this.clip.audio.get();
             File folder = new File(BBSMod.getAssetsFolder(), "video");
 
-            folder.mkdirs();
-            UIUtils.openFolder(folder);
+            if (link != null)
+            {
+                File videoFile = BBSMod.getProvider().getFile(link);
+
+                if (videoFile != null && videoFile.exists())
+                {
+                    folder = videoFile.getParentFile();
+                }
+            }
+
+            if (folder != null)
+            {
+                folder.mkdirs();
+                UIUtils.openFolder(folder);
+            }
         });
 
         this.loop = this.toggle(UIKeys.CAMERA_PANELS_VIDEO_LOOP, this.clip.loop);
@@ -143,9 +182,21 @@ public class UIVideoClip extends UIAudioClip<VideoClientClip>
     }
 
     @Override
+    protected String[] getRelinkFilterPatterns()
+    {
+        return Importers.VIDEO_FILTER_PATTERNS;
+    }
+
+    @Override
+    protected IKey getRelinkFilterDescription()
+    {
+        return UIKeys.CAMERA_PANELS_VIDEO_IMPORT_FILTER;
+    }
+
+    @Override
     protected UIElement createMediaPickerRow()
     {
-        return UI.row(this.pickAudio, this.importVideo, this.extendDuration, this.openFolder);
+        return UI.row(this.pickAudio, this.importVideo, this.relink, this.extendDuration, this.openFolder);
     }
 
 

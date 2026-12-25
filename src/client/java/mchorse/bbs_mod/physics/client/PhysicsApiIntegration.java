@@ -1,6 +1,6 @@
 package mchorse.bbs_mod.physics.client;
 
-import mchorse.bbs_mod.physics.client.clips.PhysicsFilmTool;
+import mchorse.bbs_mod.physics.client.clips.PhysicsProjectTool;
 import mchorse.bbs_mod.physics.client.structure.PhysicsStructureRenderer;
 
 import mchorse.bbs_mod.api.client.events.*;
@@ -23,7 +23,7 @@ public final class PhysicsApiIntegration
 {
     public static void register()
     {
-        FilmEditEvents.CHANGED.register((film, values, cause) -> FilmScenes.onFilmEdited(film, values));
+        ProjectEditEvents.CHANGED.register((film, values, cause) -> ProjectScenes.onFilmEdited(film, values));
         FormPoseEvents.TRANSFORM.register(PhysicsApiIntegration::applyBody);
         FormPoseEvents.PARENT_FRAME.register((form, entity, parent, path, transition) ->
         {
@@ -39,7 +39,7 @@ public final class PhysicsApiIntegration
         TimelineEvents.OVERLAY.register((film, context, area, toX) ->
         {
             if (BBSPhysicsSettings.enabled == null || !BBSPhysicsSettings.enabled.get()) return;
-            SceneStatus status = FilmScenes.getStatus(film);
+            SceneStatus status = ProjectScenes.getStatus(film);
             if (status != null) CacheBar.render(context, area, status, tick -> toX.applyAsInt(tick));
         });
         FormPreviewEvents.OVERLAY.register((renderer, context) ->
@@ -49,7 +49,7 @@ public final class PhysicsApiIntegration
             EditorPreview.render(renderer.form, entity, renderer.area, context, editor);
         });
         PhysicsStructureRenderer.register();
-        FilmGizmoEvents.DRAW.register(PhysicsFilmTool::drawGizmo);
+        ProjectGizmoEvents.DRAW.register(PhysicsProjectTool::drawGizmo);
     }
 
     private static void applyBody(Form form, Transform transform, float transition)

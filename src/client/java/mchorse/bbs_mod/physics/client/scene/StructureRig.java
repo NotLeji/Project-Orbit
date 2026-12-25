@@ -50,7 +50,7 @@ public final class StructureRig implements SceneRig
     }
 
     public static StructureRig build(PhysicsWorld physics, StructureForm form, String path,
-        MatrixCache matrices, Matrix4f actorWorld, FilmScene scene)
+        MatrixCache matrices, Matrix4f actorWorld, ProjectScene scene)
     {
         StructureRenderData data = StructureManager.get(form.structure.get());
         MatrixCacheEntry entry = matrices.get(path);
@@ -198,7 +198,7 @@ public final class StructureRig implements SceneRig
     }
 
     @Override
-    public void record(PhysicsWorld physics, FilmScene scene, PhysicsCache cache, int tick)
+    public void record(PhysicsWorld physics, ProjectScene scene, PhysicsCache cache, int tick)
     {
         for (int i = 0; i < this.bodies.length; i++)
         {

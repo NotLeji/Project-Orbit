@@ -1,6 +1,6 @@
 package mchorse.bbs_mod.lipsync.bake;
 
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.lipsync.LipSyncSettings;
 import mchorse.bbs_mod.lipsync.phonemes.Viseme;
 import mchorse.bbs_mod.lipsync.phonemes.VisemeTimeline;
@@ -25,7 +25,7 @@ public class KeyframeBaker
     /**
      * Replaces previous lip-sync keyframes inside {@code [startTick, startTick + duration)} and inserts {@code keys}.
      */
-    public static <T> int bake(Replay replay, KeyframeChannel<T> channel, MouthRig<T> rig, List<VisemeTimeline.Key> keys, int startTick, int duration)
+    public static <T> int bake(Character replay, KeyframeChannel<T> channel, MouthRig<T> rig, List<VisemeTimeline.Key> keys, int startTick, int duration)
     {
         return bake(replay == null ? null : replay.properties, channel, rig, keys, startTick, duration);
     }

@@ -2,7 +2,7 @@ package mchorse.bbs_mod.client;
 
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.camera.Camera;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
 import mchorse.bbs_mod.network.ClientNetwork;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.PlayerUtils;
@@ -116,7 +116,7 @@ public class PreviewSnap
     /**
      * Updates snapshot coordinates when manual teleport occurs from film panel.
      */
-    public static void onManualTeleport(UIFilmPanel panel)
+    public static void onManualTeleport(UIProjectPanel panel)
     {
         if (panel == null)
         {
@@ -156,7 +156,7 @@ public class PreviewSnap
     /**
      * Captures player coordinates upon opening the film editor.
      */
-    public static void onEnter(UIFilmPanel panel)
+    public static void onEnter(UIProjectPanel panel)
     {
         try
         {
@@ -222,7 +222,7 @@ public class PreviewSnap
     /**
      * Updates player position towards preview camera using deadband network throttling.
      */
-    public static void onUpdate(UIFilmPanel panel, Camera camera)
+    public static void onUpdate(UIProjectPanel panel, Camera camera)
     {
         try
         {
@@ -274,7 +274,7 @@ public class PreviewSnap
     /**
      * Restores original player coordinates when exiting film editor.
      */
-    public static void onLeave(UIFilmPanel panel)
+    public static void onLeave(UIProjectPanel panel)
     {
         try
         {
@@ -340,7 +340,7 @@ public class PreviewSnap
     /**
      * Sends teleport packet only when camera exceeds deadband threshold.
      */
-    public static void teleportToCamera(UIFilmPanel panel, Camera camera)
+    public static void teleportToCamera(UIProjectPanel panel, Camera camera)
     {
         if (camera == null)
         {

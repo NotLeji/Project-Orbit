@@ -10,8 +10,8 @@ import mchorse.bbs_mod.cubic.data.model.Model;
 import mchorse.bbs_mod.cubic.model.bobj.BOBJModel;
 import mchorse.bbs_mod.cubic.render.CubicRenderer;
 import mchorse.bbs_mod.cubic.render.ModelPivotFrames;
-import mchorse.bbs_mod.film.BaseFilmController;
-import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.BaseProjectController;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCacheEntry;
@@ -53,19 +53,19 @@ public final class PhysicsSceneCheck
         BBSPhysicsSettings.enabled = new ValueBoolean("enabled", true);
         BBSPhysicsSettings.debug = new ValueBoolean("debug", true);
 
-        Film film = null;
+        Project film = null;
         Controller controller = new Controller(film);
 
-        FilmScenes.onSetup(controller);
+        ProjectScenes.onSetup(controller);
 
         for (int tick = 0; tick < 100; tick++)
         {
-            FilmScenes.onTick(controller, tick);
-            FilmScenes.onRender(controller, null);
+            ProjectScenes.onTick(controller, tick);
+            ProjectScenes.onRender(controller, null);
         }
 
         require(empty().contains(controller), "Empty film must stay dormant");
-        require(FilmScenes.getSceneCount() == 0 && FilmScenes.getStatus(controller) == null,
+        require(ProjectScenes.getSceneCount() == 0 && ProjectScenes.getStatus(controller) == null,
             "Empty film must not have a simulation or cache status");
         require(!attemptedJolt(), "Empty film must not initialize Jolt, even with debug enabled");
 
@@ -86,20 +86,20 @@ public final class PhysicsSceneCheck
             return true;
         }) && visits[0] == 1, "Presence search must stop at its first match");
 
-        FilmScenes.onSetup(controller);
+        ProjectScenes.onSetup(controller);
         require(!empty().contains(controller), "Cast setup must allow a fresh demand check");
-        FilmScenes.onTick(controller, 100);
-        FilmScenes.onShutdown(controller);
+        ProjectScenes.onTick(controller, 100);
+        ProjectScenes.onShutdown(controller);
         require(empty().isEmpty(), "Shutdown must release dormant controllers");
 
-        require(!SceneEdits.matters(List.of("replays", "actor", "form", "color_overlay")), "Overlay is cosmetic");
-        require(!SceneEdits.matters(List.of("replays", "actor", "properties", "nested/render_layer", "0")), "Layer track is cosmetic");
-        require(SceneEdits.matters(List.of("replays", "actor", "form", "visible")), "Visibility affects collisions");
-        require(SceneEdits.matters(List.of("replays", "actor", "properties", "nested/transform", "0")), "Transform affects physics");
+        require(!SceneEdits.matters(List.of("characters", "actor", "form", "color_overlay")), "Overlay is cosmetic");
+        require(!SceneEdits.matters(List.of("characters", "actor", "properties", "nested/render_layer", "0")), "Layer track is cosmetic");
+        require(SceneEdits.matters(List.of("characters", "actor", "form", "visible")), "Visibility affects collisions");
+        require(SceneEdits.matters(List.of("characters", "actor", "properties", "nested/transform", "0")), "Transform affects physics");
 
         checkCollisionShapes();
 
-        FilmScenes.clear();
+        ProjectScenes.clear();
         System.out.println("PhysicsSceneCheck passed: absent films, form presence, lifecycle cleanup, edit filtering and bend bounds.");
     }
 
@@ -364,7 +364,7 @@ public final class PhysicsSceneCheck
 
     private static Set<?> empty() throws Exception
     {
-        Field field = FilmScenes.class.getDeclaredField("EMPTY");
+        Field field = ProjectScenes.class.getDeclaredField("EMPTY");
 
         field.setAccessible(true);
 
@@ -391,9 +391,9 @@ public final class PhysicsSceneCheck
     }
 
 
-    private static final class Controller extends BaseFilmController
+    private static final class Controller extends BaseProjectController
     {
-        Controller(Film film)
+        Controller(Project film)
         {
             super(film);
         }

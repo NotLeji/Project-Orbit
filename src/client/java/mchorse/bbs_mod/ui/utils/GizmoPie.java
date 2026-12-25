@@ -124,7 +124,7 @@ public class GizmoPie
         if (axis == Axis.X) stack.multiply(RotationAxis.POSITIVE_Z.rotation(MathUtils.PI / 2F));
         if (axis == Axis.Z) stack.multiply(RotationAxis.POSITIVE_X.rotation(MathUtils.PI / 2F));
 
-        int color = axis == Axis.X ? Colors.RED : (axis == Axis.Y ? Colors.GREEN : Colors.BLUE);
+        int color = GizmoPalette.axisColor(axis);
         float r = Colors.getR(color);
         float g = Colors.getG(color);
         float b = Colors.getB(color);

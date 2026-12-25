@@ -2,13 +2,13 @@ package mchorse.bbs_mod.physics.client.clips;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.camera.data.Point;
-import mchorse.bbs_mod.ui.film.controller.UIFilmController;
+import mchorse.bbs_mod.ui.film.controller.UIProjectController;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.IUITreeEventListener;
 import mchorse.bbs_mod.ui.utils.Area;
 import mchorse.bbs_mod.ui.utils.Gizmo;
-import mchorse.bbs_mod.ui.film.utils.UIFilmUndoHandler;
+import mchorse.bbs_mod.ui.film.utils.UIProjectUndoHandler;
 import mchorse.bbs_mod.ui.utils.GizmoDrag;
 import mchorse.bbs_mod.ui.utils.StencilFormFramebuffer;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
@@ -28,7 +28,7 @@ public final class ImpulseRadiusHandle extends UIElement implements IUITreeEvent
 {
     private static final int SEGMENTS = 24; /* Same polygon as CollisionWireframe's sphere. */
     private static ImpulseRadiusHandle active;
-    private final UIFilmController controller;
+    private final UIProjectController controller;
     private final GizmoDrag projection = new GizmoDrag();
     private final Vector3d picked = new Vector3d();
     private final Vector3d start = new Vector3d();
@@ -39,7 +39,7 @@ public final class ImpulseRadiusHandle extends UIElement implements IUITreeEvent
     private float previewRadius;
     private boolean hovered;
 
-    public ImpulseRadiusHandle(UIFilmController controller)
+    public ImpulseRadiusHandle(UIProjectController controller)
     {
         this.controller = controller;
         this.setVisible(false);
@@ -160,7 +160,7 @@ public final class ImpulseRadiusHandle extends UIElement implements IUITreeEvent
         this.hovered = false;
         if (accept && radius != this.original)
         {
-            UIFilmUndoHandler undo = this.controller.panel.getUndoHandler();
+            UIProjectUndoHandler undo = this.controller.panel.getUndoHandler();
             undo.submitUndo(true);
             undo.getUndoManager().markLastUndoNoMerging();
             clip.radius.set(radius);

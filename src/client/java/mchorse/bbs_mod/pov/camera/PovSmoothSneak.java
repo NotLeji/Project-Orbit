@@ -1,6 +1,6 @@
 package mchorse.bbs_mod.pov.camera;
 
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.entities.EntityState;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.utils.interps.Lerps;
@@ -43,7 +43,7 @@ public class PovSmoothSneak
     }
 
 
-    public static double computeEyeHeight(Replay replay, Form form, float tick)
+    public static double computeEyeHeight(Character replay, Form form, float tick)
     {
         if (replay == null)
         {

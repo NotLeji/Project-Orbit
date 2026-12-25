@@ -285,42 +285,54 @@ public class ColorGradeRenderer
 
                     vec2 passthroughUV = v_uv;
                     vec2 warpedUV = v_uv;
+                    vec2 raw;
 
                     if (k > 0.0)
                     {
-                        /* Isotropic fit (one scale for X and Y) so the warp keeps its
-                         * radial direction - per-axis squash breaks the radius look.
-                         * extent caps at the screen half-edge so radius>1 (common when
-                         * unlocking X/Y) still keeps samples inside [0,1]. */
-                        float extent = min(0.5, max(radiusX, radiusY) * (1.0 + feather));
-                        float fitScale = max(1.0, extent * (1.0 + k * 0.5) / 0.5);
-                        vec2 raw = uvOffset * (1.0 + k * localR2) / fitScale;
-                        /* Safety: shrink isotropically if anything still exceeds the
-                         * UV square (feather / extreme ellipses). Preserves angle. */
-                        float box = max(abs(raw.x), abs(raw.y));
+                        /* Isotropic fit relative to u_lensCenter so shifting the center keeps the warp
+                         * smooth across the center axes while bounding it inside the [0, 1] UV rectangle. */
+                        float maxEdge = max(
+                            max(max(0.0, u_lensCenter.x), max(0.0, 1.0 - u_lensCenter.x)),
+                            max(max(0.0, u_lensCenter.y), max(0.0, 1.0 - u_lensCenter.y))
+                        );
+                        float extent = min(maxEdge, max(radiusX, radiusY) * (1.0 + feather));
+                        float fitScale = maxEdge > 1.0e-6 ? max(1.0, extent * (1.0 + k * 0.5) / maxEdge) : 1.0;
 
-                        if (box > 0.5)
-                        {
-                            raw *= 0.5 / box;
-                        }
-
-                        warpedUV = raw + u_lensCenter;
+                        raw = uvOffset * (1.0 + k * localR2) / fitScale;
                     }
                     else
                     {
                         /* Negative intensity: use 1/(1+|k|*r^2) instead of 1+k*r^2.
                          * The reciprocal keeps zooming in smoothly for arbitrarily strong negatives. */
                         float scale = 1.0 / max(1.0 - k * localR2, 0.001);
-                        vec2 raw = uvOffset * scale;
-                        float box = max(abs(raw.x), abs(raw.y));
 
-                        if (box > 0.5)
-                        {
-                            raw *= 0.5 / box;
-                        }
-
-                        warpedUV = raw + u_lensCenter;
+                        raw = uvOffset * scale;
                     }
+
+                    /* Clip raw along its ray direction against the [0, 1] UV bounds relative to u_lensCenter.
+                     * Preserves angle and avoids symmetric 0.5 seams when u_lensCenter is shifted. */
+                    vec2 center = clamp(u_lensCenter, vec2(0.0), vec2(1.0));
+                    float tClip = 1.0;
+
+                    if (raw.x > 1.0e-6)
+                    {
+                        tClip = min(tClip, max(0.0, 1.0 - center.x) / raw.x);
+                    }
+                    else if (raw.x < -1.0e-6)
+                    {
+                        tClip = min(tClip, max(0.0, center.x) / -raw.x);
+                    }
+
+                    if (raw.y > 1.0e-6)
+                    {
+                        tClip = min(tClip, max(0.0, 1.0 - center.y) / raw.y);
+                    }
+                    else if (raw.y < -1.0e-6)
+                    {
+                        tClip = min(tClip, max(0.0, center.y) / -raw.y);
+                    }
+
+                    warpedUV = clamp(raw * tClip + u_lensCenter, vec2(0.0), vec2(1.0));
 
                     distortedUV = mix(passthroughUV, warpedUV, clamp(lensMask, 0.0, 1.0));
                 }

@@ -120,6 +120,12 @@ public class MultiLinkThread
     }
 
 
+    public static boolean isPending(MultiLink location)
+    {
+        return location != null && inFlight.containsKey(location);
+    }
+
+
     public static synchronized void clear()
     {
         generation += 1;

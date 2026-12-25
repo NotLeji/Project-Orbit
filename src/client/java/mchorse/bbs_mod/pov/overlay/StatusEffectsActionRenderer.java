@@ -1,7 +1,7 @@
 package mchorse.bbs_mod.pov.overlay;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.pov.actions.StatusEffectEntry;
 import mchorse.bbs_mod.pov.actions.StatusEffectsPovActionClip;
 import mchorse.bbs_mod.pov.clip.PovClip;
@@ -66,7 +66,7 @@ public class StatusEffectsActionRenderer
     /**
      * Collects visible status effects from active {@link StatusEffectsPovActionClip} tracks.
      */
-    public static List<StatusEffectEntry> collectActiveEffects(Replay replay, float exactTick)
+    public static List<StatusEffectEntry> collectActiveEffects(Character replay, float exactTick)
     {
         return collectEffects(replay == null ? null : replay.povActions, exactTick, false);
     }
@@ -75,7 +75,7 @@ public class StatusEffectsActionRenderer
     /**
      * Collects all status effects (ignoring HUD visibility and icon flags) for POV camera/world effects.
      */
-    public static List<StatusEffectEntry> collectAllActiveEffects(Replay replay, float exactTick)
+    public static List<StatusEffectEntry> collectAllActiveEffects(Character replay, float exactTick)
     {
         return collectEffects(replay == null ? null : replay.povActions, exactTick, true);
     }
@@ -99,7 +99,7 @@ public class StatusEffectsActionRenderer
     /**
      * Renders top-right status effect badges when inventory/creative GUI is NOT open.
      */
-    public static void renderHud(DrawContext drawContext, MinecraftClient mc, Replay replay, float exactTick,
+    public static void renderHud(DrawContext drawContext, MinecraftClient mc, Character replay, float exactTick,
         int originX, int originY, int width, boolean hideForInventoryGui)
     {
         renderHud(drawContext, mc, replay, exactTick, originX, originY, width, hideForInventoryGui, true, null, 0F);
@@ -109,7 +109,7 @@ public class StatusEffectsActionRenderer
     /**
      * Renders top-right status effect badges scaled and visibility-gated with the POV HUD.
      */
-    public static void renderHud(DrawContext drawContext, MinecraftClient mc, Replay replay, float exactTick,
+    public static void renderHud(DrawContext drawContext, MinecraftClient mc, Character replay, float exactTick,
         int originX, int originY, int width, boolean hideForInventoryGui, boolean clipHud, PovClip povClip, float clipRelTick)
     {
         if (hideForInventoryGui || !clipHud || drawContext == null || mc == null || replay == null || !PovHudRenderer.resolveHudVisible(replay.keyframes.hud, exactTick))
@@ -179,7 +179,7 @@ public class StatusEffectsActionRenderer
      * Renders the {@code 120x32} (or compact {@code 32x32}) status effect sidebar beside an open
      * inventory or creative GUI. Invoked from Phase 5 GUI rendering.
      */
-    public static void renderInventorySidebar(DrawContext drawContext, MinecraftClient mc, Replay replay, float exactTick,
+    public static void renderInventorySidebar(DrawContext drawContext, MinecraftClient mc, Character replay, float exactTick,
         int sidebarX, int sidebarY, int availableWidth)
     {
         renderInventorySidebar(drawContext, mc, replay, exactTick, sidebarX, sidebarY, availableWidth, 1F);
@@ -189,7 +189,7 @@ public class StatusEffectsActionRenderer
     /**
      * Renders the scaled status effect sidebar beside an open inventory or creative GUI.
      */
-    public static void renderInventorySidebar(DrawContext drawContext, MinecraftClient mc, Replay replay, float exactTick,
+    public static void renderInventorySidebar(DrawContext drawContext, MinecraftClient mc, Character replay, float exactTick,
         int sidebarX, int sidebarY, int availableWidth, float guiScale)
     {
         float scale = HotbarLayoutTransform.safeScale(guiScale);

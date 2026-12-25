@@ -1,11 +1,11 @@
 package mchorse.bbs_mod.ui.utils.presets;
 
 import mchorse.bbs_mod.data.types.MapType;
-import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
+import mchorse.bbs_mod.ui.utils.BBSClipboard;
 import mchorse.bbs_mod.ui.utils.context.ContextMenuManager;
 import mchorse.bbs_mod.ui.utils.context.MenuVerb;
 import mchorse.bbs_mod.utils.presets.PresetManager;
@@ -16,6 +16,7 @@ public class UICopyPasteController
 {
     public final PresetManager manager;
     public final String copyPrefix;
+    private String legacyCopyPrefix;
     private Supplier<MapType> supplier;
     private IPaste consumer;
 
@@ -41,6 +42,13 @@ public class UICopyPasteController
     {
         this.copyLabel = copy;
         this.pasteLabel = paste;
+
+        return this;
+    }
+
+    public UICopyPasteController legacyCopyPrefix(String legacyCopyPrefix)
+    {
+        this.legacyCopyPrefix = legacyCopyPrefix;
 
         return this;
     }
@@ -89,7 +97,7 @@ public class UICopyPasteController
 
         if (type != null)
         {
-            Window.setClipboard(type, this.copyPrefix);
+            BBSClipboard.put(this.copyPrefix, type);
         }
 
         return type != null;
@@ -97,7 +105,9 @@ public class UICopyPasteController
 
     public boolean paste(int mouseX, int mouseY)
     {
-        MapType type = Window.getClipboardMap(this.copyPrefix);
+        MapType type = this.legacyCopyPrefix != null
+            ? BBSClipboard.getAny(this.copyPrefix, this.legacyCopyPrefix)
+            : BBSClipboard.get(this.copyPrefix);
 
         if (type != null)
         {
@@ -129,7 +139,9 @@ public class UICopyPasteController
             return false;
         }
 
-        return Window.getClipboardMap(this.copyPrefix) != null;
+        return this.legacyCopyPrefix != null
+            ? BBSClipboard.hasAny(this.copyPrefix, this.legacyCopyPrefix)
+            : BBSClipboard.has(this.copyPrefix);
     }
 
     public boolean canPreviewPresets()

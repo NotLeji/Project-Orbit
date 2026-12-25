@@ -2,12 +2,12 @@ package mchorse.bbs_mod.film.lod;
 
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.BBSModClient;
-import mchorse.bbs_mod.api.client.events.FilmEvents;
+import mchorse.bbs_mod.api.client.events.ProjectEvents;
 import mchorse.bbs_mod.api.client.events.FormRenderEvents;
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.film.BaseFilmController;
+import mchorse.bbs_mod.film.BaseProjectController;
 import mchorse.bbs_mod.film.perf.PerfPolicy;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
@@ -48,7 +48,7 @@ public class LodEngine
     /* Per-controller ranking state. A single shared state thrashes when two controllers render one frame. */
     /* ponytail: identity semantics without a leak - the editor replaces its controller without
      * shutting the old one down, so a strong map would pin every replaced controller. */
-    private static final Map<BaseFilmController, ControllerState> states = new WeakHashMap<>();
+    private static final Map<BaseProjectController, ControllerState> states = new WeakHashMap<>();
 
     private static boolean budgetValid = false;
     private static int activeSlot = 0;
@@ -66,9 +66,9 @@ public class LodEngine
     public static void register()
     {
         FormRenderEvents.BEFORE.register(LodEngine::before);
-        FilmEvents.CREATED.register(LodEngine::onCreated);
-        FilmEvents.TICK_AFTER.register(LodEngine::onTickAfter);
-        FilmEvents.SHUTDOWN.register(LodEngine::onShutdown);
+        ProjectEvents.CREATED.register(LodEngine::onCreated);
+        ProjectEvents.TICK_AFTER.register(LodEngine::onTickAfter);
+        ProjectEvents.SHUTDOWN.register(LodEngine::onShutdown);
     }
 
     /**
@@ -104,7 +104,7 @@ public class LodEngine
      * Seeds the budget the moment a film's scene is built, before the first tick and the first
      * frame; otherwise world playback draws everything once before ranking exists.
      */
-    private static void onCreated(BaseFilmController controller)
+    private static void onCreated(BaseProjectController controller)
     {
         rankFromGameCamera(controller);
     }
@@ -113,7 +113,7 @@ public class LodEngine
      * Re-ranks every tick from the live game camera in single-pane playback; dual preview ranks
      * per slot right before each pane renders so panes never overwrite each other's phase.
      */
-    private static void onTickAfter(BaseFilmController controller, int ticks)
+    private static void onTickAfter(BaseProjectController controller, int ticks)
     {
         if (BBSRendering.isDualPreviewActive())
         {
@@ -127,7 +127,7 @@ public class LodEngine
      * Ranks this controller's forms for the active render camera immediately before its replay draw
      * loop runs, avoiding 1-frame phase lag across alternating Dual Preview panes.
      */
-    public static void prepareFrame(BaseFilmController controller, WorldRenderContext context)
+    public static void prepareFrame(BaseProjectController controller, WorldRenderContext context)
     {
         if (BBSRendering.isIrisShadowPass() || controller == null || context == null || context.camera() == null)
         {
@@ -141,7 +141,7 @@ public class LodEngine
     }
 
 
-    public static void prepareFrameForSlot(BaseFilmController controller, int slot, double camX, double camY, double camZ, float yaw, float pitch)
+    public static void prepareFrameForSlot(BaseProjectController controller, int slot, double camX, double camY, double camZ, float yaw, float pitch)
     {
         clearOverrides();
 
@@ -160,7 +160,7 @@ public class LodEngine
     }
 
 
-    private static void rankFromGameCamera(BaseFilmController controller)
+    private static void rankFromGameCamera(BaseProjectController controller)
     {
         if (BBSRendering.isIrisShadowPass())
         {
@@ -203,7 +203,7 @@ public class LodEngine
         return budgetValid;
     }
 
-    private static void rank(BaseFilmController controller, int slotIndex, double camX, double camY, double camZ, float yaw, float pitch, boolean force)
+    private static void rank(BaseProjectController controller, int slotIndex, double camX, double camY, double camZ, float yaw, float pitch, boolean force)
     {
         boolean lodEnabled = enabled();
         int limit = BBSSettings.lodRenderLimit.get();
@@ -269,13 +269,13 @@ public class LodEngine
 
         Vector3d pos = new Vector3d();
         int count = 0;
-        Map<String, Replay> replaysById = replaysById(controller);
+        Map<String, Character> replaysById = replaysById(controller);
 
         for (Map.Entry<String, IEntity> entry : controller.getEntities().entrySet())
         {
             IEntity entity = entry.getValue();
             Form form = entity.getForm();
-            Replay replay = replaysById == null ? null : replaysById.get(entry.getKey());
+            Character replay = replaysById == null ? null : replaysById.get(entry.getKey());
 
             if (form == null || form.anchor.get().hasTarget() || !form.visible.get() || (replay != null && replay.fp.get()))
             {
@@ -342,7 +342,7 @@ public class LodEngine
         rebuildUnions();
     }
 
-    private static void onShutdown(BaseFilmController controller)
+    private static void onShutdown(BaseProjectController controller)
     {
         clearOverrides();
         states.remove(controller);
@@ -352,16 +352,16 @@ public class LodEngine
     /**
      * ponytail: one map build per re-rank; the replay list scan per entity lookup would be O(n^2).
      */
-    private static Map<String, Replay> replaysById(BaseFilmController controller)
+    private static Map<String, Character> replaysById(BaseProjectController controller)
     {
         if (controller == null || controller.film == null)
         {
             return null;
         }
 
-        Map<String, Replay> map = new HashMap<>();
+        Map<String, Character> map = new HashMap<>();
 
-        for (Replay replay : controller.film.replays.getList())
+        for (Character replay : controller.film.replays.getList())
         {
             map.put(replay.getId(), replay);
         }

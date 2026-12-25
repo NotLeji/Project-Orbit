@@ -1,7 +1,7 @@
 package mchorse.bbs_mod.pov.overlay;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.pov.actions.BossBarPovActionClip;
 import mchorse.bbs_mod.utils.clips.Clip;
 import net.minecraft.client.MinecraftClient;
@@ -37,7 +37,7 @@ public class BossBarActionRenderer
     /**
      * Renders up to 9 active boss bars for {@code replay} at {@code exactTick}.
      */
-    public static void render(DrawContext drawContext, MinecraftClient mc, Replay replay, float exactTick,
+    public static void render(DrawContext drawContext, MinecraftClient mc, Character replay, float exactTick,
         int originX, int originY, int width)
     {
         if (drawContext == null || mc == null || replay == null)

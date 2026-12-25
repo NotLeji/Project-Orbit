@@ -4,8 +4,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import mchorse.bbs_mod.camera.clips.misc.AudioClip;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.lipsync.LipSyncJob;
 import mchorse.bbs_mod.lipsync.LipSyncSettings;
@@ -246,8 +246,8 @@ public class BbsLipSyncMcpTools
             throw new IllegalStateException("A lip-sync job is already running");
         }
 
-        Film film = McpWorkspace.getDefault().resolveOrOpenFilm(args);
-        Replay replay = resolveReplay(film, args);
+        Project film = McpWorkspace.getDefault().resolveOrOpenFilm(args);
+        Character replay = resolveReplay(film, args);
         LipSyncTarget target = resolveUsableTarget(replay, args);
         MouthRig<?> rig = target.rig();
         AudioClip clip = resolveAudioClip(film, args);
@@ -305,8 +305,8 @@ public class BbsLipSyncMcpTools
             throw new IllegalArgumentException("text must not be blank");
         }
 
-        Film film = McpWorkspace.getDefault().resolveOrOpenFilm(args);
-        Replay replay = resolveReplay(film, args);
+        Project film = McpWorkspace.getDefault().resolveOrOpenFilm(args);
+        Character replay = resolveReplay(film, args);
         LipSyncTarget target = resolveUsableTarget(replay, args);
         MouthRig<?> rig = target.rig();
         int startTick = McpToolHelpers.optionalInt(args, "startTick", McpWorkspace.getDefault().getCursor());
@@ -371,13 +371,13 @@ public class BbsLipSyncMcpTools
     }
 
 
-    private static Replay resolveReplay(Film film, JsonObject args)
+    private static Character resolveReplay(Project film, JsonObject args)
     {
         String replayId = McpToolHelpers.optionalString(args, "replayId", null);
 
         if (replayId != null && !replayId.isBlank())
         {
-            for (Replay replay : film.replays.getList())
+            for (Character replay : film.replays.getList())
             {
                 if (replayId.equals(replay.getId()))
                 {
@@ -394,7 +394,7 @@ public class BbsLipSyncMcpTools
     }
 
 
-    private static LipSyncTarget resolveUsableTarget(Replay replay, JsonObject args)
+    private static LipSyncTarget resolveUsableTarget(Character replay, JsonObject args)
     {
         String boneOrPath = McpToolHelpers.optionalString(args, "bone", McpToolHelpers.optionalString(args, "formPath", ""));
         LipSyncTarget target = LipSyncTarget.resolve(replay, boneOrPath);
@@ -415,7 +415,7 @@ public class BbsLipSyncMcpTools
     }
 
 
-    private static AudioClip resolveAudioClip(Film film, JsonObject args)
+    private static AudioClip resolveAudioClip(Project film, JsonObject args)
     {
         List<AudioClip> clips = new ArrayList<>();
 

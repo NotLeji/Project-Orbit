@@ -14,7 +14,7 @@ import mchorse.bbs_mod.cubic.ModelInstance;
 import mchorse.bbs_mod.cubic.data.model.Model;
 import mchorse.bbs_mod.cubic.data.model.ModelGroup;
 import mchorse.bbs_mod.cubic.model.ArmorSlot;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.BodyPart;
@@ -55,7 +55,7 @@ public final class PovHandRig implements SceneRig
     private static final float FALLBACK_HAND_HALF = 0.14F;
     private static final float FALLBACK_PART_HALF = 0.18F;
 
-    private final Replay replay;
+    private final Character replay;
     private final IEntity entity;
     private final Form workingForm;
     private final List<Part> parts = new ArrayList<>();
@@ -80,7 +80,7 @@ public final class PovHandRig implements SceneRig
 
         if (renderer != null)
         {
-            FilmScene.ensureAnimators(workingForm);
+            ProjectScene.ensureAnimators(workingForm);
 
             MatrixCache matrices = renderer.collectMatrices(entity, 0F);
 
@@ -291,8 +291,8 @@ public final class PovHandRig implements SceneRig
     }
 
 
-    public static PovHandRig build(PhysicsWorld physics, Replay replay, IEntity entity, Form workingForm,
-        List<CollisionCollector.Piece> pieces, FilmScene scene, ActorCollisionGroup group)
+    public static PovHandRig build(PhysicsWorld physics, Character replay, IEntity entity, Form workingForm,
+        List<CollisionCollector.Piece> pieces, ProjectScene scene, ActorCollisionGroup group)
     {
         if (workingForm == null || pieces == null || pieces.isEmpty())
         {
@@ -333,7 +333,7 @@ public final class PovHandRig implements SceneRig
     }
 
 
-    private PovHandRig(Replay replay, IEntity entity, Form workingForm)
+    private PovHandRig(Character replay, IEntity entity, Form workingForm)
     {
         this.replay = replay;
         this.entity = entity;
@@ -358,7 +358,7 @@ public final class PovHandRig implements SceneRig
             return;
         }
 
-        FilmScene scene = update.scene;
+        ProjectScene scene = update.scene;
         BodyInterface bodies = update.physics.getBodies();
         float exactTick = this.replay.getTick(scene.getPoseTick());
         Map<String, Matrix4f> worldMatrices = PovHandPhysicsPose.evaluateWorldMatrices(this.replay, this.entity, this.workingForm, exactTick);

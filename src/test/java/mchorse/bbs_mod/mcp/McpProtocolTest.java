@@ -4,15 +4,15 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import mchorse.bbs_mod.data.types.MapType;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.math.molang.MolangParser;
 import mchorse.bbs_mod.mcp.tools.BbsCommonTools;
-import mchorse.bbs_mod.mcp.tools.BbsFilmExtraTools;
+import mchorse.bbs_mod.mcp.tools.BbsProjectExtraTools;
 import mchorse.bbs_mod.mcp.tools.McpToolHelpers;
 import mchorse.bbs_mod.utils.manager.BaseManager;
 import mchorse.bbs_mod.settings.values.core.ValueGroup;
-import mchorse.bbs_mod.ui.film.utils.UIFilmUndoHandler;
+import mchorse.bbs_mod.ui.film.utils.UIProjectUndoHandler;
 import mchorse.bbs_mod.utils.undo.IUndo;
 import mchorse.bbs_mod.utils.undo.UndoManager;
 
@@ -364,7 +364,7 @@ public class McpProtocolTest
             throw new AssertionError("Expected query.is_item_name_any fallback to return 0");
         }
 
-        if (BbsFilmExtraTools.parseInterp("cubic_inout") == null)
+        if (BbsProjectExtraTools.parseInterp("cubic_inout") == null)
         {
             throw new AssertionError("Expected cubic_inout to parse cleanly");
         }
@@ -373,7 +373,7 @@ public class McpProtocolTest
 
         try
         {
-            BbsFilmExtraTools.parseInterp("cubic_in_out");
+            BbsProjectExtraTools.parseInterp("cubic_in_out");
         }
         catch (IllegalArgumentException e)
         {
@@ -385,10 +385,10 @@ public class McpProtocolTest
             throw new AssertionError("Expected cubic_in_out to be rejected by parseInterp");
         }
 
-        BaseManager<Film> mgr = new BaseManager<>(() -> new File(System.getProperty("java.io.tmpdir"), "bbs_nonexistent_qa_dir"))
+        BaseManager<Project> mgr = new BaseManager<>(() -> new File(System.getProperty("java.io.tmpdir"), "bbs_nonexistent_qa_dir"))
         {
             @Override
-            protected Film createData(String id, MapType mapType)
+            protected Project createData(String id, MapType mapType)
             {
                 return null;
             }
@@ -403,7 +403,7 @@ public class McpProtocolTest
 
     private static void testMixedBatchMainThreadFlushAndDropPending() throws Exception
     {
-        Film film = new Film(null, null);
+        Project film = new Project(null, null);
         film.setId("mixed_test");
         film.replays.addReplay();
 
@@ -435,19 +435,19 @@ public class McpProtocolTest
 
 
             @Override
-            public Film getOpenFilm(String id)
+            public Project getOpenFilm(String id)
             {
                 return "mixed_test".equals(id) ? film : null;
             }
 
 
             @Override
-            public void onFilmMutated(String id, Film f)
+            public void onFilmMutated(String id, Project f)
             {}
 
 
             @Override
-            public void onFilmOpened(String id, Film f, boolean openUi)
+            public void onFilmOpened(String id, Project f, boolean openUi)
             {}
 
 
@@ -530,12 +530,12 @@ public class McpProtocolTest
 
     private static void testMcpUndoIdleSealsWithoutTimers()
     {
-        Film film = new Film(null, null);
-        Replay r0 = film.replays.addReplay();
+        Project film = new Project(null, null);
+        Character r0 = film.replays.addReplay();
         r0.label.set("v0");
 
         final long[] nowMs = {10000L};
-        UIFilmUndoHandler handler = new UIFilmUndoHandler(null)
+        UIProjectUndoHandler handler = new UIProjectUndoHandler(null)
         {
             @Override
             protected long currentTimeMs()
@@ -590,12 +590,12 @@ public class McpProtocolTest
 
     private static void testUnifiedMcpTaskUndo()
     {
-        Film film = new Film(null, null);
-        Replay r0 = film.replays.addReplay();
+        Project film = new Project(null, null);
+        Character r0 = film.replays.addReplay();
         r0.label.set("before");
         r0.keyframes.x.insert(0F, 1D);
 
-        UIFilmUndoHandler handler = new UIFilmUndoHandler(null);
+        UIProjectUndoHandler handler = new UIProjectUndoHandler(null);
         film.preCallback((v, f) -> handler.handlePreValuesForFilm(film, v, f));
 
         handler.beginMcpTask(film);
@@ -616,7 +616,7 @@ public class McpProtocolTest
         McpToolHelpers.beginMcpMutation();
         try
         {
-            Replay r1 = film.replays.addReplay();
+            Character r1 = film.replays.addReplay();
             r1.label.set("second");
             film.description.set("edited_by_agent");
         }
@@ -693,9 +693,9 @@ public class McpProtocolTest
 
     private static void testBatchCoalescingAndTaskHooks() throws Exception
     {
-        Film film = new Film(null, null);
+        Project film = new Project(null, null);
         film.setId("batch_test");
-        Replay replay = film.replays.addReplay();
+        Character replay = film.replays.addReplay();
         final int[] saveCount = {0};
         final int[] mutatedCount = {0};
         final int[] taskBegan = {0};
@@ -718,21 +718,21 @@ public class McpProtocolTest
 
 
             @Override
-            public Film getOpenFilm(String id)
+            public Project getOpenFilm(String id)
             {
                 return "batch_test".equals(id) ? film : null;
             }
 
 
             @Override
-            public void onFilmMutated(String id, Film f)
+            public void onFilmMutated(String id, Project f)
             {
                 mutatedCount[0]++;
             }
 
 
             @Override
-            public void onFilmOpened(String id, Film f, boolean openUi)
+            public void onFilmOpened(String id, Project f, boolean openUi)
             {}
 
 

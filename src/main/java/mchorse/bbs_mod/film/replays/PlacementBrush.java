@@ -211,7 +211,7 @@ public class PlacementBrush
 
 
     /** Inserts initial position and facing keyframes into a replay keyframe group at a tick. */
-    public static void applyPlacement(ReplayKeyframes keyframes, Vector3d position, float pitch, float yaw, int tick)
+    public static void applyPlacement(CharacterKeyframes keyframes, Vector3d position, float pitch, float yaw, int tick)
     {
         keyframes.x.insert(tick, position.x);
         keyframes.y.insert(tick, position.y);
@@ -225,7 +225,7 @@ public class PlacementBrush
 
 
     /** Moves cloned position/rotation keyframes to a stamped spot while preserving multi-keyframe curves. */
-    public static void repositionTemplate(ReplayKeyframes keyframes, Vector3d position, float pitch, float yaw, int tick)
+    public static void repositionTemplate(CharacterKeyframes keyframes, Vector3d position, float pitch, float yaw, int tick)
     {
         double yawDelta = keyframes.yaw.getKeyframes().isEmpty()
             ? yaw

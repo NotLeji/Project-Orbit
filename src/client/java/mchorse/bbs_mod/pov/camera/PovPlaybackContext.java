@@ -3,9 +3,9 @@ package mchorse.bbs_mod.pov.camera;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.camera.controller.RunnerCameraController;
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.WorldFilmController;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.WorldProjectController;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.utils.VideoRecorder;
 
@@ -20,15 +20,15 @@ public class PovPlaybackContext
     private static int exportBaseFrame;
     private static float exportBaseCursor;
 
-    public final Film film;
-    public final WorldFilmController controller;
+    public final Project film;
+    public final WorldProjectController controller;
     public final PovClip povClip;
-    public final Replay replay;
+    public final Character replay;
     public final int tick;
     public final float cursor;
 
 
-    private PovPlaybackContext(Film film, WorldFilmController controller, PovClip povClip, Replay replay, int tick, float cursor)
+    private PovPlaybackContext(Project film, WorldProjectController controller, PovClip povClip, Character replay, int tick, float cursor)
     {
         this.film = film;
         this.controller = controller;
@@ -62,7 +62,7 @@ public class PovPlaybackContext
     /**
      * Computes deterministic F4 playback cursor when exporting, or live {@code tick + tickDelta}.
      */
-    public static float getPlaybackCursor(WorldFilmController controller, float tickDelta)
+    public static float getPlaybackCursor(WorldProjectController controller, float tickDelta)
     {
         if (controller == null)
         {

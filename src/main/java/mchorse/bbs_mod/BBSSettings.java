@@ -8,7 +8,7 @@ import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.lezylight.LezyLightAPI;
 import mchorse.bbs_mod.mcp.McpManager;
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.SettingsBuilder;
 import mchorse.bbs_mod.settings.values.core.ValueLink;
@@ -88,6 +88,8 @@ public class BBSSettings {
 	public static ValueFloat snapScale;
 	public static ValueInt gizmoHoverTolerance;
 	public static ValueFloat gizmoOpacity;
+	public static ValueBoolean gizmoColorblind;
+	public static ValueInt gizmoPalette;
 	public static ValueBoolean uniformScale;
 	public static ValueBoolean clickSound;
 	public static ValueBoolean gizmos;
@@ -655,7 +657,7 @@ public class BBSSettings {
 
 		if (!appearance.getBool("replay_sections_filter_migrated"))
 		{
-			HashSet<String> revealed = new HashSet<>(ReplayKeyframes.CURATED_CHANNELS);
+			HashSet<String> revealed = new HashSet<>(CharacterKeyframes.CURATED_CHANNELS);
 			revealed.addAll(Arrays.asList("leaning", "roll", "fall"));
 			revealed.removeAll(Arrays.asList("yaw", "vX", "vY", "vZ"));
 			appearance.getList("disabled_sheets").elements.removeIf(value -> value.isString() && revealed.contains(value.asString()));
@@ -847,8 +849,10 @@ public class BBSSettings {
 		snapTranslate = builder.getFloat("snap_translate", 1F, 0.001F, 100F);
 		snapRotate = builder.getFloat("snap_rotate", 5F, 0.001F, 90F);
 		snapScale = builder.getFloat("snap_scale", 0.1F, 0.001F, 10F);
-		gizmoHoverTolerance = builder.getInt("gizmo_hover_tolerance", 4, 0, 40).slider();
+		gizmoHoverTolerance = builder.getInt("gizmo_hover_tolerance", 8, 0, 40).slider();
 		gizmoOpacity = builder.getFloat("gizmo_opacity", 1F, 0.05F, 1F).slider();
+		gizmoColorblind = builder.getBoolean("gizmo_colorblind", false);
+		gizmoPalette = builder.getInt("gizmo_palette", 0);
 		/* The frame every transform editor opens in, remembered from the last
 		 * session; picked from the gizmo's own space picker, so it has no row here.
 		 * The default is PARENT's ordinal - see TransformSpace, whose constants may

@@ -33,14 +33,14 @@ public class UIColorMaskGizmo
     private static final int MODE_NODE_OUT = 8;
     private static final int MODE_PULL_HANDLE = 9;
 
-    private final UIFilmPanel panel;
+    private final UIProjectPanel panel;
     private final DoubleClick<Integer> nodeDoubleClick = new DoubleClick<>(true);
 
     private int dragMode;
     private double startRatio = 1D;
 
 
-    public UIColorMaskGizmo(UIFilmPanel panel)
+    public UIColorMaskGizmo(UIProjectPanel panel)
     {
         this.panel = panel;
     }

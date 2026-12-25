@@ -386,7 +386,7 @@ public abstract class SoftBodyRig implements SceneRig
      * loud.</p>
      */
     @Override
-    public void record(PhysicsWorld physics, FilmScene scene, PhysicsCache cache, int tick)
+    public void record(PhysicsWorld physics, ProjectScene scene, PhysicsCache cache, int tick)
     {
         this.locations.rewind();
         this.motion.putVertexLocations(SCENE_ORIGIN, this.locations);

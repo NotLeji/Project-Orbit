@@ -3,7 +3,7 @@ package mchorse.bbs_mod.ui.pov;
 import mchorse.bbs_mod.cubic.IBoneHierarchy;
 import mchorse.bbs_mod.cubic.ModelInstance;
 import mchorse.bbs_mod.data.types.BaseType;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
@@ -36,7 +36,7 @@ public class UIPovHandEditor extends UIFormPalette
     public static final int LETTERBOX_COLOR = 0x88000000;
     public static final int LETTERBOX_BORDER_COLOR = 0x88ffffff;
 
-    private final Replay replay;
+    private final Character replay;
     private final Consumer<Form> syncCallback;
     private BaseType initialSnapshot;
     private boolean openingInitial;
@@ -102,7 +102,7 @@ public class UIPovHandEditor extends UIFormPalette
     /**
      * Opens the full-screen hand workspace inside {@code parent} (typically {@code dashboard.main}).
      */
-    public static UIPovHandEditor open(UIElement parent, Replay replay, Form initialForm, Consumer<Form> onSync)
+    public static UIPovHandEditor open(UIElement parent, Character replay, Form initialForm, Consumer<Form> onSync)
     {
         if (parent == null || initialForm == null)
         {
@@ -129,7 +129,7 @@ public class UIPovHandEditor extends UIFormPalette
     }
 
 
-    public UIPovHandEditor(Replay replay, Form initialForm, Consumer<Form> syncCallback)
+    public UIPovHandEditor(Character replay, Form initialForm, Consumer<Form> syncCallback)
     {
         super((form) -> {});
 
@@ -176,7 +176,7 @@ public class UIPovHandEditor extends UIFormPalette
     }
 
 
-    public Replay getReplay()
+    public Character getReplay()
     {
         return this.replay;
     }

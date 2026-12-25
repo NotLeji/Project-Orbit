@@ -1,0 +1,127 @@
+package mchorse.bbs_mod.actions;
+
+import mchorse.bbs_mod.actions.types.blocks.PlaceBlockActionClip;
+import mchorse.bbs_mod.data.types.MapType;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtList;
+
+/**
+ * Headless checks for {@link PlaceBlockActionClip} block-entity NBT encoding, decoding, and serialization helpers.
+ */
+public class PlaceBlockActionClipTest
+{
+    private static int checks;
+    private static int failures;
+
+
+    public static void main(String[] args)
+    {
+        checks = 0;
+        failures = 0;
+
+        testEmptyBlockEntityOmitted();
+        testShulkerBoxNbtRoundTrip();
+        testCopyAndClearSemantics();
+
+        if (failures > 0)
+        {
+            throw new AssertionError(failures + " of " + checks + " PlaceBlockActionClip checks failed");
+        }
+
+        System.out.println("PlaceBlockActionClipTest: " + checks + " checks passed!");
+    }
+
+
+    private static void testEmptyBlockEntityOmitted()
+    {
+        MapType data = new MapType();
+
+        data.putInt("x", 10);
+        data.putInt("y", 64);
+        data.putInt("z", -5);
+
+        PlaceBlockActionClip.writeBlockEntity(data, null);
+        check(!data.has(PlaceBlockActionClip.BLOCK_ENTITY_KEY), "Null blockEntity is omitted from serialized data");
+
+        PlaceBlockActionClip.writeBlockEntity(data, new MapType());
+        check(!data.has(PlaceBlockActionClip.BLOCK_ENTITY_KEY), "Empty blockEntity is omitted from serialized data");
+
+        check(PlaceBlockActionClip.encodeBlockEntityNbt(null) == null, "Null NBT encodes to null");
+        check(PlaceBlockActionClip.encodeBlockEntityNbt(new NbtCompound()) == null, "Empty NBT encodes to null");
+        check(PlaceBlockActionClip.decodeBlockEntityNbt(null) == null, "Null MapType decodes to null");
+        check(PlaceBlockActionClip.decodeBlockEntityNbt(new MapType()) == null, "Empty MapType decodes to null");
+    }
+
+
+    private static void testShulkerBoxNbtRoundTrip()
+    {
+        NbtCompound nbt = new NbtCompound();
+        NbtList items = new NbtList();
+        NbtCompound item = new NbtCompound();
+
+        item.putByte("Slot", (byte) 0);
+        item.putString("id", "minecraft:diamond");
+        item.putInt("count", 16);
+        items.add(item);
+
+        nbt.putString("id", "minecraft:shulker_box");
+        nbt.putString("CustomName", "{\"text\":\"Loot Box\"}");
+        nbt.put("Items", items);
+
+        MapType encoded = PlaceBlockActionClip.encodeBlockEntityNbt(nbt);
+        MapType serialized = new MapType();
+
+        PlaceBlockActionClip.writeBlockEntity(serialized, encoded);
+
+        MapType read = PlaceBlockActionClip.readBlockEntity(serialized);
+        NbtCompound restoredNbt = PlaceBlockActionClip.decodeBlockEntityNbt(read);
+
+        check(serialized.has(PlaceBlockActionClip.BLOCK_ENTITY_KEY), "Serialized data contains blockEntity key");
+        check(restoredNbt != null, "Restored blockEntity NBT is non-null");
+        check("minecraft:shulker_box".equals(restoredNbt.getString("id")), "Restored Shulker Box id matches");
+        check("{\"text\":\"Loot Box\"}".equals(restoredNbt.getString("CustomName")), "Restored CustomName matches");
+
+        NbtList restoredItems = restoredNbt.getList("Items", 10);
+
+        check(restoredItems.size() == 1, "Restored Items list has 1 entry");
+
+        NbtCompound restoredItem = restoredItems.getCompound(0);
+
+        check(restoredItem.getByte("Slot") == 0, "Restored item Slot matches");
+        check("minecraft:diamond".equals(restoredItem.getString("id")), "Restored item id matches");
+        check(restoredItem.getInt("count") == 16, "Restored item count matches");
+    }
+
+
+    private static void testCopyAndClearSemantics()
+    {
+        NbtCompound nbt = new NbtCompound();
+
+        nbt.putString("id", "minecraft:chest");
+        nbt.putString("Lock", "secret");
+
+        MapType encoded = PlaceBlockActionClip.encodeBlockEntityNbt(nbt);
+        MapType serialized = new MapType();
+
+        PlaceBlockActionClip.writeBlockEntity(serialized, encoded);
+        encoded.putString("Lock", "changed");
+
+        MapType copied = PlaceBlockActionClip.readBlockEntity(serialized);
+        NbtCompound decoded = PlaceBlockActionClip.decodeBlockEntityNbt(copied);
+
+        check("secret".equals(decoded.getString("Lock")), "writeBlockEntity/readBlockEntity deep-copy blockEntity data");
+        check(PlaceBlockActionClip.readBlockEntity(new MapType()) == null, "readBlockEntity returns null when key absent");
+    }
+
+
+    private static void check(boolean condition, String message)
+    {
+        checks += 1;
+
+        if (!condition)
+        {
+            failures += 1;
+            System.err.println("FAIL: " + message);
+        }
+    }
+}

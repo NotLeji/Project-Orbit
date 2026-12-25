@@ -74,7 +74,7 @@ import mchorse.bbs_mod.vfx.smear.IArcTrailDrawer;
 import mchorse.bbs_mod.vfx.smear.IMotionLineDrawer;
 import mchorse.bbs_mod.vfx.smear.MotionLines;
 import mchorse.bbs_mod.vfx.smear.SmearRenderState;
-import mchorse.bbs_mod.vfx.smear.SmearReplayState;
+import mchorse.bbs_mod.vfx.smear.SmearCharacterState;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.ShaderProgram;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
@@ -1628,7 +1628,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
             }
         }
 
-        if (context.stencilMap == null && !SmearRenderState.active && SmearReplayState.has(context.entity)
+        if (context.stencilMap == null && !SmearRenderState.active && SmearCharacterState.has(context.entity)
             && this.form instanceof IModelSmearChannels)
         {
             Matrix4f mat = new Matrix4f(context.stack.peek().getPositionMatrix());
@@ -1858,14 +1858,14 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
         this.vfxLineMat = null;
 
-        if (!(this.form instanceof IModelSmearChannels) || SmearReplayState.replay == null)
+        if (!(this.form instanceof IModelSmearChannels) || SmearCharacterState.replay == null)
         {
             return;
         }
 
         ModelInstance model = this.getModel();
 
-        MotionLines.draw(this, this.animator, this.bones, () -> this.captureMatrices(model), mat, SmearReplayState.entity, SmearReplayState.transition);
+        MotionLines.draw(this, this.animator, this.bones, () -> this.captureMatrices(model), mat, SmearCharacterState.entity, SmearCharacterState.transition);
     }
 
 

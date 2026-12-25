@@ -5,7 +5,7 @@ import mchorse.bbs_mod.cubic.chains.ChainControls;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.forms.utils.FormBone;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
-import mchorse.bbs_mod.ui.film.replays.UIReplaysEditorUtils;
+import mchorse.bbs_mod.ui.film.replays.UICharactersEditorUtils;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframes;
@@ -162,7 +162,7 @@ public abstract class UIChainKeyframeFactory <C extends ChainControl<C>, S exten
             return;
         }
 
-        UIReplaysEditorUtils.forEachSelectedKeyframe(this.editor, this.keyframe, (selected) ->
+        UICharactersEditorUtils.forEachSelectedKeyframe(this.editor, this.keyframe, (selected) ->
         {
             S controls = (S) selected.getValue();
 

@@ -4,7 +4,7 @@ import mchorse.bbs_mod.pov.hand.PovBodyPartGizmoDrag;
 import mchorse.bbs_mod.pov.hand.PovHandMatrices;
 import mchorse.bbs_mod.pov.hand.PovHandRenderer;
 import mchorse.bbs_mod.ui.film.DualPreviewLayout;
-import mchorse.bbs_mod.ui.film.controller.UIFilmController;
+import mchorse.bbs_mod.ui.film.controller.UIProjectController;
 import mchorse.bbs_mod.ui.utils.Area;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -91,19 +91,19 @@ public final class DualPreviewTest
     private static void testDefaultSecondaryMode()
     {
         assertTrue(
-            DualPreviewLayout.defaultSecondaryMode(UIFilmController.CAMERA_MODE_CAMERA) == UIFilmController.CAMERA_MODE_ORBIT,
+            DualPreviewLayout.defaultSecondaryMode(UIProjectController.CAMERA_MODE_CAMERA) == UIProjectController.CAMERA_MODE_ORBIT,
             "CAMERA defaults secondary to ORBIT"
         );
         assertTrue(
-            DualPreviewLayout.defaultSecondaryMode(UIFilmController.CAMERA_MODE_POV) == UIFilmController.CAMERA_MODE_ORBIT,
+            DualPreviewLayout.defaultSecondaryMode(UIProjectController.CAMERA_MODE_POV) == UIProjectController.CAMERA_MODE_ORBIT,
             "POV defaults secondary to ORBIT"
         );
         assertTrue(
-            DualPreviewLayout.defaultSecondaryMode(UIFilmController.CAMERA_MODE_ORBIT) == UIFilmController.CAMERA_MODE_CAMERA,
+            DualPreviewLayout.defaultSecondaryMode(UIProjectController.CAMERA_MODE_ORBIT) == UIProjectController.CAMERA_MODE_CAMERA,
             "ORBIT defaults secondary to CAMERA"
         );
         assertTrue(
-            DualPreviewLayout.defaultSecondaryMode(UIFilmController.CAMERA_MODE_FREE) == UIFilmController.CAMERA_MODE_CAMERA,
+            DualPreviewLayout.defaultSecondaryMode(UIProjectController.CAMERA_MODE_FREE) == UIProjectController.CAMERA_MODE_CAMERA,
             "FREE defaults secondary to CAMERA"
         );
     }
@@ -112,13 +112,13 @@ public final class DualPreviewTest
     private static void testSecondaryModeSessionMemory()
     {
         assertTrue(
-            DualPreviewLayout.resolveSecondaryMode(UIFilmController.CAMERA_MODE_CAMERA, UIFilmController.CAMERA_MODE_FREE, false)
-                == UIFilmController.CAMERA_MODE_ORBIT,
+            DualPreviewLayout.resolveSecondaryMode(UIProjectController.CAMERA_MODE_CAMERA, UIProjectController.CAMERA_MODE_FREE, false)
+                == UIProjectController.CAMERA_MODE_ORBIT,
             "unconfigured secondary picks default complementary mode"
         );
         assertTrue(
-            DualPreviewLayout.resolveSecondaryMode(UIFilmController.CAMERA_MODE_CAMERA, UIFilmController.CAMERA_MODE_FREE, true)
-                == UIFilmController.CAMERA_MODE_FREE,
+            DualPreviewLayout.resolveSecondaryMode(UIProjectController.CAMERA_MODE_CAMERA, UIProjectController.CAMERA_MODE_FREE, true)
+                == UIProjectController.CAMERA_MODE_FREE,
             "configured secondary preserves remembered mode across toggles"
         );
     }
@@ -156,27 +156,27 @@ public final class DualPreviewTest
     private static void testDualPovReplayHiding()
     {
         assertTrue(
-            DualPreviewLayout.shouldHideDualPovReplay(true, UIFilmController.CAMERA_MODE_CAMERA, true, false),
+            DualPreviewLayout.shouldHideDualPovReplay(true, UIProjectController.CAMERA_MODE_CAMERA, true, false),
             "other pane in camera mode with active POV clip hides that replay in camera 2"
         );
         assertTrue(
-            !DualPreviewLayout.shouldHideDualPovReplay(true, UIFilmController.CAMERA_MODE_CAMERA, false, true),
+            !DualPreviewLayout.shouldHideDualPovReplay(true, UIProjectController.CAMERA_MODE_CAMERA, false, true),
             "other pane in camera mode without active POV clip keeps replay visible"
         );
         assertTrue(
-            DualPreviewLayout.shouldHideDualPovReplay(true, UIFilmController.CAMERA_MODE_POV, false, true),
+            DualPreviewLayout.shouldHideDualPovReplay(true, UIProjectController.CAMERA_MODE_POV, false, true),
             "other pane in POV mode hides selected replay in camera 2"
         );
         assertTrue(
-            !DualPreviewLayout.shouldHideDualPovReplay(true, UIFilmController.CAMERA_MODE_POV, false, false),
+            !DualPreviewLayout.shouldHideDualPovReplay(true, UIProjectController.CAMERA_MODE_POV, false, false),
             "other pane in POV mode keeps non-selected replay visible"
         );
         assertTrue(
-            !DualPreviewLayout.shouldHideDualPovReplay(true, UIFilmController.CAMERA_MODE_ORBIT, true, true),
+            !DualPreviewLayout.shouldHideDualPovReplay(true, UIProjectController.CAMERA_MODE_ORBIT, true, true),
             "other pane in orbit mode does not hide replay even if POV clip exists on timeline"
         );
         assertTrue(
-            !DualPreviewLayout.shouldHideDualPovReplay(false, UIFilmController.CAMERA_MODE_CAMERA, true, true),
+            !DualPreviewLayout.shouldHideDualPovReplay(false, UIProjectController.CAMERA_MODE_CAMERA, true, true),
             "single preview never triggers dual POV hiding"
         );
     }

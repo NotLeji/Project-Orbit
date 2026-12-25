@@ -3,9 +3,9 @@ package mchorse.bbs_mod;
 import mchorse.bbs_mod.api.client.editor.TrackCategories;
 import mchorse.bbs_mod.api.client.events.RegisterTrackCategoriesEvent;
 
-import mchorse.bbs_mod.api.client.events.RegisterFilmToolsEvent;
+import mchorse.bbs_mod.api.client.events.RegisterProjectToolsEvent;
 import mchorse.bbs_mod.api.client.events.RegisterFormPanelsEvent;
-import mchorse.bbs_mod.api.client.events.RegisterReplayActionsEvent;
+import mchorse.bbs_mod.api.client.events.RegisterCharacterActionsEvent;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.audio.MinecraftSoundCapture;
@@ -53,10 +53,11 @@ import mchorse.bbs_mod.api.client.events.RegisterClipPanelsEvent;
 import mchorse.bbs_mod.api.client.events.RegisterClipRenderersEvent;
 import mchorse.bbs_mod.api.client.events.RegisterFormSectionsEvent;
 import mchorse.bbs_mod.api.client.events.RegisterFrameOverlaysEvent;
-import mchorse.bbs_mod.api.client.events.FilmEvents;
+import mchorse.bbs_mod.api.client.events.ProjectEvents;
 import mchorse.bbs_mod.graphics.screen.ColorGradeRenderer;
 import mchorse.bbs_mod.ui.film.FrameOverlays;
 import mchorse.bbs_mod.ui.forms.FormThumbnailCache;
+import mchorse.bbs_mod.ui.framework.elements.utils.UIModelRenderer;
 import mchorse.bbs_mod.api.client.events.RegisterImportersEvent;
 import mchorse.bbs_mod.api.client.events.RegisterKeybindsEvent;
 import mchorse.bbs_mod.api.client.events.RegisterModelLoadersEvent;
@@ -78,11 +79,11 @@ import mchorse.bbs_mod.ui.forms.editors.UIFormEditor;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.UIKeyframeFactory;
 import mchorse.bbs_mod.api.client.events.RegisterL10nEvent;
 import mchorse.bbs_mod.discord.DiscordRpcManager;
-import mchorse.bbs_mod.film.Films;
+import mchorse.bbs_mod.film.Projects;
 import mchorse.bbs_mod.film.Recorder;
 import mchorse.bbs_mod.film.WorldVideoExportSession;
 import mchorse.bbs_mod.film.replays.FormProperties;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.film.lod.LodEngine;
 import mchorse.bbs_mod.film.perf.PerfPolicy;
 import mchorse.bbs_mod.utils.async.DataKeysCache;
@@ -112,7 +113,7 @@ import mchorse.bbs_mod.physics.chain.ChainForm;
 import mchorse.bbs_mod.physics.chain.ChainKnob;
 import mchorse.bbs_mod.physics.client.PhysicsApiIntegration;
 import mchorse.bbs_mod.physics.client.PhysicsKeybinds;
-import mchorse.bbs_mod.physics.client.clips.PhysicsFilmTool;
+import mchorse.bbs_mod.physics.client.clips.PhysicsProjectTool;
 import mchorse.bbs_mod.physics.client.clips.UIImpulseActionClip;
 import mchorse.bbs_mod.physics.client.clips.UITearActionClip;
 import mchorse.bbs_mod.physics.client.collision.UICollisionFormPanel;
@@ -172,8 +173,8 @@ import mchorse.bbs_mod.physics.client.forms.UIChainFormPanel;
 import mchorse.bbs_mod.physics.client.forms.UIClothFormPanel;
 import mchorse.bbs_mod.physics.client.forms.UIPhysicsFormPanel;
 import mchorse.bbs_mod.physics.client.forms.UISoftForm;
-import mchorse.bbs_mod.physics.client.scene.FilmBake;
-import mchorse.bbs_mod.physics.client.scene.FilmScenes;
+import mchorse.bbs_mod.physics.client.scene.ProjectBake;
+import mchorse.bbs_mod.physics.client.scene.ProjectScenes;
 import mchorse.bbs_mod.physics.client.scene.SceneStatusOverlay;
 import mchorse.bbs_mod.physics.cloth.ClothForm;
 import mchorse.bbs_mod.physics.engine.JoltEngine;
@@ -191,11 +192,11 @@ import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.dashboard.DashboardWarmup;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.dashboard.panels.UIDashboardPanels;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.film.UIFilmPreview;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
+import mchorse.bbs_mod.ui.film.UIProjectPreview;
 import mchorse.bbs_mod.ui.film.UISubtitleRenderer;
-import mchorse.bbs_mod.ui.film.controller.UIFilmController;
-import mchorse.bbs_mod.ui.film.replays.UIReplayPropertiesPanel;
+import mchorse.bbs_mod.ui.film.controller.UIProjectController;
+import mchorse.bbs_mod.ui.film.replays.UICharacterPropertiesPanel;
 import mchorse.bbs_mod.lipsync.LipSyncKeys;
 import mchorse.bbs_mod.lipsync.LipSyncSettings;
 import mchorse.bbs_mod.lipsync.settings.ValueModelManager;
@@ -304,7 +305,7 @@ public class BBSModClient implements ClientModInitializer
     private static CameraController cameraController = new CameraController();
     private static ModelBlockItemRenderer modelBlockItemRenderer = new ModelBlockItemRenderer();
     private static GunItemRenderer gunItemRenderer = new GunItemRenderer();
-    private static Films films;
+    private static Projects films;
     private static GunZoom gunZoom;
 
     private static final WorldVideoExportSession worldExportSession = new WorldVideoExportSession();
@@ -426,7 +427,7 @@ public class BBSModClient implements ClientModInitializer
         return cameraController;
     }
 
-    public static Films getFilms()
+    public static Projects getFilms()
     {
         return films;
     }
@@ -654,10 +655,10 @@ public class BBSModClient implements ClientModInitializer
         JoltEngine.available();
         PhysicsApiIntegration.register();
 
-        FilmEvents.CREATED.register(FilmScenes::onSetup);
-        FilmEvents.TICK_AFTER.register(FilmScenes::onTick);
-        FilmEvents.RENDER_AFTER.register(FilmScenes::onRender);
-        FilmEvents.SHUTDOWN.register(FilmScenes::onShutdown);
+        ProjectEvents.CREATED.register(ProjectScenes::onSetup);
+        ProjectEvents.TICK_AFTER.register(ProjectScenes::onTick);
+        ProjectEvents.RENDER_AFTER.register(ProjectScenes::onRender);
+        ProjectEvents.SHUTDOWN.register(ProjectScenes::onShutdown);
 
         BBSMod.events.post(new BBSClientReadyEvent());
     }
@@ -748,7 +749,7 @@ public class BBSModClient implements ClientModInitializer
         videoRecorder = new VideoRecorder();
         selectors = new EntitySelectors();
         selectors.read();
-        films = new Films();
+        films = new Projects();
 
         BBSResources.init();
 
@@ -808,7 +809,7 @@ public class BBSModClient implements ClientModInitializer
         });
         BBSSettings.editorSeconds.postCallback((v, f) ->
         {
-            if (dashboard != null && dashboard.getPanels().panel instanceof UIFilmPanel panel)
+            if (dashboard != null && dashboard.getPanels().panel instanceof UIProjectPanel panel)
             {
                 panel.fillData();
             }
@@ -835,6 +836,13 @@ public class BBSModClient implements ClientModInitializer
         BBSSettings.rotate3dSphereMode.modes(
             UIKeys.ENGINE_ROTATE_3D_SPHERE_MODE_TRACKBALL,
             UIKeys.ENGINE_ROTATE_3D_SPHERE_MODE_ARCBALL
+        );
+
+        BBSSettings.gizmoPalette.modes(
+            IKey.constant("Deuteranopia (Okabe-Ito)"),
+            IKey.constant("Protanopia"),
+            IKey.constant("Tritanopia"),
+            IKey.constant("High-Contrast")
         );
 
         BBSSettings.translateHotkeyOrder
@@ -923,8 +931,8 @@ public class BBSModClient implements ClientModInitializer
         this.registerPhysicsFormPanels();
         this.registerLipSyncFormPanels();
         BBSMod.events.post(new RegisterFormPanelsEvent());
-        UIReplayPropertiesPanel.registerAction(FilmBake::button);
-        BBSMod.events.post(new RegisterReplayActionsEvent());
+        UICharacterPropertiesPanel.registerAction(ProjectBake::button);
+        BBSMod.events.post(new RegisterCharacterActionsEvent());
 
         UIClip.setup();
         UIClip.register(ImpulseActionClip.class, UIImpulseActionClip::new);
@@ -985,10 +993,10 @@ public class BBSModClient implements ClientModInitializer
         FrameOverlays.setup();
         BBSMod.events.post(new RegisterFrameOverlaysEvent());
 
-        UIFilmPreview.registerOverlay(SceneStatusOverlay::new);
+        UIProjectPreview.registerOverlay(SceneStatusOverlay::new);
         BBSMod.events.post(new RegisterPreviewOverlaysEvent());
-        UIFilmController.registerTool(PhysicsFilmTool::new);
-        BBSMod.events.post(new RegisterFilmToolsEvent());
+        UIProjectController.registerTool(PhysicsProjectTool::new);
+        BBSMod.events.post(new RegisterProjectToolsEvent());
     }
 
 
@@ -1282,7 +1290,7 @@ public class BBSModClient implements ClientModInitializer
              * capture must not keep accumulating into the next session */
             minecraftSoundCapture.end();
 
-            films = new Films();
+            films = new Projects();
 
             ClientNetwork.resetHandshake();
             DataKeysCache.clear();
@@ -1293,7 +1301,7 @@ public class BBSModClient implements ClientModInitializer
             films.reset();
             McpWorkspace.getDefault().reset();
             cameraController.reset();
-            FilmScenes.clear();
+            ProjectScenes.clear();
         });
 
         HudRenderCallback.EVENT.register((drawContext, tickDelta) ->
@@ -1317,13 +1325,14 @@ public class BBSModClient implements ClientModInitializer
         {
             BBSResources.stopWatchdog();
             FormThumbnailCache.delete();
+            UIModelRenderer.deleteGridBuffer();
             McpVisionRenderer.destroy();
             McpManager.getInstance().stop();
             DiscordRpcManager.getInstance().shutdown();
             McpDispatcher.setClientThreadCheck(null);
             McpDispatcher.setClientExecutor(null);
         });
-        FilmEvents.SHUTDOWN.register((controller) -> ColorGradeRenderer.clearTrail());
+        ProjectEvents.SHUTDOWN.register((controller) -> ColorGradeRenderer.clearTrail());
         ClientLifecycleEvents.CLIENT_STARTED.register((e) ->
         {
             MinecraftClient client = MinecraftClient.getInstance();
@@ -1471,10 +1480,10 @@ public class BBSModClient implements ClientModInitializer
             return;
         }
 
-        UIFilmPanel panel = getDashboard().getPanel(UIFilmPanel.class);
+        UIProjectPanel panel = getDashboard().getPanel(UIProjectPanel.class);
         if (panel.getData() != null)
         {
-            Films.playFilm(panel.getData().getId(), false);
+            Projects.playFilm(panel.getData().getId(), false);
         }
     }
 
@@ -1489,7 +1498,7 @@ public class BBSModClient implements ClientModInitializer
             return;
         }
 
-        UIFilmPanel panel = getDashboard().getPanel(UIFilmPanel.class);
+        UIProjectPanel panel = getDashboard().getPanel(UIProjectPanel.class);
 
         if (panel.getData() == null)
         {
@@ -1519,10 +1528,10 @@ public class BBSModClient implements ClientModInitializer
             return;
         }
 
-        UIFilmPanel panel = getDashboard().getPanel(UIFilmPanel.class);
+        UIProjectPanel panel = getDashboard().getPanel(UIProjectPanel.class);
         if (panel.getData() != null)
         {
-            Films.pauseFilm(panel.getData().getId());
+            Projects.pauseFilm(panel.getData().getId());
         }
     }
 
@@ -1534,7 +1543,7 @@ public class BBSModClient implements ClientModInitializer
         }
 
         UIDashboard dashboard = getDashboard();
-        UIFilmPanel panel = dashboard.getPanel(UIFilmPanel.class);
+        UIProjectPanel panel = dashboard.getPanel(UIProjectPanel.class);
 
         if (panel != null && panel.getData() != null)
         {
@@ -1553,8 +1562,8 @@ public class BBSModClient implements ClientModInitializer
             }
             else
             {
-                List<Replay> replays = panel.getData().replays.getList();
-                Replay replay = panel.replayEditor.getReplay();
+                List<Character> replays = panel.getData().replays.getList();
+                Character replay = panel.replayEditor.getReplay();
                 int index = replay == null && !replays.isEmpty() ? 0 : replays.indexOf(replay);
 
                 if (index >= 0)
@@ -1572,20 +1581,20 @@ public class BBSModClient implements ClientModInitializer
 
         UIScreen.open(dashboard);
 
-        if (dashboard.getPanels().panel instanceof UIFilmPanel panel && panel.getData() != null)
+        if (dashboard.getPanels().panel instanceof UIProjectPanel panel && panel.getData() != null)
         {
             panel.showPanel(panel.replayEditor);
         }
         else
         {
-            dashboard.setPanel(dashboard.getPanel(UIFilmPanel.class));
+            dashboard.setPanel(dashboard.getPanel(UIProjectPanel.class));
         }
     }
 
     private void keyTeleport()
     {
         UIDashboard dashboard = getDashboard();
-        UIFilmPanel panel = dashboard.getPanel(UIFilmPanel.class);
+        UIProjectPanel panel = dashboard.getPanel(UIProjectPanel.class);
 
         if (panel != null)
         {

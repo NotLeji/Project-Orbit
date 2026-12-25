@@ -2,12 +2,14 @@ package mchorse.bbs_mod.ui.forms.editors;
 
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.forms.FormUtils;
-import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.forms.BodyPart;
 import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.ui.forms.FormThumbnailCache;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.input.list.UIList;
+import mchorse.bbs_mod.ui.utils.icons.Icon;
 import mchorse.bbs_mod.utils.StringUtils;
+import mchorse.bbs_mod.utils.colors.Colors;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -113,6 +115,17 @@ public class UIForms extends UIList<UIForms.FormEntry>
     }
 
     @Override
+    public void render(UIContext context)
+    {
+        if (BBSSettings.listModelPreview.get())
+        {
+            FormThumbnailCache.beginFrame();
+        }
+
+        super.render(context);
+    }
+
+    @Override
     protected void renderElementPart(UIContext context, FormEntry element, int i, int x, int y, boolean hover, boolean selected)
     {
         Form form = element.getForm();
@@ -134,7 +147,15 @@ public class UIForms extends UIList<UIForms.FormEntry>
 
             y -= 10;
 
-            FormUtilsClient.renderUI(form, context, x, y, x + 40, y + 40);
+            if (!FormThumbnailCache.render(context, form, x, y, 40, 40))
+            {
+                Icon icon = form.getIcon();
+
+                if (icon != null)
+                {
+                    context.batcher.scaledIcon(icon, Colors.mulA(Colors.WHITE, 0.45F), x + 12, y + 12, 16);
+                }
+            }
 
             context.batcher.unclip(context);
         }

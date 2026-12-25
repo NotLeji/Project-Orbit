@@ -1,8 +1,8 @@
 package mchorse.bbs_mod.pov.hand;
 
 import mchorse.bbs_mod.film.replays.FormProperties;
-import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.Character;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.film.replays.tracks.TrackId;
 import mchorse.bbs_mod.film.replays.tracks.TrackKind;
 import mchorse.bbs_mod.forms.forms.Form;
@@ -23,7 +23,7 @@ import net.minecraft.item.Items;
 import java.util.Map;
 
 /**
- * Samples {@link RecordedHandData} and {@link Replay} equipment channels into a {@link HandState}.
+ * Samples {@link RecordedHandData} and {@link Character} equipment channels into a {@link HandState}.
  */
 public class HandSampler
 {
@@ -120,7 +120,7 @@ public class HandSampler
     /**
      * Resolves the inherited hand base form: {@code pov_base_form -> replay.form -> "player/steve"}.
      */
-    public static Form resolveBaseForm(Replay replay)
+    public static Form resolveBaseForm(Character replay)
     {
         if (replay == null)
         {
@@ -210,7 +210,7 @@ public class HandSampler
     /**
      * Samples all POV hand channels from {@code replay} at {@code exactTick}.
      */
-    public static HandState sample(Replay replay, float exactTick)
+    public static HandState sample(Character replay, float exactTick)
     {
         return sample(replay == null ? null : replay.keyframes, exactTick);
     }
@@ -219,7 +219,7 @@ public class HandSampler
     /**
      * Samples all POV hand channels from {@code keyframes} at {@code exactTick}.
      */
-    public static HandState sample(ReplayKeyframes keyframes, float exactTick)
+    public static HandState sample(CharacterKeyframes keyframes, float exactTick)
     {
         HandState state = new HandState();
 
@@ -244,8 +244,8 @@ public class HandSampler
         state.leftPose.copy(hand.leftPose.isEmpty() ? new PoseTransform() : hand.leftPose.interpolate(exactTick, new PoseTransform()));
         state.mainArm = hand.mainArm.isEmpty() ? false : hand.mainArm.interpolate(exactTick, false);
 
-        state.worldInteraction = hand.worldInteraction.isEmpty() ? false : hand.worldInteraction.interpolate(exactTick, false);
-        state.replayInteraction = hand.replayInteraction.isEmpty() ? false : hand.replayInteraction.interpolate(exactTick, false);
+        state.worldInteraction = hand.worldInteraction.isEmpty() ? true : hand.worldInteraction.interpolate(exactTick, true);
+        state.replayInteraction = hand.replayInteraction.isEmpty() ? true : hand.replayInteraction.interpolate(exactTick, true);
 
         state.rightSwingProgress = sampleSwingProgress(hand.rightSwingProgress, exactTick);
         state.leftSwingProgress = sampleSwingProgress(hand.leftSwingProgress, exactTick);

@@ -6,7 +6,9 @@ import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.utils.Batcher2D;
 import mchorse.bbs_mod.ui.framework.elements.utils.FontRenderer;
 import mchorse.bbs_mod.ui.utils.Area;
+import mchorse.bbs_mod.ui.utils.GizmoPalette;
 import mchorse.bbs_mod.ui.utils.UIUtils;
+import mchorse.bbs_mod.utils.Axis;
 import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.interps.Lerps;
 import net.minecraft.client.render.BufferBuilder;
@@ -28,9 +30,9 @@ import java.util.Comparator;
  * (like in Blender and other DCC apps). Available only in the orbit camera
  * mode: dragging the ball rotates the orbit, clicking an axis ball snaps
  * the camera to look along that world axis (and switches the projection to
- * orthographic, see {@link OrbitFilmCameraController#snapToAxis}).
+ * orthographic, see {@link OrbitProjectCameraController#snapToAxis}).
  *
- * The ball is drawn from {@link UIFilmPanel#lastView}, so it always matches
+ * The ball is drawn from {@link UIProjectPanel#lastView}, so it always matches
  * the rendered frame, including the camera smoothing.
  *
  * The axes live in the orbit's anchor space: detached that is the world, but
@@ -51,13 +53,9 @@ public class OrbitViewGizmo
         {-1, 0, 0}, {0, -1, 0}, {0, 0, -1}
     };
     private static final String[] LABELS = {"X", "Y", "Z"};
-    private static final int[] COLORS = {
-        Colors.A100 | Colors.RED,
-        Colors.A100 | Colors.GREEN,
-        Colors.A100 | Colors.BLUE
-    };
+    private static final Axis[] AXIS_ENUMS = {Axis.X, Axis.Y, Axis.Z};
 
-    private final UIFilmController controller;
+    private final UIProjectController controller;
 
     private boolean pressed;
     private int pressedAxis = -1;
@@ -67,7 +65,7 @@ public class OrbitViewGizmo
     private int pressX;
     private int pressY;
 
-    public OrbitViewGizmo(UIFilmController controller)
+    public OrbitViewGizmo(UIProjectController controller)
     {
         this.controller = controller;
     }
@@ -75,7 +73,7 @@ public class OrbitViewGizmo
     public boolean isActive()
     {
         return BBSSettings.editorOrbitGizmo.get()
-            && this.controller.getPovMode() == UIFilmController.CAMERA_MODE_ORBIT
+            && this.controller.getPovMode() == UIProjectController.CAMERA_MODE_ORBIT
             && !this.controller.panel.isFlying()
             && !this.controller.isControlling();
     }
@@ -169,7 +167,7 @@ public class OrbitViewGizmo
             float t = (ball.z() + 1F) * 0.5F;
             float r = this.ballRadius() * Lerps.lerp(0.85F, 1.05F, t);
             float ring = Math.max(1.5F, r * 0.22F);
-            int color = Colors.lerp(0xFF333333, COLORS[axis], Lerps.lerp(0.45F, 1F, t));
+            int color = Colors.lerp(0xFF333333, Colors.A100 | GizmoPalette.axisColor(AXIS_ENUMS[axis]), Lerps.lerp(0.45F, 1F, t));
 
             if (positive)
             {

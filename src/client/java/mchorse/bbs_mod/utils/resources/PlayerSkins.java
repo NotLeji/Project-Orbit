@@ -275,6 +275,13 @@ public class PlayerSkins
         }
     }
 
+    public static boolean isPending(Link link)
+    {
+        String nickname = nickname(link);
+
+        return nickname != null && pending.contains(nickname.toLowerCase());
+    }
+
     /**
      * Fetches the skin in the background, unless a fetch for it is already running. The
      * profile of an online player is read here, on the render thread, because that is where

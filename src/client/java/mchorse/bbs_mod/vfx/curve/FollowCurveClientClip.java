@@ -2,7 +2,7 @@ package mchorse.bbs_mod.vfx.curve;
 
 import mchorse.bbs_mod.camera.data.Angle;
 import mchorse.bbs_mod.camera.data.Position;
-import mchorse.bbs_mod.film.FilmMatrices;
+import mchorse.bbs_mod.film.ProjectMatrices;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
@@ -40,7 +40,7 @@ public class FollowCurveClientClip extends FollowCurveClip
         }
 
         Form form = entity.getForm();
-        Matrix4f world = FilmMatrices.getMatrixForRenderWithRotation(entity, 0D, 0D, 0D, context.transition);
+        Matrix4f world = ProjectMatrices.getMatrixForRenderWithRotation(entity, 0D, 0D, 0D, context.transition);
         Vector3f worldPos;
         Vector3f worldTangent;
 

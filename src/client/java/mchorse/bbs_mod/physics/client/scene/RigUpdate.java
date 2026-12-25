@@ -14,7 +14,7 @@ import org.joml.Matrix4f;
 public final class RigUpdate
 {
     public final PhysicsWorld physics;
-    public final FilmScene scene;
+    public final ProjectScene scene;
 
     /** This rig's target pose for the tick — the shared {@code collectMatrices} walk, with physical parents. */
     public MatrixCache matrices;
@@ -29,7 +29,7 @@ public final class RigUpdate
      */
     public boolean reset;
 
-    public RigUpdate(PhysicsWorld physics, FilmScene scene)
+    public RigUpdate(PhysicsWorld physics, ProjectScene scene)
     {
         this.physics = physics;
         this.scene = scene;

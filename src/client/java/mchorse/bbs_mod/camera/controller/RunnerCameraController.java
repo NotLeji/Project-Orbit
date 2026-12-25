@@ -7,8 +7,8 @@ import mchorse.bbs_mod.camera.clips.CameraClip;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.vfx.camera.FollowCurveClip;
 import mchorse.bbs_mod.pov.camera.PovPlaybackContext;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.film.controller.UIFilmController;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
+import mchorse.bbs_mod.ui.film.controller.UIProjectController;
 import mchorse.bbs_mod.utils.clips.Clip;
 
 import java.util.function.Consumer;
@@ -21,11 +21,11 @@ public class RunnerCameraController extends CameraWorkCameraController
     private float lastTransition;
 
     private Position manual;
-    private UIFilmPanel panel;
+    private UIProjectPanel panel;
 
     private Consumer<Boolean> callback;
 
-    public RunnerCameraController(UIFilmPanel panel, Consumer<Boolean> callback)
+    public RunnerCameraController(UIProjectPanel panel, Consumer<Boolean> callback)
     {
         super();
 
@@ -153,7 +153,7 @@ public class RunnerCameraController extends CameraWorkCameraController
         else if (this.context.clips != null)
         {
             /* kms */
-            boolean free = this.panel.getController().getRenderPovMode() == UIFilmController.CAMERA_MODE_FREE;
+            boolean free = this.panel.getController().getRenderPovMode() == UIProjectController.CAMERA_MODE_FREE;
             float cursor = PovPlaybackContext.getRunnerCursor(this, transition);
             int evalTick = (int) Math.floor(cursor);
             float evalFrac = cursor - evalTick;

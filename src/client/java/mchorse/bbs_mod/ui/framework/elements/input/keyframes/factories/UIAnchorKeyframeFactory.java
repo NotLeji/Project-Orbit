@@ -2,7 +2,7 @@ package mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories;
 
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.film.AnchorRebase;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
@@ -15,9 +15,9 @@ import mchorse.bbs_mod.forms.forms.utils.Anchor;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.ui.UIKeys;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.film.controller.ReplayContextAction;
-import mchorse.bbs_mod.ui.film.replays.UIReplaysEditorUtils;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
+import mchorse.bbs_mod.ui.film.controller.CharacterContextAction;
+import mchorse.bbs_mod.ui.film.replays.UICharactersEditorUtils;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIIconToggles;
@@ -52,9 +52,9 @@ public class UIAnchorKeyframeFactory extends UIKeyframeFactory<Anchor>
      */
     public static void displayActors(UIContext context, Map<String, IEntity> entities, String value, Consumer<String> callback)
     {
-        List<UIFilmPanel> children = context.menu.main.getChildren(UIFilmPanel.class);
-        UIFilmPanel panel = children.isEmpty() ? null : children.get(0);
-        List<Replay> replays = panel != null ? panel.getData().replays.getList() : List.of();
+        List<UIProjectPanel> children = context.menu.main.getChildren(UIProjectPanel.class);
+        UIProjectPanel panel = children.isEmpty() ? null : children.get(0);
+        List<Character> replays = panel != null ? panel.getData().replays.getList() : List.of();
 
         UISimpleContextMenu replayMenu = new UISimpleContextMenu();
 
@@ -66,7 +66,7 @@ public class UIAnchorKeyframeFactory extends UIKeyframeFactory<Anchor>
             menu.autoKeys();
             menu.action(Icons.CLOSE, UIKeys.GENERAL_NONE, Colors.NEGATIVE, () -> callback.accept(Anchor.NO_ATTACHMENT));
 
-            for (Replay replay : replays)
+            for (Character replay : replays)
             {
                 String actor = replay.getId();
                 IEntity entity = entities.get(actor);
@@ -78,12 +78,12 @@ public class UIAnchorKeyframeFactory extends UIKeyframeFactory<Anchor>
 
                 int color = actor.equals(value) ? BBSSettings.primaryColor(0) : 0;
 
-                menu.action(new ReplayContextAction(replay, IKey.raw(replay.getName()), () -> callback.accept(actor), color));
+                menu.action(new CharacterContextAction(replay, IKey.raw(replay.getName()), () -> callback.accept(actor), color));
             }
         });
     }
 
-    public static void displayAttachments(UIFilmPanel panel, String replayId, String value, Consumer<String> consumer)
+    public static void displayAttachments(UIProjectPanel panel, String replayId, String value, Consumer<String> consumer)
     {
         IEntity entity = panel.getController().getEntities().get(replayId);
 
@@ -145,8 +145,8 @@ public class UIAnchorKeyframeFactory extends UIKeyframeFactory<Anchor>
 
     private void pickTarget(UIIcon owner, boolean bone)
     {
-        UIFilmPanel panel = this.getPanel();
-        Replay replay = panel == null ? null : panel.replayEditor.getReplay();
+        UIProjectPanel panel = this.getPanel();
+        Character replay = panel == null ? null : panel.replayEditor.getReplay();
 
         if (replay == null)
         {
@@ -167,7 +167,7 @@ public class UIAnchorKeyframeFactory extends UIKeyframeFactory<Anchor>
 
     private void displayActors()
     {
-        UIFilmPanel panel = this.getPanel();
+        UIProjectPanel panel = this.getPanel();
 
         panel.getController().picker.cancelTargetPick();
         displayActors(this.getContext(), panel.getController().getEntities(), this.keyframe.getValue().replay, this::setActor);
@@ -230,8 +230,8 @@ public class UIAnchorKeyframeFactory extends UIKeyframeFactory<Anchor>
      */
     private boolean rebase(Anchor from, Anchor to)
     {
-        UIFilmPanel panel = this.getPanel();
-        Replay replay = panel == null ? null : panel.replayEditor.getReplay();
+        UIProjectPanel panel = this.getPanel();
+        Character replay = panel == null ? null : panel.replayEditor.getReplay();
 
         if (replay == null)
         {
@@ -243,9 +243,9 @@ public class UIAnchorKeyframeFactory extends UIKeyframeFactory<Anchor>
         return AnchorRebase.keepWorldTransform(entities, entities.get(replay.getId()), replay, 0F, from, to);
     }
 
-    private UIFilmPanel getPanel()
+    private UIProjectPanel getPanel()
     {
-        return this.getParent(UIFilmPanel.class);
+        return this.getParent(UIProjectPanel.class);
     }
 
     public static class UIAnchorTransforms extends UIKeyframePropTransform
@@ -280,7 +280,7 @@ public class UIAnchorKeyframeFactory extends UIKeyframeFactory<Anchor>
 
         public static void apply(UIKeyframes editor, Keyframe<?> keyframe, Consumer<Transform> consumer)
         {
-            UIReplaysEditorUtils.forEachSelectedKeyframe(editor, keyframe, (selected) ->
+            UICharactersEditorUtils.forEachSelectedKeyframe(editor, keyframe, (selected) ->
             {
                 Anchor anchor = (Anchor) selected.getValue();
 

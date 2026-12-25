@@ -3,7 +3,7 @@ package mchorse.bbs_mod.ui.film.clips;
 import mchorse.bbs_mod.camera.clips.modifiers.OrbitClip;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
 import mchorse.bbs_mod.ui.film.clips.modules.UIPointModule;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
@@ -32,7 +32,7 @@ public class UIOrbitClip extends UIClip<OrbitClip>
 
         this.selector = new UIButton(UIKeys.CAMERA_PANELS_TARGET_TITLE, (b) ->
         {
-            UIFilmPanel panel = this.getParent(UIFilmPanel.class);
+            UIProjectPanel panel = this.getParent(UIProjectPanel.class);
 
             if (panel != null)
             {

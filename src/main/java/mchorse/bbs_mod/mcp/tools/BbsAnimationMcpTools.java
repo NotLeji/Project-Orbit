@@ -10,8 +10,8 @@ import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.data.types.StringType;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.film.replays.tracks.TrackId;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.forms.BodyPart;
@@ -81,9 +81,9 @@ public class BbsAnimationMcpTools
     }
 
 
-    public static Replay requireReplay(Film film, int replayIndex)
+    public static Character requireReplay(Project film, int replayIndex)
     {
-        List<Replay> list = film.replays.getList();
+        List<Character> list = film.replays.getList();
 
         if (replayIndex < 0 || replayIndex >= list.size())
         {
@@ -363,7 +363,7 @@ public class BbsAnimationMcpTools
     }
 
 
-    public static JsonObject summarizeFilm(Film film)
+    public static JsonObject summarizeFilm(Project film)
     {
         JsonObject out = new JsonObject();
         out.addProperty("id", film.getId());
@@ -402,7 +402,7 @@ public class BbsAnimationMcpTools
         JsonArray replaysArr = new JsonArray();
         int replayIdx = 0;
 
-        for (Replay replay : film.replays.getList())
+        for (Character replay : film.replays.getList())
         {
             JsonObject r = new JsonObject();
             r.addProperty("index", replayIdx++);
@@ -514,10 +514,10 @@ public class BbsAnimationMcpTools
 
     private static JsonObject inspectReplayForm(JsonObject args)
     {
-        Film film = McpToolHelpers.resolveFilm(args);
+        Project film = McpToolHelpers.resolveFilm(args);
         int replayIndex = optInt(args, "replayIndex", 0);
         String formPath = optionalString(args, "formPath");
-        Replay replay = requireReplay(film, replayIndex);
+        Character replay = requireReplay(film, replayIndex);
         Form target = resolveForm(replay.form.get(), formPath);
 
         JsonObject out = new JsonObject();
@@ -549,11 +549,11 @@ public class BbsAnimationMcpTools
 
     private static JsonObject setReplayForm(JsonObject args)
     {
-        Film film = McpToolHelpers.resolveFilm(args);
+        Project film = McpToolHelpers.resolveFilm(args);
         String filmId = film.getId();
         int replayIndex = optInt(args, "replayIndex", 0);
         String formPath = optionalString(args, "formPath");
-        Replay replay = requireReplay(film, replayIndex);
+        Character replay = requireReplay(film, replayIndex);
 
         if ((formPath == null || formPath.isEmpty()) && (hasArg(args, "formData") || hasArg(args, "type") || optionalBool(args, "replace", false)))
         {
@@ -594,10 +594,10 @@ public class BbsAnimationMcpTools
 
     private static JsonObject copyReplayForm(JsonObject args)
     {
-        Film film = McpToolHelpers.resolveFilm(args);
+        Project film = McpToolHelpers.resolveFilm(args);
         String filmId = film.getId();
         int sourceIndex = MinecraftServerTools.requireInt(args, "sourceReplayIndex");
-        Replay sourceReplay = requireReplay(film, sourceIndex);
+        Character sourceReplay = requireReplay(film, sourceIndex);
         String sourceFormPath = optionalString(args, "sourceFormPath");
         String targetFormPath = optionalString(args, "targetFormPath");
         Form sourceForm = resolveForm(sourceReplay.form.get(), sourceFormPath);
@@ -613,12 +613,12 @@ public class BbsAnimationMcpTools
         }
         else if (hasArg(args, "category"))
         {
-            String cat = Replay.normalizeCategory(args.get("category").getAsString());
-            List<Replay> all = film.replays.getList();
+            String cat = Character.normalizeCategory(args.get("category").getAsString());
+            List<Character> all = film.replays.getList();
 
             for (int i = 0; i < all.size(); i++)
             {
-                if (i != sourceIndex && cat.equals(Replay.normalizeCategory(all.get(i).category.get())))
+                if (i != sourceIndex && cat.equals(Character.normalizeCategory(all.get(i).category.get())))
                 {
                     targets.add(i);
                 }
@@ -633,7 +633,7 @@ public class BbsAnimationMcpTools
 
         for (int idx : targets)
         {
-            Replay targetReplay = requireReplay(film, idx);
+            Character targetReplay = requireReplay(film, idx);
             Form copied = FormUtils.copy(sourceForm);
 
             if (targetFormPath == null || targetFormPath.isEmpty())
@@ -857,12 +857,12 @@ public class BbsAnimationMcpTools
 
     public static JsonObject handlePose(JsonObject args)
     {
-        Film film = McpToolHelpers.resolveFilm(args);
+        Project film = McpToolHelpers.resolveFilm(args);
         String filmId = film.getId();
         int replayIndex = optInt(args, "replayIndex", 0);
         String action = MinecraftServerTools.requireString(args, "action");
         String formPath = optionalString(args, "formPath");
-        Replay replay = requireReplay(film, replayIndex);
+        Character replay = requireReplay(film, replayIndex);
         Form root = replay.form.get();
         Form target = resolveForm(root, formPath);
 
@@ -973,7 +973,7 @@ public class BbsAnimationMcpTools
     }
 
 
-    private static JsonObject setBonePose(JsonObject args, String filmId, Film film, Form target)
+    private static JsonObject setBonePose(JsonObject args, String filmId, Project film, Form target)
     {
         boolean overlay = optionalBool(args, "overlay", false);
         boolean degrees = !optionalBool(args, "radians", false);
@@ -1013,7 +1013,7 @@ public class BbsAnimationMcpTools
     }
 
 
-    private static JsonObject resetPose(JsonObject args, String filmId, Film film, Form target)
+    private static JsonObject resetPose(JsonObject args, String filmId, Project film, Form target)
     {
         boolean overlay = optionalBool(args, "overlay", false);
         ValuePose poseVal = requireValuePose(target, overlay);
@@ -1047,7 +1047,7 @@ public class BbsAnimationMcpTools
 
 
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static JsonObject keyframeBone(JsonObject args, String filmId, Film film, Replay replay, Form root, String formPath)
+    private static JsonObject keyframeBone(JsonObject args, String filmId, Project film, Character replay, Form root, String formPath)
     {
         boolean degrees = !optionalBool(args, "radians", false);
         String cleanPath = formPath == null ? "" : formPath;
@@ -1103,7 +1103,7 @@ public class BbsAnimationMcpTools
 
 
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static JsonObject keyframeFullPose(JsonObject args, String filmId, Film film, Replay replay, Form root, Form target, String formPath)
+    private static JsonObject keyframeFullPose(JsonObject args, String filmId, Project film, Character replay, Form root, Form target, String formPath)
     {
         boolean degrees = !optionalBool(args, "radians", false);
         boolean overlay = optionalBool(args, "overlay", false);
@@ -1147,7 +1147,7 @@ public class BbsAnimationMcpTools
     }
 
 
-    private static JsonObject setModelActions(JsonObject args, String filmId, Film film, Form target)
+    private static JsonObject setModelActions(JsonObject args, String filmId, Project film, Form target)
     {
         if (!(target instanceof ModelForm mf))
         {
@@ -1203,7 +1203,7 @@ public class BbsAnimationMcpTools
     }
 
 
-    private static JsonObject listFormTracks(String filmId, int replayIndex, Replay replay)
+    private static JsonObject listFormTracks(String filmId, int replayIndex, Character replay)
     {
         JsonArray tracks = new JsonArray();
 
@@ -1248,11 +1248,11 @@ public class BbsAnimationMcpTools
 
     private static JsonObject handleBodyPartsAction(JsonObject args, String action)
     {
-        Film film = McpToolHelpers.resolveFilm(args);
+        Project film = McpToolHelpers.resolveFilm(args);
         String filmId = film.getId();
         int replayIndex = optInt(args, "replayIndex", 0);
         String parentPath = optionalString(args, "parentPath");
-        Replay replay = requireReplay(film, replayIndex);
+        Character replay = requireReplay(film, replayIndex);
         Form parent = resolveForm(replay.form.get(), parentPath);
 
         if ("list".equals(action))
@@ -1441,7 +1441,7 @@ public class BbsAnimationMcpTools
     {
         if (idx >= 0 && obj.has("interp") && !obj.get("interp").isJsonNull())
         {
-            ch.get(idx).getInterpolation().setInterp(BbsFilmExtraTools.parseInterp(obj.get("interp").getAsString()));
+            ch.get(idx).getInterpolation().setInterp(BbsProjectExtraTools.parseInterp(obj.get("interp").getAsString()));
         }
     }
 

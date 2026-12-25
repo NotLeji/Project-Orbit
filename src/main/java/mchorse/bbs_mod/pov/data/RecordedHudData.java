@@ -117,7 +117,7 @@ public class RecordedHudData extends ValueGroup
 
 
     /**
-     * Registers all HUD channels directly on a parent {@link ReplayKeyframes} group.
+     * Registers all HUD channels directly on a parent {@link CharacterKeyframes} group.
      */
     public void registerInto(ValueGroup target)
     {

@@ -251,7 +251,7 @@ public class RagdollRig implements SceneRig
      * @param group     the actor's collision group, shared with its kinematic bones and with any
      *                  other ragdoll hanging off the same actor
      */
-    public static RagdollRig build(PhysicsWorld physics, ModelForm form, String formPath, List<CollisionCollector.Piece> pieces, Map<String, String> welds, List<CollisionCollector.Piece> kinematic, BoneRig rig, MatrixCache matrices, Matrix4f actorWorld, FilmScene scene, ActorCollisionGroup group)
+    public static RagdollRig build(PhysicsWorld physics, ModelForm form, String formPath, List<CollisionCollector.Piece> pieces, Map<String, String> welds, List<CollisionCollector.Piece> kinematic, BoneRig rig, MatrixCache matrices, Matrix4f actorWorld, ProjectScene scene, ActorCollisionGroup group)
     {
         ModelInstance instance = ModelFormRenderer.getModel(form);
         IModel model = instance != null ? instance.model : null;
@@ -311,7 +311,7 @@ public class RagdollRig implements SceneRig
     }
 
 
-    private Map<String, Part> buildParts(PhysicsWorld physics, FormRagdoll config, IModel model, List<CollisionCollector.Piece> partPieces, Map<String, List<CollisionCollector.Piece>> welded, MatrixCache matrices, Matrix4f actorWorld, FilmScene scene, ActorCollisionGroup group)
+    private Map<String, Part> buildParts(PhysicsWorld physics, FormRagdoll config, IModel model, List<CollisionCollector.Piece> partPieces, Map<String, List<CollisionCollector.Piece>> welded, MatrixCache matrices, Matrix4f actorWorld, ProjectScene scene, ActorCollisionGroup group)
     {
         BodyInterface bodies = physics.getBodies();
         Map<String, Part> byBone = new HashMap<>();
@@ -421,7 +421,7 @@ public class RagdollRig implements SceneRig
     }
 
 
-    private void buildJoints(PhysicsWorld physics, FormRagdoll config, String formPath, IModel model, List<CollisionCollector.Piece> partPieces, List<CollisionCollector.Piece> kinematic, BoneRig rig, Map<String, Part> byBone, MatrixCache matrices, Matrix4f actorWorld, FilmScene scene, ActorCollisionGroup group)
+    private void buildJoints(PhysicsWorld physics, FormRagdoll config, String formPath, IModel model, List<CollisionCollector.Piece> partPieces, List<CollisionCollector.Piece> kinematic, BoneRig rig, Map<String, Part> byBone, MatrixCache matrices, Matrix4f actorWorld, ProjectScene scene, ActorCollisionGroup group)
     {
         List<CollisionCollector.Piece> candidates = new ArrayList<>(partPieces);
 
@@ -712,7 +712,7 @@ public class RagdollRig implements SceneRig
         this.move.setDeltaTime(update.physics.getDeltaTime());
 
         PhysicsWorld physics = update.physics;
-        FilmScene scene = update.scene;
+        ProjectScene scene = update.scene;
         MatrixCache matrices = update.matrices;
         Matrix4f actorWorld = update.actorWorld;
         boolean reset = update.reset;
@@ -1061,7 +1061,7 @@ public class RagdollRig implements SceneRig
      * that tick, not something to be re-read off a form at draw time.</p>
      */
     @Override
-    public void record(PhysicsWorld physics, FilmScene scene, PhysicsCache cache, int tick)
+    public void record(PhysicsWorld physics, ProjectScene scene, PhysicsCache cache, int tick)
     {
         if (!this.baseValid)
         {

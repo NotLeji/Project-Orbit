@@ -1,8 +1,8 @@
 package mchorse.bbs_mod.actions.types.blocks;
 
 import mchorse.bbs_mod.actions.SuperFakePlayer;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.utils.clips.Clip;
@@ -111,7 +111,7 @@ public class BreakBlockActionClip extends BlockActionClip
 
 
     @Override
-    public void applyAction(LivingEntity actor, SuperFakePlayer player, Film film, Replay replay, int tick)
+    public void applyAction(LivingEntity actor, SuperFakePlayer player, Project film, Character replay, int tick)
     {
         BlockPos pos = new BlockPos(this.x.get(), this.y.get(), this.z.get());
         int replayIndex = film != null && replay != null ? Math.max(0, film.replays.getList().indexOf(replay)) : 0;
@@ -122,7 +122,7 @@ public class BreakBlockActionClip extends BlockActionClip
 
 
     @Override
-    public void applyClientRange(IEntity entity, Film film, Replay replay, int tick)
+    public void applyClientRange(IEntity entity, Project film, Character replay, int tick)
     {
         if (entity == null || entity.getWorld() == null || !entity.getWorld().isClient())
         {

@@ -23,29 +23,39 @@ public class PresetManager
     public static final PresetManager KEYFRAMES = new PresetManager(BBSMod.getSettingsPath("presets/keyframes"));
     public static final PresetManager GUNS = new PresetManager(BBSMod.getSettingsPath("presets/guns"));
     public static final PresetManager ANIMATION_STATES = new PresetManager(BBSMod.getSettingsPath("presets/animation_states"));
-    public static final PresetManager REPLAYS = new PresetManager(BBSMod.getSettingsPath("presets/replays"));
+    public static final PresetManager REPLAYS = new PresetManager(BBSMod.getSettingsPath("presets/characters"), BBSMod.getSettingsPath("presets/replays"));
+    public static final PresetManager CHARACTERS = REPLAYS;
     public static final PresetManager MODEL_WELDS = new PresetManager(BBSMod.getSettingsPath("presets/model_welds"));
 
     private final File folder;
     private final Path rootPath;
+    private final File legacyFolder;
+    private final Path legacyRootPath;
 
     public PresetManager(File folder)
     {
+        this(folder, null);
+    }
+
+    public PresetManager(File folder, File legacyFolder)
+    {
         this.folder = folder;
         this.folder.mkdirs();
+        this.rootPath = resolveCanonicalPath(this.folder);
+        this.legacyFolder = legacyFolder;
+        this.legacyRootPath = legacyFolder == null ? null : resolveCanonicalPath(legacyFolder);
+    }
 
-        Path p;
-
+    private static Path resolveCanonicalPath(File dir)
+    {
         try
         {
-            p = this.folder.getCanonicalFile().toPath();
+            return dir.getCanonicalFile().toPath();
         }
         catch (IOException e)
         {
-            p = this.folder.toPath().toAbsolutePath().normalize();
+            return dir.toPath().toAbsolutePath().normalize();
         }
-
-        this.rootPath = p;
     }
 
     public File getFolder()
@@ -56,6 +66,11 @@ public class PresetManager
     public MapType load(String id)
     {
         File file = this.fileForPresetId(id);
+
+        if (file == null || !file.isFile())
+        {
+            file = this.legacyFileForPresetId(id);
+        }
 
         if (file == null || !file.isFile())
         {
@@ -102,8 +117,9 @@ public class PresetManager
     {
         ArrayList<String> strings = new ArrayList<>();
         File dir = this.directoryForRelative(relativePath);
+        File legacyDir = this.legacyDirectoryForRelative(relativePath);
 
-        if (dir == null || !dir.isDirectory())
+        if ((dir == null || !dir.isDirectory()) && (legacyDir == null || !legacyDir.isDirectory()))
         {
             return strings;
         }
@@ -113,14 +129,34 @@ public class PresetManager
             strings.add("..");
         }
 
-        File[] files = dir.listFiles();
+        List<File> collected = new ArrayList<>();
 
-        if (files == null)
+        if (dir != null && dir.isDirectory())
+        {
+            File[] primaryFiles = dir.listFiles();
+
+            if (primaryFiles != null)
+            {
+                collected.addAll(Arrays.asList(primaryFiles));
+            }
+        }
+
+        if (legacyDir != null && legacyDir.isDirectory())
+        {
+            File[] legacyFiles = legacyDir.listFiles();
+
+            if (legacyFiles != null)
+            {
+                collected.addAll(Arrays.asList(legacyFiles));
+            }
+        }
+
+        if (collected.isEmpty())
         {
             return strings;
         }
 
-        Arrays.sort(files, (a, b) ->
+        collected.sort((a, b) ->
         {
             if (a.isDirectory() != b.isDirectory())
             {
@@ -130,17 +166,23 @@ public class PresetManager
             return a.getName().compareToIgnoreCase(b.getName());
         });
 
-        for (File file : files)
+        for (File file : collected)
         {
             String name = file.getName();
+            String entry = null;
 
             if (file.isDirectory())
             {
-                strings.add(name + "/");
+                entry = name + "/";
             }
             else if (name.endsWith(".json"))
             {
-                strings.add(name.substring(0, name.length() - 5));
+                entry = name.substring(0, name.length() - 5);
+            }
+
+            if (entry != null && !strings.contains(entry))
+            {
+                strings.add(entry);
             }
         }
 
@@ -175,15 +217,30 @@ public class PresetManager
 
     private File directoryForRelative(String relativePath)
     {
+        return resolveDirectory(this.folder, this.rootPath, relativePath);
+    }
+
+    private File legacyDirectoryForRelative(String relativePath)
+    {
+        return resolveDirectory(this.legacyFolder, this.legacyRootPath, relativePath);
+    }
+
+    private static File resolveDirectory(File baseFolder, Path baseRoot, String relativePath)
+    {
+        if (baseFolder == null || baseRoot == null)
+        {
+            return null;
+        }
+
         if (relativePath == null || relativePath.isEmpty())
         {
-            return this.folder;
+            return baseFolder;
         }
 
         Path sub = Paths.get(relativePath.replace('/', File.separatorChar));
-        Path resolved = this.rootPath.resolve(sub).normalize();
+        Path resolved = baseRoot.resolve(sub).normalize();
 
-        if (!resolved.startsWith(this.rootPath))
+        if (!resolved.startsWith(baseRoot))
         {
             return null;
         }
@@ -193,14 +250,24 @@ public class PresetManager
 
     private File fileForPresetId(String id)
     {
-        if (id == null || id.isEmpty())
+        return resolvePresetFile(this.rootPath, id);
+    }
+
+    private File legacyFileForPresetId(String id)
+    {
+        return resolvePresetFile(this.legacyRootPath, id);
+    }
+
+    private static File resolvePresetFile(Path baseRoot, String id)
+    {
+        if (baseRoot == null || id == null || id.isEmpty())
         {
             return null;
         }
 
-        Path resolved = this.rootPath.resolve(id + ".json").normalize();
+        Path resolved = baseRoot.resolve(id + ".json").normalize();
 
-        if (!resolved.startsWith(this.rootPath))
+        if (!resolved.startsWith(baseRoot))
         {
             return null;
         }

@@ -1,7 +1,7 @@
 package mchorse.bbs_mod.pov.gui;
 
-import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.Character;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.pov.actions.GuiPovActionClip;
 import mchorse.bbs_mod.pov.actions.gui.GuiSlotSchema;
 import mchorse.bbs_mod.pov.clip.PovClip;
@@ -39,7 +39,7 @@ public final class GuiActionRenderer
     /**
      * Resolves the highest-layer enabled {@link GuiPovActionClip} at {@code exactTick}.
      */
-    public static GuiPovActionClip findActiveGui(Replay replay, float exactTick)
+    public static GuiPovActionClip findActiveGui(Character replay, float exactTick)
     {
         return replay == null ? null : findActiveGui(replay.povActions, exactTick);
     }
@@ -92,7 +92,7 @@ public final class GuiActionRenderer
     /**
      * Renders {@code clip} into {@code (originX, originY, width, height)} and returns its screen bounds.
      */
-    public static GuiRenderBounds render(DrawContext drawContext, MinecraftClient mc, Replay replay,
+    public static GuiRenderBounds render(DrawContext drawContext, MinecraftClient mc, Character replay,
         GuiPovActionClip clip, float exactTick, int originX, int originY, int width, int height)
     {
         return render(drawContext, mc, replay, clip, exactTick, originX, originY, width, height, null, 0F);
@@ -103,7 +103,7 @@ public final class GuiActionRenderer
      * Renders {@code clip} into {@code (originX, originY, width, height)} with optional {@link PovClip}
      * GUI scale/offset overrides and returns its transformed screen bounds.
      */
-    public static GuiRenderBounds render(DrawContext drawContext, MinecraftClient mc, Replay replay,
+    public static GuiRenderBounds render(DrawContext drawContext, MinecraftClient mc, Character replay,
         GuiPovActionClip clip, float exactTick, int originX, int originY, int width, int height,
         PovClip povClip, float clipRelTick)
     {
@@ -139,6 +139,12 @@ public final class GuiActionRenderer
         float cursorScreenX = originX + width * 0.5F + cursorLayout.translate.x * HotbarLayoutTransform.PIXELS_PER_UNIT;
         float cursorScreenY = originY + height * 0.5F - cursorLayout.translate.y * HotbarLayoutTransform.PIXELS_PER_UNIT;
 
+        if (povClip != null)
+        {
+            cursorScreenX += povClip.getEffectiveCursorX(clipRelTick);
+            cursorScreenY += povClip.getEffectiveCursorY(clipRelTick);
+        }
+
         GuiSlotDragPreview.DragState dragState = GuiSlotDragPreview.parse(clip.resolveDragSlots(relTick));
         ItemStack dragPreviewStack = GuiSlotDragPreview.createPreviewStack(dragState);
         Map<Integer, ItemStack> containerSlots = clip.getContainerSlots(relTick);
@@ -152,6 +158,10 @@ public final class GuiActionRenderer
                 drawContext, mc, replay, replay.keyframes, clip, relTick, exactTick, entry, schema,
                 recipeBook, containerSlots, craftingSlots, guiX, guiY,
                 cursorScreenX, cursorScreenY, dragState, dragPreviewStack
+            );
+            renderHoverAndTooltip(
+                drawContext, mc, replay, replay.keyframes, clip, relTick, exactTick, schema,
+                containerSlots, craftingSlots, guiX, guiY, cursorScreenX, cursorScreenY
             );
         }
         finally
@@ -168,7 +178,7 @@ public final class GuiActionRenderer
     }
 
 
-    private static void renderScreenBody(DrawContext drawContext, MinecraftClient mc, Replay replay, ReplayKeyframes keyframes,
+    private static void renderScreenBody(DrawContext drawContext, MinecraftClient mc, Character replay, CharacterKeyframes keyframes,
         GuiPovActionClip clip, float relTick, float exactTick, GuiTypeEntry entry, GuiSlotSchema schema,
         GuiRecipeBook recipeBook, Map<Integer, ItemStack> containerSlots, Map<Integer, ItemStack> craftingSlots,
         int guiX, int guiY, float cursorScreenX, float cursorScreenY,
@@ -279,7 +289,60 @@ public final class GuiActionRenderer
     }
 
 
-    private static Transform resolveCursorTransform(Replay replay, GuiPovActionClip clip, float exactTick, float relTick)
+    private static void renderHoverAndTooltip(DrawContext drawContext, MinecraftClient mc, Character replay,
+        CharacterKeyframes keyframes, GuiPovActionClip clip, float relTick, float exactTick, GuiSlotSchema schema,
+        Map<Integer, ItemStack> containerSlots, Map<Integer, ItemStack> craftingSlots,
+        int guiX, int guiY, float cursorScreenX, float cursorScreenY)
+    {
+        PovItemTooltipTracker tracker = PovItemTooltipTracker.getInstance();
+        boolean cursorVisible = !keyframes.hud.cursorVisible.isEmpty()
+            ? Boolean.TRUE.equals(keyframes.hud.cursorVisible.interpolate(exactTick))
+            : clip.isCursorVisible(relTick);
+
+        if (!cursorVisible)
+        {
+            tracker.reset();
+
+            return;
+        }
+
+        PovItemTooltipTracker.HoveredSlot hovered = PovItemTooltipTracker.hitTest(
+            schema, containerSlots, craftingSlots, keyframes, clip, relTick, exactTick,
+            guiX, guiY, cursorScreenX, cursorScreenY
+        );
+
+        if (hovered == null)
+        {
+            tracker.reset();
+
+            return;
+        }
+
+        drawContext.getMatrices().push();
+        drawContext.getMatrices().translate(0F, 0F, 200F);
+        drawContext.fillGradient(hovered.x(), hovered.y(), hovered.x() + PovItemTooltipTracker.SLOT_SIZE,
+            hovered.y() + PovItemTooltipTracker.SLOT_SIZE, 0x80FFFFFF, 0x80FFFFFF);
+        drawContext.getMatrices().pop();
+
+        ItemStack cursorItem = !keyframes.hud.cursorItem.isEmpty()
+            ? keyframes.hud.cursorItem.interpolate(exactTick, ItemStack.EMPTY)
+            : clip.resolveCursorItem(relTick);
+        boolean hasHeldItem = cursorItem != null && !cursorItem.isEmpty();
+        boolean showTooltip = tracker.update(
+            schema.guiId(), hovered.slotIndex(), PovItemTooltipTracker.itemKey(hovered.stack()),
+            hasHeldItem, exactTick
+        );
+
+        if (showTooltip && !hovered.stack().isEmpty() && mc != null && mc.textRenderer != null)
+        {
+            drawContext.draw();
+            drawContext.drawItemTooltip(mc.textRenderer, hovered.stack(), Math.round(cursorScreenX), Math.round(cursorScreenY));
+            drawContext.draw();
+        }
+    }
+
+
+    private static Transform resolveCursorTransform(Character replay, GuiPovActionClip clip, float exactTick, float relTick)
     {
         if (replay != null && !replay.keyframes.hud.cursorLayout.isEmpty())
         {

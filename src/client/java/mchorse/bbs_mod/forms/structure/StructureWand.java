@@ -5,7 +5,7 @@ import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.PreviewSnap;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
 import mchorse.bbs_mod.forms.forms.StructureForm;
 import mchorse.bbs_mod.graphics.Draw;
 import mchorse.bbs_mod.graphics.window.Window;
@@ -614,7 +614,7 @@ public class StructureWand
         mchorse.bbs_mod.ui.dashboard.UIDashboard dashboard = BBSModClient.getBuiltDashboard();
 
         return dashboard != null
-            && dashboard.getPanels().panel instanceof UIFilmPanel filmPanel
+            && dashboard.getPanels().panel instanceof UIProjectPanel filmPanel
             && filmPanel.isEditingOnScreen();
     }
 

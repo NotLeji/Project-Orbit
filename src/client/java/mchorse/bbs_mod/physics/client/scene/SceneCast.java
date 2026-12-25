@@ -1,7 +1,7 @@
 package mchorse.bbs_mod.physics.client.scene;
 
-import mchorse.bbs_mod.film.BaseFilmController;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.BaseProjectController;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.utils.RenderFrame;
@@ -48,11 +48,11 @@ public final class SceneCast implements Iterable<SceneCast.Member>
          * Physics has to read them at the whole tick it is simulating, or the same film simulates
          * differently on a faster machine.
          */
-        public final Replay replay;
+        public final Character replay;
 
         private final ActorState state = new ActorState();
 
-        private Member(IEntity entity, Replay replay)
+        private Member(IEntity entity, Character replay)
         {
             this.entity = entity;
             this.replay = replay;
@@ -61,7 +61,7 @@ public final class SceneCast implements Iterable<SceneCast.Member>
 
     private final List<Member> members = new ArrayList<>();
 
-    public SceneCast(BaseFilmController controller)
+    public SceneCast(BaseProjectController controller)
     {
         Map<String, IEntity> entities = controller.getEntities();
 
@@ -81,7 +81,7 @@ public final class SceneCast implements Iterable<SceneCast.Member>
             return;
         }
 
-        for (Replay replay : controller.film.replays.getList())
+        for (Character replay : controller.film.replays.getList())
         {
             IEntity entity = entities.get(replay.getId());
 
@@ -105,7 +105,7 @@ public final class SceneCast implements Iterable<SceneCast.Member>
     }
 
     /** The actor played from {@code replay}, or null when the cast has none for it. */
-    public Member find(Replay replay)
+    public Member find(Character replay)
     {
         for (Member member : this.members)
         {

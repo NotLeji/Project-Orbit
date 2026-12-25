@@ -102,7 +102,7 @@ public final class SceneActor
      * @param reset whether the scene is starting over, in which case every body is stood at its
      *              animated pose and stopped rather than steered towards it
      */
-    public void drive(FilmScene scene, boolean reset)
+    public void drive(ProjectScene scene, boolean reset)
     {
         Form root = this.entity.getForm();
 
@@ -141,7 +141,7 @@ public final class SceneActor
     }
 
     /** Writes every rig's answer for the tick that has just been simulated. */
-    public void record(PhysicsWorld physics, FilmScene scene, PhysicsCache cache, PhysicsCache pending, int tick)
+    public void record(PhysicsWorld physics, ProjectScene scene, PhysicsCache cache, PhysicsCache pending, int tick)
     {
         for (SceneRig rig : this.rigs)
         {
@@ -180,15 +180,15 @@ public final class SceneActor
         }
     }
 
-    private void sample(FilmScene scene, SceneRig rig, boolean reset)
+    private void sample(ProjectScene scene, SceneRig rig, boolean reset)
     {
         this.sample(scene, rig, reset, 1F, true);
     }
 
-    private void sample(FilmScene scene, SceneRig rig, boolean reset, float transition, boolean anchored)
+    private void sample(ProjectScene scene, SceneRig rig, boolean reset, float transition, boolean anchored)
     {
         Form root = this.entity.getForm();
-        FilmScene.ensureAnimators(root);
+        ProjectScene.ensureAnimators(root);
         boolean evaluating = RagdollPoseApplier.isEvaluating();
 
         try (PoseEvaluation ignored = this.evaluations.get(rig).enter())

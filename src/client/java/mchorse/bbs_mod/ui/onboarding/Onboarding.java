@@ -5,7 +5,7 @@ import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.dashboard.panels.UIDashboardPanel;
 import mchorse.bbs_mod.ui.dashboard.panels.UIDataDashboardPanel;
 import mchorse.bbs_mod.ui.dashboard.textures.UITextureManagerPanel;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
@@ -52,7 +52,7 @@ public class Onboarding
         SHOWN.put(UIModelBlockPanel.class, Tours.MODEL_BLOCKS);
         SHOWN.put(UITextureManagerPanel.class, Tours.TEXTURES);
 
-        OPENED.put(UIFilmPanel.class, Tours.FILM);
+        OPENED.put(UIProjectPanel.class, Tours.FILM);
         OPENED.put(UIModelEditorPanel.class, Tours.MODEL_EDITOR);
         OPENED.put(UIParticleSchemePanel.class, Tours.PARTICLES);
         OPENED.put(UIAudioEditorPanel.class, Tours.AUDIO);

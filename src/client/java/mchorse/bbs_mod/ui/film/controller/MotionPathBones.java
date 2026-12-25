@@ -1,7 +1,7 @@
 package mchorse.bbs_mod.ui.film.controller;
 
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -16,12 +16,12 @@ import java.util.Map;
  */
 public class MotionPathBones
 {
-    private final Map<Replay, List<String>> bones = new IdentityHashMap<>();
+    private final Map<Character, List<String>> bones = new IdentityHashMap<>();
 
 
-    private static boolean contains(Film film, Replay replay)
+    private static boolean contains(Project film, Character replay)
     {
-        for (Replay other : film.replays.getList())
+        for (Character other : film.replays.getList())
         {
             if (other == replay)
             {
@@ -33,7 +33,7 @@ public class MotionPathBones
     }
 
 
-    public List<String> get(Replay replay)
+    public List<String> get(Character replay)
     {
         List<String> list = this.bones.get(replay);
 
@@ -41,7 +41,7 @@ public class MotionPathBones
     }
 
 
-    public void set(Replay replay, List<String> bones)
+    public void set(Character replay, List<String> bones)
     {
         if (bones.isEmpty())
         {
@@ -55,7 +55,7 @@ public class MotionPathBones
 
 
     /** Forget the bones of replays that are no longer in {@code film}. */
-    public void prune(Film film)
+    public void prune(Project film)
     {
         this.bones.keySet().removeIf((replay) -> film == null || !contains(film, replay));
     }

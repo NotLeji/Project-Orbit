@@ -46,7 +46,7 @@ public class LookTrackTest
 
     private static void testChannelRegistration()
     {
-        ReplayKeyframes keyframes = new ReplayKeyframes("test_channels");
+        CharacterKeyframes keyframes = new CharacterKeyframes("test_channels");
         KeyframeChannel<Double> lookYaw = LookTrack.getOrCreateLookYaw(keyframes);
         KeyframeChannel<Double> lookPitch = LookTrack.getOrCreateLookPitch(keyframes);
 
@@ -61,7 +61,7 @@ public class LookTrackTest
 
     private static void testApplyLookDelta()
     {
-        ReplayKeyframes keyframes = new ReplayKeyframes("test_apply");
+        CharacterKeyframes keyframes = new CharacterKeyframes("test_apply");
         keyframes.yaw.insert(0.0F, 10.0D);
         keyframes.pitch.insert(0.0F, 20.0D);
 
@@ -92,7 +92,7 @@ public class LookTrackTest
         legacyPitch.insert(0.0F, -30.0D);
         data.put(LookTrack.LEGACY_LOOK_PITCH, legacyPitch.toData());
 
-        ReplayKeyframes loaded = new ReplayKeyframes("test_legacy");
+        CharacterKeyframes loaded = new CharacterKeyframes("test_legacy");
         loaded.fromData(data);
 
         KeyframeChannel<Double> lookYaw = LookTrack.getOrCreateLookYaw(loaded);
@@ -107,7 +107,7 @@ public class LookTrackTest
 
     private static void testResetLookPreservesBaseRotation()
     {
-        ReplayKeyframes keyframes = new ReplayKeyframes("actor_reset");
+        CharacterKeyframes keyframes = new CharacterKeyframes("actor_reset");
         keyframes.yaw.insert(0.0F, 120.0D);
         keyframes.pitch.insert(0.0F, 15.0D);
 
@@ -139,14 +139,14 @@ public class LookTrackTest
 
     private static void testComputeForReplayAndLookAt()
     {
-        ReplayKeyframes src = new ReplayKeyframes("src");
+        CharacterKeyframes src = new CharacterKeyframes("src");
         src.x.insert(0.0F, 0.0D);
         src.y.insert(0.0F, 0.0D);
         src.z.insert(0.0F, 0.0D);
         src.yaw.insert(0.0F, 10.0D);
         src.pitch.insert(0.0F, 20.0D);
 
-        ReplayKeyframes target = new ReplayKeyframes("target");
+        CharacterKeyframes target = new CharacterKeyframes("target");
         target.x.insert(0.0F, 0.0D);
         target.y.insert(0.0F, 10.0D);
         target.z.insert(0.0F, 10.0D);
@@ -174,7 +174,7 @@ public class LookTrackTest
 
     private static void testBatchUndoGuard()
     {
-        ReplayKeyframes keyframes = new ReplayKeyframes("test_batch_undo");
+        CharacterKeyframes keyframes = new CharacterKeyframes("test_batch_undo");
         UIFormUndoHandler handler = new UIFormUndoHandler(new UIElement());
 
         keyframes.preCallback(handler::handlePreValues);
@@ -205,7 +205,7 @@ public class LookTrackTest
 
     private static void testReentrantBatchUndoGuard()
     {
-        ReplayKeyframes keyframes = new ReplayKeyframes("test_reentrant_batch");
+        CharacterKeyframes keyframes = new CharacterKeyframes("test_reentrant_batch");
         UIFormUndoHandler handler = new UIFormUndoHandler(new UIElement());
 
         keyframes.preCallback(handler::handlePreValues);
@@ -233,9 +233,9 @@ public class LookTrackTest
     }
 
 
-    private static ReplayKeyframes createTestKeyframes(String id, double x, double y, double z, double yaw, double pitch)
+    private static CharacterKeyframes createTestKeyframes(String id, double x, double y, double z, double yaw, double pitch)
     {
-        ReplayKeyframes keyframes = new ReplayKeyframes(id);
+        CharacterKeyframes keyframes = new CharacterKeyframes(id);
         keyframes.x.insert(0F, x);
         keyframes.y.insert(0F, y);
         keyframes.z.insert(0F, z);
@@ -250,9 +250,9 @@ public class LookTrackTest
 
     private static void testLiveLookAtNonDestructive()
     {
-        ReplayKeyframes source = createTestKeyframes("src_actor", 0D, 0D, 0D, 25D, 15D);
-        ReplayKeyframes target = createTestKeyframes("tgt_actor", 0D, 0D, 10D, 0D, 0D);
-        Map<String, ReplayKeyframes> targets = Map.of("tgt_actor", target);
+        CharacterKeyframes source = createTestKeyframes("src_actor", 0D, 0D, 0D, 25D, 15D);
+        CharacterKeyframes target = createTestKeyframes("tgt_actor", 0D, 0D, 10D, 0D, 0D);
+        Map<String, CharacterKeyframes> targets = Map.of("tgt_actor", target);
 
         KeyframeChannel<LookAtTarget> lookAt = LookTrack.getOrCreateLookAt(source);
         lookAt.insert(0F, new LookAtTarget("tgt_actor", 1D, true));
@@ -283,9 +283,9 @@ public class LookTrackTest
 
     private static void testLiveLookAtWeightAndTargetKeyframing()
     {
-        ReplayKeyframes source = createTestKeyframes("src_blend", 0D, 0D, 0D, 90D, 0D);
-        ReplayKeyframes target = createTestKeyframes("tgt_blend", 0D, 0D, 10D, 0D, 0D);
-        Map<String, ReplayKeyframes> targets = Map.of("tgt_blend", target);
+        CharacterKeyframes source = createTestKeyframes("src_blend", 0D, 0D, 0D, 90D, 0D);
+        CharacterKeyframes target = createTestKeyframes("tgt_blend", 0D, 0D, 10D, 0D, 0D);
+        Map<String, CharacterKeyframes> targets = Map.of("tgt_blend", target);
 
         KeyframeChannel<LookAtTarget> lookAt = LookTrack.getOrCreateLookAt(source);
         lookAt.insert(0F, new LookAtTarget("tgt_blend", 0D, true));
@@ -309,12 +309,12 @@ public class LookTrackTest
 
     private static void testLiveLookAtSerializationAndReset()
     {
-        ReplayKeyframes source = createTestKeyframes("src_ser", 0D, 0D, 0D, 30D, -10D);
+        CharacterKeyframes source = createTestKeyframes("src_ser", 0D, 0D, 0D, 30D, -10D);
         KeyframeChannel<LookAtTarget> lookAt = LookTrack.getOrCreateLookAt(source);
         lookAt.insert(4F, new LookAtTarget("tgt_123", 0.75D, false));
 
         MapType data = source.toData().asMap();
-        ReplayKeyframes loaded = new ReplayKeyframes("loaded");
+        CharacterKeyframes loaded = new CharacterKeyframes("loaded");
         loaded.fromData(data);
 
         KeyframeChannel<LookAtTarget> loadedCh = LookTrack.getOrCreateLookAt(loaded);
@@ -330,7 +330,7 @@ public class LookTrackTest
 
     private static void testKeyframeLookAtBatchNonDestructive()
     {
-        ReplayKeyframes source = createTestKeyframes("src_batch", 0D, 0D, 0D, 45D, 10D);
+        CharacterKeyframes source = createTestKeyframes("src_batch", 0D, 0D, 0D, 45D, 10D);
 
         LookAtHelper.insertLookAtKeyframe(source, 12F, "tgt_batch");
 
@@ -356,7 +356,7 @@ public class LookTrackTest
 
                 if (name.startsWith("set") && args != null && args.length == 1)
                 {
-                    String prop = Character.toLowerCase(name.charAt(3)) + name.substring(4);
+                    String prop = java.lang.Character.toLowerCase(name.charAt(3)) + name.substring(4);
                     props.put(prop, args[0]);
 
                     return null;
@@ -364,7 +364,7 @@ public class LookTrackTest
 
                 if (name.startsWith("get") && (args == null || args.length == 0))
                 {
-                    String prop = Character.toLowerCase(name.charAt(3)) + name.substring(4);
+                    String prop = java.lang.Character.toLowerCase(name.charAt(3)) + name.substring(4);
                     Object val = props.get(prop);
 
                     if (val != null)

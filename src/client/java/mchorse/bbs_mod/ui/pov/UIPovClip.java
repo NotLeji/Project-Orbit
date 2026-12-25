@@ -1,8 +1,8 @@
 package mchorse.bbs_mod.ui.pov;
 
 import mchorse.bbs_mod.BBSSettings;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.pov.data.RecordedHandData;
@@ -12,7 +12,7 @@ import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
 import mchorse.bbs_mod.ui.film.clips.UIClip;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.UISection;
@@ -300,7 +300,7 @@ public class UIPovClip extends UIClip<PovClip>
         this.hands.tooltip(IKey.constant("Render animated first-person hands and held items"));
         this.worldLayer = new UIToggle(IKey.constant("World layer"), (b) ->
         {
-            Replay target = this.resolveTargetReplay();
+            Character target = this.resolveTargetReplay();
 
             if (target == null)
             {
@@ -315,7 +315,7 @@ public class UIPovClip extends UIClip<PovClip>
         this.worldLayer.tooltip(IKey.constant("OFF = separate POV layer (no wall clipping); ON = depth-test with world & actors"));
         this.bind(this.worldLayer, () ->
         {
-            Replay target = this.resolveTargetReplay();
+            Character target = this.resolveTargetReplay();
 
             this.worldLayer.setValue(target != null && isWorldLayerEnabled(target.keyframes.hand, this.getRelativeCursor()));
         });
@@ -548,7 +548,7 @@ public class UIPovClip extends UIClip<PovClip>
         this.resetTrack(this.clip.hands, true, this.clip.handsKeyframes);
         this.resetTrack(this.clip.actions, true, this.clip.actionsKeyframes);
         this.resetTrack(this.clip.screenEffects, true, this.clip.screenEffectsKeyframes);
-        Replay target = this.resolveTargetReplay();
+        Character target = this.resolveTargetReplay();
 
         if (target != null)
         {
@@ -620,8 +620,8 @@ public class UIPovClip extends UIClip<PovClip>
             return false;
         }
 
-        boolean world = !hand.worldInteraction.isEmpty() && hand.worldInteraction.interpolate(tick, false);
-        boolean replay = !hand.replayInteraction.isEmpty() && hand.replayInteraction.interpolate(tick, false);
+        boolean world = hand.worldInteraction.isEmpty() || hand.worldInteraction.interpolate(tick, true);
+        boolean replay = hand.replayInteraction.isEmpty() || hand.replayInteraction.interpolate(tick, true);
 
         return world && replay;
     }
@@ -644,18 +644,18 @@ public class UIPovClip extends UIClip<PovClip>
             hand.worldInteraction.removeAll();
             hand.replayInteraction.removeAll();
 
-            if (enabled)
+            if (!enabled)
             {
-                hand.worldInteraction.insert(0F, true);
-                hand.replayInteraction.insert(0F, true);
+                hand.worldInteraction.insert(0F, false);
+                hand.replayInteraction.insert(0F, false);
             }
         }
     }
 
 
-    private Replay resolveTargetReplay()
+    private Character resolveTargetReplay()
     {
-        Film film = this.resolveFilm();
+        Project film = this.resolveFilm();
         int index = this.clip.selector.get();
 
         if (film == null || index < 0 || index >= film.replays.getList().size())
@@ -668,9 +668,9 @@ public class UIPovClip extends UIClip<PovClip>
 
 
 
-    private Film resolveFilm()
+    private Project resolveFilm()
     {
-        UIFilmPanel filmPanel = this.getParent(UIFilmPanel.class);
+        UIProjectPanel filmPanel = this.getParent(UIProjectPanel.class);
 
         return filmPanel == null ? null : filmPanel.getData();
     }
@@ -678,18 +678,18 @@ public class UIPovClip extends UIClip<PovClip>
 
     private void openSelectorMenu()
     {
-        Film film = this.resolveFilm();
+        Project film = this.resolveFilm();
 
         this.getContext().replaceContextMenu((menu) ->
         {
             if (film != null)
             {
-                List<Replay> replays = film.replays.getList();
+                List<Character> replays = film.replays.getList();
 
                 for (int i = 0; i < replays.size(); i++)
                 {
                     int index = i;
-                    Replay replay = replays.get(i);
+                    Character replay = replays.get(i);
 
                     menu.action(Icons.USER, IKey.constant(index + ": " + replay.getName()), () ->
                     {
@@ -705,7 +705,7 @@ public class UIPovClip extends UIClip<PovClip>
     private void updateSelectorLabel()
     {
         int index = this.clip.selector.get();
-        Film film = this.resolveFilm();
+        Project film = this.resolveFilm();
 
         if (index < 0)
         {

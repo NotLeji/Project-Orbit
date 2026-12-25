@@ -4,14 +4,14 @@ import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
 
 import mchorse.bbs_mod.BBSMod;
-import mchorse.bbs_mod.api.client.events.FilmEditEvents;
+import mchorse.bbs_mod.api.client.events.ProjectEditEvents;
 import mchorse.bbs_mod.api.client.events.FormPoseEvents;
 import mchorse.bbs_mod.api.client.events.RegisterTrackStylesEvent;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.data.types.ListType;
-import mchorse.bbs_mod.film.BaseFilmController;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.Films;
+import mchorse.bbs_mod.film.BaseProjectController;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.Projects;
 import mchorse.bbs_mod.film.replays.FormProperties;
 import mchorse.bbs_mod.film.replays.tracks.TrackId;
 import mchorse.bbs_mod.film.replays.tracks.TrackStyle;
@@ -83,7 +83,7 @@ public final class AddonApiCheck implements net.fabricmc.loader.api.entrypoint.P
         event.register(custom, (track, owned) -> owned && track.subject().startsWith("sample:"));
         require(mchorse.bbs_mod.api.client.editor.TrackCategories.categoryOf(TrackId.property("2/1", KEY), true) == custom,
             "addon category includes nested form property");
-        require(mchorse.bbs_mod.ui.film.replays.UIReplaysEditor.categoryOf(TrackId.property("2/1", KEY), true) == custom,
+        require(mchorse.bbs_mod.ui.film.replays.UICharactersEditor.categoryOf(TrackId.property("2/1", KEY), true) == custom,
             "editor uses category registry");
         require(mchorse.bbs_mod.api.client.editor.TrackCategories.categoryOf(TrackId.property("", "x"), false)
             == mchorse.bbs_mod.api.client.editor.TrackCategory.REPLAY, "recording category fallback");
@@ -196,10 +196,10 @@ public final class AddonApiCheck implements net.fabricmc.loader.api.entrypoint.P
 
     private static void edits()
     {
-        Film film = new Film();
-        List<FilmEditEvents.Cause> causes = new ArrayList<>();
+        Project film = new Project();
+        List<ProjectEditEvents.Cause> causes = new ArrayList<>();
         List<Integer> sizes = new ArrayList<>();
-        FilmEditEvents.CHANGED.register((edited, values, cause) ->
+        ProjectEditEvents.CHANGED.register((edited, values, cause) ->
         {
             require(edited == film, "edit owner");
             causes.add(cause); sizes.add(values.size());
@@ -209,12 +209,12 @@ public final class AddonApiCheck implements net.fabricmc.loader.api.entrypoint.P
         handler.handlePreValues(film.hunger, 0); film.hunger.set(6F);
         require(causes.isEmpty(), "no intermediate drag callback");
         handler.submitUndo(true);
-        require(causes.equals(List.of(FilmEditEvents.Cause.EDIT)) && sizes.get(0) == 2, "one batch for two fields");
+        require(causes.equals(List.of(ProjectEditEvents.Cause.EDIT)) && sizes.get(0) == 2, "one batch for two fields");
         handler.getUndoManager().undo(film);
-        require(film.hp.get() == 20F && film.hunger.get() == 20F && causes.get(1) == FilmEditEvents.Cause.UNDO && sizes.get(1) == 2, "compound undo batch after values restored");
+        require(film.hp.get() == 20F && film.hunger.get() == 20F && causes.get(1) == ProjectEditEvents.Cause.UNDO && sizes.get(1) == 2, "compound undo batch after values restored");
         handler.getUndoManager().redo(film);
-        require(film.hp.get() == 8F && causes.get(2) == FilmEditEvents.Cause.REDO, "redo notification");
-        FilmEditEvents.notifyChanges(List.of(new ValueFloat("outside", 0F)), FilmEditEvents.Cause.EDIT);
+        require(film.hp.get() == 8F && causes.get(2) == ProjectEditEvents.Cause.REDO, "redo notification");
+        ProjectEditEvents.notifyChanges(List.of(new ValueFloat("outside", 0F)), ProjectEditEvents.Cause.EDIT);
         require(causes.size() == 3, "non-film edits ignored");
     }
 
@@ -244,7 +244,7 @@ public final class AddonApiCheck implements net.fabricmc.loader.api.entrypoint.P
 
     private static void lifecycle()
     {
-        Films films = new Films();
+        Projects films = new Projects();
         Controller first = new Controller(films); Controller second = new Controller(films);
         films.add(first); films.add(first); films.add(second);
         films.reset(); films.reset();
@@ -252,10 +252,10 @@ public final class AddonApiCheck implements net.fabricmc.loader.api.entrypoint.P
     }
     public static class TestForm extends Form {}
 
-    private static class Controller extends BaseFilmController
+    private static class Controller extends BaseProjectController
     {
-        int closed; final Films owner;
-        Controller(Films owner) { super(null); this.owner = owner; }
+        int closed; final Projects owner;
+        Controller(Projects owner) { super(null); this.owner = owner; }
         @Override public Map<String, Integer> getActors() { return Map.of(); }
         @Override public int getTick() { return 0; }
         @Override public void shutdown() { require(this.owner.getControllers().isEmpty(), "detached before shutdown callbacks"); this.closed++; }

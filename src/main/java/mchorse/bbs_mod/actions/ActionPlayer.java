@@ -3,9 +3,9 @@ package mchorse.bbs_mod.actions;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.entity.ActorEntity;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.entities.EntityState;
 import mchorse.bbs_mod.forms.entities.IEntity;
@@ -55,7 +55,7 @@ public class ActionPlayer
 {
     public static final float MAX_ACTOR_HEALTH = 1024F;
 
-    public Film film;
+    public Project film;
     public int tick;
     public boolean playing = true;
     public int countdown;
@@ -103,7 +103,7 @@ public class ActionPlayer
      * Resolves an actor's effective maximum HP across its {@code Form.hp} and recorded HUD channels,
      * clamped to vanilla {@code GENERIC_MAX_HEALTH} bounds {@code [1, 1024]}.
      */
-    public static float resolveEffectiveMaxHealth(Replay replay)
+    public static float resolveEffectiveMaxHealth(Character replay)
     {
         if (replay == null)
         {
@@ -129,7 +129,7 @@ public class ActionPlayer
     }
 
 
-    public static String resolveActorName(Replay replay)
+    public static String resolveActorName(Character replay)
     {
         if (replay == null)
         {
@@ -217,7 +217,7 @@ public class ActionPlayer
         return max;
     }
 
-    private static void applyEffectiveMaxHealth(ActorEntity actor, Replay replay, boolean refillHealth)
+    private static void applyEffectiveMaxHealth(ActorEntity actor, Character replay, boolean refillHealth)
     {
         float maxHp = resolveEffectiveMaxHealth(replay);
         EntityAttributeInstance attr = actor.getAttributeInstance(EntityAttributes.GENERIC_MAX_HEALTH);
@@ -233,13 +233,13 @@ public class ActionPlayer
         }
     }
 
-    private static Replay findEnclosingReplay(BaseValue value)
+    private static Character findEnclosingReplay(BaseValue value)
     {
         BaseValue current = value.getParent();
 
         while (current != null)
         {
-            if (current instanceof Replay replay)
+            if (current instanceof Character replay)
             {
                 return replay;
             }
@@ -250,7 +250,7 @@ public class ActionPlayer
         return null;
     }
 
-    public ActionPlayer(ServerPlayerEntity serverPlayer, ServerWorld world, Film film, int tick, int countdown, int exception, PlayerType type)
+    public ActionPlayer(ServerPlayerEntity serverPlayer, ServerWorld world, Project film, int tick, int countdown, int exception, PlayerType type)
     {
         this.world = world;
         this.film = film;
@@ -264,7 +264,7 @@ public class ActionPlayer
 
         this.updateReplayEntities();
 
-        Replay fpReplay = film.getFirstPersonReplay();
+        Character fpReplay = film.getFirstPersonReplay();
 
         if (this.type == PlayerType.NORMAL && this.serverPlayer != null && fpReplay != null)
         {
@@ -291,7 +291,7 @@ public class ActionPlayer
     /** Equipment slots the film drives directly; the hotbar is driven by slot index instead. */
     private static final EquipmentSlot[] BORROWED_SLOTS = {EquipmentSlot.OFFHAND, EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
 
-    private void borrowEquipment(ReplayKeyframes keyframes)
+    private void borrowEquipment(CharacterKeyframes keyframes)
     {
         PlayerInventory inventory = this.serverPlayer.getInventory();
 
@@ -304,7 +304,7 @@ public class ActionPlayer
         this.cacheSelectedSlot = inventory.selectedSlot;
         this.fpEntity = new MCEntity(this.serverPlayer);
 
-        for (int i = 0; i < ReplayKeyframes.HOTBAR_SIZE; i++)
+        for (int i = 0; i < CharacterKeyframes.HOTBAR_SIZE; i++)
         {
             this.cachedHotbar.add(inventory.getStack(i).copy());
 
@@ -373,11 +373,11 @@ public class ActionPlayer
 
         this.actors.clear();
 
-        List<Replay> list = this.film.replays.getList();
+        List<Character> list = this.film.replays.getList();
 
         for (int i = 0; i < list.size(); i++)
         {
-            Replay replay = list.get(i);
+            Character replay = list.get(i);
             boolean isActor = replay.actor.get() || replay.fp.get();
 
             if (i == this.exception || !isActor || !replay.enabled.get())
@@ -456,7 +456,7 @@ public class ActionPlayer
         {
             if (entry.getValue() instanceof ActorEntity actor)
             {
-                Replay replay = (Replay) this.film.replays.get(entry.getKey());
+                Character replay = (Character) this.film.replays.get(entry.getKey());
 
                 applyEffectiveMaxHealth(actor, replay, true);
                 actor.timeUntilRegen = 0;
@@ -478,7 +478,7 @@ public class ActionPlayer
         this.appliedStatusEffects.clear();
     }
 
-    private ActorEntity spawnActor(Replay replay)
+    private ActorEntity spawnActor(Character replay)
     {
         ActorEntity actor = new ActorEntity(BBSMod.ACTOR_ENTITY, this.world);
 
@@ -541,7 +541,7 @@ public class ActionPlayer
 
         for (String id : lost)
         {
-            Replay replay = (Replay) this.film.replays.get(id);
+            Character replay = (Character) this.film.replays.get(id);
             LivingEntity previous = this.actors.get(id);
             boolean killed = previous != null && previous.getRemovalReason() == Entity.RemovalReason.KILLED;
 
@@ -590,7 +590,7 @@ public class ActionPlayer
         }
     }
 
-    public void apply(LivingEntity actor, Replay replay, float tick, boolean ticking)
+    public void apply(LivingEntity actor, Character replay, float tick, boolean ticking)
     {
         /* Replay-local, the way the client already reads it when it draws: a looping replay wraps
          * the film's tick into its own window. The server never wrapped, so a looping replay's body
@@ -612,7 +612,7 @@ public class ActionPlayer
         {
             /* Probe downwards so vanilla's collision registers the floor - see
              * ReplayKeyframes#GRAVITY_PROBE. */
-            double dY = y - pos.y - (grounded ? ReplayKeyframes.GRAVITY_PROBE : 0D);
+            double dY = y - pos.y - (grounded ? CharacterKeyframes.GRAVITY_PROBE : 0D);
 
             actor.move(MovementType.SELF, new Vec3d(x - pos.x, dY, z - pos.z));
         }
@@ -677,7 +677,7 @@ public class ActionPlayer
 
         if (vy == 0D)
         {
-            vy = -ReplayKeyframes.GRAVITY_PROBE;
+            vy = -CharacterKeyframes.GRAVITY_PROBE;
         }
 
         actor.setVelocity(vx, vy, vz);
@@ -691,7 +691,7 @@ public class ActionPlayer
     }
 
 
-    private void syncStatusEffects(LivingEntity actor, Replay replay, float replayTick)
+    private void syncStatusEffects(LivingEntity actor, Character replay, float replayTick)
     {
         if (actor instanceof ServerPlayerEntity && !this.borrowedEquipment)
         {
@@ -760,7 +760,7 @@ public class ActionPlayer
      * the off hand and the selection. Nothing is put into the main hand - that's the selected
      * cell, and it's already there.
      */
-    private void dressPlayer(ServerPlayerEntity player, ReplayKeyframes keyframes, float tick)
+    private void dressPlayer(ServerPlayerEntity player, CharacterKeyframes keyframes, float tick)
     {
         /* Selection first, so anything reading "the hand" during this frame reads the cell the
          * frame means rather than the one it just left. */
@@ -787,7 +787,7 @@ public class ActionPlayer
 
         for (Map.Entry<String, LivingEntity> entry : this.actors.entrySet())
         {
-            Replay replay = (Replay) this.film.replays.get(entry.getKey());
+            Character replay = (Character) this.film.replays.get(entry.getKey());
 
             if (replay != null)
             {
@@ -813,7 +813,7 @@ public class ActionPlayer
     private void applyAction()
     {
         SuperFakePlayer fakePlayer = SuperFakePlayer.get(this.world);
-        List<Replay> list = this.film.replays.getList();
+        List<Character> list = this.film.replays.getList();
 
         for (int pass = 0; pass < 2; pass++)
         {
@@ -826,7 +826,7 @@ public class ActionPlayer
                     continue;
                 }
 
-                Replay replay = list.get(i);
+                Character replay = list.get(i);
 
                 if (!replay.enabled.get())
                 {
@@ -861,18 +861,18 @@ public class ActionPlayer
              * a replay switched off - and the playback stops (and takes its actors down) by it. */
             this.duration = this.film.calculateDuration();
 
-            if (baseValue == this.film || baseValue.getId().equals("actor") || baseValue.getId().equals("fp") || baseValue.getId().equals("enabled") || baseValue.getId().equals("replays"))
+            if (baseValue == this.film || baseValue.getId().equals("actor") || baseValue.getId().equals("fp") || baseValue.getId().equals("enabled") || baseValue.getId().equals("characters") || baseValue.getId().equals("replays"))
             {
                 this.updateReplayEntities();
             }
-            else if (baseValue.getId().equals("actor_pickup") && baseValue.getParent() instanceof Replay replay)
+            else if (baseValue.getId().equals("actor_pickup") && baseValue.getParent() instanceof Character replay)
             {
                 if (this.actors.get(replay.getId()) instanceof ActorEntity actor)
                 {
                     actor.setPickUpItems(replay.actorPickup.get());
                 }
             }
-            else if (baseValue.getId().equals("form") && baseValue.getParent() instanceof Replay replay)
+            else if (baseValue.getId().equals("form") && baseValue.getParent() instanceof Character replay)
             {
                 /* A costume change, not a change of cast: the body already standing there takes the
                  * new form. Rebuilding the cast over it would hand every actor in the film a fresh
@@ -886,14 +886,14 @@ public class ActionPlayer
             }
             else if (baseValue.getId().equals("hp") || baseValue.getId().equals("hotbar_health") || baseValue.getId().equals("hotbar_health_container"))
             {
-                Replay replay = findEnclosingReplay(baseValue);
+                Character replay = findEnclosingReplay(baseValue);
 
                 if (replay != null && this.actors.get(replay.getId()) instanceof ActorEntity actor && !actor.isDead())
                 {
                     applyEffectiveMaxHealth(actor, replay, true);
                 }
             }
-            else if ((baseValue.getId().equals("name_tag") || baseValue.getId().equals("label")) && baseValue.getParent() instanceof Replay replay)
+            else if ((baseValue.getId().equals("name_tag") || baseValue.getId().equals("label")) && baseValue.getParent() instanceof Character replay)
             {
                 if (this.actors.get(replay.getId()) instanceof ActorEntity actor)
                 {
@@ -956,7 +956,7 @@ public class ActionPlayer
          * the very beginning - the actor appeared at the origin for a tick before catching up. */
         for (Map.Entry<String, LivingEntity> entry : this.actors.entrySet())
         {
-            Replay replay = (Replay) this.film.replays.get(entry.getKey());
+            Character replay = (Character) this.film.replays.get(entry.getKey());
 
             if (replay != null)
             {

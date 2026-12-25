@@ -2,7 +2,7 @@ package mchorse.bbs_mod.pov.overlay;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.film.LiveActorState;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.pov.actions.MenuPovActionClip;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.pov.gui.GuiStandardLayoutRenderer;
@@ -66,7 +66,7 @@ public class MenuActionRenderer
     /**
      * Resolves the highest-layer enabled {@link MenuPovActionClip} for {@code replay} at {@code exactTick}.
      */
-    public static MenuPovActionClip findActiveMenu(Replay replay, float exactTick)
+    public static MenuPovActionClip findActiveMenu(Character replay, float exactTick)
     {
         if (replay == null)
         {
@@ -123,7 +123,7 @@ public class MenuActionRenderer
     /**
      * Returns whether an active menu currently blocks the crosshair.
      */
-    public static boolean blocksCrosshair(Replay replay, float exactTick, boolean actionsEnabled)
+    public static boolean blocksCrosshair(Character replay, float exactTick, boolean actionsEnabled)
     {
         return blocksCrosshair(replay, exactTick, actionsEnabled, null);
     }
@@ -132,7 +132,7 @@ public class MenuActionRenderer
     /**
      * Returns whether an active menu or live actor death screen currently blocks the crosshair.
      */
-    public static boolean blocksCrosshair(Replay replay, float exactTick, boolean actionsEnabled, LiveActorState liveActor)
+    public static boolean blocksCrosshair(Character replay, float exactTick, boolean actionsEnabled, LiveActorState liveActor)
     {
         if (isLiveDeathActive(liveActor, exactTick))
         {
@@ -153,7 +153,7 @@ public class MenuActionRenderer
     /**
      * Returns whether an active menu explicitly suppresses cursor rendering (e.g. {@code sleep} without {@code leave_bed}).
      */
-    public static boolean hidesCursor(Replay replay, float exactTick, boolean actionsEnabled)
+    public static boolean hidesCursor(Character replay, float exactTick, boolean actionsEnabled)
     {
         return hidesCursor(replay, exactTick, actionsEnabled, null);
     }
@@ -162,7 +162,7 @@ public class MenuActionRenderer
     /**
      * Returns whether an active menu suppresses cursor rendering while no live death screen is shown.
      */
-    public static boolean hidesCursor(Replay replay, float exactTick, boolean actionsEnabled, LiveActorState liveActor)
+    public static boolean hidesCursor(Character replay, float exactTick, boolean actionsEnabled, LiveActorState liveActor)
     {
         if (isLiveDeathActive(liveActor, exactTick) || !actionsEnabled)
         {
@@ -178,7 +178,7 @@ public class MenuActionRenderer
     /**
      * Returns whether an active menu wants the cursor forced visible even when {@code cursorVisible} channel is off.
      */
-    public static boolean forcesCursor(Replay replay, float exactTick, boolean actionsEnabled)
+    public static boolean forcesCursor(Character replay, float exactTick, boolean actionsEnabled)
     {
         return forcesCursor(replay, exactTick, actionsEnabled, null);
     }
@@ -187,7 +187,7 @@ public class MenuActionRenderer
     /**
      * Returns whether an active menu or live actor death screen wants the cursor forced visible.
      */
-    public static boolean forcesCursor(Replay replay, float exactTick, boolean actionsEnabled, LiveActorState liveActor)
+    public static boolean forcesCursor(Character replay, float exactTick, boolean actionsEnabled, LiveActorState liveActor)
     {
         if (isLiveDeathActive(liveActor, exactTick))
         {
@@ -208,7 +208,7 @@ public class MenuActionRenderer
     /**
      * Renders the top active menu overlay for {@code replay} at {@code exactTick}.
      */
-    public static void render(DrawContext drawContext, MinecraftClient mc, Replay replay, float exactTick,
+    public static void render(DrawContext drawContext, MinecraftClient mc, Character replay, float exactTick,
         int originX, int originY, int width, int height)
     {
         render(drawContext, mc, replay, exactTick, originX, originY, width, height, null, 0F, null);
@@ -219,7 +219,7 @@ public class MenuActionRenderer
      * Renders the top active menu overlay for {@code replay} at {@code exactTick},
      * applying {@link PovClip} GUI scale and offset transforms to menu controls.
      */
-    public static void render(DrawContext drawContext, MinecraftClient mc, Replay replay, float exactTick,
+    public static void render(DrawContext drawContext, MinecraftClient mc, Character replay, float exactTick,
         int originX, int originY, int width, int height, PovClip povClip, float clipRelTick)
     {
         render(drawContext, mc, replay, exactTick, originX, originY, width, height, povClip, clipRelTick, null);
@@ -230,7 +230,7 @@ public class MenuActionRenderer
      * Renders the active {@link MenuPovActionClip} overlay or synthesized live {@link LiveActorState}
      * Death Screen for {@code replay} at {@code exactTick}.
      */
-    public static void render(DrawContext drawContext, MinecraftClient mc, Replay replay, float exactTick,
+    public static void render(DrawContext drawContext, MinecraftClient mc, Character replay, float exactTick,
         int originX, int originY, int width, int height, PovClip povClip, float clipRelTick, LiveActorState liveActor)
     {
         if (drawContext == null || mc == null)

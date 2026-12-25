@@ -1,7 +1,7 @@
 package mchorse.bbs_mod.pov.hand;
 
 import mchorse.bbs_mod.data.types.BaseType;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.entities.StubEntity;
@@ -61,7 +61,7 @@ public class PovBodyPartPlayback
      * Renders all nested bodyparts on {@code workingForm} using {@link PovHandMatrices} bone attachments
      * or the camera-space fallback {@code translate(0, -0.75, -1.2) * rotY(180)}.
      */
-    public static void render(Form workingForm, Replay replay, IEntity entity, MatrixStack stack, int light, int overlay, float exactTick, float transition, StencilMap stencilMap)
+    public static void render(Form workingForm, Character replay, IEntity entity, MatrixStack stack, int light, int overlay, float exactTick, float transition, StencilMap stencilMap)
     {
         if (workingForm == null)
         {

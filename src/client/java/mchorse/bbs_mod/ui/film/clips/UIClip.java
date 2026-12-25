@@ -129,9 +129,11 @@ import mchorse.bbs_mod.ui.framework.elements.input.UIColor;
 import mchorse.bbs_mod.ui.framework.elements.input.UIPropTransform;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.framework.elements.input.text.UITextbox;
+import mchorse.bbs_mod.ui.utils.BBSClipboard;
 import mchorse.bbs_mod.ui.utils.ScrollDirection;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.UIConstants;
+import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.TimeUtilsClient;
 import mchorse.bbs_mod.utils.clips.Clip;
@@ -302,7 +304,58 @@ public abstract class UIClip <T extends Clip> extends UIElement
         this.registerUI();
         this.registerPanels();
 
+        this.panels.context((menu) ->
+        {
+            String propsKey = getClipPropsClipboardKey(this.clip);
+
+            menu.action(Icons.COPY, IKey.constant("Copy Clip Properties"), () -> this.copyClipProperties(propsKey));
+
+            if (BBSClipboard.has(propsKey))
+            {
+                menu.action(Icons.PASTE, IKey.constant("Paste Clip Properties"), () -> this.pasteClipProperties(propsKey));
+            }
+        });
+
         this.add(this.panels);
+    }
+
+    private static String getClipPropsClipboardKey(Clip clip)
+    {
+        return "_CopyClipProps:" + clip.getClass().getSimpleName();
+    }
+
+    private void copyClipProperties(String propsKey)
+    {
+        MapType data = this.clip.toData().asMap();
+
+        data.remove("tick");
+        data.remove("layer");
+        data.remove("duration");
+        BBSClipboard.put(propsKey, data);
+    }
+
+    private void pasteClipProperties(String propsKey)
+    {
+        MapType data = BBSClipboard.get(propsKey);
+
+        if (data == null)
+        {
+            return;
+        }
+
+        int savedTick = this.clip.tick.get();
+        int savedLayer = this.clip.layer.get();
+        int savedDuration = this.clip.duration.get();
+
+        BaseValue.edit(this.clip, (c) ->
+        {
+            c.fromData(data);
+            c.tick.set(savedTick);
+            c.layer.set(savedLayer);
+            c.duration.set(savedDuration);
+        });
+
+        this.fillData();
     }
 
     protected void registerUI()

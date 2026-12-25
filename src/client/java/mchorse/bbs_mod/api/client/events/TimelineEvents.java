@@ -1,6 +1,6 @@
 package mchorse.bbs_mod.api.client.events;
 
-import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.utils.Area;
 import net.fabricmc.fabric.api.event.Event;
@@ -15,6 +15,6 @@ public final class TimelineEvents
         listeners -> (film, context, area, toX) ->
         { for (Overlay listener : listeners) listener.render(film, context, area, toX); });
 
-    public interface Overlay { void render(Film film, UIContext context, Area area, DoubleToIntFunction toX); }
+    public interface Overlay { void render(Project film, UIContext context, Area area, DoubleToIntFunction toX); }
     private TimelineEvents() {}
 }

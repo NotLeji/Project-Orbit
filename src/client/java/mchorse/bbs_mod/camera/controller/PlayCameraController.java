@@ -2,13 +2,13 @@ package mchorse.bbs_mod.camera.controller;
 
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.camera.Camera;
-import mchorse.bbs_mod.film.WorldFilmController;
+import mchorse.bbs_mod.film.WorldProjectController;
 import mchorse.bbs_mod.pov.camera.PovPlaybackContext;
 import mchorse.bbs_mod.utils.clips.Clips;
 
 public class PlayCameraController extends CameraWorkCameraController
 {
-    private WorldFilmController filmController;
+    private WorldProjectController filmController;
     private int ticks;
     private int duration;
 
@@ -21,7 +21,7 @@ public class PlayCameraController extends CameraWorkCameraController
         this.duration = clips.calculateDuration();
     }
 
-    public PlayCameraController setFilmController(WorldFilmController filmController)
+    public PlayCameraController setFilmController(WorldProjectController filmController)
     {
         this.filmController = filmController;
 

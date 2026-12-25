@@ -3,7 +3,7 @@ package mchorse.bbs_mod.pov.overlay;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.pov.actions.GuiPovActionClip;
@@ -60,7 +60,7 @@ public class PovCursorRenderer
     /**
      * Renders the POV cursor and optional dragged {@code cursor_item} for {@code replay} at {@code exactTick}.
      */
-    public static void render(DrawContext drawContext, MinecraftClient mc, Replay replay, float exactTick,
+    public static void render(DrawContext drawContext, MinecraftClient mc, Character replay, float exactTick,
         int originX, int originY, int width, int height, boolean forceVisible, boolean forceHidden)
     {
         render(drawContext, mc, replay, exactTick, originX, originY, width, height, forceVisible, forceHidden, null);
@@ -70,7 +70,7 @@ public class PovCursorRenderer
     /**
      * Renders the POV cursor with fallback to {@code activeGui} cursor channels when HUD cursor channels are empty.
      */
-    public static void render(DrawContext drawContext, MinecraftClient mc, Replay replay, float exactTick,
+    public static void render(DrawContext drawContext, MinecraftClient mc, Character replay, float exactTick,
         int originX, int originY, int width, int height, boolean forceVisible, boolean forceHidden,
         GuiPovActionClip activeGui)
     {
@@ -81,7 +81,7 @@ public class PovCursorRenderer
     /**
      * Renders the POV cursor aligned with {@code activeGui} and any {@link PovClip} GUI scale/offset transform.
      */
-    public static void render(DrawContext drawContext, MinecraftClient mc, Replay replay, float exactTick,
+    public static void render(DrawContext drawContext, MinecraftClient mc, Character replay, float exactTick,
         int originX, int originY, int width, int height, boolean forceVisible, boolean forceHidden,
         GuiPovActionClip activeGui, PovClip povClip, float clipRelTick)
     {

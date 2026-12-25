@@ -11,6 +11,7 @@ import mchorse.bbs_mod.camera.controller.PlayCameraController;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.PixelArt;
 import mchorse.bbs_mod.client.PreviewSnap;
+import mchorse.bbs_mod.forms.renderers.utils.RenderFrame;
 import mchorse.bbs_mod.mcp.vision.McpCameraPose;
 import mchorse.bbs_mod.mcp.vision.McpVisionRenderer;
 import mchorse.bbs_mod.pov.camera.CameraShakeApplier;
@@ -22,7 +23,9 @@ import mchorse.bbs_mod.pov.overlay.PovSpyglassZoomHelper;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.dashboard.panels.UIDashboardPanel;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
+import mchorse.bbs_mod.ui.forms.UIFormPalette;
+import mchorse.bbs_mod.ui.framework.UIBaseMenu;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.ui.perf.UIWorldSkip;
 import mchorse.bbs_mod.utils.colors.Colors;
@@ -306,6 +309,8 @@ public class GameRendererMixin
         {
             if (bbs$skipWorld())
             {
+                RenderFrame.nextFrame();
+
                 return;
             }
         }
@@ -331,7 +336,24 @@ public class GameRendererMixin
             return false;
         }
 
-        if (!Boolean.TRUE.equals(BBSSettings.uiWorldSkip.get()) || !(UIScreen.getCurrentMenu() instanceof UIDashboard dashboard))
+        if (!Boolean.TRUE.equals(BBSSettings.uiWorldSkip.get()))
+        {
+            return false;
+        }
+
+        UIBaseMenu menu = UIScreen.getCurrentMenu();
+
+        if (menu == null)
+        {
+            return false;
+        }
+
+        if (UIFormPalette.hasOpaqueCovering(menu.getRoot(), menu.width, menu.height))
+        {
+            return true;
+        }
+
+        if (!(menu instanceof UIDashboard dashboard))
         {
             return false;
         }
@@ -345,7 +367,7 @@ public class GameRendererMixin
         UIDashboardPanel panel = dashboard.getPanels().panel;
 
         /* The film editor draws the world inside its own preview block when a film is open. */
-        if ((panel instanceof UIFilmPanel filmPanel && filmPanel.getData() != null) || BBSSettings.backgroundImage.get() != null)
+        if ((panel instanceof UIProjectPanel filmPanel && filmPanel.getData() != null) || BBSSettings.backgroundImage.get() != null)
         {
             return false;
         }

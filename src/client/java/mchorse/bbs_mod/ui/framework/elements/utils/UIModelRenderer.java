@@ -18,8 +18,8 @@ import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.interps.Lerps;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gl.VertexBuffer;
 import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BufferRenderer;
 import net.minecraft.client.render.DiffuseLighting;
 import net.minecraft.client.render.GameRenderer;
 import net.minecraft.client.render.Tessellator;
@@ -34,6 +34,7 @@ import org.joml.Vector2f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL30;
 
 /**
  * Model renderer GUI element
@@ -51,6 +52,7 @@ public abstract class UIModelRenderer extends UIElement
 {
     private static Vector3d vec = new Vector3d();
     private static Matrix3d mat = new Matrix3d();
+    private static VertexBuffer gridBuffer;
 
     /** As far as the view may be tipped: straight up and down is where the maths gives out. */
     private static final float PITCH_LIMIT = MathUtils.PI * 0.5F - 0.01F;
@@ -88,6 +90,66 @@ public abstract class UIModelRenderer extends UIElement
     private long tick;
     private Matrix4f transform = new Matrix4f();
 
+    protected final int[] activeViewport = new int[4];
+    private final int[] previousViewport = new int[4];
+    private final Matrix3f sceneAxesScratch = new Matrix3f();
+    private final Matrix3f inverseViewScratch = new Matrix3f();
+    private final Matrix3f lightMatrixScratch = new Matrix3f();
+    private final Vector3f lightAScratch = new Vector3f();
+    private final Vector3f lightBScratch = new Vector3f();
+
+    public static void deleteGridBuffer()
+    {
+        if (gridBuffer != null)
+        {
+            gridBuffer.close();
+            gridBuffer = null;
+        }
+    }
+
+    private static VertexBuffer getGridBuffer()
+    {
+        if (gridBuffer == null)
+        {
+            BufferBuilder builder = Tessellator.getInstance().begin(VertexFormat.DrawMode.DEBUG_LINES, VertexFormats.POSITION_COLOR);
+
+            for (int x = 0; x <= 10; x ++)
+            {
+                if (x == 0)
+                {
+                    builder.vertex(x - 5, 0F, -5F).color(0F, 0F, 1F, 1F);
+                    builder.vertex(x - 5, 0F, 5F).color(0F, 0F, 1F, 1F);
+                }
+                else
+                {
+                    builder.vertex(x - 5, 0F, -5F).color(0.25F, 0.25F, 0.25F, 1F);
+                    builder.vertex(x - 5, 0F, 5F).color(0.25F, 0.25F, 0.25F, 1F);
+                }
+            }
+
+            for (int x = 0; x <= 10; x ++)
+            {
+                if (x == 0)
+                {
+                    builder.vertex(-5F, 0F, x - 5).color(1F, 0F, 0F, 1F);
+                    builder.vertex(5F, 0F, x - 5).color(1F, 0F, 0F, 1F);
+                }
+                else
+                {
+                    builder.vertex(-5F, 0F, x - 5).color(0.25F, 0.25F, 0.25F, 1F);
+                    builder.vertex(5F, 0F, x - 5).color(0.25F, 0.25F, 0.25F, 1F);
+                }
+            }
+
+            gridBuffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
+            gridBuffer.bind();
+            gridBuffer.upload(builder.end());
+            VertexBuffer.unbind();
+        }
+
+        return gridBuffer;
+    }
+
     public UIModelRenderer()
     {
         super();
@@ -114,7 +176,7 @@ public abstract class UIModelRenderer extends UIElement
      */
     public Matrix3f getSceneAxes()
     {
-        return MatrixStackUtils.stripScale(this.transform).get3x3(new Matrix3f());
+        return MatrixStackUtils.stripScale(this.transform).get3x3(this.sceneAxesScratch);
     }
 
     /**
@@ -309,7 +371,7 @@ public abstract class UIModelRenderer extends UIElement
 
         this.setupPosition();
 
-        int[] previousViewport = UIUtils.currentViewport();
+        GL30.glGetIntegerv(GL30.GL_VIEWPORT, this.previousViewport);
 
         this.setupViewport(context);
 
@@ -319,7 +381,7 @@ public abstract class UIModelRenderer extends UIElement
         MatrixStackUtils.cacheMatrices();
 
         RenderSystem.setProjectionMatrix(this.camera.projection, VertexSorter.BY_Z);
-        InverseView.set(new Matrix3f(this.camera.view).invert());
+        InverseView.set(this.inverseViewScratch.set(this.camera.view).invert());
 
         /* Rendering begins... */
         stack.push();
@@ -327,14 +389,14 @@ public abstract class UIModelRenderer extends UIElement
         stack.translate(-this.camera.position.x, -this.camera.position.y, -this.camera.position.z);
         MatrixStackUtils.multiply(stack, this.transform);
 
-        Vector3f a = new Vector3f(0F, 0.85F, -1F).normalize();
-        Vector3f b = new Vector3f(0F, 0.85F, 1F).normalize();
-        Matrix3f lightMatrix = new Matrix3f(this.camera.view);
+        this.lightAScratch.set(0F, 0.85F, -1F).normalize();
+        this.lightBScratch.set(0F, 0.85F, 1F).normalize();
+        this.lightMatrixScratch.set(this.camera.view);
 
-        lightMatrix.transform(a);
-        lightMatrix.transform(b);
+        this.lightMatrixScratch.transform(this.lightAScratch);
+        this.lightMatrixScratch.transform(this.lightBScratch);
 
-        RenderSystem.setupLevelDiffuseLighting(a, b);
+        RenderSystem.setupLevelDiffuseLighting(this.lightAScratch, this.lightBScratch);
 
         if (this.grid)
         {
@@ -349,7 +411,7 @@ public abstract class UIModelRenderer extends UIElement
         stack.pop();
 
         /* Return back to orthographic projection */
-        UIUtils.restoreViewport(previousViewport);
+        UIUtils.restoreViewport(this.previousViewport);
         MatrixStackUtils.restoreMatrices();
 
         RenderSystem.depthFunc(GL11.GL_ALWAYS);
@@ -427,6 +489,11 @@ public abstract class UIModelRenderer extends UIElement
 
         int[] viewport = UIUtils.viewportArea(this.area);
 
+        this.activeViewport[0] = viewport[0];
+        this.activeViewport[1] = viewport[1];
+        this.activeViewport[2] = viewport[2];
+        this.activeViewport[3] = viewport[3];
+
         this.camera.updatePerspectiveProjection(viewport[2], viewport[3]);
         this.camera.updateView();
     }
@@ -446,38 +513,10 @@ public abstract class UIModelRenderer extends UIElement
     protected void renderGrid(UIContext context)
     {
         Matrix4f matrix4f = context.batcher.getContext().getMatrices().peek().getPositionMatrix();
+        VertexBuffer buffer = getGridBuffer();
 
-        RenderSystem.setShader(GameRenderer::getPositionColorProgram);
-        BufferBuilder builder = Tessellator.getInstance().begin(VertexFormat.DrawMode.DEBUG_LINES, VertexFormats.POSITION_COLOR);
-
-        for (int x = 0; x <= 10; x ++)
-        {
-            if (x == 0)
-            {
-                builder.vertex(matrix4f, x - 5, 0, -5).color(0F, 0F, 1F, 1F);
-                builder.vertex(matrix4f, x - 5, 0, 5).color(0F, 0F, 1F, 1F);
-            }
-            else
-            {
-                builder.vertex(matrix4f, x - 5, 0, -5).color(0.25F, 0.25F, 0.25F, 1F);
-                builder.vertex(matrix4f, x - 5, 0, 5).color(0.25F, 0.25F, 0.25F, 1F);
-            }
-        }
-
-        for (int x = 0; x <= 10; x ++)
-        {
-            if (x == 0)
-            {
-                builder.vertex(matrix4f, -5, 0, x - 5).color(1F, 0F, 0F, 1F);
-                builder.vertex(matrix4f, 5, 0, x - 5).color(1F, 0F, 0F, 1F);
-            }
-            else
-            {
-                builder.vertex(matrix4f, -5, 0, x - 5).color(0.25F, 0.25F, 0.25F, 1F);
-                builder.vertex(matrix4f, 5, 0, x - 5).color(0.25F, 0.25F, 0.25F, 1F);
-            }
-        }
-
-        { net.minecraft.client.render.BuiltBuffer __bbsBuilt = builder.endNullable(); if (__bbsBuilt != null) BufferRenderer.drawWithGlobalProgram(__bbsBuilt); }
+        buffer.bind();
+        buffer.draw(matrix4f, RenderSystem.getProjectionMatrix(), GameRenderer.getPositionColorProgram());
+        VertexBuffer.unbind();
     }
 }

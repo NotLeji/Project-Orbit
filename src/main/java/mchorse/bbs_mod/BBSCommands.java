@@ -290,12 +290,19 @@ public class BBSCommands
 
     private static void registerFilmsCommand(LiteralArgumentBuilder<ServerCommandSource> bbs, CommandManager.RegistrationEnvironment environment, Predicate<ServerCommandSource> hasPermissions)
     {
-        LiteralArgumentBuilder<ServerCommandSource> scene = CommandManager.literal("films");
+        bbs.then(buildProjectsCommand("projects", "project").requires(hasPermissions));
+        /* Keep legacy /bbs films alias forwarding to the same handlers. */
+        bbs.then(buildProjectsCommand("films", "project").requires(hasPermissions));
+    }
+
+    private static LiteralArgumentBuilder<ServerCommandSource> buildProjectsCommand(String literal, String argName)
+    {
+        LiteralArgumentBuilder<ServerCommandSource> scene = CommandManager.literal(literal);
         LiteralArgumentBuilder<ServerCommandSource> play = CommandManager.literal("play");
         LiteralArgumentBuilder<ServerCommandSource> stop = CommandManager.literal("stop");
         RequiredArgumentBuilder<ServerCommandSource, EntitySelector> target = CommandManager.argument("target", EntityArgumentType.players());
-        RequiredArgumentBuilder<ServerCommandSource, String> playFilm = CommandManager.argument("film", StringArgumentType.string());
-        RequiredArgumentBuilder<ServerCommandSource, String> stopFilm = CommandManager.argument("film", StringArgumentType.string());
+        RequiredArgumentBuilder<ServerCommandSource, String> playFilm = CommandManager.argument(argName, StringArgumentType.string());
+        RequiredArgumentBuilder<ServerCommandSource, String> stopFilm = CommandManager.argument(argName, StringArgumentType.string());
         RequiredArgumentBuilder<ServerCommandSource, Boolean> camera = CommandManager.argument("camera", BoolArgumentType.bool());
 
         playFilm.suggests((ctx, builder) ->
@@ -321,20 +328,20 @@ public class BBSCommands
         scene.then(
             target.then(
                 play.then(
-                    playFilm.executes((source) -> sceneCommandPlay(source, true))
+                    playFilm.executes((source) -> sceneCommandPlay(source, argName, true))
                         .then(
-                            camera.executes((source) -> sceneCommandPlay(source, BoolArgumentType.getBool(source, "camera")))
+                            camera.executes((source) -> sceneCommandPlay(source, argName, BoolArgumentType.getBool(source, "camera")))
                         )
                 )
             )
             .then(
                 stop.then(
-                    stopFilm.executes(BBSCommands::sceneCommandStop)
+                    stopFilm.executes((source) -> sceneCommandStop(source, argName))
                 )
             )
         );
 
-        bbs.then(scene.requires(hasPermissions));
+        return scene;
     }
 
     private static void registerDCCommand(LiteralArgumentBuilder<ServerCommandSource> bbs, CommandManager.RegistrationEnvironment environment, Predicate<ServerCommandSource> hasPermissions)
@@ -526,10 +533,10 @@ public class BBSCommands
      * /bbs film McHorseYT play test - Plays a film (with camera) to McHorseYT
      * /bbs film @a play test false - Plays a film (without camera) to all players
      */
-    private static int sceneCommandPlay(CommandContext<ServerCommandSource> source, boolean withCamera) throws CommandSyntaxException
+    private static int sceneCommandPlay(CommandContext<ServerCommandSource> source, String argName, boolean withCamera) throws CommandSyntaxException
     {
         Collection<ServerPlayerEntity> players = EntityArgumentType.getPlayers(source, "target");
-        String filmId = StringArgumentType.getString(source, "film");
+        String filmId = StringArgumentType.getString(source, argName);
 
         for (ServerPlayerEntity player : players)
         {
@@ -540,12 +547,12 @@ public class BBSCommands
     }
 
     /**
-     * /bbs film McHorseYT stop test - Stops film playback
+     * /bbs projects McHorseYT stop test - Stops project playback
      */
-    private static int sceneCommandStop(CommandContext<ServerCommandSource> source) throws CommandSyntaxException
+    private static int sceneCommandStop(CommandContext<ServerCommandSource> source, String argName) throws CommandSyntaxException
     {
         Collection<ServerPlayerEntity> players = EntityArgumentType.getPlayers(source, "target");
-        String filmId = StringArgumentType.getString(source, "film");
+        String filmId = StringArgumentType.getString(source, argName);
 
         /* The server acts the film too - the actors, the action clips, the damage control it
          * holds - and only the clients were ever told to stop. The bodies stayed in the world

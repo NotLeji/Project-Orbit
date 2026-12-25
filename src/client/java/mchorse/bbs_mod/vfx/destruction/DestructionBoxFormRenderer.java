@@ -1,6 +1,6 @@
 package mchorse.bbs_mod.vfx.destruction;
 
-import mchorse.bbs_mod.vfx.smear.SmearReplayState;
+import mchorse.bbs_mod.vfx.smear.SmearCharacterState;
 
 import mchorse.bbs_mod.vfx.quality.VfxQuality;
 import mchorse.bbs_mod.vfx.explosion.ExplosionFoliageVAO;
@@ -118,8 +118,8 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
 
     private DestructionBoxForm physSourceForm(FormRenderingContext context)
     {
-        if (context.entity != null && SmearReplayState.has(context.entity)
-            && SmearReplayState.replay.form.get() instanceof DestructionBoxForm original)
+        if (context.entity != null && SmearCharacterState.has(context.entity)
+            && SmearCharacterState.replay.form.get() instanceof DestructionBoxForm original)
         {
             return original;
         }
@@ -1055,12 +1055,12 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
     /** The replay's keyframed phys_gravity channel for THIS entity, or null (no replay / not keyframed). */
     private mchorse.bbs_mod.utils.keyframes.KeyframeChannel physGravityChannel(FormRenderingContext context)
     {
-        if (context.entity == null || !SmearReplayState.has(context.entity))
+        if (context.entity == null || !SmearCharacterState.has(context.entity))
         {
             return null;
         }
 
-        mchorse.bbs_mod.utils.keyframes.KeyframeChannel channel = SmearReplayState.replay.properties.get(TrackId.property("", "phys_gravity"));
+        mchorse.bbs_mod.utils.keyframes.KeyframeChannel channel = SmearCharacterState.replay.properties.get(TrackId.property("", "phys_gravity"));
 
         return channel == null || channel.isEmpty() ? null : channel;
     }
@@ -1081,7 +1081,7 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
         /* The sim's film-time span: the destruction ramp (last tick at the minimum before the first tick
          * of the maximum). Fallback = the gravity channel's own keyframe span. */
         float t0, t1;
-        mchorse.bbs_mod.utils.keyframes.KeyframeChannel destruction = SmearReplayState.replay.properties.get(TrackId.property("", "destruction"));
+        mchorse.bbs_mod.utils.keyframes.KeyframeChannel destruction = SmearCharacterState.replay.properties.get(TrackId.property("", "destruction"));
 
         if (destruction != null && !destruction.isEmpty() && destruction.getKeyframes().size() >= 2)
         {

@@ -2,7 +2,7 @@ package mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories;
 
 import mchorse.bbs_mod.cubic.physics.WindControl;
 import mchorse.bbs_mod.ui.UIKeys;
-import mchorse.bbs_mod.ui.film.replays.UIReplaysEditorUtils;
+import mchorse.bbs_mod.ui.film.replays.UICharactersEditorUtils;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
 import mchorse.bbs_mod.ui.framework.elements.input.UISliderTrackpad;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
@@ -103,7 +103,7 @@ public class UIWindKeyframeFactory extends UIKeyframeFactory<WindControl>
             return;
         }
 
-        UIReplaysEditorUtils.forEachSelectedKeyframe(this.editor, this.keyframe, (selected) ->
+        UICharactersEditorUtils.forEachSelectedKeyframe(this.editor, this.keyframe, (selected) ->
         {
             WindControl control = (WindControl) selected.getValue();
 

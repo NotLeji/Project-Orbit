@@ -1,7 +1,7 @@
 package mchorse.bbs_mod.physics.client.forms;
 
 import mchorse.bbs_mod.BBSModClient;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.l10n.keys.IKey;
@@ -9,14 +9,14 @@ import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.forms.StructureForm;
 import mchorse.bbs_mod.physics.structure.StructureDestruction;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIForm;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIConfirmOverlayPanel;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIMessageOverlayPanel;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
 import mchorse.bbs_mod.physics.BBSPhysics;
-import mchorse.bbs_mod.physics.client.scene.FilmScene;
-import mchorse.bbs_mod.physics.client.scene.FilmScenes;
+import mchorse.bbs_mod.physics.client.scene.ProjectScene;
+import mchorse.bbs_mod.physics.client.scene.ProjectScenes;
 import mchorse.bbs_mod.physics.client.scene.PhysicsBake;
 import mchorse.bbs_mod.ui.forms.editors.panels.UIFormPanel;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
@@ -486,17 +486,17 @@ public class UIPhysicsFormPanel extends UIFormPanel<Form>
      */
     private void bake()
     {
-        UIFilmPanel panel = this.getParent(UIFilmPanel.class);
+        UIProjectPanel panel = this.getParent(UIProjectPanel.class);
 
         if (panel == null)
         {
             UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
 
-            panel = dashboard == null ? null : dashboard.getPanel(UIFilmPanel.class);
+            panel = dashboard == null ? null : dashboard.getPanel(UIProjectPanel.class);
         }
 
-        Replay replay = panel == null || panel.replayEditor == null ? null : panel.replayEditor.getReplay();
-        FilmScene scene = panel == null || panel.getController() == null ? null : FilmScenes.get(panel.getController().editorController);
+        Character replay = panel == null || panel.replayEditor == null ? null : panel.replayEditor.getReplay();
+        ProjectScene scene = panel == null || panel.getController() == null ? null : ProjectScenes.get(panel.getController().editorController);
 
         if (replay == null || scene == null)
         {

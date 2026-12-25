@@ -3,11 +3,17 @@ package mchorse.bbs_mod.importers;
 import mchorse.bbs_mod.audio.AudioReader;
 import mchorse.bbs_mod.importers.types.CopyAudioImporter;
 import mchorse.bbs_mod.importers.types.CopyVideoImporter;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.importers.types.ToWAVImporter;
 import mchorse.bbs_mod.l10n.keys.IKey;
+import mchorse.bbs_mod.resources.AssetProvider;
+import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.resources.packs.FileSourcePack;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -68,6 +74,7 @@ public class AudioImportTest
 
         checkVideoAndClipboardImport();
         checkContainerSniffing();
+        checkFileSourcePack();
 
         if (failures > 0)
         {
@@ -183,6 +190,75 @@ public class AudioImportTest
         check(AudioReader.detectContainer(new byte[] {1, 2, 3}, 3) == AudioReader.ContainerType.UNKNOWN, "Short/unknown header detected as UNKNOWN");
     }
 
+
+
+    private static void checkFileSourcePack()
+    {
+        Link winLink = Link.create("file:C:/Music/theme.mp3");
+        Link unixLink = Link.create("file:/home/user/theme.ogg");
+
+        check(Link.FILE.equals(winLink.source) && "C:/Music/theme.mp3".equals(winLink.path), "Link.create parses Windows file: link cleanly");
+        check(Link.FILE.equals(unixLink.source) && "/home/user/theme.ogg".equals(unixLink.path), "Link.create parses Unix file: link cleanly");
+        check(Link.file(null) == null, "Link.file(null) returns null");
+
+        File tempDir = null;
+
+        try
+        {
+            tempDir = Files.createTempDirectory("bbs-file-pack-test").toFile();
+
+            File media = new File(tempDir, "external.wav");
+            String payload = "RIFF-external-audio-bytes";
+
+            Files.writeString(media.toPath(), payload, StandardCharsets.UTF_8);
+
+            Link link = Link.file(media);
+            FileSourcePack pack = new FileSourcePack();
+            AssetProvider provider = new AssetProvider();
+
+            provider.register(pack);
+
+            check(Link.FILE.equals(link.source), "Link.file uses file source");
+            check(!link.path.contains("\\"), "Link.file normalizes path separators to forward slashes");
+            check(pack.getLink(media) == null, "FileSourcePack.getLink returns null so it does not shadow assets:");
+            check(provider.hasAsset(link), "AssetProvider resolves existing external file via FileSourcePack");
+            check(media.equals(provider.getFile(link)), "AssetProvider.getFile returns direct disk File without copying");
+
+            try (InputStream stream = provider.getAsset(link))
+            {
+                String read = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+
+                check(payload.equals(read), "AssetProvider.getAsset reads exact bytes from external file");
+            }
+
+            check(media.delete(), "Deleted temporary external media file");
+            check(!provider.hasAsset(link), "AssetProvider detects missing external file after deletion");
+
+            Project projectA = new Project(null, null);
+            Project projectB = new Project(null, null);
+            Link assetLink = Link.assets("audio/global.wav");
+
+            projectA.addMediaLink(link);
+            projectA.addMediaLink(link);
+            projectA.addMediaLink(assetLink);
+
+            check(projectA.getMediaLinks().size() == 1 && link.equals(projectA.getMediaLinks().get(0)), "Project.addMediaLink stores deduplicated file: link only");
+            check(projectB.getMediaLinks().isEmpty(), "Project media links are scoped strictly per project");
+
+            Project roundTrip = new Project(null, null);
+
+            roundTrip.fromData(projectA.toData());
+            check(roundTrip.getMediaLinks().size() == 1 && link.equals(roundTrip.getMediaLinks().get(0)), "Project media links round-trip via toData/fromData");
+        }
+        catch (IOException e)
+        {
+            check(false, "FileSourcePack test threw IOException: " + e.getMessage());
+        }
+        finally
+        {
+            deleteRecursively(tempDir);
+        }
+    }
 
 
     private static void deleteRecursively(File file)

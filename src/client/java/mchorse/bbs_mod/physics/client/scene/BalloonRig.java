@@ -65,7 +65,7 @@ public class BalloonRig extends SoftBodyRig
      * Builds the soft body for a balloon form found at {@code path} in an actor's tree. Null when
      * the pose has no frame for that path — the scene will be rebuilt when the cast changes.
      */
-    public static BalloonRig build(PhysicsWorld physics, BalloonForm form, String path, MatrixCache matrices, Matrix4f actorWorld, FilmScene scene)
+    public static BalloonRig build(PhysicsWorld physics, BalloonForm form, String path, MatrixCache matrices, Matrix4f actorWorld, ProjectScene scene)
     {
         MatrixCacheEntry entry = matrices == null ? null : matrices.get(path);
 

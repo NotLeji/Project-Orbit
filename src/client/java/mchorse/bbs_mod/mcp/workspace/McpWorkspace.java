@@ -5,9 +5,9 @@ import com.google.gson.JsonObject;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.camera.clips.CameraClipContext;
 import mchorse.bbs_mod.camera.data.Position;
-import mchorse.bbs_mod.film.BaseFilmController;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.BaseProjectController;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.mcp.agent.McpAgentManager;
 import mchorse.bbs_mod.mcp.agent.McpAgentPlayer;
@@ -15,10 +15,10 @@ import mchorse.bbs_mod.mcp.tools.McpToolHelpers;
 import mchorse.bbs_mod.mcp.vision.McpCameraPose;
 import mchorse.bbs_mod.mcp.vision.McpSightQuery;
 import mchorse.bbs_mod.mcp.vision.McpVisionRenderer;
-import mchorse.bbs_mod.physics.client.scene.FilmScenes;
+import mchorse.bbs_mod.physics.client.scene.ProjectScenes;
 import mchorse.bbs_mod.physics.client.scene.SceneStatus;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.Clips;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
@@ -36,8 +36,8 @@ public class McpWorkspace
     private static final McpWorkspace DEFAULT = new McpWorkspace();
 
     private String activeFilmId = "";
-    private Film activeFilm;
-    private McpFilmController controller;
+    private Project activeFilm;
+    private McpProjectController controller;
     private int cursor = 0;
     private float subTick = 0F;
     private boolean playing = false;
@@ -84,7 +84,7 @@ public class McpWorkspace
 
 
     public static McpCameraPose evaluateFilmCameraPose(
-        Film film,
+        Project film,
         int tick,
         float transition,
         int width,
@@ -98,7 +98,7 @@ public class McpWorkspace
 
 
     public static McpCameraPose evaluateFilmCameraPose(
-        Film film,
+        Project film,
         int tick,
         float transition,
         int width,
@@ -117,7 +117,7 @@ public class McpWorkspace
 
         if (film.camera.getClips(clampedTick).isEmpty() && !film.replays.getList().isEmpty())
         {
-            Replay first = film.replays.getList().get(0);
+            Character first = film.replays.getList().get(0);
             double rx = first.keyframes.x.interpolate(clampedTick);
             double ry = first.keyframes.y.interpolate(clampedTick) + 1.6D;
             double rz = first.keyframes.z.interpolate(clampedTick);
@@ -206,7 +206,7 @@ public class McpWorkspace
     }
 
 
-    public synchronized Film getActiveFilm()
+    public synchronized Project getActiveFilm()
     {
         return this.activeFilm;
     }
@@ -284,15 +284,15 @@ public class McpWorkspace
     }
 
 
-    public synchronized Film openFilm(String filmId)
+    public synchronized Project openFilm(String filmId)
     {
-        Film loaded = McpToolHelpers.loadFilmOrThrow(filmId);
+        Project loaded = McpToolHelpers.loadFilmOrThrow(filmId);
 
         return this.openFilm(loaded);
     }
 
 
-    public synchronized Film openFilm(Film film)
+    public synchronized Project openFilm(Project film)
     {
         if (film == null)
         {
@@ -318,7 +318,7 @@ public class McpWorkspace
 
         if (MinecraftClient.getInstance() != null && MinecraftClient.getInstance().world != null)
         {
-            this.controller = new McpFilmController(film);
+            this.controller = new McpProjectController(film);
         }
 
         return film;
@@ -341,12 +341,12 @@ public class McpWorkspace
     }
 
 
-    public synchronized Film resolveOrOpenFilm(JsonObject args)
+    public synchronized Project resolveOrOpenFilm(JsonObject args)
     {
         if (args != null && args.has("id") && !args.get("id").isJsonNull() && !args.get("id").getAsString().isEmpty())
         {
             String id = args.get("id").getAsString();
-            Film live = McpToolHelpers.loadFilmOrThrow(id);
+            Project live = McpToolHelpers.loadFilmOrThrow(id);
 
             return this.openFilm(live);
         }
@@ -357,7 +357,7 @@ public class McpWorkspace
 
             if (bridge != null)
             {
-                Film live = bridge.getOpenFilm(this.activeFilmId);
+                Project live = bridge.getOpenFilm(this.activeFilmId);
 
                 if (live != null && live != this.activeFilm)
                 {
@@ -368,8 +368,8 @@ public class McpWorkspace
             return this.activeFilm;
         }
 
-        UIFilmPanel panel = BBSModClient.getDashboardIfCreated() != null
-            ? BBSModClient.getDashboardIfCreated().getPanel(UIFilmPanel.class)
+        UIProjectPanel panel = BBSModClient.getDashboardIfCreated() != null
+            ? BBSModClient.getDashboardIfCreated().getPanel(UIProjectPanel.class)
             : null;
 
         if (panel != null && panel.getData() != null)
@@ -381,7 +381,7 @@ public class McpWorkspace
     }
 
 
-    private Film syncOpenFilmReference(Film live)
+    private Project syncOpenFilmReference(Project live)
     {
         int prevCursor = this.cursor;
         float prevSubTick = this.subTick;
@@ -399,7 +399,7 @@ public class McpWorkspace
     }
 
 
-    public synchronized McpFilmController ensureController()
+    public synchronized McpProjectController ensureController()
     {
         if (this.activeFilm == null)
         {
@@ -408,7 +408,7 @@ public class McpWorkspace
 
         if (this.controller == null && this.activeFilm != null)
         {
-            this.controller = new McpFilmController(this.activeFilm);
+            this.controller = new McpProjectController(this.activeFilm);
             this.controller.seek(this.cursor, this.subTick);
         }
 
@@ -416,7 +416,7 @@ public class McpWorkspace
     }
 
 
-    public synchronized McpFilmController getController()
+    public synchronized McpProjectController getController()
     {
         return this.controller;
     }
@@ -519,15 +519,15 @@ public class McpWorkspace
 
     public synchronized void frameReplay(int replayIndex)
     {
-        Film film = this.resolveOrOpenFilm(null);
-        List<Replay> replays = film.replays.getList();
+        Project film = this.resolveOrOpenFilm(null);
+        List<Character> replays = film.replays.getList();
 
         if (replayIndex < 0 || replayIndex >= replays.size())
         {
             throw new IllegalArgumentException("Invalid replayIndex: " + replayIndex);
         }
 
-        Replay replay = replays.get(replayIndex);
+        Character replay = replays.get(replayIndex);
         double x = replay.keyframes.x.interpolate(this.cursor);
         double y = replay.keyframes.y.interpolate(this.cursor) + 1D;
         double z = replay.keyframes.z.interpolate(this.cursor);
@@ -650,7 +650,7 @@ public class McpWorkspace
             if (requestedFilmId != null && !requestedFilmId.isEmpty()
                 && (this.activeFilm == null || !requestedFilmId.equals(this.activeFilmId)))
             {
-                Film loaded = McpToolHelpers.loadFilmOrThrow(requestedFilmId);
+                Project loaded = McpToolHelpers.loadFilmOrThrow(requestedFilmId);
 
                 if (loaded != null)
                 {
@@ -659,7 +659,7 @@ public class McpWorkspace
             }
             else if (this.controller == null)
             {
-                Film fallback = this.findOpenUserFilm();
+                Project fallback = this.findOpenUserFilm();
 
                 if (fallback != null)
                 {
@@ -677,7 +677,7 @@ public class McpWorkspace
 
         if ("film_camera".equals(mode))
         {
-            Film targetFilm = this.activeFilm;
+            Project targetFilm = this.activeFilm;
             int targetTick = basePose.getTick() >= 0 ? basePose.getTick() : this.cursor;
 
             if (!basePose.getFilmId().isEmpty() && (targetFilm == null || !basePose.getFilmId().equals(targetFilm.getId())))
@@ -712,10 +712,10 @@ public class McpWorkspace
     }
 
 
-    private Film findOpenUserFilm()
+    private Project findOpenUserFilm()
     {
         UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
-        UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
+        UIProjectPanel panel = dashboard != null ? dashboard.getPanel(UIProjectPanel.class) : null;
 
         return panel != null ? panel.getData() : null;
     }
@@ -741,7 +741,7 @@ public class McpWorkspace
 
         int tick = this.cursor;
 
-        for (Replay replay : this.activeFilm.replays.getList())
+        for (Character replay : this.activeFilm.replays.getList())
         {
             double x = replay.keyframes.x.interpolate(tick);
             double y = replay.keyframes.y.interpolate(tick);
@@ -755,7 +755,7 @@ public class McpWorkspace
     }
 
 
-    public synchronized void onFilmMutated(String id, Film film)
+    public synchronized void onFilmMutated(String id, Project film)
     {
         if (this.activeFilm != null && id.equals(this.activeFilmId))
         {
@@ -767,7 +767,7 @@ public class McpWorkspace
             {
                 this.controller.createEntities();
                 this.controller.seek(this.cursor, this.subTick);
-                FilmScenes.onShutdown(this.controller);
+                ProjectScenes.onShutdown(this.controller);
             }
         }
     }
@@ -826,7 +826,7 @@ public class McpWorkspace
 
         if (this.controller != null)
         {
-            SceneStatus physics = FilmScenes.getStatus(this.controller);
+            SceneStatus physics = ProjectScenes.getStatus(this.controller);
             out.addProperty("physicsActive", physics != null);
         }
         else
@@ -842,7 +842,7 @@ public class McpWorkspace
     {
         JsonArray arr = new JsonArray();
 
-        for (BaseFilmController ctrl : BBSModClient.getFilms().getControllers())
+        for (BaseProjectController ctrl : BBSModClient.getFilms().getControllers())
         {
             if (ctrl != null && ctrl.film != null)
             {

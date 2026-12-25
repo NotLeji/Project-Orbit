@@ -42,7 +42,7 @@ public class CullingBoundsTest
 
         scaled.transform.get().scale.set(10F, 10F, 10F);
 
-        double radius = BaseFilmController.computeCullingRadius(scaled);
+        double radius = BaseProjectController.computeCullingRadius(scaled);
 
         check(radius >= 320D, "10x scaled ModelForm must expand culling radius to >= 320 (got " + radius + ")");
     }
@@ -56,7 +56,7 @@ public class CullingBoundsTest
 
         root.parts.addBodyPart(part);
 
-        double radius = BaseFilmController.computeCullingRadius(root);
+        double radius = BaseProjectController.computeCullingRadius(root);
 
         check(radius >= 72D, "Nested BodyPart translated 40 blocks away must expand culling radius to >= 72 (got " + radius + ")");
     }

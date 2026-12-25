@@ -12,13 +12,13 @@ final class mchorse.bbs_mod.api.client.editor.TrackCategories$Entry extends java
 final class mchorse.bbs_mod.api.client.render.StructureRenderPart$PartRenderer extends mchorse.bbs_mod.forms.renderers.StructureFormRenderer {
 }
 
-public abstract class mchorse.bbs_mod.api.client.editor.FilmEditorTool extends mchorse.bbs_mod.ui.framework.elements.UIElement {
+public abstract class mchorse.bbs_mod.api.client.editor.ProjectEditorTool extends mchorse.bbs_mod.ui.framework.elements.UIElement {
     public boolean click(mchorse.bbs_mod.ui.framework.UIContext);
     public boolean key(mchorse.bbs_mod.ui.framework.UIContext);
     public boolean release(mchorse.bbs_mod.ui.framework.UIContext);
     public java.lang.Boolean startGizmo(mchorse.bbs_mod.ui.framework.UIContext, int);
-    public mchorse.bbs_mod.api.client.editor.FilmEditorTool();
-    public mchorse.bbs_mod.film.FilmTarget target(mchorse.bbs_mod.film.FilmTarget);
+    public mchorse.bbs_mod.api.client.editor.ProjectEditorTool();
+    public mchorse.bbs_mod.film.ProjectTarget target(mchorse.bbs_mod.film.ProjectTarget);
     public void renderTool(net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext);
     public void stopTool();
     public void updateTool(mchorse.bbs_mod.ui.framework.UIContext);
@@ -50,15 +50,6 @@ public class mchorse.bbs_mod.api.client.events.BBSClientReadyEvent {
     public mchorse.bbs_mod.api.client.events.BBSClientReadyEvent();
 }
 
-public class mchorse.bbs_mod.api.client.events.FilmEvents {
-    public mchorse.bbs_mod.api.client.events.FilmEvents();
-    public static final net.fabricmc.fabric.api.event.Event<mchorse.bbs_mod.api.client.events.FilmEvents$Created> CREATED;
-    public static final net.fabricmc.fabric.api.event.Event<mchorse.bbs_mod.api.client.events.FilmEvents$Render> RENDER_AFTER;
-    public static final net.fabricmc.fabric.api.event.Event<mchorse.bbs_mod.api.client.events.FilmEvents$Shutdown> SHUTDOWN;
-    public static final net.fabricmc.fabric.api.event.Event<mchorse.bbs_mod.api.client.events.FilmEvents$Tick> TICK_AFTER;
-    public static final net.fabricmc.fabric.api.event.Event<mchorse.bbs_mod.api.client.events.FilmEvents$Tick> TICK_BEFORE;
-}
-
 public class mchorse.bbs_mod.api.client.events.FormRenderEvents {
     public mchorse.bbs_mod.api.client.events.FormRenderEvents();
     public static final net.fabricmc.fabric.api.event.Event<mchorse.bbs_mod.api.client.events.FormRenderEvents$Render> AFTER;
@@ -68,6 +59,20 @@ public class mchorse.bbs_mod.api.client.events.FormRenderEvents {
 public class mchorse.bbs_mod.api.client.events.L10nReloadEvent {
     public final mchorse.bbs_mod.l10n.L10n l10n;
     public mchorse.bbs_mod.api.client.events.L10nReloadEvent(mchorse.bbs_mod.l10n.L10n);
+}
+
+public class mchorse.bbs_mod.api.client.events.ProjectEvents {
+    public mchorse.bbs_mod.api.client.events.ProjectEvents();
+    public static final net.fabricmc.fabric.api.event.Event<mchorse.bbs_mod.api.client.events.ProjectEvents$Created> CREATED;
+    public static final net.fabricmc.fabric.api.event.Event<mchorse.bbs_mod.api.client.events.ProjectEvents$Render> RENDER_AFTER;
+    public static final net.fabricmc.fabric.api.event.Event<mchorse.bbs_mod.api.client.events.ProjectEvents$Shutdown> SHUTDOWN;
+    public static final net.fabricmc.fabric.api.event.Event<mchorse.bbs_mod.api.client.events.ProjectEvents$Tick> TICK_AFTER;
+    public static final net.fabricmc.fabric.api.event.Event<mchorse.bbs_mod.api.client.events.ProjectEvents$Tick> TICK_BEFORE;
+}
+
+public class mchorse.bbs_mod.api.client.events.RegisterCharacterActionsEvent {
+    public mchorse.bbs_mod.api.client.events.RegisterCharacterActionsEvent();
+    public void register(java.util.function.BiFunction<mchorse.bbs_mod.ui.film.UIProjectPanel, java.util.function.Supplier<mchorse.bbs_mod.film.replays.Character>, mchorse.bbs_mod.ui.framework.elements.UIElement>);
 }
 
 public class mchorse.bbs_mod.api.client.events.RegisterClientSettingsEvent extends mchorse.bbs_mod.api.events.BaseRegisterSettingsEvent {
@@ -87,11 +92,6 @@ public class mchorse.bbs_mod.api.client.events.RegisterClipRenderersEvent {
 public class mchorse.bbs_mod.api.client.events.RegisterDashboardPanelsEvent {
     public final mchorse.bbs_mod.ui.dashboard.UIDashboard dashboard;
     public mchorse.bbs_mod.api.client.events.RegisterDashboardPanelsEvent(mchorse.bbs_mod.ui.dashboard.UIDashboard);
-}
-
-public class mchorse.bbs_mod.api.client.events.RegisterFilmToolsEvent {
-    public mchorse.bbs_mod.api.client.events.RegisterFilmToolsEvent();
-    public void register(java.util.function.Function<mchorse.bbs_mod.ui.film.controller.UIFilmController, mchorse.bbs_mod.api.client.editor.FilmEditorTool>);
 }
 
 public class mchorse.bbs_mod.api.client.events.RegisterFormEditorsEvent {
@@ -149,12 +149,12 @@ public class mchorse.bbs_mod.api.client.events.RegisterModelLoadersEvent {
 
 public class mchorse.bbs_mod.api.client.events.RegisterPreviewOverlaysEvent {
     public mchorse.bbs_mod.api.client.events.RegisterPreviewOverlaysEvent();
-    public void register(java.util.function.Function<mchorse.bbs_mod.ui.film.UIFilmPreview, mchorse.bbs_mod.ui.framework.elements.UIElement>);
+    public void register(java.util.function.Function<mchorse.bbs_mod.ui.film.UIProjectPreview, mchorse.bbs_mod.ui.framework.elements.UIElement>);
 }
 
-public class mchorse.bbs_mod.api.client.events.RegisterReplayActionsEvent {
-    public mchorse.bbs_mod.api.client.events.RegisterReplayActionsEvent();
-    public void register(java.util.function.BiFunction<mchorse.bbs_mod.ui.film.UIFilmPanel, java.util.function.Supplier<mchorse.bbs_mod.film.replays.Replay>, mchorse.bbs_mod.ui.framework.elements.UIElement>);
+public class mchorse.bbs_mod.api.client.events.RegisterProjectToolsEvent {
+    public mchorse.bbs_mod.api.client.events.RegisterProjectToolsEvent();
+    public void register(java.util.function.Function<mchorse.bbs_mod.ui.film.controller.UIProjectController, mchorse.bbs_mod.api.client.editor.ProjectEditorTool>);
 }
 
 public class mchorse.bbs_mod.api.client.events.RegisterTrackCategoriesEvent {
@@ -250,23 +250,6 @@ public final class mchorse.bbs_mod.api.client.editor.TrackCategory {
     public static final mchorse.bbs_mod.api.client.editor.TrackCategory REPLAY;
 }
 
-public final class mchorse.bbs_mod.api.client.events.FilmEditEvents {
-    public static final net.fabricmc.fabric.api.event.Event<mchorse.bbs_mod.api.client.events.FilmEditEvents$Changed> CHANGED;
-    public static void notifyChanges(java.util.List<mchorse.bbs_mod.settings.values.base.BaseValue>, mchorse.bbs_mod.api.client.events.FilmEditEvents$Cause);
-}
-
-public final class mchorse.bbs_mod.api.client.events.FilmEditEvents$Cause extends java.lang.Enum<mchorse.bbs_mod.api.client.events.FilmEditEvents$Cause> {
-    public static final mchorse.bbs_mod.api.client.events.FilmEditEvents$Cause EDIT;
-    public static final mchorse.bbs_mod.api.client.events.FilmEditEvents$Cause REDO;
-    public static final mchorse.bbs_mod.api.client.events.FilmEditEvents$Cause UNDO;
-    public static mchorse.bbs_mod.api.client.events.FilmEditEvents$Cause valueOf(java.lang.String);
-    public static mchorse.bbs_mod.api.client.events.FilmEditEvents$Cause[] values();
-}
-
-public final class mchorse.bbs_mod.api.client.events.FilmGizmoEvents {
-    public static final net.fabricmc.fabric.api.event.Event<mchorse.bbs_mod.api.client.events.FilmGizmoEvents$Draw> DRAW;
-}
-
 public final class mchorse.bbs_mod.api.client.events.FormPoseEvents {
     public static final net.fabricmc.fabric.api.event.Event<mchorse.bbs_mod.api.client.events.FormPoseEvents$ActorPrepare> ACTOR_BEFORE;
     public static final net.fabricmc.fabric.api.event.Event<mchorse.bbs_mod.api.client.events.FormPoseEvents$ChainClaim> CLAIM_CHAIN;
@@ -286,6 +269,23 @@ public final class mchorse.bbs_mod.api.client.events.FormPoseEvents$Pass extends
 
 public final class mchorse.bbs_mod.api.client.events.FormPreviewEvents {
     public static final net.fabricmc.fabric.api.event.Event<mchorse.bbs_mod.api.client.events.FormPreviewEvents$Overlay> OVERLAY;
+}
+
+public final class mchorse.bbs_mod.api.client.events.ProjectEditEvents {
+    public static final net.fabricmc.fabric.api.event.Event<mchorse.bbs_mod.api.client.events.ProjectEditEvents$Changed> CHANGED;
+    public static void notifyChanges(java.util.List<mchorse.bbs_mod.settings.values.base.BaseValue>, mchorse.bbs_mod.api.client.events.ProjectEditEvents$Cause);
+}
+
+public final class mchorse.bbs_mod.api.client.events.ProjectEditEvents$Cause extends java.lang.Enum<mchorse.bbs_mod.api.client.events.ProjectEditEvents$Cause> {
+    public static final mchorse.bbs_mod.api.client.events.ProjectEditEvents$Cause EDIT;
+    public static final mchorse.bbs_mod.api.client.events.ProjectEditEvents$Cause REDO;
+    public static final mchorse.bbs_mod.api.client.events.ProjectEditEvents$Cause UNDO;
+    public static mchorse.bbs_mod.api.client.events.ProjectEditEvents$Cause valueOf(java.lang.String);
+    public static mchorse.bbs_mod.api.client.events.ProjectEditEvents$Cause[] values();
+}
+
+public final class mchorse.bbs_mod.api.client.events.ProjectGizmoEvents {
+    public static final net.fabricmc.fabric.api.event.Event<mchorse.bbs_mod.api.client.events.ProjectGizmoEvents$Draw> DRAW;
 }
 
 public final class mchorse.bbs_mod.api.client.events.StructureRenderEvents {
@@ -333,32 +333,8 @@ public interface mchorse.bbs_mod.api.client.editor.FormEditorTool {
     public abstract org.joml.Matrix4f getGizmoOrigin(float, mchorse.bbs_mod.ui.framework.elements.input.drag.TransformSpace);
 }
 
-public interface mchorse.bbs_mod.api.client.events.FilmEditEvents$Changed {
-    public abstract void changed(mchorse.bbs_mod.film.Film, java.util.List<mchorse.bbs_mod.settings.values.base.BaseValue>, mchorse.bbs_mod.api.client.events.FilmEditEvents$Cause);
-}
-
-public interface mchorse.bbs_mod.api.client.events.FilmEvents$Created {
-    public abstract void onFilmCreated(mchorse.bbs_mod.film.BaseFilmController);
-}
-
-public interface mchorse.bbs_mod.api.client.events.FilmEvents$Render {
-    public abstract void onFilmRender(mchorse.bbs_mod.film.BaseFilmController, net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext);
-}
-
-public interface mchorse.bbs_mod.api.client.events.FilmEvents$Shutdown {
-    public abstract void onFilmShutdown(mchorse.bbs_mod.film.BaseFilmController);
-}
-
-public interface mchorse.bbs_mod.api.client.events.FilmEvents$Tick {
-    public abstract void onFilmTick(mchorse.bbs_mod.film.BaseFilmController, int);
-}
-
-public interface mchorse.bbs_mod.api.client.events.FilmGizmoEvents$Draw {
-    public abstract boolean draw(mchorse.bbs_mod.film.FilmControllerContext, mchorse.bbs_mod.ui.framework.elements.utils.StencilMap, net.minecraft.client.util.math.MatrixStack);
-}
-
 public interface mchorse.bbs_mod.api.client.events.FormPoseEvents$ActorPrepare {
-    public abstract void prepare(mchorse.bbs_mod.film.FilmControllerContext);
+    public abstract void prepare(mchorse.bbs_mod.film.ProjectControllerContext);
 }
 
 public interface mchorse.bbs_mod.api.client.events.FormPoseEvents$ChainClaim {
@@ -393,12 +369,36 @@ public interface mchorse.bbs_mod.api.client.events.FormRenderEvents$Render {
     public abstract void onFormRender(mchorse.bbs_mod.forms.forms.Form, mchorse.bbs_mod.forms.renderers.FormRenderingContext);
 }
 
+public interface mchorse.bbs_mod.api.client.events.ProjectEditEvents$Changed {
+    public abstract void changed(mchorse.bbs_mod.film.Project, java.util.List<mchorse.bbs_mod.settings.values.base.BaseValue>, mchorse.bbs_mod.api.client.events.ProjectEditEvents$Cause);
+}
+
+public interface mchorse.bbs_mod.api.client.events.ProjectEvents$Created {
+    public abstract void onFilmCreated(mchorse.bbs_mod.film.BaseProjectController);
+}
+
+public interface mchorse.bbs_mod.api.client.events.ProjectEvents$Render {
+    public abstract void onFilmRender(mchorse.bbs_mod.film.BaseProjectController, net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext);
+}
+
+public interface mchorse.bbs_mod.api.client.events.ProjectEvents$Shutdown {
+    public abstract void onFilmShutdown(mchorse.bbs_mod.film.BaseProjectController);
+}
+
+public interface mchorse.bbs_mod.api.client.events.ProjectEvents$Tick {
+    public abstract void onFilmTick(mchorse.bbs_mod.film.BaseProjectController, int);
+}
+
+public interface mchorse.bbs_mod.api.client.events.ProjectGizmoEvents$Draw {
+    public abstract boolean draw(mchorse.bbs_mod.film.ProjectControllerContext, mchorse.bbs_mod.ui.framework.elements.utils.StencilMap, net.minecraft.client.util.math.MatrixStack);
+}
+
 public interface mchorse.bbs_mod.api.client.events.StructureRenderEvents$Render {
     public abstract boolean render(mchorse.bbs_mod.forms.renderers.StructureFormRenderer, mchorse.bbs_mod.forms.forms.StructureForm, mchorse.bbs_mod.forms.structure.StructureRenderData, mchorse.bbs_mod.forms.renderers.FormRenderingContext);
 }
 
 public interface mchorse.bbs_mod.api.client.events.TimelineEvents$Overlay {
-    public abstract void render(mchorse.bbs_mod.film.Film, mchorse.bbs_mod.ui.framework.UIContext, mchorse.bbs_mod.ui.utils.Area, java.util.function.DoubleToIntFunction);
+    public abstract void render(mchorse.bbs_mod.film.Project, mchorse.bbs_mod.ui.framework.UIContext, mchorse.bbs_mod.ui.utils.Area, java.util.function.DoubleToIntFunction);
 }
 
 public interface mchorse.bbs_mod.api.events.ModelBlockEntityUpdateCallback {

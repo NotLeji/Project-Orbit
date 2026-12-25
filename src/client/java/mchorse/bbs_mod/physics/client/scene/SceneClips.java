@@ -23,7 +23,7 @@ import java.util.Set;
  */
 public final class SceneClips
 {
-    private final FilmScene scene;
+    private final ProjectScene scene;
 
     /**
      * Bone names a tear clip asked for that no ragdoll of the actor has, so the fact is reported
@@ -31,7 +31,7 @@ public final class SceneClips
      */
     private final Set<String> warnedTears = new HashSet<>(0);
 
-    public SceneClips(FilmScene scene)
+    public SceneClips(ProjectScene scene)
     {
         this.scene = scene;
     }

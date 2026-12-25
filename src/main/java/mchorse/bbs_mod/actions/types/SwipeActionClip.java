@@ -1,8 +1,8 @@
 package mchorse.bbs_mod.actions.types;
 
 import mchorse.bbs_mod.actions.SuperFakePlayer;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.utils.clips.Clip;
 import net.minecraft.entity.LivingEntity;
@@ -17,13 +17,13 @@ public class SwipeActionClip extends ActionClip
     }
 
     @Override
-    protected void applyClientAction(IEntity entity, Film film, Replay replay, int tick)
+    protected void applyClientAction(IEntity entity, Project film, Character replay, int tick)
     {
         entity.swingArm();
     }
 
     @Override
-    public void applyAction(LivingEntity actor, SuperFakePlayer player, Film film, Replay replay, int tick)
+    public void applyAction(LivingEntity actor, SuperFakePlayer player, Project film, Character replay, int tick)
     {
         super.applyAction(actor, player, film, replay, tick);
 

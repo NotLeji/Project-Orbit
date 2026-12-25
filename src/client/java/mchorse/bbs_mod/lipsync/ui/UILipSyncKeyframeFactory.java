@@ -13,7 +13,7 @@ import mchorse.bbs_mod.lipsync.bake.MouthRig;
 import mchorse.bbs_mod.lipsync.model.Language;
 import mchorse.bbs_mod.lipsync.model.Languages;
 import mchorse.bbs_mod.lipsync.phonemes.Viseme;
-import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
+import mchorse.bbs_mod.ui.film.replays.UICharactersEditor;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
@@ -153,7 +153,7 @@ public class UILipSyncKeyframeFactory extends UIKeyframeFactory<String>
 
     private void runAudioGenerate()
     {
-        UIReplaysEditor replaysEditor = this.findReplaysEditor();
+        UICharactersEditor replaysEditor = this.findReplaysEditor();
         UIKeyframeSheet sheet = this.findSheet();
 
         if (replaysEditor != null && sheet != null)
@@ -165,7 +165,7 @@ public class UILipSyncKeyframeFactory extends UIKeyframeFactory<String>
 
     private void runTextGenerate()
     {
-        UIReplaysEditor replaysEditor = this.findReplaysEditor();
+        UICharactersEditor replaysEditor = this.findReplaysEditor();
         UIKeyframeSheet sheet = this.findSheet();
 
         if (replaysEditor != null && sheet != null)
@@ -210,9 +210,9 @@ public class UILipSyncKeyframeFactory extends UIKeyframeFactory<String>
     }
 
 
-    private UIReplaysEditor findReplaysEditor()
+    private UICharactersEditor findReplaysEditor()
     {
-        return this.editor == null ? null : this.editor.getParent(UIReplaysEditor.class);
+        return this.editor == null ? null : this.editor.getParent(UICharactersEditor.class);
     }
 
 

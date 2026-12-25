@@ -12,7 +12,7 @@ import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
 import mchorse.bbs_mod.pov.data.HandBoneUtils;
 import mchorse.bbs_mod.settings.values.IValueListener;
-import mchorse.bbs_mod.ui.film.replays.UIReplaysEditorUtils;
+import mchorse.bbs_mod.ui.film.replays.UICharactersEditorUtils;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.input.UIPropTransform;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
@@ -167,7 +167,7 @@ public class UIPoseKeyframeFactory extends UIKeyframeFactory<Pose>
 
         public static void apply(UIKeyframes editor, Keyframe keyframe, Consumer<Pose> consumer)
         {
-            UIReplaysEditorUtils.forEachSelectedKeyframe(editor, keyframe, (selected) ->
+            UICharactersEditorUtils.forEachSelectedKeyframe(editor, keyframe, (selected) ->
             {
                 Pose pose = (Pose) selected.getValue();
 
@@ -371,7 +371,7 @@ public class UIPoseKeyframeFactory extends UIKeyframeFactory<Pose>
         {
             /* Film pose edits land on the selected keyframe(s) (not via a notifier callback),
              * so seal those to close the undo block — consecutive drags stay distinct. */
-            UIReplaysEditorUtils.forEachSelectedKeyframe(this.editor.editor, this.editor.keyframe,
+            UICharactersEditorUtils.forEachSelectedKeyframe(this.editor.editor, this.editor.keyframe,
                 (selected) -> selected.preNotify(IValueListener.FLAG_UNMERGEABLE));
         }
     }

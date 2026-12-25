@@ -4,7 +4,7 @@ import com.google.gson.JsonObject;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.FlawlessFrames;
-import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.film.VideoExportSession;
 import mchorse.bbs_mod.mcp.workspace.McpWorkspace;
 import mchorse.bbs_mod.utils.FFMpegUtils;
@@ -27,7 +27,7 @@ public class McpOffscreenVideoExporter
 
     private volatile boolean exporting = false;
     private String filmId = "";
-    private Film film;
+    private Project film;
     private int startTick;
     private int endTick;
     private int width;
@@ -110,7 +110,7 @@ public class McpOffscreenVideoExporter
     }
 
 
-    public synchronized JsonObject startExport(Film film, int startTick, int endTick, int width, int height, float fps, String requestedName)
+    public synchronized JsonObject startExport(Project film, int startTick, int endTick, int width, int height, float fps, String requestedName)
     {
         if (this.exporting)
         {

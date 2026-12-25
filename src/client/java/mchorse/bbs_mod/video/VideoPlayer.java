@@ -102,6 +102,11 @@ public class VideoPlayer
         return this.state == STATE_INVALID;
     }
 
+    public boolean hasFrame()
+    {
+        return this.texture != null;
+    }
+
     public float getDuration()
     {
         return this.duration;

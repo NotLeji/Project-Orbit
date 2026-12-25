@@ -5,6 +5,7 @@ import net.minecraft.block.ChestBlock;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.entity.ChestBlockEntity;
 import net.minecraft.block.entity.EnderChestBlockEntity;
+import net.minecraft.block.entity.ShulkerBoxBlockEntity;
 import net.minecraft.block.enums.ChestType;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvent;
@@ -39,7 +40,7 @@ public class ContainerLid
     {
         BlockEntity entity = world.getBlockEntity(pos);
 
-        return entity instanceof ChestBlockEntity || entity instanceof EnderChestBlockEntity;
+        return entity instanceof ChestBlockEntity || entity instanceof EnderChestBlockEntity || entity instanceof ShulkerBoxBlockEntity;
     }
 
     public static void setOpen(World world, BlockPos pos, boolean open)
@@ -71,6 +72,13 @@ public class ContainerLid
 
             world.addSyncedBlockEvent(pos, state.getBlock(), VIEWER_COUNT, open ? 1 : 0);
             playSound(world, pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D, open ? SoundEvents.BLOCK_ENDER_CHEST_OPEN : SoundEvents.BLOCK_ENDER_CHEST_CLOSE);
+        }
+        else if (entity instanceof ShulkerBoxBlockEntity)
+        {
+            BlockState state = world.getBlockState(pos);
+
+            world.addSyncedBlockEvent(pos, state.getBlock(), VIEWER_COUNT, open ? 1 : 0);
+            playSound(world, pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D, open ? SoundEvents.BLOCK_SHULKER_BOX_OPEN : SoundEvents.BLOCK_SHULKER_BOX_CLOSE);
         }
     }
 

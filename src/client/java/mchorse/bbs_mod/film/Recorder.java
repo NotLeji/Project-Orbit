@@ -6,7 +6,7 @@ import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.camera.utils.TimeUtils;
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.entities.MCEntity;
 import mchorse.bbs_mod.forms.forms.Form;
@@ -42,14 +42,14 @@ import org.slf4j.Logger;
 import java.util.ArrayList;
 import java.util.List;
 
-public class Recorder extends WorldFilmController
+public class Recorder extends WorldProjectController
 {
     private static final Logger LOGGER = LogUtils.getLogger();
 
-    public ReplayKeyframes keyframes = new ReplayKeyframes("keyframes");
+    public CharacterKeyframes keyframes = new CharacterKeyframes("keyframes");
 
     /**
-     * Mobs captured within {@link Film#mobRecordingRadius} when recording started.
+     * Mobs captured within {@link Project#mobRecordingRadius} when recording started.
      * Their base attributes are recorded each tick and turned into replays on stop.
      */
     public final List<RecordedMob> mobs = new ArrayList<>();
@@ -143,7 +143,7 @@ public class Recorder extends WorldFilmController
         vector.mul(matrix);
     }
 
-    public Recorder(Film film, Form form, int replayId, int tick)
+    public Recorder(Project film, Form form, int replayId, int tick)
     {
         super(film);
 
@@ -308,7 +308,7 @@ public class Recorder extends WorldFilmController
 
     /**
      * Snapshot every living entity (except the recording player) within
-     * {@link Film#mobRecordingRadius} into {@link #mobs}. A radius of {@code 0} disables it.
+     * {@link Project#mobRecordingRadius} into {@link #mobs}. A radius of {@code 0} disables it.
      */
     private void captureMobs(ClientPlayerEntity player)
     {
@@ -352,7 +352,7 @@ public class Recorder extends WorldFilmController
     {
         public final MobForm form;
         public final MCEntity entity;
-        public final ReplayKeyframes keyframes = new ReplayKeyframes("keyframes");
+        public final CharacterKeyframes keyframes = new CharacterKeyframes("keyframes");
 
         public RecordedMob(MobForm form, Entity mcEntity)
         {

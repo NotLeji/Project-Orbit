@@ -26,7 +26,7 @@ public class LookTrack
      * Looks up or lazily attaches the look yaw channel on the given keyframes instance.
      */
     @SuppressWarnings("unchecked")
-    public static KeyframeChannel<Double> getOrCreateLookYaw(ReplayKeyframes keyframes)
+    public static KeyframeChannel<Double> getOrCreateLookYaw(CharacterKeyframes keyframes)
     {
         if (keyframes == null)
         {
@@ -52,7 +52,7 @@ public class LookTrack
      * Looks up or lazily attaches the look pitch channel on the given keyframes instance.
      */
     @SuppressWarnings("unchecked")
-    public static KeyframeChannel<Double> getOrCreateLookPitch(ReplayKeyframes keyframes)
+    public static KeyframeChannel<Double> getOrCreateLookPitch(CharacterKeyframes keyframes)
     {
         if (keyframes == null)
         {
@@ -78,7 +78,7 @@ public class LookTrack
      * Looks up or lazily attaches the keyframeable live look-at target channel.
      */
     @SuppressWarnings("unchecked")
-    public static KeyframeChannel<LookAtTarget> getOrCreateLookAt(ReplayKeyframes keyframes)
+    public static KeyframeChannel<LookAtTarget> getOrCreateLookAt(CharacterKeyframes keyframes)
     {
         if (keyframes == null)
         {
@@ -103,7 +103,7 @@ public class LookTrack
     /**
      * Checks if the given keyframes instance contains any look keyframes.
      */
-    public static boolean hasLookKeys(ReplayKeyframes keyframes)
+    public static boolean hasLookKeys(CharacterKeyframes keyframes)
     {
         if (keyframes == null)
         {
@@ -134,14 +134,14 @@ public class LookTrack
      * Applies look delta offsets to the entity's current and previous rotations.
      * Offsets entity rotation on top of base pose keyframes.
      */
-    public static void applyLookDelta(ReplayKeyframes keyframes, float tick, IEntity entity, List<String> groups)
+    public static void applyLookDelta(CharacterKeyframes keyframes, float tick, IEntity entity, List<String> groups)
     {
         if (keyframes == null || entity == null)
         {
             return;
         }
 
-        boolean rotationEnabled = groups == null || groups.isEmpty() || !groups.contains(ReplayKeyframes.GROUP_ROTATION);
+        boolean rotationEnabled = groups == null || groups.isEmpty() || !groups.contains(CharacterKeyframes.GROUP_ROTATION);
 
         if (!rotationEnabled)
         {
@@ -182,7 +182,7 @@ public class LookTrack
      * without altering any base rotation keyframes.
      */
     @SuppressWarnings("unchecked")
-    public static void applyLiveLookAt(Replay replay, List<Replay> replays, float filmTick, IEntity entity, List<String> groups)
+    public static void applyLiveLookAt(Character replay, List<Character> replays, float filmTick, IEntity entity, List<String> groups)
     {
         if (replay == null || replay.keyframes == null || entity == null || replays == null || replays.isEmpty())
         {
@@ -199,7 +199,7 @@ public class LookTrack
     /**
      * Evaluates the live keyframeable look-at channel against a map of replay keyframes.
      */
-    public static void applyLiveLookAt(ReplayKeyframes keyframes, Map<String, ReplayKeyframes> targets, float filmTick, IEntity entity, List<String> groups)
+    public static void applyLiveLookAt(CharacterKeyframes keyframes, Map<String, CharacterKeyframes> targets, float filmTick, IEntity entity, List<String> groups)
     {
         if (keyframes == null || entity == null || targets == null || targets.isEmpty())
         {
@@ -208,7 +208,7 @@ public class LookTrack
 
         applyLiveLookAt(keyframes, filmTick, filmTick - 1F, (id) ->
         {
-            ReplayKeyframes target = targets.get(id);
+            CharacterKeyframes target = targets.get(id);
 
             return target == null || target == keyframes ? null : new ResolvedTarget(null, target);
         }, filmTick, entity, groups);
@@ -216,9 +216,9 @@ public class LookTrack
 
 
     @SuppressWarnings("unchecked")
-    private static void applyLiveLookAt(ReplayKeyframes keyframes, float currentTick, float prevTick, TargetLookup targetLookup, float filmTick, IEntity entity, List<String> groups)
+    private static void applyLiveLookAt(CharacterKeyframes keyframes, float currentTick, float prevTick, TargetLookup targetLookup, float filmTick, IEntity entity, List<String> groups)
     {
-        boolean rotationEnabled = groups == null || groups.isEmpty() || !groups.contains(ReplayKeyframes.GROUP_ROTATION);
+        boolean rotationEnabled = groups == null || groups.isEmpty() || !groups.contains(CharacterKeyframes.GROUP_ROTATION);
 
         if (!rotationEnabled)
         {
@@ -264,7 +264,7 @@ public class LookTrack
         entity.setPrevBodyYaw((float) (prevRot[2] + additivePrevYaw));
         entity.setPrevPitch((float) (prevRot[3] + additivePrevPitch));
     }
-    private static double getChannelDelta(ReplayKeyframes keyframes, String id, float tick)
+    private static double getChannelDelta(CharacterKeyframes keyframes, String id, float tick)
     {
         BaseValue val = keyframes.get(id);
 
@@ -277,7 +277,7 @@ public class LookTrack
     }
 
 
-    private static double[] resolveRotation(ReplayKeyframes source, float sourceTick, TargetLookup targetLookup, float filmTick, LookAtTarget targetState, double baseYaw, double baseHeadYaw, double baseBodyYaw, double basePitch)
+    private static double[] resolveRotation(CharacterKeyframes source, float sourceTick, TargetLookup targetLookup, float filmTick, LookAtTarget targetState, double baseYaw, double baseHeadYaw, double baseBodyYaw, double basePitch)
     {
         if (targetState == null)
         {
@@ -302,7 +302,7 @@ public class LookTrack
     }
 
 
-    private static double[] resolveSingleTarget(ReplayKeyframes source, float sourceTick, TargetLookup targetLookup, float filmTick, LookAtTarget state, double baseYaw, double baseHeadYaw, double baseBodyYaw, double basePitch)
+    private static double[] resolveSingleTarget(CharacterKeyframes source, float sourceTick, TargetLookup targetLookup, float filmTick, LookAtTarget state, double baseYaw, double baseHeadYaw, double baseBodyYaw, double basePitch)
     {
         if (state == null || !state.hasTarget())
         {
@@ -360,14 +360,14 @@ public class LookTrack
     }
 
 
-    private static ResolvedTarget findReplayById(List<Replay> replays, String id)
+    private static ResolvedTarget findReplayById(List<Character> replays, String id)
     {
         if (id == null || id.isEmpty())
         {
             return null;
         }
 
-        for (Replay candidate : replays)
+        for (Character candidate : replays)
         {
             if (candidate != null && id.equals(candidate.getId()) && candidate.keyframes != null)
             {
@@ -386,7 +386,7 @@ public class LookTrack
     }
 
 
-    private record ResolvedTarget(Replay replay, ReplayKeyframes keyframes)
+    private record ResolvedTarget(Character replay, CharacterKeyframes keyframes)
     {}
 
 

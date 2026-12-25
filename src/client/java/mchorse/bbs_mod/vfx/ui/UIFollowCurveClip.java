@@ -3,11 +3,11 @@ package mchorse.bbs_mod.vfx.ui;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
 import mchorse.bbs_mod.ui.film.UIClipsPanel;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
 import mchorse.bbs_mod.ui.film.clips.UIClip;
 import mchorse.bbs_mod.ui.film.clips.modules.UIPointModule;
-import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
-import mchorse.bbs_mod.ui.film.utils.keyframes.UIFilmKeyframes;
+import mchorse.bbs_mod.ui.film.replays.UICharactersEditor;
+import mchorse.bbs_mod.ui.film.utils.keyframes.UIProjectKeyframes;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeEditor;
@@ -43,7 +43,7 @@ public class UIFollowCurveClip extends UIClip<FollowCurveClip>
 
         this.selector = VfxUI.tip(new UIButton(IKey.constant("Curve actor"), (b) ->
         {
-            UIFilmPanel panel = this.getParent(UIFilmPanel.class);
+            UIProjectPanel panel = this.getParent(UIProjectPanel.class);
 
             if (panel != null)
             {
@@ -58,9 +58,9 @@ public class UIFollowCurveClip extends UIClip<FollowCurveClip>
             "World-space XYZ camera offset from the curve point");
 
         /* Keyframe editor for the along-curve offset (embedded into the timeline area on Edit). */
-        this.keyframes = new UIKeyframeEditor((consumer) -> new UIFilmKeyframes(this.editor, consumer));
+        this.keyframes = new UIKeyframeEditor((consumer) -> new UIProjectKeyframes(this.editor, consumer));
         this.keyframes.view.rulerRenderer((context) ->
-            UIReplaysEditor.renderRuler(context, this.keyframes.view, (UIClipsPanel) this.editor,
+            UICharactersEditor.renderRuler(context, this.keyframes.view, (UIClipsPanel) this.editor,
                 (Clips) this.clip.getParent(), this.clip.tick.get()));
         this.keyframes.view.single().duration(() -> this.clip.duration.get());
         this.keyframes.setUndoId("bbs_follow_curve_progress");

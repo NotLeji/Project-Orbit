@@ -10,7 +10,7 @@ import mchorse.bbs_mod.cubic.IModel;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCacheEntry;
 import mchorse.bbs_mod.utils.StringUtils;
-import mchorse.bbs_mod.physics.client.scene.FilmScene;
+import mchorse.bbs_mod.physics.client.scene.ProjectScene;
 import mchorse.bbs_mod.physics.engine.PhysicsMath;
 import mchorse.bbs_mod.physics.ragdoll.RagdollJoint;
 import mchorse.bbs_mod.physics.ragdoll.RagdollJointKind;
@@ -59,7 +59,7 @@ public final class RagdollJoints
      * @param scene      the scene, for the origin every point handed to Jolt is measured from
      */
     public static Built build(RagdollJoint joint, String bone, String bonePath, String parentBone, String parentPath,
-        String formPath, IModel model, MatrixCache matrices, Matrix4f actorWorld, FilmScene scene, float friction)
+        String formPath, IModel model, MatrixCache matrices, Matrix4f actorWorld, ProjectScene scene, float friction)
     {
         MatrixCacheEntry entry = matrices.get(bonePath);
 

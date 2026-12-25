@@ -1,8 +1,8 @@
 package mchorse.bbs_mod.pov.camera;
 
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
@@ -10,8 +10,8 @@ import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.pov.data.RecordedHudData;
 import mchorse.bbs_mod.pov.hud.PovHudRenderer;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.film.controller.UIFilmController;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
+import mchorse.bbs_mod.ui.film.controller.UIProjectController;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.utils.interps.Lerps;
 import org.joml.Vector3d;
@@ -45,7 +45,7 @@ public class PovFirstPersonModel
     /**
      * Returns whether {@code clip} enables First-Person Model for {@code replay} without being hidden by Spectator mode.
      */
-    public static boolean isFirstPersonModelActive(PovClip clip, float relativeTick, Replay replay, float exactTick)
+    public static boolean isFirstPersonModelActive(PovClip clip, float relativeTick, Character replay, float exactTick)
     {
         return isFirstPersonModelActive(clip, relativeTick)
             && !PovHudRenderer.isSpectatorMode(clip, relativeTick, replay, exactTick);
@@ -62,7 +62,7 @@ public class PovFirstPersonModel
     }
 
 
-    private static int getCurrentPovMode(UIFilmController controller)
+    private static int getCurrentPovMode(UIProjectController controller)
     {
         return BBSRendering.isRenderingWorld() ? controller.getRenderPovMode() : controller.getPovMode();
     }
@@ -71,7 +71,7 @@ public class PovFirstPersonModel
     /**
      * Resolves the applicable {@link PovClip} for {@code replay} in editor {@code CAMERA_MODE_CAMERA} or {@code CAMERA_MODE_POV}.
      */
-    public static PovClip resolveActiveEditorClip(UIFilmPanel filmPanel, Film film, Replay replay, float cursor)
+    public static PovClip resolveActiveEditorClip(UIProjectPanel filmPanel, Project film, Character replay, float cursor)
     {
         if (filmPanel == null || film == null)
         {
@@ -81,14 +81,14 @@ public class PovFirstPersonModel
         int mode = getCurrentPovMode(filmPanel.getController());
         int intCursor = (int) Math.floor(cursor);
 
-        if (mode == UIFilmController.CAMERA_MODE_CAMERA)
+        if (mode == UIProjectController.CAMERA_MODE_CAMERA)
         {
             PovClip active = PovCameraClips.getActivePovClip(film.camera, intCursor);
 
             return active != null && PovCameraClips.resolveReplay(film, active) == replay ? active : null;
         }
 
-        if (mode == UIFilmController.CAMERA_MODE_POV)
+        if (mode == UIProjectController.CAMERA_MODE_POV)
         {
             PovClip active = PovCameraClips.getActivePovClip(film.camera, intCursor);
 
@@ -99,7 +99,7 @@ public class PovFirstPersonModel
 
             if (active != null)
             {
-                Replay target = PovCameraClips.resolveReplay(film, active);
+                Character target = PovCameraClips.resolveReplay(film, active);
 
                 if (target != null && target != replay)
                 {
@@ -130,18 +130,18 @@ public class PovFirstPersonModel
             return isFirstPersonModelActive(playback.povClip, rel, playback.replay, exactTick);
         }
 
-        if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIFilmPanel filmPanel && filmPanel.isVisible())
+        if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIProjectPanel filmPanel && filmPanel.isVisible())
         {
-            Film film = filmPanel.getData();
+            Project film = filmPanel.getData();
             int mode = getCurrentPovMode(filmPanel.getController());
 
-            if (film == null || (mode != UIFilmController.CAMERA_MODE_POV && mode != UIFilmController.CAMERA_MODE_CAMERA))
+            if (film == null || (mode != UIProjectController.CAMERA_MODE_POV && mode != UIProjectController.CAMERA_MODE_CAMERA))
             {
                 return false;
             }
 
             float cursor = PovPlaybackContext.getRunnerCursor(filmPanel.getRunner(), tickDelta);
-            Replay replay = mode == UIFilmController.CAMERA_MODE_POV
+            Character replay = mode == UIProjectController.CAMERA_MODE_POV
                 ? (filmPanel.replayEditor != null ? filmPanel.replayEditor.getReplay() : film.getFirstPersonReplay())
                 : PovCameraClips.resolveReplay(film, PovCameraClips.getActivePovClip(film.camera, (int) Math.floor(cursor)));
             PovClip active = resolveActiveEditorClip(filmPanel, film, replay, cursor);
@@ -210,7 +210,7 @@ public class PovFirstPersonModel
     /**
      * Checks whether the current camera pass belongs to world film playback (not Iris shadow map/external spectator).
      */
-    public static boolean isPlaybackHiddenOrFirstPerson(Replay replay)
+    public static boolean isPlaybackHiddenOrFirstPerson(Character replay)
     {
         PovPlaybackContext playback = PovPlaybackContext.getActive();
 

@@ -57,6 +57,51 @@ public class VideoFormRenderer extends BillboardFormRenderer<VideoForm>
         }
     }
 
+    /**
+     * Returns whether the preview thumbnail has a decoded frame ready (or cannot decode one).
+     * Kicks off the non-blocking first-frame seek when the video has not been probed yet.
+     */
+    public boolean isPreviewReady()
+    {
+        Link link = this.form.video.get();
+
+        if (link == null)
+        {
+            return true;
+        }
+
+        VideoPlayer player = BBSModClient.getVideos().getPlayer(this.uiPlayerKey, link);
+
+        if (player == null || player.isInvalid())
+        {
+            return true;
+        }
+
+        if (player.hasFrame())
+        {
+            return true;
+        }
+
+        if (!BBSModClient.getVideoRecorder().isRecording())
+        {
+            float time = this.form.videoOffset.get();
+
+            if (this.form.loop.get() && player.getDuration() > 0F)
+            {
+                time = time % player.getDuration();
+
+                if (time < 0F)
+                {
+                    time += player.getDuration();
+                }
+            }
+
+            player.getFrame(time);
+        }
+
+        return player.hasFrame();
+    }
+
     @Override
     protected Texture getTexture()
     {

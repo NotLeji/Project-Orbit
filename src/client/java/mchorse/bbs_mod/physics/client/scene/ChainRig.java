@@ -208,7 +208,7 @@ public class ChainRig implements SceneRig
      *
      * @param group a collision group id no other strand or actor in the scene uses
      */
-    public static ChainRig build(PhysicsWorld physics, ChainForm form, String path, MatrixCache matrices, Matrix4f actorWorld, FilmScene scene, int group)
+    public static ChainRig build(PhysicsWorld physics, ChainForm form, String path, MatrixCache matrices, Matrix4f actorWorld, ProjectScene scene, int group)
     {
         MatrixCacheEntry entry = matrices == null ? null : matrices.get(path);
 
@@ -289,7 +289,7 @@ public class ChainRig implements SceneRig
     }
 
 
-    private static Body[] createSegments(PhysicsWorld physics, ChainForm form, FilmScene scene, int group, Matrix4f formWorld, Quaternionf formRotation, int segments, float segmentLength, float radius, float segmentMass, boolean kinematic, GroupFilterTable filter, int[] ids, int[] channels)
+    private static Body[] createSegments(PhysicsWorld physics, ChainForm form, ProjectScene scene, int group, Matrix4f formWorld, Quaternionf formRotation, int segments, float segmentLength, float radius, float segmentMass, boolean kinematic, GroupFilterTable filter, int[] ids, int[] channels)
     {
         BodyInterface bodies = physics.getBodies();
         Body[] built = new Body[segments];
@@ -352,7 +352,7 @@ public class ChainRig implements SceneRig
     }
 
 
-    private static Body createGhostPin(PhysicsWorld physics, BodyInterface bodies, Vector3f position, Quaternionf rotation, FilmScene scene)
+    private static Body createGhostPin(PhysicsWorld physics, BodyInterface bodies, Vector3f position, Quaternionf rotation, ProjectScene scene)
     {
         Quat quat = rotation == null
             ? Quat.sIdentity()
@@ -376,7 +376,7 @@ public class ChainRig implements SceneRig
      * @param index where this joint sits along the strand, the top one being 0 — the spring softens
      *              towards the tip, see {@link PhysicsJoints#tune}
      */
-    private static SwingTwistConstraint cone(PhysicsWorld physics, Body parent, Body child, Vector3f at, Vector3f down, Vector3f plane, FilmScene scene, float stiffness, float damping, int index, int count)
+    private static SwingTwistConstraint cone(PhysicsWorld physics, Body parent, Body child, Vector3f at, Vector3f down, Vector3f plane, ProjectScene scene, float stiffness, float damping, int index, int count)
     {
         SwingTwistConstraintSettings settings = new SwingTwistConstraintSettings();
 
@@ -462,7 +462,7 @@ public class ChainRig implements SceneRig
         this.move.setDeltaTime(update.physics.getDeltaTime());
 
         PhysicsWorld physics = update.physics;
-        FilmScene scene = update.scene;
+        ProjectScene scene = update.scene;
         boolean reset = update.reset;
         this.captureFrame(update);
         Attach attach = scene.resolveAttach(this.form);
@@ -608,7 +608,7 @@ public class ChainRig implements SceneRig
         }
     }
 
-    private void applyAttach(PhysicsWorld physics, FilmScene scene, Attach attach)
+    private void applyAttach(PhysicsWorld physics, ProjectScene scene, Attach attach)
     {
         BodyInterface bodies = physics.getBodies();
 
@@ -846,7 +846,7 @@ public class ChainRig implements SceneRig
      * everywhere (§6): playback evaluates no poses.
      */
     @Override
-    public void record(PhysicsWorld physics, FilmScene scene, PhysicsCache cache, int tick)
+    public void record(PhysicsWorld physics, ProjectScene scene, PhysicsCache cache, int tick)
     {
         BodyInterface bodies = physics.getBodies();
 

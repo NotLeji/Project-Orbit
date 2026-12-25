@@ -1,9 +1,9 @@
 package mchorse.bbs_mod.actions.types;
 
 import mchorse.bbs_mod.actions.SuperFakePlayer;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.forms.entities.EntityState;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
@@ -27,7 +27,7 @@ public abstract class ActionClip extends Clip
         return false;
     }
 
-    public final void applyClient(IEntity entity, Film film, Replay replay, int tick)
+    public final void applyClient(IEntity entity, Project film, Character replay, int tick)
     {
         if (!this.enabled.get())
         {
@@ -51,13 +51,13 @@ public abstract class ActionClip extends Clip
         }
     }
 
-    public void applyClientRange(IEntity entity, Film film, Replay replay, int tick)
+    public void applyClientRange(IEntity entity, Project film, Character replay, int tick)
     {}
 
-    protected void applyClientAction(IEntity entity, Film film, Replay replay, int tick)
+    protected void applyClientAction(IEntity entity, Project film, Character replay, int tick)
     {}
 
-    public final void apply(LivingEntity actor, SuperFakePlayer player, Film film, Replay replay, int tick)
+    public final void apply(LivingEntity actor, SuperFakePlayer player, Project film, Character replay, int tick)
     {
         if (!this.enabled.get())
         {
@@ -82,7 +82,7 @@ public abstract class ActionClip extends Clip
         }
     }
 
-    public void applyAction(LivingEntity actor, SuperFakePlayer player, Film film, Replay replay, int tick)
+    public void applyAction(LivingEntity actor, SuperFakePlayer player, Project film, Character replay, int tick)
     {}
 
     /**
@@ -92,22 +92,22 @@ public abstract class ActionClip extends Clip
      * saying so here, so the state ends when the clip does however the film
      * arrived at that tick.
      */
-    public void applyRange(LivingEntity actor, SuperFakePlayer player, Film film, Replay replay, int tick)
+    public void applyRange(LivingEntity actor, SuperFakePlayer player, Project film, Character replay, int tick)
     {}
 
-    public static Vector3d resolveActionPosition(ReplayKeyframes keyframes, boolean relative, Vector3d origin, int tick)
+    public static Vector3d resolveActionPosition(CharacterKeyframes keyframes, boolean relative, Vector3d origin, int tick)
     {
         double x = keyframes.x.interpolate(tick);
         double y = keyframes.y.interpolate(tick);
         double z = keyframes.z.interpolate(tick);
 
-        return Replay.applyRelativeOrigin(relative, origin, new Vector3d(x, y, z));
+        return Character.applyRelativeOrigin(relative, origin, new Vector3d(x, y, z));
     }
 
 
-    protected void applyPositionRotation(SuperFakePlayer player, Replay replay, int tick)
+    protected void applyPositionRotation(SuperFakePlayer player, Character replay, int tick)
     {
-        ReplayKeyframes keyframes = replay.keyframes;
+        CharacterKeyframes keyframes = replay.keyframes;
         boolean sneaking = EntityState.isOn(keyframes.state(EntityState.SNEAKING).interpolate(tick));
         boolean swimming = EntityState.isOn(keyframes.state(EntityState.SWIMMING).interpolate(tick));
         boolean gliding = EntityState.isOn(keyframes.state(EntityState.GLIDING).interpolate(tick));

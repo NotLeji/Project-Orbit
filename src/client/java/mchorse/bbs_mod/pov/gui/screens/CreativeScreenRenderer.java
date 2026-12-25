@@ -1,7 +1,7 @@
 package mchorse.bbs_mod.pov.gui.screens;
 
-import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.Character;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.pov.actions.GuiPovActionClip;
 import mchorse.bbs_mod.pov.actions.gui.GuiSlotChannels;
 import mchorse.bbs_mod.pov.actions.gui.GuiSlotSchema;
@@ -37,7 +37,7 @@ public final class CreativeScreenRenderer
     /**
      * Renders the active creative inventory screen, paged category tabs, special tabs, and body slots.
      */
-    public static void render(DrawContext drawContext, MinecraftClient mc, Replay replay, ReplayKeyframes keyframes,
+    public static void render(DrawContext drawContext, MinecraftClient mc, Character replay, CharacterKeyframes keyframes,
         GuiPovActionClip clip, float relTick, float exactTick, GuiSlotSchema schema,
         Map<Integer, ItemStack> containerSlots, int guiX, int guiY,
         float cursorScreenX, float cursorScreenY, GuiSlotDragPreview.DragState dragState, ItemStack dragPreviewStack)
@@ -211,8 +211,8 @@ public final class CreativeScreenRenderer
     }
 
 
-    private static void renderSurvivalTab(DrawContext drawContext, MinecraftClient mc, Replay replay,
-        ReplayKeyframes keyframes, float exactTick, int guiX, int guiY, float cursorScreenX, float cursorScreenY,
+    private static void renderSurvivalTab(DrawContext drawContext, MinecraftClient mc, Character replay,
+        CharacterKeyframes keyframes, float exactTick, int guiX, int guiY, float cursorScreenX, float cursorScreenY,
         GuiSlotDragPreview.DragState dragState, ItemStack dragPreviewStack)
     {
         GuiEntityPreviewRenderer.renderPlayerPreview(drawContext, mc, replay, exactTick, guiX + 73, guiY + 6, guiX + 105, guiY + 49, 20, cursorScreenX, cursorScreenY);
@@ -235,7 +235,7 @@ public final class CreativeScreenRenderer
     }
 
 
-    private static void renderHotbarOnly(DrawContext drawContext, MinecraftClient mc, ReplayKeyframes keyframes,
+    private static void renderHotbarOnly(DrawContext drawContext, MinecraftClient mc, CharacterKeyframes keyframes,
         float exactTick, GuiSlotSchema schema, int guiX, int guiY,
         GuiSlotDragPreview.DragState dragState, ItemStack dragPreviewStack)
     {
@@ -247,7 +247,7 @@ public final class CreativeScreenRenderer
         int invX = guiX + schema.playerInvX();
         int hotbarY = guiY + schema.hotbarY();
 
-        for (int col = 0; col < ReplayKeyframes.HOTBAR_SIZE; col++)
+        for (int col = 0; col < CharacterKeyframes.HOTBAR_SIZE; col++)
         {
             ItemStack stack = keyframes.hotbar.get(col).isEmpty() ? ItemStack.EMPTY : keyframes.hotbar.get(col).interpolate(exactTick, ItemStack.EMPTY);
 

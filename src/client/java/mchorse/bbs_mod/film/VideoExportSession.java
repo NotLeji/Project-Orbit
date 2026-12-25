@@ -561,7 +561,7 @@ public abstract class VideoExportSession
      * Resolve {@link BBSSettings#videoExportFilenameFormat} against {@code film} (or
      * {@code fallbackId} when the film has no id) and append " (n)" on collisions.
      */
-    protected final String resolveFilmMovieName(Film film, String fallbackId)
+    protected final String resolveFilmMovieName(Project film, String fallbackId)
     {
         String filmName = film != null && film.getId() != null && !film.getId().isEmpty()
             ? film.getId()

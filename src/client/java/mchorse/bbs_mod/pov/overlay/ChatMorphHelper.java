@@ -1,7 +1,7 @@
 package mchorse.bbs_mod.pov.overlay;
 
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.MobForm;
 import mchorse.bbs_mod.forms.forms.ModelForm;
@@ -19,13 +19,13 @@ public class ChatMorphHelper
     /**
      * Collects distinct display/actor names from all enabled replays in {@code film}.
      */
-    public static List<String> collectActorNames(Film film)
+    public static List<String> collectActorNames(Project film)
     {
         Set<String> names = new LinkedHashSet<>();
 
         if (film != null)
         {
-            for (Replay replay : film.replays.getList())
+            for (Character replay : film.replays.getList())
             {
                 if (!replay.enabled.get())
                 {
@@ -49,7 +49,7 @@ public class ChatMorphHelper
      * Resolves a clean actor/morph name for {@code replay}, prioritizing {@code nameTag},
      * then {@code label} (ignoring raw model/resource paths such as {@code "player/steve"}).
      */
-    public static String resolveActorName(Replay replay)
+    public static String resolveActorName(Character replay)
     {
         if (replay == null)
         {

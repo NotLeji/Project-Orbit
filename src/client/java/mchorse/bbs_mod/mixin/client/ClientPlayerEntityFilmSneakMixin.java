@@ -1,6 +1,6 @@
 package mchorse.bbs_mod.mixin.client;
 
-import mchorse.bbs_mod.film.FilmPlayerPose;
+import mchorse.bbs_mod.film.ProjectPlayerPose;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.EntityPose;
 import org.spongepowered.asm.mixin.Mixin;
@@ -15,7 +15,7 @@ public class ClientPlayerEntityFilmSneakMixin
     @Inject(method = "isSneaking", at = @At("HEAD"), cancellable = true)
     private void bbsFilmIsSneaking(CallbackInfoReturnable<Boolean> info)
     {
-        FilmPlayerPose pose = FilmPlayerPose.get(((ClientPlayerEntity) (Object) this).getId());
+        ProjectPlayerPose pose = ProjectPlayerPose.get(((ClientPlayerEntity) (Object) this).getId());
 
         if (pose != null)
         {
@@ -26,7 +26,7 @@ public class ClientPlayerEntityFilmSneakMixin
     @Inject(method = "isInSneakingPose", at = @At("HEAD"), cancellable = true)
     private void bbsFilmIsInSneakingPose(CallbackInfoReturnable<Boolean> info)
     {
-        FilmPlayerPose pose = FilmPlayerPose.get(((ClientPlayerEntity) (Object) this).getId());
+        ProjectPlayerPose pose = ProjectPlayerPose.get(((ClientPlayerEntity) (Object) this).getId());
 
         if (pose != null)
         {

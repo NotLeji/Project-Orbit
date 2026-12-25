@@ -82,7 +82,7 @@ public class BoneRig implements SceneRig
      *                 sets of shapes were cut from one skeleton and overlap wherever bones join,
      *                 and a kinematic body cannot give way (see {@link ActorCollisionGroup})
      */
-    public static BoneRig build(PhysicsWorld physics, Form root, MatrixCache matrices, FilmScene scene, List<CollisionCollector.Piece> pieces, ActorCollisionGroup group)
+    public static BoneRig build(PhysicsWorld physics, Form root, MatrixCache matrices, ProjectScene scene, List<CollisionCollector.Piece> pieces, ActorCollisionGroup group)
     {
         if (root == null)
         {
@@ -159,7 +159,7 @@ public class BoneRig implements SceneRig
             return;
         }
 
-        FilmScene scene = update.scene;
+        ProjectScene scene = update.scene;
         Matrix4f actorWorld = update.actorWorld;
         boolean place = update.reset;
         BodyInterface bodies = update.physics.getBodies();

@@ -2,7 +2,7 @@ package mchorse.bbs_mod.ui.film.controller;
 
 import mchorse.bbs_mod.cubic.IBoneHierarchy;
 import mchorse.bbs_mod.cubic.ModelInstance;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.forms.BodyPart;
@@ -11,7 +11,7 @@ import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
 import mchorse.bbs_mod.settings.values.ui.ValueMotionPath;
 import mchorse.bbs_mod.ui.UIKeys;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
@@ -51,7 +51,7 @@ public class UIMotionPathContextMenu extends UIContextMenu
 
     private UIElement column;
 
-    private UIFilmPanel panel;
+    private UIProjectPanel panel;
     private ValueMotionPath motionPath;
 
 
@@ -83,7 +83,7 @@ public class UIMotionPathContextMenu extends UIContextMenu
     }
 
 
-    public UIMotionPathContextMenu(UIFilmPanel panel, ValueMotionPath motionPath)
+    public UIMotionPathContextMenu(UIProjectPanel panel, ValueMotionPath motionPath)
     {
         this.panel = panel;
         this.motionPath = motionPath;
@@ -139,7 +139,7 @@ public class UIMotionPathContextMenu extends UIContextMenu
 
     private boolean hasTrackedBones()
     {
-        UIFilmController controller = this.panel.getController();
+        UIProjectController controller = this.panel.getController();
 
         return !controller.motionPathBones.get(controller.getMotionPathReplay()).isEmpty();
     }
@@ -148,8 +148,8 @@ public class UIMotionPathContextMenu extends UIContextMenu
     /** Multi-select the extra bones whose paths are drawn for the shown replay. */
     private void pickBones()
     {
-        UIFilmController controller = this.panel.getController();
-        Replay replay = controller.getMotionPathReplay();
+        UIProjectController controller = this.panel.getController();
+        Character replay = controller.getMotionPathReplay();
         Form form = replay == null ? null : replay.form.get();
 
         if (form == null)

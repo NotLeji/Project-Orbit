@@ -69,7 +69,7 @@ public interface SceneRig
      * <p>Optional, because one rig has nothing of its own to record: an actor's kinematic bones are
      * the animation, exactly, and what a drawn frame needs of them it already has.</p>
      */
-    default void record(PhysicsWorld physics, FilmScene scene, PhysicsCache cache, int tick)
+    default void record(PhysicsWorld physics, ProjectScene scene, PhysicsCache cache, int tick)
     {}
 
     /**

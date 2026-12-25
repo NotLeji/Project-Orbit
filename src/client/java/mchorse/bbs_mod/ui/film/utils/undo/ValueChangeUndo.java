@@ -8,7 +8,7 @@ import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.utils.DataPath;
 import mchorse.bbs_mod.utils.undo.IUndo;
 
-public class ValueChangeUndo extends FilmEditorUndo
+public class ValueChangeUndo extends ProjectEditorUndo
 {
     public DataPath name;
     public BaseType oldValue;

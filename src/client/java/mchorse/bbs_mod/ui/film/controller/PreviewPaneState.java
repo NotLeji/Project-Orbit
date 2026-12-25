@@ -8,14 +8,14 @@ import mchorse.bbs_mod.camera.Camera;
 public class PreviewPaneState
 {
     public int pov;
-    public final OrbitFilmCameraController orbit;
+    public final OrbitProjectCameraController orbit;
     public final Camera freeCamera = new Camera();
     public boolean hasFreeCamera;
 
 
-    public PreviewPaneState(UIFilmController controller, int initialPov)
+    public PreviewPaneState(UIProjectController controller, int initialPov)
     {
-        this.orbit = new OrbitFilmCameraController(controller);
+        this.orbit = new OrbitProjectCameraController(controller);
         this.setMode(initialPov);
     }
 

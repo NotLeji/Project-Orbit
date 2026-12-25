@@ -2,8 +2,8 @@ package mchorse.bbs_mod.ui.pov.section;
 
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.cubic.IBoneHierarchy;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.film.replays.tracks.TrackCatalog;
 import mchorse.bbs_mod.film.replays.tracks.TrackDescriptor;
 import mchorse.bbs_mod.film.replays.tracks.TrackKind;
@@ -17,11 +17,11 @@ import mchorse.bbs_mod.pov.hand.HandBoneHierarchy;
 import mchorse.bbs_mod.pov.hand.HandSampler;
 import mchorse.bbs_mod.settings.values.base.BaseValueBasic;
 import mchorse.bbs_mod.ui.UIKeys;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
-import mchorse.bbs_mod.ui.film.replays.UIReplaysEditorUtils;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
+import mchorse.bbs_mod.ui.film.replays.UICharactersEditor;
+import mchorse.bbs_mod.ui.film.replays.UICharactersEditorUtils;
 import mchorse.bbs_mod.ui.film.replays.overlays.UIKeyframeSheetFilterOverlayPanel;
-import mchorse.bbs_mod.ui.film.utils.keyframes.UIFilmKeyframes;
+import mchorse.bbs_mod.ui.film.utils.keyframes.UIProjectKeyframes;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.input.UIPropTransform;
 import mchorse.bbs_mod.ui.framework.elements.input.drag.TransformSpace;
@@ -50,23 +50,23 @@ import java.util.Set;
  */
 public class HandEditorSection extends UIElement
 {
-    private final UIFilmPanel filmPanel;
+    private final UIProjectPanel filmPanel;
     private final Map<String, FoldState<String>> expandedByReplay = new HashMap<>();
 
     public UIKeyframeEditor keyframeEditor;
 
-    private Replay replay;
+    private Character replay;
     private boolean timelineVisible = true;
     private boolean propertiesVisible = true;
 
 
-    public HandEditorSection(UIFilmPanel filmPanel)
+    public HandEditorSection(UIProjectPanel filmPanel)
     {
         this.filmPanel = filmPanel;
     }
 
 
-    public void setReplay(Replay replay)
+    public void setReplay(Character replay)
     {
         this.replay = replay;
         this.rebuildSheets();
@@ -105,7 +105,7 @@ public class HandEditorSection extends UIElement
             this.keyframeEditor = null;
         }
 
-        Film film = this.filmPanel.getData();
+        Project film = this.filmPanel.getData();
 
         if (this.replay == null || film == null)
         {
@@ -117,23 +117,23 @@ public class HandEditorSection extends UIElement
 
         for (UIKeyframeSheet sheet : sheets)
         {
-            availableKeys.add(UIReplaysEditor.getSheetFilterKey(sheet));
+            availableKeys.add(UICharactersEditor.getSheetFilterKey(sheet));
         }
 
         Set<String> disabled = this.replay.keyframes.hand.disabledTracks.get();
 
         sheets.removeIf((sheet) ->
         {
-            String filterKey = UIReplaysEditor.getSheetFilterKey(sheet);
+            String filterKey = UICharactersEditor.getSheetFilterKey(sheet);
 
             return disabled.contains(Form.DISABLED_ALL)
                 || disabled.contains(filterKey)
                 || (sheet.id != null && disabled.contains(sheet.id));
         });
 
-        UIReplaysEditorUtils.pruneTree(sheets);
+        UICharactersEditorUtils.pruneTree(sheets);
 
-        this.keyframeEditor = new UIKeyframeEditor((consumer) -> new UIFilmKeyframes(this.filmPanel.cameraEditor, consumer).absolute())
+        this.keyframeEditor = new UIKeyframeEditor((consumer) -> new UIProjectKeyframes(this.filmPanel.cameraEditor, consumer).absolute())
             .target(this.filmPanel.editArea);
         this.keyframeEditor.full(this);
         this.keyframeEditor.setUndoId("pov_hand_keyframe_editor");
@@ -146,7 +146,7 @@ public class HandEditorSection extends UIElement
             this.keyframeEditor.view.copyViewport(lastView);
         }
 
-        this.keyframeEditor.view.rulerRenderer((context) -> UIReplaysEditor.renderRuler(context, this.keyframeEditor.view, this.filmPanel.cameraEditor, film.camera, 0));
+        this.keyframeEditor.view.rulerRenderer((context) -> UICharactersEditor.renderRuler(context, this.keyframeEditor.view, this.filmPanel.cameraEditor, film.camera, 0));
         this.keyframeEditor.view.duration(() -> film.camera.calculateDuration());
         this.keyframeEditor.view.context((menu) ->
         {
@@ -184,7 +184,7 @@ public class HandEditorSection extends UIElement
 
         for (UIKeyframeSheet listed : visibleSheets)
         {
-            keyToColor.put(UIReplaysEditor.getSheetFilterKey(listed), listed.color);
+            keyToColor.put(UICharactersEditor.getSheetFilterKey(listed), listed.color);
         }
 
         UIKeyframeSheetFilterOverlayPanel panel = new UIKeyframeSheetFilterOverlayPanel(disabledSet, availableKeys, keyToColor);
@@ -270,7 +270,7 @@ public class HandEditorSection extends UIElement
 
             List<UIKeyframeSheet> boneSheets = new ArrayList<>();
 
-            UIReplaysEditorUtils.buildSheets(boneCatalog, boneSheets);
+            UICharactersEditorUtils.buildSheets(boneCatalog, boneSheets);
 
             for (UIKeyframeSheet sheet : boneSheets)
             {
@@ -374,7 +374,7 @@ public class HandEditorSection extends UIElement
 
     public UIPropTransform getEditableTransform()
     {
-        return UIReplaysEditorUtils.getEditableTransform(this.keyframeEditor);
+        return UICharactersEditorUtils.getEditableTransform(this.keyframeEditor);
     }
 
 
@@ -389,7 +389,7 @@ public class HandEditorSection extends UIElement
 
         if (effectiveBase != null)
         {
-            UIReplaysEditorUtils.pickForm(this.keyframeEditor, this.filmPanel, effectiveBase, bone, insert);
+            UICharactersEditorUtils.pickForm(this.keyframeEditor, this.filmPanel, effectiveBase, bone, insert);
         }
     }
 }

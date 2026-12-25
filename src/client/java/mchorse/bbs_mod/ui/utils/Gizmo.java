@@ -95,7 +95,7 @@ public class Gizmo
     private final static float AXIS_SIZE = 0.25F;
 
     /** Half-thickness of the axis bars before the scale and thickness settings. */
-    private final static float AXIS_OFFSET = 0.008F;
+    private final static float AXIS_OFFSET = 0.010F;
 
     private final static float SCALE_CUBE_HALF = 0.032F;
 
@@ -333,7 +333,7 @@ public class Gizmo
 
     /**
      * Effective pixel radius of the rotation sphere on screen, so the
-     * hover/pick disc in {@link mchorse.bbs_mod.ui.film.controller.UIFilmController}
+     * hover/pick disc in {@link mchorse.bbs_mod.ui.film.controller.UIProjectController}
      * matches the sphere's actual visual size at the current camera
      * distance and axes scale.
      *
@@ -852,17 +852,17 @@ public class Gizmo
 
         if (debugIndex == STENCIL_X || debugIndex == STENCIL_XZ || debugIndex == STENCIL_XY)
         {
-            Draw.fillBox(builder, stack, -size, -t, -t, size, t, t, Colors.RED);
+            Draw.fillBox(builder, stack, -size, -t, -t, size, t, t, GizmoPalette.axisColor(Axis.X));
         }
-        
+
         if (debugIndex == STENCIL_Y || debugIndex == STENCIL_XY || debugIndex == STENCIL_ZY)
         {
-            Draw.fillBox(builder, stack, -t, -size, -t, t, size, t, Colors.GREEN);
+            Draw.fillBox(builder, stack, -t, -size, -t, t, size, t, GizmoPalette.axisColor(Axis.Y));
         }
-        
+
         if (debugIndex == STENCIL_Z || debugIndex == STENCIL_XZ || debugIndex == STENCIL_ZY)
         {
-            Draw.fillBox(builder, stack, -t, -t, -size, t, t, size, Colors.BLUE);
+            Draw.fillBox(builder, stack, -t, -t, -size, t, t, size, GizmoPalette.axisColor(Axis.Z));
         }
 
         RenderSystem.setShader(GameRenderer::getPositionColorProgram);
@@ -986,12 +986,6 @@ public class Gizmo
     private float innerScale()
     {
         return Element.ROTATE.isVisible() && this.mask.allows(Op.ROTATE) ? INNER_SCALE : 1F;
-    }
-
-    /** Washes a ring colour channel toward flat gray for IK-owned rotations. */
-    private static float dimmed(float channel, boolean constrained)
-    {
-        return constrained ? channel * 0.25F + 0.3F : channel;
     }
 
     public void renderStencil(MatrixStack stack)
@@ -1269,14 +1263,14 @@ public class Gizmo
         {
             float scale = BBSSettings.axesScale.get();
             float radius = 0.22F * scale;
-            float ringThickness = 0.02F * scale * BBSSettings.axesThickness.get();
+            float ringThickness = 0.024F * scale * BBSSettings.axesThickness.get();
 
             /* A target may own only some of the three rotation axes (a replay's root turns
              * about Y and pitches about X, but has nowhere to put roll), so each ring is
              * filtered on its own axis rather than the group as a whole. */
-            if (layout.mask.allowsRotateAxis(Axis.Z) && (active == null || active == Handle.ROTATE_Z)) sink.ring(Handle.ROTATE_Z, Axis.Z, radius, ringThickness, Colors.BLUE);
-            if (layout.mask.allowsRotateAxis(Axis.X) && (active == null || active == Handle.ROTATE_X)) sink.ring(Handle.ROTATE_X, Axis.X, radius, ringThickness, Colors.RED);
-            if (layout.mask.allowsRotateAxis(Axis.Y) && (active == null || active == Handle.ROTATE_Y)) sink.ring(Handle.ROTATE_Y, Axis.Y, radius, ringThickness, Colors.GREEN);
+            if (layout.mask.allowsRotateAxis(Axis.Z) && (active == null || active == Handle.ROTATE_Z)) sink.ring(Handle.ROTATE_Z, Axis.Z, radius, ringThickness, GizmoPalette.axisColor(Axis.Z));
+            if (layout.mask.allowsRotateAxis(Axis.X) && (active == null || active == Handle.ROTATE_X)) sink.ring(Handle.ROTATE_X, Axis.X, radius, ringThickness, GizmoPalette.axisColor(Axis.X));
+            if (layout.mask.allowsRotateAxis(Axis.Y) && (active == null || active == Handle.ROTATE_Y)) sink.ring(Handle.ROTATE_Y, Axis.Y, radius, ringThickness, GizmoPalette.axisColor(Axis.Y));
         }
 
         /* The screen-space (billboard) view-rotation ring hides on its own element, not with
@@ -1312,10 +1306,13 @@ public class Gizmo
         Handle planeXZ = showMove ? Handle.MOVE_XZ : Handle.SCALE_XZ;
         Handle planeXY = showMove ? Handle.MOVE_XY : Handle.SCALE_XY;
         Handle planeZY = showMove ? Handle.MOVE_ZY : Handle.SCALE_ZY;
+        int colorX = GizmoPalette.axisColor(Axis.X);
+        int colorY = GizmoPalette.axisColor(Axis.Y);
+        int colorZ = GizmoPalette.axisColor(Axis.Z);
 
-        if (active == null || active == barX) sink.box(barX, 0, -axisOffset, -axisOffset, axisSize, axisOffset, axisOffset, Colors.RED);
-        if (active == null || active == barY) sink.box(barY, -axisOffset, 0, -axisOffset, axisOffset, axisSize, axisOffset, Colors.GREEN);
-        if (active == null || active == barZ) sink.box(barZ, -axisOffset, -axisOffset, 0, axisOffset, axisOffset, axisSize, Colors.BLUE);
+        if (active == null || active == barX) sink.box(barX, 0F, -axisOffset, -axisOffset, axisSize, axisOffset, axisOffset, colorX);
+        if (active == null || active == barY) sink.box(barY, -axisOffset, 0F, -axisOffset, axisOffset, axisSize, axisOffset, colorY);
+        if (active == null || active == barZ) sink.box(barZ, -axisOffset, -axisOffset, 0F, axisOffset, axisOffset, axisSize, colorZ);
 
         sink.centreMask(axisOffset);
 
@@ -1347,17 +1344,28 @@ public class Gizmo
         float planeEnd = planeStart + axisSize * 0.2F * planeSize;
         float planeThickness = axisOffset * 0.5F;
 
-        if (active == null || active == planeXZ) sink.box(planeXZ, planeStart, -planeThickness, planeStart, planeEnd, planeThickness, planeEnd, Colors.PLANE_XZ);
-        if (active == null || active == planeXY) sink.box(planeXY, planeStart, planeStart, -planeThickness, planeEnd, planeEnd, planeThickness, Colors.PLANE_XY);
-        if (active == null || active == planeZY) sink.box(planeZY, -planeThickness, planeStart, planeStart, planeThickness, planeEnd, planeEnd, Colors.PLANE_ZY);
+        if (active == null || active == planeXZ)
+        {
+            sink.box(planeXZ, planeStart, -planeThickness, planeStart, planeEnd, planeThickness, planeEnd, GizmoPalette.planeColor(Axis.Y));
+        }
+
+        if (active == null || active == planeXY)
+        {
+            sink.box(planeXY, planeStart, planeStart, -planeThickness, planeEnd, planeEnd, planeThickness, GizmoPalette.planeColor(Axis.Z));
+        }
+
+        if (active == null || active == planeZY)
+        {
+            sink.box(planeZY, -planeThickness, planeStart, planeStart, planeThickness, planeEnd, planeEnd, GizmoPalette.planeColor(Axis.X));
+        }
 
         if (showScale)
         {
             float cubeHalf = SCALE_CUBE_HALF * scale * thickness;
 
-            if (active == null || active == Handle.SCALE_X) sink.box(Handle.SCALE_X, axisSize - cubeHalf, -cubeHalf, -cubeHalf, axisSize + cubeHalf, cubeHalf, cubeHalf, Colors.RED);
-            if (active == null || active == Handle.SCALE_Y) sink.box(Handle.SCALE_Y, -cubeHalf, axisSize - cubeHalf, -cubeHalf, cubeHalf, axisSize + cubeHalf, cubeHalf, Colors.GREEN);
-            if (active == null || active == Handle.SCALE_Z) sink.box(Handle.SCALE_Z, -cubeHalf, -cubeHalf, axisSize - cubeHalf, cubeHalf, cubeHalf, axisSize + cubeHalf, Colors.BLUE);
+            if (active == null || active == Handle.SCALE_X) sink.box(Handle.SCALE_X, axisSize - cubeHalf, -cubeHalf, -cubeHalf, axisSize + cubeHalf, cubeHalf, cubeHalf, colorX);
+            if (active == null || active == Handle.SCALE_Y) sink.box(Handle.SCALE_Y, -cubeHalf, axisSize - cubeHalf, -cubeHalf, cubeHalf, axisSize + cubeHalf, cubeHalf, colorY);
+            if (active == null || active == Handle.SCALE_Z) sink.box(Handle.SCALE_Z, -cubeHalf, -cubeHalf, axisSize - cubeHalf, cubeHalf, cubeHalf, axisSize + cubeHalf, colorZ);
         }
     }
 
@@ -1421,10 +1429,15 @@ public class Gizmo
                 @Override
                 public void ring(Handle handle, Axis axis, float radius, float ringThickness, int color)
                 {
-                    Gizmo.this.rings.drawOccluded(stack, axis, radius, ringThickness,
-                        dimmed(Colors.getR(color), constrained),
-                        dimmed(Colors.getG(color), constrained),
-                        dimmed(Colors.getB(color), constrained));
+                    boolean hovered = handle.index == Gizmo.this.index && active == null;
+                    boolean inactive = constrained || (active != null && active != handle);
+                    int resolved = GizmoPalette.resolveHandleColor(color, hovered, inactive);
+                    float thicknessBoost = hovered ? ringThickness * 1.25F : ringThickness;
+
+                    Gizmo.this.rings.drawOccluded(stack, axis, radius, thicknessBoost,
+                        Colors.getR(resolved),
+                        Colors.getG(resolved),
+                        Colors.getB(resolved));
                 }
 
                 @Override
@@ -1432,9 +1445,11 @@ public class Gizmo
                 {
                     /* This VBO ring sets the shader colour itself, so the opacity modulator
                      * doesn't reach it — fold it into the alpha here instead. */
-                    float alpha = Colors.getA(color) * BBSSettings.gizmoOpacity.get() * (constrained ? 0.35F : 1F);
+                    boolean hovered = handle.index == Gizmo.this.index && active == null;
+                    int resolved = GizmoPalette.resolveHandleColor(color, hovered, constrained);
+                    float alpha = Colors.getA(resolved) * BBSSettings.gizmoOpacity.get() * (constrained ? 0.35F : 1F);
 
-                    Gizmo.this.rings.drawBillboard(stack, Colors.getR(color), Colors.getG(color), Colors.getB(color), alpha);
+                    Gizmo.this.rings.drawBillboard(stack, Colors.getR(resolved), Colors.getG(resolved), Colors.getB(resolved), alpha);
                 }
             });
         }
@@ -1447,7 +1462,26 @@ public class Gizmo
             BufferBuilder boxes = builder;
 
             this.collectHandles(layout, (handle, x1, y1, z1, x2, y2, z2, color) ->
-                Draw.fillBox(boxes, stack, x1, y1, z1, x2, y2, z2, color));
+            {
+                boolean hovered = handle.index == Gizmo.this.index && active == null;
+                int resolved = GizmoPalette.resolveHandleColor(color, hovered, active != null && active != handle);
+
+                if (hovered)
+                {
+                    float cx = (x1 + x2) * 0.5F;
+                    float cy = (y1 + y2) * 0.5F;
+                    float cz = (z1 + z2) * 0.5F;
+                    float hx = (x2 - x1) * 0.58F;
+                    float hy = (y2 - y1) * 0.58F;
+                    float hz = (z2 - z1) * 0.58F;
+
+                    Draw.fillBox(boxes, stack, cx - hx, cy - hy, cz - hz, cx + hx, cy + hy, cz + hz, resolved);
+                }
+                else
+                {
+                    Draw.fillBox(boxes, stack, x1, y1, z1, x2, y2, z2, resolved);
+                }
+            });
         }
 
         /* The centre cube is decoration, not a handle, so any filtered drag hides it — but
@@ -1461,7 +1495,7 @@ public class Gizmo
         if (active == null)
         {
             float centreHalf = layout.showsBoxes() || layout.showRotate
-                ? axisOffset
+                ? axisOffset * 1.15F
                 : SCREEN_CUBE_HALF * layout.scale * layout.thickness;
 
             if (!building)
@@ -1503,7 +1537,7 @@ public class Gizmo
                 @Override
                 public void ring(Handle handle, Axis axis, float radius, float ringThickness, int color)
                 {
-                    Gizmo.this.rings.drawOccluded(stack, axis, radius, ringThickness, handle.index / 255F, 0F, 0F);
+                    Gizmo.this.rings.drawOccluded(stack, axis, radius, ringThickness * 1.35F, handle.index / 255F, 0F, 0F);
                 }
 
                 @Override
@@ -1518,12 +1552,14 @@ public class Gizmo
         {
             BufferBuilder builder = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLES, VertexFormats.POSITION_COLOR);
 
+            float hitPad = layout.axisOffset * 0.4F;
+
             this.collectHandles(layout, new HandleSink()
             {
                 @Override
                 public void box(Handle handle, float x1, float y1, float z1, float x2, float y2, float z2, int color)
                 {
-                    Draw.fillBox(builder, stack, x1, y1, z1, x2, y2, z2, handle.index / 255F, 0F, 0F);
+                    Draw.fillBox(builder, stack, x1 - hitPad, y1 - hitPad, z1 - hitPad, x2 + hitPad, y2 + hitPad, z2 + hitPad, handle.index / 255F, 0F, 0F);
                 }
 
                 @Override

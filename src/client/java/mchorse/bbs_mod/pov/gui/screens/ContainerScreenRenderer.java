@@ -1,7 +1,7 @@
 package mchorse.bbs_mod.pov.gui.screens;
 
-import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.Character;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.pov.actions.GuiPovActionClip;
 import mchorse.bbs_mod.pov.actions.gui.GuiSlotChannels;
 import mchorse.bbs_mod.pov.actions.gui.GuiSlotSchema;
@@ -36,7 +36,7 @@ public final class ContainerScreenRenderer
     /**
      * Renders container slots, crafting slots, and screen-specific container details for {@code schema}.
      */
-    public static void render(DrawContext drawContext, MinecraftClient mc, Replay replay, ReplayKeyframes keyframes,
+    public static void render(DrawContext drawContext, MinecraftClient mc, Character replay, CharacterKeyframes keyframes,
         GuiPovActionClip clip, float relTick, float exactTick, GuiSlotSchema schema,
         Map<Integer, ItemStack> containerSlots, Map<Integer, ItemStack> craftingSlots,
         int guiX, int guiY, float cursorScreenX, float cursorScreenY,
@@ -92,7 +92,7 @@ public final class ContainerScreenRenderer
     /**
      * Resolves an equipment slot stack from {@code keyframes} at {@code exactTick}.
      */
-    public static ItemStack resolveReplayEquipment(ReplayKeyframes keyframes, float exactTick, int slotIndex)
+    public static ItemStack resolveReplayEquipment(CharacterKeyframes keyframes, float exactTick, int slotIndex)
     {
         return switch (slotIndex)
         {
@@ -119,7 +119,7 @@ public final class ContainerScreenRenderer
 
 
     private static void renderInventoryEquipmentSlots(DrawContext drawContext, MinecraftClient mc,
-        ReplayKeyframes keyframes, float exactTick, GuiSlotSchema schema,
+        CharacterKeyframes keyframes, float exactTick, GuiSlotSchema schema,
         Map<Integer, ItemStack> containerSlots, int guiX, int guiY,
         GuiSlotDragPreview.DragState dragState, ItemStack dragPreviewStack)
     {

@@ -2,8 +2,8 @@ package mchorse.bbs_mod.pov.hud;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.film.LiveActorState;
-import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.Character;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.pov.data.RecordedHudData;
@@ -123,7 +123,7 @@ public class PovHudRenderer
      * Resolves effective HUD game mode ({@link PovClip#HUD_MODE_SURVIVAL}..{@link PovClip#HUD_MODE_SPECTATOR})
      * from {@code povClip} and {@code replay}.
      */
-    public static int resolveEffectiveGameMode(PovClip povClip, float clipRelTick, Replay replay, float exactTick)
+    public static int resolveEffectiveGameMode(PovClip povClip, float clipRelTick, Character replay, float exactTick)
     {
         return resolveEffectiveGameMode(povClip, clipRelTick, replay == null ? null : replay.keyframes.hud, exactTick);
     }
@@ -149,7 +149,7 @@ public class PovHudRenderer
     /**
      * Returns whether effective POV HUD mode evaluates to Spectator.
      */
-    public static boolean isSpectatorMode(PovClip povClip, float clipRelTick, Replay replay, float exactTick)
+    public static boolean isSpectatorMode(PovClip povClip, float clipRelTick, Character replay, float exactTick)
     {
         return resolveEffectiveGameMode(povClip, clipRelTick, replay, exactTick) == PovClip.HUD_MODE_SPECTATOR;
     }
@@ -199,7 +199,7 @@ public class PovHudRenderer
     /**
      * Renders crosshair, attack indicator, hotbar slots, vitals, and held item tooltip for {@code replay}.
      */
-    public void render(DrawContext drawContext, MinecraftClient mc, Replay replay, float exactTick,
+    public void render(DrawContext drawContext, MinecraftClient mc, Character replay, float exactTick,
         int originX, int originY, int width, int height,
         boolean clipHud, boolean clipCrosshair, boolean firstPerson,
         boolean guiActive, boolean menuBlocksCrosshair)
@@ -213,7 +213,7 @@ public class PovHudRenderer
      * Renders crosshair, attack indicator, hotbar slots, vitals, and held item tooltip for {@code replay}
      * with optional {@link PovClip} HUD scale and offset overrides.
      */
-    public void render(DrawContext drawContext, MinecraftClient mc, Replay replay, float exactTick,
+    public void render(DrawContext drawContext, MinecraftClient mc, Character replay, float exactTick,
         int originX, int originY, int width, int height,
         boolean clipHud, boolean clipCrosshair, boolean firstPerson,
         boolean guiActive, boolean menuBlocksCrosshair,
@@ -228,7 +228,7 @@ public class PovHudRenderer
      * Renders crosshair, attack indicator, hotbar slots, vitals, and held item tooltip for {@code replay}
      * with optional {@link PovClip} overrides and live server {@link LiveActorState}.
      */
-    public void render(DrawContext drawContext, MinecraftClient mc, Replay replay, float exactTick,
+    public void render(DrawContext drawContext, MinecraftClient mc, Character replay, float exactTick,
         int originX, int originY, int width, int height,
         boolean clipHud, boolean clipCrosshair, boolean firstPerson,
         boolean guiActive, boolean menuBlocksCrosshair,
@@ -239,7 +239,7 @@ public class PovHudRenderer
             return;
         }
 
-        ReplayKeyframes keyframes = replay.keyframes;
+        CharacterKeyframes keyframes = replay.keyframes;
         RecordedHudData hud = keyframes.hud;
         boolean hudVisible = resolveHudVisible(hud, exactTick);
 
@@ -298,7 +298,7 @@ public class PovHudRenderer
     }
 
 
-    private void renderHotbarSlots(DrawContext drawContext, MinecraftClient mc, ReplayKeyframes keyframes, float exactTick)
+    private void renderHotbarSlots(DrawContext drawContext, MinecraftClient mc, CharacterKeyframes keyframes, float exactTick)
     {
         int selectedSlot = keyframes.getSelectedSlot(exactTick);
         ItemStack offhand = keyframes.offHand.isEmpty() ? ItemStack.EMPTY : keyframes.offHand.interpolate(exactTick, ItemStack.EMPTY);
@@ -316,7 +316,7 @@ public class PovHudRenderer
 
         RenderSystem.disableBlend();
 
-        for (int i = 0; i < ReplayKeyframes.HOTBAR_SIZE; i++)
+        for (int i = 0; i < CharacterKeyframes.HOTBAR_SIZE; i++)
         {
             ItemStack stack = keyframes.hotbar.get(i).isEmpty() ? ItemStack.EMPTY : keyframes.hotbar.get(i).interpolate(exactTick, ItemStack.EMPTY);
 

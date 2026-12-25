@@ -5,7 +5,7 @@ import mchorse.bbs_mod.camera.Camera;
 import mchorse.bbs_mod.cubic.IBoneHierarchy;
 import mchorse.bbs_mod.cubic.ModelInstance;
 import mchorse.bbs_mod.cubic.model.ArmorSlot;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.IEntity;
@@ -17,7 +17,7 @@ import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCacheEntry;
 import mchorse.bbs_mod.pov.data.HandBoneUtils;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
 import mchorse.bbs_mod.ui.framework.elements.input.UIPropTransform;
 import mchorse.bbs_mod.ui.framework.elements.input.drag.TransformSpace;
 import mchorse.bbs_mod.ui.utils.Area;
@@ -64,7 +64,7 @@ public class PovBodyPartGizmoDrag
     /**
      * Builds a {@link GizmoDrag} anchored at the currently rendered world-space POV gizmo for {@code panel}.
      */
-    public static GizmoDrag build(UIFilmPanel panel, Area viewport, UIPropTransform transform, float transition)
+    public static GizmoDrag build(UIProjectPanel panel, Area viewport, UIPropTransform transform, float transition)
     {
         if (panel == null || viewport == null)
         {
@@ -86,7 +86,7 @@ public class PovBodyPartGizmoDrag
             return drag;
         }
 
-        Replay replay = panel.getReplay();
+        Character replay = panel.getReplay();
         IEntity entity = panel.getController().getCurrentEntity();
 
         if (replay == null || entity == null)
@@ -142,7 +142,7 @@ public class PovBodyPartGizmoDrag
      * Resolves the world-space display matrix for the active POV target while {@link PovHandMatrices}
      * holds live transforms from {@link PovHandRenderer#renderWorldSpace}.
      */
-    public static Matrix4f resolveWorldDisplayMatrix(UIFilmPanel panel, TransformSpace space, Matrix4f projection, Matrix4f worldBaseMatrix)
+    public static Matrix4f resolveWorldDisplayMatrix(UIProjectPanel panel, TransformSpace space, Matrix4f projection, Matrix4f worldBaseMatrix)
     {
         Matrix4f base = resolveTargetMatrix(panel, space, worldBaseMatrix);
 
@@ -158,7 +158,7 @@ public class PovBodyPartGizmoDrag
     }
 
 
-    private static Matrix4f resolveTargetMatrix(UIFilmPanel panel, TransformSpace space, Matrix4f worldBaseMatrix)
+    private static Matrix4f resolveTargetMatrix(UIProjectPanel panel, TransformSpace space, Matrix4f worldBaseMatrix)
     {
         if (panel == null)
         {
@@ -175,7 +175,7 @@ public class PovBodyPartGizmoDrag
             return cached;
         }
 
-        Replay replay = panel.getReplay();
+        Character replay = panel.getReplay();
         IEntity entity = panel.getController().getCurrentEntity();
 
         if (replay != null)
@@ -294,7 +294,7 @@ public class PovBodyPartGizmoDrag
     }
 
 
-    private static boolean isBareArmRootBone(UIFilmPanel panel)
+    private static boolean isBareArmRootBone(UIProjectPanel panel)
     {
         if (panel == null || panel.getReplay() == null || panel.povEditor == null)
         {
@@ -309,7 +309,7 @@ public class PovBodyPartGizmoDrag
             return false;
         }
 
-        Replay replay = panel.getReplay();
+        Character replay = panel.getReplay();
         float exactTick = replay.getTick(panel.getKeyframeCursor(0F));
         HandState state = HandSampler.sample(replay, exactTick);
         Form base = HandStateApplier.prepareRenderForm(replay, state, exactTick);
@@ -357,7 +357,7 @@ public class PovBodyPartGizmoDrag
     }
 
 
-    private static Matrix4f sampleTargetMatrix(Replay replay, IEntity entity, float exactTick, float transition, String key, boolean ownFrame)
+    private static Matrix4f sampleTargetMatrix(Character replay, IEntity entity, float exactTick, float transition, String key, boolean ownFrame)
     {
         HandState state = HandSampler.sample(replay, exactTick);
         Form workingForm = HandStateApplier.prepareRenderForm(replay, state, exactTick);

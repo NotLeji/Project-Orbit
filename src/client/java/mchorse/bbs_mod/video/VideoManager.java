@@ -67,6 +67,21 @@ public class VideoManager
     }
 
     /**
+     * Look up an owner's active player for {@code link} without creating or adopting one.
+     */
+    public VideoPlayer peekPlayer(Object owner, Link link)
+    {
+        PlayerEntry entry = this.ownedPlayers.get(owner);
+
+        if (entry == null || !entry.link.equals(link))
+        {
+            return null;
+        }
+
+        return entry.player;
+    }
+
+    /**
      * An owner's own player (see {@link #ownedPlayers}). Refreshes the entry's
      * last-use stamp; recreates the player when the owner's file changed.
      */

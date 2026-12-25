@@ -19,7 +19,7 @@ import java.util.function.Consumer;
  * another element's condition happened to be true.
  *
  * <p>That was the whole trouble before: the right-hand column was a running
- * {@code y +=} down {@link mchorse.bbs_mod.ui.film.controller.FilmControllerHud}, so the
+ * {@code y +=} down {@link mchorse.bbs_mod.ui.film.controller.ProjectControllerHud}, so the
  * selected replay's name slid up and down depending on whether looping and flight were on,
  * and the stick guide in the bottom left was drawn straight over the axes crosshair. Every
  * offset was also a literal spelled out at the call site, which is why nothing lined up

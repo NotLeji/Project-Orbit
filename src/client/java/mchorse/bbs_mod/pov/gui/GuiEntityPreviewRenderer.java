@@ -2,8 +2,8 @@ package mchorse.bbs_mod.pov.gui;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.client.PreviewSnap;
-import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.Character;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.StubEntity;
@@ -87,7 +87,7 @@ public final class GuiEntityPreviewRenderer
     /**
      * Renders the replay's 3D form (or local player fallback) looking toward {@code (cursorScreenX, cursorScreenY)}.
      */
-    public static void renderPlayerPreview(DrawContext drawContext, MinecraftClient mc, Replay replay, float exactTick,
+    public static void renderPlayerPreview(DrawContext drawContext, MinecraftClient mc, Character replay, float exactTick,
         int x1, int y1, int x2, int y2, int size, float cursorScreenX, float cursorScreenY)
     {
         if (drawContext == null || mc == null)
@@ -133,7 +133,7 @@ public final class GuiEntityPreviewRenderer
     }
 
 
-    private static void renderFormPreview(DrawContext drawContext, MinecraftClient mc, Replay replay,
+    private static void renderFormPreview(DrawContext drawContext, MinecraftClient mc, Character replay,
         float exactTick, int x1, int y1, int x2, int y2, int size, float cursorScreenX, float cursorScreenY)
     {
         Form previewForm = resolvePreviewForm(replay, exactTick);
@@ -201,7 +201,7 @@ public final class GuiEntityPreviewRenderer
     }
 
 
-    private static Form resolvePreviewForm(Replay replay, float exactTick)
+    private static Form resolvePreviewForm(Character replay, float exactTick)
     {
         Form baseForm = replay.form.get();
 
@@ -241,7 +241,7 @@ public final class GuiEntityPreviewRenderer
     }
 
 
-    private static void preparePreviewStub(MinecraftClient mc, Replay replay, float exactTick,
+    private static void preparePreviewStub(MinecraftClient mc, Character replay, float exactTick,
         Form previewForm, float atanX, float atanY)
     {
         PREVIEW_STUB.setWorld(mc.world);
@@ -255,7 +255,7 @@ public final class GuiEntityPreviewRenderer
             PREVIEW_STUB.setEquipmentStack(slot, ItemStack.EMPTY);
         }
 
-        for (int i = 0; i < ReplayKeyframes.HOTBAR_SIZE; i++)
+        for (int i = 0; i < CharacterKeyframes.HOTBAR_SIZE; i++)
         {
             PREVIEW_STUB.setHotbarStack(i, ItemStack.EMPTY);
         }

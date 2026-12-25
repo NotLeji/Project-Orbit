@@ -2,8 +2,8 @@ package mchorse.bbs_mod.physics.client.scene;
 
 import mchorse.bbs_mod.cubic.ModelInstance;
 import mchorse.bbs_mod.cubic.model.ArmorSlot;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.BodyPart;
@@ -49,9 +49,9 @@ public final class PovHandPhysicsPose
 {
     /**
      * Resolves the POV hand form that should emit physics colliders for {@code replay}, or null
-     * when neither {@link Replay#povHandPhysics} nor collision markup is enabled on the POV form.
+     * when neither {@link Character#povHandPhysics} nor collision markup is enabled on the POV form.
      */
-    public static Form resolvePhysicsForm(Film film, Replay replay)
+    public static Form resolvePhysicsForm(Project film, Character replay)
     {
         if (replay == null)
         {
@@ -88,7 +88,7 @@ public final class PovHandPhysicsPose
     }
 
 
-    private static boolean isPovReplay(Film film, Replay replay)
+    private static boolean isPovReplay(Project film, Character replay)
     {
         if (replay.fp.get())
         {
@@ -128,7 +128,7 @@ public final class PovHandPhysicsPose
     /**
      * Computes the deterministic POV eye camera-to-world matrix for {@code entity} at {@code exactTick}.
      */
-    public static Matrix4f computeCameraWorld(Replay replay, IEntity entity, float exactTick)
+    public static Matrix4f computeCameraWorld(Character replay, IEntity entity, float exactTick)
     {
         double eyeHeight = PovSmoothSneak.computeEyeHeight(replay, entity.getForm(), exactTick);
 
@@ -146,7 +146,7 @@ public final class PovHandPhysicsPose
      * Evaluates world-space matrices for all visible arm bones and attached POV bodyparts of
      * {@code workingForm} at {@code exactTick}. Hidden hands are omitted from the returned map.
      */
-    public static Map<String, Matrix4f> evaluateWorldMatrices(Replay replay, IEntity entity, Form workingForm, float exactTick)
+    public static Map<String, Matrix4f> evaluateWorldMatrices(Character replay, IEntity entity, Form workingForm, float exactTick)
     {
         if (replay == null || entity == null || workingForm == null)
         {

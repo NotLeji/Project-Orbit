@@ -66,7 +66,7 @@ public class ClothRig extends SoftBodyRig
      * Builds the soft body for a cloth form found at {@code path} in an actor's tree. Null when the
      * pose has no frame for that path — the scene will be rebuilt when the cast changes.
      */
-    public static ClothRig build(PhysicsWorld physics, ClothForm form, String path, MatrixCache matrices, Matrix4f actorWorld, FilmScene scene, int group)
+    public static ClothRig build(PhysicsWorld physics, ClothForm form, String path, MatrixCache matrices, Matrix4f actorWorld, ProjectScene scene, int group)
     {
         MatrixCacheEntry entry = matrices == null ? null : matrices.get(path);
 

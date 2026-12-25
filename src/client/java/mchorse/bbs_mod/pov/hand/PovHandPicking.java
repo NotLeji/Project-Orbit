@@ -2,14 +2,14 @@ package mchorse.bbs_mod.pov.hand;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.BBSModClient;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.pov.clip.PovClip;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.film.controller.UIFilmController;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
+import mchorse.bbs_mod.ui.film.controller.UIProjectController;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.input.UIPropTransform;
@@ -35,7 +35,7 @@ public class PovHandPicking
      * Returns whether world-space POV hand/bodypart picking and gizmos are active for the focused
      * viewport of {@code panel}.
      */
-    public static boolean isPovGizmoActive(UIFilmPanel panel)
+    public static boolean isPovGizmoActive(UIProjectPanel panel)
     {
         if (panel == null
             || panel.getData() == null
@@ -48,8 +48,8 @@ public class PovHandPicking
             return false;
         }
 
-        UIFilmController controller = panel.getController();
-        Replay replay = panel.getReplay();
+        UIProjectController controller = panel.getController();
+        Character replay = panel.getReplay();
         IEntity entity = controller.getCurrentEntity();
 
         boolean worldSpaceActive = controller.editorController != null
@@ -70,14 +70,14 @@ public class PovHandPicking
      * Renders the active replay's POV hands, bodyparts, and gizmo handles into {@code stencilMap}
      * in 3D world space.
      */
-    public static void renderStencil(UIFilmController controller, WorldRenderContext renderContext, StencilMap stencilMap)
+    public static void renderStencil(UIProjectController controller, WorldRenderContext renderContext, StencilMap stencilMap)
     {
         if (controller == null || !isPovGizmoActive(controller.panel))
         {
             return;
         }
 
-        Replay replay = controller.panel.getReplay();
+        Character replay = controller.panel.getReplay();
         IEntity entity = controller.getCurrentEntity();
 
         if (replay == null || entity == null)
@@ -117,7 +117,7 @@ public class PovHandPicking
      * Captures the visual gizmo placement in 3D world space while {@link PovHandMatrices} holds
      * the live matrices rendered by {@link PovHandRenderer#renderWorldSpace}.
      */
-    public static boolean captureWorldVisualGizmo(UIFilmPanel panel, Matrix4f gizmoView, Matrix4f baseMatrix)
+    public static boolean captureWorldVisualGizmo(UIProjectPanel panel, Matrix4f gizmoView, Matrix4f baseMatrix)
     {
         if (!isPovGizmoActive(panel) || !UIBaseMenu.shouldRenderAxes())
         {
@@ -128,7 +128,7 @@ public class PovHandPicking
     }
 
 
-    private static boolean renderGizmoIntoStack(UIFilmPanel panel, boolean stencil, Matrix4f gizmoView, Matrix4f projection, Matrix4f worldBaseMatrix)
+    private static boolean renderGizmoIntoStack(UIProjectPanel panel, boolean stencil, Matrix4f gizmoView, Matrix4f projection, Matrix4f worldBaseMatrix)
     {
         if (panel.povEditor == null)
         {
@@ -176,9 +176,9 @@ public class PovHandPicking
 
 
     /**
-     * Starts a POV gizmo drag when {@link UIPovEditor} is active in {@link UIFilmController#CAMERA_MODE_POV}.
+     * Starts a POV gizmo drag when {@link UIPovEditor} is active in {@link UIProjectController#CAMERA_MODE_POV}.
      */
-    public static boolean startGizmo(UIFilmPanel panel, UIContext context, int stencilIndex, float transition)
+    public static boolean startGizmo(UIProjectPanel panel, UIContext context, int stencilIndex, float transition)
     {
         if (!isPovGizmoActive(panel) || !panel.isPovEditorSelected() || panel.povEditor == null)
         {
@@ -202,7 +202,7 @@ public class PovHandPicking
     /**
      * Handles a viewport click that picked a POV hand bone or attached POV bodypart.
      */
-    public static boolean pickViewportForm(UIFilmPanel panel, UIContext context, Form form, String bone)
+    public static boolean pickViewportForm(UIProjectPanel panel, UIContext context, Form form, String bone)
     {
         if (!isPovGizmoActive(panel) || Window.isAltPressed() || form == null)
         {
@@ -224,7 +224,7 @@ public class PovHandPicking
     /**
      * Configures hotkey drag on the active {@link UIPovEditor} transform.
      */
-    public static void configureHotkeyDrag(UIFilmPanel panel, UIContext context)
+    public static void configureHotkeyDrag(UIProjectPanel panel, UIContext context)
     {
         if (!isPovGizmoActive(panel) || !panel.isPovEditorSelected() || panel.povEditor == null)
         {

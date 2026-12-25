@@ -1,8 +1,8 @@
 package mchorse.bbs_mod.utils;
 
 import com.mojang.authlib.GameProfile;
-import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.Character;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.network.ClientNetwork;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
@@ -54,10 +54,10 @@ public class PlayerUtils
      *         The teleport itself is a round trip through the server, so the player
      *         is <em>not</em> there yet when this returns
      */
-    public static Vector3d teleportToReplay(Replay replay, int tick)
+    public static Vector3d teleportToReplay(Character replay, int tick)
     {
         ClientPlayerEntity player = MinecraftClient.getInstance().player;
-        ReplayKeyframes keyframes = replay == null ? null : replay.keyframes;
+        CharacterKeyframes keyframes = replay == null ? null : replay.keyframes;
 
         if (player == null || keyframes == null || (keyframes.x.isEmpty() && keyframes.y.isEmpty() && keyframes.z.isEmpty()))
         {

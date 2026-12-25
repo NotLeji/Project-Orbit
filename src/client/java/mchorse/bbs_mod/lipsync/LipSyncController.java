@@ -1,8 +1,8 @@
 package mchorse.bbs_mod.lipsync;
 
 import mchorse.bbs_mod.camera.clips.misc.AudioClip;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.lipsync.bake.MouthRig;
 import mchorse.bbs_mod.lipsync.model.Language;
@@ -11,8 +11,8 @@ import mchorse.bbs_mod.lipsync.model.ModelStore;
 import mchorse.bbs_mod.lipsync.model.WhisperRecognizer;
 import mchorse.bbs_mod.lipsync.ui.AudioClipPicker;
 import mchorse.bbs_mod.lipsync.ui.UIModelDownloadOverlayPanel;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
+import mchorse.bbs_mod.ui.film.replays.UICharactersEditor;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIMessageOverlayPanel;
@@ -27,10 +27,10 @@ import java.util.List;
  */
 public class LipSyncController
 {
-    public static void generate(UIReplaysEditor editor, UIKeyframeSheet sheet)
+    public static void generate(UICharactersEditor editor, UIKeyframeSheet sheet)
     {
-        UIFilmPanel panel = editor.getParent(UIFilmPanel.class);
-        Replay replay = editor.getReplay();
+        UIProjectPanel panel = editor.getParent(UIProjectPanel.class);
+        Character replay = editor.getReplay();
         List<UIKeyframeSheet> sheets = editor.keyframeEditor != null ? editor.keyframeEditor.view.getGraph().getSheets() : null;
         LipSyncTarget target = LipSyncTarget.of(sheets, sheet);
         UIContext context = editor.getContext();
@@ -47,7 +47,7 @@ public class LipSyncController
             return;
         }
 
-        Film film = panel.getData();
+        Project film = panel.getData();
 
         AudioClipPicker.pick(film, panel.getCursor(), context, (clip) ->
         {
@@ -94,7 +94,7 @@ public class LipSyncController
     }
 
 
-    private static void start(UIReplaysEditor editor, UIFilmPanel panel, Film film, Replay replay, KeyframeChannel channel, MouthRig<?> rig, AudioClip clip)
+    private static void start(UICharactersEditor editor, UIProjectPanel panel, Project film, Character replay, KeyframeChannel channel, MouthRig<?> rig, AudioClip clip)
     {
         if (LipSyncJob.isBusy() || clip.audio.get() == null)
         {
@@ -137,7 +137,7 @@ public class LipSyncController
     /**
      * Expands parent rows in {@code editor} so generated lip-sync tracks are visible.
      */
-    public static void expandTrackParents(UIReplaysEditor editor, KeyframeChannel channel)
+    public static void expandTrackParents(UICharactersEditor editor, KeyframeChannel channel)
     {
         if (editor == null || editor.keyframeEditor == null || channel == null)
         {

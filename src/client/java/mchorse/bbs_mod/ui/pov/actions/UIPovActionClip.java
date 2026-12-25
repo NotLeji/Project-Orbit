@@ -7,8 +7,8 @@ import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
 import mchorse.bbs_mod.ui.film.UIClipsPanel;
 import mchorse.bbs_mod.ui.film.clips.UIClip;
-import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
-import mchorse.bbs_mod.ui.film.utils.keyframes.UIFilmKeyframes;
+import mchorse.bbs_mod.ui.film.replays.UICharactersEditor;
+import mchorse.bbs_mod.ui.film.utils.keyframes.UIProjectKeyframes;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.input.items.FoldState;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeEditor;
@@ -81,12 +81,12 @@ public abstract class UIPovActionClip <T extends PovActionClip> extends UIClip<T
 
     protected void registerKeyframeControls()
     {
-        this.keyframeEditor = new UIKeyframeEditor((consumer) -> new UIFilmKeyframes(this.editor, consumer));
+        this.keyframeEditor = new UIKeyframeEditor((consumer) -> new UIProjectKeyframes(this.editor, consumer));
         this.keyframeEditor.view.rulerRenderer((context) ->
         {
             if (this.editor instanceof UIClipsPanel clipsPanel && this.clip.getParent() instanceof Clips clips)
             {
-                UIReplaysEditor.renderRuler(context, this.keyframeEditor.view, clipsPanel, clips, this.clip.tick.get());
+                UICharactersEditor.renderRuler(context, this.keyframeEditor.view, clipsPanel, clips, this.clip.tick.get());
             }
         });
         this.keyframeEditor.view.duration(() -> this.clip.duration.get());

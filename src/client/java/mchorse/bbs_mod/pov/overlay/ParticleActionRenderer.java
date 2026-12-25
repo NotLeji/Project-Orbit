@@ -1,8 +1,8 @@
 package mchorse.bbs_mod.pov.overlay;
 
 import mchorse.bbs_mod.BBSModClient;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.pov.actions.ParticleEffectPovActionClip;
 import mchorse.bbs_mod.pov.camera.PovPlaybackContext;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
@@ -10,8 +10,8 @@ import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.pov.hand.HandSampler;
 import mchorse.bbs_mod.pov.hand.HandState;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.film.controller.UIFilmController;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
+import mchorse.bbs_mod.ui.film.controller.UIProjectController;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.utils.clips.Clip;
 import net.minecraft.client.MinecraftClient;
@@ -92,9 +92,9 @@ public class ParticleActionRenderer
 
     private static boolean isEditorPovActive()
     {
-        if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIFilmPanel filmPanel)
+        if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIProjectPanel filmPanel)
         {
-            Film film = filmPanel.getData();
+            Project film = filmPanel.getData();
 
             if (film == null || !filmPanel.isVisible())
             {
@@ -103,12 +103,12 @@ public class ParticleActionRenderer
 
             int mode = filmPanel.getController().getRenderPovMode();
 
-            if (mode == UIFilmController.CAMERA_MODE_POV)
+            if (mode == UIProjectController.CAMERA_MODE_POV)
             {
                 return true;
             }
 
-            if (mode == UIFilmController.CAMERA_MODE_CAMERA)
+            if (mode == UIProjectController.CAMERA_MODE_CAMERA)
             {
                 float cursor = PovPlaybackContext.getRunnerCursor(filmPanel.getRunner(), 0F);
 
@@ -123,7 +123,7 @@ public class ParticleActionRenderer
     /**
      * Ticks particle emission once per replay tick, giving hand eating/drinking particles priority.
      */
-    public static void tickReplayParticles(MinecraftClient mc, Replay replay, int tick, boolean enabled)
+    public static void tickReplayParticles(MinecraftClient mc, Character replay, int tick, boolean enabled)
     {
         if (!enabled || mc == null || mc.world == null || replay == null)
         {
@@ -175,7 +175,7 @@ public class ParticleActionRenderer
     }
 
 
-    private static void emitBurst(MinecraftClient mc, Replay replay, ParticleEffectPovActionClip emitter, int tick, int rel)
+    private static void emitBurst(MinecraftClient mc, Character replay, ParticleEffectPovActionClip emitter, int tick, int rel)
     {
         ParticleEffect effect = resolveParticleEffect(emitter, rel);
 

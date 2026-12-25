@@ -1,7 +1,7 @@
 package mchorse.bbs_mod.ui.film.markers;
 
-import mchorse.bbs_mod.film.markers.FilmMarker;
-import mchorse.bbs_mod.film.markers.FilmMarkers;
+import mchorse.bbs_mod.film.markers.ProjectMarker;
+import mchorse.bbs_mod.film.markers.ProjectMarkers;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
@@ -25,10 +25,10 @@ public class UIMarkerOverlayPanel extends UIOverlayPanel
     public UITrackpad tick;
     public UIButton remove;
 
-    private final FilmMarkers markers;
-    private final FilmMarker marker;
+    private final ProjectMarkers markers;
+    private final ProjectMarker marker;
 
-    public UIMarkerOverlayPanel(FilmMarkers markers, FilmMarker marker)
+    public UIMarkerOverlayPanel(ProjectMarkers markers, ProjectMarker marker)
     {
         super(UIKeys.FILM_MARKERS_TITLE);
 

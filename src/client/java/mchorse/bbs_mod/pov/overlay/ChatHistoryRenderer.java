@@ -1,9 +1,9 @@
 package mchorse.bbs_mod.pov.overlay;
 
 import mchorse.bbs_mod.actions.types.chat.ChatActionClip;
-import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.film.LiveActorState;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.pov.actions.ChatPovActionClip;
 import mchorse.bbs_mod.pov.data.RecordedPovActions;
 import mchorse.bbs_mod.utils.MathUtils;
@@ -63,13 +63,13 @@ public class ChatHistoryRenderer
     /**
      * Collects all executed chat entries emitted across {@code film} up to {@code cursor}.
      */
-    public static List<ChatEntry> collectEntries(Film film, Replay fallbackReplay, float cursor)
+    public static List<ChatEntry> collectEntries(Project film, Character fallbackReplay, float cursor)
     {
         List<ChatEntry> entries = new ArrayList<>();
 
         if (film != null)
         {
-            for (Replay replay : film.replays.getList())
+            for (Character replay : film.replays.getList())
             {
                 if (replay.enabled.get())
                 {
@@ -109,7 +109,7 @@ public class ChatHistoryRenderer
     }
 
 
-    private static void collectFromReplay(Replay replay, float cursor, List<ChatEntry> entries)
+    private static void collectFromReplay(Character replay, float cursor, List<ChatEntry> entries)
     {
         float replayTick = replay.getTick(cursor);
         String localPlayerName = resolveLocalPlayerName();
@@ -137,7 +137,7 @@ public class ChatHistoryRenderer
     }
 
 
-    private static void collectLegacyChatActions(Replay replay, float replayTick, List<ChatEntry> entries)
+    private static void collectLegacyChatActions(Character replay, float replayTick, List<ChatEntry> entries)
     {
         if (replay == null)
         {
@@ -182,7 +182,7 @@ public class ChatHistoryRenderer
     }
 
 
-    private static void collectLiveActorDeath(Replay replay, float cursor, String localPlayerName, String replayNameTag, List<ChatEntry> entries)
+    private static void collectLiveActorDeath(Character replay, float cursor, String localPlayerName, String replayNameTag, List<ChatEntry> entries)
     {
         LiveActorState live = PovOverlayRenderer.resolveLiveActorState(replay);
 
@@ -264,7 +264,7 @@ public class ChatHistoryRenderer
     /**
      * Renders aggregated chat history at bottom-left HUD coordinates.
      */
-    public static void render(DrawContext drawContext, MinecraftClient mc, Film film, Replay activeReplay,
+    public static void render(DrawContext drawContext, MinecraftClient mc, Project film, Character activeReplay,
         float exactTick, int originX, int originY, int width, int height, boolean chatOpen, int scrollOffset)
     {
         if (drawContext == null || mc == null || mc.textRenderer == null)

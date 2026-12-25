@@ -2,7 +2,7 @@ package mchorse.bbs_mod.lezylight.render;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.lezylight.LezyLightAPI;
 import mchorse.bbs_mod.lezylight.Light;
@@ -214,9 +214,9 @@ public final class GroupMask
     }
 
 
-    private static boolean allowed(Light light, Replay replay)
+    private static boolean allowed(Light light, Character replay)
     {
-        return light.groups.contains(Replay.normalizeCategory(replay.category.get()));
+        return light.groups.contains(Character.normalizeCategory(replay.category.get()));
     }
 
 

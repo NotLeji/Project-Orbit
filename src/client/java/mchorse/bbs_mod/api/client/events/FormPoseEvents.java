@@ -4,7 +4,7 @@ import java.util.Objects;
 
 import mchorse.bbs_mod.cubic.IModel;
 import mchorse.bbs_mod.cubic.ModelInstance;
-import mchorse.bbs_mod.film.FilmControllerContext;
+import mchorse.bbs_mod.film.ProjectControllerContext;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
@@ -75,6 +75,6 @@ public final class FormPoseEvents
     public interface ChainClaim { boolean claims(ModelForm form, IModel model, FormBone bone); }
     public interface PivotOffsets { boolean include(IModel model); }
     public interface ResolveAnchor { Anchor resolve(Anchor anchor); }
-    public interface ActorPrepare { void prepare(FilmControllerContext context); }
+    public interface ActorPrepare { void prepare(ProjectControllerContext context); }
     private FormPoseEvents() {}
 }

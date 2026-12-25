@@ -1,23 +1,23 @@
 package mchorse.bbs_mod.ui.pov.section;
 
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.pov.data.RecordedPovActions;
 import mchorse.bbs_mod.ui.film.UIClipsPanel;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 
 /**
  * POV Actions timeline section inside {@link mchorse.bbs_mod.ui.pov.UIPovEditor},
- * hosting a {@link UIClipsPanel} bound to {@link Replay#povActions}.
+ * hosting a {@link UIClipsPanel} bound to {@link Character#povActions}.
  */
 public class ActionsEditorSection extends UIElement
 {
     public final UIClipsPanel clipsPanel;
 
-    private Replay replay;
+    private Character replay;
 
 
-    public ActionsEditorSection(UIFilmPanel filmPanel)
+    public ActionsEditorSection(UIProjectPanel filmPanel)
     {
         super();
 
@@ -29,7 +29,7 @@ public class ActionsEditorSection extends UIElement
     }
 
 
-    public void setReplay(Replay replay)
+    public void setReplay(Character replay)
     {
         this.replay = replay;
         this.clipsPanel.pickClip(null);
@@ -37,7 +37,7 @@ public class ActionsEditorSection extends UIElement
     }
 
 
-    public Replay getReplay()
+    public Character getReplay()
     {
         return this.replay;
     }

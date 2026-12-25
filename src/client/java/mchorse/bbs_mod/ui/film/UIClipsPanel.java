@@ -5,7 +5,7 @@ import mchorse.bbs_mod.camera.clips.ClipFactoryData;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.data.DataStorageUtils;
 import mchorse.bbs_mod.data.types.MapType;
-import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
@@ -26,12 +26,12 @@ import java.util.function.Consumer;
 public class UIClipsPanel extends UITimelinePanel implements IUIClipsDelegate
 {
     public UIClips clips;
-    public UIFilmPanel filmPanel;
+    public UIProjectPanel filmPanel;
 
     private UIClip panel;
     private boolean hasClips;
 
-    public UIClipsPanel(UIFilmPanel panel, IFactory<Clip, ClipFactoryData> factory)
+    public UIClipsPanel(UIProjectPanel panel, IFactory<Clip, ClipFactoryData> factory)
     {
         this.filmPanel = panel;
         this.clips = new UIClips(this, factory);
@@ -135,7 +135,7 @@ public class UIClipsPanel extends UITimelinePanel implements IUIClipsDelegate
     }
 
     @Override
-    public Film getFilm()
+    public Project getFilm()
     {
         return this.filmPanel.getData();
     }

@@ -6,7 +6,7 @@ import mchorse.bbs_mod.actions.ActionManager;
 import mchorse.bbs_mod.cubic.constraints.BoneConstraint;
 import mchorse.bbs_mod.cubic.ik.BoneIKIO;
 import mchorse.bbs_mod.data.types.MapType;
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.mcp.agent.McpActorRecorder;
 import mchorse.bbs_mod.mcp.agent.McpAgentConfig;
@@ -40,7 +40,7 @@ public class McpActorRecorderTest
 
     private static void testKeyframeEmission()
     {
-        ReplayKeyframes keyframes = new ReplayKeyframes("test");
+        CharacterKeyframes keyframes = new CharacterKeyframes("test");
         McpActorRecorder.recordSample(keyframes, 10, 5D, 64D, -3D, 45F, -10F, 40F, 0.1D, 0D, -0.1D, true, false, true);
 
         if (Math.abs(keyframes.x.interpolate(10) - 5D) > 1e-4

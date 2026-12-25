@@ -1,6 +1,6 @@
 package mchorse.bbs_mod.pov.gui;
 
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.pov.actions.gui.GuiSlotSchema;
 import net.minecraft.client.MinecraftClient;
@@ -45,7 +45,7 @@ public final class GuiPlayerInventoryRenderer
     /**
      * Renders the 27 main inventory slots and 9 hotbar slots for {@code schema}.
      */
-    public static void render(DrawContext drawContext, MinecraftClient mc, ReplayKeyframes keyframes, float exactTick,
+    public static void render(DrawContext drawContext, MinecraftClient mc, CharacterKeyframes keyframes, float exactTick,
         GuiSlotSchema schema, int guiX, int guiY, GuiSlotDragPreview.DragState dragState, ItemStack dragPreviewStack)
     {
         if (drawContext == null || keyframes == null || schema == null || !schema.hasPlayerInventory())
@@ -72,7 +72,7 @@ public final class GuiPlayerInventoryRenderer
             }
         }
 
-        for (int col = 0; col < ReplayKeyframes.HOTBAR_SIZE; col++)
+        for (int col = 0; col < CharacterKeyframes.HOTBAR_SIZE; col++)
         {
             int sx = invX + col * 18;
             ItemStack stack = keyframes.hotbar.get(col).isEmpty()

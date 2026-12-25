@@ -2,7 +2,7 @@ package mchorse.bbs_mod.pov.hud;
 
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
@@ -102,7 +102,7 @@ public class AttackIndicatorRenderer
      * Resolves {@code [0, 1]} attack cooldown progress from {@code hotbar_attack_cooldown}, or falls back
      * to reconstructing cooldown progress from main-hand swing keyframes and weapon attack speed.
      */
-    public static float resolveCooldownProgress(ReplayKeyframes keyframes, float exactTick)
+    public static float resolveCooldownProgress(CharacterKeyframes keyframes, float exactTick)
     {
         if (keyframes == null)
         {
@@ -139,7 +139,7 @@ public class AttackIndicatorRenderer
     /**
      * Draws the {@code 16x4} crosshair cooldown bar when Minecraft's attack indicator option is {@code CROSSHAIR}.
      */
-    public static void render(DrawContext drawContext, MinecraftClient mc, ReplayKeyframes keyframes, float exactTick, int originX, int originY, int width, int height)
+    public static void render(DrawContext drawContext, MinecraftClient mc, CharacterKeyframes keyframes, float exactTick, int originX, int originY, int width, int height)
     {
         if (mc == null || mc.options == null || mc.options.getAttackIndicator().getValue() != AttackIndicator.CROSSHAIR)
         {

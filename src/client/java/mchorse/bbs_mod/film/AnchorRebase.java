@@ -1,6 +1,6 @@
 package mchorse.bbs_mod.film;
 
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.utils.Anchor;
 import org.joml.Matrix4f;
@@ -11,12 +11,12 @@ import java.util.Map;
  * Moving an anchor onto another target without moving the form.
  *
  * <p>An anchor's transform lives in its target's frame ({@code target · transform}, see
- * {@link FilmMatrices#getAnchorMatrix}), so changing the target normally throws the form wherever
+ * {@link ProjectMatrices#getAnchorMatrix}), so changing the target normally throws the form wherever
  * that frame happens to be. Keeping it in place is a matter of rebasing that transform:</p>
  *
  * <pre>transform = target(new)⁻¹ · world(old)</pre>
  *
- * <p>Both sides come out of {@link FilmMatrices} rather than being composed here, which is the
+ * <p>Both sides come out of {@link ProjectMatrices} rather than being composed here, which is the
  * whole point — the parent frame an anchor resolves to depends on the target's pose, on its own
  * anchor chain and on which components this anchor inherits, and a second implementation of that
  * would drift from the one the renderer uses. So the answer is measured, not derived.</p>
@@ -36,7 +36,7 @@ public class AnchorRebase
      * sides are measured as the settled value, so a rebase performed mid-blend still answers about
      * the anchors themselves rather than about the crossfade between them.</p>
      */
-    public static boolean keepWorldTransform(Map<String, IEntity> entities, IEntity entity, Replay replay, float transition, Anchor from, Anchor to)
+    public static boolean keepWorldTransform(Map<String, IEntity> entities, IEntity entity, Character replay, float transition, Anchor from, Anchor to)
     {
         if (replay != null && replay.relative.get())
         {
@@ -49,8 +49,8 @@ public class AnchorRebase
 
         /* Both frames are asked for against the world origin rather than the camera: the camera
          * offset is the same term on both sides and cancels in the product below. */
-        Matrix4f world = FilmMatrices.getAnchorMatrix(entities, entity, replay, 0D, 0D, 0D, transition, from.copy());
-        Matrix4f target = FilmMatrices.getAnchorMatrix(entities, entity, replay, 0D, 0D, 0D, transition, parent);
+        Matrix4f world = ProjectMatrices.getAnchorMatrix(entities, entity, replay, 0D, 0D, 0D, transition, from.copy());
+        Matrix4f target = ProjectMatrices.getAnchorMatrix(entities, entity, replay, 0D, 0D, 0D, transition, parent);
 
         if (world == null || target == null || Math.abs(target.determinant()) < 1E-9F)
         {
