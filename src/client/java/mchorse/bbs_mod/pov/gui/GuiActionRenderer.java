@@ -139,6 +139,12 @@ public final class GuiActionRenderer
         float cursorScreenX = originX + width * 0.5F + cursorLayout.translate.x * HotbarLayoutTransform.PIXELS_PER_UNIT;
         float cursorScreenY = originY + height * 0.5F - cursorLayout.translate.y * HotbarLayoutTransform.PIXELS_PER_UNIT;
 
+        if (povClip != null)
+        {
+            cursorScreenX += povClip.getEffectiveCursorX(clipRelTick);
+            cursorScreenY += povClip.getEffectiveCursorY(clipRelTick);
+        }
+
         GuiSlotDragPreview.DragState dragState = GuiSlotDragPreview.parse(clip.resolveDragSlots(relTick));
         ItemStack dragPreviewStack = GuiSlotDragPreview.createPreviewStack(dragState);
         Map<Integer, ItemStack> containerSlots = clip.getContainerSlots(relTick);
@@ -152,6 +158,10 @@ public final class GuiActionRenderer
                 drawContext, mc, replay, replay.keyframes, clip, relTick, exactTick, entry, schema,
                 recipeBook, containerSlots, craftingSlots, guiX, guiY,
                 cursorScreenX, cursorScreenY, dragState, dragPreviewStack
+            );
+            renderHoverAndTooltip(
+                drawContext, mc, replay, replay.keyframes, clip, relTick, exactTick, schema,
+                containerSlots, craftingSlots, guiX, guiY, cursorScreenX, cursorScreenY
             );
         }
         finally
@@ -275,6 +285,59 @@ public final class GuiActionRenderer
         else if (GuiSlotSchema.GUI_SMITHING_TABLE.equals(guiId))
         {
             SmithingScreenRenderer.render(drawContext, mc, clip, relTick, exactTick, containerSlots, guiX, guiY);
+        }
+    }
+
+
+    private static void renderHoverAndTooltip(DrawContext drawContext, MinecraftClient mc, Replay replay,
+        ReplayKeyframes keyframes, GuiPovActionClip clip, float relTick, float exactTick, GuiSlotSchema schema,
+        Map<Integer, ItemStack> containerSlots, Map<Integer, ItemStack> craftingSlots,
+        int guiX, int guiY, float cursorScreenX, float cursorScreenY)
+    {
+        PovItemTooltipTracker tracker = PovItemTooltipTracker.getInstance();
+        boolean cursorVisible = !keyframes.hud.cursorVisible.isEmpty()
+            ? Boolean.TRUE.equals(keyframes.hud.cursorVisible.interpolate(exactTick))
+            : clip.isCursorVisible(relTick);
+
+        if (!cursorVisible)
+        {
+            tracker.reset();
+
+            return;
+        }
+
+        PovItemTooltipTracker.HoveredSlot hovered = PovItemTooltipTracker.hitTest(
+            schema, containerSlots, craftingSlots, keyframes, clip, relTick, exactTick,
+            guiX, guiY, cursorScreenX, cursorScreenY
+        );
+
+        if (hovered == null)
+        {
+            tracker.reset();
+
+            return;
+        }
+
+        drawContext.getMatrices().push();
+        drawContext.getMatrices().translate(0F, 0F, 200F);
+        drawContext.fillGradient(hovered.x(), hovered.y(), hovered.x() + PovItemTooltipTracker.SLOT_SIZE,
+            hovered.y() + PovItemTooltipTracker.SLOT_SIZE, 0x80FFFFFF, 0x80FFFFFF);
+        drawContext.getMatrices().pop();
+
+        ItemStack cursorItem = !keyframes.hud.cursorItem.isEmpty()
+            ? keyframes.hud.cursorItem.interpolate(exactTick, ItemStack.EMPTY)
+            : clip.resolveCursorItem(relTick);
+        boolean hasHeldItem = cursorItem != null && !cursorItem.isEmpty();
+        boolean showTooltip = tracker.update(
+            schema.guiId(), hovered.slotIndex(), PovItemTooltipTracker.itemKey(hovered.stack()),
+            hasHeldItem, exactTick
+        );
+
+        if (showTooltip && !hovered.stack().isEmpty() && mc != null && mc.textRenderer != null)
+        {
+            drawContext.draw();
+            drawContext.drawItemTooltip(mc.textRenderer, hovered.stack(), Math.round(cursorScreenX), Math.round(cursorScreenY));
+            drawContext.draw();
         }
     }
 

@@ -838,6 +838,14 @@ public class BBSModClient implements ClientModInitializer
             UIKeys.ENGINE_ROTATE_3D_SPHERE_MODE_ARCBALL
         );
 
+        BBSSettings.gizmoPalette.modes(
+            IKey.constant("Default"),
+            IKey.constant("Deuteranopia (Okabe-Ito)"),
+            IKey.constant("Protanopia"),
+            IKey.constant("Tritanopia"),
+            IKey.constant("High-Contrast")
+        );
+
         BBSSettings.translateHotkeyOrder
             .labels(
                 UIKeys.TRANSFORMS_TARGET_SCREEN,

@@ -620,8 +620,8 @@ public class UIPovClip extends UIClip<PovClip>
             return false;
         }
 
-        boolean world = !hand.worldInteraction.isEmpty() && hand.worldInteraction.interpolate(tick, false);
-        boolean replay = !hand.replayInteraction.isEmpty() && hand.replayInteraction.interpolate(tick, false);
+        boolean world = hand.worldInteraction.isEmpty() || hand.worldInteraction.interpolate(tick, true);
+        boolean replay = hand.replayInteraction.isEmpty() || hand.replayInteraction.interpolate(tick, true);
 
         return world && replay;
     }
@@ -644,10 +644,10 @@ public class UIPovClip extends UIClip<PovClip>
             hand.worldInteraction.removeAll();
             hand.replayInteraction.removeAll();
 
-            if (enabled)
+            if (!enabled)
             {
-                hand.worldInteraction.insert(0F, true);
-                hand.replayInteraction.insert(0F, true);
+                hand.worldInteraction.insert(0F, false);
+                hand.replayInteraction.insert(0F, false);
             }
         }
     }

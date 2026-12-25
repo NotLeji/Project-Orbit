@@ -82,6 +82,7 @@ import mchorse.bbs_mod.pov.data.RecordedHandData;
 import mchorse.bbs_mod.pov.data.RecordedHudData;
 import mchorse.bbs_mod.pov.data.RecordedPovActions;
 import mchorse.bbs_mod.pov.gui.CreativeInventoryTabs;
+import mchorse.bbs_mod.pov.gui.PovItemTooltipTracker;
 import mchorse.bbs_mod.pov.hand.HandBoneHierarchy;
 import mchorse.bbs_mod.pov.hand.HandPlaybackSession;
 import mchorse.bbs_mod.pov.hand.HandSampler;
@@ -3018,11 +3019,42 @@ public class PovTest
 
         RecordedHandData layerHand = new RecordedHandData();
 
-        check(!UIPovClip.isWorldLayerEnabled(layerHand, 10F), "Default POV hand layer is Separate Layer (OFF)");
+        check(UIPovClip.isWorldLayerEnabled(layerHand, 10F), "Default POV hand layer is World Layer (ON)");
+        HandState defaultHandState = HandSampler.sample(new ReplayKeyframes("pov_default_layer"), 10F);
+        check(defaultHandState.worldInteraction && defaultHandState.replayInteraction,
+            "HandSampler defaults worldInteraction and replayInteraction to true when empty");
+        UIPovClip.applyWorldLayer(layerHand, 10F, false, false);
+        check(!UIPovClip.isWorldLayerEnabled(layerHand, 10F), "Disabling World Layer (non-auto) inserts (0F, false)");
         UIPovClip.applyWorldLayer(layerHand, 10F, true, false);
-        check(UIPovClip.isWorldLayerEnabled(layerHand, 10F), "Enabling World Layer sets both worldInteraction and replayInteraction");
+        check(UIPovClip.isWorldLayerEnabled(layerHand, 10F) && layerHand.worldInteraction.isEmpty() && layerHand.replayInteraction.isEmpty(),
+            "Enabling World Layer (non-auto) clears channels to default ON");
         UIPovClip.applyWorldLayer(layerHand, 10F, false, true);
         check(!UIPovClip.isWorldLayerEnabled(layerHand, 10F), "Disabling World Layer keyframes Separate Layer at current tick");
+
+        /* Issue #119: PovItemTooltipTracker deterministic dwell & 16x16 hit-testing */
+        PovItemTooltipTracker tooltipTracker = new PovItemTooltipTracker();
+
+        check(!tooltipTracker.update("chest", 0, "minecraft:diamond|1|Diamond", false, 0F), "Initial hover does not show tooltip");
+        check(!tooltipTracker.update("chest", 0, "minecraft:diamond|1|Diamond", false, 10F), "10 ticks dwell (<20) does not show tooltip");
+        check(!tooltipTracker.update("chest", 0, "minecraft:diamond|1|Diamond", false, 19.5F), "19.5 ticks dwell (<20) does not show tooltip");
+        check(tooltipTracker.update("chest", 0, "minecraft:diamond|1|Diamond", false, 20F), "20 ticks dwell shows tooltip");
+        check(tooltipTracker.update("chest", 0, "minecraft:diamond|1|Diamond", false, 20F), "Repeated render on same tick keeps tooltip visible");
+        check(!tooltipTracker.update("chest", 1, "minecraft:diamond|1|Diamond", false, 21F), "Slot change resets dwell timer");
+        check(!tooltipTracker.update("chest", 1, "", false, 22F), "Empty stack resets dwell timer");
+        check(!tooltipTracker.update("chest", 2, "minecraft:apple|1|Apple", false, 30F), "New slot starts dwell at 30F");
+        check(!tooltipTracker.update("chest", 2, "minecraft:apple|1|Apple", false, 40F), "10 ticks dwell on apple (<20)");
+        check(tooltipTracker.update("chest", 2, "minecraft:apple|1|Apple", false, 50F), "20 ticks dwell on apple shows tooltip");
+        check(!tooltipTracker.update("chest", 2, "minecraft:apple|1|Apple", true, 51F), "Held cursor item suppresses tooltip and resets dwell");
+        check(!tooltipTracker.update("chest", 2, "minecraft:apple|1|Apple", false, 52F), "Restarting after held item clears dwell");
+        check(!tooltipTracker.update("chest", 2, "minecraft:apple|1|Apple", false, 62F), "10 ticks dwell after held item");
+        check(tooltipTracker.update("chest", 2, "minecraft:apple|1|Apple", false, 72F), "20 ticks dwell after held item shows tooltip");
+        check(!tooltipTracker.update("chest", 2, "minecraft:apple|1|Apple", false, 70F), "Backward scrub resets dwell timer");
+        check(!tooltipTracker.update("chest", 2, "minecraft:apple|1|Apple", false, 100F), "Discontinuous forward jump resets dwell timer");
+
+        check(PovItemTooltipTracker.isInsideSlot(10, 20, 10F, 20F), "Top-left corner is inside 16x16 slot");
+        check(PovItemTooltipTracker.isInsideSlot(10, 20, 25.9F, 35.9F), "Bottom-right interior is inside 16x16 slot");
+        check(!PovItemTooltipTracker.isInsideSlot(10, 20, 26F, 20F), "Right boundary is outside 16x16 slot");
+        check(!PovItemTooltipTracker.isInsideSlot(10, 20, 10F, 36F), "Bottom boundary is outside 16x16 slot");
         /* Issue #108: POV Item Pose 3D Gizmo virtual bone resolution & matrix evaluation */
         check(PovBodyPartGizmoDrag.isItemPoseBone(HandBoneUtils.VIRTUAL_MAIN_HAND_ITEM),
             "PovBodyPartGizmoDrag recognizes main_hand_item virtual bone");

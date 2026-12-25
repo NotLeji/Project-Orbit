@@ -244,8 +244,8 @@ public class HandSampler
         state.leftPose.copy(hand.leftPose.isEmpty() ? new PoseTransform() : hand.leftPose.interpolate(exactTick, new PoseTransform()));
         state.mainArm = hand.mainArm.isEmpty() ? false : hand.mainArm.interpolate(exactTick, false);
 
-        state.worldInteraction = hand.worldInteraction.isEmpty() ? false : hand.worldInteraction.interpolate(exactTick, false);
-        state.replayInteraction = hand.replayInteraction.isEmpty() ? false : hand.replayInteraction.interpolate(exactTick, false);
+        state.worldInteraction = hand.worldInteraction.isEmpty() ? true : hand.worldInteraction.interpolate(exactTick, true);
+        state.replayInteraction = hand.replayInteraction.isEmpty() ? true : hand.replayInteraction.interpolate(exactTick, true);
 
         state.rightSwingProgress = sampleSwingProgress(hand.rightSwingProgress, exactTick);
         state.leftSwingProgress = sampleSwingProgress(hand.leftSwingProgress, exactTick);

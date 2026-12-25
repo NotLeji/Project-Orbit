@@ -3,6 +3,7 @@ package mchorse.bbs_mod.graphics;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.camera.data.Angle;
+import mchorse.bbs_mod.ui.utils.GizmoPalette;
 import mchorse.bbs_mod.utils.Axis;
 import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.MathUtils;
@@ -172,6 +173,166 @@ public class Draw
         fillQuad(builder, stack, x1, y1, z2, x2, y1, z2, x2, y2, z2, x1, y2, z2, r, g, b, a);
     }
 
+    public static void fillShadedBox(BufferBuilder builder, MatrixStack stack, float x1, float y1, float z1, float x2, float y2, float z2, int color)
+    {
+        float alpha = Colors.getA(color);
+
+        if (alpha <= 0F)
+        {
+            alpha = 1F;
+        }
+
+        float r = Colors.getR(color);
+        float g = Colors.getG(color);
+        float b = Colors.getB(color);
+        float sXn = GizmoPalette.shadeFactor(-1F, 0F, 0F);
+        float sXp = GizmoPalette.shadeFactor(1F, 0F, 0F);
+        float sYn = GizmoPalette.shadeFactor(0F, -1F, 0F);
+        float sYp = GizmoPalette.shadeFactor(0F, 1F, 0F);
+        float sZn = GizmoPalette.shadeFactor(0F, 0F, -1F);
+        float sZp = GizmoPalette.shadeFactor(0F, 0F, 1F);
+
+        /* X faces */
+        fillQuad(builder, stack, x1, y1, z2, x1, y2, z2, x1, y2, z1, x1, y1, z1, r * sXn, g * sXn, b * sXn, alpha);
+        fillQuad(builder, stack, x2, y1, z1, x2, y2, z1, x2, y2, z2, x2, y1, z2, r * sXp, g * sXp, b * sXp, alpha);
+
+        /* Y faces */
+        fillQuad(builder, stack, x1, y1, z1, x2, y1, z1, x2, y1, z2, x1, y1, z2, r * sYn, g * sYn, b * sYn, alpha);
+        fillQuad(builder, stack, x2, y2, z1, x1, y2, z1, x1, y2, z2, x2, y2, z2, r * sYp, g * sYp, b * sYp, alpha);
+
+        /* Z faces */
+        fillQuad(builder, stack, x2, y1, z1, x1, y1, z1, x1, y2, z1, x2, y2, z1, r * sZn, g * sZn, b * sZn, alpha);
+        fillQuad(builder, stack, x1, y1, z2, x2, y1, z2, x2, y2, z2, x1, y2, z2, r * sZp, g * sZp, b * sZp, alpha);
+    }
+
+
+    public static void fillCylinder(BufferBuilder builder, MatrixStack stack, Axis axis, float startOffset, float endOffset, float radius, int segments, int color)
+    {
+        fillCylinder(builder, stack, axis, startOffset, endOffset, radius, segments, color, true);
+    }
+
+
+    public static void fillCylinder(BufferBuilder builder, MatrixStack stack, Axis axis, float startOffset, float endOffset, float radius, int segments, int color, boolean shaded)
+    {
+        float alpha = Colors.getA(color);
+
+        if (alpha <= 0F)
+        {
+            alpha = 1F;
+        }
+
+        float r = Colors.getR(color);
+        float g = Colors.getG(color);
+        float b = Colors.getB(color);
+
+        stack.push();
+
+        if (axis == Axis.X)
+        {
+            stack.multiply(RotationAxis.POSITIVE_Z.rotation(-MathUtils.PI / 2F));
+        }
+        else if (axis == Axis.Z)
+        {
+            stack.multiply(RotationAxis.POSITIVE_X.rotation(MathUtils.PI / 2F));
+        }
+
+        Matrix4f mat = stack.peek().getPositionMatrix();
+        double step = Math.PI * 2D / (double) segments;
+
+        for (int i = 0; i < segments; i++)
+        {
+            double a1 = step * i;
+            double a2 = step * (i + 1);
+            float c1 = (float) Math.cos(a1);
+            float s1 = (float) Math.sin(a1);
+            float c2 = (float) Math.cos(a2);
+            float s2 = (float) Math.sin(a2);
+            float nx = (float) Math.cos((a1 + a2) * 0.5D);
+            float nz = (float) Math.sin((a1 + a2) * 0.5D);
+            float shade = shaded ? GizmoPalette.shadeFactor(nx, 0F, nz) : 1F;
+            float sr = r * shade;
+            float sg = g * shade;
+            float sb = b * shade;
+
+            float x1 = c1 * radius;
+            float z1 = s1 * radius;
+            float x2 = c2 * radius;
+            float z2 = s2 * radius;
+
+            builder.vertex(mat, x1, startOffset, z1).color(sr, sg, sb, alpha);
+            builder.vertex(mat, x1, endOffset, z1).color(sr, sg, sb, alpha);
+            builder.vertex(mat, x2, endOffset, z2).color(sr, sg, sb, alpha);
+
+            builder.vertex(mat, x1, startOffset, z1).color(sr, sg, sb, alpha);
+            builder.vertex(mat, x2, endOffset, z2).color(sr, sg, sb, alpha);
+            builder.vertex(mat, x2, startOffset, z2).color(sr, sg, sb, alpha);
+        }
+
+        stack.pop();
+    }
+
+
+    public static void fillCone(BufferBuilder builder, MatrixStack stack, Axis axis, float baseOffset, float length, float radius, int segments, int color)
+    {
+        fillCone(builder, stack, axis, baseOffset, length, radius, segments, color, true);
+    }
+
+
+    public static void fillCone(BufferBuilder builder, MatrixStack stack, Axis axis, float baseOffset, float length, float radius, int segments, int color, boolean shaded)
+    {
+        float alpha = Colors.getA(color);
+
+        if (alpha <= 0F)
+        {
+            alpha = 1F;
+        }
+
+        float r = Colors.getR(color);
+        float g = Colors.getG(color);
+        float b = Colors.getB(color);
+        float tipOffset = baseOffset + length;
+        float capShade = shaded ? GizmoPalette.shadeFactor(0F, -1F, 0F) : 1F;
+
+        stack.push();
+
+        if (axis == Axis.X)
+        {
+            stack.multiply(RotationAxis.POSITIVE_Z.rotation(-MathUtils.PI / 2F));
+        }
+        else if (axis == Axis.Z)
+        {
+            stack.multiply(RotationAxis.POSITIVE_X.rotation(MathUtils.PI / 2F));
+        }
+
+        Matrix4f mat = stack.peek().getPositionMatrix();
+        double step = Math.PI * 2D / (double) segments;
+
+        for (int i = 0; i < segments; i++)
+        {
+            double a1 = step * i;
+            double a2 = step * (i + 1);
+            float x1 = (float) Math.cos(a1) * radius;
+            float z1 = (float) Math.sin(a1) * radius;
+            float x2 = (float) Math.cos(a2) * radius;
+            float z2 = (float) Math.sin(a2) * radius;
+            float mid = (float) ((a1 + a2) * 0.5D);
+            float shade = shaded ? GizmoPalette.shadeFactor((float) Math.cos(mid) * 0.85F, 0.52F, (float) Math.sin(mid) * 0.85F) : 1F;
+
+            /* Side triangle */
+            builder.vertex(mat, 0F, tipOffset, 0F).color(r * shade, g * shade, b * shade, alpha);
+            builder.vertex(mat, x2, baseOffset, z2).color(r * shade, g * shade, b * shade, alpha);
+            builder.vertex(mat, x1, baseOffset, z1).color(r * shade, g * shade, b * shade, alpha);
+
+            /* Base cap */
+            builder.vertex(mat, 0F, baseOffset, 0F).color(r * capShade, g * capShade, b * capShade, alpha);
+            builder.vertex(mat, x1, baseOffset, z1).color(r * capShade, g * capShade, b * capShade, alpha);
+            builder.vertex(mat, x2, baseOffset, z2).color(r * capShade, g * capShade, b * capShade, alpha);
+        }
+
+        stack.pop();
+    }
+
+
     public static void coolerAxes(MatrixStack stack, float axisSize, float axisOffset)
     {
         float scale = BBSSettings.axesScale.get();
@@ -183,9 +344,9 @@ public class Draw
 
         BufferBuilder builder = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLES, VertexFormats.POSITION_COLOR);
 
-        fillBox(builder, stack, 0, -axisOffset, -axisOffset, axisSize, axisOffset, axisOffset, Colors.RED);
-        fillBox(builder, stack, -axisOffset, 0, -axisOffset, axisOffset, axisSize, axisOffset, Colors.GREEN);
-        fillBox(builder, stack, -axisOffset, -axisOffset, 0, axisOffset, axisOffset, axisSize, Colors.BLUE);
+        fillBox(builder, stack, 0, -axisOffset, -axisOffset, axisSize, axisOffset, axisOffset, GizmoPalette.axisColor(Axis.X));
+        fillBox(builder, stack, -axisOffset, 0, -axisOffset, axisOffset, axisSize, axisOffset, GizmoPalette.axisColor(Axis.Y));
+        fillBox(builder, stack, -axisOffset, -axisOffset, 0, axisOffset, axisOffset, axisSize, GizmoPalette.axisColor(Axis.Z));
         fillBox(builder, stack, -axisOffset, -axisOffset, -axisOffset, axisOffset, axisOffset, axisOffset, Colors.WHITE);
 
         RenderSystem.setShader(GameRenderer::getPositionColorProgram);
