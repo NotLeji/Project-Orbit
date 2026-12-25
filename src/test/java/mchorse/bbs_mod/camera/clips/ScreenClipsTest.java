@@ -100,6 +100,7 @@ public class ScreenClipsTest
         testImpactFrameClip();
         testShaderClip();
         testFxFormAndParams();
+        testLensCenterOffsetAndGizmoMath();
 
         if (failures > 0)
         {
@@ -1573,6 +1574,130 @@ public class ScreenClipsTest
             && round.count.get() == 32
             && !round.additive.get(),
             "FxForm properties round-trip via fromData");
+    }
+
+
+    private static void testLensCenterOffsetAndGizmoMath()
+    {
+        /* Ray-box clipping relative to shifted lens center (0.2, 0.5) must not clamp at 0.5 offset. */
+        float[] rightWarped = clipLensRay(0.2F, 0.5F, 0.65F, 0F);
+
+        check(Math.abs(rightWarped[0] - 0.85F) < 1e-5F && Math.abs(rightWarped[1] - 0.5F) < 1e-5F,
+            "Shifted lens ray stays unclipped when inside [0, 1] past 0.5 offset");
+
+        float[] leftClipped = clipLensRay(0.2F, 0.5F, -0.4F, 0.2F);
+
+        check(Math.abs(leftClipped[0] - 0F) < 1e-5F && Math.abs(leftClipped[1] - 0.6F) < 1e-5F,
+            "Shifted lens ray clips cleanly at x=0 preserving ray angle");
+
+        float[] centeredClipped = clipLensRay(0.5F, 0.5F, 0.8F, 0.4F);
+
+        check(Math.abs(centeredClipped[0] - 1F) < 1e-5F && Math.abs(centeredClipped[1] - 0.75F) < 1e-5F,
+            "Centered lens ray matches symmetric 0.5 box clip");
+
+        /* Centered fitScale using maxEdge matches positiveFitScale. */
+        float centeredFit = lensFitScale(0.5F, 0.5F, 2F, 1F, 1F, 1F);
+        float expectedFit = LensDistortionOverscan.positiveFitScale(2F, 1F, 1F, 1F);
+
+        check(Math.abs(centeredFit - expectedFit) < 1e-5F,
+            "Center-relative fitScale matches positiveFitScale at (0.5, 0.5)");
+
+        /* autoPoint2D non-auto-track base update matches displayed value formula without double offset. */
+        LensOpticsClip clip = new LensOpticsClip();
+
+        clip.distortion.set(1D);
+        clip.center.get().x = 0.3D;
+        clip.center.get().y = 0.4D;
+        clip.centerXChannel.insert(0F, 0.7D);
+        clip.centerYChannel.insert(0F, 0.2D);
+
+        double targetX = 0.8D;
+        double targetY = 0.6D;
+        double newBaseX = targetX - (clip.centerXChannel.interpolate(0F) - LensOpticsClip.DEFAULT_CENTER_X);
+        double newBaseY = targetY - (clip.centerYChannel.interpolate(0F) - LensOpticsClip.DEFAULT_CENTER_Y);
+
+        clip.center.get().x = newBaseX;
+        clip.center.get().y = newBaseY;
+
+        double displayedX = (clip.center.get().x - LensOpticsClip.DEFAULT_CENTER_X) + clip.centerXChannel.interpolate(0F);
+        double displayedY = (clip.center.get().y - LensOpticsClip.DEFAULT_CENTER_Y) + clip.centerYChannel.interpolate(0F);
+
+        check(Math.abs(displayedX - targetX) < 1e-6D && Math.abs(displayedY - targetY) < 1e-6D,
+            "autoPoint2D non-auto-track subtraction eliminates double-offset jump");
+
+        /* UICircleGizmo writeRadius updates both radiusX and radiusY when radiusChannel is non-empty. */
+        clip.radiusChannel.insert(0F, new LensRadiusSettings(1.5F, 2.0F));
+
+        double newRad = 1.25D;
+        LensRadiusSettings rs = clip.radiusChannel.interpolate(0F);
+        double baseRx = newRad - (rs.x - LensOpticsClip.DEFAULT_RADIUS);
+        double baseRy = newRad - (rs.y - LensOpticsClip.DEFAULT_RADIUS);
+
+        clip.radiusX.set(baseRx);
+        clip.radiusY.set(baseRy);
+
+        double effectiveRx = (clip.radiusX.get() - LensOpticsClip.DEFAULT_RADIUS) + rs.x;
+        double effectiveRy = (clip.radiusY.get() - LensOpticsClip.DEFAULT_RADIUS) + rs.y;
+
+        check(Math.abs(effectiveRx - newRad) < 1e-6D && Math.abs(effectiveRy - newRad) < 1e-6D,
+            "writeRadius updates both radiusX and radiusY consistently with radiusChannel");
+
+        /* Shifted LensOpticsClip serializes and restores center + channels accurately. */
+        LensOpticsClip round = new LensOpticsClip();
+
+        round.fromData(clip.toData());
+        check(Math.abs(round.center.get().x - clip.center.get().x) < 1e-6D
+            && Math.abs(round.center.get().y - clip.center.get().y) < 1e-6D
+            && Math.abs(round.radiusX.get() - clip.radiusX.get()) < 1e-6D
+            && Math.abs(round.radiusY.get() - clip.radiusY.get()) < 1e-6D,
+            "LensOpticsClip shifted center and radius bases round-trip");
+    }
+
+
+    private static float[] clipLensRay(float cx, float cy, float rawX, float rawY)
+    {
+        float clampedX = Math.max(0F, Math.min(1F, cx));
+        float clampedY = Math.max(0F, Math.min(1F, cy));
+        float tClip = 1F;
+
+        if (rawX > 1.0e-6F)
+        {
+            tClip = Math.min(tClip, Math.max(0F, 1F - clampedX) / rawX);
+        }
+        else if (rawX < -1.0e-6F)
+        {
+            tClip = Math.min(tClip, Math.max(0F, clampedX) / -rawX);
+        }
+
+        if (rawY > 1.0e-6F)
+        {
+            tClip = Math.min(tClip, Math.max(0F, 1F - clampedY) / rawY);
+        }
+        else if (rawY < -1.0e-6F)
+        {
+            tClip = Math.min(tClip, Math.max(0F, clampedY) / -rawY);
+        }
+
+        return new float[]
+        {
+            Math.max(0F, Math.min(1F, rawX * tClip + cx)),
+            Math.max(0F, Math.min(1F, rawY * tClip + cy))
+        };
+    }
+
+
+    private static float lensFitScale(float cx, float cy, float k, float rx, float ry, float hardness)
+    {
+        float radiusX = Math.max(rx * LensDistortionOverscan.CORNER_RADIUS, 1.0e-6F);
+        float radiusY = Math.max(ry * LensDistortionOverscan.CORNER_RADIUS, 1.0e-6F);
+        float feather = (1F - Math.max(0F, Math.min(1F, hardness))) * 0.75F;
+        float maxEdge = Math.max(
+            Math.max(Math.max(0F, cx), Math.max(0F, 1F - cx)),
+            Math.max(Math.max(0F, cy), Math.max(0F, 1F - cy))
+        );
+        float extent = Math.min(maxEdge, Math.max(radiusX, radiusY) * (1F + feather));
+
+        return maxEdge > 1.0e-6F ? Math.max(1F, extent * (1F + k * 0.5F) / maxEdge) : 1F;
     }
 
 

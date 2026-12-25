@@ -392,6 +392,12 @@ public abstract class UIKeyframedScreenClip <T extends CameraClip> extends UICli
 
                 this.insertAutoKeyframe(xCh, chVal);
             }
+            else if (!override && !xCh.isEmpty())
+            {
+                double newBase = v - (xCh.interpolate(this.getRelativeCursor()) - defX);
+
+                this.editor.editMultiple(base, (p) -> p.get().x = newBase);
+            }
             else
             {
                 this.editor.editMultiple(base, (p) -> p.get().x = v);
@@ -404,6 +410,12 @@ public abstract class UIKeyframedScreenClip <T extends CameraClip> extends UICli
                 double chVal = override ? v : v - (base.get().y - defY);
 
                 this.insertAutoKeyframe(yCh, chVal);
+            }
+            else if (!override && !yCh.isEmpty())
+            {
+                double newBase = v - (yCh.interpolate(this.getRelativeCursor()) - defY);
+
+                this.editor.editMultiple(base, (p) -> p.get().y = newBase);
             }
             else
             {

@@ -282,9 +282,12 @@ public class UICircleGizmo
             {
                 LensRadiusSettings settings = lens.radiusChannel.interpolate(relTick);
                 double chRx = settings == null ? 1D : settings.x;
+                double chRy = settings == null ? 1D : settings.y;
                 double newBaseX = newRad - (chRx - LensOpticsClip.DEFAULT_RADIUS);
+                double newBaseY = newRad - (chRy - LensOpticsClip.DEFAULT_RADIUS);
 
                 this.panel.cameraEditor.editMultiple(lens.radiusX, (v) -> v.set(newBaseX));
+                this.panel.cameraEditor.editMultiple(lens.radiusY, (v) -> v.set(newBaseY));
             }
             else
             {
