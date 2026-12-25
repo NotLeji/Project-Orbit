@@ -2,6 +2,7 @@ package mchorse.bbs_mod.resources;
 
 import mchorse.bbs_mod.utils.StringUtils;
 
+import java.io.File;
 import java.util.Objects;
 
 public class Link
@@ -9,6 +10,8 @@ public class Link
     public static final String ASSETS = "assets";
     /** Synthetic source for 1x1 solid-color textures; the path is the ARGB color in hex. */
     public static final String COLOR = "color";
+    /** Direct external filesystem link without copying media into {@code assets/}. */
+    public static final String FILE = "file";
     public static final String SOURCE_SEPARATOR = ":";
 
     public final String source;
@@ -29,6 +32,16 @@ public class Link
     public static Link bbs(String path)
     {
         return new Link("bbs", path);
+    }
+
+    public static Link file(File file)
+    {
+        if (file == null)
+        {
+            return null;
+        }
+
+        return new Link(FILE, file.getAbsolutePath().replace('\\', '/'));
     }
 
     public static Link create(String full)

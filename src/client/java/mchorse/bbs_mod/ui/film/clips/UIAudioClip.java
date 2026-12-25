@@ -4,6 +4,8 @@ import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.audio.SoundBuffer;
 import mchorse.bbs_mod.camera.clips.misc.AudioClip;
+import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.importers.Importers;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.UIKeys;
@@ -19,14 +21,19 @@ import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UISoundOverlayPanel;
 import mchorse.bbs_mod.ui.utils.UIConstants;
 import mchorse.bbs_mod.ui.utils.UI;
+import mchorse.bbs_mod.ui.utils.UIFileDialogs;
 import mchorse.bbs_mod.ui.utils.UIUtils;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
+import mchorse.bbs_mod.utils.StringUtils;
+import mchorse.bbs_mod.utils.clips.Clip;
 
 import java.io.File;
+import java.util.List;
 
 public class UIAudioClip <T extends AudioClip> extends UIClip<T>
 {
     public UIButton pickAudio;
+    public UIButton relink;
     public UIIcon openFolder;
     public UIIcon extendDuration;
     public UITrackpad offset;
@@ -51,6 +58,9 @@ public class UIAudioClip <T extends AudioClip> extends UIClip<T>
             UIOverlay.addOverlay(this.getContext(), panel.set(this.clip.audio.get()));
         });
 
+        this.relink = new UIButton(IKey.constant("Relink"), (b) -> this.promptRelink());
+        this.relink.tooltip(IKey.constant("Locate missing external media file and relink matching clips in the same folder"));
+
         this.openFolder = new UIIcon(Icons.FOLDER, (b) ->
         {
             Link link = this.clip.audio.get();
@@ -60,7 +70,7 @@ public class UIAudioClip <T extends AudioClip> extends UIClip<T>
             {
                 File audioFile = BBSMod.getProvider().getFile(link);
 
-                if (audioFile.exists())
+                if (audioFile != null && audioFile.exists())
                 {
                     file = audioFile.getParentFile();
                 }
@@ -118,9 +128,112 @@ public class UIAudioClip <T extends AudioClip> extends UIClip<T>
         return UIKeys.C_CLIP.get("bbs:audio");
     }
 
+    /**
+     * Open a file dialog to relink this clip's missing external media file and also relink any
+     * other missing audio/video clips in the same film whose filename exists in the chosen folder.
+     */
+    private void promptRelink()
+    {
+        Link current = this.clip.audio.get();
+        File startFile = current == null ? BBSMod.getAudioFolder() : BBSMod.getProvider().getFile(current);
+
+        if (startFile != null && !startFile.exists())
+        {
+            startFile = startFile.getParentFile();
+        }
+
+        UIFileDialogs.pickFiles(
+            IKey.constant("Relink Media"),
+            startFile,
+            this.getRelinkFilterPatterns(),
+            this.getRelinkFilterDescription(),
+            (files) -> this.applyRelink(files)
+        );
+    }
+
+    private void applyRelink(List<File> files)
+    {
+        if (files == null || files.isEmpty())
+        {
+            return;
+        }
+
+        File picked = files.get(0);
+        Link newLink = Link.file(picked);
+
+        if (newLink == null)
+        {
+            return;
+        }
+
+        this.clip.audio.set(newLink);
+
+        File folder = picked.getParentFile();
+        Film film = this.editor.getFilm();
+
+        if (folder != null && folder.isDirectory() && film != null)
+        {
+            for (Clip sibling : film.camera.get())
+            {
+                if (sibling == this.clip || !(sibling instanceof AudioClip audioClip))
+                {
+                    continue;
+                }
+
+                Link siblingLink = audioClip.audio.get();
+
+                if (siblingLink == null || BBSMod.getProvider().hasAsset(siblingLink))
+                {
+                    continue;
+                }
+
+                String fileName = StringUtils.fileName(siblingLink.path);
+                File match = new File(folder, fileName);
+
+                if (!fileName.isEmpty() && match.isFile())
+                {
+                    audioClip.audio.set(Link.file(match));
+                }
+            }
+        }
+
+        this.fillData();
+    }
+
+    protected String[] getRelinkFilterPatterns()
+    {
+        return Importers.AUDIO_FILTER_PATTERNS;
+    }
+
+    protected IKey getRelinkFilterDescription()
+    {
+        return UIKeys.OVERLAYS_SOUNDS_IMPORT_FILTER;
+    }
+
+    private void updateRelinkVisibility()
+    {
+        if (this.relink == null)
+        {
+            return;
+        }
+
+        Link link = this.clip.audio.get();
+        boolean missing = link != null && !BBSMod.getProvider().hasAsset(link);
+
+        this.relink.setVisible(missing);
+    }
+
     protected UIElement createMediaPickerRow()
     {
-        return UI.row(this.pickAudio, this.extendDuration, this.openFolder);
+        return UI.row(this.pickAudio, this.relink, this.extendDuration, this.openFolder);
+    }
+
+    @Override
+    public void fillData()
+    {
+        super.fillData();
+
+        this.updateRelinkVisibility();
     }
 
 

@@ -19,10 +19,12 @@ import mchorse.bbs_mod.camera.values.ValuePoint;
 import mchorse.bbs_mod.camera.values.ValuePosition;
 import mchorse.bbs_mod.cubic.render.vao.Attributes;
 import mchorse.bbs_mod.data.types.BaseType;
+import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.film.replays.PlacementBrush;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.Replays;
 import mchorse.bbs_mod.forms.forms.CensorForm;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.resources.Link;
@@ -47,18 +49,21 @@ import mchorse.bbs_mod.ui.dashboard.textures.TextureStrokeShape;
 import mchorse.bbs_mod.ui.dashboard.textures.UIPixelsEditor;
 import mchorse.bbs_mod.ui.dashboard.textures.data.TextureLayer;
 import mchorse.bbs_mod.utils.pose.Transform;
+import mchorse.bbs_mod.ui.film.UIClips;
 import mchorse.bbs_mod.ui.film.controller.ReplayPlacementMath;
 import mchorse.bbs_mod.ui.film.controller.ReplayViewportMarquee;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
 import mchorse.bbs_mod.ui.film.replays.ReplayActions;
 import mchorse.bbs_mod.ui.film.replays.ReplayFactory;
 import mchorse.bbs_mod.ui.film.replays.ReplayMultiTransform;
+import mchorse.bbs_mod.ui.film.replays.UIReplayList;
 import mchorse.bbs_mod.ui.film.utils.UIFilmUndoHandler;
 import mchorse.bbs_mod.ui.film.utils.undo.ValueChangeUndo;
 import mchorse.bbs_mod.ui.forms.FormThumbnailCache;
 import mchorse.bbs_mod.ui.forms.editors.UIFormUndoHandler;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.utils.Area;
+import mchorse.bbs_mod.ui.utils.BBSClipboard;
 import mchorse.bbs_mod.ui.utils.icons.Icon;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.categories.Categories;
@@ -112,6 +117,7 @@ public class EditorToolsTest
         testPerformanceOptimizations();
         testAudioStaleOwnerEviction();
         testMotionPathExportHide();
+        testBBSClipboardAndCrossFilmPaste();
         mchorse.bbs_mod.camera.clips.ProceduralShakeClipTest.main(args);
         mchorse.bbs_mod.camera.clips.ScreenClipsTest.main(args);
 
@@ -1070,6 +1076,75 @@ public class EditorToolsTest
         check(UIFilmController.shouldRenderMotionPath(true, false, false, false, false), "Motion path should render in normal editor preview");
     }
 
+
+
+    private static void testBBSClipboardAndCrossFilmPaste()
+    {
+        BBSClipboard.clear();
+
+        /* Deep-copy isolation and multi-MB payload round-trip. */
+        MapType large = new MapType();
+        String bigPayload = "A".repeat(2 * 1024 * 1024);
+
+        large.putString("payload", bigPayload);
+        large.putString("label", "original");
+        BBSClipboard.put("_TestLarge", large);
+
+        large.putString("label", "mutated-source");
+
+        MapType fetched = BBSClipboard.get("_TestLarge");
+
+        check(fetched != null && fetched.getString("payload").length() == 2 * 1024 * 1024, "BBSClipboard preserves multi-MB payload without truncation");
+        check(fetched != null && "original".equals(fetched.getString("label")), "BBSClipboard deep-copies on put so source mutation is isolated");
+
+        fetched.putString("label", "mutated-fetched");
+
+        check("original".equals(BBSClipboard.get("_TestLarge").getString("label")), "BBSClipboard deep-copies on get so caller mutation is isolated");
+
+        /* Camera vs Action clip clipboard tag isolation + legacy fallback. */
+        MapType cameraData = new MapType();
+        MapType actionData = new MapType();
+
+        cameraData.putString("kind", "camera");
+        actionData.putString("kind", "action");
+        BBSClipboard.put(UIClips.CLIPBOARD_CAMERA, cameraData);
+        BBSClipboard.put(UIClips.CLIPBOARD_ACTION, actionData);
+
+        check("camera".equals(BBSClipboard.getAny(UIClips.CLIPBOARD_CAMERA, UIClips.CLIPBOARD_LEGACY).getString("kind")), "Camera clipboard tag reads camera payload");
+        check("action".equals(BBSClipboard.getAny(UIClips.CLIPBOARD_ACTION, UIClips.CLIPBOARD_LEGACY).getString("kind")), "Action clipboard tag reads action payload");
+
+        BBSClipboard.clear();
+
+        MapType legacyData = new MapType();
+
+        legacyData.putString("kind", "legacy");
+        BBSClipboard.put(UIClips.CLIPBOARD_LEGACY, legacyData);
+
+        check("legacy".equals(BBSClipboard.getAny(UIClips.CLIPBOARD_CAMERA, UIClips.CLIPBOARD_LEGACY).getString("kind")), "Legacy _CopyClips fallback works when new tag is empty");
+
+        /* Replay ID regeneration and out-of-range follow target cleanup on paste. */
+        Replays replays = new Replays("replays", new ClipFactory());
+        Replay original = replays.addReplay();
+        String originalId = original.getId();
+        MapType serialized = original.toData().asMap();
+
+        serialized.putString("id", originalId);
+        serialized.putInt("xavin_follow_target", 5);
+        serialized.putBool("xavin_follow_enabled", true);
+
+        Replay pasted = replays.addReplay();
+        BaseType cleaned = UIReplayList.stripReplayIdForPaste(serialized);
+
+        BaseValue.edit(pasted, (r) -> r.fromData(cleaned));
+        UIReplayList.sanitizeFollowTargetAfterPaste(pasted, replays.getList().size());
+
+        check(!originalId.equals(pasted.getId()), "Pasted replay receives a fresh unique stable ID instead of colliding");
+        check(serialized.has("id"), "stripReplayIdForPaste does not mutate the caller's map");
+        check(((ValueInt) pasted.get("xavin_follow_target")).get() == -1, "Out-of-range follow target is cleared to -1 after paste");
+        check(!((ValueBoolean) pasted.get("xavin_follow_enabled")).get(), "Follow enabled flag is cleared when target is out of range");
+
+        BBSClipboard.clear();
+    }
 
 
     private static void check(boolean condition, String description)

@@ -2,10 +2,13 @@ package mchorse.bbs_mod.ui.film;
 
 import mchorse.bbs_mod.api.client.events.TimelineEvents;
 
+import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.camera.clips.CameraClip;
 import mchorse.bbs_mod.camera.clips.ClipFactoryData;
 import mchorse.bbs_mod.camera.clips.converters.IClipConverter;
+import mchorse.bbs_mod.camera.clips.misc.AudioClientClip;
+import mchorse.bbs_mod.camera.clips.misc.VideoClientClip;
 import mchorse.bbs_mod.camera.clips.overwrite.KeyframeClip;
 import mchorse.bbs_mod.camera.data.Point;
 import mchorse.bbs_mod.camera.utils.TimeUtils;
@@ -35,6 +38,8 @@ import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
 import mchorse.bbs_mod.ui.framework.elements.utils.Batcher2D;
 import mchorse.bbs_mod.ui.framework.elements.utils.UITimelineCanvas;
 import mchorse.bbs_mod.ui.utils.Area;
+import mchorse.bbs_mod.ui.utils.BBSClipboard;
+import mchorse.bbs_mod.ui.utils.IFileDropListener;
 import mchorse.bbs_mod.ui.utils.Scroll;
 import mchorse.bbs_mod.ui.utils.UIUtils;
 import mchorse.bbs_mod.ui.utils.context.ContextMenuManager;
@@ -54,19 +59,27 @@ import mchorse.bbs_mod.utils.presets.PresetManager;
 import org.joml.Vector3i;
 import org.lwjgl.glfw.GLFW;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-public class UIClips extends UITimelineCanvas
+public class UIClips extends UITimelineCanvas implements IFileDropListener
 {
     /* Constants */
     public static final IKey KEYS_CATEGORY = UIKeys.CAMERA_EDITOR_KEYS_CLIPS_TITLE;
+    public static final String CLIPBOARD_CAMERA = "_CopyCameraClips";
+    public static final String CLIPBOARD_ACTION = "_CopyActionClips";
+    public static final String CLIPBOARD_LEGACY = "_CopyClips";
+
+    private static final String[] DROP_AUDIO_EXTENSIONS = {".wav", ".ogg", ".mp3", ".flac", ".m4a", ".aac", ".opus"};
+    private static final String[] DROP_VIDEO_EXTENSIONS = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v"};
 
     private static final int MARGIN = 10;
     private static final int LAYER_HEIGHT_MIN = 12;
@@ -127,7 +140,9 @@ public class UIClips extends UITimelineCanvas
         this.vertical.smoothScrolling(() -> !BBSSettings.scrollingDisableSmoothnessInEditors.get());
         this.vertical.wheelScrollStep(this::getLayerHeight);
 
-        this.copyPasteController = new UICopyPasteController(PresetManager.CLIPS, "_CopyClips")
+        String clipboardKey = factory == BBSMod.getFactoryActionClips() ? CLIPBOARD_ACTION : CLIPBOARD_CAMERA;
+
+        this.copyPasteController = new UICopyPasteController(PresetManager.CLIPS, clipboardKey)
             .supplier(this::copyClips)
             .consumer(this::pasteClips)
             .canCopy(() -> this.delegate.getClip() != null)
@@ -189,8 +204,13 @@ public class UIClips extends UITimelineCanvas
         this.keys().register(Keys.PASTE, () ->
         {
             UIContext context = this.getContext();
+            MapType data = BBSClipboard.getAny(this.copyPasteController.copyPrefix, CLIPBOARD_LEGACY);
 
-            if (this.copyPasteController.paste(context.mouseX, context.mouseY)) UIUtils.playClick();
+            if (data != null)
+            {
+                this.pasteClips(data, context.mouseX, context.mouseY);
+                UIUtils.playClick();
+            }
         }).category(KEYS_CATEGORY).active(canUseKeybinds);
         /* .inside() is load-bearing: the action opens the presets popup AT the mouse, so it only
          * makes sense over this timeline. Without it the bind fired anywhere and, since this
@@ -456,19 +476,28 @@ public class UIClips extends UITimelineCanvas
 
     private void pasteClips(MapType data, int mouseX, int mouseY)
     {
-        this.pasteClips(data, this.fromGraphTick(mouseX));
+        int tick = this.area.isInside(mouseX, mouseY) ? this.fromGraphTick(mouseX) : this.delegate.getCursor();
+
+        this.pasteClips(data, Math.max(0, tick));
     }
 
     /**
-     * Paste given clip data to timeline.
+     * Paste given clip data to timeline in a single undo transaction.
      */
     private void pasteClips(MapType data, int tick)
     {
+        if (this.clips == null || data == null)
+        {
+            return;
+        }
+
         this.clearSelection();
 
         ListType clipsList = data.getList("clips");
         List<Clip> newClips = new ArrayList<>();
         int min = Integer.MAX_VALUE;
+
+        this.clips.preNotify();
 
         try
         {
@@ -498,6 +527,105 @@ public class UIClips extends UITimelineCanvas
 
             this.getContext().notifyError(UIKeys.CAMERA_TIMELINE_INCOMPATIBLE_PASTE);
         }
+        finally
+        {
+            this.clips.postNotify();
+        }
+    }
+
+    @Override
+    public void acceptFilePaths(String[] paths)
+    {
+        this.acceptMediaDrop(paths);
+    }
+
+    /**
+     * Link dropped external audio or video files directly onto this timeline as clips without
+     * copying them into {@code config/bbs/assets/}.
+     */
+    public boolean acceptMediaDrop(String[] paths)
+    {
+        if (paths == null || paths.length == 0 || this.clips == null || this.factory != BBSMod.getFactoryCameraClips())
+        {
+            return false;
+        }
+
+        List<File> mediaFiles = new ArrayList<>();
+
+        for (String path : paths)
+        {
+            if (path == null || path.isEmpty())
+            {
+                continue;
+            }
+
+            File file = new File(path);
+
+            if (file.isFile() && (isDropExtension(file.getName(), DROP_AUDIO_EXTENSIONS) || isDropExtension(file.getName(), DROP_VIDEO_EXTENSIONS)))
+            {
+                mediaFiles.add(file);
+            }
+        }
+
+        if (mediaFiles.isEmpty())
+        {
+            return false;
+        }
+
+        UIContext context = this.getContext();
+        int tick = context != null && this.area.isInside(context)
+            ? Math.max(0, this.fromGraphTick(context.mouseX))
+            : this.delegate.getCursor();
+
+        this.clearSelection();
+        this.clips.preNotify();
+
+        try
+        {
+            for (File file : mediaFiles)
+            {
+                boolean isVideo = isDropExtension(file.getName(), DROP_VIDEO_EXTENSIONS);
+                Clip clip = isVideo ? new VideoClientClip() : new AudioClientClip();
+                Link link = Link.file(file);
+
+                if (clip instanceof VideoClientClip videoClip)
+                {
+                    videoClip.audio.set(link);
+                }
+                else if (clip instanceof AudioClientClip audioClip)
+                {
+                    audioClip.audio.set(link);
+                }
+
+                clip.tick.set(tick);
+                clip.layer.set(this.clips.findFreeLayer(clip));
+                this.clips.addClip(clip);
+                this.addSelected(clip);
+            }
+
+            this.pickLastSelectedClip();
+        }
+        finally
+        {
+            this.clips.postNotify();
+        }
+
+        return true;
+    }
+
+    private static boolean isDropExtension(String name, String[] extensions)
+    {
+        String lower = name.toLowerCase(Locale.ROOT);
+
+        for (String extension : extensions)
+        {
+            if (lower.endsWith(extension))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

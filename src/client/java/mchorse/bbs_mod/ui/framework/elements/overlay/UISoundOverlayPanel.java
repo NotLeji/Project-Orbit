@@ -393,7 +393,7 @@ public class UISoundOverlayPanel extends UIStringOverlayPanel
                 current.stop();
             }
 
-            if (this.currentMode == ViewMode.ADD && !audio.startsWith("assets:"))
+            if (this.currentMode == ViewMode.ADD && !audio.startsWith("assets:") && !audio.startsWith(Link.FILE + Link.SOURCE_SEPARATOR))
             {
                 File tempFile = this.vanillaSoundList.getTemporaryFileForSound(audio);
 
@@ -457,7 +457,7 @@ public class UISoundOverlayPanel extends UIStringOverlayPanel
 
         if (this.originalCallback != null)
         {
-            if (audio.startsWith("assets:"))
+            if (audio.startsWith("assets:") || audio.startsWith(Link.FILE + Link.SOURCE_SEPARATOR))
             {
                 this.originalCallback.accept(Link.create(audio));
             }
@@ -690,13 +690,31 @@ public class UISoundOverlayPanel extends UIStringOverlayPanel
     {
         UIFileDialogs.pickFiles(UIKeys.OVERLAYS_SOUNDS_IMPORT, BBSMod.getAudioFolder(), Importers.AUDIO_FILTER_PATTERNS, UIKeys.OVERLAYS_SOUNDS_IMPORT_FILTER, (files) ->
         {
+            if (files == null || files.isEmpty())
+            {
+                return;
+            }
+
+            Link link = Link.file(files.get(0));
+
+            if (link == null)
+            {
+                return;
+            }
+
+            if (this.originalCallback != null)
+            {
+                this.originalCallback.accept(link);
+            }
+
             UIBaseMenu menu = this.context != null ? this.context.menu : UIScreen.getCurrentMenu();
 
-            if (UIScreen.importFiles(menu, files, BBSMod.getAudioFolder()))
+            if (menu != null)
             {
-                this.refreshSoundList();
-                this.switchToMode(ViewMode.FOLDER);
+                menu.context.notifySuccess(UIKeys.IMPORTER_SUCCESS_NOTIFICATION.format(UIKeys.IMPORTER_COPY_AUDIO));
             }
+
+            this.close();
         });
     }
 

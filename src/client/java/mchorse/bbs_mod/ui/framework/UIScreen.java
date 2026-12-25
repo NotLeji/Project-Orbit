@@ -378,6 +378,17 @@ public class UIScreen extends Screen implements IFileDropListener
     {
         if (this.menu != null && paths != null)
         {
+            if (this.menu.context != null)
+            {
+                for (IFileDropListener listener : this.menu.getRoot().getChildren(IFileDropListener.class))
+                {
+                    if (listener instanceof mchorse.bbs_mod.ui.film.UIClips clips && clips.isVisible() && clips.area.isInside(this.menu.context) && clips.acceptMediaDrop(paths))
+                    {
+                        return;
+                    }
+                }
+            }
+
             List<File> files = new ArrayList<>();
 
             for (String path : paths)

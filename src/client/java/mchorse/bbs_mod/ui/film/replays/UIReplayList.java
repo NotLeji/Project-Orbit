@@ -23,8 +23,11 @@ import mchorse.bbs_mod.math.MathBuilder;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.IValueListener;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
+import mchorse.bbs_mod.settings.values.core.StableIds;
 import mchorse.bbs_mod.settings.values.core.ValueForm;
 import mchorse.bbs_mod.settings.values.core.ValueLink;
+import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
+import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.ui.Keys;
 import mchorse.bbs_mod.forms.structure.StructureCut;
 import mchorse.bbs_mod.forms.structure.StructureManager;
@@ -48,6 +51,7 @@ import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
 import mchorse.bbs_mod.ui.framework.elements.utils.RowStyle;
 import mchorse.bbs_mod.ui.model_blocks.UIModelBlockEntityList;
 import mchorse.bbs_mod.ui.textures.TextureFiles;
+import mchorse.bbs_mod.ui.utils.BBSClipboard;
 import mchorse.bbs_mod.ui.utils.context.ContextMenuManager;
 import mchorse.bbs_mod.ui.utils.context.MenuVerb;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
@@ -278,7 +282,8 @@ public class UIReplayList extends UIList<ReplayListEntry>
             .category(UIKeys.FILM_REPLAY_TITLE);
         this.keys().register(Keys.PASTE, () ->
         {
-            MapType data = Window.getClipboardMap("_CopyReplay");
+            MapType data = BBSClipboard.get("_CopyReplay");
+
             if (data != null)
             {
                 this.pasteReplay(data);
@@ -1865,7 +1870,7 @@ public class UIReplayList extends UIList<ReplayListEntry>
 
     public void copyReplay()
     {
-        Window.setClipboard(this.replaysToData(), "_CopyReplay");
+        BBSClipboard.put("_CopyReplay", this.replaysToData());
     }
 
     /**
@@ -1900,6 +1905,50 @@ public class UIReplayList extends UIList<ReplayListEntry>
         }
     }
 
+    /**
+     * Prepare serialized replay data for cross-film pasting by removing any copied stable ID and
+     * returning a fresh deep copy so {@link mchorse.bbs_mod.settings.values.core.ValueStableList}
+     * never collides with existing IDs.
+     */
+    public static BaseType stripReplayIdForPaste(BaseType replayType)
+    {
+        BaseType copy = replayType.copy();
+
+        if (copy.isMap())
+        {
+            copy.asMap().remove(StableIds.KEY);
+        }
+
+        return copy;
+    }
+
+    /**
+     * Clear out-of-range {@code xavin_follow_target} indices after pasting a replay into a film
+     * whose replay count may be smaller than the source film.
+     */
+    public static void sanitizeFollowTargetAfterPaste(Replay replay, int replayCount)
+    {
+        if (replay == null)
+        {
+            return;
+        }
+
+        if (replay.get("xavin_follow_target") instanceof ValueInt followTarget)
+        {
+            int target = followTarget.get();
+
+            if (target < -1 || target >= replayCount)
+            {
+                followTarget.set(-1);
+
+                if (replay.get("xavin_follow_enabled") instanceof ValueBoolean followEnabled)
+                {
+                    followEnabled.set(false);
+                }
+            }
+        }
+    }
+
     public void pasteReplay(MapType data)
     {
         Film film = this.panel.getData();
@@ -1909,10 +1958,12 @@ public class UIReplayList extends UIList<ReplayListEntry>
         for (BaseType replayType : replays)
         {
             Replay replay = film.replays.addReplay();
+            BaseType cleanData = stripReplayIdForPaste(replayType);
 
             /* The folder travels with the replay: a path means the same thing in any film, and the
              * folder is simply made here when this one has never heard of it. */
-            BaseValue.edit(replay, (r) -> r.fromData(replayType));
+            BaseValue.edit(replay, (r) -> r.fromData(cleanData));
+            sanitizeFollowTargetAfterPaste(replay, film.replays.getList().size());
             this.assignReplayCategoryValue(replay, replay.category.get());
 
             last = replay;
