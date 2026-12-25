@@ -839,7 +839,6 @@ public class BBSModClient implements ClientModInitializer
         );
 
         BBSSettings.gizmoPalette.modes(
-            IKey.constant("Default"),
             IKey.constant("Deuteranopia (Okabe-Ito)"),
             IKey.constant("Protanopia"),
             IKey.constant("Tritanopia"),

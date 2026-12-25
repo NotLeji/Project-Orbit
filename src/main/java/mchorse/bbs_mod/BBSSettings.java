@@ -90,8 +90,6 @@ public class BBSSettings {
 	public static ValueFloat gizmoOpacity;
 	public static ValueBoolean gizmoColorblind;
 	public static ValueInt gizmoPalette;
-	public static ValueBoolean gizmoOutline;
-	public static ValueBoolean gizmoAxisLabels;
 	public static ValueBoolean uniformScale;
 	public static ValueBoolean clickSound;
 	public static ValueBoolean gizmos;
@@ -851,12 +849,10 @@ public class BBSSettings {
 		snapTranslate = builder.getFloat("snap_translate", 1F, 0.001F, 100F);
 		snapRotate = builder.getFloat("snap_rotate", 5F, 0.001F, 90F);
 		snapScale = builder.getFloat("snap_scale", 0.1F, 0.001F, 10F);
-		gizmoHoverTolerance = builder.getInt("gizmo_hover_tolerance", 4, 0, 40).slider();
+		gizmoHoverTolerance = builder.getInt("gizmo_hover_tolerance", 8, 0, 40).slider();
 		gizmoOpacity = builder.getFloat("gizmo_opacity", 1F, 0.05F, 1F).slider();
 		gizmoColorblind = builder.getBoolean("gizmo_colorblind", false);
 		gizmoPalette = builder.getInt("gizmo_palette", 0);
-		gizmoOutline = builder.getBoolean("gizmo_outline", false);
-		gizmoAxisLabels = builder.getBoolean("gizmo_axis_labels", false);
 		/* The frame every transform editor opens in, remembered from the last
 		 * session; picked from the gizmo's own space picker, so it has no row here.
 		 * The default is PARENT's ordinal - see TransformSpace, whose constants may

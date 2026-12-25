@@ -95,7 +95,7 @@ public class Gizmo
     private final static float AXIS_SIZE = 0.25F;
 
     /** Half-thickness of the axis bars before the scale and thickness settings. */
-    private final static float AXIS_OFFSET = 0.0115F;
+    private final static float AXIS_OFFSET = 0.010F;
 
     private final static float SCALE_CUBE_HALF = 0.032F;
 
@@ -748,71 +748,6 @@ public class Gizmo
         /* Leave the depth state the UI expects after a 3D interlude (always-pass),
          * the same exit state as the form editor's model pass. */
         RenderSystem.depthFunc(GL11.GL_ALWAYS);
-
-        this.renderAxisLabels(context, projection, area);
-    }
-
-
-    private void renderAxisLabels(UIContext context, Matrix4f projection, Area area)
-    {
-        if (!BBSSettings.gizmos.get() || !GizmoPalette.isAxisLabelsEnabled() || !this.hasLastSphereMatrix)
-        {
-            return;
-        }
-
-        Layout layout = new Layout();
-
-        if (!layout.showsBoxes())
-        {
-            return;
-        }
-
-        float tip = layout.axisSize + (layout.showMove ? Math.max(layout.axisOffset * 4.2F, 0.036F * layout.scale * layout.thickness) : 0F)
-            + (layout.showScale ? SCALE_CUBE_HALF * layout.scale * layout.thickness : 0F) + layout.axisOffset * 2.4F;
-        String[] names = {"X", "Y", "Z"};
-        Axis[] axes = {Axis.X, Axis.Y, Axis.Z};
-        Vector4f clip = new Vector4f();
-        Handle active = layout.active;
-
-        for (int i = 0; i < 3; i++)
-        {
-            Axis axis = axes[i];
-            Handle handle = layout.showMove
-                ? (axis == Axis.X ? Handle.MOVE_X : (axis == Axis.Y ? Handle.MOVE_Y : Handle.MOVE_Z))
-                : (axis == Axis.X ? Handle.SCALE_X : (axis == Axis.Y ? Handle.SCALE_Y : Handle.SCALE_Z));
-
-            if (active != null && active != handle)
-            {
-                continue;
-            }
-
-            clip.set(axis == Axis.X ? tip : 0F, axis == Axis.Y ? tip : 0F, axis == Axis.Z ? tip : 0F, 1F);
-            this.lastSphereMatrix.transform(clip);
-            projection.transform(clip);
-
-            if (clip.w <= 0.0001F)
-            {
-                continue;
-            }
-
-            float ndcX = clip.x / clip.w;
-            float ndcY = clip.y / clip.w;
-
-            if (ndcX < -1.05F || ndcX > 1.05F || ndcY < -1.05F || ndcY > 1.05F)
-            {
-                continue;
-            }
-
-            int sx = area.x + Math.round((ndcX * 0.5F + 0.5F) * area.w);
-            int sy = area.y + Math.round((1F - (ndcY * 0.5F + 0.5F)) * area.h);
-            int color = GizmoPalette.resolveHandleColor(GizmoPalette.axisColor(axis), handle.index == this.index && active == null, false);
-            int alpha = Math.round(BBSSettings.gizmoOpacity.get() * 255F);
-            int pillBg = ((alpha * 185 / 255) << 24) | 0x141418;
-            int textCol = (alpha << 24) | (color & 0x00FFFFFF);
-
-            context.batcher.box(sx - 5, sy - 5, sx + 5, sy + 5, pillBg);
-            context.batcher.text(names[i], sx - context.batcher.getFont().getWidth(names[i]) / 2F + 0.5F, sy - 3F, textCol, false);
-        }
     }
 
     private void drawGizmo(MatrixStack stack)
@@ -1292,26 +1227,6 @@ public class Gizmo
         void box(Handle handle, float x1, float y1, float z1, float x2, float y2, float z2, int color);
 
         /**
-         * Cylindrical axis shaft running along {@code axis} from {@code start} to {@code end}.
-         */
-        default void shaft(Handle handle, Axis axis, float start, float end, float radius, int color)
-        {}
-
-        /**
-         * 3D arrowhead cone pointing along {@code axis} starting at {@code base}.
-         */
-        default void cone(Handle handle, Axis axis, float base, float length, float radius, int color)
-        {}
-
-        /**
-         * Planar two-axis handle square with translucent fill and crisp border.
-         */
-        default void plane(Handle handle, Axis normalAxis, float x1, float y1, float z1, float x2, float y2, float z2, int color, int borderColor)
-        {
-            this.box(handle, x1, y1, z1, x2, y2, z2, color);
-        }
-
-        /**
          * The centre cube the pick pass masks the bars with, so a click in the middle of the
          * gizmo lands on nothing rather than on whichever bar runs through it. Comes right
          * after the bars and before anything that overlays the centre, which is why it is a
@@ -1348,7 +1263,7 @@ public class Gizmo
         {
             float scale = BBSSettings.axesScale.get();
             float radius = 0.22F * scale;
-            float ringThickness = 0.026F * scale * BBSSettings.axesThickness.get();
+            float ringThickness = 0.024F * scale * BBSSettings.axesThickness.get();
 
             /* A target may own only some of the three rotation axes (a replay's root turns
              * about Y and pitches about X, but has nowhere to put roll), so each ring is
@@ -1394,42 +1309,10 @@ public class Gizmo
         int colorX = GizmoPalette.axisColor(Axis.X);
         int colorY = GizmoPalette.axisColor(Axis.Y);
         int colorZ = GizmoPalette.axisColor(Axis.Z);
-        float cubeHalf = SCALE_CUBE_HALF * scale * thickness;
-        float shaftRadius = axisOffset * 1.15F;
-        float coneLen = Math.max(axisOffset * 4.2F, 0.036F * scale * thickness);
-        float coneRadius = Math.max(axisOffset * 2.15F, 0.018F * scale * thickness);
-        float coneBase = showScale ? axisSize + cubeHalf : axisSize;
-        float shaftEnd = showScale ? axisSize - cubeHalf : axisSize;
 
-        if (active == null || active == barX)
-        {
-            sink.shaft(barX, Axis.X, 0F, shaftEnd, shaftRadius, colorX);
-
-            if (showMove)
-            {
-                sink.cone(barX, Axis.X, coneBase, coneLen, coneRadius, colorX);
-            }
-        }
-
-        if (active == null || active == barY)
-        {
-            sink.shaft(barY, Axis.Y, 0F, shaftEnd, shaftRadius, colorY);
-
-            if (showMove)
-            {
-                sink.cone(barY, Axis.Y, coneBase, coneLen, coneRadius, colorY);
-            }
-        }
-
-        if (active == null || active == barZ)
-        {
-            sink.shaft(barZ, Axis.Z, 0F, shaftEnd, shaftRadius, colorZ);
-
-            if (showMove)
-            {
-                sink.cone(barZ, Axis.Z, coneBase, coneLen, coneRadius, colorZ);
-            }
-        }
+        if (active == null || active == barX) sink.box(barX, 0F, -axisOffset, -axisOffset, axisSize, axisOffset, axisOffset, colorX);
+        if (active == null || active == barY) sink.box(barY, -axisOffset, 0F, -axisOffset, axisOffset, axisSize, axisOffset, colorY);
+        if (active == null || active == barZ) sink.box(barZ, -axisOffset, -axisOffset, 0F, axisOffset, axisOffset, axisSize, colorZ);
 
         sink.centreMask(axisOffset);
 
@@ -1459,28 +1342,27 @@ public class Gizmo
          * so a bigger plane is easier to grab without walking away from the origin. */
         float planeStart = axisSize * 0.2F;
         float planeEnd = planeStart + axisSize * 0.2F * planeSize;
-        float planeThickness = axisOffset * 0.4F;
+        float planeThickness = axisOffset * 0.5F;
 
         if (active == null || active == planeXZ)
         {
-            sink.plane(planeXZ, Axis.Y, planeStart, -planeThickness, planeStart, planeEnd, planeThickness, planeEnd,
-                GizmoPalette.planeColor(Axis.Y), GizmoPalette.planeBorderColor(Axis.Y));
+            sink.box(planeXZ, planeStart, -planeThickness, planeStart, planeEnd, planeThickness, planeEnd, GizmoPalette.planeColor(Axis.Y));
         }
 
         if (active == null || active == planeXY)
         {
-            sink.plane(planeXY, Axis.Z, planeStart, planeStart, -planeThickness, planeEnd, planeEnd, planeThickness,
-                GizmoPalette.planeColor(Axis.Z), GizmoPalette.planeBorderColor(Axis.Z));
+            sink.box(planeXY, planeStart, planeStart, -planeThickness, planeEnd, planeEnd, planeThickness, GizmoPalette.planeColor(Axis.Z));
         }
 
         if (active == null || active == planeZY)
         {
-            sink.plane(planeZY, Axis.X, -planeThickness, planeStart, planeStart, planeThickness, planeEnd, planeEnd,
-                GizmoPalette.planeColor(Axis.X), GizmoPalette.planeBorderColor(Axis.X));
+            sink.box(planeZY, -planeThickness, planeStart, planeStart, planeThickness, planeEnd, planeEnd, GizmoPalette.planeColor(Axis.X));
         }
 
         if (showScale)
         {
+            float cubeHalf = SCALE_CUBE_HALF * scale * thickness;
+
             if (active == null || active == Handle.SCALE_X) sink.box(Handle.SCALE_X, axisSize - cubeHalf, -cubeHalf, -cubeHalf, axisSize + cubeHalf, cubeHalf, cubeHalf, colorX);
             if (active == null || active == Handle.SCALE_Y) sink.box(Handle.SCALE_Y, -cubeHalf, axisSize - cubeHalf, -cubeHalf, cubeHalf, axisSize + cubeHalf, cubeHalf, colorY);
             if (active == null || active == Handle.SCALE_Z) sink.box(Handle.SCALE_Z, -cubeHalf, -cubeHalf, axisSize - cubeHalf, cubeHalf, cubeHalf, axisSize + cubeHalf, colorZ);
@@ -1579,76 +1461,25 @@ public class Gizmo
 
             BufferBuilder boxes = builder;
 
-            this.collectHandles(layout, new HandleSink()
+            this.collectHandles(layout, (handle, x1, y1, z1, x2, y2, z2, color) ->
             {
-                @Override
-                public void box(Handle handle, float x1, float y1, float z1, float x2, float y2, float z2, int color)
+                boolean hovered = handle.index == Gizmo.this.index && active == null;
+                int resolved = GizmoPalette.resolveHandleColor(color, hovered, active != null && active != handle);
+
+                if (hovered)
                 {
-                    boolean hovered = handle.index == Gizmo.this.index && active == null;
-                    int resolved = GizmoPalette.resolveHandleColor(color, hovered, active != null && active != handle);
+                    float cx = (x1 + x2) * 0.5F;
+                    float cy = (y1 + y2) * 0.5F;
+                    float cz = (z1 + z2) * 0.5F;
+                    float hx = (x2 - x1) * 0.58F;
+                    float hy = (y2 - y1) * 0.58F;
+                    float hz = (z2 - z1) * 0.58F;
 
-                    if (hovered)
-                    {
-                        float cx = (x1 + x2) * 0.5F;
-                        float cy = (y1 + y2) * 0.5F;
-                        float cz = (z1 + z2) * 0.5F;
-                        float hx = (x2 - x1) * 0.58F;
-                        float hy = (y2 - y1) * 0.58F;
-                        float hz = (z2 - z1) * 0.58F;
-
-                        Draw.fillShadedBox(boxes, stack, cx - hx, cy - hy, cz - hz, cx + hx, cy + hy, cz + hz, resolved);
-                    }
-                    else
-                    {
-                        Draw.fillShadedBox(boxes, stack, x1, y1, z1, x2, y2, z2, resolved);
-                    }
+                    Draw.fillBox(boxes, stack, cx - hx, cy - hy, cz - hz, cx + hx, cy + hy, cz + hz, resolved);
                 }
-
-                @Override
-                public void shaft(Handle handle, Axis axis, float start, float end, float radius, int color)
+                else
                 {
-                    boolean hovered = handle.index == Gizmo.this.index && active == null;
-                    int resolved = GizmoPalette.resolveHandleColor(color, hovered, active != null && active != handle);
-
-                    Draw.fillCylinder(boxes, stack, axis, start, end, hovered ? radius * 1.18F : radius, 12, resolved);
-                }
-
-                @Override
-                public void cone(Handle handle, Axis axis, float base, float length, float radius, int color)
-                {
-                    boolean hovered = handle.index == Gizmo.this.index && active == null;
-                    int resolved = GizmoPalette.resolveHandleColor(color, hovered, active != null && active != handle);
-                    float boost = hovered ? 1.18F : 1F;
-
-                    Draw.fillCone(boxes, stack, axis, base, length * boost, radius * boost, 14, resolved);
-                }
-
-                @Override
-                public void plane(Handle handle, Axis normalAxis, float x1, float y1, float z1, float x2, float y2, float z2, int color, int borderColor)
-                {
-                    boolean hovered = handle.index == Gizmo.this.index && active == null;
-                    boolean dimmed = active != null && active != handle;
-                    int fill = GizmoPalette.resolveHandleColor(color, hovered, dimmed);
-                    int border = GizmoPalette.resolveHandleColor(borderColor, hovered, dimmed);
-                    float b = Math.max(axisOffset * 0.55F, 0.0025F * layout.scale);
-
-                    Draw.fillBox(boxes, stack, x1, y1, z1, x2, y2, z2, hovered ? Colors.setA(fill, 0.72F) : fill);
-
-                    if (normalAxis == Axis.Y)
-                    {
-                        Draw.fillBox(boxes, stack, x1, y1, z2 - b, x2, y2, z2, border);
-                        Draw.fillBox(boxes, stack, x2 - b, y1, z1, x2, y2, z2, border);
-                    }
-                    else if (normalAxis == Axis.Z)
-                    {
-                        Draw.fillBox(boxes, stack, x1, y2 - b, z1, x2, y2, z2, border);
-                        Draw.fillBox(boxes, stack, x2 - b, y1, z1, x2, y2, z2, border);
-                    }
-                    else
-                    {
-                        Draw.fillBox(boxes, stack, x1, y2 - b, z1, x2, y2, z2, border);
-                        Draw.fillBox(boxes, stack, x1, y1, z2 - b, x2, y2, z2, border);
-                    }
+                    Draw.fillBox(boxes, stack, x1, y1, z1, x2, y2, z2, resolved);
                 }
             });
         }
@@ -1673,15 +1504,7 @@ public class Gizmo
                 building = true;
             }
 
-            if (GizmoPalette.isOutlineEnabled())
-            {
-                float pad = axisOffset * 0.28F;
-
-                Draw.fillBox(builder, stack, -centreHalf - pad, -centreHalf - pad, -centreHalf - pad,
-                    centreHalf + pad, centreHalf + pad, centreHalf + pad, GizmoPalette.outlineColor());
-            }
-
-            Draw.fillShadedBox(builder, stack, -centreHalf, -centreHalf, -centreHalf, centreHalf, centreHalf, centreHalf, Colors.WHITE);
+            Draw.fillBox(builder, stack, -centreHalf, -centreHalf, -centreHalf, centreHalf, centreHalf, centreHalf, Colors.WHITE);
         }
 
         if (building)
@@ -1714,7 +1537,7 @@ public class Gizmo
                 @Override
                 public void ring(Handle handle, Axis axis, float radius, float ringThickness, int color)
                 {
-                    Gizmo.this.rings.drawOccluded(stack, axis, radius, ringThickness, handle.index / 255F, 0F, 0F);
+                    Gizmo.this.rings.drawOccluded(stack, axis, radius, ringThickness * 1.35F, handle.index / 255F, 0F, 0F);
                 }
 
                 @Override
@@ -1729,24 +1552,14 @@ public class Gizmo
         {
             BufferBuilder builder = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLES, VertexFormats.POSITION_COLOR);
 
+            float hitPad = layout.axisOffset * 0.4F;
+
             this.collectHandles(layout, new HandleSink()
             {
                 @Override
                 public void box(Handle handle, float x1, float y1, float z1, float x2, float y2, float z2, int color)
                 {
-                    Draw.fillBox(builder, stack, x1, y1, z1, x2, y2, z2, handle.index / 255F, 0F, 0F);
-                }
-
-                @Override
-                public void shaft(Handle handle, Axis axis, float start, float end, float radius, int color)
-                {
-                    Draw.fillCylinder(builder, stack, axis, start, end, radius, 12, Colors.setA(((handle.index & 0xFF) << 16), 1F), false);
-                }
-
-                @Override
-                public void cone(Handle handle, Axis axis, float base, float length, float radius, int color)
-                {
-                    Draw.fillCone(builder, stack, axis, base, length, radius, 14, Colors.setA(((handle.index & 0xFF) << 16), 1F), false);
+                    Draw.fillBox(builder, stack, x1 - hitPad, y1 - hitPad, z1 - hitPad, x2 + hitPad, y2 + hitPad, z2 + hitPad, handle.index / 255F, 0F, 0F);
                 }
 
                 @Override

@@ -573,9 +573,18 @@ public class UIClips extends UITimelineCanvas implements IFileDropListener
         }
 
         UIContext context = this.getContext();
-        int tick = context != null && this.area.isInside(context)
-            ? Math.max(0, this.fromGraphTick(context.mouseX))
-            : this.delegate.getCursor();
+        int tick = Math.max(0, this.delegate.getCursor());
+        int targetLayer = Math.max(0, this.fromLayerY(this.area.my()));
+
+        if (context != null && this.area.isInside(context))
+        {
+            int mouseLayer = this.fromLayerY(context.mouseY);
+
+            if (mouseLayer >= 0)
+            {
+                targetLayer = mouseLayer;
+            }
+        }
 
         this.clearSelection();
         this.clips.preNotify();
@@ -599,6 +608,7 @@ public class UIClips extends UITimelineCanvas implements IFileDropListener
 
                 clip.tick.set(tick);
                 clip.duration.set(100);
+                clip.layer.set(targetLayer);
                 clip.layer.set(this.clips.findFreeLayer(clip));
                 this.clips.addClip(clip);
                 this.addSelected(clip);
@@ -611,6 +621,7 @@ public class UIClips extends UITimelineCanvas implements IFileDropListener
                 }
             }
 
+            this.updateLayers();
             this.pickLastSelectedClip();
         }
         finally

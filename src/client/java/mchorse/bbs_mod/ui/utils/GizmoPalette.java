@@ -2,11 +2,12 @@ package mchorse.bbs_mod.ui.utils;
 
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.utils.Axis;
+import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.colors.Colors;
 
 /**
  * Central color resolver for gizmo handles, planar squares, rotation rings,
- * hover highlights, silhouette outlines, and subtle directional face shading.
+ * hover highlights, and subtle directional face shading.
  */
 public final class GizmoPalette
 {
@@ -17,8 +18,8 @@ public final class GizmoPalette
     public static final int HIGH_CONTRAST = 4;
 
     private static final int[][] AXIS_COLORS = {
-        /* Default (Axiom-tuned vivid RGB) */
-        {0xFFFF3B4E, 0xFF38D858, 0xFF3B8BFF},
+        /* Default (classic BBS RGB) */
+        {Colors.A100 | Colors.RED, Colors.A100 | Colors.GREEN, Colors.A100 | Colors.BLUE},
         /* Deuteranopia (Okabe-Ito colorblind-safe) */
         {0xFFD55E00, 0xFFF0E442, 0xFF0072B2},
         /* Protanopia (high-contrast amber / sky / deep blue) */
@@ -27,14 +28,6 @@ public final class GizmoPalette
         {0xFFE53935, 0xFF00ACC1, 0xFFEC407A},
         /* High-Contrast */
         {0xFFFF2D55, 0xFF00FF66, 0xFF00B7FF}
-    };
-
-    private static final int[] OUTLINE_COLORS = {
-        0xFF141418,
-        0xFF101014,
-        0xFF101014,
-        0xFF101014,
-        0xFF000000
     };
 
     private static final int[] HOVER_COLORS = {
@@ -60,19 +53,9 @@ public final class GizmoPalette
             return DEFAULT;
         }
 
-        if (BBSSettings.gizmoPalette == null)
-        {
-            return DEFAULT;
-        }
+        int value = BBSSettings.gizmoPalette == null ? 0 : BBSSettings.gizmoPalette.get();
 
-        int value = BBSSettings.gizmoPalette.get();
-
-        if (value < 0 || value >= AXIS_COLORS.length)
-        {
-            return DEFAULT;
-        }
-
-        return value;
+        return MathUtils.clamp(value, 0, AXIS_COLORS.length - 2) + 1;
     }
 
 
@@ -126,15 +109,6 @@ public final class GizmoPalette
 
 
     /**
-     * Returns the silhouette outline ARGB color for the active palette.
-     */
-    public static int outlineColor()
-    {
-        return OUTLINE_COLORS[paletteIndex()];
-    }
-
-
-    /**
      * Returns the hover highlight ARGB color for the active palette.
      */
     public static int hoverColor()
@@ -170,24 +144,6 @@ public final class GizmoPalette
         float dot = nx * LIGHT_X + ny * LIGHT_Y + nz * LIGHT_Z;
 
         return 0.78F + (dot * 0.5F + 0.5F) * 0.27F;
-    }
-
-
-    /**
-     * Returns whether the dark silhouette outline pass is enabled.
-     */
-    public static boolean isOutlineEnabled()
-    {
-        return BBSSettings.gizmoOutline == null || BBSSettings.gizmoOutline.get();
-    }
-
-
-    /**
-     * Returns whether screen-space X/Y/Z axis tip labels are enabled.
-     */
-    public static boolean isAxisLabelsEnabled()
-    {
-        return BBSSettings.gizmoAxisLabels == null || BBSSettings.gizmoAxisLabels.get();
     }
 
 

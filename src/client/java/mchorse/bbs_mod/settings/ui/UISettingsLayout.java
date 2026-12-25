@@ -74,6 +74,7 @@ public class UISettingsLayout
         register(new OnboardingRow());
         register(new UIThumbnailCacheRow());
         register(new UIMcpSettingsRow());
+        register(new UIGizmoColorblindRow());
     }
 
     private static void register(IValueRow row)
