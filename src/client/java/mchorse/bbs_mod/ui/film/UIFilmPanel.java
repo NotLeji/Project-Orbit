@@ -1716,14 +1716,30 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
     {
         this.flushUndo();
 
-        if (this.data != null && this.undoHandler.getUndoManager().undo(this.data)) UIUtils.playClick();
+        if (this.data != null)
+        {
+            this.undoHandler.snapshotCapturedForms(this.data);
+
+            if (this.undoHandler.getUndoManager().undo(this.data))
+            {
+                UIUtils.playClick();
+            }
+        }
     }
 
     public void redo()
     {
         this.flushUndo();
 
-        if (this.data != null && this.undoHandler.getUndoManager().redo(this.data)) UIUtils.playClick();
+        if (this.data != null)
+        {
+            this.undoHandler.snapshotCapturedForms(this.data);
+
+            if (this.undoHandler.getUndoManager().redo(this.data))
+            {
+                UIUtils.playClick();
+            }
+        }
     }
 
     /**

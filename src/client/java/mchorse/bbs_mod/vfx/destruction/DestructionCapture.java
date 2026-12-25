@@ -41,7 +41,9 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
@@ -1491,6 +1493,138 @@ public final class DestructionCapture
     }
 
 
+    /** Stable identity key for matching captured VFX forms across undo/redo deserialization. */
+    public static String captureFormKey(Form form)
+    {
+        CapturedBlocks captured = extractCapturedBlocks(form);
+
+        if (captured == null)
+        {
+            return null;
+        }
+
+        int blockCount = captured.blocks.size();
+        int foliageCount = captured.foliage != null ? captured.foliage.size() : 0;
+
+        if (blockCount == 0 && foliageCount == 0)
+        {
+            return null;
+        }
+
+        return form.getClass().getSimpleName()
+            + ":" + captured.ox + "," + captured.oy + "," + captured.oz
+            + ":" + blockCount + ":" + foliageCount;
+    }
+
+
+    /** Collect all captured VFX forms currently present in the given film's replays. */
+    public static List<Form> collectCapturedForms(Film film)
+    {
+        List<Form> result = new ArrayList<>();
+
+        if (film == null)
+        {
+            return result;
+        }
+
+        for (Replay replay : film.replays.getList())
+        {
+            Form form = replay.form.get();
+
+            if (hasCapturedBlocks(form))
+            {
+                result.add(form);
+            }
+        }
+
+        return result;
+    }
+
+
+    /**
+     * Pure-logic diff between captured VFX forms before and after an undo/redo step.
+     * Forms removed by the step should be restored; forms re-added by the step should be re-cut.
+     */
+    public static CaptureDiff diffCapturedForms(List<Form> before, List<Form> after)
+    {
+        Map<String, Form> beforeMap = indexCapturedForms(before);
+        Map<String, Form> afterMap = indexCapturedForms(after);
+        List<Form> toRestore = new ArrayList<>();
+        List<Form> toRecut = new ArrayList<>();
+
+        for (Map.Entry<String, Form> entry : beforeMap.entrySet())
+        {
+            if (!afterMap.containsKey(entry.getKey()))
+            {
+                toRestore.add(entry.getValue());
+            }
+        }
+
+        for (Map.Entry<String, Form> entry : afterMap.entrySet())
+        {
+            if (!beforeMap.containsKey(entry.getKey()))
+            {
+                toRecut.add(entry.getValue());
+            }
+        }
+
+        return new CaptureDiff(toRestore, toRecut);
+    }
+
+
+    private static Map<String, Form> indexCapturedForms(List<Form> forms)
+    {
+        Map<String, Form> map = new LinkedHashMap<>();
+
+        if (forms == null)
+        {
+            return map;
+        }
+
+        Map<String, Integer> counts = new LinkedHashMap<>();
+
+        for (Form form : forms)
+        {
+            String baseKey = captureFormKey(form);
+
+            if (baseKey == null)
+            {
+                continue;
+            }
+
+            int occurrence = counts.getOrDefault(baseKey, 0);
+
+            counts.put(baseKey, occurrence + 1);
+            map.put(baseKey + "#" + occurrence, form);
+        }
+
+        return map;
+    }
+
+
+    private static void collectBlockLists(CapturedBlocks captured, List<BlockPos> positions, List<BlockState> states)
+    {
+        int ox = captured.ox;
+        int oy = captured.oy;
+        int oz = captured.oz;
+
+        for (DestructionBlock b : captured.blocks)
+        {
+            positions.add(new BlockPos(ox + b.x.get(), oy + b.y.get(), oz + b.z.get()));
+            states.add(b.blockState());
+        }
+
+        if (captured.foliage != null)
+        {
+            for (DestructionBlock b : captured.foliage)
+            {
+                positions.add(new BlockPos(ox + b.x.get(), oy + b.y.get(), oz + b.z.get()));
+                states.add(b.blockState());
+            }
+        }
+    }
+
+
     /** Restore all captured blocks (and foliage for ExplosionForm) stored on a VFX form back into the world. */
     public static boolean restoreFormBlocks(Form form)
     {
@@ -1509,29 +1643,11 @@ public final class DestructionCapture
             return false;
         }
 
-        int ox = captured.ox;
-        int oy = captured.oy;
-        int oz = captured.oz;
-        List<DestructionBlock> blocks = captured.blocks;
-        List<DestructionBlock> foliage = captured.foliage;
+        int capacity = captured.blocks.size() + (captured.foliage != null ? captured.foliage.size() : 0);
+        List<BlockPos> positions = new ArrayList<>(capacity);
+        List<BlockState> states = new ArrayList<>(capacity);
 
-        List<BlockPos> positions = new ArrayList<>(blocks.size() + (foliage != null ? foliage.size() : 0));
-        List<BlockState> states = new ArrayList<>(positions.size());
-
-        for (DestructionBlock b : blocks)
-        {
-            positions.add(new BlockPos(ox + b.x.get(), oy + b.y.get(), oz + b.z.get()));
-            states.add(b.blockState());
-        }
-
-        if (foliage != null)
-        {
-            for (DestructionBlock b : foliage)
-            {
-                positions.add(new BlockPos(ox + b.x.get(), oy + b.y.get(), oz + b.z.get()));
-                states.add(b.blockState());
-            }
-        }
+        collectBlockLists(captured, positions, states);
 
         ServerWorld serverWorld = server.getWorld(mc.world.getRegistryKey());
 
@@ -1568,6 +1684,63 @@ public final class DestructionCapture
         }));
 
         return true;
+    }
+
+
+    /**
+     * Re-cut all captured blocks (and foliage for ExplosionForm) stored on a VFX form back out of the world.
+     * Mirror of {@link #restoreFormBlocks(Form)} used when undo/redo brings a captured VFX form back.
+     */
+    public static int recutFormBlocks(Form form)
+    {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        MinecraftServer server = mc.getServer();
+
+        if (server == null || mc.world == null || form == null)
+        {
+            return 0;
+        }
+
+        CapturedBlocks captured = extractCapturedBlocks(form);
+
+        if (captured == null || (captured.blocks.isEmpty() && (captured.foliage == null || captured.foliage.isEmpty())))
+        {
+            return 0;
+        }
+
+        ServerWorld serverWorld = server.getWorld(mc.world.getRegistryKey());
+
+        if (serverWorld == null)
+        {
+            return 0;
+        }
+
+        int capacity = captured.blocks.size() + (captured.foliage != null ? captured.foliage.size() : 0);
+        List<BlockPos> positions = new ArrayList<>(capacity);
+        List<BlockState> states = new ArrayList<>(capacity);
+        RegistryKey<World> worldKey = mc.world.getRegistryKey();
+
+        collectBlockLists(captured, positions, states);
+
+        for (int i = 0; i < positions.size(); i++)
+        {
+            mc.world.setBlockState(positions.get(i), fillFor(states.get(i)), 3);
+        }
+
+        server.execute(() -> withDamageControlSuspended(() ->
+        {
+            for (int i = 0; i < positions.size(); i++)
+            {
+                serverWorld.setBlockState(positions.get(i), fillFor(states.get(i)), 3);
+            }
+        }));
+
+        lastCutPos = new ArrayList<>(positions);
+        lastCutState = new ArrayList<>(states);
+        lastWorld = worldKey;
+        recordHistory(server, worldKey, positions, states);
+
+        return positions.size();
     }
 
 
@@ -1808,6 +1981,11 @@ public final class DestructionCapture
             Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
         }
     }
+
+
+    /** Result of diffing captured VFX forms across an undo/redo step. */
+    public record CaptureDiff(List<Form> toRestore, List<Form> toRecut)
+    {}
 
 
     private record CapturedBlocks(int ox, int oy, int oz, List<DestructionBlock> blocks, List<DestructionBlock> foliage)

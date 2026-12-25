@@ -3,6 +3,7 @@ package mchorse.bbs_mod.ui.film.utils;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.mcp.tools.McpToolHelpers;
 import mchorse.bbs_mod.network.ClientNetwork;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
@@ -14,6 +15,7 @@ import mchorse.bbs_mod.ui.forms.editors.UIFormUndoHandler;
 import mchorse.bbs_mod.utils.Timer;
 import mchorse.bbs_mod.utils.undo.CompoundUndo;
 import mchorse.bbs_mod.utils.undo.IUndo;
+import mchorse.bbs_mod.vfx.destruction.DestructionCapture;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -32,6 +34,7 @@ public class UIFilmUndoHandler extends UIFormUndoHandler
     private MapType mcpUiBefore;
     private boolean mcpTaskExplicit;
     private long mcpLastMutationMs;
+    private List<Form> capturedFormsBefore;
 
 
     /**
@@ -280,6 +283,13 @@ public class UIFilmUndoHandler extends UIFormUndoHandler
     }
 
 
+    /** Snapshot captured VFX forms before an undo/redo step mutates the film. */
+    public void snapshotCapturedForms(Film film)
+    {
+        this.capturedFormsBefore = film == null ? null : DestructionCapture.collectCapturedForms(film);
+    }
+
+
     @Override
     protected void onUndoApplied(List<BaseValue> applied, boolean redo)
     {
@@ -300,9 +310,33 @@ public class UIFilmUndoHandler extends UIFormUndoHandler
             }
         }
 
-        if (refreshFilmEditors && this.uiElement instanceof UIFilmPanel panel && panel.getData() != null)
+        if (this.uiElement instanceof UIFilmPanel panel && panel.getData() != null)
         {
-            panel.syncEditorsFromFilm(panel.getData(), false);
+            Film film = panel.getData();
+
+            if (this.capturedFormsBefore != null)
+            {
+                List<Form> before = this.capturedFormsBefore;
+                List<Form> after = DestructionCapture.collectCapturedForms(film);
+                DestructionCapture.CaptureDiff diff = DestructionCapture.diffCapturedForms(before, after);
+
+                this.capturedFormsBefore = null;
+
+                for (Form form : diff.toRestore())
+                {
+                    DestructionCapture.restoreFormBlocks(form);
+                }
+
+                for (Form form : diff.toRecut())
+                {
+                    DestructionCapture.recutFormBlocks(form);
+                }
+            }
+
+            if (refreshFilmEditors)
+            {
+                panel.syncEditorsFromFilm(film, false);
+            }
         }
     }
 

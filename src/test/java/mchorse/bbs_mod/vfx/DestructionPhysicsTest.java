@@ -1,8 +1,13 @@
 package mchorse.bbs_mod.vfx;
 
-import mchorse.bbs_mod.vfx.destruction.DestructionPhysics;
+import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.vfx.destruction.DestructionBoxFormRenderer;
+import mchorse.bbs_mod.vfx.destruction.DestructionCapture;
+import mchorse.bbs_mod.vfx.destruction.DestructionPhysics;
+import mchorse.bbs_mod.vfx.forms.BeamForm;
 import mchorse.bbs_mod.vfx.forms.DestructionBoxForm;
+import mchorse.bbs_mod.vfx.forms.DomeForm;
+import mchorse.bbs_mod.vfx.forms.ExplosionForm;
 import java.util.List;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -32,6 +37,7 @@ public class DestructionPhysicsTest
         testStagedBodyGravity();
         testTempAllocatorScalingAndLargeBake();
         testShatterFractureCollapseAndParticlesPresets();
+        testCapturedFormUndoRedoDiff();
 
         System.out.println("DestructionPhysicsTest passed");
     }
@@ -302,5 +308,110 @@ public class DestructionPhysicsTest
                 throw new AssertionError("Expected particle pebble to fall under gravity, startY=" + pos0.y + ", endY=" + pos1.y);
             }
         }
+    }
+
+
+    private static void testCapturedFormUndoRedoDiff()
+    {
+        DestructionBoxForm boxBefore = makeCapturedBox(10, 64, 20);
+        DestructionBoxForm boxAfterRedo = makeCapturedBox(10, 64, 20);
+        ExplosionForm explosion = makeCapturedExplosion(30, 70, 40);
+        BeamForm beam = makeCapturedBeam(50, 65, 60);
+        DomeForm dome = makeCapturedDome(70, 68, 80);
+        DestructionBoxForm uncaptured = new DestructionBoxForm();
+
+        List<Form> initial = List.of(boxBefore, explosion, beam, dome, uncaptured);
+        List<Form> afterUndo = List.of(explosion, beam, dome);
+
+        DestructionCapture.CaptureDiff undoDiff = DestructionCapture.diffCapturedForms(initial, afterUndo);
+
+        if (undoDiff.toRestore().size() != 1 || undoDiff.toRestore().get(0) != boxBefore || !undoDiff.toRecut().isEmpty())
+        {
+            throw new AssertionError("Undo must restore removed DestructionBoxForm only: " + undoDiff);
+        }
+
+        /* Redo deserializes a new Form instance with identical capture origin and counts. */
+        List<Form> afterRedo = List.of(boxAfterRedo, explosion, beam, dome);
+        DestructionCapture.CaptureDiff redoDiff = DestructionCapture.diffCapturedForms(afterUndo, afterRedo);
+
+        if (!redoDiff.toRestore().isEmpty() || redoDiff.toRecut().size() != 1 || redoDiff.toRecut().get(0) != boxAfterRedo)
+        {
+            throw new AssertionError("Redo must recut re-added DestructionBoxForm instance: " + redoDiff);
+        }
+
+        /* Second undo must restore the redone instance again. */
+        DestructionCapture.CaptureDiff secondUndoDiff = DestructionCapture.diffCapturedForms(afterRedo, afterUndo);
+
+        if (secondUndoDiff.toRestore().size() != 1 || secondUndoDiff.toRestore().get(0) != boxAfterRedo || !secondUndoDiff.toRecut().isEmpty())
+        {
+            throw new AssertionError("Second undo must restore redone DestructionBoxForm: " + secondUndoDiff);
+        }
+
+        /* Same captured forms across instances must produce an empty diff. */
+        DestructionCapture.CaptureDiff sameDiff = DestructionCapture.diffCapturedForms(
+            List.of(boxBefore, explosion),
+            List.of(boxAfterRedo, makeCapturedExplosion(30, 70, 40))
+        );
+
+        if (!sameDiff.toRestore().isEmpty() || !sameDiff.toRecut().isEmpty())
+        {
+            throw new AssertionError("Identical captured forms must yield an empty diff: " + sameDiff);
+        }
+    }
+
+
+    private static DestructionBoxForm makeCapturedBox(int x, int y, int z)
+    {
+        DestructionBoxForm form = new DestructionBoxForm();
+
+        form.hasCaptureOrigin.set(true);
+        form.captureOriginX.set(x);
+        form.captureOriginY.set(y);
+        form.captureOriginZ.set(z);
+        form.blocks.getAllTyped().add(null);
+
+        return form;
+    }
+
+
+    private static ExplosionForm makeCapturedExplosion(int x, int y, int z)
+    {
+        ExplosionForm form = new ExplosionForm();
+
+        form.hasCaptureOrigin.set(true);
+        form.captureOriginX.set(x);
+        form.captureOriginY.set(y);
+        form.captureOriginZ.set(z);
+        form.blocks.getAllTyped().add(null);
+
+        return form;
+    }
+
+
+    private static BeamForm makeCapturedBeam(int x, int y, int z)
+    {
+        BeamForm form = new BeamForm();
+
+        form.hasCaptureOrigin.set(true);
+        form.captureOriginX.set(x);
+        form.captureOriginY.set(y);
+        form.captureOriginZ.set(z);
+        form.blocks.getAllTyped().add(null);
+
+        return form;
+    }
+
+
+    private static DomeForm makeCapturedDome(int x, int y, int z)
+    {
+        DomeForm form = new DomeForm();
+
+        form.hasCaptureOrigin.set(true);
+        form.captureOriginX.set(x);
+        form.captureOriginY.set(y);
+        form.captureOriginZ.set(z);
+        form.blocks.getAllTyped().add(null);
+
+        return form;
     }
 }
