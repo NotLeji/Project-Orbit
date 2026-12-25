@@ -1,6 +1,6 @@
 package mchorse.bbs_mod.vfx.forms;
 
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.settings.values.core.ValueColor;
 import mchorse.bbs_mod.settings.values.core.ValuePose;
@@ -64,7 +64,7 @@ public class CurveForm extends Form
     /**
      * Cycle-safe check whether following {@code startIndex} eventually resolves to a {@link CurveForm} replay.
      */
-    public static boolean resolvesToCurve(List<Replay> replays, int startIndex, int forbiddenIndex)
+    public static boolean resolvesToCurve(List<Character> replays, int startIndex, int forbiddenIndex)
     {
         boolean[] visited = new boolean[replays.size()];
         int cur = startIndex;
@@ -72,7 +72,7 @@ public class CurveForm extends Form
         while (cur >= 0 && cur < replays.size() && !visited[cur] && cur != forbiddenIndex)
         {
             visited[cur] = true;
-            Replay replay = replays.get(cur);
+            Character replay = replays.get(cur);
 
             if (replay.form.get() instanceof CurveForm)
             {

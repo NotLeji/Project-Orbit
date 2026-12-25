@@ -83,7 +83,7 @@ import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 import mchorse.bbs_mod.vfx.forms.VfxKeyframeFactories;
 import mchorse.bbs_mod.vfx.forms.VfxPoseFactories;
 import mchorse.bbs_mod.api.events.RegisterSourcePacksEvent;
-import mchorse.bbs_mod.film.FilmManager;
+import mchorse.bbs_mod.film.ProjectManager;
 import mchorse.bbs_mod.forms.FormArchitect;
 import mchorse.bbs_mod.forms.forms.AnchorForm;
 import mchorse.bbs_mod.forms.forms.BillboardForm;
@@ -213,7 +213,7 @@ public class BBSMod implements ModInitializer
     private static FormArchitect forms;
 
     /* Data */
-    private static FilmManager films;
+    private static ProjectManager films;
 
     private static List<Runnable> runnables = new ArrayList<>();
 
@@ -442,7 +442,7 @@ public class BBSMod implements ModInitializer
         return forms;
     }
 
-    public static FilmManager getFilms()
+    public static ProjectManager getFilms()
     {
         return films;
     }
@@ -566,7 +566,7 @@ public class BBSMod implements ModInitializer
         events.post(new RegisterFormsEvent(forms));
         events.post(new RegisterFormModifiersEvent());
 
-        films = new FilmManager(() -> new File(worldFolder, "bbs/films"));
+        films = new ProjectManager(() -> new File(worldFolder, "bbs/projects"));
     }
 
 

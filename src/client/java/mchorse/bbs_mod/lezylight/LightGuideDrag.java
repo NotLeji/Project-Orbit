@@ -3,7 +3,7 @@ package mchorse.bbs_mod.lezylight;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.camera.Camera;
 import mchorse.bbs_mod.camera.CameraUtils;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.film.replays.tracks.TrackId;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.forms.Form;
@@ -16,8 +16,8 @@ import mchorse.bbs_mod.lezylight.collect.FormLightCollector;
 import mchorse.bbs_mod.lezylight.render.LightGuide;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.film.controller.UIFilmController;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
+import mchorse.bbs_mod.ui.film.controller.UIProjectController;
 import mchorse.bbs_mod.ui.forms.editors.utils.UIPickableFormRenderer;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.UIScreen;
@@ -50,7 +50,7 @@ public final class LightGuideDrag
     private static final Map<LightForm, Matrix4f> GUIDE_MATRICES = new WeakHashMap<>();
 
     private static WeakReference<GuideSync> panel = new WeakReference<>(null);
-    private static WeakReference<UIFilmPanel> filmPanelCache = new WeakReference<>(null);
+    private static WeakReference<UIProjectPanel> filmPanelCache = new WeakReference<>(null);
     private static LightForm dragForm;
     private static String dragHandle;
     private static Object dragHost;
@@ -102,7 +102,7 @@ public final class LightGuideDrag
     /**
      * Attempts to start a handle drag in the film editor viewport.
      */
-    public static boolean tryStartFilm(UIFilmController controller, UIContext context)
+    public static boolean tryStartFilm(UIProjectController controller, UIContext context)
     {
         if (controller.panel.isFlying() || MinecraftClient.getInstance().mouse.isCursorLocked())
         {
@@ -168,7 +168,7 @@ public final class LightGuideDrag
             return;
         }
 
-        if (host instanceof UIFilmController controller && controller.panel.isFlying())
+        if (host instanceof UIProjectController controller && controller.panel.isFlying())
         {
             return;
         }
@@ -235,7 +235,7 @@ public final class LightGuideDrag
      */
     public static boolean isReplayEditorActive()
     {
-        UIFilmPanel film = filmPanel();
+        UIProjectPanel film = filmPanel();
 
         return film != null && film.replayEditor != null && film.replayEditor.isVisible()
             && !film.replayEditor.isActionsMode();
@@ -253,9 +253,9 @@ public final class LightGuideDrag
 
 
     @SuppressWarnings("rawtypes")
-    private static Keyframe resolveFilmKeyframe(UIFilmController controller)
+    private static Keyframe resolveFilmKeyframe(UIProjectController controller)
     {
-        Replay replay = selectedReplay();
+        Character replay = selectedReplay();
 
         if (replay == null || dragForm == null || dragHandle == null)
         {
@@ -454,7 +454,7 @@ public final class LightGuideDrag
     }
 
 
-    private static UIFilmPanel filmPanel()
+    private static UIProjectPanel filmPanel()
     {
         UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
 
@@ -463,11 +463,11 @@ public final class LightGuideDrag
             return null;
         }
 
-        UIFilmPanel film = filmPanelCache.get();
+        UIProjectPanel film = filmPanelCache.get();
 
         if (film == null)
         {
-            film = dashboard.getPanel(UIFilmPanel.class);
+            film = dashboard.getPanel(UIProjectPanel.class);
             filmPanelCache = new WeakReference<>(film);
         }
 
@@ -475,9 +475,9 @@ public final class LightGuideDrag
     }
 
 
-    private static Replay selectedReplay()
+    private static Character selectedReplay()
     {
-        UIFilmPanel film = filmPanel();
+        UIProjectPanel film = filmPanel();
 
         return film == null ? null : film.replayEditor.getReplay();
     }

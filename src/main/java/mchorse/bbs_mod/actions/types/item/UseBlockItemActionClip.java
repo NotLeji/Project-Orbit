@@ -2,8 +2,8 @@ package mchorse.bbs_mod.actions.types.item;
 
 import mchorse.bbs_mod.actions.SuperFakePlayer;
 import mchorse.bbs_mod.actions.values.ValueBlockHitResult;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.items.GunItem;
 import mchorse.bbs_mod.utils.clips.Clip;
 import net.minecraft.entity.LivingEntity;
@@ -31,7 +31,7 @@ public class UseBlockItemActionClip extends ItemActionClip
     }
 
     @Override
-    public void applyAction(LivingEntity actor, SuperFakePlayer player, Film film, Replay replay, int tick)
+    public void applyAction(LivingEntity actor, SuperFakePlayer player, Project film, Character replay, int tick)
     {
         Hand hand = this.hand.get() ? Hand.MAIN_HAND : Hand.OFF_HAND;
         ItemStack copy = this.itemStack.get().copy();

@@ -1,8 +1,8 @@
 package mchorse.bbs_mod.actions.types.item;
 
 import mchorse.bbs_mod.actions.SuperFakePlayer;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.settings.values.mc.ValueItemStack;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
@@ -54,7 +54,7 @@ public class ReleaseUseItemActionClip extends ItemActionClip
     }
 
     @Override
-    public void applyAction(LivingEntity actor, SuperFakePlayer player, Film film, Replay replay, int tick)
+    public void applyAction(LivingEntity actor, SuperFakePlayer player, Project film, Character replay, int tick)
     {
         Hand hand = this.hand.get() ? Hand.MAIN_HAND : Hand.OFF_HAND;
         Hand other = this.hand.get() ? Hand.OFF_HAND : Hand.MAIN_HAND;

@@ -1,16 +1,16 @@
 package mchorse.bbs_mod.ui.pov.section;
 
-import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.settings.values.base.BaseValueBasic;
 import mchorse.bbs_mod.ui.UIKeys;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
+import mchorse.bbs_mod.ui.film.replays.UICharactersEditor;
 import mchorse.bbs_mod.ui.film.replays.overlays.UIKeyframeSheetFilterOverlayPanel;
-import mchorse.bbs_mod.ui.film.utils.keyframes.UIFilmKeyframes;
+import mchorse.bbs_mod.ui.film.utils.keyframes.UIProjectKeyframes;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.input.items.FoldState;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeEditor;
@@ -44,7 +44,7 @@ public class PovClipEditorSection extends UIElement
         EXPANDED.set("pov_clip/hud", true);
     }
 
-    private final UIFilmPanel filmPanel;
+    private final UIProjectPanel filmPanel;
     public UIKeyframeEditor keyframeEditor;
 
     private PovClip activeClip;
@@ -52,7 +52,7 @@ public class PovClipEditorSection extends UIElement
     private boolean propertiesVisible = true;
 
 
-    public PovClipEditorSection(UIFilmPanel filmPanel)
+    public PovClipEditorSection(UIProjectPanel filmPanel)
     {
         this.filmPanel = filmPanel;
     }
@@ -89,7 +89,7 @@ public class PovClipEditorSection extends UIElement
 
     private PovClip resolveTargetClip()
     {
-        Film film = this.filmPanel.getData();
+        Project film = this.filmPanel.getData();
 
         if (film == null)
         {
@@ -130,7 +130,7 @@ public class PovClipEditorSection extends UIElement
             this.keyframeEditor = null;
         }
 
-        Film film = this.filmPanel.getData();
+        Project film = this.filmPanel.getData();
         PovClip clip = this.activeClip;
 
         if (film == null || clip == null)
@@ -143,19 +143,19 @@ public class PovClipEditorSection extends UIElement
 
         for (UIKeyframeSheet sheet : sheets)
         {
-            availableKeys.add(UIReplaysEditor.getSheetFilterKey(sheet));
+            availableKeys.add(UICharactersEditor.getSheetFilterKey(sheet));
         }
 
         sheets.removeIf((sheet) ->
         {
-            String filterKey = UIReplaysEditor.getSheetFilterKey(sheet);
+            String filterKey = UICharactersEditor.getSheetFilterKey(sheet);
 
             return DISABLED_TRACKS.contains(Form.DISABLED_ALL)
                 || DISABLED_TRACKS.contains(filterKey)
                 || (sheet.id != null && DISABLED_TRACKS.contains(sheet.id));
         });
 
-        this.keyframeEditor = new UIKeyframeEditor((consumer) -> new UIFilmKeyframes(this.filmPanel.cameraEditor, consumer)
+        this.keyframeEditor = new UIKeyframeEditor((consumer) -> new UIProjectKeyframes(this.filmPanel.cameraEditor, consumer)
         {
             @Override
             public long getClipOffset()
@@ -175,7 +175,7 @@ public class PovClipEditorSection extends UIElement
             this.keyframeEditor.view.copyViewport(lastView);
         }
 
-        this.keyframeEditor.view.rulerRenderer((context) -> UIReplaysEditor.renderRuler(context, this.keyframeEditor.view, this.filmPanel.cameraEditor, film.camera, clip.tick.get()));
+        this.keyframeEditor.view.rulerRenderer((context) -> UICharactersEditor.renderRuler(context, this.keyframeEditor.view, this.filmPanel.cameraEditor, film.camera, clip.tick.get()));
         this.keyframeEditor.view.duration(() -> clip.duration.get());
         this.keyframeEditor.view.context((menu) ->
         {
@@ -273,7 +273,7 @@ public class PovClipEditorSection extends UIElement
 
         for (UIKeyframeSheet sheet : allSheets)
         {
-            keyToColor.put(UIReplaysEditor.getSheetFilterKey(sheet), sheet.color);
+            keyToColor.put(UICharactersEditor.getSheetFilterKey(sheet), sheet.color);
         }
 
         UIKeyframeSheetFilterOverlayPanel panel = new UIKeyframeSheetFilterOverlayPanel(snapshot, availableKeys, keyToColor);

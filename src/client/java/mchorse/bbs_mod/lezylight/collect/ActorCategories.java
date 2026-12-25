@@ -1,7 +1,7 @@
 package mchorse.bbs_mod.lezylight.collect;
 
-import mchorse.bbs_mod.film.BaseFilmController;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.BaseProjectController;
+import mchorse.bbs_mod.film.replays.Character;
 
 import java.util.Set;
 
@@ -13,18 +13,18 @@ public final class ActorCategories
     /**
      * Returns the normalized category string for replay {@code replayId}, or empty string.
      */
-    public static String categoryOf(BaseFilmController controller, String replayId)
+    public static String categoryOf(BaseProjectController controller, String replayId)
     {
         if (controller == null || controller.film == null || replayId == null)
         {
             return "";
         }
 
-        for (Replay replay : controller.film.replays.getList())
+        for (Character replay : controller.film.replays.getList())
         {
             if (replayId.equals(replay.getId()))
             {
-                return Replay.normalizeCategory(replay.category.get());
+                return Character.normalizeCategory(replay.category.get());
             }
         }
 

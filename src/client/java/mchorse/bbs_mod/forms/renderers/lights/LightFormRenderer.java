@@ -21,8 +21,8 @@ import mchorse.bbs_mod.lezylight.render.GizmoPass;
 import mchorse.bbs_mod.lezylight.render.LightGuide;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.dashboard.panels.UIDashboardPanel;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.film.controller.UIFilmController;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
+import mchorse.bbs_mod.ui.film.controller.UIProjectController;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.UIScreen;
@@ -109,14 +109,14 @@ public abstract class LightFormRenderer <T extends LightForm> extends FormRender
 
     private static boolean filmNotPlaying(UIDashboard dashboard)
     {
-        UIFilmPanel panel = dashboard.getPanel(UIFilmPanel.class);
+        UIProjectPanel panel = dashboard.getPanel(UIProjectPanel.class);
 
         if (panel == null)
         {
             return false;
         }
 
-        UIFilmController controller = panel.getController();
+        UIProjectController controller = panel.getController();
 
         return controller.getContext() == null || !controller.isPlaying();
     }
@@ -382,7 +382,7 @@ public abstract class LightFormRenderer <T extends LightForm> extends FormRender
                 return edited != null && rendering != null && rendering.equals(edited.getPos());
             }
 
-            if (!(current instanceof UIFilmPanel))
+            if (!(current instanceof UIProjectPanel))
             {
                 return false;
             }

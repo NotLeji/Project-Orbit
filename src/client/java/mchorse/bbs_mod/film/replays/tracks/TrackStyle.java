@@ -5,7 +5,7 @@ import mchorse.bbs_mod.l10n.L10n;
 import mchorse.bbs_mod.l10n.keys.IKey;
 
 import mchorse.bbs_mod.forms.entities.EntityState;
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.lezylight.LightIcons;
 import mchorse.bbs_mod.ui.utils.icons.Icon;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
@@ -302,9 +302,9 @@ public class TrackStyle
         LABELS.put("vY", langOrFallback("bbs.ui.tracks.vY", "Velocity Y"));
         LABELS.put("vZ", langOrFallback("bbs.ui.tracks.vZ", "Velocity Z"));
 
-        for (int i = 0; i < ReplayKeyframes.HOTBAR_SIZE; i++)
+        for (int i = 0; i < CharacterKeyframes.HOTBAR_SIZE; i++)
         {
-            String id = ReplayKeyframes.hotbarChannelId(i);
+            String id = CharacterKeyframes.hotbarChannelId(i);
 
             LABELS.put(id, langOrFallback("bbs.ui.tracks." + id, "Hotbar " + (i + 1)));
         }
@@ -369,11 +369,11 @@ public class TrackStyle
      */
     private static void setupItemColors()
     {
-        int last = ReplayKeyframes.HOTBAR_SIZE - 1;
+        int last = CharacterKeyframes.HOTBAR_SIZE - 1;
 
         for (int i = 0; i <= last; i++)
         {
-            COLORS.put(ReplayKeyframes.hotbarChannelId(i), Colors.lerp(HOTBAR_FIRST, HOTBAR_LAST, i / (float) last) & Colors.RGB);
+            COLORS.put(CharacterKeyframes.hotbarChannelId(i), Colors.lerp(HOTBAR_FIRST, HOTBAR_LAST, i / (float) last) & Colors.RGB);
         }
 
         /* Sits right below the hotbar in the list, so it picks the run up where it ends */
@@ -524,9 +524,9 @@ public class TrackStyle
     {
         /* The whole hotbar wears one icon: nine rows of the same thing, which is what they are.
          * The row's number is in its name, and its shade already walks down the run. */
-        for (int i = 0; i < ReplayKeyframes.HOTBAR_SIZE; i++)
+        for (int i = 0; i < CharacterKeyframes.HOTBAR_SIZE; i++)
         {
-            ICONS.put(ReplayKeyframes.hotbarChannelId(i), Icons.HOTBAR);
+            ICONS.put(CharacterKeyframes.hotbarChannelId(i), Icons.HOTBAR);
         }
 
         ICONS.put("item_off_hand", Icons.LIMB);

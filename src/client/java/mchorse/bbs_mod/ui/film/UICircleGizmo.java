@@ -23,11 +23,11 @@ import net.minecraft.client.gui.screen.Screen;
  */
 public class UICircleGizmo
 {
-    private final UIFilmPanel panel;
+    private final UIProjectPanel panel;
     private int dragMode;
 
 
-    public UICircleGizmo(UIFilmPanel panel)
+    public UICircleGizmo(UIProjectPanel panel)
     {
         this.panel = panel;
     }

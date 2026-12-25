@@ -8,7 +8,7 @@ import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
 import mchorse.bbs_mod.ui.film.clips.modules.UIPointModule;
 import mchorse.bbs_mod.ui.film.clips.widgets.UIBitToggle;
 import mchorse.bbs_mod.ui.framework.UIContext;
@@ -43,7 +43,7 @@ public class UITrackerClip extends UIClip<TrackerClientClip>
 
         this.selector = new UIButton(UIKeys.CAMERA_PANELS_TARGET_TITLE, (b) ->
         {
-            UIFilmPanel panel = this.getParent(UIFilmPanel.class);
+            UIProjectPanel panel = this.getParent(UIProjectPanel.class);
 
             if (panel != null)
             {
@@ -53,7 +53,7 @@ public class UITrackerClip extends UIClip<TrackerClientClip>
         this.selector.tooltip(UIKeys.CAMERA_PANELS_TARGET_TOOLTIP);
         this.group = new UIButton(UIKeys.GENERIC_KEYFRAMES_ANCHOR_PICK_ATTACHMENT, (b) ->
         {
-            UIAnchorKeyframeFactory.displayAttachments(this.getParent(UIFilmPanel.class), this.clip.selector.get(), this.clip.group.get(), (attachment) -> this.clip.group.set(attachment));
+            UIAnchorKeyframeFactory.displayAttachments(this.getParent(UIProjectPanel.class), this.clip.selector.get(), this.clip.group.get(), (attachment) -> this.clip.group.set(attachment));
         });
 
         this.point = this.bind(new UIPointModule(this.editor, UIKeys.CAMERA_PANELS_OFFSET).contextMenu(), () -> this.point.fill(this.clip.offset));
@@ -149,7 +149,7 @@ public class UITrackerClip extends UIClip<TrackerClientClip>
 
     private TrackerFrame resolveFrame(Position position)
     {
-        UIFilmPanel panel = this.getParent(UIFilmPanel.class);
+        UIProjectPanel panel = this.getParent(UIProjectPanel.class);
         UIContext context = this.getContext();
         String selector = this.clip.selector.get();
 

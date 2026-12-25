@@ -7,7 +7,7 @@ import mchorse.bbs_mod.lipsync.LipSyncTarget;
 import mchorse.bbs_mod.lipsync.TextLipSync;
 import mchorse.bbs_mod.lipsync.model.Language;
 import mchorse.bbs_mod.lipsync.model.Languages;
-import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
+import mchorse.bbs_mod.ui.film.replays.UICharactersEditor;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeEditor;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
@@ -21,7 +21,7 @@ import java.util.List;
  */
 public class LipSyncTimeline
 {
-    public static void attach(UIReplaysEditor editor, UIKeyframeEditor keyframeEditor)
+    public static void attach(UICharactersEditor editor, UIKeyframeEditor keyframeEditor)
     {
         if (editor == null || keyframeEditor == null)
         {

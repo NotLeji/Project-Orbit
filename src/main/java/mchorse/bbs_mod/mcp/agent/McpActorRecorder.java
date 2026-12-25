@@ -3,9 +3,9 @@ package mchorse.bbs_mod.mcp.agent;
 import com.google.gson.JsonObject;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.actions.ActionRecorder;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.entities.MCEntity;
 import mchorse.bbs_mod.forms.forms.ModelForm;
@@ -26,14 +26,14 @@ public class McpActorRecorder
     private int replayIndex = -1;
     private int startTick = 0;
     private int currentTick = 0;
-    private Film film;
-    private Replay replay;
+    private Project film;
+    private Character replay;
     private ActionRecorder actionRecorder;
     private McpAgentPlayer recordedAgent;
 
 
     public static void recordSample(
-        ReplayKeyframes keyframes,
+        CharacterKeyframes keyframes,
         int tick,
         double x,
         double y,
@@ -78,13 +78,13 @@ public class McpActorRecorder
             throw new IllegalStateException("AI actor recording is already active for film: " + this.filmId);
         }
 
-        Film loaded = BbsCommonTools.loadFilmOrThrow(filmId);
-        Replay targetReplay;
+        Project loaded = BbsCommonTools.loadFilmOrThrow(filmId);
+        Character targetReplay;
         int idx;
 
         if (replayIdxArg != null)
         {
-            List<Replay> list = loaded.replays.getList();
+            List<Character> list = loaded.replays.getList();
 
             if (replayIdxArg < 0 || replayIdxArg >= list.size())
             {
@@ -195,7 +195,7 @@ public class McpActorRecorder
         int recordedTicks = Math.max(1, this.currentTick - this.startTick);
         String savedId = this.filmId;
         int savedReplayIndex = this.replayIndex;
-        Film savedFilm = this.film;
+        Project savedFilm = this.film;
 
         this.recording = false;
         this.actionRecorder = null;

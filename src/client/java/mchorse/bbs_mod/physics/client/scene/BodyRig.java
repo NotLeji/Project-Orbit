@@ -187,7 +187,7 @@ public class BodyRig implements SceneRig
     }
 
     /** Builds the body for a form carrying the rigid body modifier, found at {@code path}. */
-    public static BodyRig build(PhysicsWorld physics, Form form, String path, MatrixCache matrices, FilmScene scene)
+    public static BodyRig build(PhysicsWorld physics, Form form, String path, MatrixCache matrices, ProjectScene scene)
     {
         FormBody body = PhysicsForms.getBody(form);
 
@@ -348,7 +348,7 @@ public class BodyRig implements SceneRig
         this.swing.setDeltaTime(update.physics.getDeltaTime());
 
         PhysicsWorld physics = update.physics;
-        FilmScene scene = update.scene;
+        ProjectScene scene = update.scene;
         MatrixCache matrices = update.matrices;
         boolean reset = update.reset;
 
@@ -539,7 +539,7 @@ public class BodyRig implements SceneRig
      * a change of friction.
      *
      * <p>Run while recording, which is the only time the body is touched at all. An edit throws the
-     * recording away (see {@link FilmScene#invalidate()}), so a slider moved on a paused film is
+     * recording away (see {@link ProjectScene#invalidate()}), so a slider moved on a paused film is
      * picked up by the re-recording that follows rather than by a special case here — which is what
      * the old {@code freeze()} was.</p>
      */
@@ -671,7 +671,7 @@ public class BodyRig implements SceneRig
      * drawn anyway.</p>
      */
     @Override
-    public void record(PhysicsWorld physics, FilmScene scene, PhysicsCache cache, int tick)
+    public void record(PhysicsWorld physics, ProjectScene scene, PhysicsCache cache, int tick)
     {
         this.frames.write(cache, tick, this.reference.set(this.actorWorld).mul(this.parentFrame));
         physics.getBodies().getPositionAndRotation(this.bodyId, this.scratchPosition, this.scratchRotation);

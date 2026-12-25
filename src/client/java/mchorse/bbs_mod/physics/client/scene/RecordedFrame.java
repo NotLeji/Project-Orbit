@@ -13,7 +13,7 @@ final class RecordedFrame
     private final Matrix4f matrix = new Matrix4f();
     private boolean recorded;
 
-    RecordedFrame(FilmScene scene, PoseFrame pose)
+    RecordedFrame(ProjectScene scene, PoseFrame pose)
     {
         this.channel = scene.addChannel(17);
         this.pose = pose;

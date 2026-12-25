@@ -22,9 +22,9 @@ import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.film.replays.PlacementBrush;
-import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
-import mchorse.bbs_mod.film.replays.Replays;
+import mchorse.bbs_mod.film.replays.Character;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
+import mchorse.bbs_mod.film.replays.Characters;
 import mchorse.bbs_mod.forms.forms.CensorForm;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.resources.Link;
@@ -50,14 +50,14 @@ import mchorse.bbs_mod.ui.dashboard.textures.UIPixelsEditor;
 import mchorse.bbs_mod.ui.dashboard.textures.data.TextureLayer;
 import mchorse.bbs_mod.utils.pose.Transform;
 import mchorse.bbs_mod.ui.film.UIClips;
-import mchorse.bbs_mod.ui.film.controller.ReplayPlacementMath;
-import mchorse.bbs_mod.ui.film.controller.ReplayViewportMarquee;
-import mchorse.bbs_mod.ui.film.controller.UIFilmController;
-import mchorse.bbs_mod.ui.film.replays.ReplayActions;
-import mchorse.bbs_mod.ui.film.replays.ReplayFactory;
-import mchorse.bbs_mod.ui.film.replays.ReplayMultiTransform;
-import mchorse.bbs_mod.ui.film.replays.UIReplayList;
-import mchorse.bbs_mod.ui.film.utils.UIFilmUndoHandler;
+import mchorse.bbs_mod.ui.film.controller.CharacterPlacementMath;
+import mchorse.bbs_mod.ui.film.controller.CharacterViewportMarquee;
+import mchorse.bbs_mod.ui.film.controller.UIProjectController;
+import mchorse.bbs_mod.ui.film.replays.CharacterActions;
+import mchorse.bbs_mod.ui.film.replays.CharacterFactory;
+import mchorse.bbs_mod.ui.film.replays.CharacterMultiTransform;
+import mchorse.bbs_mod.ui.film.replays.UICharacterList;
+import mchorse.bbs_mod.ui.film.utils.UIProjectUndoHandler;
 import mchorse.bbs_mod.ui.film.utils.undo.ValueChangeUndo;
 import mchorse.bbs_mod.ui.forms.FormThumbnailCache;
 import mchorse.bbs_mod.ui.forms.editors.UIFormUndoHandler;
@@ -166,11 +166,11 @@ public class EditorToolsTest
 
     private static void testShares()
     {
-        check(Arrays.equals(ReplayActions.shares(2, 5), new int[] {3, 2}), "Five over two is three and two");
-        check(Arrays.equals(ReplayActions.shares(4, 150), new int[] {38, 38, 37, 37}), "The remainder goes to the earlier picks");
-        check(Arrays.equals(ReplayActions.shares(3, 3), new int[] {1, 1, 1}), "A total at the pick count is one share each");
-        check(Arrays.equals(ReplayActions.shares(3, 1), new int[] {1, 0, 0}), "A total below the pick count copies nothing");
-        check(ReplayActions.shares(0, 10).length == 0, "No picks have no shares");
+        check(Arrays.equals(CharacterActions.shares(2, 5), new int[] {3, 2}), "Five over two is three and two");
+        check(Arrays.equals(CharacterActions.shares(4, 150), new int[] {38, 38, 37, 37}), "The remainder goes to the earlier picks");
+        check(Arrays.equals(CharacterActions.shares(3, 3), new int[] {1, 1, 1}), "A total at the pick count is one share each");
+        check(Arrays.equals(CharacterActions.shares(3, 1), new int[] {1, 0, 0}), "A total below the pick count copies nothing");
+        check(CharacterActions.shares(0, 10).length == 0, "No picks have no shares");
     }
 
 
@@ -352,21 +352,21 @@ public class EditorToolsTest
 
     private static void testDuplicateToTotalAndSync()
     {
-        check("Replay D #".equals(ReplayActions.categoryBase("")), "Empty replay name keeps D # suffix");
-        check("Replay D #".equals(ReplayActions.categoryBase(null)), "Null replay name keeps D # suffix");
-        check("Replay D #".equals(ReplayActions.categoryBase(" / \\ ")), "Slash-only replay name normalizes to Replay D #");
-        check("player steve D #".equals(ReplayActions.categoryBase("player/steve")), "Model path flattens slashes into single category segment");
+        check("Replay D #".equals(CharacterActions.categoryBase("")), "Empty replay name keeps D # suffix");
+        check("Replay D #".equals(CharacterActions.categoryBase(null)), "Null replay name keeps D # suffix");
+        check("Replay D #".equals(CharacterActions.categoryBase(" / \\ ")), "Slash-only replay name normalizes to Replay D #");
+        check("player steve D #".equals(CharacterActions.categoryBase("player/steve")), "Model path flattens slashes into single category segment");
 
         Set<String> used = new HashSet<>();
         Categories categories = new Categories("replay_categories");
-        String first = ReplayActions.uniqueCategory(used, ReplayActions.categoryBase("/"));
+        String first = CharacterActions.uniqueCategory(used, CharacterActions.categoryBase("/"));
 
         check("Replay D #1".equals(first), "First generated category for slash name is normalized Replay D #1");
         categories.ensure(first);
         used.add(first);
         check(categories.getByPath("Replay D #1") != null, "Categories.ensure registers Replay D #1");
 
-        String second = ReplayActions.uniqueCategory(used, ReplayActions.categoryBase("/"));
+        String second = CharacterActions.uniqueCategory(used, CharacterActions.categoryBase("/"));
 
         check("Replay D #2".equals(second), "Second generated category increments to Replay D #2 without collision");
 
@@ -382,7 +382,7 @@ public class EditorToolsTest
         root.add(replayCategories);
 
         Set<BaseValue> synced = new HashSet<>();
-        boolean found = UIFilmUndoHandler.collectSyncedTargets(root, synced);
+        boolean found = UIProjectUndoHandler.collectSyncedTargets(root, synced);
 
         check(found && synced.size() == 1 && synced.contains(replays),
             "collectSyncedTargets finds synced replays under root Film without syncing camera or categories");
@@ -391,39 +391,39 @@ public class EditorToolsTest
 
     private static void testReplayPlacement()
     {
-        Vector3d exact = ReplayPlacementMath.snapPosition(new Vector3d(-2.3D, 64.02D, 5.8D), false);
+        Vector3d exact = CharacterPlacementMath.snapPosition(new Vector3d(-2.3D, 64.02D, 5.8D), false);
 
         check(Math.abs(exact.x - (-2.3D)) < 1e-6D && Math.abs(exact.y - 64.02D) < 1e-6D && Math.abs(exact.z - 5.8D) < 1e-6D, "Unsnapped placement preserves exact raycast point");
 
-        Vector3d snapped = ReplayPlacementMath.snapPosition(new Vector3d(-2.3D, 64.02D, 5.8D), true);
+        Vector3d snapped = CharacterPlacementMath.snapPosition(new Vector3d(-2.3D, 64.02D, 5.8D), true);
 
         check(Math.abs(snapped.x - (-2.5D)) < 1e-6D && Math.abs(snapped.y - 64.0D) < 1e-6D && Math.abs(snapped.z - 5.5D) < 1e-6D, "Block-center snap floors negative XZ and rounds Y");
 
-        Vector3d fallback = ReplayPlacementMath.fallbackAirPosition(new Vector3d(10D, 20D, 30D), new Vector3f(0F, 0F, 2F), 8D);
+        Vector3d fallback = CharacterPlacementMath.fallbackAirPosition(new Vector3d(10D, 20D, 30D), new Vector3f(0F, 0F, 2F), 8D);
 
         check(Math.abs(fallback.x - 10D) < 1e-6D && Math.abs(fallback.y - 20D) < 1e-6D && Math.abs(fallback.z - 38D) < 1e-6D, "Air fallback projects normalized ray to requested distance");
 
-        float yawDeg = ReplayPlacementMath.facingCameraYaw((float) Math.PI);
+        float yawDeg = CharacterPlacementMath.facingCameraYaw((float) Math.PI);
 
         check(Math.abs(yawDeg - 180F) < 1e-3F, "Facing camera yaw converts radians to degrees");
 
-        check("Guards/East".equals(Replay.normalizeCategory("/Guards//East/")), "Placement normalizes category path");
+        check("Guards/East".equals(Character.normalizeCategory("/Guards//East/")), "Placement normalizes category path");
 
-        ReplayKeyframes placed = new ReplayKeyframes("placed");
+        CharacterKeyframes placed = new CharacterKeyframes("placed");
 
-        ReplayFactory.applyPlacement(placed, new Vector3d(12.5D, 70D, -4.5D), 5F, 90F, 24);
+        CharacterFactory.applyPlacement(placed, new Vector3d(12.5D, 70D, -4.5D), 5F, 90F, 24);
         check(placed.x.getKeyframes().size() == 1 && placed.x.getKeyframes().get(0).getTick() == 24F, "Placement writes X keyframe at requested tick");
         check(Math.abs(placed.x.interpolate(24F) - 12.5D) < 1e-6D, "Placement writes exact X coordinate");
         check(Math.abs(placed.yaw.interpolate(24F) - 90D) < 1e-6D, "Placement writes yaw at requested tick");
 
-        ReplayKeyframes staticTemplate = new ReplayKeyframes("tpl_static");
+        CharacterKeyframes staticTemplate = new CharacterKeyframes("tpl_static");
 
         staticTemplate.x.insert(0, 100D);
         staticTemplate.y.insert(0, 64D);
         staticTemplate.z.insert(0, 100D);
         staticTemplate.yaw.insert(0, 15D);
         staticTemplate.headYaw.insert(0, 45D);
-        ReplayFactory.repositionTemplate(staticTemplate, new Vector3d(4D, 65D, 8D), -20F, 135F, 10);
+        CharacterFactory.repositionTemplate(staticTemplate, new Vector3d(4D, 65D, 8D), -20F, 135F, 10);
 
         check(staticTemplate.x.getKeyframes().size() == 1 && staticTemplate.x.getKeyframes().get(0).getTick() == 10F, "Cloned static replay replaces position at placement tick");
         check(Math.abs(staticTemplate.x.interpolate(10F) - 4D) < 1e-6D && Math.abs(staticTemplate.z.interpolate(10F) - 8D) < 1e-6D, "Cloned static replay moves to target coordinates");
@@ -431,7 +431,7 @@ public class EditorToolsTest
         check(Math.abs(staticTemplate.headYaw.interpolate(10F) - 165D) < 1e-6D, "Cloned static replay preserves head yaw offset when rotated");
         check(Math.abs(staticTemplate.pitch.interpolate(10F) - (-20D)) < 1e-6D, "Cloned static replay applies fixed pitch");
 
-        ReplayKeyframes animatedTemplate = new ReplayKeyframes("tpl_anim");
+        CharacterKeyframes animatedTemplate = new CharacterKeyframes("tpl_anim");
 
         animatedTemplate.x.insert(0, 10D);
         animatedTemplate.x.insert(20, 14D);
@@ -441,7 +441,7 @@ public class EditorToolsTest
         animatedTemplate.z.insert(20, -1D);
         animatedTemplate.yaw.insert(0, 45D);
         animatedTemplate.yaw.insert(20, 90D);
-        ReplayFactory.repositionTemplate(animatedTemplate, new Vector3d(30D, 70D, 15D), 15F, 180F, 0);
+        CharacterFactory.repositionTemplate(animatedTemplate, new Vector3d(30D, 70D, 15D), 15F, 180F, 0);
 
         check(animatedTemplate.x.getKeyframes().size() == 2, "Cloned animated replay preserves motion keyframes");
         check(Math.abs(animatedTemplate.x.interpolate(0F) - 30D) < 1e-6D && Math.abs(animatedTemplate.x.interpolate(20F) - 34D) < 1e-6D, "Cloned animated replay translates X motion curve by delta");
@@ -449,61 +449,61 @@ public class EditorToolsTest
         check(Math.abs(animatedTemplate.yaw.interpolate(0F) - 180D) < 1e-6D && Math.abs(animatedTemplate.yaw.interpolate(20F) - 225D) < 1e-6D, "Cloned animated replay shifts rotation curve by delta");
         check(Math.abs(animatedTemplate.pitch.interpolate(0F) - 15D) < 1e-6D, "Cloned animated replay applies fixed pitch");
 
-        check(Math.abs(ReplayPlacementMath.stepYaw(135F, 90F) - (-135F)) < 1e-4F, "stepYaw wraps across 180 degrees");
-        check(Math.abs(ReplayPlacementMath.clampPitch(-120F) - (-90F)) < 1e-4F && Math.abs(ReplayPlacementMath.clampPitch(120F) - 90F) < 1e-4F, "clampPitch bounds pitch to [-90, 90]");
+        check(Math.abs(CharacterPlacementMath.stepYaw(135F, 90F) - (-135F)) < 1e-4F, "stepYaw wraps across 180 degrees");
+        check(Math.abs(CharacterPlacementMath.clampPitch(-120F) - (-90F)) < 1e-4F && Math.abs(CharacterPlacementMath.clampPitch(120F) - 90F) < 1e-4F, "clampPitch bounds pitch to [-90, 90]");
 
         Vector3d brushCenter = new Vector3d(10D, 64D, -4D);
 
-        List<Vector3d> single = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.SINGLE, brushCenter, 90F, 4F, 6, 2F, 42L);
+        List<Vector3d> single = CharacterPlacementMath.generateBrushPoints(CharacterPlacementMath.BrushMode.SINGLE, brushCenter, 90F, 4F, 6, 2F, 42L);
 
         check(single.size() == 1 && single.get(0).distance(brushCenter) < 1e-6D, "Single brush emits 1 point at center");
 
-        List<Vector3d> ring = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.RING, brushCenter, 45F, 3F, 4, 2F, 42L);
+        List<Vector3d> ring = CharacterPlacementMath.generateBrushPoints(CharacterPlacementMath.BrushMode.RING, brushCenter, 45F, 3F, 4, 2F, 42L);
 
         check(ring.size() == 4, "Ring brush emits requested count");
         check(Math.abs(ring.get(0).distance(brushCenter) - 3D) < 1e-6D && Math.abs(ring.get(2).distance(brushCenter) - 3D) < 1e-6D, "Ring points lie on requested radius");
 
-        List<Vector3d> grid = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.GRID, brushCenter, 0F, 2F, 6, 2F, 42L);
+        List<Vector3d> grid = CharacterPlacementMath.generateBrushPoints(CharacterPlacementMath.BrushMode.GRID, brushCenter, 0F, 2F, 6, 2F, 42L);
 
         check(grid.size() == 9, "Grid brush with radius 2 and spacing 2 emits 3x3 lattice");
 
-        List<Vector3d> gridCapped = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.GRID, brushCenter, 0F, 8F, 6, 1F, 42L);
+        List<Vector3d> gridCapped = CharacterPlacementMath.generateBrushPoints(CharacterPlacementMath.BrushMode.GRID, brushCenter, 0F, 8F, 6, 1F, 42L);
         boolean gridContainsCenter = gridCapped.stream().anyMatch((p) -> p.distance(brushCenter) < 1e-6D);
 
-        check(gridCapped.size() == ReplayPlacementMath.MAX_BRUSH_POINTS && gridContainsCenter, "Capped Grid brush stays centered on cursor");
+        check(gridCapped.size() == CharacterPlacementMath.MAX_BRUSH_POINTS && gridContainsCenter, "Capped Grid brush stays centered on cursor");
 
-        List<Vector3d> line = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.LINE, brushCenter, 0F, 2F, 3, 2F, 42L);
+        List<Vector3d> line = CharacterPlacementMath.generateBrushPoints(CharacterPlacementMath.BrushMode.LINE, brushCenter, 0F, 2F, 3, 2F, 42L);
 
         check(line.size() == 3 && Math.abs(line.get(0).distance(line.get(2)) - 4D) < 1e-6D, "Line brush spaces count points centered around cursor");
 
-        List<Vector3d> lineRotated = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.LINE, brushCenter, 90F, 2F, 3, 2F, 42L);
+        List<Vector3d> lineRotated = CharacterPlacementMath.generateBrushPoints(CharacterPlacementMath.BrushMode.LINE, brushCenter, 90F, 2F, 3, 2F, 42L);
 
         check(Math.abs(lineRotated.get(0).x - brushCenter.x) < 1e-6D && Math.abs((lineRotated.get(2).z - lineRotated.get(0).z) - 4D) < 1e-6D, "Line brush rotates along Z when yaw is 90 degrees");
 
-        List<Vector3d> scatterA = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.SCATTER, brushCenter, 0F, 5F, 8, 2F, 123L);
-        List<Vector3d> scatterB = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.SCATTER, brushCenter, 0F, 5F, 8, 2F, 123L);
-        List<Vector3d> scatterC = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.SCATTER, brushCenter, 0F, 5F, 8, 2F, 456L);
+        List<Vector3d> scatterA = CharacterPlacementMath.generateBrushPoints(CharacterPlacementMath.BrushMode.SCATTER, brushCenter, 0F, 5F, 8, 2F, 123L);
+        List<Vector3d> scatterB = CharacterPlacementMath.generateBrushPoints(CharacterPlacementMath.BrushMode.SCATTER, brushCenter, 0F, 5F, 8, 2F, 123L);
+        List<Vector3d> scatterC = CharacterPlacementMath.generateBrushPoints(CharacterPlacementMath.BrushMode.SCATTER, brushCenter, 0F, 5F, 8, 2F, 456L);
 
         check(scatterA.size() == 8 && scatterA.get(0).distance(scatterB.get(0)) < 1e-6D && scatterA.get(0).distance(scatterC.get(0)) > 1e-4D, "Scatter brush is deterministic per seed");
         check(scatterA.stream().allMatch((p) -> p.distance(brushCenter) <= 5D + 1e-6D), "Scatter points stay inside radius");
 
-        List<Vector3d> circle = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.CIRCLE, brushCenter, 0F, 4F, 10, 2F, 42L);
-        List<Vector3d> circleRotated = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.CIRCLE, brushCenter, 90F, 4F, 10, 2F, 42L);
+        List<Vector3d> circle = CharacterPlacementMath.generateBrushPoints(CharacterPlacementMath.BrushMode.CIRCLE, brushCenter, 0F, 4F, 10, 2F, 42L);
+        List<Vector3d> circleRotated = CharacterPlacementMath.generateBrushPoints(CharacterPlacementMath.BrushMode.CIRCLE, brushCenter, 90F, 4F, 10, 2F, 42L);
 
         check(circle.size() == 10 && circle.get(0).distance(brushCenter) < 1e-6D, "Circle brush starts at center and emits requested count");
         check(circle.stream().allMatch((p) -> p.distance(brushCenter) <= 4D + 1e-6D), "Circle brush fills inside radius");
         check(circle.get(9).distance(circleRotated.get(9)) > 1e-3D, "Circle brush rotates with yaw");
 
-        List<Vector3d> arc = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.ARC, brushCenter, 0F, 3F, 5, 2F, 42L);
+        List<Vector3d> arc = CharacterPlacementMath.generateBrushPoints(CharacterPlacementMath.BrushMode.ARC, brushCenter, 0F, 3F, 5, 2F, 42L);
 
         check(arc.size() == 5 && arc.stream().allMatch((p) -> Math.abs(p.distance(brushCenter) - 3D) < 1e-6D), "Arc brush places count points on radius");
         check(Math.abs(arc.get(0).distance(arc.get(4)) - 6D) < 1e-6D && Math.abs((arc.get(2).x - brushCenter.x) - 3D) < 1e-6D, "Arc brush spans 180 degrees centered on yaw");
 
-        List<Vector3d> square = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.SQUARE, brushCenter, 0F, 3F, 4, 2F, 42L);
+        List<Vector3d> square = CharacterPlacementMath.generateBrushPoints(CharacterPlacementMath.BrushMode.SQUARE, brushCenter, 0F, 3F, 4, 2F, 42L);
 
         check(square.size() == 4 && Math.abs((square.get(0).x - brushCenter.x) - (-3D)) < 1e-6D && Math.abs((square.get(0).z - brushCenter.z) - (-3D)) < 1e-6D, "Square brush corners trace radius square");
 
-        List<Vector3d> spiral = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.SPIRAL, brushCenter, 0F, 4F, 9, 2F, 42L);
+        List<Vector3d> spiral = CharacterPlacementMath.generateBrushPoints(CharacterPlacementMath.BrushMode.SPIRAL, brushCenter, 0F, 4F, 9, 2F, 42L);
 
         check(spiral.size() == 9 && spiral.get(0).distance(brushCenter) < 1e-6D && Math.abs(spiral.get(8).distance(brushCenter) - 4D) < 1e-6D, "Spiral brush winds from center to outer radius");
 
@@ -533,7 +533,7 @@ public class EditorToolsTest
         UndoManager<ValueGroup> undoManager = new UndoManager<>(10);
         Set<BaseValue> synced = new HashSet<>();
 
-        undoManager.setCallback((undo, redo) -> UIFilmUndoHandler.collectSyncedTargets(replays, synced));
+        undoManager.setCallback((undo, redo) -> UIProjectUndoHandler.collectSyncedTargets(replays, synced));
         undoManager.pushUndo(new ValueChangeUndo(replays.getPath(), before, after).noMerging());
         check(replays.getList().size() == 1, "Simulated placement adds one replay entry");
         check(undoManager.undo(root) && replays.getList().isEmpty(), "Undo rolls back placed replay entries");
@@ -548,7 +548,7 @@ public class EditorToolsTest
 
         for (float yaw : new float[] {0F, 45F, 137F})
         {
-            List<Vector3d> actual = ReplayPlacementMath.generateBrushPoints(ReplayPlacementMath.BrushMode.GRID, center, yaw, 32F, 6, 0.5F, 1L);
+            List<Vector3d> actual = CharacterPlacementMath.generateBrushPoints(CharacterPlacementMath.BrushMode.GRID, center, yaw, 32F, 6, 0.5F, 1L);
             List<Vector3d> expected = bruteForceGrid(center, yaw, 32F, 0.5F);
 
             check(actual.size() == expected.size() && actual.size() == PlacementBrush.MAX_BRUSH_POINTS, "Capped GRID brush emits 64 points at radius 32, spacing 0.5");
@@ -774,11 +774,11 @@ public class EditorToolsTest
     private static void testReplayMultiTransform()
     {
         /* 1. Centroid computation */
-        Vector3d emptyCentroid = ReplayMultiTransform.computeCentroid(List.of());
+        Vector3d emptyCentroid = CharacterMultiTransform.computeCentroid(List.of());
 
         check(emptyCentroid.lengthSquared() < 1e-9D, "computeCentroid returns origin for empty list");
 
-        Vector3d centroid = ReplayMultiTransform.computeCentroid(List.of(
+        Vector3d centroid = CharacterMultiTransform.computeCentroid(List.of(
             new Vector3d(-2D, 4D, 6D),
             new Vector3d(6D, 8D, -2D)
         ));
@@ -789,10 +789,10 @@ public class EditorToolsTest
         /* 2. Y-axis orbit rotation around pivot matching Minecraft rotateY(-yaw) */
         Vector3d pivot = new Vector3d(10D, 5D, 10D);
         Vector3d south = new Vector3d(10D, 7D, 12D);
-        Vector3d rot90 = ReplayMultiTransform.rotateAroundPivot(south, pivot, 90D);
-        Vector3d rotNeg90 = ReplayMultiTransform.rotateAroundPivot(south, pivot, -90D);
-        Vector3d rot180 = ReplayMultiTransform.rotateAroundPivot(south, pivot, 180D);
-        Vector3d rot360 = ReplayMultiTransform.rotateAroundPivot(south, pivot, 360D);
+        Vector3d rot90 = CharacterMultiTransform.rotateAroundPivot(south, pivot, 90D);
+        Vector3d rotNeg90 = CharacterMultiTransform.rotateAroundPivot(south, pivot, -90D);
+        Vector3d rot180 = CharacterMultiTransform.rotateAroundPivot(south, pivot, 180D);
+        Vector3d rot360 = CharacterMultiTransform.rotateAroundPivot(south, pivot, 360D);
 
         check(Math.abs(rot90.x - 8D) < 1e-6D && Math.abs(rot90.y - 7D) < 1e-6D && Math.abs(rot90.z - 10D) < 1e-6D,
             "rotateAroundPivot +90 deg swings +Z toward -X while preserving Y");
@@ -803,10 +803,10 @@ public class EditorToolsTest
         check(rot360.distance(south) < 1e-6D, "rotateAroundPivot 360 deg returns original position");
 
         /* 3. Move group at current tick preserves relative formation and per-replay ticks */
-        ReplayKeyframes r1 = new ReplayKeyframes("r1");
-        ReplayKeyframes r2 = new ReplayKeyframes("r2");
+        CharacterKeyframes r1 = new CharacterKeyframes("r1");
+        CharacterKeyframes r2 = new CharacterKeyframes("r2");
 
-        ReplayMultiTransform.moveGroupKeyframesAtTick(
+        CharacterMultiTransform.moveGroupKeyframesAtTick(
             List.of(r1, r2),
             List.of(new Vector3d(0D, 0D, 0D), new Vector3d(4D, 2D, 0D)),
             new Vector3d(10D, 5D, 6D),
@@ -823,7 +823,7 @@ public class EditorToolsTest
             "moveGroupKeyframesAtTick writes second replay at its wrapped tick while preserving offset");
 
         /* 4. Shift all keyframes moves multi-keyframe animation paths and static replays */
-        ReplayKeyframes animated = new ReplayKeyframes("animated");
+        CharacterKeyframes animated = new CharacterKeyframes("animated");
 
         animated.x.insert(0F, 1D);
         animated.x.insert(20F, 5D);
@@ -831,10 +831,10 @@ public class EditorToolsTest
         animated.z.insert(0F, 3D);
         animated.z.insert(20F, -1D);
 
-        ReplayKeyframes staticReplay = new ReplayKeyframes("static");
+        CharacterKeyframes staticReplay = new CharacterKeyframes("static");
 
-        ReplayMultiTransform.shiftPositionKeyframes(animated, 10D, -2D, 4D, 5F);
-        ReplayMultiTransform.shiftPositionKeyframes(staticReplay, 10D, -2D, 4D, 5F);
+        CharacterMultiTransform.shiftPositionKeyframes(animated, 10D, -2D, 4D, 5F);
+        CharacterMultiTransform.shiftPositionKeyframes(staticReplay, 10D, -2D, 4D, 5F);
 
         check(Math.abs(animated.x.interpolate(0F) - 11D) < 1e-6D
             && Math.abs(animated.x.interpolate(20F) - 15D) < 1e-6D
@@ -902,18 +902,18 @@ public class EditorToolsTest
         Area centerBand = new Area(450, 300, 100, 100);
         Area leftBand = new Area(110, 250, 120, 150);
 
-        check(ReplayViewportMarquee.intersectsBox(viewProj, viewport, centerBand, -0.3D, -0.5D, -5.3D, 0.3D, 0.5D, -4.7D),
+        check(CharacterViewportMarquee.intersectsBox(viewProj, viewport, centerBand, -0.3D, -0.5D, -5.3D, 0.3D, 0.5D, -4.7D),
             "replay centered in front of camera intersects center marquee band");
-        check(!ReplayViewportMarquee.intersectsBox(viewProj, viewport, leftBand, -0.3D, -0.5D, -5.3D, 0.3D, 0.5D, -4.7D),
+        check(!CharacterViewportMarquee.intersectsBox(viewProj, viewport, leftBand, -0.3D, -0.5D, -5.3D, 0.3D, 0.5D, -4.7D),
             "replay centered in front of camera does not intersect far-left marquee band");
-        check(!ReplayViewportMarquee.intersectsBox(viewProj, viewport, centerBand, -0.3D, -0.5D, 4.7D, 0.3D, 0.5D, 5.3D),
+        check(!CharacterViewportMarquee.intersectsBox(viewProj, viewport, centerBand, -0.3D, -0.5D, 4.7D, 0.3D, 0.5D, 5.3D),
             "replay behind camera never intersects marquee band");
 
         Object a = new Object();
         Object b = new Object();
         Object c = new Object();
-        List<Object> replaced = ReplayViewportMarquee.mergeSelection(List.of(a), List.of(b, c), false);
-        List<Object> added = ReplayViewportMarquee.mergeSelection(List.of(a, b), List.of(b, c), true);
+        List<Object> replaced = CharacterViewportMarquee.mergeSelection(List.of(a), List.of(b, c), false);
+        List<Object> added = CharacterViewportMarquee.mergeSelection(List.of(a, b), List.of(b, c), true);
 
         check(replaced.size() == 2 && replaced.get(0) == b && replaced.get(1) == c,
             "non-additive marquee replaces selection with boxed replays");
@@ -1068,12 +1068,12 @@ public class EditorToolsTest
 
     private static void testMotionPathExportHide()
     {
-        check(!UIFilmController.shouldRenderMotionPath(true, false, true, false, false), "Motion path must hide during video export (BBSRendering.isRecording)");
-        check(!UIFilmController.shouldRenderMotionPath(true, false, false, true, false), "Motion path must hide during Iris shadow pass");
-        check(!UIFilmController.shouldRenderMotionPath(true, true, false, false, false), "Motion path must hide during actor recording");
-        check(!UIFilmController.shouldRenderMotionPath(true, false, false, false, true), "Motion path must hide when viewport is covered");
-        check(!UIFilmController.shouldRenderMotionPath(false, false, false, false, false), "Motion path must hide when disabled");
-        check(UIFilmController.shouldRenderMotionPath(true, false, false, false, false), "Motion path should render in normal editor preview");
+        check(!UIProjectController.shouldRenderMotionPath(true, false, true, false, false), "Motion path must hide during video export (BBSRendering.isRecording)");
+        check(!UIProjectController.shouldRenderMotionPath(true, false, false, true, false), "Motion path must hide during Iris shadow pass");
+        check(!UIProjectController.shouldRenderMotionPath(true, true, false, false, false), "Motion path must hide during actor recording");
+        check(!UIProjectController.shouldRenderMotionPath(true, false, false, false, true), "Motion path must hide when viewport is covered");
+        check(!UIProjectController.shouldRenderMotionPath(false, false, false, false, false), "Motion path must hide when disabled");
+        check(UIProjectController.shouldRenderMotionPath(true, false, false, false, false), "Motion path should render in normal editor preview");
     }
 
 
@@ -1123,8 +1123,8 @@ public class EditorToolsTest
         check("legacy".equals(BBSClipboard.getAny(UIClips.CLIPBOARD_CAMERA, UIClips.CLIPBOARD_LEGACY).getString("kind")), "Legacy _CopyClips fallback works when new tag is empty");
 
         /* Replay ID regeneration and out-of-range follow target cleanup on paste. */
-        Replays replays = new Replays("replays", new ClipFactory());
-        Replay original = replays.addReplay();
+        Characters replays = new Characters("replays", new ClipFactory());
+        Character original = replays.addReplay();
         String originalId = original.getId();
         MapType serialized = original.toData().asMap();
 
@@ -1132,11 +1132,11 @@ public class EditorToolsTest
         serialized.putInt("xavin_follow_target", 5);
         serialized.putBool("xavin_follow_enabled", true);
 
-        Replay pasted = replays.addReplay();
-        BaseType cleaned = UIReplayList.stripReplayIdForPaste(serialized);
+        Character pasted = replays.addReplay();
+        BaseType cleaned = UICharacterList.stripReplayIdForPaste(serialized);
 
         BaseValue.edit(pasted, (r) -> r.fromData(cleaned));
-        UIReplayList.sanitizeFollowTargetAfterPaste(pasted, replays.getList().size());
+        UICharacterList.sanitizeFollowTargetAfterPaste(pasted, replays.getList().size());
 
         check(!originalId.equals(pasted.getId()), "Pasted replay receives a fresh unique stable ID instead of colliding");
         check(serialized.has("id"), "stripReplayIdForPaste does not mutate the caller's map");

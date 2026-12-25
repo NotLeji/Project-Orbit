@@ -19,7 +19,7 @@ public class McpGuide
         "BBS Orbit MCP Server (Minecraft 1.21.1, 20 ticks/sec, 25 consolidated Blender/Roblox-style tools).",
         "Follow this 5-phase filmmaking workflow and NEVER guess tool names, parameter keys, models, bones, or world heights:",
         "1. Discover: call bbs_session(action='status'), mc_world(action='heightmap'), bbs_form(action='models') + bbs_form(action='model_inspect') before placing actors, cameras, or poses.",
-        "2. Open & Sync: call bbs_film(action='create'|'open', id). Structured mutators auto-save and live-sync McpWorkspace, UIFilmPanel, and active world film controllers; after creating a film, id is active everywhere. Never open UI or pass target='user_ui'/'user_screen' unless mcpAllowUserControl is enabled.",
+        "2. Open & Sync: call bbs_film(action='create'|'open', id). Structured mutators auto-save and live-sync McpWorkspace, UIProjectPanel, and active world project controllers; after creating a project, id is active everywhere. Never open UI or pass target='user_ui'/'user_screen' unless mcpAllowUserControl is enabled.",
         "3. Build: call bbs_session(action='task_begin', label='...') before a multi-step edit sequence and bbs_session(action='task_end') when done so Ctrl+Z undoes the whole task cleanly in one step. Call bbs_session(action='guide', topic) or read bbs://guide/<topic> (overview, film-camera-export, actors-animation-pov, world-lights-physics, ai-player-workspace-vision, model-editor) before calling unfamiliar tools. Key rules: id is optional once a film is open; use 0-based replayIndex and clipIndex; steps in bbs_batch; entries in bbs_keyframe(action='set_bulk'); exact lowercase interp keys (cubic_inout, not cubic_in_out); data as SNBT string (e.g. \"{selector:0}\"); integer or preset string for mc_world(action='set_time'); bbs_clip(timeline='pov_actions', type='chat') + clip_keyframe for chat; bbs_clip(action='add', type='bbs:path') before bbs_clip(action='path').",
         "4. Verify visually BEFORE export: call bbs_film(action='summary') and bbs_render(action='storyboard') (1..16 ticks) or bbs_render(action='frame', tick=0) and inspect rendered frames for clipping, buried actors, or dark exposure. Models without native image vision can pass format='text'|'ascii'|'emoji'|'hybrid' (optional cols/rows/ticks) to bbs_render, bbs_model(preview), or bbs_form(preview) for exact pure-CPU block/entity/bone perception. Never batch bbs_export with preview.",
         "5. Export offscreen: call bbs_export(action='start', filename='name_no_ext') (defaults to offscreen target='ai_workspace') and poll bbs_export(action='status') until exporting=false."
@@ -40,17 +40,17 @@ public class McpGuide
             "film-camera-export",
             "bbs://guide/film-camera-export",
             "Film, Clips, Camera, Playback, Render, Export & Batch Reference",
-            "bbs_film, bbs_clip, bbs_camera, bbs_playback, bbs_render, bbs_export, bbs_ui, bbs_session, and bbs_batch.",
+            "bbs_film (projects, legacy alias: film), bbs_clip, bbs_camera, bbs_playback, bbs_render, bbs_export, bbs_ui, bbs_session, and bbs_batch.",
             "film-camera-export.md",
-            List.of("film", "camera", "vfx", "audio", "preview", "export", "batch", "script", "clip", "render", "playback", "ui", "session")
+            List.of("project", "projects", "film", "camera", "vfx", "audio", "preview", "export", "batch", "script", "clip", "render", "playback", "ui", "session")
         ),
         new GuideEntry(
             "actors-animation-pov",
             "bbs://guide/actors-animation-pov",
             "Actors, Keyframes, Forms, Poses, Rigging & POV Reference",
-            "bbs_actor, bbs_keyframe, bbs_form, bbs_pose, bbs_lipsync, body parts, IK/constraints, morphs, replay actions, and POV clips.",
+            "bbs_actor, bbs_keyframe, bbs_form, bbs_pose, bbs_lipsync, body parts, IK/constraints, morphs, character actions, and POV clips.",
             "actors-animation-pov.md",
-            List.of("actors", "actor", "replay", "replays", "animation", "pose", "rig", "ik", "morph", "pov", "keyframe", "form", "lipsync")
+            List.of("actors", "actor", "character", "characters", "replay", "replays", "animation", "pose", "rig", "ik", "morph", "pov", "keyframe", "form", "lipsync")
         ),
         new GuideEntry(
             "world-lights-physics",

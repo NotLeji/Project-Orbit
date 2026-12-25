@@ -3,8 +3,8 @@ package mchorse.bbs_mod.pov.clip;
 import mchorse.bbs_mod.camera.clips.overwrite.IdleClip;
 import mchorse.bbs_mod.camera.clips.overwrite.KeyframeClip;
 import mchorse.bbs_mod.camera.clips.overwrite.PathClip;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.settings.ClipsPanelSettings;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.Clips;
@@ -130,17 +130,17 @@ public class PovCameraClips
 
 
     /**
-     * Resolves the target {@link Replay} explicitly selected by {@link PovClip#selector},
+     * Resolves the target {@link Character} explicitly selected by {@link PovClip#selector},
      * returning {@code null} when unset or out of range (no automatic replay selection).
      */
-    public static Replay resolveReplay(Film film, PovClip clip)
+    public static Character resolveReplay(Project film, PovClip clip)
     {
         if (film == null || clip == null)
         {
             return null;
         }
 
-        List<Replay> list = film.replays.getList();
+        List<Character> list = film.replays.getList();
         int index = resolveReplayIndex(clip.selector.get(), list.size());
 
         return index >= 0 ? list.get(index) : null;
@@ -150,14 +150,14 @@ public class PovCameraClips
     /**
      * Returns whether any replay actor should be hidden by the active POV clip at {@code ticks}.
      */
-    public static boolean shouldHideReplay(Film film, Replay replay, int ticks)
+    public static boolean shouldHideReplay(Project film, Character replay, int ticks)
     {
         if (film == null || replay == null)
         {
             return false;
         }
 
-        List<Replay> list = film.replays.getList();
+        List<Character> list = film.replays.getList();
         int hiddenIndex = getHiddenReplayIndex(film.camera, list.size(), ticks);
 
         return hiddenIndex >= 0 && list.get(hiddenIndex) == replay;
@@ -191,19 +191,19 @@ public class PovCameraClips
      * Migrates legacy {@code replay.fp} / {@code bbs_pov_enabled} flags into one full-duration
      * {@link PovClip} when opening a film that has no POV camera clips.
      */
-    public static boolean ensureLegacyClip(Film film)
+    public static boolean ensureLegacyClip(Project film)
     {
         if (film == null)
         {
             return false;
         }
 
-        List<Replay> replays = film.replays.getList();
+        List<Character> replays = film.replays.getList();
         int legacyIndex = -1;
 
         for (int i = 0; i < replays.size(); i++)
         {
-            Replay replay = replays.get(i);
+            Character replay = replays.get(i);
 
             if (replay.fp.get() || replay.povEnabled.get())
             {

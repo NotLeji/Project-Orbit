@@ -7,8 +7,8 @@ import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.forms.BodyPart;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.mcp.McpDispatcher;
@@ -27,7 +27,7 @@ import java.util.function.BiPredicate;
 public final class McpToolHelpers
 {
     private static final Object BATCH_LOCK = new Object();
-    private static final Map<String, Film> pendingBatchSaves = new LinkedHashMap<>();
+    private static final Map<String, Project> pendingBatchSaves = new LinkedHashMap<>();
     private static final AtomicInteger mcpMutationDepth = new AtomicInteger(0);
 
     private static int batchDepth = 0;
@@ -100,7 +100,7 @@ public final class McpToolHelpers
     }
 
 
-    private static Map<String, Film> drainPendingBatchSaves(boolean decrementDepth)
+    private static Map<String, Project> drainPendingBatchSaves(boolean decrementDepth)
     {
         synchronized (BATCH_LOCK)
         {
@@ -114,7 +114,7 @@ public final class McpToolHelpers
                 return null;
             }
 
-            Map<String, Film> toFlush = new LinkedHashMap<>(pendingBatchSaves);
+            Map<String, Project> toFlush = new LinkedHashMap<>(pendingBatchSaves);
             pendingBatchSaves.clear();
 
             return toFlush;
@@ -136,7 +136,7 @@ public final class McpToolHelpers
     }
 
 
-    private static void flushFilms(Map<String, Film> toFlush)
+    private static void flushFilms(Map<String, Project> toFlush)
     {
         if (toFlush == null || toFlush.isEmpty())
         {
@@ -145,7 +145,7 @@ public final class McpToolHelpers
 
         McpDispatcher.runOnMain(() ->
         {
-            for (Map.Entry<String, Film> entry : toFlush.entrySet())
+            for (Map.Entry<String, Project> entry : toFlush.entrySet())
             {
                 writeAndNotifyFilm(entry.getKey(), entry.getValue());
             }
@@ -155,7 +155,7 @@ public final class McpToolHelpers
     }
 
 
-    private static boolean writeAndNotifyFilm(String resolvedId, Film film)
+    private static boolean writeAndNotifyFilm(String resolvedId, Project film)
     {
         boolean saved = writeFilmData(resolvedId, film.toData().asMap());
 
@@ -283,7 +283,7 @@ public final class McpToolHelpers
      * Resolves a film from unified live state (UIFilmPanel, McpWorkspace, active world controllers)
      * before falling back to disk.
      */
-    public static Film loadFilmOrThrow(String id)
+    public static Project loadFilmOrThrow(String id)
     {
         if (id == null || id.isEmpty())
         {
@@ -305,7 +305,7 @@ public final class McpToolHelpers
 
         if (filmBridge != null)
         {
-            Film open = filmBridge.getOpenFilm(id);
+            Project open = filmBridge.getOpenFilm(id);
 
             if (open != null)
             {
@@ -313,7 +313,7 @@ public final class McpToolHelpers
             }
         }
 
-        Film film = BBSMod.getFilms().load(id);
+        Project film = BBSMod.getFilms().load(id);
 
         if (film == null)
         {
@@ -327,7 +327,7 @@ public final class McpToolHelpers
     /**
      * Resolves a film ID using explicit args.id, falling back to active client UI or AI workspace film.
      */
-    public static Film resolveFilm(JsonObject args)
+    public static Project resolveFilm(JsonObject args)
     {
         String id = optionalString(args, "id");
 
@@ -339,7 +339,7 @@ public final class McpToolHelpers
      * Saves the film to disk and synchronizes all live client listeners (UIFilmPanel,
      * McpWorkspace, and active world film controllers).
      */
-    public static boolean saveFilm(String id, Film film)
+    public static boolean saveFilm(String id, Project film)
     {
         if (film == null)
         {
@@ -362,9 +362,9 @@ public final class McpToolHelpers
     }
 
 
-    public static Replay requireReplay(Film film, int replayIndex)
+    public static Character requireReplay(Project film, int replayIndex)
     {
-        List<Replay> list = film.replays.getList();
+        List<Character> list = film.replays.getList();
 
         if (replayIndex < 0 || replayIndex >= list.size())
         {
@@ -579,11 +579,11 @@ public final class McpToolHelpers
     {
         String getActiveFilmId();
 
-        Film getOpenFilm(String id);
+        Project getOpenFilm(String id);
 
-        void onFilmMutated(String id, Film film);
+        void onFilmMutated(String id, Project film);
 
-        void onFilmOpened(String id, Film film, boolean openUi);
+        void onFilmOpened(String id, Project film, boolean openUi);
 
         void onFilmClosed(String id);
 
@@ -624,7 +624,7 @@ public final class McpToolHelpers
      */
     public interface ClientBakeBridge
     {
-        JsonObject bakeReplay(Film film, Replay replay, int replayIndex, JsonObject args);
+        JsonObject bakeReplay(Project film, Character replay, int replayIndex, JsonObject args);
     }
 
 
@@ -633,7 +633,7 @@ public final class McpToolHelpers
      */
     public interface ClientPhysicsBridge
     {
-        JsonObject handlePhysicsScene(String action, Film film, JsonObject args);
+        JsonObject handlePhysicsScene(String action, Project film, JsonObject args);
     }
 
 

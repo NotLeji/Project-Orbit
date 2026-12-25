@@ -7,10 +7,10 @@ import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.data.DataToString;
-import mchorse.bbs_mod.film.BaseFilmController;
-import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.BaseProjectController;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.film.replays.PlacementBrush;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.lipsync.mcp.BbsLipSyncMcpTools;
 import mchorse.bbs_mod.mcp.McpDispatcher;
@@ -21,12 +21,12 @@ import mchorse.bbs_mod.mcp.agent.McpAgentManager;
 import mchorse.bbs_mod.mcp.vision.McpCameraPose;
 import mchorse.bbs_mod.mcp.vision.McpStudioPreviewRenderer;
 import mchorse.bbs_mod.mcp.workspace.McpWorkspace;
-import mchorse.bbs_mod.physics.client.scene.FilmScenes;
+import mchorse.bbs_mod.physics.client.scene.ProjectScenes;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.dashboard.textures.UITextureManagerPanel;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.film.controller.ReplayPlacementMath;
-import mchorse.bbs_mod.ui.film.controller.ReplayPlacementTool;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
+import mchorse.bbs_mod.ui.film.controller.CharacterPlacementMath;
+import mchorse.bbs_mod.ui.film.controller.CharacterPlacementTool;
 import mchorse.bbs_mod.ui.forms.FormThumbnailCache;
 import mchorse.bbs_mod.ui.forms.editors.UIFormUndoHandler;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
@@ -97,21 +97,21 @@ public class BbsClientTools
 
 
             @Override
-            public Film getOpenFilm(String id)
+            public Project getOpenFilm(String id)
             {
                 return runOnClientSync(() -> getOpenFilmOnClient(id));
             }
 
 
             @Override
-            public void onFilmMutated(String id, Film film)
+            public void onFilmMutated(String id, Project film)
             {
                 executeOnClient(() -> onFilmMutatedOnClient(id, film));
             }
 
 
             @Override
-            public void onFilmOpened(String id, Film film, boolean openUi)
+            public void onFilmOpened(String id, Project film, boolean openUi)
             {
                 executeOnClient(() ->
                 {
@@ -167,7 +167,7 @@ public class BbsClientTools
                 executeOnClient(() ->
                 {
                     UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
-                    UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
+                    UIProjectPanel panel = dashboard != null ? dashboard.getPanel(UIProjectPanel.class) : null;
 
                     if (panel != null && panel.getUndoHandler() != null)
                     {
@@ -190,7 +190,7 @@ public class BbsClientTools
                 executeOnClient(() ->
                 {
                     UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
-                    UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
+                    UIProjectPanel panel = dashboard != null ? dashboard.getPanel(UIProjectPanel.class) : null;
 
                     if (panel != null && panel.getUndoHandler() != null)
                     {
@@ -236,7 +236,7 @@ public class BbsClientTools
 
             try
             {
-                Film film = BBSMod.getFilms().load(filmId);
+                Project film = BBSMod.getFilms().load(filmId);
 
                 if (film != null)
                 {
@@ -284,7 +284,7 @@ public class BbsClientTools
     private static String getActiveFilmIdOnClient()
     {
         UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
-        UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
+        UIProjectPanel panel = dashboard != null ? dashboard.getPanel(UIProjectPanel.class) : null;
 
         if (panel != null && panel.getData() != null && !panel.getData().getId().isEmpty())
         {
@@ -298,7 +298,7 @@ public class BbsClientTools
             return wsId;
         }
 
-        for (BaseFilmController controller : BBSModClient.getFilms().getControllers())
+        for (BaseProjectController controller : BBSModClient.getFilms().getControllers())
         {
             if (controller.film != null && !controller.film.getId().isEmpty())
             {
@@ -310,24 +310,24 @@ public class BbsClientTools
     }
 
 
-    private static Film getOpenFilmOnClient(String id)
+    private static Project getOpenFilmOnClient(String id)
     {
         UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
-        UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
+        UIProjectPanel panel = dashboard != null ? dashboard.getPanel(UIProjectPanel.class) : null;
 
         if (panel != null && panel.getData() != null && id.equals(panel.getData().getId()))
         {
             return panel.getData();
         }
 
-        Film wsFilm = McpWorkspace.getDefault().getActiveFilm();
+        Project wsFilm = McpWorkspace.getDefault().getActiveFilm();
 
         if (wsFilm != null && id.equals(wsFilm.getId()))
         {
             return wsFilm;
         }
 
-        for (BaseFilmController controller : BBSModClient.getFilms().getControllers())
+        for (BaseProjectController controller : BBSModClient.getFilms().getControllers())
         {
             if (controller.film != null && id.equals(controller.film.getId()))
             {
@@ -339,19 +339,19 @@ public class BbsClientTools
     }
 
 
-    private static void onFilmMutatedOnClient(String id, Film film)
+    private static void onFilmMutatedOnClient(String id, Project film)
     {
         McpWorkspace.getDefault().onFilmMutated(id, film);
 
         UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
-        UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
+        UIProjectPanel panel = dashboard != null ? dashboard.getPanel(UIProjectPanel.class) : null;
 
         if (panel != null && panel.getData() != null && id.equals(panel.getData().getId()))
         {
             syncPanelWithFilm(panel, film);
         }
 
-        for (BaseFilmController controller : BBSModClient.getFilms().getControllers())
+        for (BaseProjectController controller : BBSModClient.getFilms().getControllers())
         {
             if (controller.film != null && id.equals(controller.film.getId()))
             {
@@ -367,14 +367,14 @@ public class BbsClientTools
     }
 
 
-    private static void syncPanelWithFilm(UIFilmPanel panel, Film film)
+    private static void syncPanelWithFilm(UIProjectPanel panel, Project film)
     {
         UIFormUndoHandler.setBatchLock(true);
         McpToolHelpers.beginMcpMutation();
 
         try
         {
-            Film target = panel.getData();
+            Project target = panel.getData();
 
             if (film != target && target != null)
             {
@@ -412,13 +412,13 @@ public class BbsClientTools
             }
 
             FormThumbnailCache.markDirty();
-            Film active = panel.getData() != null ? panel.getData() : film;
+            Project active = panel.getData() != null ? panel.getData() : film;
 
             panel.syncEditorsFromFilm(active, true);
 
             if (panel.getController() != null && panel.getController().editorController != null)
             {
-                FilmScenes.onShutdown(panel.getController().editorController);
+                ProjectScenes.onShutdown(panel.getController().editorController);
             }
         }
         finally
@@ -435,7 +435,7 @@ public class BbsClientTools
         BBSModClient.getFilms().stopFilm(id);
 
         UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
-        UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
+        UIProjectPanel panel = dashboard != null ? dashboard.getPanel(UIProjectPanel.class) : null;
 
         if (panel != null && panel.getData() != null && id.equals(panel.getData().getId()))
         {
@@ -449,14 +449,14 @@ public class BbsClientTools
         McpWorkspace.getDefault().onFilmRenamed(oldId, newId);
 
         UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
-        UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
+        UIProjectPanel panel = dashboard != null ? dashboard.getPanel(UIProjectPanel.class) : null;
 
         if (panel != null && panel.getData() != null && oldId.equals(panel.getData().getId()))
         {
             panel.getData().setId(newId);
         }
 
-        for (BaseFilmController controller : BBSModClient.getFilms().getControllers())
+        for (BaseProjectController controller : BBSModClient.getFilms().getControllers())
         {
             if (controller.film != null && oldId.equals(controller.film.getId()))
             {
@@ -479,7 +479,7 @@ public class BbsClientTools
 
         if ("world_play".equals(action))
         {
-            Film film = McpToolHelpers.resolveFilm(args);
+            Project film = McpToolHelpers.resolveFilm(args);
             boolean withCamera = McpToolHelpers.optionalBool(args, "withCamera", false);
 
             if (withCamera)
@@ -494,7 +494,7 @@ public class BbsClientTools
 
         if ("world_stop".equals(action))
         {
-            Film film = McpToolHelpers.resolveFilm(args);
+            Project film = McpToolHelpers.resolveFilm(args);
             BBSModClient.getFilms().stopFilm(film.getId());
 
             return ws.buildWorldFilmsListJson();
@@ -516,7 +516,7 @@ public class BbsClientTools
             out.addProperty("filmId", ws.getActiveFilmId());
 
             UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
-            UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
+            UIProjectPanel panel = dashboard != null ? dashboard.getPanel(UIProjectPanel.class) : null;
 
             if (panel != null && panel.getData() != null)
             {
@@ -536,7 +536,7 @@ public class BbsClientTools
         }
 
         UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
-        UIFilmPanel openPanel = "auto".equals(target) && dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
+        UIProjectPanel openPanel = "auto".equals(target) && dashboard != null ? dashboard.getPanel(UIProjectPanel.class) : null;
         boolean syncOpenPanel = openPanel != null && openPanel.getData() != null && McpAgentManager.isUserControlAllowed();
 
         switch (action)
@@ -614,7 +614,7 @@ public class BbsClientTools
     private static JsonObject controlUserUiPlayback(String action, JsonObject args)
     {
         UIDashboard dashboard = BBSModClient.getDashboard();
-        UIFilmPanel panel = dashboard.getPanel(UIFilmPanel.class);
+        UIProjectPanel panel = dashboard.getPanel(UIProjectPanel.class);
 
         if ("status".equals(action))
         {
@@ -678,7 +678,7 @@ public class BbsClientTools
     }
 
 
-    private static UIFilmPanel openOrRequirePanel(JsonObject args)
+    private static UIProjectPanel openOrRequirePanel(JsonObject args)
     {
         if (McpToolHelpers.hasArg(args, "id"))
         {
@@ -709,7 +709,7 @@ public class BbsClientTools
         camRot.addProperty("roll", wsPose.getRoll());
         out.add("cameraRot", camRot);
 
-        Film film = null;
+        Project film = null;
 
         if (args.has("id") && !args.get("id").isJsonNull())
         {
@@ -722,7 +722,7 @@ public class BbsClientTools
         else
         {
             UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
-            UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
+            UIProjectPanel panel = dashboard != null ? dashboard.getPanel(UIProjectPanel.class) : null;
 
             if (panel != null)
             {
@@ -793,16 +793,16 @@ public class BbsClientTools
     }
 
 
-    public static Replay requireReplay(Film film, int replayIndex)
+    public static Character requireReplay(Project film, int replayIndex)
     {
         return McpToolHelpers.requireReplay(film, replayIndex);
     }
 
 
-    public static UIFilmPanel requireOpenPanel()
+    public static UIProjectPanel requireOpenPanel()
     {
         UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
-        UIFilmPanel panel = dashboard != null ? dashboard.getPanel(UIFilmPanel.class) : null;
+        UIProjectPanel panel = dashboard != null ? dashboard.getPanel(UIProjectPanel.class) : null;
 
         if (panel == null || panel.getData() == null)
         {
@@ -813,11 +813,11 @@ public class BbsClientTools
     }
 
 
-    public static UIFilmPanel openFilmInPanel(String filmId)
+    public static UIProjectPanel openFilmInPanel(String filmId)
     {
         UIDashboard dashboard = BBSModClient.getDashboard();
-        UIFilmPanel panel = dashboard.getPanel(UIFilmPanel.class);
-        Film film = McpToolHelpers.loadFilmOrThrow(filmId);
+        UIProjectPanel panel = dashboard.getPanel(UIProjectPanel.class);
+        Project film = McpToolHelpers.loadFilmOrThrow(filmId);
 
         if (panel.getData() == null || !filmId.equals(panel.getData().getId()) || panel.getData() != film)
         {
@@ -928,7 +928,7 @@ public class BbsClientTools
 
     private static JsonObject syncFilmToUiAndWorld(JsonObject args)
     {
-        Film film = McpToolHelpers.resolveFilm(args);
+        Project film = McpToolHelpers.resolveFilm(args);
         String id = film.getId();
         boolean openUi = McpToolHelpers.optionalBool(args, "openUi", false);
 
@@ -959,7 +959,7 @@ public class BbsClientTools
         {
             out.addProperty("dashboardPanel", dashboard.getPanels().panel.getClass().getSimpleName());
 
-            if (dashboard.getPanels().panel instanceof UIFilmPanel filmPanel)
+            if (dashboard.getPanels().panel instanceof UIProjectPanel filmPanel)
             {
                 out.addProperty("dualPreviewEnabled", BBSRendering.isDualPreviewEnabled());
 
@@ -975,9 +975,9 @@ public class BbsClientTools
                 if (filmPanel.getData() != null && filmPanel.getController() != null)
                 {
                     JsonArray selectedIndices = new JsonArray();
-                    List<Replay> allReplays = filmPanel.getData().replays.getList();
+                    List<Character> allReplays = filmPanel.getData().replays.getList();
 
-                    for (Replay selectedReplay : filmPanel.getController().getSelectedReplays())
+                    for (Character selectedReplay : filmPanel.getController().getSelectedReplays())
                     {
                         int idx = allReplays.indexOf(selectedReplay);
 
@@ -1013,7 +1013,7 @@ public class BbsClientTools
 
         switch (panelName)
         {
-            case "film" -> dashboard.setPanel(dashboard.getPanel(UIFilmPanel.class));
+            case "film" -> dashboard.setPanel(dashboard.getPanel(UIProjectPanel.class));
             case "morphing" -> dashboard.setPanel(dashboard.getPanel(UIMorphingPanel.class));
             case "model", "model_blocks", "modelblocks" -> dashboard.setPanel(dashboard.getPanel(UIModelBlockPanel.class));
             case "particles" -> dashboard.setPanel(dashboard.getPanel(UIParticleSchemePanel.class));
@@ -1051,10 +1051,10 @@ public class BbsClientTools
     private static JsonObject controlPlacement(JsonObject args)
     {
         McpWorkspace.assertUserUiAllowed("bbs_ui placement", McpAgentManager.isUserControlAllowed());
-        UIFilmPanel panel = McpToolHelpers.hasArg(args, "id")
+        UIProjectPanel panel = McpToolHelpers.hasArg(args, "id")
             ? openFilmInPanel(args.get("id").getAsString())
             : requireOpenPanel();
-        ReplayPlacementTool placement = panel.getController().placement;
+        CharacterPlacementTool placement = panel.getController().placement;
 
         if (McpToolHelpers.hasArg(args, "enabled"))
         {
@@ -1072,7 +1072,7 @@ public class BbsClientTools
         {
             PlacementBrush.Shape shape = PlacementBrush.Shape.fromName(args.get("brushMode").getAsString());
 
-            placement.setBrushMode(ReplayPlacementMath.BrushMode.values()[shape.ordinal()]);
+            placement.setBrushMode(CharacterPlacementMath.BrushMode.values()[shape.ordinal()]);
         }
 
         if (McpToolHelpers.hasArg(args, "radius")) placement.setBrushRadius((float) args.get("radius").getAsDouble());
@@ -1097,7 +1097,7 @@ public class BbsClientTools
 
         if (McpToolHelpers.hasArg(args, "formId") || McpToolHelpers.hasArg(args, "model"))
         {
-            Form form = BbsFilmExtraTools.createForm(
+            Form form = BbsProjectExtraTools.createForm(
                 McpToolHelpers.optionalString(args, "formId", "bbs:model"),
                 McpToolHelpers.optionalString(args, "model")
             );
@@ -1113,7 +1113,7 @@ public class BbsClientTools
             {
                 if (McpToolHelpers.hasArg(args, "cloneReplayIndex"))
                 {
-                    Replay target = requireReplay(panel.getData(), args.get("cloneReplayIndex").getAsInt());
+                    Character target = requireReplay(panel.getData(), args.get("cloneReplayIndex").getAsInt());
 
                     panel.replayEditor.setReplay(target);
                 }
@@ -1166,7 +1166,7 @@ public class BbsClientTools
     }
 
 
-    private static JsonObject buildPlacementState(ReplayPlacementTool placement)
+    private static JsonObject buildPlacementState(CharacterPlacementTool placement)
     {
         JsonObject obj = new JsonObject();
 

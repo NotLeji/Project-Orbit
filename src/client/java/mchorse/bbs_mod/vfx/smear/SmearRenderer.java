@@ -1,7 +1,7 @@
 package mchorse.bbs_mod.vfx.smear;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.FormRenderer;
@@ -55,7 +55,7 @@ public final class SmearRenderer
 
                 if (smear != null)
                 {
-                    if (smear.vfxSmearArc() > 0F && SmearReplayState.has(context.entity))
+                    if (smear.vfxSmearArc() > 0F && SmearCharacterState.has(context.entity))
                     {
                         renderFormArc(renderer, context, form, smear);
 
@@ -100,7 +100,7 @@ public final class SmearRenderer
             }
         }
 
-        boolean doArc = !arcBones.isEmpty() && SmearReplayState.has(context.entity);
+        boolean doArc = !arcBones.isEmpty() && SmearCharacterState.has(context.entity);
         boolean doVector = !vectorBones.isEmpty();
 
         if (!doArc && !doVector)
@@ -180,8 +180,8 @@ public final class SmearRenderer
         float dissolveAmount = lead.vfxSmearDissolve();
         float timeTicks = lead.vfxSmearTime() > 0F ? lead.vfxSmearTime() : 4F;
         float baseStretch = Math.max(0F, lead.vfxSmearStretch());
-        Replay replay = SmearReplayState.replay;
-        float now = SmearReplayState.time();
+        Character replay = SmearCharacterState.replay;
+        float now = SmearCharacterState.time();
 
         if (!rewindMoves(form, replay, model, now, timeTicks))
         {
@@ -231,7 +231,7 @@ public final class SmearRenderer
     }
 
 
-    private static boolean rewindMoves(Form form, Replay replay, ModelFormRenderer model, float now, float timeTicks)
+    private static boolean rewindMoves(Form form, Character replay, ModelFormRenderer model, float now, float timeTicks)
     {
         float far = now - timeTicks;
 
@@ -261,8 +261,8 @@ public final class SmearRenderer
         int density = Math.round(smear.vfxSmearDensity() > 0F ? smear.vfxSmearDensity() : 16F);
         float bandOpacity = smear.vfxSmearOpacity() > 0F ? smear.vfxSmearOpacity() : 0.14F;
         int original = context.color;
-        Replay replay = SmearReplayState.replay;
-        float now = SmearReplayState.time();
+        Character replay = SmearCharacterState.replay;
+        float now = SmearCharacterState.time();
 
         context.color = original;
         renderer.render(context);
@@ -285,7 +285,7 @@ public final class SmearRenderer
 
 
     private static void drawFormArcPass(FormRenderer renderer, FormRenderingContext context, Form form,
-        Replay replay, float now, float timeTicks, float dissolveAmount, int steps,
+        Character replay, float now, float timeTicks, float dissolveAmount, int steps,
         float baseAlpha, float fade, boolean constantAlpha, int original)
     {
         for (int j = steps; j >= 1; j--)
@@ -351,7 +351,7 @@ public final class SmearRenderer
     }
 
 
-    private static Matrix4f rootBegin(FormRenderingContext context, Replay replay, float tk, float now)
+    private static Matrix4f rootBegin(FormRenderingContext context, Character replay, float tk, float now)
     {
         double dx = replay.keyframes.x.interpolate(tk).doubleValue() - replay.keyframes.x.interpolate(now).doubleValue();
         double dy = replay.keyframes.y.interpolate(tk).doubleValue() - replay.keyframes.y.interpolate(now).doubleValue();

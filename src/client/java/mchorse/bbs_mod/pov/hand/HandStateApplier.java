@@ -1,7 +1,7 @@
 package mchorse.bbs_mod.pov.hand;
 
 import mchorse.bbs_mod.data.types.BaseType;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.film.replays.tracks.TrackBehaviours;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.forms.Form;
@@ -31,7 +31,7 @@ public class HandStateApplier
      * Returns an isolated working copy of {@code baseForm} synced with {@code baseForm}'s
      * pose version and applies {@code state} and {@code handPoseTracks} onto it.
      */
-    public static Form prepareRenderForm(Replay replay, HandState state, float exactTick)
+    public static Form prepareRenderForm(Character replay, HandState state, float exactTick)
     {
         Form baseForm = HandSampler.resolveBaseForm(replay);
 
@@ -68,7 +68,7 @@ public class HandStateApplier
      * Applies {@code replay.keyframes.hand.handPoseTracks} and {@code state} overlays
      * onto {@code targetForm} using runtime values.
      */
-    public static void apply(Form targetForm, Replay replay, HandState state, float exactTick)
+    public static void apply(Form targetForm, Character replay, HandState state, float exactTick)
     {
         apply(targetForm, replay == null ? null : replay.keyframes.hand, state, exactTick);
     }
@@ -116,7 +116,7 @@ public class HandStateApplier
     /**
      * Clears runtime hand tracks and overrides applied to {@code targetForm}.
      */
-    public static void reset(Form targetForm, Replay replay)
+    public static void reset(Form targetForm, Character replay)
     {
         reset(targetForm, replay == null ? null : replay.keyframes.hand);
     }

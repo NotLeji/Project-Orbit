@@ -1,6 +1,6 @@
 package mchorse.bbs_mod.api.client.events;
 
-import mchorse.bbs_mod.ui.film.UIFilmPreview;
+import mchorse.bbs_mod.ui.film.UIProjectPreview;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 
 import java.util.function.Function;
@@ -18,8 +18,8 @@ public class RegisterPreviewOverlaysEvent
      * @param factory makes the element. It is asked once per film editor, since a preview is
      *                built anew every time one is opened.
      */
-    public void register(Function<UIFilmPreview, UIElement> factory)
+    public void register(Function<UIProjectPreview, UIElement> factory)
     {
-        UIFilmPreview.registerOverlay(factory);
+        UIProjectPreview.registerOverlay(factory);
     }
 }

@@ -5,7 +5,7 @@ import mchorse.bbs_mod.camera.clips.overwrite.IdleClip;
 import mchorse.bbs_mod.mcp.tools.BbsClientExtraTools;
 import mchorse.bbs_mod.mcp.tools.McpAiWorkspaceTools;
 import mchorse.bbs_mod.mcp.vision.McpCameraPose;
-import mchorse.bbs_mod.mcp.workspace.McpFilmController;
+import mchorse.bbs_mod.mcp.workspace.McpProjectController;
 import mchorse.bbs_mod.mcp.workspace.McpWorkspace;
 import mchorse.bbs_mod.utils.clips.Clips;
 
@@ -166,7 +166,7 @@ public class McpWorkspaceTest
 
     private static void testPausedControllerSubTickEvaluation()
     {
-        if (Math.abs(McpFilmController.evaluateReplayTick(2, 0.5F) - 2.5F) > 1e-5F)
+        if (Math.abs(McpProjectController.evaluateReplayTick(2, 0.5F) - 2.5F) > 1e-5F)
         {
             throw new AssertionError("Expected fractional replay tick evaluation 2.5");
         }

@@ -1,6 +1,6 @@
 package mchorse.bbs_mod.ui.forms.editors;
 
-import mchorse.bbs_mod.api.client.events.FilmEditEvents;
+import mchorse.bbs_mod.api.client.events.ProjectEditEvents;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.settings.values.IValueListener;
@@ -134,7 +134,7 @@ public class UIFormUndoHandler
     {
         List<BaseValue> applied = new ArrayList<>();
         collectAppliedValues(undo, applied);
-        FilmEditEvents.notifyChanges(applied, redo ? FilmEditEvents.Cause.REDO : FilmEditEvents.Cause.UNDO);
+        ProjectEditEvents.notifyChanges(applied, redo ? ProjectEditEvents.Cause.REDO : ProjectEditEvents.Cause.UNDO);
         this.onUndoApplied(applied, redo);
 
         IUndo<ValueGroup> anotherUndo = undo;
@@ -309,7 +309,7 @@ public class UIFormUndoHandler
             this.undoManager.markLastUndoNoMerging();
         }
 
-        FilmEditEvents.notifyChanges(changedValues, FilmEditEvents.Cause.EDIT);
+        ProjectEditEvents.notifyChanges(changedValues, ProjectEditEvents.Cause.EDIT);
     }
 
     protected void onUndoApplied(List<BaseValue> applied, boolean redo)

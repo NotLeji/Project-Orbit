@@ -17,7 +17,7 @@ final class SceneMath
      * Converts a local {@code entryMatrix} under {@code actorWorld} into scene-origin coordinates
      * and rotation ready for Jolt.
      */
-    static void toScenePose(Matrix4f actorWorld, Matrix4f entryMatrix, FilmScene scene, Matrix4f worldScratch, Vector3f posScratch, Quaternionf rotScratch, RVec3 outPos, Quat outRot)
+    static void toScenePose(Matrix4f actorWorld, Matrix4f entryMatrix, ProjectScene scene, Matrix4f worldScratch, Vector3f posScratch, Quaternionf rotScratch, RVec3 outPos, Quat outRot)
     {
         worldScratch.set(actorWorld).mul(entryMatrix);
         worldScratch.getTranslation(posScratch);
@@ -34,7 +34,7 @@ final class SceneMath
     /**
      * Converts a simulated bone body's Jolt pose back into the model's Y180-flipped pivot frame.
      */
-    static void toBonePivotFrame(FilmScene scene, RVec3 pos, Quat rot, Matrix4f baseInverse, Matrix4f poseScratch, Vector3f outPos, Quaternionf outRot)
+    static void toBonePivotFrame(ProjectScene scene, RVec3 pos, Quat rot, Matrix4f baseInverse, Matrix4f poseScratch, Vector3f outPos, Quaternionf outRot)
     {
         outRot.set(rot.getX(), rot.getY(), rot.getZ(), rot.getW());
         poseScratch.translationRotate(
@@ -63,7 +63,7 @@ final class SceneMath
 
 
     /** Converts a point in scene coordinates into the owning form's local frame. */
-    static void toFormPoint(FilmScene scene, Matrix4f formWorldInverse, float x, float y, float z, Vector3f out)
+    static void toFormPoint(ProjectScene scene, Matrix4f formWorldInverse, float x, float y, float z, Vector3f out)
     {
         out.set(
             (float) (x + scene.getOriginX()),

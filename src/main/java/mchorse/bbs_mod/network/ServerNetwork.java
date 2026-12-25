@@ -14,9 +14,9 @@ import mchorse.bbs_mod.data.types.ListType;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.entity.GunProjectileEntity;
 import mchorse.bbs_mod.entity.IEntityFormProvider;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.FilmManager;
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.ProjectManager;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.entities.MCEntity;
 import mchorse.bbs_mod.forms.forms.Form;
@@ -435,12 +435,12 @@ public class ServerNetwork
             MapType data = (MapType) DataStorageUtils.readFromBytes(bytes);
             int callbackId = packetByteBuf.readInt();
             RepositoryOperation op = RepositoryOperation.values()[packetByteBuf.readInt()];
-            FilmManager films = BBSMod.getFilms();
+            ProjectManager films = BBSMod.getFilms();
 
             if (op == RepositoryOperation.LOAD)
             {
                 String id = data.getString("id");
-                Film film = films.load(id);
+                Project film = films.load(id);
 
                 sendManagerData(player, callbackId, op, film == null ? new ByteType(false) : film.toData());
             }
@@ -498,7 +498,7 @@ public class ServerNetwork
         {
             if (recording)
             {
-                Film film = BBSMod.getFilms().load(filmId);
+                Project film = BBSMod.getFilms().load(filmId);
 
                 if (film != null)
                 {
@@ -609,7 +609,7 @@ public class ServerNetwork
 
                 if (!rewind)
                 {
-                    Film film = actionPlayer == null ? BBSMod.getFilms().load(filmId) : actionPlayer.film;
+                    Project film = actionPlayer == null ? BBSMod.getFilms().load(filmId) : actionPlayer.film;
 
                     if (actionPlayer != null)
                     {
@@ -656,7 +656,7 @@ public class ServerNetwork
             return actionPlayer;
         }
 
-        Film film = BBSMod.getFilms().load(filmId);
+        Project film = BBSMod.getFilms().load(filmId);
 
         if (film == null)
         {
@@ -867,9 +867,9 @@ public class ServerNetwork
 
                 if (dressData.isList())
                 {
-                    ReplayKeyframes.applyPackedEquipment(new MCEntity(player), dressData.asList());
+                    CharacterKeyframes.applyPackedEquipment(new MCEntity(player), dressData.asList());
 
-                    sendSelectedSlot(player, MathUtils.clamp(selectedSlot, 0, ReplayKeyframes.HOTBAR_SIZE - 1));
+                    sendSelectedSlot(player, MathUtils.clamp(selectedSlot, 0, CharacterKeyframes.HOTBAR_SIZE - 1));
                 }
             }
         });
@@ -908,7 +908,7 @@ public class ServerNetwork
     {
         try
         {
-            Film film = BBSMod.getFilms().load(filmId);
+            Project film = BBSMod.getFilms().load(filmId);
 
             if (film != null)
             {
@@ -933,7 +933,7 @@ public class ServerNetwork
     {
         try
         {
-            Film film = BBSMod.getFilms().load(filmId);
+            Project film = BBSMod.getFilms().load(filmId);
 
             if (film != null)
             {

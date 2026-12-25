@@ -16,6 +16,7 @@ public class UICopyPasteController
 {
     public final PresetManager manager;
     public final String copyPrefix;
+    private String legacyCopyPrefix;
     private Supplier<MapType> supplier;
     private IPaste consumer;
 
@@ -41,6 +42,13 @@ public class UICopyPasteController
     {
         this.copyLabel = copy;
         this.pasteLabel = paste;
+
+        return this;
+    }
+
+    public UICopyPasteController legacyCopyPrefix(String legacyCopyPrefix)
+    {
+        this.legacyCopyPrefix = legacyCopyPrefix;
 
         return this;
     }
@@ -97,7 +105,9 @@ public class UICopyPasteController
 
     public boolean paste(int mouseX, int mouseY)
     {
-        MapType type = BBSClipboard.get(this.copyPrefix);
+        MapType type = this.legacyCopyPrefix != null
+            ? BBSClipboard.getAny(this.copyPrefix, this.legacyCopyPrefix)
+            : BBSClipboard.get(this.copyPrefix);
 
         if (type != null)
         {
@@ -129,7 +139,9 @@ public class UICopyPasteController
             return false;
         }
 
-        return BBSClipboard.has(this.copyPrefix);
+        return this.legacyCopyPrefix != null
+            ? BBSClipboard.hasAny(this.copyPrefix, this.legacyCopyPrefix)
+            : BBSClipboard.has(this.copyPrefix);
     }
 
     public boolean canPreviewPresets()

@@ -1,6 +1,6 @@
 package mchorse.bbs_mod.lipsync;
 
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.lipsync.audio.AudioExtractor;
 import mchorse.bbs_mod.lipsync.bake.KeyframeBaker;
@@ -33,7 +33,7 @@ public class LipSyncJob
     public final int clipTick;
     public final int clipDuration;
 
-    private final Replay replay;
+    private final Character replay;
     private final Link audio;
     private final int offset;
     private final MouthRig rig;
@@ -114,7 +114,7 @@ public class LipSyncJob
 
 
     public LipSyncJob(
-        Replay replay,
+        Character replay,
         KeyframeChannel channel,
         MouthRig rig,
         String languageCode,

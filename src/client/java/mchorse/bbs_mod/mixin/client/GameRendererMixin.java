@@ -22,7 +22,7 @@ import mchorse.bbs_mod.pov.overlay.PovSpyglassZoomHelper;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.dashboard.panels.UIDashboardPanel;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
 import mchorse.bbs_mod.ui.forms.UIFormPalette;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
 import mchorse.bbs_mod.ui.framework.UIScreen;
@@ -364,7 +364,7 @@ public class GameRendererMixin
         UIDashboardPanel panel = dashboard.getPanels().panel;
 
         /* The film editor draws the world inside its own preview block when a film is open. */
-        if ((panel instanceof UIFilmPanel filmPanel && filmPanel.getData() != null) || BBSSettings.backgroundImage.get() != null)
+        if ((panel instanceof UIProjectPanel filmPanel && filmPanel.getData() != null) || BBSSettings.backgroundImage.get() != null)
         {
             return false;
         }

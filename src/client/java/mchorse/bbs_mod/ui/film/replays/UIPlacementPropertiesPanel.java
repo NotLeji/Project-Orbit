@@ -2,8 +2,8 @@ package mchorse.bbs_mod.ui.film.replays;
 
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.UIKeys;
-import mchorse.bbs_mod.ui.film.controller.ReplayPlacementMath;
-import mchorse.bbs_mod.ui.film.controller.ReplayPlacementTool;
+import mchorse.bbs_mod.ui.film.controller.CharacterPlacementMath;
+import mchorse.bbs_mod.ui.film.controller.CharacterPlacementTool;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.UISection;
@@ -29,13 +29,13 @@ public class UIPlacementPropertiesPanel extends UIElement
     private static final IKey STEP_45 = IKey.constant("45°");
     private static final IKey STEP_90 = IKey.constant("90°");
 
-    private final ReplayPlacementTool placement;
+    private final CharacterPlacementTool placement;
 
     private final UIElement scroll;
     private final UITrackpad yaw;
     private final UITrackpad pitch;
     private final UIButton stepButton;
-    private final UIChoiceButton<ReplayPlacementMath.BrushMode> brushMode;
+    private final UIChoiceButton<CharacterPlacementMath.BrushMode> brushMode;
     private final UILabel radiusLabel;
     private final UITrackpad radius;
     private final UILabel countLabel;
@@ -44,12 +44,12 @@ public class UIPlacementPropertiesPanel extends UIElement
     private final UITrackpad spacing;
     private final UIToggle snapToSurface;
     private final UIButton reseed;
-    private ReplayPlacementMath.BrushMode lastVisibleMode;
+    private CharacterPlacementMath.BrushMode lastVisibleMode;
 
     private float lastBoundYaw = Float.NaN;
     private float lastBoundPitch = Float.NaN;
     private float lastBoundStep = Float.NaN;
-    private ReplayPlacementMath.BrushMode lastBoundMode;
+    private CharacterPlacementMath.BrushMode lastBoundMode;
     private float lastBoundRadius = Float.NaN;
     private int lastBoundCount = Integer.MIN_VALUE;
     private float lastBoundSpacing = Float.NaN;
@@ -57,7 +57,7 @@ public class UIPlacementPropertiesPanel extends UIElement
     private boolean snapBoundInit;
 
 
-    private static Icon brushIcon(ReplayPlacementMath.BrushMode mode)
+    private static Icon brushIcon(CharacterPlacementMath.BrushMode mode)
     {
         return switch (mode)
         {
@@ -74,7 +74,7 @@ public class UIPlacementPropertiesPanel extends UIElement
     }
 
 
-    private static IKey brushLabel(ReplayPlacementMath.BrushMode mode)
+    private static IKey brushLabel(CharacterPlacementMath.BrushMode mode)
     {
         return switch (mode)
         {
@@ -91,7 +91,7 @@ public class UIPlacementPropertiesPanel extends UIElement
     }
 
 
-    public UIPlacementPropertiesPanel(ReplayPlacementTool placement)
+    public UIPlacementPropertiesPanel(CharacterPlacementTool placement)
     {
         this.placement = placement;
 
@@ -152,13 +152,13 @@ public class UIPlacementPropertiesPanel extends UIElement
         );
 
         this.brushMode = new UIChoiceButton<>(
-            Arrays.asList(ReplayPlacementMath.BrushMode.values()),
+            Arrays.asList(CharacterPlacementMath.BrushMode.values()),
             UIPlacementPropertiesPanel::brushIcon,
             UIPlacementPropertiesPanel::brushLabel
         ).callback(this.placement::setBrushMode);
         this.brushMode.valueBinding(() ->
         {
-            ReplayPlacementMath.BrushMode mode = this.placement.getBrushMode();
+            CharacterPlacementMath.BrushMode mode = this.placement.getBrushMode();
 
             if (this.lastBoundMode != mode)
             {
@@ -181,7 +181,7 @@ public class UIPlacementPropertiesPanel extends UIElement
         });
 
         this.count = new UITrackpad((v) -> this.placement.setBrushCount(v.intValue()));
-        this.count.limit(1D, ReplayPlacementMath.MAX_BRUSH_POINTS).integer().tooltip(UIKeys.FILM_PLACEMENT_COUNT);
+        this.count.limit(1D, CharacterPlacementMath.MAX_BRUSH_POINTS).integer().tooltip(UIKeys.FILM_PLACEMENT_COUNT);
         this.count.valueBinding(() ->
         {
             int v = this.placement.getBrushCount();
@@ -244,13 +244,13 @@ public class UIPlacementPropertiesPanel extends UIElement
     }
 
 
-    private void updateBrushFieldVisibility(ReplayPlacementMath.BrushMode mode, boolean relayout)
+    private void updateBrushFieldVisibility(CharacterPlacementMath.BrushMode mode, boolean relayout)
     {
-        boolean showRadius = mode != ReplayPlacementMath.BrushMode.SINGLE && mode != ReplayPlacementMath.BrushMode.LINE;
-        boolean showCount = mode != ReplayPlacementMath.BrushMode.SINGLE && mode != ReplayPlacementMath.BrushMode.GRID;
-        boolean showSpacing = mode == ReplayPlacementMath.BrushMode.GRID || mode == ReplayPlacementMath.BrushMode.LINE;
-        boolean showSnap = mode != ReplayPlacementMath.BrushMode.SINGLE;
-        boolean showReseed = mode == ReplayPlacementMath.BrushMode.SCATTER;
+        boolean showRadius = mode != CharacterPlacementMath.BrushMode.SINGLE && mode != CharacterPlacementMath.BrushMode.LINE;
+        boolean showCount = mode != CharacterPlacementMath.BrushMode.SINGLE && mode != CharacterPlacementMath.BrushMode.GRID;
+        boolean showSpacing = mode == CharacterPlacementMath.BrushMode.GRID || mode == CharacterPlacementMath.BrushMode.LINE;
+        boolean showSnap = mode != CharacterPlacementMath.BrushMode.SINGLE;
+        boolean showReseed = mode == CharacterPlacementMath.BrushMode.SCATTER;
 
         this.radiusLabel.setVisible(showRadius);
         this.radius.setVisible(showRadius);
@@ -291,7 +291,7 @@ public class UIPlacementPropertiesPanel extends UIElement
     @Override
     public void render(UIContext context)
     {
-        ReplayPlacementMath.BrushMode mode = this.placement.getBrushMode();
+        CharacterPlacementMath.BrushMode mode = this.placement.getBrushMode();
 
         if (mode != this.lastVisibleMode)
         {

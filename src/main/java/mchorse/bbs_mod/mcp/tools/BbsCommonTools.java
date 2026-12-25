@@ -10,9 +10,9 @@ import mchorse.bbs_mod.camera.values.ValuePosition;
 import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.FilmManager;
-import mchorse.bbs_mod.film.markers.FilmMarker;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.ProjectManager;
+import mchorse.bbs_mod.film.markers.ProjectMarker;
 import mchorse.bbs_mod.mcp.McpDispatcher;
 import mchorse.bbs_mod.mcp.McpGuide;
 import mchorse.bbs_mod.mcp.McpManager;
@@ -69,13 +69,13 @@ public class BbsCommonTools
     }
 
 
-    public static Film loadFilmOrThrow(String id)
+    public static Project loadFilmOrThrow(String id)
     {
         return McpToolHelpers.loadFilmOrThrow(id);
     }
 
 
-    public static boolean saveFilmToDiskAndBridge(String id, Film film)
+    public static boolean saveFilmToDiskAndBridge(String id, Project film)
     {
         return McpToolHelpers.saveFilm(id, film);
     }
@@ -85,7 +85,7 @@ public class BbsCommonTools
     {
         registry.register(new McpTool(
             "bbs_film",
-            "Manage BBS films, project lifecycle, timeline markers, and replay categories (list, get, summary, create, save, duplicate, rename, delete, open, close, markers_list, marker_set, marker_remove, categories_list, category_set).",
+            "Manage BBS projects (legacy alias: film), project lifecycle, timeline markers, and character categories (list, get, summary, create, save, duplicate, rename, delete, open, close, markers_list, marker_set, marker_remove, categories_list, category_set).",
             true,
             filmSchema(),
             (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handleFilm(args)).toString())
@@ -115,7 +115,7 @@ public class BbsCommonTools
             (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handleCommonUi(args)).toString())
         ));
 
-        BbsFilmExtraTools.register(registry);
+        BbsProjectExtraTools.register(registry);
         BbsAnimationMcpTools.register(registry);
         BbsCameraVfxMcpTools.register(registry);
         BbsSceneMcpTools.register(registry);
@@ -240,7 +240,7 @@ public class BbsCommonTools
 
     private static JsonObject listFilms()
     {
-        FilmManager films = BBSMod.getFilms();
+        ProjectManager films = BBSMod.getFilms();
         Collection<String> keys = films.getKeys();
         JsonArray arr = new JsonArray();
 
@@ -268,7 +268,7 @@ public class BbsCommonTools
     }
 
 
-    private static JsonObject getFilm(Film film)
+    private static JsonObject getFilm(Project film)
     {
         MapType data = film.toData().asMap();
         JsonObject out = new JsonObject();
@@ -283,7 +283,7 @@ public class BbsCommonTools
 
     private static JsonObject createFilm(String id, boolean openUi)
     {
-        Film film = new Film();
+        Project film = new Project();
         film.setId(id);
         film.stampCreationTimeNow();
 
@@ -322,7 +322,7 @@ public class BbsCommonTools
         }
 
         McpToolHelpers.FilmBridge bridge = McpToolHelpers.getFilmBridge();
-        Film open = bridge != null ? bridge.getOpenFilm(id) : null;
+        Project open = bridge != null ? bridge.getOpenFilm(id) : null;
 
         if (open != null)
         {
@@ -346,7 +346,7 @@ public class BbsCommonTools
 
         if (saved && bridge != null)
         {
-            Film reloaded = BBSMod.getFilms().load(id);
+            Project reloaded = BBSMod.getFilms().load(id);
 
             if (reloaded != null)
             {
@@ -366,7 +366,7 @@ public class BbsCommonTools
     {
         McpToolHelpers.flushBatchSaves();
 
-        Film film = McpToolHelpers.loadFilmOrThrow(id);
+        Project film = McpToolHelpers.loadFilmOrThrow(id);
         boolean saved = McpToolHelpers.writeFilmData(newId, film.toData().asMap());
 
         JsonObject out = new JsonObject();
@@ -419,7 +419,7 @@ public class BbsCommonTools
 
     private static JsonObject openFilm(String id, boolean openUi)
     {
-        Film film = McpToolHelpers.loadFilmOrThrow(id);
+        Project film = McpToolHelpers.loadFilmOrThrow(id);
 
         if (McpToolHelpers.getFilmBridge() != null)
         {
@@ -451,11 +451,11 @@ public class BbsCommonTools
     }
 
 
-    private static JsonObject listMarkers(Film film)
+    private static JsonObject listMarkers(Project film)
     {
         JsonArray arr = new JsonArray();
 
-        for (FilmMarker marker : film.markers.getSorted())
+        for (ProjectMarker marker : film.markers.getSorted())
         {
             JsonObject mo = new JsonObject();
             mo.addProperty("id", marker.getId());
@@ -473,10 +473,10 @@ public class BbsCommonTools
     }
 
 
-    private static JsonObject setMarker(Film film, JsonObject args)
+    private static JsonObject setMarker(Project film, JsonObject args)
     {
         int tick = MinecraftServerTools.requireInt(args, "tick");
-        FilmMarker marker = McpToolHelpers.hasArg(args, "markerId")
+        ProjectMarker marker = McpToolHelpers.hasArg(args, "markerId")
             ? film.markers.getById(args.get("markerId").getAsString())
             : film.markers.getAt(tick);
 
@@ -511,9 +511,9 @@ public class BbsCommonTools
     }
 
 
-    private static JsonObject removeMarker(Film film, JsonObject args)
+    private static JsonObject removeMarker(Project film, JsonObject args)
     {
-        FilmMarker marker = McpToolHelpers.hasArg(args, "markerId")
+        ProjectMarker marker = McpToolHelpers.hasArg(args, "markerId")
             ? film.markers.getById(args.get("markerId").getAsString())
             : film.markers.getAt(MinecraftServerTools.requireInt(args, "tick"));
 
@@ -533,7 +533,7 @@ public class BbsCommonTools
     }
 
 
-    private static JsonObject listCategories(Film film)
+    private static JsonObject listCategories(Project film)
     {
         JsonArray arr = new JsonArray();
 
@@ -555,7 +555,7 @@ public class BbsCommonTools
     }
 
 
-    private static JsonObject setCategory(Film film, JsonObject args)
+    private static JsonObject setCategory(Project film, JsonObject args)
     {
         String path = MinecraftServerTools.requireString(args, "category");
         Category category = film.replayCategories.ensure(path);

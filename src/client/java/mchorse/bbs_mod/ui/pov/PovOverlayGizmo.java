@@ -1,8 +1,8 @@
 package mchorse.bbs_mod.ui.pov;
 
 import mchorse.bbs_mod.BBSSettings;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.pov.actions.GuiPovActionClip;
 import mchorse.bbs_mod.pov.actions.PovActionClip;
@@ -17,7 +17,7 @@ import mchorse.bbs_mod.pov.gui.GuiStandardLayoutRenderer;
 import mchorse.bbs_mod.pov.hud.HotbarLayoutTransform;
 import mchorse.bbs_mod.pov.hud.PovHudRenderer;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.utils.Area;
@@ -53,7 +53,7 @@ public class PovOverlayGizmo
 
     private static boolean directCursorDrag;
 
-    private final UIFilmPanel panel;
+    private final UIProjectPanel panel;
 
     private boolean dragging;
     private boolean moveMode;
@@ -244,7 +244,7 @@ public class PovOverlayGizmo
     }
 
 
-    public PovOverlayGizmo(UIFilmPanel panel)
+    public PovOverlayGizmo(UIProjectPanel panel)
     {
         this.panel = panel;
     }
@@ -559,7 +559,7 @@ public class PovOverlayGizmo
 
     private Target resolveCameraPovGuiTarget(PovClip povClip, float cursor, float scaledW, float scaledH, int intW, int intH)
     {
-        Film film = this.panel.getData();
+        Project film = this.panel.getData();
 
         if (film == null || !PovCameraClips.isTopPovClip(film.camera, povClip, (int) Math.floor(cursor)))
         {
@@ -573,7 +573,7 @@ public class PovOverlayGizmo
             return null;
         }
 
-        Replay replay = PovCameraClips.resolveReplay(film, povClip);
+        Character replay = PovCameraClips.resolveReplay(film, povClip);
 
         if (replay == null)
         {
@@ -609,7 +609,7 @@ public class PovOverlayGizmo
             return null;
         }
 
-        Replay replay = this.panel.getReplay();
+        Character replay = this.panel.getReplay();
         float exactTick = replay != null ? replay.getTick(cursor) : cursor;
         float relTick = exactTick - guiClip.tick.get();
         boolean recipeOpen = guiClip.resolveScreenBool(GuiSlotChannels.RECIPE_BOOK_OPEN, relTick, false);
@@ -621,7 +621,7 @@ public class PovOverlayGizmo
 
     private Target resolveHudTarget(float cursor, float scaledW, float scaledH)
     {
-        Replay replay = this.panel.getReplay();
+        Character replay = this.panel.getReplay();
 
         if (replay == null)
         {
@@ -692,7 +692,7 @@ public class PovOverlayGizmo
             return null;
         }
 
-        Replay replay = this.panel.getReplay();
+        Character replay = this.panel.getReplay();
 
         if (replay == null)
         {

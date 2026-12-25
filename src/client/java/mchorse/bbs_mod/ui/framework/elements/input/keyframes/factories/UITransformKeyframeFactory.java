@@ -1,7 +1,7 @@
 package mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories;
 
 import mchorse.bbs_mod.l10n.keys.IKey;
-import mchorse.bbs_mod.ui.film.replays.UIReplaysEditorUtils;
+import mchorse.bbs_mod.ui.film.replays.UICharactersEditorUtils;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
 import mchorse.bbs_mod.ui.framework.elements.input.UIPropTransform;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
@@ -72,7 +72,7 @@ public class UITransformKeyframeFactory extends UIKeyframeFactory<Transform>
 
         public static void apply(UIKeyframes editor, Keyframe keyframe, Consumer<Transform> consumer)
         {
-            UIReplaysEditorUtils.forEachSelectedKeyframe(editor, keyframe, (selected) ->
+            UICharactersEditorUtils.forEachSelectedKeyframe(editor, keyframe, (selected) ->
             {
                 Transform transform = (Transform) selected.getValue();
 

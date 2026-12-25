@@ -22,7 +22,7 @@ import mchorse.bbs_mod.vfx.forms.IBlendBone;
 import mchorse.bbs_mod.vfx.forms.ValueBlendPose;
 import mchorse.bbs_mod.vfx.impact.ImpactSilhouette;
 import mchorse.bbs_mod.vfx.smear.SmearRenderState;
-import mchorse.bbs_mod.vfx.smear.SmearReplayState;
+import mchorse.bbs_mod.vfx.smear.SmearCharacterState;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.ShaderProgram;
 import net.minecraft.client.render.BufferBuilder;
@@ -407,7 +407,7 @@ public final class FormBlend
         }
         finally
         {
-            SmearReplayState.end();
+            SmearCharacterState.end();
             SmearRenderState.end();
             SmearRenderState.linesPending = false;
             replaying = false;

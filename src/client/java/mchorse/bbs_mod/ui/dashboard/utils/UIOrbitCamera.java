@@ -50,7 +50,7 @@ public class UIOrbitCamera implements IUIElement
      * whole point of not having to let go and drag again.
      *
      * <p>Whoever owns the flight decides when this is on, since it is the one that knows what
-     * else wants the mouse - see {@link mchorse.bbs_mod.ui.film.UIFilmPanel#render}.</p>
+     * else wants the mouse - see {@link mchorse.bbs_mod.ui.film.UIProjectPanel#render}.</p>
      */
     public void setFreeLook(boolean freeLook)
     {

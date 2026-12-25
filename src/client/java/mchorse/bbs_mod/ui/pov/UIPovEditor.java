@@ -1,13 +1,13 @@
 package mchorse.bbs_mod.ui.pov;
 
 import mchorse.bbs_mod.BBSSettings;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.pov.hand.HandSampler;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
@@ -26,13 +26,13 @@ import mchorse.bbs_mod.utils.Direction;
 import mchorse.bbs_mod.utils.Pair;
 
 /**
- * Main POV editor panel docked alongside Camera and Replay editors in {@link UIFilmPanel}.
+ * Main POV editor panel docked alongside Camera and Replay editors in {@link UIProjectPanel}.
  */
 public class UIPovEditor extends UIElement
 {
     private static final int CATEGORY_BAR_WIDTH = 20;
 
-    private final UIFilmPanel filmPanel;
+    private final UIProjectPanel filmPanel;
     private final UITimelineCategoryBar iconBar = new UITimelineCategoryBar(0);
     private final UIElement content = new UIElement();
 
@@ -43,13 +43,13 @@ public class UIPovEditor extends UIElement
     public final PovClipEditorSection clipSection;
 
     private Section activeSection = Section.HAND;
-    private Replay replay;
+    private Character replay;
     private boolean active;
     private boolean timelineVisible = true;
     private boolean propertiesVisible = true;
 
 
-    public UIPovEditor(UIFilmPanel filmPanel)
+    public UIPovEditor(UIProjectPanel filmPanel)
     {
         this.filmPanel = filmPanel;
         this.hudSection = new HudEditorSection(filmPanel);
@@ -138,15 +138,15 @@ public class UIPovEditor extends UIElement
     }
 
 
-    public void setFilm(Film film)
+    public void setFilm(Project film)
     {
-        Replay current = this.filmPanel.getReplay();
+        Character current = this.filmPanel.getReplay();
 
         this.setReplay(current);
     }
 
 
-    public void setReplay(Replay replay)
+    public void setReplay(Character replay)
     {
         this.replay = replay;
         this.hudSection.setReplay(replay);
@@ -166,7 +166,7 @@ public class UIPovEditor extends UIElement
      * Refreshes hand and bodypart sheets after editing {@code pov_base_form} without rebuilding
      * unrelated hotbar or action timelines.
      */
-    public void refreshBaseForm(Replay replay)
+    public void refreshBaseForm(Character replay)
     {
         this.replay = replay;
         this.handSection.setReplay(replay);

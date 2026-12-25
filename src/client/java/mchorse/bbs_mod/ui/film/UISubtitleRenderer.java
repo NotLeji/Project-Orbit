@@ -109,7 +109,7 @@ public class UISubtitleRenderer
 
         UIBaseMenu currentMenu = UIScreen.getCurrentMenu();
 
-        if (currentMenu instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIFilmPanel panel)
+        if (currentMenu instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIProjectPanel panel)
         {
             return contextNeedsDepth(panel.getRunner().getContext());
         }

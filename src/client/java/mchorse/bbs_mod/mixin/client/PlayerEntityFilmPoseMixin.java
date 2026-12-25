@@ -1,6 +1,6 @@
 package mchorse.bbs_mod.mixin.client;
 
-import mchorse.bbs_mod.film.FilmPlayerPose;
+import mchorse.bbs_mod.film.ProjectPlayerPose;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import org.spongepowered.asm.mixin.Mixin;
@@ -16,7 +16,7 @@ public class PlayerEntityFilmPoseMixin
     {
         if ((Object) this instanceof ClientPlayerEntity player)
         {
-            FilmPlayerPose pose = FilmPlayerPose.get(player.getId());
+            ProjectPlayerPose pose = ProjectPlayerPose.get(player.getId());
 
             if (pose != null)
             {

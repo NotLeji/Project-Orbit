@@ -12,7 +12,7 @@ import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.lipsync.ui.AudioClipPicker;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
 import mchorse.bbs_mod.ui.film.clips.modules.UIPointModule;
 import mchorse.bbs_mod.ui.film.clips.widgets.UIPlacement;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
@@ -248,7 +248,7 @@ public class UISubtitleClip extends UIClip<SubtitleClip>
         });
         this.trackTarget = new UIButton(UIKeys.CAMERA_PANELS_TARGET_TITLE, (b) ->
         {
-            UIFilmPanel panel = this.getParent(UIFilmPanel.class);
+            UIProjectPanel panel = this.getParent(UIProjectPanel.class);
 
             if (panel != null)
             {
@@ -257,7 +257,7 @@ public class UISubtitleClip extends UIClip<SubtitleClip>
         });
         this.trackGroup = new UIButton(UIKeys.GENERIC_KEYFRAMES_ANCHOR_PICK_ATTACHMENT, (b) ->
         {
-            UIAnchorKeyframeFactory.displayAttachments(this.getParent(UIFilmPanel.class), this.clip.trackTarget.get(), this.clip.trackGroup.get(), (attachment) -> this.clip.trackGroup.set(attachment));
+            UIAnchorKeyframeFactory.displayAttachments(this.getParent(UIProjectPanel.class), this.clip.trackTarget.get(), this.clip.trackGroup.get(), (attachment) -> this.clip.trackGroup.set(attachment));
         });
         this.trackOffset = this.bind(new UIPointModule(this.editor, UIKeys.CAMERA_PANELS_OFFSET).contextMenu(), () -> this.trackOffset.fill(this.clip.trackOffset));
         this.trackScaleByDistance = this.toggle(UIKeys.CAMERA_PANELS_SUBTITLE_TRACK_SCALE, this.clip.trackScaleByDistance);
@@ -266,7 +266,7 @@ public class UISubtitleClip extends UIClip<SubtitleClip>
 
         this.speechToText = new UIButton(UIKeys.CAMERA_PANELS_SUBTITLE_STT_BUTTON, (b) ->
         {
-            UIFilmPanel panel = this.getParent(UIFilmPanel.class);
+            UIProjectPanel panel = this.getParent(UIProjectPanel.class);
 
             if (panel != null && this.getContext() != null)
             {

@@ -1,11 +1,11 @@
 package mchorse.bbs_mod.ui.film.controller;
 
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.settings.values.ui.ValueOnionSkin;
 import mchorse.bbs_mod.ui.UIKeys;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
@@ -28,10 +28,10 @@ public class UIOnionSkinContextMenu extends UIContextMenu
 
     private UIElement column;
 
-    private UIFilmPanel panel;
+    private UIProjectPanel panel;
     private ValueOnionSkin onionSkin;
 
-    public UIOnionSkinContextMenu(UIFilmPanel panel, ValueOnionSkin onionSkin)
+    public UIOnionSkinContextMenu(UIProjectPanel panel, ValueOnionSkin onionSkin)
     {
         this.panel = panel;
         this.onionSkin = onionSkin;
@@ -54,7 +54,7 @@ public class UIOnionSkinContextMenu extends UIContextMenu
         {
             this.getContext().replaceContextMenu((menu) ->
             {
-                Replay replay = this.panel.replayEditor.getReplay();
+                Character replay = this.panel.replayEditor.getReplay();
 
                 if (replay == null)
                 {

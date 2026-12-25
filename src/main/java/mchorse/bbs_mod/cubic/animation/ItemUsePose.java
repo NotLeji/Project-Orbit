@@ -14,7 +14,7 @@ import net.minecraft.util.UseAction;
  * which vanilla use branch is running in a hand, for how long, and on which stack.
  *
  * <p>A film's actor never ticks an item use - the use is an action clip, and
- * {@link mchorse.bbs_mod.film.replays.ReplayItemUse} reads the state off it. Only
+ * {@link mchorse.bbs_mod.film.replays.CharacterItemUse} reads the state off it. Only
  * the client knows which replay drives which body, so the film controllers publish
  * the states through a {@link Source} they install, and everyone else asks here.</p>
  */

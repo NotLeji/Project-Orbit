@@ -1,12 +1,12 @@
 package mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories;
 
 import mchorse.bbs_mod.film.replays.LookAtTarget;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.ui.UIKeys;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.film.replays.UIReplaysEditorUtils;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
+import mchorse.bbs_mod.ui.film.replays.UICharactersEditorUtils;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
@@ -87,11 +87,11 @@ public class UILookAtKeyframeFactory extends UIKeyframeFactory<LookAtTarget>
             return UIKeys.GENERIC_KEYFRAMES_ANCHOR_PICK_ACTOR;
         }
 
-        UIFilmPanel panel = this.getPanel();
+        UIProjectPanel panel = this.getPanel();
 
         if (panel != null && panel.getData() != null)
         {
-            for (Replay replay : panel.getData().replays.getList())
+            for (Character replay : panel.getData().replays.getList())
             {
                 if (id.equals(replay.getId()))
                 {
@@ -106,7 +106,7 @@ public class UILookAtKeyframeFactory extends UIKeyframeFactory<LookAtTarget>
 
     private void displayActors()
     {
-        UIFilmPanel panel = this.getPanel();
+        UIProjectPanel panel = this.getPanel();
 
         if (panel == null)
         {
@@ -126,8 +126,8 @@ public class UILookAtKeyframeFactory extends UIKeyframeFactory<LookAtTarget>
 
     private void pickTarget(UIIcon owner)
     {
-        UIFilmPanel panel = this.getPanel();
-        Replay replay = panel == null ? null : panel.replayEditor.getReplay();
+        UIProjectPanel panel = this.getPanel();
+        Character replay = panel == null ? null : panel.replayEditor.getReplay();
 
         if (replay == null)
         {
@@ -161,7 +161,7 @@ public class UILookAtKeyframeFactory extends UIKeyframeFactory<LookAtTarget>
         }
         else
         {
-            UIReplaysEditorUtils.forEachSelectedKeyframe(this.editor, targetKeyframe, (selected) ->
+            UICharactersEditorUtils.forEachSelectedKeyframe(this.editor, targetKeyframe, (selected) ->
             {
                 BaseValue.edit(selected, (kf) -> mutator.accept((LookAtTarget) kf.getValue()));
             });
@@ -171,9 +171,9 @@ public class UILookAtKeyframeFactory extends UIKeyframeFactory<LookAtTarget>
     }
 
 
-    private UIFilmPanel getPanel()
+    private UIProjectPanel getPanel()
     {
-        return this.getParent(UIFilmPanel.class);
+        return this.getParent(UIProjectPanel.class);
     }
 
 

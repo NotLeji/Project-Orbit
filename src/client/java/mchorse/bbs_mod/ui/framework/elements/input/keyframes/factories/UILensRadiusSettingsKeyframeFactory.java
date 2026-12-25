@@ -2,7 +2,7 @@ package mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories;
 
 import mchorse.bbs_mod.camera.clips.screen.LensRadiusSettings;
 import mchorse.bbs_mod.l10n.keys.IKey;
-import mchorse.bbs_mod.ui.film.replays.UIReplaysEditorUtils;
+import mchorse.bbs_mod.ui.film.replays.UICharactersEditorUtils;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframes;
@@ -74,7 +74,7 @@ public class UILensRadiusSettingsKeyframeFactory extends UIKeyframeFactory<LensR
     {
         boolean[] applied = {false};
 
-        UIReplaysEditorUtils.forEachSelectedKeyframe(this.editor, this.keyframe, (selected) ->
+        UICharactersEditorUtils.forEachSelectedKeyframe(this.editor, this.keyframe, (selected) ->
         {
             applied[0] = true;
 

@@ -29,7 +29,7 @@ public class WorldVideoExportSession extends VideoExportSession
     /** Id of the film being played and recorded (F6), or {@code null} for a plain world recording (F4). */
     private String filmId;
     /** The film being recorded (F6), used to render its audio track; {@code null} for a plain world recording (F4). */
-    private Film film;
+    private Project film;
     private boolean firstTickPaused;
 
     public String getFilmId()
@@ -43,7 +43,7 @@ public class WorldVideoExportSession extends VideoExportSession
      * live world (F4). The film is used to render its audio track when the
      * "export audio" setting is on.
      */
-    public boolean start(String filmId, Film film)
+    public boolean start(String filmId, Project film)
     {
         if (this.isExporting() || this.getRecorder().isRecording())
         {
@@ -73,7 +73,7 @@ public class WorldVideoExportSession extends VideoExportSession
 
         if (filmId != null)
         {
-            Films.playFilm(filmId, false);
+            Projects.playFilm(filmId, false);
         }
 
         return true;
@@ -136,7 +136,7 @@ public class WorldVideoExportSession extends VideoExportSession
             return true;
         }
 
-        BaseFilmController controller = BBSModClient.getFilms().getController(this.filmId);
+        BaseProjectController controller = BBSModClient.getFilms().getController(this.filmId);
 
         if (controller == null || controller.getTick() < 1)
         {
@@ -163,7 +163,7 @@ public class WorldVideoExportSession extends VideoExportSession
     {
         if (this.firstTickPaused)
         {
-            BaseFilmController controller = BBSModClient.getFilms().getController(this.filmId);
+            BaseProjectController controller = BBSModClient.getFilms().getController(this.filmId);
             int tick = 0;
 
             if (controller != null)
@@ -197,7 +197,7 @@ public class WorldVideoExportSession extends VideoExportSession
     {
         if (cancelled && this.filmId != null && BBSModClient.getFilms().has(this.filmId))
         {
-            Films.playFilm(this.filmId, false);
+            Projects.playFilm(this.filmId, false);
         }
 
         BBSRendering.setCustomSize(false, 0, 0);

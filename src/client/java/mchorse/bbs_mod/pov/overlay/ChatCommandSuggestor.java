@@ -5,7 +5,7 @@ import com.mojang.brigadier.ParseResults;
 import com.mojang.brigadier.context.StringRange;
 import com.mojang.brigadier.suggestion.Suggestion;
 import com.mojang.brigadier.suggestion.Suggestions;
-import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.utils.MathUtils;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -28,7 +28,7 @@ public class ChatCommandSuggestor
     /**
      * Collects up to {@value #MAX_SUGGESTIONS} suggestion strings for {@code input} at {@code cursorPos}.
      */
-    public static List<String> collectSuggestions(MinecraftClient mc, Film film, String input, int cursorPos)
+    public static List<String> collectSuggestions(MinecraftClient mc, Project film, String input, int cursorPos)
     {
         List<String> results = new ArrayList<>();
 
@@ -112,7 +112,7 @@ public class ChatCommandSuggestor
     /**
      * Renders up to 10 Brigadier suggestions above the chat input bar.
      */
-    public static void render(DrawContext drawContext, MinecraftClient mc, Film film, String text, int cursorPos,
+    public static void render(DrawContext drawContext, MinecraftClient mc, Project film, String text, int cursorPos,
         int originX, int originY, int width, int height)
     {
         if (drawContext == null || mc == null || mc.textRenderer == null || text == null || !text.startsWith("/"))

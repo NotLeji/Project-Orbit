@@ -13,8 +13,8 @@ import mchorse.bbs_mod.cubic.data.model.ModelGroup;
 import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.film.replays.tracks.TrackContext;
 import mchorse.bbs_mod.forms.FormRenderLast;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
@@ -765,10 +765,10 @@ public final class McpStudioPreviewRenderer
             return new ResolvedTarget(parsedForm, null, "formData");
         }
 
-        Film film = McpToolHelpers.resolveFilm(args);
+        Project film = McpToolHelpers.resolveFilm(args);
         int replayIndex = McpToolHelpers.optionalInt(args, "replayIndex", 0);
         String formPath = McpToolHelpers.optionalString(args, "formPath");
-        Replay replay = McpToolHelpers.requireReplay(film, replayIndex);
+        Character replay = McpToolHelpers.requireReplay(film, replayIndex);
         Form target = McpToolHelpers.resolveForm(replay.form.get(), formPath);
 
         return new ResolvedTarget(target, (formPath == null || formPath.isEmpty()) ? replay : null, "replay:" + film.getId() + "#" + replayIndex);
@@ -908,7 +908,7 @@ public final class McpStudioPreviewRenderer
     {}
 
 
-    private record ResolvedTarget(Form form, Replay replay, String sourceLabel)
+    private record ResolvedTarget(Form form, Character replay, String sourceLabel)
     {}
 
 

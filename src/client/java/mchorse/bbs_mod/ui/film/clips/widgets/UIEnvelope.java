@@ -4,8 +4,8 @@ import mchorse.bbs_mod.camera.utils.TimeUtils;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.clips.UIClip;
 import mchorse.bbs_mod.ui.film.UIClipsPanel;
-import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
-import mchorse.bbs_mod.ui.film.utils.keyframes.UIFilmKeyframes;
+import mchorse.bbs_mod.ui.film.replays.UICharactersEditor;
+import mchorse.bbs_mod.ui.film.utils.keyframes.UIProjectKeyframes;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UICirculate;
@@ -91,10 +91,10 @@ public class UIEnvelope extends UIElement
             this.channel.view.editSheet(this.channel.view.getGraph().getSheets().get(0));
             this.channel.view.getGraph().clearSelection();
         });
-        this.channel = new UIKeyframeEditor((consumer) -> new UIFilmKeyframes(this.panel.editor, consumer));
+        this.channel = new UIKeyframeEditor((consumer) -> new UIProjectKeyframes(this.panel.editor, consumer));
         this.channel.view.rulerRenderer((context) ->
         {
-            UIReplaysEditor.renderRuler(context, this.channel.view, (UIClipsPanel) this.panel.editor, (Clips) this.panel.clip.getParent(), this.panel.clip.tick.get());
+            UICharactersEditor.renderRuler(context, this.channel.view, (UIClipsPanel) this.panel.editor, (Clips) this.panel.clip.getParent(), this.panel.clip.tick.get());
         });
         this.channel.view.single().duration(() -> this.panel.clip.duration.get());
 

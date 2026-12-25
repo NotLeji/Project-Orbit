@@ -1,6 +1,6 @@
 package mchorse.bbs_mod.pov.recording;
 
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.pov.actions.PovActionClip;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.pov.data.RecordedHandData;
@@ -64,7 +64,7 @@ public class HudRecorder
      * cursor, and all authored channels.
      */
     @SuppressWarnings({"rawtypes", "unchecked"})
-    public static void addRecordingEndKeyframes(ReplayKeyframes keyframes, int startTick, int endTick)
+    public static void addRecordingEndKeyframes(CharacterKeyframes keyframes, int startTick, int endTick)
     {
         if (keyframes == null)
         {
@@ -124,18 +124,18 @@ public class HudRecorder
 
 
     /**
-     * Re-inserts start and end boundary keyframes AFTER {@link ReplayKeyframes#compressItemChannels()}
+     * Re-inserts start and end boundary keyframes AFTER {@link CharacterKeyframes#compressItemChannels()}
      * on {@code hotbar[0..8]}, {@code inv_0..26}, {@code hotbar_inventory_slots}, {@code offHand},
      * and {@code selectedSlot} so repeat compression never drops start/end hold states.
      */
-    public static void addNativeItemBoundaryKeyframes(ReplayKeyframes keyframes, int startTick, int endTick)
+    public static void addNativeItemBoundaryKeyframes(CharacterKeyframes keyframes, int startTick, int endTick)
     {
         if (keyframes == null)
         {
             return;
         }
 
-        for (int i = 0; i < ReplayKeyframes.HOTBAR_SIZE; i++)
+        for (int i = 0; i < CharacterKeyframes.HOTBAR_SIZE; i++)
         {
             ensureItemBoundaryPair(keyframes.hotbar.get(i), startTick, endTick);
         }
@@ -238,7 +238,7 @@ public class HudRecorder
     /**
      * Captures live player vitals, attack cooldown, game mode, and main inventory slots at {@code tick}.
      */
-    public void capture(ClientPlayerEntity player, ReplayKeyframes keyframes, int tick)
+    public void capture(ClientPlayerEntity player, CharacterKeyframes keyframes, int tick)
     {
         this.capture(MinecraftClient.getInstance(), player, keyframes, tick);
     }
@@ -247,7 +247,7 @@ public class HudRecorder
     /**
      * Captures live player vitals, attack cooldown, game mode, and main inventory slots at {@code tick}.
      */
-    public void capture(MinecraftClient mc, ClientPlayerEntity player, ReplayKeyframes keyframes, int tick)
+    public void capture(MinecraftClient mc, ClientPlayerEntity player, CharacterKeyframes keyframes, int tick)
     {
         if (player == null || keyframes == null)
         {
@@ -497,7 +497,7 @@ public class HudRecorder
     /**
      * Ensures start recording bounds exist on HUD channels at {@code startTick}.
      */
-    public void ensureStartRecordingBounds(ReplayKeyframes keyframes, int startTick)
+    public void ensureStartRecordingBounds(CharacterKeyframes keyframes, int startTick)
     {
         if (keyframes == null)
         {
@@ -516,7 +516,7 @@ public class HudRecorder
     /**
      * Ensures end recording bounds exist on recorded HUD channels at {@code endTick}.
      */
-    public void ensureEndRecordingBounds(ReplayKeyframes keyframes, int endTick)
+    public void ensureEndRecordingBounds(CharacterKeyframes keyframes, int endTick)
     {
         addRecordingEndKeyframes(keyframes, Math.max(0, this.startTick), endTick);
     }

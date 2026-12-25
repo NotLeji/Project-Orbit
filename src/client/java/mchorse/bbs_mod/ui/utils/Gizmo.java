@@ -333,7 +333,7 @@ public class Gizmo
 
     /**
      * Effective pixel radius of the rotation sphere on screen, so the
-     * hover/pick disc in {@link mchorse.bbs_mod.ui.film.controller.UIFilmController}
+     * hover/pick disc in {@link mchorse.bbs_mod.ui.film.controller.UIProjectController}
      * matches the sphere's actual visual size at the current camera
      * distance and axes scale.
      *

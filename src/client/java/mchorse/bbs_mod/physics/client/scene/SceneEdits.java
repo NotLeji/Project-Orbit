@@ -1,6 +1,6 @@
 package mchorse.bbs_mod.physics.client.scene;
 
-import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 
 import java.util.List;
@@ -44,11 +44,11 @@ public final class SceneEdits
     {}
 
     /** The film an edited value belongs to, or null when it is not part of a film at all. */
-    public static Film filmOf(BaseValue value)
+    public static Project filmOf(BaseValue value)
     {
         for (BaseValue current = value; current != null; current = current.getParent())
         {
-            if (current instanceof Film film)
+            if (current instanceof Project film)
             {
                 return film;
             }
@@ -64,7 +64,12 @@ public final class SceneEdits
      */
     public static boolean matters(List<String> path)
     {
-        int replays = path.indexOf("replays");
+        int replays = path.indexOf("characters");
+
+        if (replays < 0)
+        {
+            replays = path.indexOf("replays");
+        }
 
         if (replays < 0)
         {

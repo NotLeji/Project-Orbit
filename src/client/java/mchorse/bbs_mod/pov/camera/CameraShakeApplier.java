@@ -1,15 +1,15 @@
 package mchorse.bbs_mod.pov.camera;
 
-import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.film.LiveActorState;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.pov.actions.CameraShakePovActionClip;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.pov.overlay.PovOverlayRenderer;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.film.controller.UIFilmController;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
+import mchorse.bbs_mod.ui.film.controller.UIProjectController;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.clips.Clip;
@@ -65,7 +65,7 @@ public class CameraShakeApplier
     /**
      * Resolves the highest-layer enabled {@link CameraShakePovActionClip} for {@code replay} at {@code exactTick}.
      */
-    public static CameraShakePovActionClip findActiveClip(Replay replay, float exactTick)
+    public static CameraShakePovActionClip findActiveClip(Character replay, float exactTick)
     {
         if (replay == null || !replay.povCameraShake.get())
         {
@@ -115,7 +115,7 @@ public class CameraShakeApplier
     /**
      * Applies the exact same camera shake symmetrically onto the first-person hand {@link MatrixStack}.
      */
-    public static void applyToHand(MatrixStack matrices, Replay replay, float exactTick, float transition, boolean paused, boolean clipAllowed)
+    public static void applyToHand(MatrixStack matrices, Character replay, float exactTick, float transition, boolean paused, boolean clipAllowed)
     {
         if (!clipAllowed || replay == null || !replay.povCameraShake.get())
         {
@@ -134,7 +134,7 @@ public class CameraShakeApplier
     }
 
 
-    private static int resolveFallbackHurtTime(Replay replay, float exactTick)
+    private static int resolveFallbackHurtTime(Character replay, float exactTick)
     {
         if (replay == null || replay.keyframes.damage.isEmpty())
         {
@@ -147,7 +147,7 @@ public class CameraShakeApplier
     }
 
 
-    private static ResolvedShake resolveForReplay(Replay replay, float exactTick, float frozenDelta)
+    private static ResolvedShake resolveForReplay(Character replay, float exactTick, float frozenDelta)
     {
         CameraShakePovActionClip clip = findActiveClip(replay, exactTick);
 
@@ -217,9 +217,9 @@ public class CameraShakeApplier
             return resolveForReplay(playback.replay, exactTick, frozenDelta);
         }
 
-        if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIFilmPanel filmPanel)
+        if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIProjectPanel filmPanel)
         {
-            Film film = filmPanel.getData();
+            Project film = filmPanel.getData();
 
             if (film == null || !filmPanel.isVisible())
             {
@@ -228,13 +228,13 @@ public class CameraShakeApplier
 
             int mode = filmPanel.getController().getRenderPovMode();
             float cursor = PovPlaybackContext.getRunnerCursor(filmPanel.getRunner(), tickDelta);
-            Replay replay = null;
+            Character replay = null;
 
-            if (mode == UIFilmController.CAMERA_MODE_POV)
+            if (mode == UIProjectController.CAMERA_MODE_POV)
             {
                 replay = filmPanel.replayEditor != null ? filmPanel.replayEditor.getReplay() : film.getFirstPersonReplay();
             }
-            else if (mode == UIFilmController.CAMERA_MODE_CAMERA)
+            else if (mode == UIProjectController.CAMERA_MODE_CAMERA)
             {
                 PovClip activeClip = PovCameraClips.getActivePovClip(film.camera, (int) Math.floor(cursor));
 

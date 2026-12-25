@@ -1,10 +1,10 @@
 package mchorse.bbs_mod.forms.forms.utils;
 import java.util.List;
 import mchorse.bbs_mod.BBSModClient;
-import mchorse.bbs_mod.film.BaseFilmController;
+import mchorse.bbs_mod.film.BaseProjectController;
 
-import mchorse.bbs_mod.film.FilmControllerContext;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.ProjectControllerContext;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.film.replays.tracks.TrackId;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.FormUtils;
@@ -50,11 +50,11 @@ public final class IllusionHelper
     }
 
 
-    public static Replay getCurrentReplay()
+    public static Character getCurrentReplay()
     {
         try
         {
-            return FilmControllerContext.instance.replay;
+            return ProjectControllerContext.instance.replay;
         }
         catch (Throwable ignored)
         {
@@ -63,11 +63,11 @@ public final class IllusionHelper
     }
 
 
-    private static float getCurrentReplayTick(Replay replay)
+    private static float getCurrentReplayTick(Character replay)
     {
         try
         {
-            List<BaseFilmController> controllers = BBSModClient.getFilms().getControllers();
+            List<BaseProjectController> controllers = BBSModClient.getFilms().getControllers();
 
             if (!controllers.isEmpty())
             {

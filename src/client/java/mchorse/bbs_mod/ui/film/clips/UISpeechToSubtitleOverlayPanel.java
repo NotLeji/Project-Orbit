@@ -2,7 +2,7 @@ package mchorse.bbs_mod.ui.film.clips;
 
 import mchorse.bbs_mod.camera.clips.misc.AudioClip;
 import mchorse.bbs_mod.camera.clips.misc.SubtitleClip;
-import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.lipsync.LipSyncController;
 import mchorse.bbs_mod.lipsync.LipSyncKeys;
@@ -16,7 +16,7 @@ import mchorse.bbs_mod.lipsync.ui.LanguagePicker;
 import mchorse.bbs_mod.lipsync.ui.UIModelDownloadOverlayPanel;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.UIKeys;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
@@ -37,8 +37,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public class UISpeechToSubtitleOverlayPanel extends UIOverlayPanel
 {
-    private final UIFilmPanel panel;
-    private final Film film;
+    private final UIProjectPanel panel;
+    private final Project film;
     private final AudioClip audioClip;
     private final SubtitleClip template;
 
@@ -55,7 +55,7 @@ public class UISpeechToSubtitleOverlayPanel extends UIOverlayPanel
     private volatile String statusText = "";
 
 
-    public UISpeechToSubtitleOverlayPanel(UIFilmPanel panel, AudioClip audioClip, SubtitleClip template)
+    public UISpeechToSubtitleOverlayPanel(UIProjectPanel panel, AudioClip audioClip, SubtitleClip template)
     {
         super(UIKeys.CAMERA_PANELS_SUBTITLE_STT_TITLE);
 

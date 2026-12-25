@@ -1,7 +1,7 @@
 package mchorse.bbs_mod.lipsync;
 
 import mchorse.bbs_mod.film.replays.FormProperties;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.film.replays.tracks.TrackId;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.forms.BillboardForm;
@@ -219,7 +219,7 @@ public record LipSyncTarget(KeyframeChannel channel, Form form, boolean textures
     /**
      * Resolves a lip-sync target on {@code replay} for headless MCP calls, optionally scoped to {@code formPath}.
      */
-    public static LipSyncTarget resolve(Replay replay, String formPath)
+    public static LipSyncTarget resolve(Character replay, String formPath)
     {
         if (replay == null)
         {

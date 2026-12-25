@@ -1,11 +1,11 @@
 package mchorse.bbs_mod.lezylight.collect;
 
 import mchorse.bbs_mod.BBSModClient;
-import mchorse.bbs_mod.film.BaseFilmController;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.BaseProjectController;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.lezylight.LightRegistry;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
 
 /**
  * Periodically sweeps open editor and playing films to clear lamps belonging to disabled replays.
@@ -31,30 +31,30 @@ public final class DisabledLightSweeper
 
         cooldown = INTERVAL;
 
-        UIFilmPanel panel = FilmLightTracker.openFilmPanel();
-        Film editor = panel != null && panel.getData() instanceof Film film ? film : null;
+        UIProjectPanel panel = ProjectLightTracker.openFilmPanel();
+        Project editor = panel != null && panel.getData() instanceof Project film ? film : null;
 
         sweepFilm(editor);
 
-        for (BaseFilmController controller : BBSModClient.getFilms().getControllers())
+        for (BaseProjectController controller : BBSModClient.getFilms().getControllers())
         {
             sweepFilm(controller.film);
         }
     }
 
 
-    private static void sweepFilm(Film film)
+    private static void sweepFilm(Project film)
     {
         if (film == null)
         {
             return;
         }
 
-        for (Replay replay : film.replays.getList())
+        for (Character replay : film.replays.getList())
         {
             boolean enabled = replay.enabled.get();
 
-            FilmLightTracker.walkLightForms(replay.form.get(), (lightForm) ->
+            ProjectLightTracker.walkLightForms(replay.form.get(), (lightForm) ->
             {
                 String id = lightForm.ensureVfxId();
 

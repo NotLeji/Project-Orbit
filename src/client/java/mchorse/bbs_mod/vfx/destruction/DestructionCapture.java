@@ -5,8 +5,8 @@ import mchorse.bbs_mod.vfx.forms.DomeForm;
 
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.actions.DamageControl;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.forms.Form;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
@@ -71,7 +71,7 @@ public final class DestructionCapture
     private static volatile double[] lastOrigin;
     private static volatile ExplosionForm lastForm;
     private static DomeForm lastDomeForm;
-    private static Replay lastDomeReplay;
+    private static Character lastDomeReplay;
     private static int lastDomeOx;
     private static int lastDomeOz;
     private static volatile DomeForm renderedDomeForm;
@@ -90,7 +90,7 @@ public final class DestructionCapture
         return ((h ^ (h >>> 16)) & 0xffffff) / (float) 0x1000000;
     }
 
-    public static void capture(Film film)
+    public static void capture(Project film)
     {
         if (film == null || !DestructionSelection.isComplete())
         {
@@ -169,7 +169,7 @@ public final class DestructionCapture
         form.captureOriginY.set(min.getY());
         form.captureOriginZ.set(min.getZ());
 
-        Replay replay = film.replays.addReplay();
+        Character replay = film.replays.addReplay();
 
         replay.category.set("");
         replay.form.set(form);
@@ -214,7 +214,7 @@ public final class DestructionCapture
      * from the middle". Otherwise identical to {@link #capture(Film)}: adds the actor in place, cuts the
      * real blocks (undoable), and the inherited PhysX bake makes scrubbing Destruction play the blast.
      */
-    public static void captureExplosion(Film film)
+    public static void captureExplosion(Project film)
     {
         if (film == null || !DestructionSelection.isComplete())
         {
@@ -345,7 +345,7 @@ public final class DestructionCapture
         form.captureOriginY.set(min.getY());
         form.captureOriginZ.set(min.getZ());
 
-        Replay replay = film.replays.addReplay();
+        Character replay = film.replays.addReplay();
 
         replay.category.set("");
         replay.form.set(form);
@@ -550,7 +550,7 @@ public final class DestructionCapture
      * sucked-in devour debris) and removes them from the world (client + server, undoable). The beam
      * rises from the impact point.
      */
-    public static void captureBeam(Film film)
+    public static void captureBeam(Project film)
     {
         if (film == null || !DestructionSelection.isComplete())
         {
@@ -644,7 +644,7 @@ public final class DestructionCapture
             return;
         }
 
-        Replay replay = film.replays.addReplay();
+        Character replay = film.replays.addReplay();
 
         replay.category.set("");
         replay.form.set(form);
@@ -691,7 +691,7 @@ public final class DestructionCapture
      * the wavefront passes) and removed from the world (client + server, undoable). The dome expands
      * from the plane centre.
      */
-    public static void captureDome(Film film)
+    public static void captureDome(Project film)
     {
         if (film == null || !DestructionSelection.isComplete())
         {
@@ -728,7 +728,7 @@ public final class DestructionCapture
         form.destruction.set(true);
         form.maxRadius.set(DOME_EXTENT_DEFAULT);
 
-        Replay replay = film.replays.addReplay();
+        Character replay = film.replays.addReplay();
 
         replay.category.set("");
         replay.form.set(form);
@@ -758,7 +758,7 @@ public final class DestructionCapture
      * Blocks the animated front never reaches simply render intact — no holes. Reused by re-cut.
      */
     private static void razeDomeCircle(MinecraftClient mc, World world, ServerWorld serverWorld,
-        MinecraftServer server, mchorse.bbs_mod.vfx.forms.DomeForm form, int ox, int oz, Replay replay, boolean append)
+        MinecraftServer server, mchorse.bbs_mod.vfx.forms.DomeForm form, int ox, int oz, Character replay, boolean append)
     {
         float radius = Math.max(1F, form.maxRadius.get());
         int ri = (int) Math.ceil(radius);
@@ -1518,7 +1518,7 @@ public final class DestructionCapture
 
 
     /** Collect all captured VFX forms currently present in the given film's replays. */
-    public static List<Form> collectCapturedForms(Film film)
+    public static List<Form> collectCapturedForms(Project film)
     {
         List<Form> result = new ArrayList<>();
 
@@ -1527,7 +1527,7 @@ public final class DestructionCapture
             return result;
         }
 
-        for (Replay replay : film.replays.getList())
+        for (Character replay : film.replays.getList())
         {
             Form form = replay.form.get();
 

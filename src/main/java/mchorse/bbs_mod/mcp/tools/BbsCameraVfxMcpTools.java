@@ -14,7 +14,7 @@ import mchorse.bbs_mod.camera.clips.screen.ColorMaskData;
 import mchorse.bbs_mod.camera.clips.screen.ColorMaskShape;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.data.DataToString;
-import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.mcp.McpDispatcher;
 import mchorse.bbs_mod.mcp.McpProtocol;
 import mchorse.bbs_mod.mcp.McpTool;
@@ -208,7 +208,7 @@ public class BbsCameraVfxMcpTools
     }
 
 
-    private static JsonObject listCameraClips(Film film, JsonObject args)
+    private static JsonObject listCameraClips(Project film, JsonObject args)
     {
         boolean includeData = McpToolHelpers.optionalBool(args, "includeData", false);
         Integer filterTick = McpToolHelpers.hasArg(args, "tick") ? args.get("tick").getAsInt() : null;
@@ -245,7 +245,7 @@ public class BbsCameraVfxMcpTools
     }
 
 
-    private static JsonObject getCameraClip(Film film, JsonObject args)
+    private static JsonObject getCameraClip(Project film, JsonObject args)
     {
         int index = resolveClipIndex(args);
         Clip clip = requireCameraClip(film, index);
@@ -289,7 +289,7 @@ public class BbsCameraVfxMcpTools
     }
 
 
-    private static JsonObject addCameraClip(Film film, JsonObject args)
+    private static JsonObject addCameraClip(Project film, JsonObject args)
     {
         String type = MinecraftServerTools.requireString(args, "type");
         int tick = MinecraftServerTools.requireInt(args, "tick");
@@ -325,7 +325,7 @@ public class BbsCameraVfxMcpTools
     }
 
 
-    private static JsonObject setCameraClip(Film film, JsonObject args)
+    private static JsonObject setCameraClip(Project film, JsonObject args)
     {
         int index = resolveClipIndex(args);
         Clip clip = requireCameraClip(film, index);
@@ -357,7 +357,7 @@ public class BbsCameraVfxMcpTools
     }
 
 
-    private static JsonObject removeCameraClip(Film film, JsonObject args)
+    private static JsonObject removeCameraClip(Project film, JsonObject args)
     {
         int index = resolveClipIndex(args);
         Clip clip = requireCameraClip(film, index);
@@ -373,7 +373,7 @@ public class BbsCameraVfxMcpTools
     }
 
 
-    private static JsonObject duplicateCameraClip(Film film, JsonObject args)
+    private static JsonObject duplicateCameraClip(Project film, JsonObject args)
     {
         int index = resolveClipIndex(args);
         Clip source = requireCameraClip(film, index);
@@ -421,7 +421,7 @@ public class BbsCameraVfxMcpTools
     }
 
 
-    private static JsonObject handleCameraPath(Film film, JsonObject args)
+    private static JsonObject handleCameraPath(Project film, JsonObject args)
     {
         int clipIndex = resolveClipIndex(args);
         String subAction = McpToolHelpers.optionalString(args, "subAction", "list").toLowerCase();
@@ -507,12 +507,12 @@ public class BbsCameraVfxMcpTools
         {
             if (McpToolHelpers.hasArg(args, "pointInterp"))
             {
-                pathClip.interpolationPoint.setInterp(BbsFilmExtraTools.parseInterp(args.get("pointInterp").getAsString()));
+                pathClip.interpolationPoint.setInterp(BbsProjectExtraTools.parseInterp(args.get("pointInterp").getAsString()));
             }
 
             if (McpToolHelpers.hasArg(args, "angleInterp"))
             {
-                pathClip.interpolationAngle.setInterp(BbsFilmExtraTools.parseInterp(args.get("angleInterp").getAsString()));
+                pathClip.interpolationAngle.setInterp(BbsProjectExtraTools.parseInterp(args.get("angleInterp").getAsString()));
             }
 
             McpToolHelpers.saveFilm(film.getId(), film);
@@ -571,7 +571,7 @@ public class BbsCameraVfxMcpTools
     }
 
 
-    private static JsonObject handleClipEnvelope(Film film, JsonObject args)
+    private static JsonObject handleClipEnvelope(Project film, JsonObject args)
     {
         int clipIndex = resolveClipIndex(args);
         String subAction = McpToolHelpers.optionalString(args, "subAction", "get").toLowerCase();
@@ -598,8 +598,8 @@ public class BbsCameraVfxMcpTools
         if (McpToolHelpers.hasArg(args, "mode")) env.mode.set(args.get("mode").getAsInt());
         if (McpToolHelpers.hasArg(args, "fadeIn")) env.fadeIn.set(args.get("fadeIn").getAsFloat());
         if (McpToolHelpers.hasArg(args, "fadeOut")) env.fadeOut.set(args.get("fadeOut").getAsFloat());
-        if (McpToolHelpers.hasArg(args, "pre")) env.pre.setInterp(BbsFilmExtraTools.parseInterp(args.get("pre").getAsString()));
-        if (McpToolHelpers.hasArg(args, "post")) env.post.setInterp(BbsFilmExtraTools.parseInterp(args.get("post").getAsString()));
+        if (McpToolHelpers.hasArg(args, "pre")) env.pre.setInterp(BbsProjectExtraTools.parseInterp(args.get("pre").getAsString()));
+        if (McpToolHelpers.hasArg(args, "post")) env.post.setInterp(BbsProjectExtraTools.parseInterp(args.get("post").getAsString()));
         if (McpToolHelpers.hasArg(args, "keyframes")) env.keyframes.set(args.get("keyframes").getAsBoolean());
 
         if (args.has("points") && args.get("points").isJsonArray())
@@ -613,7 +613,7 @@ public class BbsCameraVfxMcpTools
 
                 if (idx >= 0 && McpToolHelpers.hasArg(pt, "interp"))
                 {
-                    env.channel.get(idx).getInterpolation().setInterp(BbsFilmExtraTools.parseInterp(pt.get("interp").getAsString()));
+                    env.channel.get(idx).getInterpolation().setInterp(BbsProjectExtraTools.parseInterp(pt.get("interp").getAsString()));
                 }
             }
         }
@@ -654,7 +654,7 @@ public class BbsCameraVfxMcpTools
     {
         kf.preNotify();
 
-        if (McpToolHelpers.hasArg(args, "interp")) kf.getInterpolation().setInterp(BbsFilmExtraTools.parseInterp(args.get("interp").getAsString()));
+        if (McpToolHelpers.hasArg(args, "interp")) kf.getInterpolation().setInterp(BbsProjectExtraTools.parseInterp(args.get("interp").getAsString()));
         if (McpToolHelpers.hasArg(args, "v1")) kf.getInterpolation().setV1(args.get("v1").getAsDouble());
         if (McpToolHelpers.hasArg(args, "v2")) kf.getInterpolation().setV2(args.get("v2").getAsDouble());
         if (McpToolHelpers.hasArg(args, "v3")) kf.getInterpolation().setV3(args.get("v3").getAsDouble());
@@ -704,7 +704,7 @@ public class BbsCameraVfxMcpTools
     }
 
 
-    public static Clip requireCameraClip(Film film, int index)
+    public static Clip requireCameraClip(Project film, int index)
     {
         List<Clip> clips = film.camera.get();
 
@@ -717,7 +717,7 @@ public class BbsCameraVfxMcpTools
     }
 
 
-    private static JsonObject handleColorMask(Film film, JsonObject args)
+    private static JsonObject handleColorMask(Project film, JsonObject args)
     {
         int clipIndex = resolveClipIndex(args);
         Clip clip = requireCameraClip(film, clipIndex);

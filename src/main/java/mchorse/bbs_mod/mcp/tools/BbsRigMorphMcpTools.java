@@ -10,8 +10,8 @@ import mchorse.bbs_mod.cubic.ik.IKControl;
 import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
@@ -222,13 +222,13 @@ public class BbsRigMorphMcpTools
     private static JsonObject handleIkConstraints(JsonObject args)
     {
         String action = MinecraftServerTools.requireString(args, "action").toLowerCase();
-        Film film = McpToolHelpers.resolveFilm(args);
+        Project film = McpToolHelpers.resolveFilm(args);
         String filmId = film.getId();
         int replayIndex = McpToolHelpers.optionalInt(args, "replayIndex", 0);
         String formPath = BbsAnimationMcpTools.optionalString(args, "formPath");
 
         McpAgentManager.getInstance().getDefaultSession().recordToolActivity("bbs_pose:" + action);
-        Replay replay = McpToolHelpers.requireReplay(film, replayIndex);
+        Character replay = McpToolHelpers.requireReplay(film, replayIndex);
         Form resolved = McpToolHelpers.resolveForm(replay.form.get(), formPath);
 
         if (!(resolved instanceof ModelForm mf))

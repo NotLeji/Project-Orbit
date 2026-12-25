@@ -1,8 +1,8 @@
 package mchorse.bbs_mod.ui.film.markers;
 
 import mchorse.bbs_mod.BBSSettings;
-import mchorse.bbs_mod.film.markers.FilmMarker;
-import mchorse.bbs_mod.film.markers.FilmMarkers;
+import mchorse.bbs_mod.film.markers.ProjectMarker;
+import mchorse.bbs_mod.film.markers.ProjectMarkers;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.utils.FontRenderer;
 import mchorse.bbs_mod.ui.utils.Area;
@@ -21,7 +21,7 @@ import java.util.function.Supplier;
  * {@code UIFilmKeyframes}), and every one of them measures ticks with its own {@link Scale} and its
  * own clip offset. So this takes the geometry as arguments and keeps only what is genuinely its
  * own — which marker is being dragged and where it has been dragged to. One instance per timeline,
- * all of them reading the same {@link FilmMarkers} off the film.
+ * all of them reading the same {@link ProjectMarkers} off the film.
  *
  * <p>The markers go on <em>after</em> the ruler's notches rather than under them: a notch is a
  * measuring aid and a marker is an author's note, so where the two land on the same pixel the note
@@ -37,24 +37,24 @@ public class UIMarkersController
     private static final int PIN_HEIGHT = 7;
     private static final int PIN_WIDTH = 5;
 
-    private final Supplier<FilmMarkers> markers;
+    private final Supplier<ProjectMarkers> markers;
 
-    private FilmMarker dragged;
+    private ProjectMarker dragged;
     private int dragTick;
 
-    public UIMarkersController(Supplier<FilmMarkers> markers)
+    public UIMarkersController(Supplier<ProjectMarkers> markers)
     {
         this.markers = markers;
     }
 
-    public FilmMarkers getMarkers()
+    public ProjectMarkers getMarkers()
     {
         return this.markers.get();
     }
 
     /* Dragging */
 
-    public FilmMarker getDragged()
+    public ProjectMarker getDragged()
     {
         return this.dragged;
     }
@@ -69,7 +69,7 @@ public class UIMarkersController
         return this.dragTick;
     }
 
-    public void beginDrag(FilmMarker marker)
+    public void beginDrag(ProjectMarker marker)
     {
         this.dragged = marker;
         this.dragTick = marker.tick.get();
@@ -90,7 +90,7 @@ public class UIMarkersController
      * case the gesture's tick. The value is only written back when the gesture ends, so a drag
      * across the timeline is one undo step rather than one per pixel.
      */
-    public int getDisplayTick(FilmMarker marker)
+    public int getDisplayTick(ProjectMarker marker)
     {
         return marker == this.dragged ? this.dragTick : marker.tick.get();
     }
@@ -111,19 +111,19 @@ public class UIMarkersController
      * @return The marker under the mouse, or {@code null}. Only the ruler strip counts — below it
      * the timeline's own content has the click.
      */
-    public FilmMarker getMarkerAt(Area area, Scale scale, int mouseX, int mouseY, int clipOffset)
+    public ProjectMarker getMarkerAt(Area area, Scale scale, int mouseX, int mouseY, int clipOffset)
     {
-        FilmMarkers markers = this.getMarkers();
+        ProjectMarkers markers = this.getMarkers();
 
         if (markers == null || !this.isInRuler(area, mouseX, mouseY))
         {
             return null;
         }
 
-        FilmMarker closest = null;
+        ProjectMarker closest = null;
         int closestDistance = HIT_DISTANCE + 1;
 
-        for (FilmMarker marker : markers.getList())
+        for (ProjectMarker marker : markers.getList())
         {
             int x = (int) scale.to(this.getDisplayTick(marker) - clipOffset);
             int distance = Math.abs(mouseX - x);
@@ -142,7 +142,7 @@ public class UIMarkersController
 
     public void render(UIContext context, Area area, Scale scale, int clipOffset)
     {
-        FilmMarkers markers = this.getMarkers();
+        ProjectMarkers markers = this.getMarkers();
 
         if (markers == null || markers.getList().isEmpty())
         {
@@ -156,16 +156,16 @@ public class UIMarkersController
             return;
         }
 
-        List<FilmMarker> sorted = markers.getSorted();
+        List<ProjectMarker> sorted = markers.getSorted();
         FontRenderer font = context.batcher.getFont();
-        FilmMarker hovered = this.getMarkerAt(area, scale, context.mouseX, context.mouseY, clipOffset);
+        ProjectMarker hovered = this.getMarkerAt(area, scale, context.mouseX, context.mouseY, clipOffset);
         int lineBottom = BBSSettings.editorTimelineGrid.get() ? area.ey() : rulerBottom;
 
         context.batcher.clipBox(area.x, area.y, area.ex(), lineBottom, context);
 
         for (int i = 0, c = sorted.size(); i < c; i++)
         {
-            FilmMarker marker = sorted.get(i);
+            ProjectMarker marker = sorted.get(i);
             int x = (int) scale.to(this.getDisplayTick(marker) - clipOffset);
 
             if (x < area.x - PIN_WIDTH || x > area.ex())

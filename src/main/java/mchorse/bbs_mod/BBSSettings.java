@@ -8,7 +8,7 @@ import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.lezylight.LezyLightAPI;
 import mchorse.bbs_mod.mcp.McpManager;
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.SettingsBuilder;
 import mchorse.bbs_mod.settings.values.core.ValueLink;
@@ -658,7 +658,7 @@ public class BBSSettings {
 
 		if (!appearance.getBool("replay_sections_filter_migrated"))
 		{
-			HashSet<String> revealed = new HashSet<>(ReplayKeyframes.CURATED_CHANNELS);
+			HashSet<String> revealed = new HashSet<>(CharacterKeyframes.CURATED_CHANNELS);
 			revealed.addAll(Arrays.asList("leaning", "roll", "fall"));
 			revealed.removeAll(Arrays.asList("yaw", "vX", "vY", "vZ"));
 			appearance.getList("disabled_sheets").elements.removeIf(value -> value.isString() && revealed.contains(value.asString()));

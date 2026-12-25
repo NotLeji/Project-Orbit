@@ -4,10 +4,10 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.systems.VertexSorter;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.film.LiveActorState;
 import mchorse.bbs_mod.film.VideoExportSession;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.pov.actions.ChatPovActionClip;
 import mchorse.bbs_mod.pov.actions.GuiPovActionClip;
 import mchorse.bbs_mod.pov.camera.PovPlaybackContext;
@@ -19,8 +19,8 @@ import mchorse.bbs_mod.pov.hand.PovHandRenderer;
 import mchorse.bbs_mod.pov.hud.HotbarLayoutTransform;
 import mchorse.bbs_mod.pov.hud.PovHudRenderer;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.film.controller.UIFilmController;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
+import mchorse.bbs_mod.ui.film.controller.UIProjectController;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.pose.Transform;
@@ -56,7 +56,7 @@ public class PovOverlayRenderer
      * Resolves live server {@code ActorEntity} combat and death state for {@code replay} across
      * active world playback or the currently open film editor controller.
      */
-    public static LiveActorState resolveLiveActorState(Replay replay)
+    public static LiveActorState resolveLiveActorState(Character replay)
     {
         if (replay == null)
         {
@@ -70,7 +70,7 @@ public class PovOverlayRenderer
             return playback.controller.getLiveActorState(replay);
         }
 
-        if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIFilmPanel filmPanel)
+        if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIProjectPanel filmPanel)
         {
             if (filmPanel.getController() != null && filmPanel.getController().editorController != null)
             {
@@ -141,9 +141,9 @@ public class PovOverlayRenderer
             return;
         }
 
-        if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIFilmPanel filmPanel)
+        if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIProjectPanel filmPanel)
         {
-            Film film = filmPanel.getData();
+            Project film = filmPanel.getData();
 
             if (film != null && filmPanel.isVisible())
             {
@@ -213,9 +213,9 @@ public class PovOverlayRenderer
             return targetFromPlayback(playback, tickDelta);
         }
 
-        if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIFilmPanel filmPanel)
+        if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIProjectPanel filmPanel)
         {
-            Film film = filmPanel.getData();
+            Project film = filmPanel.getData();
 
             if (film != null && filmPanel.isVisible())
             {
@@ -274,11 +274,11 @@ public class PovOverlayRenderer
 
 
     /**
-     * Renders all active POV layers inside an open {@link UIFilmPanel}.
+     * Renders all active POV layers inside an open {@link UIProjectPanel}.
      */
-    public static void renderEditor(MinecraftClient mc, UIFilmPanel filmPanel, float tickDelta)
+    public static void renderEditor(MinecraftClient mc, UIProjectPanel filmPanel, float tickDelta)
     {
-        Film film = filmPanel.getData();
+        Project film = filmPanel.getData();
 
         if (film == null || !filmPanel.isVisible())
         {
@@ -458,7 +458,7 @@ public class PovOverlayRenderer
         int originX, int originY, int width, int height)
     {
 
-        Replay replay = target.replay;
+        Character replay = target.replay;
         float exactTick = target.exactTick;
         boolean spectator = PovHudRenderer.isSpectatorMode(target.povClip, target.clipRelTick, replay, exactTick);
 
@@ -564,7 +564,7 @@ public class PovOverlayRenderer
     }
 
 
-    private static void renderChat(DrawContext drawContext, MinecraftClient mc, Film film, Replay replay,
+    private static void renderChat(DrawContext drawContext, MinecraftClient mc, Project film, Character replay,
         float exactTick, int originX, int originY, int width, int height)
     {
         ChatPovActionClip activeChat = null;
@@ -638,13 +638,13 @@ public class PovOverlayRenderer
     }
 
 
-    private static OverlayTarget resolveEditorTarget(UIFilmPanel filmPanel, Film film, float cursor)
+    private static OverlayTarget resolveEditorTarget(UIProjectPanel filmPanel, Project film, float cursor)
     {
         int mode = filmPanel.getController().getRenderPovMode();
 
-        if (mode == UIFilmController.CAMERA_MODE_POV)
+        if (mode == UIProjectController.CAMERA_MODE_POV)
         {
-            Replay replay = filmPanel.replayEditor != null ? filmPanel.replayEditor.getReplay() : null;
+            Character replay = filmPanel.replayEditor != null ? filmPanel.replayEditor.getReplay() : null;
 
             if (replay == null)
             {
@@ -671,7 +671,7 @@ public class PovOverlayRenderer
 
             if (activeClip != null)
             {
-                Replay clipReplay = PovCameraClips.resolveReplay(film, activeClip);
+                Character clipReplay = PovCameraClips.resolveReplay(film, activeClip);
 
                 if (clipReplay != null && clipReplay != replay)
                 {
@@ -682,7 +682,7 @@ public class PovOverlayRenderer
             return new OverlayTarget(film, replay, replay.getTick(cursor), true, true, true, true, true, true, true, activeClip, activeClip == null ? 0F : cursor - activeClip.tick.get(), resolveLiveActorState(replay));
         }
 
-        if (mode == UIFilmController.CAMERA_MODE_CAMERA)
+        if (mode == UIProjectController.CAMERA_MODE_CAMERA)
         {
             PovClip activeClip = PovCameraClips.getActivePovClip(film.camera, (int) Math.floor(cursor));
 
@@ -691,7 +691,7 @@ public class PovOverlayRenderer
                 return null;
             }
 
-            Replay replay = PovCameraClips.resolveReplay(film, activeClip);
+            Character replay = PovCameraClips.resolveReplay(film, activeClip);
 
             float rel = cursor - activeClip.tick.get();
 
@@ -720,8 +720,8 @@ public class PovOverlayRenderer
      * Resolved POV overlay rendering target and per-layer {@link PovClip} output toggles.
      */
     public record OverlayTarget(
-        Film film,
-        Replay replay,
+        Project film,
+        Character replay,
         float exactTick,
         boolean hud,
         boolean gui,
@@ -735,7 +735,7 @@ public class PovOverlayRenderer
         LiveActorState liveActor
     )
     {
-        public OverlayTarget(Film film, Replay replay, float exactTick,
+        public OverlayTarget(Project film, Character replay, float exactTick,
             boolean hud, boolean gui, boolean crosshair, boolean actions,
             boolean screenEffects, boolean cursor, boolean firstPerson)
         {
@@ -743,7 +743,7 @@ public class PovOverlayRenderer
         }
 
 
-        public OverlayTarget(Film film, Replay replay, float exactTick,
+        public OverlayTarget(Project film, Character replay, float exactTick,
             boolean hud, boolean gui, boolean crosshair, boolean actions,
             boolean screenEffects, boolean cursor, boolean firstPerson,
             PovClip povClip, float clipRelTick)

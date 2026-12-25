@@ -5,9 +5,9 @@ import mchorse.bbs_mod.cubic.ModelInstance;
 import mchorse.bbs_mod.cubic.RigBone;
 import mchorse.bbs_mod.cubic.render.CubicRenderer;
 import mchorse.bbs_mod.cubic.render.ModelPivotFrames;
-import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.film.replays.tracks.TrackId;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.forms.Form;
@@ -85,8 +85,8 @@ public final class PhysicsBake
     public record Result(int ticks, int keys, int channels)
     {}
 
-    private final Film film;
-    private final Replay replay;
+    private final Project film;
+    private final Character replay;
     /** Null selects the whole actor; an empty string selects only its root form. */
     private final String formPath;
 
@@ -154,7 +154,7 @@ public final class PhysicsBake
 
     private int ticks;
 
-    PhysicsBake(Film film, Replay replay, String formPath)
+    PhysicsBake(Project film, Character replay, String formPath)
     {
         this.film = film;
         this.replay = replay;

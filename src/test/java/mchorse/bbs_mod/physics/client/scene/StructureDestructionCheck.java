@@ -10,7 +10,7 @@ import com.github.stephengold.joltjni.enumerate.EActivation;
 import com.github.stephengold.joltjni.enumerate.EMotionType;
 import com.github.stephengold.joltjni.readonly.ConstShape;
 import mchorse.bbs_mod.BBSSettings;
-import mchorse.bbs_mod.film.BaseFilmController;
+import mchorse.bbs_mod.film.BaseProjectController;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.StructureForm;
@@ -210,7 +210,7 @@ public final class StructureDestructionCheck
         BBSPhysicsSettings.worldBelow = new ValueInt("world_below", 8, 2, 32);
         BBSPhysicsSettings.worldAbove = new ValueInt("world_above", 16, 4, 48);
 
-        BaseFilmController controller = new BaseFilmController(null)
+        BaseProjectController controller = new BaseProjectController(null)
         {
             @Override
             public Map<String, Integer> getActors()
@@ -248,7 +248,7 @@ public final class StructureDestructionCheck
 
         boolean threw = false;
 
-        try (FilmScene unused = new FilmScene(controller))
+        try (ProjectScene unused = new ProjectScene(controller))
         {}
         catch (IllegalStateException expected)
         {

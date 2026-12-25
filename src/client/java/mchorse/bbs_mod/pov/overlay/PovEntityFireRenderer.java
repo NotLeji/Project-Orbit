@@ -1,6 +1,6 @@
 package mchorse.bbs_mod.pov.overlay;
 
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.pov.actions.ScreenEffectPovActionClip;
 import mchorse.bbs_mod.utils.clips.Clip;
 import net.minecraft.client.render.Camera;
@@ -24,7 +24,7 @@ public class PovEntityFireRenderer
     /**
      * Returns whether {@code replay} has an active enabled {@code fire} screen effect clip at {@code exactTick}.
      */
-    public static boolean isReplayOnFire(Replay replay, float exactTick)
+    public static boolean isReplayOnFire(Character replay, float exactTick)
     {
         if (replay == null)
         {

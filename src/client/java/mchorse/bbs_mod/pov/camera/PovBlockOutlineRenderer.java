@@ -1,15 +1,15 @@
 package mchorse.bbs_mod.pov.camera;
 
 import mchorse.bbs_mod.BBSModClient;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.pov.clip.PovCameraClips;
 import mchorse.bbs_mod.pov.clip.PovClip;
 import mchorse.bbs_mod.pov.hand.PovHandRenderer;
 import mchorse.bbs_mod.pov.hud.PovHudRenderer;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.film.controller.UIFilmController;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
+import mchorse.bbs_mod.ui.film.controller.UIProjectController;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
@@ -107,9 +107,9 @@ public class PovBlockOutlineRenderer
             return playback.film != null && playback.film.hasFirstPerson();
         }
 
-        if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIFilmPanel filmPanel)
+        if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard && dashboard.getPanels().panel instanceof UIProjectPanel filmPanel)
         {
-            Film film = filmPanel.getData();
+            Project film = filmPanel.getData();
 
             if (film == null || !filmPanel.isVisible())
             {
@@ -119,9 +119,9 @@ public class PovBlockOutlineRenderer
             int mode = filmPanel.getController().getRenderPovMode();
             float cursor = PovPlaybackContext.getRunnerCursor(filmPanel.getRunner(), 0F);
 
-            if (mode == UIFilmController.CAMERA_MODE_POV)
+            if (mode == UIProjectController.CAMERA_MODE_POV)
             {
-                Replay replay = filmPanel.replayEditor != null ? filmPanel.replayEditor.getReplay() : null;
+                Character replay = filmPanel.replayEditor != null ? filmPanel.replayEditor.getReplay() : null;
 
                 if (replay == null)
                 {
@@ -145,10 +145,10 @@ public class PovBlockOutlineRenderer
                 return activeClip == null || shouldRenderForClip(activeClip, cursor);
             }
 
-            if (mode == UIFilmController.CAMERA_MODE_CAMERA)
+            if (mode == UIProjectController.CAMERA_MODE_CAMERA)
             {
                 PovClip activeClip = PovCameraClips.getActivePovClip(film.camera, (int) Math.floor(cursor));
-                Replay replay = activeClip == null ? null : PovCameraClips.resolveReplay(film, activeClip);
+                Character replay = activeClip == null ? null : PovCameraClips.resolveReplay(film, activeClip);
                 float rel = activeClip == null ? 0F : cursor - activeClip.tick.get();
                 float exactTick = replay == null ? cursor : replay.getTick(cursor);
 

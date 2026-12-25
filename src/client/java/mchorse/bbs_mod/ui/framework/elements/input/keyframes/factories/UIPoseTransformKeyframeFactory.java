@@ -1,6 +1,6 @@
 package mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories;
 
-import mchorse.bbs_mod.ui.film.replays.UIReplaysEditorUtils;
+import mchorse.bbs_mod.ui.film.replays.UICharactersEditorUtils;
 import mchorse.bbs_mod.ui.Keys;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
@@ -141,7 +141,7 @@ public class UIPoseTransformKeyframeFactory extends UIKeyframeFactory<PoseTransf
 
         public static void apply(UIKeyframes editor, Keyframe keyframe, Consumer<PoseTransform> consumer)
         {
-            UIReplaysEditorUtils.forEachSelectedKeyframe(editor, keyframe, (selected) ->
+            UICharactersEditorUtils.forEachSelectedKeyframe(editor, keyframe, (selected) ->
             {
                 PoseTransform transform = (PoseTransform) selected.getValue();
 

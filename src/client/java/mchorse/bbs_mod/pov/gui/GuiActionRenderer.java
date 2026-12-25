@@ -1,7 +1,7 @@
 package mchorse.bbs_mod.pov.gui;
 
-import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.Character;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.pov.actions.GuiPovActionClip;
 import mchorse.bbs_mod.pov.actions.gui.GuiSlotSchema;
 import mchorse.bbs_mod.pov.clip.PovClip;
@@ -39,7 +39,7 @@ public final class GuiActionRenderer
     /**
      * Resolves the highest-layer enabled {@link GuiPovActionClip} at {@code exactTick}.
      */
-    public static GuiPovActionClip findActiveGui(Replay replay, float exactTick)
+    public static GuiPovActionClip findActiveGui(Character replay, float exactTick)
     {
         return replay == null ? null : findActiveGui(replay.povActions, exactTick);
     }
@@ -92,7 +92,7 @@ public final class GuiActionRenderer
     /**
      * Renders {@code clip} into {@code (originX, originY, width, height)} and returns its screen bounds.
      */
-    public static GuiRenderBounds render(DrawContext drawContext, MinecraftClient mc, Replay replay,
+    public static GuiRenderBounds render(DrawContext drawContext, MinecraftClient mc, Character replay,
         GuiPovActionClip clip, float exactTick, int originX, int originY, int width, int height)
     {
         return render(drawContext, mc, replay, clip, exactTick, originX, originY, width, height, null, 0F);
@@ -103,7 +103,7 @@ public final class GuiActionRenderer
      * Renders {@code clip} into {@code (originX, originY, width, height)} with optional {@link PovClip}
      * GUI scale/offset overrides and returns its transformed screen bounds.
      */
-    public static GuiRenderBounds render(DrawContext drawContext, MinecraftClient mc, Replay replay,
+    public static GuiRenderBounds render(DrawContext drawContext, MinecraftClient mc, Character replay,
         GuiPovActionClip clip, float exactTick, int originX, int originY, int width, int height,
         PovClip povClip, float clipRelTick)
     {
@@ -178,7 +178,7 @@ public final class GuiActionRenderer
     }
 
 
-    private static void renderScreenBody(DrawContext drawContext, MinecraftClient mc, Replay replay, ReplayKeyframes keyframes,
+    private static void renderScreenBody(DrawContext drawContext, MinecraftClient mc, Character replay, CharacterKeyframes keyframes,
         GuiPovActionClip clip, float relTick, float exactTick, GuiTypeEntry entry, GuiSlotSchema schema,
         GuiRecipeBook recipeBook, Map<Integer, ItemStack> containerSlots, Map<Integer, ItemStack> craftingSlots,
         int guiX, int guiY, float cursorScreenX, float cursorScreenY,
@@ -289,8 +289,8 @@ public final class GuiActionRenderer
     }
 
 
-    private static void renderHoverAndTooltip(DrawContext drawContext, MinecraftClient mc, Replay replay,
-        ReplayKeyframes keyframes, GuiPovActionClip clip, float relTick, float exactTick, GuiSlotSchema schema,
+    private static void renderHoverAndTooltip(DrawContext drawContext, MinecraftClient mc, Character replay,
+        CharacterKeyframes keyframes, GuiPovActionClip clip, float relTick, float exactTick, GuiSlotSchema schema,
         Map<Integer, ItemStack> containerSlots, Map<Integer, ItemStack> craftingSlots,
         int guiX, int guiY, float cursorScreenX, float cursorScreenY)
     {
@@ -342,7 +342,7 @@ public final class GuiActionRenderer
     }
 
 
-    private static Transform resolveCursorTransform(Replay replay, GuiPovActionClip clip, float exactTick, float relTick)
+    private static Transform resolveCursorTransform(Character replay, GuiPovActionClip clip, float exactTick, float relTick)
     {
         if (replay != null && !replay.keyframes.hud.cursorLayout.isEmpty())
         {

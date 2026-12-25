@@ -1,8 +1,8 @@
 package mchorse.bbs_mod.physics.client.clips;
 
 import mchorse.bbs_mod.camera.data.Point;
-import mchorse.bbs_mod.film.FilmTarget;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.film.ProjectTarget;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
 import mchorse.bbs_mod.ui.framework.elements.input.UIPropTransform;
 import mchorse.bbs_mod.ui.framework.elements.input.drag.TransformSpace;
 import mchorse.bbs_mod.ui.utils.Gizmo;
@@ -22,7 +22,7 @@ public class ImpulseGizmo extends UIPropTransform
     private final Transform scratch = new Transform();
     private ImpulseActionClip clip;
 
-    public ImpulseGizmo(UIFilmPanel panel)
+    public ImpulseGizmo(UIProjectPanel panel)
     {
         this.callbacks(
             () -> this.clip.point.preNotify(),
@@ -39,14 +39,14 @@ public class ImpulseGizmo extends UIPropTransform
         this.setVisible(false);
     }
 
-    public static ImpulseActionClip selected(UIFilmPanel panel)
+    public static ImpulseActionClip selected(UIProjectPanel panel)
     {
         return panel.isReplayEditorSelected() && panel.actionEditor.isVisible()
             && panel.actionEditor.getClip() instanceof ImpulseActionClip impulse && impulse.enabled.get()
             ? impulse : null;
     }
 
-    public FilmTarget select(ImpulseActionClip clip)
+    public ProjectTarget select(ImpulseActionClip clip)
     {
         if (!this.isEditing())
         {
@@ -56,7 +56,7 @@ public class ImpulseGizmo extends UIPropTransform
             this.setTransform(this.scratch);
         }
 
-        return new FilmTarget(FilmTarget.Kind.ROOT, TARGET_PREFIX + clip.getId(), TransformSpace.WORLD);
+        return new ProjectTarget(ProjectTarget.Kind.ROOT, TARGET_PREFIX + clip.getId(), TransformSpace.WORLD);
     }
 
     @Override

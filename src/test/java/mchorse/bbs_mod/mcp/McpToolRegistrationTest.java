@@ -9,10 +9,10 @@ import mchorse.bbs_mod.camera.clips.overwrite.IdleClip;
 import mchorse.bbs_mod.camera.clips.overwrite.PathClip;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.camera.values.ValuePosition;
-import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.film.replays.FormProperties;
 import mchorse.bbs_mod.film.replays.PlacementBrush;
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.film.replays.tracks.TrackId;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.forms.StructureForm;
@@ -51,7 +51,7 @@ import mchorse.bbs_mod.settings.values.core.ValueStableList;
 import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.settings.values.misc.ValueVector4f;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
-import mchorse.bbs_mod.ui.film.controller.UIFilmController;
+import mchorse.bbs_mod.ui.film.controller.UIProjectController;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.clips.Clips;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
@@ -82,7 +82,7 @@ public class McpToolRegistrationTest
             throw new AssertionError("Expected mcp and mcp.token/ to be protected");
         }
 
-        ReplayKeyframes keyframes = new ReplayKeyframes("test");
+        CharacterKeyframes keyframes = new CharacterKeyframes("test");
         KeyframeChannel slotChannel = (KeyframeChannel) keyframes.get("selected_slot");
         int idx = BbsCommonTools.insertKeyframeValue(slotChannel, 10F, new JsonPrimitive(3));
 
@@ -411,9 +411,9 @@ public class McpToolRegistrationTest
         }
 
         /* Dual preview / POV camera mode parsing */
-        if (!"pov".equals(BbsClientExtraTools.povName(UIFilmController.CAMERA_MODE_POV))
-            || BbsClientExtraTools.parseCameraMode(new JsonPrimitive("pov")) != UIFilmController.CAMERA_MODE_POV
-            || BbsClientExtraTools.parseCameraMode(new JsonPrimitive(2)) != UIFilmController.CAMERA_MODE_ORBIT)
+        if (!"pov".equals(BbsClientExtraTools.povName(UIProjectController.CAMERA_MODE_POV))
+            || BbsClientExtraTools.parseCameraMode(new JsonPrimitive("pov")) != UIProjectController.CAMERA_MODE_POV
+            || BbsClientExtraTools.parseCameraMode(new JsonPrimitive(2)) != UIProjectController.CAMERA_MODE_ORBIT)
         {
             throw new AssertionError("Expected CAMERA_MODE_POV and numeric mode parsing support in BbsClientExtraTools");
         }
@@ -548,7 +548,7 @@ public class McpToolRegistrationTest
 
 
             @Override
-            public Film getOpenFilm(String id)
+            public Project getOpenFilm(String id)
             {
                 lastOpenedId[0] = id;
 
@@ -557,12 +557,12 @@ public class McpToolRegistrationTest
 
 
             @Override
-            public void onFilmMutated(String id, Film film)
+            public void onFilmMutated(String id, Project film)
             {}
 
 
             @Override
-            public void onFilmOpened(String id, Film film, boolean openUi)
+            public void onFilmOpened(String id, Project film, boolean openUi)
             {}
 
 

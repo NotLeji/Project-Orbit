@@ -2,13 +2,13 @@ package mchorse.bbs_mod.film.perf;
 
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.BBSModClient;
-import mchorse.bbs_mod.api.client.events.FilmEvents;
+import mchorse.bbs_mod.api.client.events.ProjectEvents;
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.film.BaseFilmController;
-import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.BaseProjectController;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.film.lod.LodEngine;
-import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.Character;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.utils.Anchor;
@@ -34,7 +34,7 @@ import java.util.Set;
  */
 public final class PerfPolicy
 {
-    private static final Map<BaseFilmController, ControllerState> states = new WeakHashMap<>();
+    private static final Map<BaseProjectController, ControllerState> states = new WeakHashMap<>();
 
     /**
      * Subscribes the per-controller caches to the film lifecycle. Called once from the client
@@ -42,14 +42,14 @@ public final class PerfPolicy
      */
     public static void register()
     {
-        FilmEvents.SHUTDOWN.register(PerfPolicy::onShutdown);
+        ProjectEvents.SHUTDOWN.register(PerfPolicy::onShutdown);
     }
 
     /**
      * Whether this replay's tick evaluation may be skipped this tick. A skip leaves the entity at
      * its last evaluated pose; the renderer keeps interpolating toward it.
      */
-    public static boolean shouldSkipTick(BaseFilmController controller, Replay replay, IEntity entity, int replayTicks)
+    public static boolean shouldSkipTick(BaseProjectController controller, Character replay, IEntity entity, int replayTicks)
     {
         return skip(controller, replay, entity, replayTicks, false);
     }
@@ -58,7 +58,7 @@ public final class PerfPolicy
      * Whether this replay may be left out of the per-frame property pass. Only the far/outside
      * frustum bucket counts here, so a throttled replay keeps its interpolated pose.
      */
-    public static boolean shouldSkipFrame(BaseFilmController controller, Replay replay, IEntity entity, int replayTicks)
+    public static boolean shouldSkipFrame(BaseProjectController controller, Character replay, IEntity entity, int replayTicks)
     {
         return skip(controller, replay, entity, replayTicks, true);
     }
@@ -66,12 +66,12 @@ public final class PerfPolicy
     /**
      * Drops the cached state of a controller that is going away.
      */
-    public static void onShutdown(BaseFilmController controller)
+    public static void onShutdown(BaseProjectController controller)
     {
         states.remove(controller);
     }
 
-    private static boolean skip(BaseFilmController controller, Replay replay, IEntity entity, int replayTicks, boolean frame)
+    private static boolean skip(BaseProjectController controller, Character replay, IEntity entity, int replayTicks, boolean frame)
     {
         try
         {
@@ -212,10 +212,10 @@ public final class PerfPolicy
      * anchored form resolves against a frozen pose. Rebuilt only when the scene changes, because
      * scanning every form's anchor per replay per tick would be quadratic.
      */
-    private static Set<String> anchorTargets(BaseFilmController controller)
+    private static Set<String> anchorTargets(BaseProjectController controller)
     {
         ControllerState state = states.computeIfAbsent(controller, (key) -> new ControllerState());
-        List<Replay> replays = controller.film.replays.getList();
+        List<Character> replays = controller.film.replays.getList();
 
         if (state.film == controller.film && state.replayCount == replays.size())
         {
@@ -224,7 +224,7 @@ public final class PerfPolicy
 
         state.anchoredTargetIds.clear();
 
-        for (Replay replay : replays)
+        for (Character replay : replays)
         {
             Form form = replay.form.get();
 
@@ -257,7 +257,7 @@ public final class PerfPolicy
     {
         public final Set<String> anchoredTargetIds = new HashSet<>();
 
-        public Film film;
+        public Project film;
         public int replayCount = -1;
     }
 
@@ -282,7 +282,7 @@ public final class PerfPolicy
      * Resolves a replay's target world position at {@code replayTicks} from its position keyframes
      * and form transform offsets, falling back to entity coordinates when channels are empty.
      */
-    public static Vector3d resolveWorldPosition(Replay replay, IEntity entity, int replayTicks, Vector3d out)
+    public static Vector3d resolveWorldPosition(Character replay, IEntity entity, int replayTicks, Vector3d out)
     {
         if (replay == null)
         {
@@ -302,7 +302,7 @@ public final class PerfPolicy
     }
 
 
-    public static Vector3d resolveWorldPosition(ReplayKeyframes keyframes, boolean relative, Vector3d origin, IEntity entity, int replayTicks, Vector3d out)
+    public static Vector3d resolveWorldPosition(CharacterKeyframes keyframes, boolean relative, Vector3d origin, IEntity entity, int replayTicks, Vector3d out)
     {
         double x = entity == null ? 0D : entity.getX();
         double y = entity == null ? 0D : entity.getY();
@@ -326,7 +326,7 @@ public final class PerfPolicy
             }
         }
 
-        return Replay.applyRelativeOrigin(relative, origin, out.set(x, y, z));
+        return Character.applyRelativeOrigin(relative, origin, out.set(x, y, z));
     }
 
 

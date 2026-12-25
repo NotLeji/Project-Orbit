@@ -30,9 +30,9 @@ import java.util.Comparator;
  * (like in Blender and other DCC apps). Available only in the orbit camera
  * mode: dragging the ball rotates the orbit, clicking an axis ball snaps
  * the camera to look along that world axis (and switches the projection to
- * orthographic, see {@link OrbitFilmCameraController#snapToAxis}).
+ * orthographic, see {@link OrbitProjectCameraController#snapToAxis}).
  *
- * The ball is drawn from {@link UIFilmPanel#lastView}, so it always matches
+ * The ball is drawn from {@link UIProjectPanel#lastView}, so it always matches
  * the rendered frame, including the camera smoothing.
  *
  * The axes live in the orbit's anchor space: detached that is the world, but
@@ -55,7 +55,7 @@ public class OrbitViewGizmo
     private static final String[] LABELS = {"X", "Y", "Z"};
     private static final Axis[] AXIS_ENUMS = {Axis.X, Axis.Y, Axis.Z};
 
-    private final UIFilmController controller;
+    private final UIProjectController controller;
 
     private boolean pressed;
     private int pressedAxis = -1;
@@ -65,7 +65,7 @@ public class OrbitViewGizmo
     private int pressX;
     private int pressY;
 
-    public OrbitViewGizmo(UIFilmController controller)
+    public OrbitViewGizmo(UIProjectController controller)
     {
         this.controller = controller;
     }
@@ -73,7 +73,7 @@ public class OrbitViewGizmo
     public boolean isActive()
     {
         return BBSSettings.editorOrbitGizmo.get()
-            && this.controller.getPovMode() == UIFilmController.CAMERA_MODE_ORBIT
+            && this.controller.getPovMode() == UIProjectController.CAMERA_MODE_ORBIT
             && !this.controller.panel.isFlying()
             && !this.controller.isControlling();
     }

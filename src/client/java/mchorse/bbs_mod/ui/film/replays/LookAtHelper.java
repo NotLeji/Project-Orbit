@@ -3,11 +3,11 @@ package mchorse.bbs_mod.ui.film.replays;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.film.replays.LookTrack;
 import mchorse.bbs_mod.film.replays.LookAtTarget;
-import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.Character;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.forms.entities.IEntity;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.film.controller.UIFilmController;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
+import mchorse.bbs_mod.ui.film.controller.UIProjectController;
 import mchorse.bbs_mod.ui.film.replays.overlays.UIBakingProgressOverlayPanel;
 import mchorse.bbs_mod.ui.forms.editors.UIFormUndoHandler;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
@@ -108,8 +108,8 @@ public class LookAtHelper
 
 
     public static BakedReplay computeForReplay(
-        Replay replay,
-        Replay target,
+        Character replay,
+        Character target,
         float tick,
         boolean allChannels,
         List<String> channels)
@@ -124,8 +124,8 @@ public class LookAtHelper
 
 
     public static BakedReplay computeForKeyframes(
-        ReplayKeyframes src,
-        ReplayKeyframes target,
+        CharacterKeyframes src,
+        CharacterKeyframes target,
         float tick,
         boolean allChannels,
         List<String> channels)
@@ -171,14 +171,14 @@ public class LookAtHelper
     }
 
 
-    public static void updateEntitiesAfterBaking(UIFilmPanel filmPanel, List<ReplayBatchProcessor.VisibleReplay> selected)
+    public static void updateEntitiesAfterBaking(UIProjectPanel filmPanel, List<CharacterBatchProcessor.VisibleReplay> selected)
     {
         if (filmPanel == null || filmPanel.getData() == null || filmPanel.getController() == null)
         {
             return;
         }
 
-        UIFilmController controller = filmPanel.getController();
+        UIProjectController controller = filmPanel.getController();
         Map<String, IEntity> entities = controller.getEntities();
 
         if (entities == null || entities.isEmpty())
@@ -191,14 +191,14 @@ public class LookAtHelper
 
         if (selected != null)
         {
-            for (ReplayBatchProcessor.VisibleReplay vr : selected)
+            for (CharacterBatchProcessor.VisibleReplay vr : selected)
             {
                 if (vr == null || vr.replay == null || vr.replay.keyframes == null)
                 {
                     continue;
                 }
 
-                Replay replay = vr.replay;
+                Character replay = vr.replay;
                 IEntity entity = entities.get(replay.getId());
 
             if (entity != null)
@@ -221,11 +221,11 @@ public class LookAtHelper
      * Inserts non-destructive keyframeable Look At target entries at the current tick
      * without modifying base rotation channels.
      */
-    public static ReplayBatchProcessor.Error keyframeLookAt(List<ReplayBatchProcessor.VisibleReplay> selected, Replay target, float tick, UIFilmPanel filmPanel)
+    public static CharacterBatchProcessor.Error keyframeLookAt(List<CharacterBatchProcessor.VisibleReplay> selected, Character target, float tick, UIProjectPanel filmPanel)
     {
         if (target == null)
         {
-            return ReplayBatchProcessor.Error.NEED_TARGET;
+            return CharacterBatchProcessor.Error.NEED_TARGET;
         }
 
         if (selected == null || selected.isEmpty())
@@ -244,7 +244,7 @@ public class LookAtHelper
         {
             String targetId = target.getId();
 
-            for (ReplayBatchProcessor.VisibleReplay vr : selected)
+            for (CharacterBatchProcessor.VisibleReplay vr : selected)
             {
                 if (vr == null || vr.replay == null || vr.replay.keyframes == null || vr.replay == target)
                 {
@@ -262,7 +262,7 @@ public class LookAtHelper
     }
 
 
-    public static void insertLookAtKeyframe(ReplayKeyframes keyframes, float tick, String targetId)
+    public static void insertLookAtKeyframe(CharacterKeyframes keyframes, float tick, String targetId)
     {
         if (keyframes == null)
         {
@@ -277,11 +277,11 @@ public class LookAtHelper
         }
     }
 
-    public static ReplayBatchProcessor.Error lookAt(List<ReplayBatchProcessor.VisibleReplay> selected, Replay target, float tick, List<String> channels, UIFilmPanel filmPanel)
+    public static CharacterBatchProcessor.Error lookAt(List<CharacterBatchProcessor.VisibleReplay> selected, Character target, float tick, List<String> channels, UIProjectPanel filmPanel)
     {
         if (target == null)
         {
-            return ReplayBatchProcessor.Error.NEED_TARGET;
+            return CharacterBatchProcessor.Error.NEED_TARGET;
         }
 
         if (selected == null || selected.isEmpty())
@@ -315,7 +315,7 @@ public class LookAtHelper
 
             boolean allChannels = !hasAnyRotation;
 
-            for (ReplayBatchProcessor.VisibleReplay replay : selected)
+            for (CharacterBatchProcessor.VisibleReplay replay : selected)
             {
                 if (replay == null || replay.replay == null)
                 {
@@ -339,7 +339,7 @@ public class LookAtHelper
     }
 
 
-    private static void finishBatchEdit(UIFilmPanel filmPanel, List<ReplayBatchProcessor.VisibleReplay> selected)
+    private static void finishBatchEdit(UIProjectPanel filmPanel, List<CharacterBatchProcessor.VisibleReplay> selected)
     {
         UIFormUndoHandler.setBatchLock(false);
 
@@ -368,12 +368,12 @@ public class LookAtHelper
 
 
     public static void lookAtAsync(
-        List<ReplayBatchProcessor.VisibleReplay> selected,
-        Replay target,
+        List<CharacterBatchProcessor.VisibleReplay> selected,
+        Character target,
         float tick,
         List<String> channels,
         UIBakingProgressOverlayPanel progressPanel,
-        UIFilmPanel filmPanel)
+        UIProjectPanel filmPanel)
     {
         if (selected == null || selected.isEmpty() || target == null)
         {
@@ -456,12 +456,12 @@ public class LookAtHelper
 
     private static void applyNextLookAtBatch(
         List<BakedReplay> baked,
-        List<ReplayBatchProcessor.VisibleReplay> selected,
+        List<CharacterBatchProcessor.VisibleReplay> selected,
         int index,
         int batchSize,
         long delayMs,
         UIBakingProgressOverlayPanel progressPanel,
-        UIFilmPanel filmPanel)
+        UIProjectPanel filmPanel)
     {
         int total = baked.size();
         int end = Math.min(index + batchSize, total);
@@ -596,7 +596,7 @@ public class LookAtHelper
     /**
      * Bakes look-at rotation keyframes for a replay targeting a Minecraft entity across a tick range.
      */
-    public static void bakeLookAt(UIFilmPanel panel, Replay replay, Entity target, int startTick, int endTick, int step)
+    public static void bakeLookAt(UIProjectPanel panel, Character replay, Entity target, int startTick, int endTick, int step)
     {
         if (replay == null || replay.keyframes == null || target == null)
         {
@@ -657,7 +657,7 @@ public class LookAtHelper
     /**
      * Bakes look-at rotation keyframes for a replay targeting another replay across a tick range.
      */
-    public static void bakeLookAt(UIFilmPanel panel, Replay replay, Replay target, int startTick, int endTick, int step)
+    public static void bakeLookAt(UIProjectPanel panel, Character replay, Character target, int startTick, int endTick, int step)
     {
         if (replay == null || replay.keyframes == null || target == null || target.keyframes == null || replay == target)
         {
@@ -706,7 +706,7 @@ public class LookAtHelper
     /**
      * Asynchronously bakes look-at keyframes with a progress overlay and batched main-thread insertions.
      */
-    public static void bakeLookAtAsync(UIFilmPanel panel, List<Replay> replays, Replay target, int startTick, int endTick, int step, UIBakingProgressOverlayPanel progressPanel)
+    public static void bakeLookAtAsync(UIProjectPanel panel, List<Character> replays, Character target, int startTick, int endTick, int step, UIBakingProgressOverlayPanel progressPanel)
     {
         if (replays == null || replays.isEmpty() || target == null || target.keyframes == null)
         {
@@ -734,7 +734,7 @@ public class LookAtHelper
         {
             List<BakedReplay> bakedList = new ArrayList<>();
 
-            for (Replay replay : replays)
+            for (Character replay : replays)
             {
                 if (replay == null || replay.keyframes == null || replay == target)
                 {
@@ -776,7 +776,7 @@ public class LookAtHelper
         }
     }
 
-    private static void applyBatch(UIFilmPanel panel, List<BakedReplay> bakedList, int index, int batchSize, UIBakingProgressOverlayPanel progressPanel)
+    private static void applyBatch(UIProjectPanel panel, List<BakedReplay> bakedList, int index, int batchSize, UIBakingProgressOverlayPanel progressPanel)
     {
         int total = bakedList.size();
         int end = Math.min(index + batchSize, total);
@@ -867,7 +867,7 @@ public class LookAtHelper
     /**
      * Clears all look keyframes on the specified keyframes instance.
      */
-    public static void resetLook(ReplayKeyframes keyframes)
+    public static void resetLook(CharacterKeyframes keyframes)
     {
         if (keyframes == null)
         {
@@ -900,7 +900,7 @@ public class LookAtHelper
     /**
      * Clears all look keyframes on the specified replay, leaving base rotation keyframes untouched.
      */
-    public static void resetLook(UIFilmPanel panel, Replay replay)
+    public static void resetLook(UIProjectPanel panel, Character replay)
     {
         UIFormUndoHandler.setBatchLock(true);
 
@@ -928,7 +928,7 @@ public class LookAtHelper
     /**
      * Clears all look keyframes on currently selected replays (or all replays in film).
      */
-    public static void resetLook(UIFilmPanel panel)
+    public static void resetLook(UIProjectPanel panel)
     {
         if (panel == null || panel.getData() == null)
         {
@@ -939,7 +939,7 @@ public class LookAtHelper
 
         try
         {
-            List<Replay> replays = new ArrayList<>();
+            List<Character> replays = new ArrayList<>();
 
             if (panel.replayEditor != null && panel.replayEditor.replaysList != null)
             {
@@ -956,7 +956,7 @@ public class LookAtHelper
                 replays = panel.getData().replays.getList();
             }
 
-            for (Replay replay : replays)
+            for (Character replay : replays)
             {
                 if (replay == null || replay.keyframes == null)
                 {
@@ -977,7 +977,7 @@ public class LookAtHelper
     /**
      * Resets replay actors and respawns entities without leaving editor.
      */
-    public static void resetReplay(UIFilmPanel panel)
+    public static void resetReplay(UIProjectPanel panel)
     {
         if (panel == null)
         {
@@ -1003,7 +1003,7 @@ public class LookAtHelper
     }
 
 
-    private static void notifyPanel(UIFilmPanel panel)
+    private static void notifyPanel(UIProjectPanel panel)
     {
         if (panel == null)
         {
@@ -1032,7 +1032,7 @@ public class LookAtHelper
     /**
      * Calculates angular direction from source keyframes to target keyframes at given tick.
      */
-    public static double computeAngle(float tick, ReplayKeyframes src, ReplayKeyframes target, boolean pitch)
+    public static double computeAngle(float tick, CharacterKeyframes src, CharacterKeyframes target, boolean pitch)
     {
         double sx = src.x.interpolate(tick);
         double sy = src.y.interpolate(tick);

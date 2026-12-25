@@ -17,7 +17,7 @@ import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.values.ValueModelTransformationMode;
 import mchorse.bbs_mod.math.molang.MolangParser;
 import mchorse.bbs_mod.mcp.tools.BbsAnimationMcpTools;
-import mchorse.bbs_mod.mcp.tools.BbsFilmExtraTools;
+import mchorse.bbs_mod.mcp.tools.BbsProjectExtraTools;
 import mchorse.bbs_mod.mcp.tools.BbsModelAuthoring;
 import mchorse.bbs_mod.mcp.tools.McpToolHelpers;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
@@ -149,8 +149,8 @@ public class BbsModelAuthoringTest
         }
 
         /* Verify auto-created categories default to expanded=true across ancestor chain. */
-        Categories categories = new Categories("replay_categories");
-        BbsFilmExtraTools.ensureAndExpandCategory(categories, "Army/Squad");
+        Categories categories = new Categories("character_categories");
+        BbsProjectExtraTools.ensureAndExpandCategory(categories, "Army/Squad");
 
         if (!categories.isExpanded("Army") || !categories.isExpanded("Army/Squad"))
         {

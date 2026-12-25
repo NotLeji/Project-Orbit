@@ -6,7 +6,7 @@ import mchorse.bbs_mod.audio.AudioRenderer;
 import mchorse.bbs_mod.camera.clips.misc.AudioClip;
 import mchorse.bbs_mod.camera.utils.TimeUtils;
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.film.VideoExportSession;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.UIKeys;
@@ -22,18 +22,18 @@ import java.util.List;
 /**
  * Video export of the film panel's preview texture. Renders the audio track,
  * restarts the film to the (loop-aware) start, pauses/resumes the editor around
- * the warm-up, and drives the {@link UIFilmRecorder} overlay.
+ * the warm-up, and drives the {@link UIProjectRecorder} overlay.
  */
 public class PanelVideoExportSession extends VideoExportSession
 {
-    private final UIFilmRecorder ui;
-    private final UIFilmPanel editor;
+    private final UIProjectRecorder ui;
+    private final UIProjectPanel editor;
 
     private int duration;
     private int end;
     private boolean restorePaused;
 
-    public PanelVideoExportSession(UIFilmRecorder ui, UIFilmPanel editor)
+    public PanelVideoExportSession(UIProjectRecorder ui, UIProjectPanel editor)
     {
         this.ui = ui;
         this.editor = editor;

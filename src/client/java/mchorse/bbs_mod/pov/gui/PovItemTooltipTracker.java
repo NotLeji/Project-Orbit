@@ -1,6 +1,6 @@
 package mchorse.bbs_mod.pov.gui;
 
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.pov.actions.GuiPovActionClip;
 import mchorse.bbs_mod.pov.actions.gui.GuiSlotChannels;
 import mchorse.bbs_mod.pov.actions.gui.GuiSlotSchema;
@@ -74,7 +74,7 @@ public final class PovItemTooltipTracker
      * Hit-tests all visible 16x16 slots for {@code schema} against pre-layout cursor coordinates.
      */
     public static HoveredSlot hitTest(GuiSlotSchema schema, Map<Integer, ItemStack> containerSlots,
-        Map<Integer, ItemStack> craftingSlots, ReplayKeyframes keyframes, GuiPovActionClip clip,
+        Map<Integer, ItemStack> craftingSlots, CharacterKeyframes keyframes, GuiPovActionClip clip,
         float relTick, float exactTick, int guiX, int guiY, float cursorX, float cursorY)
     {
         if (schema == null)
@@ -158,7 +158,7 @@ public final class PovItemTooltipTracker
     /**
      * Hit-tests the 27 main inventory slots and 9 hotbar slots for {@code schema}.
      */
-    public static HoveredSlot hitTestPlayerInventory(GuiSlotSchema schema, ReplayKeyframes keyframes,
+    public static HoveredSlot hitTestPlayerInventory(GuiSlotSchema schema, CharacterKeyframes keyframes,
         float exactTick, int guiX, int guiY, float cursorX, float cursorY)
     {
         if (schema == null || !schema.hasPlayerInventory())
@@ -193,13 +193,13 @@ public final class PovItemTooltipTracker
     }
 
 
-    private static HoveredSlot hitTestHotbar(GuiSlotSchema schema, ReplayKeyframes keyframes,
+    private static HoveredSlot hitTestHotbar(GuiSlotSchema schema, CharacterKeyframes keyframes,
         float exactTick, int guiX, int guiY, float cursorX, float cursorY)
     {
         int invX = guiX + schema.playerInvX();
         int hotbarY = guiY + schema.hotbarY();
 
-        for (int col = 0; col < ReplayKeyframes.HOTBAR_SIZE; col++)
+        for (int col = 0; col < CharacterKeyframes.HOTBAR_SIZE; col++)
         {
             int sx = invX + col * 18;
 
@@ -218,7 +218,7 @@ public final class PovItemTooltipTracker
 
 
     private static HoveredSlot hitTestCreative(GuiSlotSchema schema, Map<Integer, ItemStack> containerSlots,
-        ReplayKeyframes keyframes, GuiPovActionClip clip, float relTick, float exactTick,
+        CharacterKeyframes keyframes, GuiPovActionClip clip, float relTick, float exactTick,
         int guiX, int guiY, float cursorX, float cursorY)
     {
         if (clip == null)

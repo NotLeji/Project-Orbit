@@ -4,7 +4,7 @@ import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.UIKeys;
-import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
+import mchorse.bbs_mod.ui.film.replays.UICharactersEditor;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIScrollView;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
@@ -77,7 +77,7 @@ public class UIKeyframeSheetFilterOverlayPanel extends UIOverlayPanel
         {
             int color = keyToColor != null && keyToColor.containsKey(key)
                 ? keyToColor.get(key)
-                : BBSSettings.trackStyles.color(key, UIReplaysEditor.getColor(key));
+                : BBSSettings.trackStyles.color(key, UICharactersEditor.getColor(key));
             /* Show the user's name for the track, so a renamed row is recognizable here too */
             String label = BBSSettings.trackStyles.name(key, key);
             UIToggle toggle = new UICoolToggle(key, IKey.constant(label), color, (b) ->
@@ -128,7 +128,7 @@ public class UIKeyframeSheetFilterOverlayPanel extends UIOverlayPanel
             int y = this.area.y;
             int w = this.area.w;
             int h = this.area.h;
-            Icon icon = UIReplaysEditor.getIcon(this.key);
+            Icon icon = UICharactersEditor.getIcon(this.key);
 
             RowStyle.swatch(context.batcher, x, y, h, color);
             context.batcher.icon(icon, x + 2, y + h / 2, 0F, 0.5F);

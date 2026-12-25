@@ -19,8 +19,8 @@ import mchorse.bbs_mod.camera.clips.misc.CurveClip;
 import mchorse.bbs_mod.camera.controller.CameraWorkCameraController;
 import mchorse.bbs_mod.camera.controller.PlayCameraController;
 import mchorse.bbs_mod.api.events.ModelBlockEntityUpdateCallback;
-import mchorse.bbs_mod.film.BaseFilmController;
-import mchorse.bbs_mod.film.WorldFilmController;
+import mchorse.bbs_mod.film.BaseProjectController;
+import mchorse.bbs_mod.film.WorldProjectController;
 import mchorse.bbs_mod.forms.FormRenderLast;
 import mchorse.bbs_mod.vfx.blend.FormBlend;
 import mchorse.bbs_mod.vfx.blend.VfxOIT;
@@ -46,8 +46,8 @@ import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.film.DualPreviewLayout;
 import mchorse.bbs_mod.ui.film.FrameOverlays;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.film.controller.UIFilmController;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
+import mchorse.bbs_mod.ui.film.controller.UIProjectController;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.ui.framework.elements.utils.Batcher2D;
@@ -333,7 +333,7 @@ public class BBSRendering
 
         if (menu instanceof UIDashboard dashboard)
         {
-            return dashboard.main.isVisible() && dashboard.getPanels().panel instanceof UIFilmPanel;
+            return dashboard.main.isVisible() && dashboard.getPanels().panel instanceof UIProjectPanel;
         }
 
         return false;
@@ -350,7 +350,7 @@ public class BBSRendering
     {
         return isDualPreviewActive()
             && menu instanceof UIDashboard dashboard
-            && dashboard.getPanels().panel instanceof UIFilmPanel panel
+            && dashboard.getPanels().panel instanceof UIProjectPanel panel
             && panel.getController().shouldPreserveGizmoPlacement();
     }
 
@@ -666,7 +666,7 @@ public class BBSRendering
                  * blit our framebuffer to the full window or the preview would stretch to full screen. */
                 UIBaseMenu currentMenu = UIScreen.getCurrentMenu();
                 boolean filmPanelShowing = currentMenu instanceof UIDashboard dashboard
-                    && dashboard.getPanels().panel instanceof UIFilmPanel;
+                    && dashboard.getPanels().panel instanceof UIProjectPanel;
                 if (!filmPanelShowing)
                 {
                     framebuffer.draw(drawW, drawH);
@@ -812,11 +812,11 @@ public class BBSRendering
 
         if (currentMenu instanceof UIDashboard dashboard)
         {
-            if (dashboard.getPanels().panel instanceof UIFilmPanel panel)
+            if (dashboard.getPanels().panel instanceof UIProjectPanel panel)
             {
                 int renderMode = panel.getController().getRenderPovMode();
 
-                if (!isDualPreviewActive() || renderMode == UIFilmController.CAMERA_MODE_CAMERA || renderMode == UIFilmController.CAMERA_MODE_POV)
+                if (!isDualPreviewActive() || renderMode == UIProjectController.CAMERA_MODE_CAMERA || renderMode == UIProjectController.CAMERA_MODE_POV)
                 {
                     FrameOverlays.render(currentMenu.context.batcher.getContext().getMatrices(), currentMenu.context.batcher, panel.getRunner().getContext());
                 }
@@ -1365,9 +1365,9 @@ public class BBSRendering
 
         if (BBSModClient.getFilms() != null)
         {
-            for (BaseFilmController controller : BBSModClient.getFilms().getControllers())
+            for (BaseProjectController controller : BBSModClient.getFilms().getControllers())
             {
-                if (controller instanceof WorldFilmController worldFilm)
+                if (controller instanceof WorldProjectController worldFilm)
                 {
                     T value = values.apply(worldFilm.getContext()).get(key);
 

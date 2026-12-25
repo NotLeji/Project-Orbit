@@ -12,8 +12,8 @@ import mchorse.bbs_mod.blocks.entities.ModelBlockEntity;
 import mchorse.bbs_mod.blocks.entities.ModelProperties;
 import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.data.types.MapType;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.settings.Settings;
 import mchorse.bbs_mod.forms.forms.BodyPart;
@@ -130,7 +130,7 @@ public class BbsSceneMcpTools
             return listActiveLights();
         }
 
-        Film film = McpToolHelpers.resolveFilm(args);
+        Project film = McpToolHelpers.resolveFilm(args);
         String filmId = film.getId();
 
         if ("list_film".equals(action))
@@ -167,7 +167,7 @@ public class BbsSceneMcpTools
         if ("remove".equals(action))
         {
             int replayIndex = optInt(args, "replayIndex", 0);
-            Replay replay = McpToolHelpers.requireReplay(film, replayIndex);
+            Character replay = McpToolHelpers.requireReplay(film, replayIndex);
             String partId = BbsAnimationMcpTools.optionalString(args, "partId");
 
             if (partId != null && !partId.isEmpty() && replay.form.get() != null)
@@ -308,10 +308,10 @@ public class BbsSceneMcpTools
     }
 
 
-    private static JsonObject listFilmLights(String filmId, Film film)
+    private static JsonObject listFilmLights(String filmId, Project film)
     {
         JsonArray arr = new JsonArray();
-        List<Replay> replays = film.replays.getList();
+        List<Character> replays = film.replays.getList();
 
         for (int i = 0; i < replays.size(); i++)
         {
@@ -353,7 +353,7 @@ public class BbsSceneMcpTools
     }
 
 
-    private static JsonObject addFilmLight(JsonObject args, String filmId, Film film)
+    private static JsonObject addFilmLight(JsonObject args, String filmId, Project film)
     {
         String rawType = MinecraftServerTools.requireString(args, "lightType").toLowerCase(Locale.ROOT);
         Link link = rawType.contains(":") ? Link.create(rawType) : Link.bbs(rawType.endsWith("_light") ? rawType : rawType + "_light");
@@ -369,7 +369,7 @@ public class BbsSceneMcpTools
         if (args.has("replayIndex") && !args.get("replayIndex").isJsonNull())
         {
             int replayIndex = args.get("replayIndex").getAsInt();
-            Replay replay = BbsAnimationMcpTools.requireReplay(film, replayIndex);
+            Character replay = BbsAnimationMcpTools.requireReplay(film, replayIndex);
             Form parent = BbsAnimationMcpTools.resolveForm(replay.form.get(), BbsAnimationMcpTools.optionalString(args, "parentPath"));
             BodyPart part = new BodyPart("");
             part.setForm(lightForm);
@@ -390,7 +390,7 @@ public class BbsSceneMcpTools
             return out;
         }
 
-        Replay replay = new Replay("");
+        Character replay = new Character("");
         replay.form.set(lightForm);
         String label = BbsAnimationMcpTools.optionalString(args, "label");
         replay.label.set(label != null ? label : lightForm.getFormId());
@@ -640,7 +640,7 @@ public class BbsSceneMcpTools
                 throw new IllegalStateException("Client physics scene control is not available in this runtime");
             }
 
-            Film film = McpToolHelpers.resolveFilm(args);
+            Project film = McpToolHelpers.resolveFilm(args);
             String sceneAction = "scene_step".equals(action) ? "step_to" : action.substring("scene_".length());
 
             return bridge.handlePhysicsScene(sceneAction, film, args);
@@ -730,11 +730,11 @@ public class BbsSceneMcpTools
 
     private static JsonObject handlePhysicsForm(String action, JsonObject args)
     {
-        Film film = McpToolHelpers.resolveFilm(args);
+        Project film = McpToolHelpers.resolveFilm(args);
         String filmId = film.getId();
         int replayIndex = optInt(args, "replayIndex", 0);
         String formPath = BbsAnimationMcpTools.optionalString(args, "formPath");
-        Replay replay = McpToolHelpers.requireReplay(film, replayIndex);
+        Character replay = McpToolHelpers.requireReplay(film, replayIndex);
         Form form = McpToolHelpers.resolveForm(replay.form.get(), formPath);
 
         if ("get".equals(action))

@@ -1,7 +1,7 @@
 package mchorse.bbs_mod.forms.entities;
 
 import mchorse.bbs_mod.cubic.jem.CemVariables;
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.utils.AABB;
 import mchorse.bbs_mod.utils.interps.Lerps;
@@ -71,7 +71,7 @@ public class StubEntity implements IEntity
 
     private LimbAnimator limbAnimator = new LimbAnimator();
     private final Map<EquipmentSlot, ItemStack> items = new HashMap<>();
-    private final ItemStack[] hotbar = new ItemStack[ReplayKeyframes.HOTBAR_SIZE];
+    private final ItemStack[] hotbar = new ItemStack[CharacterKeyframes.HOTBAR_SIZE];
 
     public StubEntity(World world)
     {

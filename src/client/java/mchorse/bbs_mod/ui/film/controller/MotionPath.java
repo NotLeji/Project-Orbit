@@ -4,9 +4,9 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.cubic.animation.ActionConfig;
 import mchorse.bbs_mod.cubic.animation.ActionsConfig;
-import mchorse.bbs_mod.film.FilmMatrices;
-import mchorse.bbs_mod.film.FilmTarget;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.ProjectMatrices;
+import mchorse.bbs_mod.film.ProjectTarget;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.entities.StubEntity;
@@ -94,15 +94,15 @@ public class MotionPath
     private static StubEntity scratchEntity;
 
 
-    public static void render(WorldRenderContext context, ValueMotionPath config, UIFilmController controller, Replay replay, FilmTarget target, List<String> trackedBones, float currentTick)
+    public static void render(WorldRenderContext context, ValueMotionPath config, UIProjectController controller, Character replay, ProjectTarget target, List<String> trackedBones, float currentTick)
     {
         if (replay == null || replay.relative.get())
         {
             return;
         }
 
-        boolean trackAnchor = target != null && target.is(FilmTarget.Kind.ANCHOR);
-        String mainBone = target != null && target.is(FilmTarget.Kind.BONE) ? target.bone() : null;
+        boolean trackAnchor = target != null && target.is(ProjectTarget.Kind.ANCHOR);
+        String mainBone = target != null && target.is(ProjectTarget.Kind.BONE) ? target.bone() : null;
         List<String> paths = new ArrayList<>();
 
         if (mainBone != null && !mainBone.isEmpty())
@@ -388,7 +388,7 @@ public class MotionPath
 
     /* Root trajectory: straight from the position channels (cheap). */
 
-    private static Trajectory rootTrajectory(Replay replay)
+    private static Trajectory rootTrajectory(Character replay)
     {
         KeyframeChannel<Double> x = replay.keyframes.x;
         KeyframeChannel<Double> y = replay.keyframes.y;
@@ -413,7 +413,7 @@ public class MotionPath
 
     /* Bone & anchor trajectories: simulated per tick on a scratch entity, cached. */
 
-    private static Map<String, BoneTrajectory> sampledTrajectories(UIFilmController controller, Replay replay, boolean trackAnchor, List<String> bonePaths)
+    private static Map<String, BoneTrajectory> sampledTrajectories(UIProjectController controller, Character replay, boolean trackAnchor, List<String> bonePaths)
     {
         World world = MinecraftClient.getInstance().world;
         Form form = replay.form.get();
@@ -477,7 +477,7 @@ public class MotionPath
      * and its matrices collected once per tick, then each bone's origin is read off the same cache.
      * A bone that has no matrix (not in this form tree) gets no path.
      */
-    private static Map<String, BoneTrajectory> computeSampledTrajectories(Map<String, IEntity> entities, Replay replay, boolean trackAnchor, List<String> bonePaths)
+    private static Map<String, BoneTrajectory> computeSampledTrajectories(Map<String, IEntity> entities, Character replay, boolean trackAnchor, List<String> bonePaths)
     {
         float[] range = range(replay);
 
@@ -517,7 +517,7 @@ public class MotionPath
 
                 RenderFrame.invalidate();
 
-                FilmMatrices.BoneFrame frame = FilmMatrices.sampleBoneFrame(entities, entity, replay, 0D, 0D, 0D, 0F);
+                ProjectMatrices.BoneFrame frame = ProjectMatrices.sampleBoneFrame(entities, entity, replay, 0D, 0D, 0D, 0F);
 
                 if (frame == null)
                 {
@@ -546,7 +546,7 @@ public class MotionPath
                         continue;
                     }
 
-                    MatrixCacheEntry entry = frame.bones().get(FilmMatrices.resolveBoneKey(bonePath));
+                    MatrixCacheEntry entry = frame.bones().get(ProjectMatrices.resolveBoneKey(bonePath));
                     Matrix4f origin = entry == null ? null : entry.origin();
 
                     if (origin == null)
@@ -582,7 +582,7 @@ public class MotionPath
 
 
     /** Property track keyframe ticks that belong to this target (anchor or bone). */
-    private static TreeSet<Float> keyframeTicks(Replay replay, String key)
+    private static TreeSet<Float> keyframeTicks(Character replay, String key)
     {
         TreeSet<Float> ticks = new TreeSet<>();
         String marker = trackMarker(key);
@@ -642,7 +642,7 @@ public class MotionPath
     /* Shared helpers */
 
     /** The full animation range over the replay's position channels and every property channel. */
-    private static float[] range(Replay replay)
+    private static float[] range(Character replay)
     {
         float first = Float.MAX_VALUE;
         float last = -Float.MAX_VALUE;
@@ -690,7 +690,7 @@ public class MotionPath
     }
 
 
-    private static String signature(Replay replay, boolean trackAnchor, List<String> bonePaths)
+    private static String signature(Character replay, boolean trackAnchor, List<String> bonePaths)
     {
         StringBuilder builder = new StringBuilder(replay.getId())
             .append('|').append(trackAnchor ? 'A' : 'B');
@@ -737,7 +737,7 @@ public class MotionPath
     }
 
 
-    private record RootTrajectory(Replay replay, float first, float last, TreeSet<Float> keyframeTicks) implements Trajectory
+    private record RootTrajectory(Character replay, float first, float last, TreeSet<Float> keyframeTicks) implements Trajectory
     {
         @Override
         public void worldAt(float tick, Vector3d out)

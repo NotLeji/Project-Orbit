@@ -3,10 +3,10 @@ package mchorse.bbs_mod.pov.recording;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.actions.ActionRecorder;
-import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.film.Recorder;
-import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.Character;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.pov.actions.BossBarPovActionClip;
 import mchorse.bbs_mod.pov.actions.ChatPovActionClip;
 import mchorse.bbs_mod.pov.actions.PovActionClip;
@@ -31,7 +31,7 @@ import java.util.Map;
 /**
  * Coordinates all 11 POV sub-recorders for a single {@link Recorder} take,
  * handles sub-tick cursor sampling, co-star chat replay, and merges recorded
- * keyframes/actions onto the target {@link Replay} cleanly.
+ * keyframes/actions onto the target {@link Character} cleanly.
  */
 public class PovRecordingSession
 {
@@ -108,8 +108,8 @@ public class PovRecordingSession
      * 17 authored HUD/Hand channels when {@code outside == false}.
      */
     public static void applyRecordedToReplay(
-        Replay target,
-        ReplayKeyframes recordedKeyframes,
+        Character target,
+        CharacterKeyframes recordedKeyframes,
         RecordedPovActions recordedActions,
         int startTick,
         int endTick,
@@ -133,9 +133,9 @@ public class PovRecordingSession
      * 17 authored HUD/Hand channels when {@code outside == false}.
      */
     public static void applyRecorded(
-        ReplayKeyframes targetKeyframes,
+        CharacterKeyframes targetKeyframes,
         RecordedPovActions targetActions,
-        ReplayKeyframes recordedKeyframes,
+        CharacterKeyframes recordedKeyframes,
         RecordedPovActions recordedActions,
         int startTick,
         int endTick,
@@ -241,12 +241,12 @@ public class PovRecordingSession
     }
 
 
-    public PovRecordingSession(Film film, ReplayKeyframes keyframes, int replayId, int startTick)
+    public PovRecordingSession(Project film, CharacterKeyframes keyframes, int replayId, int startTick)
     {
         this.startTick = Math.max(0, startTick);
         this.seedInitialCursor(film, keyframes, replayId, this.startTick);
 
-        Replay target = film == null ? null : CollectionUtils.getSafe(film.replays.getList(), replayId);
+        Character target = film == null ? null : CollectionUtils.getSafe(film.replays.getList(), replayId);
         String actorName = ChatMorphHelper.resolveActorName(target);
 
         this.chatRecorder.setActorName(actorName);
@@ -259,7 +259,7 @@ public class PovRecordingSession
      * {@code ChatHud} wrapped in {@link ChatRecorder#setReplayingExternalMessage(boolean)} so
      * co-star dialogue is visible to the actor without being double-recorded.
      */
-    public void replayCostarChat(Film film, int recordingReplayId, int tick)
+    public void replayCostarChat(Project film, int recordingReplayId, int tick)
     {
         if (film == null)
         {
@@ -273,7 +273,7 @@ public class PovRecordingSession
             return;
         }
 
-        List<Replay> replays = film.replays.getList();
+        List<Character> replays = film.replays.getList();
 
         for (int i = 0; i < replays.size(); i++)
         {
@@ -282,7 +282,7 @@ public class PovRecordingSession
                 continue;
             }
 
-            Replay replay = replays.get(i);
+            Character replay = replays.get(i);
 
             if (!replay.enabled.get())
             {
@@ -307,7 +307,7 @@ public class PovRecordingSession
     /**
      * Captures one tick across all HUD, Hand, and enabled POV Action recorders.
      */
-    public void captureTick(MinecraftClient mc, ReplayKeyframes keyframes, int tick)
+    public void captureTick(MinecraftClient mc, CharacterKeyframes keyframes, int tick)
     {
         if (this.finished || mc == null || keyframes == null)
         {
@@ -351,7 +351,7 @@ public class PovRecordingSession
     /**
      * Finalizes all sub-recorders, clears static mixin hooks, and writes end recording bounds.
      */
-    public void finish(ReplayKeyframes keyframes, int endTick, int clipEndTick)
+    public void finish(CharacterKeyframes keyframes, int endTick, int clipEndTick)
     {
         if (this.finished)
         {
@@ -384,7 +384,7 @@ public class PovRecordingSession
     }
 
 
-    private void seedInitialCursor(Film film, ReplayKeyframes keyframes, int replayId, int startTick)
+    private void seedInitialCursor(Project film, CharacterKeyframes keyframes, int replayId, int startTick)
     {
         if (keyframes == null)
         {
@@ -397,7 +397,7 @@ public class PovRecordingSession
         }
 
         Transform initialLayout = new Transform();
-        Replay target = film == null ? null : CollectionUtils.getSafe(film.replays.getList(), replayId);
+        Character target = film == null ? null : CollectionUtils.getSafe(film.replays.getList(), replayId);
 
         if (target != null && !target.keyframes.hud.cursorLayout.isEmpty())
         {
@@ -415,7 +415,7 @@ public class PovRecordingSession
     }
 
 
-    private void emitCostarMessagesAtTick(MinecraftClient mc, Replay replay, int wrappedTick)
+    private void emitCostarMessagesAtTick(MinecraftClient mc, Character replay, int wrappedTick)
     {
         for (Clip clip : replay.povActions.getClips(wrappedTick))
         {

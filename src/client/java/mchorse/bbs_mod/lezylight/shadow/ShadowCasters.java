@@ -2,12 +2,12 @@ package mchorse.bbs_mod.lezylight.shadow;
 
 import mchorse.bbs_mod.blocks.entities.ModelBlockEntity;
 import mchorse.bbs_mod.blocks.entities.ModelProperties;
-import mchorse.bbs_mod.film.BaseFilmController;
+import mchorse.bbs_mod.film.BaseProjectController;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.lezylight.Light;
 import mchorse.bbs_mod.lezylight.collect.ActorCategories;
-import mchorse.bbs_mod.lezylight.collect.FilmLightTracker;
+import mchorse.bbs_mod.lezylight.collect.ProjectLightTracker;
 import mchorse.bbs_mod.lezylight.collect.GlassFormCollector;
 import mchorse.bbs_mod.utils.pose.Transform;
 import net.minecraft.block.entity.BlockEntity;
@@ -57,7 +57,7 @@ final class ShadowCasters
         world.getEntities().forEach(FRAME_ENTITIES::add);
         FRAME_ACTORS.clear();
 
-        for (BaseFilmController controller : FilmLightTracker.controllers())
+        for (BaseProjectController controller : ProjectLightTracker.controllers())
         {
             for (Map.Entry<String, IEntity> entry : controller.getEntities().entrySet())
             {
@@ -449,7 +449,7 @@ final class ShadowCasters
     {
         Set<Integer> ids = new HashSet<>();
 
-        for (BaseFilmController controller : FilmLightTracker.controllers())
+        for (BaseProjectController controller : ProjectLightTracker.controllers())
         {
             if (controller == null || controller.film == null)
             {

@@ -1,6 +1,6 @@
 package mchorse.bbs_mod.ui.film;
 
-import mchorse.bbs_mod.ui.film.controller.UIFilmController;
+import mchorse.bbs_mod.ui.film.controller.UIProjectController;
 import mchorse.bbs_mod.ui.utils.Area;
 import mchorse.bbs_mod.utils.MathUtils;
 
@@ -149,12 +149,12 @@ public final class DualPreviewLayout
      */
     public static int defaultSecondaryMode(int primaryMode)
     {
-        if (primaryMode == UIFilmController.CAMERA_MODE_CAMERA || primaryMode == UIFilmController.CAMERA_MODE_POV)
+        if (primaryMode == UIProjectController.CAMERA_MODE_CAMERA || primaryMode == UIProjectController.CAMERA_MODE_POV)
         {
-            return UIFilmController.CAMERA_MODE_ORBIT;
+            return UIProjectController.CAMERA_MODE_ORBIT;
         }
 
-        return UIFilmController.CAMERA_MODE_CAMERA;
+        return UIProjectController.CAMERA_MODE_CAMERA;
     }
 
 
@@ -189,12 +189,12 @@ public final class DualPreviewLayout
             return false;
         }
 
-        if (otherMode == UIFilmController.CAMERA_MODE_CAMERA && clipHidesReplay)
+        if (otherMode == UIProjectController.CAMERA_MODE_CAMERA && clipHidesReplay)
         {
             return true;
         }
 
-        return otherMode == UIFilmController.CAMERA_MODE_POV && current;
+        return otherMode == UIProjectController.CAMERA_MODE_POV && current;
     }
 
 

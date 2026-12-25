@@ -15,10 +15,10 @@ import mchorse.bbs_mod.camera.utils.TimeUtils;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.ListType;
 import mchorse.bbs_mod.data.types.MapType;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.markers.FilmMarker;
-import mchorse.bbs_mod.film.markers.FilmMarkers;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.markers.ProjectMarker;
+import mchorse.bbs_mod.film.markers.ProjectMarkers;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.l10n.keys.IKey;
@@ -426,7 +426,7 @@ public class UIClips extends UITimelineCanvas implements IFileDropListener
 
         if (clip instanceof ImpulseActionClip impulse && this.delegate != null && this.delegate.getFilm() != null)
         {
-            for (Replay replay : this.delegate.getFilm().replays.getList())
+            for (Character replay : this.delegate.getFilm().replays.getList())
             {
                 if (replay.actions == this.getClips())
                 {
@@ -744,11 +744,11 @@ public class UIClips extends UITimelineCanvas implements IFileDropListener
 
     private void fromReplay(int mouseX, int mouseY)
     {
-        Film film = this.delegate.getFilm();
+        Project film = this.delegate.getFilm();
 
         this.getContext().replaceContextMenu((menu) ->
         {
-            for (Replay replay : film.replays.getList())
+            for (Character replay : film.replays.getList())
             {
                 Form form = replay.form.get();
 
@@ -1255,14 +1255,14 @@ public class UIClips extends UITimelineCanvas implements IFileDropListener
      * @return The film's markers, or {@code null} — this timeline outlives any particular film and
      * exists for a moment with none at all.
      */
-    private FilmMarkers getFilmMarkers()
+    private ProjectMarkers getFilmMarkers()
     {
-        Film film = this.delegate == null ? null : this.delegate.getFilm();
+        Project film = this.delegate == null ? null : this.delegate.getFilm();
 
         return film == null ? null : film.markers;
     }
 
-    private FilmMarker getMarkerAt(int mouseX, int mouseY)
+    private ProjectMarker getMarkerAt(int mouseX, int mouseY)
     {
         return this.markers.getMarkerAt(this.area, this.xAxis, mouseX, mouseY, 0);
     }
@@ -1273,14 +1273,14 @@ public class UIClips extends UITimelineCanvas implements IFileDropListener
      */
     private boolean addMarkerOptions(ContextMenuManager menu, int mouseX, int mouseY)
     {
-        FilmMarkers markers = this.getFilmMarkers();
+        ProjectMarkers markers = this.getFilmMarkers();
 
         if (markers == null || this.hasEmbeddedView() || !this.markers.isInRuler(this.area, mouseX, mouseY))
         {
             return false;
         }
 
-        FilmMarker marker = this.getMarkerAt(mouseX, mouseY);
+        ProjectMarker marker = this.getMarkerAt(mouseX, mouseY);
 
         if (marker == null)
         {
@@ -1303,7 +1303,7 @@ public class UIClips extends UITimelineCanvas implements IFileDropListener
      */
     private void commitMarkerDrag()
     {
-        FilmMarker marker = this.markers.getDragged();
+        ProjectMarker marker = this.markers.getDragged();
 
         if (marker == null)
         {
@@ -1321,9 +1321,9 @@ public class UIClips extends UITimelineCanvas implements IFileDropListener
         }
     }
 
-    public void editMarker(FilmMarker marker)
+    public void editMarker(ProjectMarker marker)
     {
-        FilmMarkers markers = this.getFilmMarkers();
+        ProjectMarkers markers = this.getFilmMarkers();
 
         if (markers != null && marker != null)
         {
@@ -1484,11 +1484,11 @@ public class UIClips extends UITimelineCanvas implements IFileDropListener
                     this.snappingPoints.add(otherClip.tick.get() + otherClip.duration.get());
                 }
 
-                FilmMarkers filmMarkers = this.getFilmMarkers();
+                ProjectMarkers filmMarkers = this.getFilmMarkers();
 
                 if (filmMarkers != null && BBSSettings.editorSnapToFilmMarkers.get())
                 {
-                    for (FilmMarker marker : filmMarkers.getList())
+                    for (ProjectMarker marker : filmMarkers.getList())
                     {
                         this.snappingPoints.add(marker.tick.get());
                     }
@@ -1521,7 +1521,7 @@ public class UIClips extends UITimelineCanvas implements IFileDropListener
         }
         else
         {
-            FilmMarker marker = this.hasEmbeddedView() ? null : this.getMarkerAt(mouseX, mouseY);
+            ProjectMarker marker = this.hasEmbeddedView() ? null : this.getMarkerAt(mouseX, mouseY);
 
             /* A marker on the ruler takes the click before the scrub does: it is the only thing
              * living up there, and jumping to it is what clicking it is for */

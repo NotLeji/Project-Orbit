@@ -1,12 +1,12 @@
 package mchorse.bbs_mod.ui.film.replays;
 
 import mchorse.bbs_mod.BBSModClient;
-import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.forms.FormCategories;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.ui.UIKeys;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.film.controller.ReplayPlacementTool;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
+import mchorse.bbs_mod.ui.film.controller.CharacterPlacementTool;
 import mchorse.bbs_mod.ui.forms.IUIFormList;
 import mchorse.bbs_mod.ui.forms.UIFormList;
 import mchorse.bbs_mod.ui.framework.UIContext;
@@ -17,11 +17,11 @@ import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.Direction;
 
 /**
- * Main placement editor tab docked alongside Camera, Replay, and POV editors in {@link UIFilmPanel}.
+ * Main placement editor tab docked alongside Camera, Replay, and POV editors in {@link UIProjectPanel}.
  */
 public class UIPlacementEditor extends UIElement implements IUIFormList
 {
-    private final UIFilmPanel filmPanel;
+    private final UIProjectPanel filmPanel;
     private final UITimelineCategoryBar iconBar = new UITimelineCategoryBar(0);
     private final UIElement content = new UIElement();
     private final UIFormList formList;
@@ -37,14 +37,14 @@ public class UIPlacementEditor extends UIElement implements IUIFormList
     private long lastCategoriesUpdate = -1L;
 
 
-    public UIPlacementEditor(UIFilmPanel filmPanel)
+    public UIPlacementEditor(UIProjectPanel filmPanel)
     {
         this.filmPanel = filmPanel;
         this.formList = new UIFormList(this);
         this.formList.close.removeFromParent();
         this.formList.full(this.content);
 
-        ReplayPlacementTool placement = this.filmPanel.getController().placement;
+        CharacterPlacementTool placement = this.filmPanel.getController().placement;
 
         this.propertiesPanel = new UIPlacementPropertiesPanel(placement);
         this.propertiesPanel.full(this.filmPanel.editArea).setVisible(false);
@@ -56,7 +56,7 @@ public class UIPlacementEditor extends UIElement implements IUIFormList
             this.syncSelection();
         });
         this.formMode.tooltip(UIKeys.FILM_PLACEMENT_MODE_FORM, Direction.RIGHT);
-        this.formMode.highlight(() -> placement.getSourceMode() == ReplayPlacementTool.SourceMode.FORM, Direction.LEFT);
+        this.formMode.highlight(() -> placement.getSourceMode() == CharacterPlacementTool.SourceMode.FORM, Direction.LEFT);
 
         this.cloneMode = new UIIcon(Icons.DUPE, (b) ->
         {
@@ -66,7 +66,7 @@ public class UIPlacementEditor extends UIElement implements IUIFormList
             }
         });
         this.cloneMode.tooltip(UIKeys.FILM_PLACEMENT_MODE_CLONE, Direction.RIGHT);
-        this.cloneMode.highlight(() -> placement.getSourceMode() == ReplayPlacementTool.SourceMode.CLONE_REPLAY, Direction.LEFT);
+        this.cloneMode.highlight(() -> placement.getSourceMode() == CharacterPlacementTool.SourceMode.CLONE_REPLAY, Direction.LEFT);
 
         this.editTemplate = new UIIcon(Icons.EDIT, (b) -> this.toggleEditor());
         this.editTemplate.tooltip(UIKeys.FILM_PLACEMENT_EDIT_TEMPLATE, Direction.RIGHT);
@@ -89,7 +89,7 @@ public class UIPlacementEditor extends UIElement implements IUIFormList
     }
 
 
-    public void setFilm(Film film)
+    public void setFilm(Project film)
     {
         this.filmPanel.getController().placement.setFilm(film);
         this.syncSelection();

@@ -1,7 +1,7 @@
 package mchorse.bbs_mod.pov.recording;
 
 import mchorse.bbs_mod.cubic.animation.ItemUsePose;
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.pov.actions.PovActionClip;
 import mchorse.bbs_mod.pov.data.RecordedHandData;
 import mchorse.bbs_mod.pov.hand.HandPlaybackSession;
@@ -54,7 +54,7 @@ public class HandRecorder
      * playback channels while leaving authored channels untouched.
      */
     @SuppressWarnings({"rawtypes", "unchecked"})
-    public static void addRecordingEndKeyframes(ReplayKeyframes keyframes, int endTick)
+    public static void addRecordingEndKeyframes(CharacterKeyframes keyframes, int endTick)
     {
         if (keyframes == null)
         {
@@ -110,7 +110,7 @@ public class HandRecorder
     /**
      * Captures live first-person hand state at {@code tick}.
      */
-    public void capture(MinecraftClient mc, ClientPlayerEntity player, ReplayKeyframes keyframes, int tick)
+    public void capture(MinecraftClient mc, ClientPlayerEntity player, CharacterKeyframes keyframes, int tick)
     {
         if (mc == null || player == null || keyframes == null)
         {
@@ -323,7 +323,7 @@ public class HandRecorder
     /**
      * Ensures end recording bounds on hand playback channels at {@code endTick}.
      */
-    public void ensureEndRecordingBounds(ReplayKeyframes keyframes, int endTick)
+    public void ensureEndRecordingBounds(CharacterKeyframes keyframes, int endTick)
     {
         addRecordingEndKeyframes(keyframes, endTick);
     }

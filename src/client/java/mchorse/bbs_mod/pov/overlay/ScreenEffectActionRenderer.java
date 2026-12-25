@@ -2,7 +2,7 @@ package mchorse.bbs_mod.pov.overlay;
 
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.pov.actions.ScreenEffectPovActionClip;
 import mchorse.bbs_mod.pov.actions.StatusEffectEntry;
@@ -89,7 +89,7 @@ public class ScreenEffectActionRenderer
      * Synchronizes world/camera potion & screen effect helpers (Speed/Slowness FOV, spyglass,
      * nausea wobble, night vision, blindness, darkness) prior to world rendering.
      */
-    public static void syncWorldEffects(Replay replay, float exactTick, boolean screenEffectsEnabled, boolean actionsEnabled)
+    public static void syncWorldEffects(Character replay, float exactTick, boolean screenEffectsEnabled, boolean actionsEnabled)
     {
         syncWorldEffects(replay == null ? null : replay.povActions, exactTick, screenEffectsEnabled, actionsEnabled);
     }
@@ -181,7 +181,7 @@ public class ScreenEffectActionRenderer
      * Synchronizes non-2D world/shader helpers (spyglass zoom, nausea wobble, darkness/blindness/night-vision)
      * and renders active 2D screen effects in ascending {@code getEffectLayer} order.
      */
-    public static void renderAndSync(DrawContext drawContext, MinecraftClient mc, Replay replay, float exactTick,
+    public static void renderAndSync(DrawContext drawContext, MinecraftClient mc, Character replay, float exactTick,
         int originX, int originY, int width, int height, boolean enabled)
     {
         renderAndSync(drawContext, mc, replay, exactTick, originX, originY, width, height, enabled, enabled);
@@ -191,7 +191,7 @@ public class ScreenEffectActionRenderer
     /**
      * Synchronizes world/potion helpers and renders active 2D screen effects.
      */
-    public static void renderAndSync(DrawContext drawContext, MinecraftClient mc, Replay replay, float exactTick,
+    public static void renderAndSync(DrawContext drawContext, MinecraftClient mc, Character replay, float exactTick,
         int originX, int originY, int width, int height, boolean screenEffectsEnabled, boolean actionsEnabled)
     {
         syncWorldEffects(replay, exactTick, screenEffectsEnabled, actionsEnabled);

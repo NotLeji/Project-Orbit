@@ -19,7 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Dedicated POV action clip timeline on a {@link mchorse.bbs_mod.film.replays.Replay}
+ * Dedicated POV action clip timeline on a {@link mchorse.bbs_mod.film.replays.Character}
  * with seeded lanes {@code 0..20} and range-slicing support for partial re-recording.
  */
 public class RecordedPovActions extends Clips

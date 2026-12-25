@@ -1,7 +1,7 @@
 package mchorse.bbs_mod.ui.film.controller;
 
-import mchorse.bbs_mod.film.FilmTarget;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.ProjectTarget;
+import mchorse.bbs_mod.film.replays.Character;
 
 /**
  * Which replay's motion path stays on screen when the selection moves on. Without a pin the
@@ -10,15 +10,15 @@ import mchorse.bbs_mod.film.replays.Replay;
  */
 public class MotionPathPin
 {
-    private final UIFilmController controller;
+    private final UIProjectController controller;
 
-    public MotionPathPin(UIFilmController controller)
+    public MotionPathPin(UIProjectController controller)
     {
         this.controller = controller;
     }
 
-    private Replay pinnedReplay;
-    private FilmTarget pinnedTarget = FilmTarget.NONE;
+    private Character pinnedReplay;
+    private ProjectTarget pinnedTarget = ProjectTarget.NONE;
 
     public boolean isPinned()
     {
@@ -33,16 +33,16 @@ public class MotionPathPin
     /** Pin the currently selected replay and target so its motion path stays shown. */
     public void pin()
     {
-        Replay replay = this.controller.getReplay();
+        Character replay = this.controller.getReplay();
 
         this.pinnedReplay = replay;
-        this.pinnedTarget = replay == null ? FilmTarget.NONE : this.controller.getEditTarget();
+        this.pinnedTarget = replay == null ? ProjectTarget.NONE : this.controller.getEditTarget();
     }
 
     public void unpin()
     {
         this.pinnedReplay = null;
-        this.pinnedTarget = FilmTarget.NONE;
+        this.pinnedTarget = ProjectTarget.NONE;
     }
 
     public void toggle()
@@ -58,13 +58,13 @@ public class MotionPathPin
     }
 
     /** The pinned replay, or null when the path should follow the selection. */
-    public Replay getReplay()
+    public Character getReplay()
     {
         return this.pinnedReplay;
     }
 
     /** What the pin was taken on, so the path keeps tracking the same point of the actor. */
-    public FilmTarget getTarget()
+    public ProjectTarget getTarget()
     {
         return this.pinnedTarget;
     }

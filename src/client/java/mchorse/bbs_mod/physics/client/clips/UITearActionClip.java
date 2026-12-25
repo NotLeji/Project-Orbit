@@ -1,7 +1,7 @@
 package mchorse.bbs_mod.physics.client.clips;
 
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.forms.BodyPart;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
@@ -95,14 +95,14 @@ public class UITearActionClip extends UIActionClip<TearActionClip>
     private List<String> candidates()
     {
         List<String> bones = new ArrayList<>();
-        Film film = this.editor.getFilm();
+        Project film = this.editor.getFilm();
 
         if (film == null)
         {
             return bones;
         }
 
-        for (Replay replay : film.replays.getList())
+        for (Character replay : film.replays.getList())
         {
             if (replay.actions.get().contains(this.clip))
             {

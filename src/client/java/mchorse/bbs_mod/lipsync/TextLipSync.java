@@ -1,6 +1,6 @@
 package mchorse.bbs_mod.lipsync;
 
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.lipsync.bake.KeyframeBaker;
 import mchorse.bbs_mod.lipsync.bake.MouthRig;
 import mchorse.bbs_mod.lipsync.model.Language;
@@ -10,8 +10,8 @@ import mchorse.bbs_mod.lipsync.phonemes.LetterMap;
 import mchorse.bbs_mod.lipsync.phonemes.TextSpeech;
 import mchorse.bbs_mod.lipsync.phonemes.VisemeTimeline;
 import mchorse.bbs_mod.lipsync.ui.UITextLipSyncOverlayPanel;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
+import mchorse.bbs_mod.ui.film.replays.UICharactersEditor;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
@@ -34,10 +34,10 @@ public class TextLipSync
     private static int lastTicks;
 
 
-    public static void open(UIReplaysEditor editor, UIKeyframeSheet sheet)
+    public static void open(UICharactersEditor editor, UIKeyframeSheet sheet)
     {
-        UIFilmPanel panel = editor.getParent(UIFilmPanel.class);
-        Replay replay = editor.getReplay();
+        UIProjectPanel panel = editor.getParent(UIProjectPanel.class);
+        Character replay = editor.getReplay();
         List<UIKeyframeSheet> sheets = editor.keyframeEditor != null ? editor.keyframeEditor.view.getGraph().getSheets() : null;
         LipSyncTarget target = LipSyncTarget.of(sheets, sheet);
         UIContext context = editor.getContext();
@@ -97,7 +97,7 @@ public class TextLipSync
      * Bakes a text {@link Plan} directly onto {@code replay}/{@code channel} at {@code tick} and returns keyframe count.
      */
     @SuppressWarnings("unchecked")
-    public static int bakePlan(Replay replay, KeyframeChannel channel, MouthRig rig, int tick, Plan plan)
+    public static int bakePlan(Character replay, KeyframeChannel channel, MouthRig rig, int tick, Plan plan)
     {
         boolean stepped = !rig.isSmooth() || LipSyncSettings.keyframeCurve() == LipSyncSettings.CURVE_CONSTANT;
         List<VisemeTimeline.Key> keys = stepped
@@ -115,7 +115,7 @@ public class TextLipSync
 
 
     @SuppressWarnings("unchecked")
-    private static void bake(UIReplaysEditor editor, UIFilmPanel panel, Replay replay, KeyframeChannel channel, MouthRig rig, int tick, Plan plan)
+    private static void bake(UICharactersEditor editor, UIProjectPanel panel, Character replay, KeyframeChannel channel, MouthRig rig, int tick, Plan plan)
     {
         bakePlan(replay, channel, rig, tick, plan);
         LipSyncController.expandTrackParents(editor, channel);

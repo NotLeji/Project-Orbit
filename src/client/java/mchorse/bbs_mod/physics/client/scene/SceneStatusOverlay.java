@@ -1,7 +1,7 @@
 package mchorse.bbs_mod.physics.client.scene;
 
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.film.UIFilmPreview;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
+import mchorse.bbs_mod.ui.film.UIProjectPreview;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.physics.BBSPhysicsSettings;
@@ -22,9 +22,9 @@ import mchorse.bbs_mod.physics.BBSPhysicsSettings;
  */
 public class SceneStatusOverlay extends UIElement
 {
-    private final UIFilmPreview preview;
+    private final UIProjectPreview preview;
 
-    public SceneStatusOverlay(UIFilmPreview preview)
+    public SceneStatusOverlay(UIProjectPreview preview)
     {
         this.preview = preview;
 
@@ -55,8 +55,8 @@ public class SceneStatusOverlay extends UIElement
 
     private SceneStatus status()
     {
-        UIFilmPanel panel = this.getAncestor(UIFilmPanel.class);
+        UIProjectPanel panel = this.getAncestor(UIProjectPanel.class);
 
-        return panel == null ? null : FilmScenes.getStatus(panel.getController().editorController);
+        return panel == null ? null : ProjectScenes.getStatus(panel.getController().editorController);
     }
 }

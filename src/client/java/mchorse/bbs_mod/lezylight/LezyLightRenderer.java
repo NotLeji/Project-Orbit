@@ -16,7 +16,7 @@ import mchorse.bbs_mod.forms.renderers.lights.SpotLightFormRenderer;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.lezylight.collect.BounceLight;
 import mchorse.bbs_mod.lezylight.collect.DisabledLightSweeper;
-import mchorse.bbs_mod.lezylight.collect.FilmLightTracker;
+import mchorse.bbs_mod.lezylight.collect.ProjectLightTracker;
 import mchorse.bbs_mod.lezylight.collect.GlassDispersion;
 import mchorse.bbs_mod.lezylight.collect.GlassFormCollector;
 import mchorse.bbs_mod.lezylight.collect.WaterLight;
@@ -109,7 +109,7 @@ public final class LezyLightRenderer
     private static void onWorldRenderStart(WorldRenderContext context)
     {
         PerfProfiler.frame();
-        FilmLightTracker.beginFrame();
+        ProjectLightTracker.beginFrame();
 
         ClientWorld world = MinecraftClient.getInstance().world;
 

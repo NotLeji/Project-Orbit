@@ -35,9 +35,9 @@ import mchorse.bbs_mod.entity.ActorEntity;
 import mchorse.bbs_mod.film.LiveActorState;
 import mchorse.bbs_mod.film.replays.LookAtTarget;
 import mchorse.bbs_mod.film.replays.LookTrack;
-import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.film.replays.ReplayItemUse;
-import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.film.replays.Character;
+import mchorse.bbs_mod.film.replays.CharacterItemUse;
+import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.film.replays.tracks.TrackDescriptor;
 import mchorse.bbs_mod.film.replays.tracks.TrackId;
 import mchorse.bbs_mod.film.replays.tracks.TrackStyle;
@@ -134,8 +134,8 @@ import mchorse.bbs_mod.settings.values.core.ValueGroup;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.ui.film.clips.UIClip;
-import mchorse.bbs_mod.ui.film.controller.UIFilmController;
-import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
+import mchorse.bbs_mod.ui.film.controller.UIProjectController;
+import mchorse.bbs_mod.ui.film.replays.UICharactersEditor;
 import mchorse.bbs_mod.ui.film.utils.undo.ValueChangeUndo;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.pov.PovOverlayGizmo;
@@ -400,13 +400,13 @@ public class PovTest
 
     private static void testReplayKeyframesContainsPovChannels()
     {
-        ReplayKeyframes keyframes = new ReplayKeyframes("test_pov_keyframes");
+        CharacterKeyframes keyframes = new CharacterKeyframes("test_pov_keyframes");
 
         keyframes.hud.health.insert(0F, 14);
         keyframes.hand.mainArm.insert(0F, true);
 
         MapType data = (MapType) keyframes.toData();
-        ReplayKeyframes loaded = new ReplayKeyframes("loaded");
+        CharacterKeyframes loaded = new CharacterKeyframes("loaded");
 
         loaded.fromData(data);
 
@@ -418,9 +418,9 @@ public class PovTest
 
         try
         {
-            check(Replay.class.getField("povEnabled").getType() == ValueBoolean.class, "Replay has povEnabled");
-            check(Replay.class.getField("povCameraShake").getType() == ValueBoolean.class, "Replay has povCameraShake");
-            check(Replay.class.getField("povActions").getType() == RecordedPovActions.class, "Replay has povActions");
+            check(Character.class.getField("povEnabled").getType() == ValueBoolean.class, "Replay has povEnabled");
+            check(Character.class.getField("povCameraShake").getType() == ValueBoolean.class, "Replay has povCameraShake");
+            check(Character.class.getField("povActions").getType() == RecordedPovActions.class, "Replay has povActions");
         }
         catch (NoSuchFieldException e)
         {
@@ -696,7 +696,7 @@ public class PovTest
 
     private static void testWorldSpaceHandKeyframeEyeAndAngleSync()
     {
-        ReplayKeyframes keyframes = new ReplayKeyframes("pov_sync");
+        CharacterKeyframes keyframes = new CharacterKeyframes("pov_sync");
         keyframes.x.insert(0F, 10D);
         keyframes.x.insert(10F, 30D);
         keyframes.y.insert(0F, 64D);
@@ -752,7 +752,7 @@ public class PovTest
         check(Math.abs(lookAtAngles.pitch - 42.5F) < 0.0001F, "TRACK_LOOK_AT falls back to entity pitch lerp");
 
         /* Empty position channels must fall back to entity lerp */
-        ReplayKeyframes emptyKeyframes = new ReplayKeyframes("empty_sync");
+        CharacterKeyframes emptyKeyframes = new CharacterKeyframes("empty_sync");
         Vector3d fallbackEye = PovHeadLookEvaluator.interpolateKeyframeEye(emptyKeyframes, exactTick, entity, eyeHeight, transition);
 
         check(Math.abs(fallbackEye.x - 1D) < 0.0001D, "Empty X channel falls back to entity lerp");
@@ -762,8 +762,8 @@ public class PovTest
 
     private static void testPovCameraModeAndF4ClockAndProtection()
     {
-        check(UIFilmController.CAMERA_MODE_POV == 6, "CAMERA_MODE_POV is 6");
-        check(UIFilmController.MODE_COUNT == 7, "MODE_COUNT is 7");
+        check(UIProjectController.CAMERA_MODE_POV == 6, "CAMERA_MODE_POV is 6");
+        check(UIProjectController.MODE_COUNT == 7, "MODE_COUNT is 7");
 
         float cursorAtStart = PovPlaybackContext.computeExportCursor(10F, 5, 5, 60);
         float cursorAt60Frames = PovPlaybackContext.computeExportCursor(10F, 5, 65, 60);
@@ -792,7 +792,7 @@ public class PovTest
         check(Math.abs(HandSampler.unwrapCyclic(0.8F, 0.2F, 0.5F) - 0.0F) < 0.0001F, "Cyclic swing unwrap 0.8 -> 0.2 @ 0.5 == 0.0");
         check(Math.abs(HandSampler.unwrapCyclic(0.2F, 0.8F, 0.5F) - 0.5F) < 0.0001F, "Normal swing lerp 0.2 -> 0.8 @ 0.5 == 0.5");
 
-        ReplayKeyframes keyframes = new ReplayKeyframes("hand_math");
+        CharacterKeyframes keyframes = new CharacterKeyframes("hand_math");
 
         keyframes.hand.rightSwingProgress.insert(0F, 0.9F);
         keyframes.hand.rightSwingProgress.insert(1F, 0.1F);
@@ -854,7 +854,7 @@ public class PovTest
 
     private static void testHandStateApplierAndPlaybackSession()
     {
-        ReplayKeyframes keyframes = new ReplayKeyframes("applier");
+        CharacterKeyframes keyframes = new CharacterKeyframes("applier");
         ModelForm base = new ModelForm();
 
         base.model.set("player/steve");
@@ -1061,13 +1061,13 @@ public class PovTest
         check("right_arm".equals(handOnly.getParentGroupKey("right_sleeve")), "HandBoneHierarchy preserves child parent links");
 
         /* UIReplaysEditor conflicting hotbar/pov suppression */
-        check(UIReplaysEditor.isSuppressedPovSheet("item_slot_0"), "item_slot_0 suppressed in UIReplaysEditor");
-        check(UIReplaysEditor.isSuppressedPovSheet("selected_slot"), "selected_slot suppressed in UIReplaysEditor");
-        check(UIReplaysEditor.isSuppressedPovSheet("item_off_hand"), "item_off_hand suppressed in UIReplaysEditor");
-        check(UIReplaysEditor.isSuppressedPovSheet("hotbar_health"), "hotbar_health suppressed in UIReplaysEditor");
-        check(UIReplaysEditor.isSuppressedPovSheet("pov_hand_visible"), "pov_hand_visible suppressed in UIReplaysEditor");
-        check(!UIReplaysEditor.isSuppressedPovSheet("x"), "x kept in UIReplaysEditor");
-        check(!UIReplaysEditor.isSuppressedPovSheet("item_head"), "item_head armor kept in UIReplaysEditor");
+        check(UICharactersEditor.isSuppressedPovSheet("item_slot_0"), "item_slot_0 suppressed in UIReplaysEditor");
+        check(UICharactersEditor.isSuppressedPovSheet("selected_slot"), "selected_slot suppressed in UIReplaysEditor");
+        check(UICharactersEditor.isSuppressedPovSheet("item_off_hand"), "item_off_hand suppressed in UIReplaysEditor");
+        check(UICharactersEditor.isSuppressedPovSheet("hotbar_health"), "hotbar_health suppressed in UIReplaysEditor");
+        check(UICharactersEditor.isSuppressedPovSheet("pov_hand_visible"), "pov_hand_visible suppressed in UIReplaysEditor");
+        check(!UICharactersEditor.isSuppressedPovSheet("x"), "x kept in UIReplaysEditor");
+        check(!UICharactersEditor.isSuppressedPovSheet("item_head"), "item_head armor kept in UIReplaysEditor");
 
         /* UIModelKeyframeFactory, UIPovEditor sections, PovBodyPartGizmoDrag camera */
         UIModelKeyframeFactory.register();
@@ -1139,7 +1139,7 @@ public class PovTest
         check(Math.abs(AttackIndicatorRenderer.computeCooldownProgress(6.25D, -2.4D) - 0.5F) < 0.001F, "Half cooldown progress equals 0.5F");
         check(AttackIndicatorRenderer.shouldRenderBar(0F) && AttackIndicatorRenderer.shouldRenderBar(0.5F) && !AttackIndicatorRenderer.shouldRenderBar(1F), "Attack indicator renders for 0 <= p < 1");
 
-        ReplayKeyframes attackKeyframes = new ReplayKeyframes("attack_test");
+        CharacterKeyframes attackKeyframes = new CharacterKeyframes("attack_test");
 
         attackKeyframes.hand.rightSwingProgress.insert(10F, 0.1F);
         check(Math.abs(AttackIndicatorRenderer.resolveCooldownProgress(attackKeyframes, 12F) - 0.4F) < 0.001F, "Fallback attack cooldown reconstructs from swing start and 20/(4+mod)");
@@ -1240,7 +1240,7 @@ public class PovTest
         check(HudEditorSection.isHiddenChannel("hotbar_attack_cooldown"), "HudEditorSection hides hotbar_attack_cooldown");
         check(!HudEditorSection.isHiddenChannel("hotbar_health"), "HudEditorSection keeps hotbar_health");
 
-        ReplayKeyframes hudKeyframes = new ReplayKeyframes("hud_editor_test");
+        CharacterKeyframes hudKeyframes = new CharacterKeyframes("hud_editor_test");
         List<UIKeyframeSheet> hudSheets = HudEditorSection.buildHudSheets(hudKeyframes);
         UIKeyframeSheet layoutSheet = null;
         boolean hasAttackCooldown = false;
@@ -1759,8 +1759,8 @@ public class PovTest
         check(Math.abs(existing.interpolate(60F) - 7D) < 0.001D, "Key after range (60) stays untouched");
 
         /* Authored channel whitelist preservation on full non-outside re-record */
-        ReplayKeyframes target = new ReplayKeyframes("target");
-        ReplayKeyframes fresh = new ReplayKeyframes("fresh");
+        CharacterKeyframes target = new CharacterKeyframes("target");
+        CharacterKeyframes fresh = new CharacterKeyframes("fresh");
         Transform authoredTransform = new Transform();
 
         authoredTransform.translate.set(12F, 34F, 0F);
@@ -1793,7 +1793,7 @@ public class PovTest
         check(target.hud.health.interpolate(10F) == 18, "Non-authored hotbar_health updated");
 
         /* HudRecorder deduplication + pre/post compressItemChannels boundary keyframes */
-        ReplayKeyframes recFrames = new ReplayKeyframes("hud_bounds");
+        CharacterKeyframes recFrames = new CharacterKeyframes("hud_bounds");
         HudRecorder hudRecorder = new HudRecorder();
 
         hudRecorder.recordVitalsAndExp(
@@ -1845,7 +1845,7 @@ public class PovTest
         check(HandRecorder.isSwingRightArm(Arm.LEFT, Hand.OFF_HAND), "Left main arm + OFF_HAND swings right arm");
 
         HandRecorder handRecorder = new HandRecorder();
-        ReplayKeyframes handFrames = new ReplayKeyframes("hand_rec");
+        CharacterKeyframes handFrames = new CharacterKeyframes("hand_rec");
 
         handRecorder.recordValues(handFrames.hand, 10, false, 0F, 0F, 0.5F, 0.5F, 1, null, true, true, 3, 0F, 0F, 0F, 0F);
         handRecorder.recordValues(handFrames.hand, 11, false, 0F, 0F, 0.4F, 0.4F, 0, null, false, false, 0, 0F, 0F, 0F, 0F);
@@ -1999,7 +1999,7 @@ public class PovTest
         check(!ActionRecorder.shouldSuppressClip(nativeChat), "ActionRecorder restores ChatActionClip when POV recording stops");
 
         /* PovRecordingSession.applyRecorded: onMark = true (Outside) range slice */
-        ReplayKeyframes outsideTargetKeyframes = new ReplayKeyframes("outside_target");
+        CharacterKeyframes outsideTargetKeyframes = new CharacterKeyframes("outside_target");
         RecordedPovActions outsideTargetActions = new RecordedPovActions();
         Transform outsideAuthoredLayout = new Transform();
 
@@ -2025,7 +2025,7 @@ public class PovTest
         straddleBar.layer.set(15);
         outsideTargetActions.addClip(straddleBar);
 
-        ReplayKeyframes outsideRec = new ReplayKeyframes("outside_rec");
+        CharacterKeyframes outsideRec = new CharacterKeyframes("outside_rec");
         RecordedPovActions outsideActions = new RecordedPovActions();
 
         outsideRec.x.insert(20F, 200D);
@@ -2052,7 +2052,7 @@ public class PovTest
         check(outsideTargetActions.get(3).layer.get() == RecordedPovActions.LAYER_TOAST_MIN, "Seeded toast layer preserved after Outside merge");
 
         /* PovRecordingSession.applyRecorded: onMark = false (Full Right Alt) preserves authored channels */
-        ReplayKeyframes fullTargetKeyframes = new ReplayKeyframes("full_target");
+        CharacterKeyframes fullTargetKeyframes = new CharacterKeyframes("full_target");
         RecordedPovActions fullTargetActions = new RecordedPovActions();
 
         fullTargetKeyframes.hud.layout.insert(0F, outsideAuthoredLayout);
@@ -2061,7 +2061,7 @@ public class PovTest
         fullTargetKeyframes.hud.health.insert(0F, 5);
         fullTargetKeyframes.hud.armor.insert(0F, 12);
 
-        ReplayKeyframes fullRec = new ReplayKeyframes("full_rec");
+        CharacterKeyframes fullRec = new CharacterKeyframes("full_rec");
         RecordedPovActions fullActions = new RecordedPovActions();
 
         fullRec.hud.health.insert(0F, 20);
@@ -2208,7 +2208,7 @@ public class PovTest
             "Cursor gizmo rect round-trips through applyCursorRect/computeCursorRect");
 
         HandRecorder denseRecorder = new HandRecorder();
-        ReplayKeyframes denseFrames = new ReplayKeyframes("dense_hand");
+        CharacterKeyframes denseFrames = new CharacterKeyframes("dense_hand");
 
         denseRecorder.recordValues(denseFrames.hand, 0, false, 0F, 0F, 0F, 0F, 0, null, false, false, 0, 0F, 0F, 90F, 10F);
         denseRecorder.recordValues(denseFrames.hand, 1, false, 0F, 0F, 0F, 0F, 0, null, false, false, 0, 0F, 0F, 90F, 10F);
@@ -2231,7 +2231,7 @@ public class PovTest
             && ThrowablePotionItem.class.isAssignableFrom(LingeringPotionItem.class),
             "SplashPotionItem and LingeringPotionItem extend ThrowablePotionItem -> PotionItem");
         check(ItemUsePose.useActionOf(null) == UseAction.NONE, "Null ItemStack yields UseAction.NONE");
-        check(ReplayItemUse.compute(null, 12F, true, null) == null, "ReplayItemUse returns null when replay is null");
+        check(CharacterItemUse.compute(null, 12F, true, null) == null, "ReplayItemUse returns null when replay is null");
 
         RecordedHudData hudData = new RecordedHudData();
         PovClip hudClip = new PovClip();
@@ -2760,7 +2760,7 @@ public class PovTest
         check(restoredDmg.critical.get() && Math.abs(restoredDmg.damage.get() - 6F) < 0.001F,
             "DamageActionClip critical flag and damage round-trip");
 
-        Replay replay = null;
+        Character replay = null;
         Clips actions = new Clips("actions", new ClipFactory());
 
         actions.addClip(restoredDmg);
@@ -2940,13 +2940,13 @@ public class PovTest
             "PovClip cursorYKeyframes round-trip and evaluate per-tick");
 
         /* Eat/drink right-click spam: 1-tick taps stay 1 tick, no chew sound before tick 8, no burp before tick 32 */
-        check(ReplayItemUse.resolveClipWindow(1, 0, 32F) == 1F,
+        check(CharacterItemUse.resolveClipWindow(1, 0, 32F) == 1F,
             "1-tick recorded UseItemActionClip tap stays 1 tick instead of expanding to 32-tick full eat");
-        check(ReplayItemUse.resolveClipWindow(5, 0, 32F) == 5F,
+        check(CharacterItemUse.resolveClipWindow(5, 0, 32F) == 5F,
             "5-tick cancelled UseItemActionClip keeps its 5-tick duration");
-        check(ReplayItemUse.resolveClipWindow(32, 0, 32F) == 32F,
+        check(CharacterItemUse.resolveClipWindow(32, 0, 32F) == 32F,
             "Full 32-tick UseItemActionClip keeps its 32-tick duration");
-        check(ReplayItemUse.resolveClipWindow(100, 40, 32F) == 32F,
+        check(CharacterItemUse.resolveClipWindow(100, 40, 32F) == 32F,
             "Frequency-repeating UseItemActionClip bounds each fire window by naturalWindow");
 
         for (int t = 0; t <= 7; t++)
@@ -3020,7 +3020,7 @@ public class PovTest
         RecordedHandData layerHand = new RecordedHandData();
 
         check(UIPovClip.isWorldLayerEnabled(layerHand, 10F), "Default POV hand layer is World Layer (ON)");
-        HandState defaultHandState = HandSampler.sample(new ReplayKeyframes("pov_default_layer"), 10F);
+        HandState defaultHandState = HandSampler.sample(new CharacterKeyframes("pov_default_layer"), 10F);
         check(defaultHandState.worldInteraction && defaultHandState.replayInteraction,
             "HandSampler defaults worldInteraction and replayInteraction to true when empty");
         UIPovClip.applyWorldLayer(layerHand, 10F, false, false);

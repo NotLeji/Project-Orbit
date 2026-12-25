@@ -2,14 +2,14 @@ package mchorse.bbs_mod.discord;
 
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
-import mchorse.bbs_mod.film.BaseFilmController;
-import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.BaseProjectController;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.settings.values.core.ValueGroup;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.dashboard.panels.UIDashboardPanel;
 import mchorse.bbs_mod.ui.dashboard.panels.UIDataDashboardPanel;
 import mchorse.bbs_mod.ui.dashboard.textures.UITextureManagerPanel;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.ui.model_blocks.UIModelBlockPanel;
@@ -331,7 +331,7 @@ public class DiscordPresenceSampler
         UIBaseMenu currentMenu = UIScreen.getCurrentMenu();
         UIDashboard openDashboard = currentMenu instanceof UIDashboard ? (UIDashboard) currentMenu : null;
         UIDashboard builtDashboard = openDashboard != null ? openDashboard : BBSModClient.getBuiltDashboard();
-        UIFilmPanel cachedFilmPanel = builtDashboard != null ? builtDashboard.getPanel(UIFilmPanel.class) : null;
+        UIProjectPanel cachedFilmPanel = builtDashboard != null ? builtDashboard.getPanel(UIProjectPanel.class) : null;
 
         SampledActivity sampled = this.sampleActivity(client, videoRecorder, openDashboard, builtDashboard, cachedFilmPanel);
         ActivityKind kind = sampled.kind();
@@ -365,7 +365,7 @@ public class DiscordPresenceSampler
         VideoRecorder videoRecorder,
         UIDashboard openDashboard,
         UIDashboard builtDashboard,
-        UIFilmPanel cachedFilmPanel
+        UIProjectPanel cachedFilmPanel
     )
     {
         if (videoRecorder != null && videoRecorder.isRecording())
@@ -397,7 +397,7 @@ public class DiscordPresenceSampler
 
     private SampledActivity sampleDashboardPanel(UIDashboardPanel panel)
     {
-        if (panel instanceof UIFilmPanel filmPanel)
+        if (panel instanceof UIProjectPanel filmPanel)
         {
             return new SampledActivity(ActivityKind.FILM_PANEL, this.readDataId(filmPanel), this.describeFilmSubEditor(filmPanel), 0);
         }
@@ -436,7 +436,7 @@ public class DiscordPresenceSampler
     }
 
 
-    private SampledActivity sampleWorld(MinecraftClient client, UIFilmPanel cachedFilmPanel)
+    private SampledActivity sampleWorld(MinecraftClient client, UIProjectPanel cachedFilmPanel)
     {
         String playingFilm = this.readWorldPlayingFilmId();
         String openFilm = cachedFilmPanel != null ? this.readDataId(cachedFilmPanel) : null;
@@ -486,7 +486,7 @@ public class DiscordPresenceSampler
     }
 
 
-    private String describeFilmSubEditor(UIFilmPanel filmPanel)
+    private String describeFilmSubEditor(UIProjectPanel filmPanel)
     {
         String base;
 
@@ -515,7 +515,7 @@ public class DiscordPresenceSampler
     {
         if (dashboard != null)
         {
-            UIFilmPanel filmPanel = dashboard.getPanel(UIFilmPanel.class);
+            UIProjectPanel filmPanel = dashboard.getPanel(UIProjectPanel.class);
 
             if (filmPanel != null)
             {
@@ -539,16 +539,16 @@ public class DiscordPresenceSampler
             return null;
         }
 
-        List<BaseFilmController> controllers = BBSModClient.getFilms().getControllers();
+        List<BaseProjectController> controllers = BBSModClient.getFilms().getControllers();
 
         if (controllers == null)
         {
             return null;
         }
 
-        for (BaseFilmController controller : controllers)
+        for (BaseProjectController controller : controllers)
         {
-            Film film = controller != null ? controller.film : null;
+            Project film = controller != null ? controller.film : null;
 
             if (film != null && film.getId() != null && !film.getId().isEmpty())
             {

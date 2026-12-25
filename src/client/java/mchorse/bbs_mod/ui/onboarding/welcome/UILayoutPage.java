@@ -8,7 +8,7 @@ import mchorse.bbs_mod.settings.values.ui.EditorLayoutNode.SplitterNode;
 import mchorse.bbs_mod.settings.values.ui.EditorLayoutNode.StackNode;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIClickable;
@@ -82,7 +82,7 @@ public class UILayoutPage extends UIWelcomePage
             return;
         }
 
-        UIFilmPanel film = dashboard.getPanel(UIFilmPanel.class);
+        UIProjectPanel film = dashboard.getPanel(UIProjectPanel.class);
 
         if (film != null)
         {

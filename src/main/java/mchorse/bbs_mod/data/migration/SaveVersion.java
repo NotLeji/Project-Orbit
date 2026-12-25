@@ -29,9 +29,12 @@ public class SaveVersion
      *
      * <p>1 — versioning itself; the shape of the data is unchanged from the versionless files.
      * <p>2 — stable ids: replays and body parts carry an {@code "id"}; track keys, anchors and
-     * camera selectors address them by it instead of by list position ({@link FilmStableIds}).
+     * camera selectors address them by it instead of by list position ({@link ProjectStableIds}).
+     * <p>3 — project/character rename: {@code "replays"} &rarr; {@code "characters"},
+     * {@code "replay_categories"} &rarr; {@code "character_categories"},
+     * {@code "film_type"} &rarr; {@code "project_type"} ({@link ProjectCharacterRenameMigration}).
      */
-    public static final int CURRENT = 2;
+    public static final int CURRENT = 3;
 
     /** Documents written before versioning existed: they carry no {@link #KEY} at all. */
     public static final int LEGACY = 0;

@@ -2,7 +2,7 @@ package mchorse.bbs_mod.lipsync.ui;
 
 import mchorse.bbs_mod.camera.clips.misc.AudioClip;
 import mchorse.bbs_mod.camera.utils.TimeUtils;
-import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.lipsync.LipSyncController;
 import mchorse.bbs_mod.lipsync.LipSyncKeys;
 import mchorse.bbs_mod.resources.Link;
@@ -21,7 +21,7 @@ import java.util.function.Consumer;
  */
 public class AudioClipPicker
 {
-    public static void pick(Film film, int cursor, UIContext context, Consumer<AudioClip> callback)
+    public static void pick(Project film, int cursor, UIContext context, Consumer<AudioClip> callback)
     {
         List<AudioClip> clips = new ArrayList<>();
 

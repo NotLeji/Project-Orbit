@@ -4,7 +4,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.cubic.ModelInstance;
 import mchorse.bbs_mod.cubic.animation.IAnimator;
 import mchorse.bbs_mod.cubic.ik.ModelIKRuntime;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
@@ -151,14 +151,14 @@ public final class MotionLines
     {
         Form form = renderer.getForm();
         Pose lines = form instanceof IModelSmearChannels channels ? channels.vfxLinesPose().get() : null;
-        Replay replay = SmearReplayState.replay;
+        Character replay = SmearCharacterState.replay;
 
         if (lines == null || replay == null)
         {
             return;
         }
 
-        float now = SmearReplayState.time();
+        float now = SmearCharacterState.time();
         ShaderProgram previous = RenderSystem.getShader();
         boolean drew = false;
 
@@ -215,7 +215,7 @@ public final class MotionLines
 
 
     private static Vector3f boneAtNow(ModelFormRenderer renderer, IAnimator animator, MatrixCache bones,
-        Runnable captureMatrices, IEntity entity, float transition, Replay replay, Form form, float now, String key)
+        Runnable captureMatrices, IEntity entity, float transition, Character replay, Form form, float now, String key)
     {
         ModelInstance model = renderer.getModel();
 
@@ -242,7 +242,7 @@ public final class MotionLines
 
 
     private static Vector3f[][] sampleLimb(ModelFormRenderer renderer, IAnimator animator, MatrixCache bones,
-        Runnable captureMatrices, IEntity entity, float transition, Replay replay, Form form, float now, String key, ISmearBone line)
+        Runnable captureMatrices, IEntity entity, float transition, Character replay, Form form, float now, String key, ISmearBone line)
     {
         ModelInstance model = renderer.getModel();
 

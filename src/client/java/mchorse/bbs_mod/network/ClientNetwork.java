@@ -12,9 +12,9 @@ import mchorse.bbs_mod.forms.structure.StructureCut;
 import mchorse.bbs_mod.forms.structure.StructureWand;
 import mchorse.bbs_mod.entity.GunProjectileEntity;
 import mchorse.bbs_mod.entity.IEntityFormProvider;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.Films;
-import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.Project;
+import mchorse.bbs_mod.film.Projects;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.items.GunProperties;
@@ -22,7 +22,7 @@ import mchorse.bbs_mod.morphing.Morph;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.ui.model_blocks.UIModelBlockPanel;
@@ -167,12 +167,12 @@ public class ClientNetwork
         {
             String filmId = packetByteBuf.readString();
             boolean withCamera = packetByteBuf.readBoolean();
-            Film film = new Film();
+            Project film = new Project();
 
             film.setId(filmId);
             film.fromData(DataStorageUtils.readFromBytes(bytes));
 
-            client.execute(() -> Films.playFilm(film, withCamera));
+            client.execute(() -> Projects.playFilm(film, withCamera));
         });
     }
 
@@ -200,7 +200,7 @@ public class ClientNetwork
     {
         String filmId = buf.readString();
 
-        client.execute(() -> Films.stopFilm(filmId));
+        client.execute(() -> Projects.stopFilm(filmId));
     }
 
     private static void handleRequestFilmResync(MinecraftClient client, PacketByteBuf buf)
@@ -209,8 +209,8 @@ public class ClientNetwork
 
         client.execute(() ->
         {
-            UIFilmPanel panel = BBSModClient.getDashboard().getPanel(UIFilmPanel.class);
-            Film film = panel == null ? null : panel.getData();
+            UIProjectPanel panel = BBSModClient.getDashboard().getPanel(UIProjectPanel.class);
+            Project film = panel == null ? null : panel.getData();
 
             /* Server lost track of a path we edited — re-send the whole film
              * (root path) so it can rebuild its copy via film.fromData(...). */
@@ -237,7 +237,7 @@ public class ClientNetwork
 
             client.execute(() ->
             {
-                BBSModClient.getDashboard().getPanels().getPanel(UIFilmPanel.class).receiveActions(filmId, replayId, tick, data);
+                BBSModClient.getDashboard().getPanels().getPanel(UIProjectPanel.class).receiveActions(filmId, replayId, tick, data);
             });
         });
     }
@@ -355,7 +355,7 @@ public class ClientNetwork
             /* Only if the dashboard is already there: building it costs the whole UI, and this
              * packet reaches every player in the world - including ones who never opened BBS. */
             UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
-            UIFilmPanel panel = dashboard == null ? null : dashboard.getPanel(UIFilmPanel.class);
+            UIProjectPanel panel = dashboard == null ? null : dashboard.getPanel(UIProjectPanel.class);
 
             if (panel != null)
             {
@@ -389,7 +389,7 @@ public class ClientNetwork
 
         client.execute(() ->
         {
-            Films.togglePauseFilm(filmId);
+            Projects.togglePauseFilm(filmId);
         });
     }
 
@@ -645,10 +645,10 @@ public class ClientNetwork
      * Dress the player like the film's first person replay at given tick, and give them its
      * health, hunger and experience.
      */
-    public static void sendApplyFilmPlayerSettingsToPlayer(Film film, int tick)
+    public static void sendApplyFilmPlayerSettingsToPlayer(Project film, int tick)
     {
         PacketByteBuf buf = PacketByteBufs.create();
-        Replay replay = film.getFirstPersonReplay();
+        Character replay = film.getFirstPersonReplay();
 
         buf.writeFloat(film.hp.get());
         buf.writeFloat(film.hunger.get());

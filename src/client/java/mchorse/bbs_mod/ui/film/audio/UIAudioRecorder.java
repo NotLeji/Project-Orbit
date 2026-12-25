@@ -4,11 +4,11 @@ import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.audio.Wave;
 import mchorse.bbs_mod.audio.wav.WaveWriter;
 import mchorse.bbs_mod.camera.clips.misc.AudioClientClip;
-import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.UIKeys;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
@@ -38,7 +38,7 @@ public class UIAudioRecorder extends UIElement
     private static final int HOLD_SQUARE = 60;
 
     private final OpenALRecorder recorder;
-    private final UIFilmPanel filmPanel;
+    private final UIProjectPanel filmPanel;
     /** Cursor tick the recording was started from; the scene returns here when it ends. */
     private final int originCursor;
 
@@ -53,7 +53,7 @@ public class UIAudioRecorder extends UIElement
     private int holdButton = -1;
     private long holdStart;
 
-    public UIAudioRecorder(UIFilmPanel filmPanel, OpenALRecorder recorder, int originCursor)
+    public UIAudioRecorder(UIProjectPanel filmPanel, OpenALRecorder recorder, int originCursor)
     {
         this.filmPanel = filmPanel;
         this.recorder = recorder;
@@ -62,7 +62,7 @@ public class UIAudioRecorder extends UIElement
         this.eventPropagataion(EventPropagation.BLOCK);
     }
 
-    public static void addOption(UIFilmPanel filmPanel, ContextMenuManager menu)
+    public static void addOption(UIProjectPanel filmPanel, ContextMenuManager menu)
     {
         UIContext context = filmPanel.getContext();
         String suggestion = suggestAudioName(filmPanel);
@@ -105,9 +105,9 @@ public class UIAudioRecorder extends UIElement
      * first free trailing number, so repeated recordings of the same film don't clash. Falls
      * back to a timestamp when no film is loaded or it has no id yet.
      */
-    private static String suggestAudioName(UIFilmPanel filmPanel)
+    private static String suggestAudioName(UIProjectPanel filmPanel)
     {
-        Film film = filmPanel.getData();
+        Project film = filmPanel.getData();
         String base = film == null ? null : film.getId();
 
         if (base == null || base.isEmpty())
@@ -130,7 +130,7 @@ public class UIAudioRecorder extends UIElement
      * Write the recorded wave and drop an audio clip onto the timeline at the tick the
      * recording started from, on a fresh top layer. Runs on the main thread.
      */
-    private static void saveRecording(UIFilmPanel filmPanel, String name, String defaultName, int tick, Wave wave)
+    private static void saveRecording(UIProjectPanel filmPanel, String name, String defaultName, int tick, Wave wave)
     {
         try
         {

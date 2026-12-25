@@ -19,10 +19,10 @@ import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.forms.states.AnimationState;
 import mchorse.bbs_mod.l10n.L10n;
 import mchorse.bbs_mod.ui.UIKeys;
-import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
+import mchorse.bbs_mod.ui.film.replays.UICharactersEditor;
 import mchorse.bbs_mod.api.client.editor.TrackCategory;
 import mchorse.bbs_mod.api.client.editor.TrackCategories;
-import mchorse.bbs_mod.ui.film.replays.UIReplaysEditorUtils;
+import mchorse.bbs_mod.ui.film.replays.UICharactersEditorUtils;
 import mchorse.bbs_mod.ui.film.replays.overlays.UIAnimationToPoseOverlayPanel;
 import mchorse.bbs_mod.ui.film.replays.overlays.UIKeyframeSheetFilterOverlayPanel;
 import mchorse.bbs_mod.ui.forms.editors.UIFormEditor;
@@ -286,23 +286,23 @@ public class UIAnimationStateEditor extends UIElement
             this.category = TrackCategory.FORM;
         }
 
-        UIReplaysEditorUtils.buildSheets(catalog, sheets);
+        UICharactersEditorUtils.buildSheets(catalog, sheets);
 
         this.keys.clear();
 
         for (UIKeyframeSheet sheet : sheets)
         {
-            this.keys.add(UIReplaysEditor.getSheetFilterKey(sheet));
+            this.keys.add(UICharactersEditor.getSheetFilterKey(sheet));
         }
 
         sheets.removeIf((v) -> v.id.equals("anchor"));
-        sheets.removeIf(sheet -> !this.allMode && UIReplaysEditor.categoryOf(sheet) != this.category);
+        sheets.removeIf(sheet -> !this.allMode && UICharactersEditor.categoryOf(sheet) != this.category);
 
         /* The state isn't empty by itself - so if the filter empties it, the timeline has to stay (see below). */
         boolean hadTracks = !sheets.isEmpty();
 
-        UIReplaysEditorUtils.filterDisabledSheets(sheets);
-        UIReplaysEditorUtils.pruneTree(sheets);
+        UICharactersEditorUtils.filterDisabledSheets(sheets);
+        UICharactersEditorUtils.pruneTree(sheets);
 
         /*
          * Filtering every track off used to drop the timeline itself, and the track filter lives in its
@@ -341,7 +341,7 @@ public class UIAnimationStateEditor extends UIElement
             int mouseY = this.getContext().mouseY;
             UIKeyframeSheet sheet = this.keyframeEditor.view.getGraph().getSheet(mouseY);
 
-            UIReplaysEditorUtils.addOverlayTrackAction(menu, sheet, parent ->
+            UICharactersEditorUtils.addOverlayTrackAction(menu, sheet, parent ->
             {
                 this.expandedTabs.set(parent.toKey(), true);
                 this.setState(this.state);
@@ -350,7 +350,7 @@ public class UIAnimationStateEditor extends UIElement
             menu.action(Icons.KEY, UIKeys.FILM_AUTO_KEYFRAME, BBSSettings.autoKeyframe.get(),
                 () -> BBSSettings.autoKeyframe.set(!BBSSettings.autoKeyframe.get()));
 
-            UIReplaysEditorUtils.addPoseContextActions(
+            UICharactersEditorUtils.addPoseContextActions(
                 menu,
                 this.keyframeEditor,
                 this.getContext(),
@@ -361,7 +361,7 @@ public class UIAnimationStateEditor extends UIElement
                 () -> this.setState(this.state)
             );
 
-            UIReplaysEditorUtils.addSheetFilterAction(menu, this.keyframeEditor, this.getContext(), this.keys, () -> this.setState(this.state));
+            UICharactersEditorUtils.addSheetFilterAction(menu, this.keyframeEditor, this.getContext(), this.keys, () -> this.setState(this.state));
         });
 
         for (UIKeyframeSheet sheet : sheets)
@@ -507,7 +507,7 @@ public class UIAnimationStateEditor extends UIElement
 
             if (pair != null)
             {
-                return UIReplaysEditorUtils.pickFormWithOffers(context, pair, (form, bone, insert) ->
+                return UICharactersEditorUtils.pickFormWithOffers(context, pair, (form, bone, insert) ->
                 {
                     this.pickFormBone(form, bone, insert);
                 });
@@ -519,7 +519,7 @@ public class UIAnimationStateEditor extends UIElement
 
     public boolean startGizmo(UIContext context, int stencilIndex)
     {
-        UIPropTransform transform = UIReplaysEditorUtils.getEditableTransform(this.keyframeEditor);
+        UIPropTransform transform = UICharactersEditorUtils.getEditableTransform(this.keyframeEditor);
         GizmoDrag drag = this.buildGizmoDrag(transform, context.getTransition());
 
         return Gizmo.INSTANCE.start(stencilIndex, context.mouseX, context.mouseY, transform, drag);
@@ -538,7 +538,7 @@ public class UIAnimationStateEditor extends UIElement
         {
             this.setCategory(TrackCategory.POSE);
         }
-        UIReplaysEditorUtils.pickForm(this.keyframeEditor, this.editor, form, bone, insert);
+        UICharactersEditorUtils.pickForm(this.keyframeEditor, this.editor, form, bone, insert);
     }
 
     /**
@@ -547,8 +547,8 @@ public class UIAnimationStateEditor extends UIElement
      */
     public void pickFormFromRenderer(Pair<Form, String> pair)
     {
-        if (Window.isCtrlPressed()) UIReplaysEditorUtils.offerAdjacent(this.getContext(), pair.a, pair.b, (bone) -> this.pickForm(pair.a, bone));
-        else if (Window.isShiftPressed()) UIReplaysEditorUtils.offerHierarchy(this.getContext(), pair.a, pair.b, (bone) -> this.pickForm(pair.a, bone));
+        if (Window.isCtrlPressed()) UICharactersEditorUtils.offerAdjacent(this.getContext(), pair.a, pair.b, (bone) -> this.pickForm(pair.a, bone));
+        else if (Window.isShiftPressed()) UICharactersEditorUtils.offerHierarchy(this.getContext(), pair.a, pair.b, (bone) -> this.pickForm(pair.a, bone));
         else this.pickForm(pair.a, pair.b);
     }
 
@@ -726,7 +726,7 @@ public class UIAnimationStateEditor extends UIElement
 
         if (this.keyframeEditor != null)
         {
-            UIPropTransform transform = UIReplaysEditorUtils.getEditableTransform(this.keyframeEditor);
+            UIPropTransform transform = UICharactersEditorUtils.getEditableTransform(this.keyframeEditor);
 
             if (transform != null)
             {

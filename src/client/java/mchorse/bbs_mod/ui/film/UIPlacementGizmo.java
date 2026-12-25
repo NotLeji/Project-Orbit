@@ -31,7 +31,7 @@ public class UIPlacementGizmo
     private static final int MODE_SCALE_X = 3;
     private static final int MODE_SCALE_Y = 4;
 
-    private final UIFilmPanel panel;
+    private final UIProjectPanel panel;
 
     private int mode = MODE_NONE;
     private float startUnitX;
@@ -39,7 +39,7 @@ public class UIPlacementGizmo
     private Placement startPlacement;
     private ValuePlacement editedValue;
 
-    public UIPlacementGizmo(UIFilmPanel panel)
+    public UIPlacementGizmo(UIProjectPanel panel)
     {
         this.panel = panel;
     }

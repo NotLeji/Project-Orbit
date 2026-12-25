@@ -4,13 +4,13 @@ import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.audio.SoundBuffer;
 import mchorse.bbs_mod.camera.clips.misc.AudioClip;
-import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.importers.Importers;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.UIProjectPanel;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
@@ -93,7 +93,7 @@ public class UIAudioClip <T extends AudioClip> extends UIClip<T>
 
         this.speechToText = new UIButton(UIKeys.CAMERA_PANELS_SUBTITLE_STT_BUTTON, (b) ->
         {
-            UIFilmPanel panel = this.getParent(UIFilmPanel.class);
+            UIProjectPanel panel = this.getParent(UIProjectPanel.class);
 
             if (panel != null && this.getContext() != null)
             {
@@ -169,7 +169,7 @@ public class UIAudioClip <T extends AudioClip> extends UIClip<T>
         this.clip.audio.set(newLink);
 
         File folder = picked.getParentFile();
-        Film film = this.editor.getFilm();
+        Project film = this.editor.getFilm();
 
         if (folder != null && folder.isDirectory() && film != null)
         {
