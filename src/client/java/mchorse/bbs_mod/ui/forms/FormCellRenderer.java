@@ -7,6 +7,7 @@ import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.utils.FontRenderer;
 import mchorse.bbs_mod.ui.utils.cells.CellPainter;
 import mchorse.bbs_mod.ui.utils.cells.CellState;
+import mchorse.bbs_mod.ui.utils.icons.Icon;
 import mchorse.bbs_mod.ui.utils.keys.KeyCodes;
 import mchorse.bbs_mod.utils.colors.Colors;
 
@@ -43,29 +44,27 @@ public class FormCellRenderer
         {
             CellPainter.marks(context, x, y, w, h, state);
 
-            if (FormThumbnailCache.render(context, form, x, y, w, previewH))
+            if (!FormThumbnailCache.render(context, form, x, y, w, previewH))
             {
-                CellPainter.dim(context, x, y, w, h, state);
-
-                if (hasName(w))
-                {
-                    CellPainter.caption(context, form.getDisplayName(), x, y, w, h, state.hover || state.selected);
-                }
-
-                renderHotkey(context, form, x, y, w);
-
-                CellPainter.bar(context, x, y, w, h, state);
-
-                return;
+                renderPlaceholder(context, form, x, y, w, previewH);
             }
+
+            CellPainter.dim(context, x, y, w, h, state);
+
+            if (hasName(w))
+            {
+                CellPainter.caption(context, form.getDisplayName(), x, y, w, h, state.hover || state.selected);
+            }
+
+            renderHotkey(context, form, x, y, w);
+
+            CellPainter.bar(context, x, y, w, h, state);
+
+            return;
         }
 
         context.batcher.clip(x, y, w, h, context);
-
-        if (live)
-        {
-            CellPainter.marks(context, x, y, w, h, state);
-        }
+        CellPainter.marks(context, x, y, w, h, state);
 
         FormUtilsClient.renderPreview(form, context, x, y, x + w, y + previewH);
         CellPainter.dim(context, x, y, w, h, state);
@@ -80,6 +79,27 @@ public class FormCellRenderer
         CellPainter.bar(context, x, y, w, h, state);
 
         context.batcher.unclip(context);
+    }
+
+    private static void renderPlaceholder(UIContext context, Form form, int x, int y, int w, int h)
+    {
+        if (form == null || w <= 0 || h <= 0)
+        {
+            return;
+        }
+
+        int pad = Math.max(2, Math.min(w, h) / 8);
+
+        context.batcher.box(x + pad, y + pad, x + w - pad, y + h - pad, Colors.A12 | Colors.WHITE);
+
+        Icon icon = form.getIcon();
+
+        if (icon != null)
+        {
+            int size = Math.max(8, Math.min(24, Math.min(w, h) / 2));
+
+            context.batcher.scaledIcon(icon, Colors.A50 | Colors.WHITE, x + (w - size) / 2, y + (h - size) / 2, size);
+        }
     }
 
     private static void renderHotkey(UIContext context, Form form, int x, int y, int w)

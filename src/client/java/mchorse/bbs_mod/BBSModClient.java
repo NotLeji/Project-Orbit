@@ -57,6 +57,7 @@ import mchorse.bbs_mod.api.client.events.FilmEvents;
 import mchorse.bbs_mod.graphics.screen.ColorGradeRenderer;
 import mchorse.bbs_mod.ui.film.FrameOverlays;
 import mchorse.bbs_mod.ui.forms.FormThumbnailCache;
+import mchorse.bbs_mod.ui.framework.elements.utils.UIModelRenderer;
 import mchorse.bbs_mod.api.client.events.RegisterImportersEvent;
 import mchorse.bbs_mod.api.client.events.RegisterKeybindsEvent;
 import mchorse.bbs_mod.api.client.events.RegisterModelLoadersEvent;
@@ -1317,6 +1318,7 @@ public class BBSModClient implements ClientModInitializer
         {
             BBSResources.stopWatchdog();
             FormThumbnailCache.delete();
+            UIModelRenderer.deleteGridBuffer();
             McpVisionRenderer.destroy();
             McpManager.getInstance().stop();
             DiscordRpcManager.getInstance().shutdown();

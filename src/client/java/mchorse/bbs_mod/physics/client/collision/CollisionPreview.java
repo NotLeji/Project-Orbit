@@ -6,6 +6,7 @@ import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCacheEntry;
+import mchorse.bbs_mod.forms.renderers.utils.RenderFrame;
 import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.physics.BBSPhysics;
 import mchorse.bbs_mod.physics.BBSPhysicsSettings;
@@ -64,7 +65,7 @@ public final class CollisionPreview
 
         try
         {
-            MatrixCache matrices = FormUtilsClient.getRenderer(form).collectMatrices(entity, transition);
+            MatrixCache matrices = RenderFrame.collect(form, entity, transition);
 
             for (CollisionCollector.Piece piece : pieces)
             {

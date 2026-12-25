@@ -57,6 +57,7 @@ public class TextureManager implements IWatchDogListener
     private TextureExtruder extruder = new TextureExtruder();
     private int tick;
     private Texture lastBound;
+    private boolean errorBound;
 
     public TextureManager(AssetProvider provider)
     {
@@ -117,6 +118,23 @@ public class TextureManager implements IWatchDogListener
         return this.error;
     }
 
+    public void resetErrorBound()
+    {
+        this.errorBound = false;
+    }
+
+    public boolean wasErrorBound()
+    {
+        return this.errorBound;
+    }
+
+    private Texture markErrorBound()
+    {
+        this.errorBound = true;
+
+        return this.getError();
+    }
+
     public void bindTexture(Link texture)
     {
         this.bindTexture(texture, 0);
@@ -139,6 +157,11 @@ public class TextureManager implements IWatchDogListener
         if (unit == 0)
         {
             this.lastBound = texture;
+        }
+
+        if (this.error != null && texture == this.error)
+        {
+            this.errorBound = true;
         }
 
         RenderSystem.setShaderTexture(unit, texture.id);
@@ -188,7 +211,7 @@ public class TextureManager implements IWatchDogListener
         }
 
         this.deleteVariants(link);
-        FormThumbnailCache.markDirty();
+        FormThumbnailCache.invalidateLink(link);
     }
 
     private void deleteVariants(Link link)
@@ -212,7 +235,7 @@ public class TextureManager implements IWatchDogListener
     {
         if (this.failed.contains(link))
         {
-            return this.getError();
+            return this.markErrorBound();
         }
 
         LinkedHashMap<String, Texture> byKey = this.variants.computeIfAbsent(link, (l) -> new LinkedHashMap<>());
@@ -235,7 +258,7 @@ public class TextureManager implements IWatchDogListener
             {
                 this.failed.add(link);
 
-                return this.getError();
+                return this.markErrorBound();
             }
 
             texture = Texture.textureFromPixels(pixels, GL11.GL_NEAREST);
@@ -274,6 +297,8 @@ public class TextureManager implements IWatchDogListener
             this.textures.put(link, texture);
             this.failed.remove(link);
         }
+
+        FormThumbnailCache.invalidateLink(link);
 
         return texture;
     }
@@ -325,7 +350,7 @@ public class TextureManager implements IWatchDogListener
             if (this.failed.contains(link))
             {
                 /* Asked before and the asset wasn't there — don't re-read the file every frame. */
-                return this.getError();
+                return this.markErrorBound();
             }
 
             try
@@ -388,7 +413,7 @@ public class TextureManager implements IWatchDogListener
                 {
                     this.failed.add(link);
 
-                    return this.getError();
+                    return this.markErrorBound();
                 }
             }
             catch (Exception e)
@@ -400,7 +425,7 @@ public class TextureManager implements IWatchDogListener
 
                 this.failed.add(link);
 
-                return this.getError();
+                return this.markErrorBound();
             }
         }
 
@@ -423,7 +448,7 @@ public class TextureManager implements IWatchDogListener
         {
             Texture texture = this.animatedTextures.get(link).getTexture(this.tick);
 
-            return texture == null ? this.getError() : texture;
+            return texture == null ? this.markErrorBound() : texture;
         }
 
         return this.textures.get(link);
@@ -498,6 +523,6 @@ public class TextureManager implements IWatchDogListener
 
         this.deleteVariants(link);
         this.extruder.delete(link);
-        FormThumbnailCache.markDirty();
+        FormThumbnailCache.invalidateLink(link);
     }
 }

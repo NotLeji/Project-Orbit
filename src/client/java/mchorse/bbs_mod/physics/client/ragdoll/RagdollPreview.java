@@ -10,6 +10,7 @@ import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
+import mchorse.bbs_mod.forms.renderers.utils.RenderFrame;
 import mchorse.bbs_mod.physics.BBSPhysics;
 import mchorse.bbs_mod.physics.BBSPhysicsSettings;
 import mchorse.bbs_mod.physics.chain.FormChain;
@@ -96,7 +97,7 @@ public final class RagdollPreview
 
         try
         {
-            MatrixCache matrices = FormUtilsClient.getRenderer(form).collectMatrices(entity, transition);
+            MatrixCache matrices = RenderFrame.collect(form, entity, transition);
             FormRagdoll config = FormRagdolls.get(target);
             FormChain chains = FormChains.get(target);
             List<CollisionCollector.Piece> bones = bonePieces(form, matrices, model, prefix, chains);

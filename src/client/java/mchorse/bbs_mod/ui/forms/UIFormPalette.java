@@ -7,6 +7,7 @@ import mchorse.bbs_mod.ui.forms.editors.UIFormEditor;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.utils.EventPropagation;
+import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.BBSSettings;
 import org.lwjgl.glfw.GLFW;
 
@@ -24,6 +25,24 @@ public class UIFormPalette extends UIElement implements IUIFormList
     private boolean cantExit;
     private boolean immersive;
     private boolean canModify;
+
+    public static boolean hasOpaqueCovering(UIElement root, int screenW, int screenH)
+    {
+        if (root == null || screenW <= 0 || screenH <= 0)
+        {
+            return false;
+        }
+
+        for (UIFormPalette palette : root.getChildren(UIFormPalette.class))
+        {
+            if (palette.isOpaqueCovering(screenW, screenH))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     public static UIFormPalette open(UIElement parent, boolean editing, Form form, Consumer<Form> callback)
     {
@@ -102,6 +121,38 @@ public class UIFormPalette extends UIElement implements IUIFormList
     public void immersive()
     {
         this.immersive = true;
+    }
+
+    public boolean isOpaqueCovering(int screenW, int screenH)
+    {
+        if (!this.background || (this.immersive && !this.list.isVisible()))
+        {
+            return false;
+        }
+
+        if (Colors.getA(BBSSettings.baseSurface()) < 1F)
+        {
+            return false;
+        }
+
+        if (this.area.x > 0 || this.area.y > 0 || this.area.ex() < screenW || this.area.ey() < screenH)
+        {
+            return false;
+        }
+
+        UIElement current = this;
+
+        while (current != null)
+        {
+            if (!current.isVisible())
+            {
+                return false;
+            }
+
+            current = current.getParent();
+        }
+
+        return true;
     }
 
     public UIFormPalette updatable()

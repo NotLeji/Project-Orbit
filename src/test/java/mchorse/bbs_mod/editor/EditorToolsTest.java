@@ -76,6 +76,7 @@ import org.joml.Vector4f;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -667,6 +668,66 @@ public class EditorToolsTest
         {
             check(false, "Disk thumbnail cache temp directory check failed: " + e.getMessage());
         }
+
+        /* 7. LinkIndex targeted invalidation & content key deduplication */
+        FormThumbnailCache.LinkIndex linkIndex = new FormThumbnailCache.LinkIndex();
+        Link linkA = Link.assets("textures/a.png");
+        Link linkB = Link.assets("textures/b.png");
+        Link linkC = Link.assets("textures/c.png");
+        Set<Link> sharedLinks = new HashSet<>();
+        Set<Link> otherLinks = new HashSet<>();
+
+        sharedLinks.add(linkA);
+        sharedLinks.add(linkB);
+        otherLinks.add(linkC);
+
+        String sharedKey = FormThumbnailCache.hashKey("identical_form|128x128") + "_64x64";
+        String duplicateKey = FormThumbnailCache.hashKey("identical_form|128x128") + "_64x64";
+        String unrelatedKey = FormThumbnailCache.hashKey("other_form|128x128") + "_64x64";
+
+        check(sharedKey.equals(duplicateKey), "Identical form content maps to one shared cache key");
+
+        linkIndex.register(sharedKey, sharedLinks);
+        linkIndex.register(duplicateKey, sharedLinks);
+        linkIndex.register(unrelatedKey, otherLinks);
+        check(linkIndex.size() == 2, "Registering duplicate diskKey deduplicates LinkIndex entry");
+
+        Set<String> invalidated = linkIndex.removeLink(linkA);
+
+        check(invalidated.contains(sharedKey) && !invalidated.contains(unrelatedKey), "invalidateLink removes only keys referencing the updated link");
+        check(!linkIndex.containsKey(sharedKey) && linkIndex.containsKey(unrelatedKey), "Unrelated thumbnail key survives targeted link invalidation");
+        check(linkIndex.removeLink(linkB).isEmpty(), "Removing linkA cleans up sibling reverse references for the evicted key");
+
+        /* 8. Empty/transparent pixel and error-texture disk persistence guards */
+        ByteBuffer emptyRgba = ByteBuffer.allocate(16);
+        ByteBuffer visibleRgba = ByteBuffer.allocate(16);
+
+        emptyRgba.put(new byte[]
+        {
+            (byte) 255, (byte) 255, (byte) 255, 0,
+            0, 0, 0, 0,
+            12, 34, 56, 0,
+            90, 90, 90, 0
+        });
+        emptyRgba.rewind();
+
+        visibleRgba.put(new byte[]
+        {
+            0, 0, 0, 0,
+            (byte) 200, 100, 50, (byte) 255,
+            0, 0, 0, 0,
+            0, 0, 0, 0
+        });
+        visibleRgba.rewind();
+
+        check(!FormThumbnailCache.hasVisiblePixels(emptyRgba, 4), "Fully transparent RGBA buffer is detected as empty");
+        check(FormThumbnailCache.hasVisiblePixels(visibleRgba, 4), "RGBA buffer with non-zero alpha is detected as visible");
+        check(!FormThumbnailCache.hasVisiblePixels(null, 4), "Null buffer is rejected as empty");
+        check(!FormThumbnailCache.hasVisiblePixels(visibleRgba, 8), "Truncated buffer is rejected as empty");
+        check(!FormThumbnailCache.shouldPersistCapture(false, emptyRgba, 4), "Empty capture must not be persisted to disk");
+        check(!FormThumbnailCache.shouldPersistCapture(true, visibleRgba, 4), "Error-texture capture must not be persisted to disk");
+        check(FormThumbnailCache.shouldPersistCapture(false, visibleRgba, 4), "Valid non-empty capture is persisted to disk");
+        check(emptyRgba.position() == 0 && visibleRgba.position() == 0, "hasVisiblePixels does not mutate buffer position");
     }
 
 

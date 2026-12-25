@@ -14,10 +14,15 @@ import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.forms.BodyPart;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
+import mchorse.bbs_mod.forms.forms.VideoForm;
+import mchorse.bbs_mod.forms.renderers.FormRenderer;
 import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
+import mchorse.bbs_mod.forms.renderers.VideoFormRenderer;
+import mchorse.bbs_mod.forms.renderers.utils.RenderFrame;
 import mchorse.bbs_mod.graphics.Framebuffer;
 import mchorse.bbs_mod.graphics.Renderbuffer;
 import mchorse.bbs_mod.graphics.texture.Texture;
+import mchorse.bbs_mod.graphics.texture.TextureManager;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.settings.values.core.ValueLink;
@@ -25,7 +30,11 @@ import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.utils.UIUtils;
 import mchorse.bbs_mod.utils.PNGEncoder;
 import mchorse.bbs_mod.utils.colors.Colors;
+import mchorse.bbs_mod.utils.resources.FilteredLink;
+import mchorse.bbs_mod.utils.resources.MultiLink;
+import mchorse.bbs_mod.utils.resources.MultiLinkThread;
 import mchorse.bbs_mod.utils.resources.Pixels;
+import mchorse.bbs_mod.utils.resources.PlayerSkins;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.GameRenderer;
 import net.minecraft.client.util.math.MatrixStack;
@@ -40,12 +49,14 @@ import org.lwjgl.system.MemoryUtil;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
-import java.lang.ref.WeakReference;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -55,12 +66,15 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Offscreen 2048x2048 thumbnail atlas for {@link FormCellRenderer} with optional persistent PNG
- * cache under {@code config/bbs/settings/thumbnail_cache/}. Turns 60-90 live 3D cell renders and
- * scissored depth clears per frame into single textured quads while keeping cold starts fast.
+ * Offscreen 2048x2048 thumbnail atlas for {@link FormCellRenderer} and {@link mchorse.bbs_mod.ui.forms.editors.UIForms}
+ * with optional persistent PNG cache under {@code config/bbs/settings/thumbnail_cache/}.
+ *
+ * <p>Serialization, asset timestamp stat calls, SHA-256 hashing, disk checks, and PNG decoding
+ * all run on a bounded background pool so the render thread performs zero synchronous disk I/O.</p>
  */
 public class FormThumbnailCache
 {
@@ -70,21 +84,31 @@ public class FormThumbnailCache
     public static final int MAX_SLOTS = GRID_COLS * GRID_COLS;
 
     private static final long BAKE_BUDGET_NS = 3_000_000L;
+    private static final long TRANSIENT_RETRY_NS = 2_000_000_000L;
+    private static final int IO_THREADS = 3;
+    private static final int MAX_DEPTH = 8;
 
     private static final AtomicLong GLOBAL_VERSION = new AtomicLong();
     private static final AtomicLong DISK_EPOCH = new AtomicLong();
+    private static final AtomicInteger IO_THREAD_COUNTER = new AtomicInteger();
     private static final Matrix4f TEMP_ORTHO = new Matrix4f();
 
     private static final SlotAllocator ALLOCATOR = new SlotAllocator(MAX_SLOTS);
-    private static final Map<CacheKey, Slot> SLOTS = new LinkedHashMap<>(MAX_SLOTS, 0.75F, true);
-    private static final Map<Form, String> FORM_SIGNATURES = new WeakHashMap<>();
-    private static final Set<String> DISK_MISSING = ConcurrentHashMap.newKeySet();
-    private static final Set<String> PENDING_DISK_LOADS = ConcurrentHashMap.newKeySet();
-    private static final ConcurrentLinkedQueue<DecodedThumbnail> READY_DISK_LOADS = new ConcurrentLinkedQueue<>();
+    private static final Map<String, Slot> SLOTS = new LinkedHashMap<>(MAX_SLOTS, 0.75F, true);
+    private static final Map<Form, FormCacheState> FORM_STATES = new WeakHashMap<>();
+    private static final LinkIndex LINK_INDEX = new LinkIndex();
+    private static final Map<String, Long> TRANSIENT_RETRY_AT = new HashMap<>();
 
-    private static final ExecutorService IO_EXECUTOR = Executors.newSingleThreadExecutor((runnable) ->
+    private static final Set<String> DISK_MISSING = ConcurrentHashMap.newKeySet();
+    private static final Set<ResolveKey> PENDING_RESOLVES = ConcurrentHashMap.newKeySet();
+    private static final Set<String> PENDING_DISK_LOADS = ConcurrentHashMap.newKeySet();
+    private static final ConcurrentLinkedQueue<ResolvedThumbnail> READY_RESOLVES = new ConcurrentLinkedQueue<>();
+    private static final ConcurrentLinkedQueue<DecodedThumbnail> READY_DISK_LOADS = new ConcurrentLinkedQueue<>();
+    private static final ConcurrentLinkedQueue<Link> PENDING_LINK_INVALIDATIONS = new ConcurrentLinkedQueue<>();
+
+    private static final ExecutorService IO_EXECUTOR = Executors.newFixedThreadPool(IO_THREADS, (runnable) ->
     {
-        Thread thread = new Thread(runnable, "BBS thumbnail cache IO");
+        Thread thread = new Thread(runnable, "BBS thumbnail cache IO-" + IO_THREAD_COUNTER.incrementAndGet());
 
         thread.setDaemon(true);
 
@@ -97,6 +121,7 @@ public class FormThumbnailCache
     private static boolean baking;
 
     private static long clearedVersion = -1L;
+    private static long lastFrameEpoch = -1L;
     private static long frameStartNs;
     private static int bakesThisFrame;
     private static String packSignature = "";
@@ -111,6 +136,21 @@ public class FormThumbnailCache
     }
 
 
+    /**
+     * Queues a targeted invalidation for all cached thumbnails that reference {@code link}
+     * (safe to call from any thread, including watchdog and async texture loaders).
+     */
+    public static void invalidateLink(Link link)
+    {
+        if (link == null)
+        {
+            return;
+        }
+
+        PENDING_LINK_INVALIDATIONS.add(link);
+    }
+
+
     public static boolean isBaking()
     {
         return baking;
@@ -119,10 +159,15 @@ public class FormThumbnailCache
 
     public static void beginFrame()
     {
-        frameStartNs = System.nanoTime();
-        bakesThisFrame = 0;
-
+        long epoch = RenderFrame.getEpoch();
         long version = GLOBAL_VERSION.get();
+
+        if (epoch != lastFrameEpoch)
+        {
+            lastFrameEpoch = epoch;
+            frameStartNs = System.nanoTime();
+            bakesThisFrame = 0;
+        }
 
         if (clearedVersion != version)
         {
@@ -131,6 +176,8 @@ public class FormThumbnailCache
             packSignature = readPackSignature();
         }
 
+        drainPendingLinkInvalidations();
+        drainReadyResolves();
         drainReadyDiskLoads();
     }
 
@@ -142,25 +189,11 @@ public class FormThumbnailCache
             return;
         }
 
-        FORM_SIGNATURES.remove(form);
+        FormCacheState state = FORM_STATES.remove(form);
 
-        if (SLOTS.isEmpty())
+        if (state != null && state.diskKey != null)
         {
-            return;
-        }
-
-        Iterator<Map.Entry<CacheKey, Slot>> iterator = SLOTS.entrySet().iterator();
-
-        while (iterator.hasNext())
-        {
-            Map.Entry<CacheKey, Slot> entry = iterator.next();
-            Form cached = entry.getKey().formRef.get();
-
-            if (cached == null || cached == form)
-            {
-                ALLOCATOR.release(entry.getValue().slotIndex);
-                iterator.remove();
-            }
+            evictSlotKey(state.diskKey);
         }
     }
 
@@ -169,9 +202,14 @@ public class FormThumbnailCache
     {
         SLOTS.clear();
         ALLOCATOR.reset();
-        FORM_SIGNATURES.clear();
+        FORM_STATES.clear();
+        LINK_INDEX.clear();
+        TRANSIENT_RETRY_AT.clear();
         DISK_MISSING.clear();
+        PENDING_RESOLVES.clear();
         PENDING_DISK_LOADS.clear();
+        PENDING_LINK_INVALIDATIONS.clear();
+        discardReadyResolves();
         discardReadyDiskLoads();
     }
 
@@ -289,6 +327,45 @@ public class FormThumbnailCache
     }
 
 
+    /**
+     * Returns {@code true} when at least one RGBA pixel has a non-zero alpha channel.
+     * Does not mutate the buffer's position or limit.
+     */
+    public static boolean hasVisiblePixels(ByteBuffer rgba, int pixelCount)
+    {
+        if (rgba == null || pixelCount <= 0)
+        {
+            return false;
+        }
+
+        int totalBytes = pixelCount * 4;
+
+        if (rgba.limit() < totalBytes)
+        {
+            return false;
+        }
+
+        for (int i = 3; i < totalBytes; i += 4)
+        {
+            if ((rgba.get(i) & 0xFF) != 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+
+    /**
+     * Returns {@code true} when a baked thumbnail capture is valid for disk persistence.
+     */
+    public static boolean shouldPersistCapture(boolean errorTextureBound, ByteBuffer rgba, int pixelCount)
+    {
+        return !errorTextureBound && hasVisiblePixels(rgba, pixelCount);
+    }
+
+
     public static CacheStats inspectCacheDirectory(File dir)
     {
         if (dir == null || !dir.isDirectory())
@@ -351,8 +428,9 @@ public class FormThumbnailCache
 
 
     /**
-     * Renders a cached thumbnail for {@code form} inside {@code [x, y, x+w, y+h]}, decoding from
-     * disk cache asynchronously or baking within the per-frame time budget on cache misses.
+     * Renders a cached thumbnail for {@code form} inside {@code [x, y, x+w, y+h]}.
+     * Returns {@code false} while resolving, loading from disk, awaiting async assets, or
+     * when the per-frame bake budget is exhausted so callers can draw a cheap 2D placeholder.
      */
     public static boolean render(UIContext context, Form form, int x, int y, int w, int h)
     {
@@ -361,13 +439,31 @@ public class FormThumbnailCache
             return false;
         }
 
+        drainPendingLinkInvalidations();
+
         int guiScale = Math.max(1, (int) Math.ceil(MinecraftClient.getInstance().getWindow().getScaleFactor()));
         int[] dims = fitSlotDimensions(w, h, guiScale, TILE_SIZE);
         int texW = dims[0];
         int texH = dims[1];
+        boolean diskEnabled = BBSSettings.thumbnailDiskCache != null && BBSSettings.thumbnailDiskCache.get();
 
-        CacheKey key = new CacheKey(form, w, h, texW, texH);
-        Slot slot = SLOTS.get(key);
+        FormCacheState state = FORM_STATES.get(form);
+
+        if (state == null || state.texW != texW || state.texH != texH || state.globalVersion != clearedVersion)
+        {
+            queueResolve(form, texW, texH, diskEnabled);
+
+            return false;
+        }
+
+        String diskKey = state.diskKey;
+
+        if (diskKey == null)
+        {
+            return false;
+        }
+
+        Slot slot = SLOTS.get(diskKey);
 
         if (slot != null)
         {
@@ -376,26 +472,23 @@ public class FormThumbnailCache
             return true;
         }
 
-        boolean diskEnabled = BBSSettings.thumbnailDiskCache != null && BBSSettings.thumbnailDiskCache.get();
-        String diskKey = diskEnabled ? getOrComputeDiskKey(form, texW, texH) : null;
-
-        if (diskKey != null && !DISK_MISSING.contains(diskKey))
+        if (PENDING_DISK_LOADS.contains(diskKey))
         {
-            if (PENDING_DISK_LOADS.contains(diskKey))
-            {
-                return true;
-            }
+            return false;
+        }
 
-            File pngFile = new File(BBSMod.getThumbnailCacheFolder(), diskKey + ".png");
+        Long retryAt = TRANSIENT_RETRY_AT.get(diskKey);
 
-            if (pngFile.isFile())
-            {
-                queueDiskLoad(key, diskKey, pngFile, texW, texH);
+        if (retryAt != null && System.nanoTime() < retryAt)
+        {
+            return false;
+        }
 
-                return true;
-            }
+        if (diskEnabled && !DISK_MISSING.contains(diskKey) && retryAt == null)
+        {
+            queueDiskLoad(diskKey, texW, texH);
 
-            DISK_MISSING.add(diskKey);
+            return false;
         }
 
         if (!isFormReady(form, 0))
@@ -405,37 +498,123 @@ public class FormThumbnailCache
 
         if (bakesThisFrame > 0 && System.nanoTime() - frameStartNs >= BAKE_BUDGET_NS)
         {
-            return true;
+            return false;
         }
 
-        slot = allocateSlot(texW, texH);
+        slot = allocateSlot(diskKey, texW, texH);
 
         if (slot == null)
         {
             return false;
         }
 
-        bakeSlot(context, form, slot, w, h, diskKey);
-        SLOTS.put(key, slot);
         bakesThisFrame += 1;
 
+        boolean valid = bakeSlot(context, form, slot, w, h, diskKey, diskEnabled);
+
+        if (!valid)
+        {
+            ALLOCATOR.release(slot.slotIndex);
+            TRANSIENT_RETRY_AT.put(diskKey, System.nanoTime() + TRANSIENT_RETRY_NS);
+
+            return false;
+        }
+
+        TRANSIENT_RETRY_AT.remove(diskKey);
+        SLOTS.put(diskKey, slot);
         drawSlot(context, slot, x, y, w, h);
 
         return true;
     }
 
 
-    private static Slot allocateSlot(int texW, int texH)
+    private static void evictSlotKey(String diskKey)
+    {
+        Slot removed = SLOTS.remove(diskKey);
+
+        if (removed != null)
+        {
+            ALLOCATOR.release(removed.slotIndex);
+        }
+
+        LINK_INDEX.removeKey(diskKey);
+        TRANSIENT_RETRY_AT.remove(diskKey);
+        DISK_MISSING.remove(diskKey);
+    }
+
+
+    private static void drainPendingLinkInvalidations()
+    {
+        if (PENDING_LINK_INVALIDATIONS.isEmpty())
+        {
+            return;
+        }
+
+        Set<String> affectedKeys = new HashSet<>();
+
+        while (!PENDING_LINK_INVALIDATIONS.isEmpty())
+        {
+            Link link = PENDING_LINK_INVALIDATIONS.poll();
+
+            if (link == null)
+            {
+                break;
+            }
+
+            Set<String> keys = LINK_INDEX.removeLink(link);
+
+            if (keys != null)
+            {
+                affectedKeys.addAll(keys);
+            }
+        }
+
+        if (affectedKeys.isEmpty())
+        {
+            return;
+        }
+
+        for (String key : affectedKeys)
+        {
+            Slot removed = SLOTS.remove(key);
+
+            if (removed != null)
+            {
+                ALLOCATOR.release(removed.slotIndex);
+            }
+
+            TRANSIENT_RETRY_AT.remove(key);
+            DISK_MISSING.remove(key);
+        }
+
+        Iterator<Map.Entry<Form, FormCacheState>> iterator = FORM_STATES.entrySet().iterator();
+
+        while (iterator.hasNext())
+        {
+            Map.Entry<Form, FormCacheState> entry = iterator.next();
+
+            if (affectedKeys.contains(entry.getValue().diskKey))
+            {
+                iterator.remove();
+            }
+        }
+    }
+
+
+    private static Slot allocateSlot(String diskKey, int texW, int texH)
     {
         int slotIndex = ALLOCATOR.acquire();
 
         if (slotIndex < 0)
         {
-            Iterator<Map.Entry<CacheKey, Slot>> eldest = SLOTS.entrySet().iterator();
+            Iterator<Map.Entry<String, Slot>> eldest = SLOTS.entrySet().iterator();
 
             if (eldest.hasNext())
             {
-                slotIndex = eldest.next().getValue().slotIndex;
+                Map.Entry<String, Slot> entry = eldest.next();
+
+                slotIndex = entry.getValue().slotIndex;
+                TRANSIENT_RETRY_AT.remove(entry.getKey());
                 eldest.remove();
             }
         }
@@ -449,6 +628,150 @@ public class FormThumbnailCache
         int row = slotIndex / GRID_COLS;
 
         return new Slot(slotIndex, col * TILE_SIZE, row * TILE_SIZE, texW, texH);
+    }
+
+
+    private static void queueResolve(Form form, int texW, int texH, boolean diskEnabled)
+    {
+        ResolveKey resolveKey = new ResolveKey(form, texW, texH);
+
+        if (!PENDING_RESOLVES.add(resolveKey))
+        {
+            return;
+        }
+
+        long epoch = DISK_EPOCH.get();
+        long globalVersion = clearedVersion;
+        String currentPack = packSignature;
+        File cacheDir = BBSMod.getThumbnailCacheFolder();
+
+        IO_EXECUTOR.submit(() ->
+        {
+            Pixels decoded = null;
+            String diskKey = null;
+            Set<Link> links = new HashSet<>();
+            boolean diskMissing = true;
+
+            try
+            {
+                if (epoch != DISK_EPOCH.get() || globalVersion != GLOBAL_VERSION.get())
+                {
+                    return;
+                }
+
+                BaseType data = FormUtils.toData(form);
+
+                if (data == null)
+                {
+                    return;
+                }
+
+                StringBuilder sb = new StringBuilder();
+
+                sb.append(DataToString.toString(data, false));
+                sb.append('|').append(currentPack);
+                collectAssetStampsAndLinks(form, sb, links, 0);
+
+                diskKey = hashKey(sb.toString()) + "_" + texW + "x" + texH;
+
+                if (diskEnabled && !DISK_MISSING.contains(diskKey))
+                {
+                    File pngFile = new File(cacheDir, diskKey + ".png");
+
+                    if (pngFile.isFile())
+                    {
+                        decoded = decodePngFile(pngFile, texW, texH, epoch);
+                        diskMissing = decoded == null;
+                    }
+                }
+
+                if (epoch == DISK_EPOCH.get() && globalVersion == GLOBAL_VERSION.get())
+                {
+                    READY_RESOLVES.add(new ResolvedThumbnail(form, texW, texH, epoch, globalVersion, diskKey, links, decoded, diskMissing));
+                    decoded = null;
+                }
+            }
+            catch (Exception ignored)
+            {}
+            finally
+            {
+                if (decoded != null)
+                {
+                    decoded.delete();
+                }
+
+                PENDING_RESOLVES.remove(resolveKey);
+            }
+        });
+    }
+
+
+    private static void drainReadyResolves()
+    {
+        if (READY_RESOLVES.isEmpty())
+        {
+            return;
+        }
+
+        int uploads = 0;
+
+        while (!READY_RESOLVES.isEmpty())
+        {
+            ResolvedThumbnail resolved = READY_RESOLVES.peek();
+
+            if (resolved == null)
+            {
+                break;
+            }
+
+            if (resolved.pixels != null && uploads > 0 && System.nanoTime() - frameStartNs >= BAKE_BUDGET_NS)
+            {
+                break;
+            }
+
+            READY_RESOLVES.poll();
+
+            try
+            {
+                if (resolved.epoch != DISK_EPOCH.get() || resolved.globalVersion != clearedVersion)
+                {
+                    continue;
+                }
+
+                FORM_STATES.put(resolved.form, new FormCacheState(resolved.diskKey, resolved.texW, resolved.texH, resolved.globalVersion));
+                LINK_INDEX.register(resolved.diskKey, resolved.links);
+
+                if (resolved.diskMissing)
+                {
+                    DISK_MISSING.add(resolved.diskKey);
+                }
+                else
+                {
+                    DISK_MISSING.remove(resolved.diskKey);
+                }
+
+                if (resolved.pixels != null && !SLOTS.containsKey(resolved.diskKey) && ensureFramebuffer())
+                {
+                    Slot slot = allocateSlot(resolved.diskKey, resolved.texW, resolved.texH);
+
+                    if (slot != null)
+                    {
+                        atlasTexture.bind();
+                        atlasTexture.uploadSubTexture(slot.x, slot.y, resolved.texW, resolved.texH, 0, 0, resolved.texW, resolved.pixels.getBuffer());
+                        SLOTS.put(resolved.diskKey, slot);
+                        TRANSIENT_RETRY_AT.remove(resolved.diskKey);
+                        uploads += 1;
+                    }
+                }
+            }
+            finally
+            {
+                if (resolved.pixels != null)
+                {
+                    resolved.pixels.delete();
+                }
+            }
+        }
     }
 
 
@@ -477,17 +800,12 @@ public class FormThumbnailCache
 
             try
             {
-                if (decoded.epoch != DISK_EPOCH.get() || decoded.key.formRef.get() == null)
+                if (decoded.epoch != DISK_EPOCH.get() || SLOTS.containsKey(decoded.diskKey))
                 {
                     continue;
                 }
 
-                if (SLOTS.containsKey(decoded.key))
-                {
-                    continue;
-                }
-
-                Slot slot = allocateSlot(decoded.texW, decoded.texH);
+                Slot slot = allocateSlot(decoded.diskKey, decoded.texW, decoded.texH);
 
                 if (slot == null)
                 {
@@ -496,12 +814,27 @@ public class FormThumbnailCache
 
                 atlasTexture.bind();
                 atlasTexture.uploadSubTexture(slot.x, slot.y, decoded.texW, decoded.texH, 0, 0, decoded.texW, decoded.pixels.getBuffer());
-                SLOTS.put(decoded.key, slot);
+                SLOTS.put(decoded.diskKey, slot);
+                TRANSIENT_RETRY_AT.remove(decoded.diskKey);
                 uploads += 1;
             }
             finally
             {
                 decoded.pixels.delete();
+            }
+        }
+    }
+
+
+    private static void discardReadyResolves()
+    {
+        while (!READY_RESOLVES.isEmpty())
+        {
+            ResolvedThumbnail resolved = READY_RESOLVES.poll();
+
+            if (resolved != null && resolved.pixels != null)
+            {
+                resolved.pixels.delete();
             }
         }
     }
@@ -521,7 +854,49 @@ public class FormThumbnailCache
     }
 
 
-    private static void queueDiskLoad(CacheKey key, String diskKey, File pngFile, int texW, int texH)
+    private static Pixels decodePngFile(File pngFile, int texW, int texH, long epoch)
+    {
+        Pixels pixels = null;
+
+        try
+        {
+            if (epoch != DISK_EPOCH.get() || !pngFile.isFile())
+            {
+                return null;
+            }
+
+            try (InputStream stream = new FileInputStream(pngFile))
+            {
+                pixels = Pixels.fromPNGStream(stream);
+            }
+
+            if (pixels != null && pixels.bits == 4 && pixels.width == texW && pixels.height == texH && epoch == DISK_EPOCH.get())
+            {
+                flipRows(pixels.getBuffer(), pixels.width * 4, pixels.height);
+                pixels.rewindBuffer();
+
+                Pixels result = pixels;
+
+                pixels = null;
+
+                return result;
+            }
+        }
+        catch (Exception ignored)
+        {}
+        finally
+        {
+            if (pixels != null)
+            {
+                pixels.delete();
+            }
+        }
+
+        return null;
+    }
+
+
+    private static void queueDiskLoad(String diskKey, int texW, int texH)
     {
         if (!PENDING_DISK_LOADS.add(diskKey))
         {
@@ -529,6 +904,7 @@ public class FormThumbnailCache
         }
 
         long epoch = DISK_EPOCH.get();
+        File pngFile = new File(BBSMod.getThumbnailCacheFolder(), diskKey + ".png");
 
         IO_EXECUTOR.submit(() ->
         {
@@ -536,23 +912,11 @@ public class FormThumbnailCache
 
             try
             {
-                if (epoch != DISK_EPOCH.get() || !pngFile.isFile())
-                {
-                    DISK_MISSING.add(diskKey);
+                pixels = decodePngFile(pngFile, texW, texH, epoch);
 
-                    return;
-                }
-
-                try (InputStream stream = new FileInputStream(pngFile))
+                if (pixels != null && epoch == DISK_EPOCH.get())
                 {
-                    pixels = Pixels.fromPNGStream(stream);
-                }
-
-                if (pixels != null && pixels.bits == 4 && pixels.width == texW && pixels.height == texH && epoch == DISK_EPOCH.get())
-                {
-                    flipRows(pixels.getBuffer(), pixels.width * 4, pixels.height);
-                    pixels.rewindBuffer();
-                    READY_DISK_LOADS.add(new DecodedThumbnail(key, texW, texH, epoch, pixels));
+                    READY_DISK_LOADS.add(new DecodedThumbnail(diskKey, texW, texH, epoch, pixels));
                     pixels = null;
                 }
                 else
@@ -625,35 +989,9 @@ public class FormThumbnailCache
     }
 
 
-    private static String getOrComputeDiskKey(Form form, int texW, int texH)
+    private static void collectAssetStampsAndLinks(Form form, StringBuilder sb, Set<Link> links, int depth)
     {
-        String signature = FORM_SIGNATURES.get(form);
-
-        if (signature == null)
-        {
-            BaseType data = FormUtils.toData(form);
-
-            if (data == null)
-            {
-                return null;
-            }
-
-            StringBuilder sb = new StringBuilder();
-
-            sb.append(DataToString.toString(data, false));
-            sb.append('|').append(packSignature);
-            collectAssetStamps(form, sb, 0);
-            signature = hashKey(sb.toString());
-            FORM_SIGNATURES.put(form, signature);
-        }
-
-        return signature + "_" + texW + "x" + texH;
-    }
-
-
-    private static void collectAssetStamps(Form form, StringBuilder sb, int depth)
-    {
-        if (depth > 8 || form == null)
+        if (depth > MAX_DEPTH || form == null)
         {
             return;
         }
@@ -691,11 +1029,15 @@ public class FormThumbnailCache
         {
             if (value instanceof ValueLink valueLink && valueLink.get() != null)
             {
-                File file = BBSMod.getProvider().getFile(valueLink.get());
+                Link link = valueLink.get();
+
+                collectLinkReferences(link, links, 0);
+
+                File file = BBSMod.getProvider().getFile(link);
 
                 if (file != null)
                 {
-                    sb.append('|').append(valueLink.get().toString()).append(':').append(file.lastModified());
+                    sb.append('|').append(link.toString()).append(':').append(file.lastModified());
                 }
             }
         }
@@ -706,7 +1048,29 @@ public class FormThumbnailCache
 
             if (child != null)
             {
-                collectAssetStamps(child, sb, depth + 1);
+                collectAssetStampsAndLinks(child, sb, links, depth + 1);
+            }
+        }
+    }
+
+
+    private static void collectLinkReferences(Link link, Set<Link> links, int depth)
+    {
+        if (link == null || depth > MAX_DEPTH)
+        {
+            return;
+        }
+
+        links.add(link);
+
+        if (link instanceof MultiLink multi)
+        {
+            for (FilteredLink child : multi.children)
+            {
+                if (child != null && child.path != null)
+                {
+                    collectLinkReferences(child.path, links, depth + 1);
+                }
             }
         }
     }
@@ -747,7 +1111,7 @@ public class FormThumbnailCache
     }
 
 
-    private static void bakeSlot(UIContext context, Form form, Slot slot, int w, int h, String diskKey)
+    private static boolean bakeSlot(UIContext context, Form form, Slot slot, int w, int h, String diskKey, boolean diskEnabled)
     {
         context.batcher.flush();
 
@@ -776,6 +1140,7 @@ public class FormThumbnailCache
 
         Matrix4fStack renderStack = RenderSystem.getModelViewStack();
         MatrixStack guiStack = context.batcher.getContext().getMatrices();
+        TextureManager textures = BBSModClient.getTextures();
 
         framebuffer.bind();
         RenderSystem.viewport(slot.x, slot.y, slot.w, slot.h);
@@ -797,24 +1162,46 @@ public class FormThumbnailCache
         RenderSystem.enableBlend();
 
         baking = true;
+        textures.resetErrorBound();
 
         try
         {
             FormUtilsClient.renderPreview(form, context, 0, 0, w, h);
             context.batcher.flush();
 
-            if (diskKey != null)
+            boolean errorBound = textures.wasErrorBound();
+
+            if (errorBound)
             {
-                ByteBuffer raw = MemoryUtil.memAlloc(slot.w * slot.h * 4);
+                return false;
+            }
 
-                GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 1);
-                GL11.glPixelStorei(GL11.GL_PACK_ROW_LENGTH, 0);
-                GL11.glPixelStorei(GL11.GL_PACK_SKIP_PIXELS, 0);
-                GL11.glPixelStorei(GL11.GL_PACK_SKIP_ROWS, 0);
-                GL11.glReadPixels(slot.x, slot.y, slot.w, slot.h, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, raw);
+            int pixelCount = slot.w * slot.h;
+            ByteBuffer raw = MemoryUtil.memAlloc(pixelCount * 4);
 
+            GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 1);
+            GL11.glPixelStorei(GL11.GL_PACK_ROW_LENGTH, 0);
+            GL11.glPixelStorei(GL11.GL_PACK_SKIP_PIXELS, 0);
+            GL11.glPixelStorei(GL11.GL_PACK_SKIP_ROWS, 0);
+            GL11.glReadPixels(slot.x, slot.y, slot.w, slot.h, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, raw);
+
+            if (!shouldPersistCapture(errorBound, raw, pixelCount))
+            {
+                MemoryUtil.memFree(raw);
+
+                return false;
+            }
+
+            if (diskEnabled && diskKey != null)
+            {
                 queueDiskSave(diskKey, new Pixels(raw, slot.w, slot.h));
             }
+            else
+            {
+                MemoryUtil.memFree(raw);
+            }
+
+            return true;
         }
         finally
         {
@@ -920,7 +1307,7 @@ public class FormThumbnailCache
 
     private static boolean isFormReady(Form form, int depth)
     {
-        if (depth > 8 || form == null)
+        if (depth > MAX_DEPTH || form == null)
         {
             return true;
         }
@@ -935,6 +1322,24 @@ public class FormThumbnailCache
             }
         }
 
+        if (form instanceof VideoForm videoForm)
+        {
+            FormRenderer renderer = FormUtilsClient.getRenderer(videoForm);
+
+            if (renderer instanceof VideoFormRenderer videoRenderer && !videoRenderer.isPreviewReady())
+            {
+                return false;
+            }
+        }
+
+        for (BaseValue value : form.getAll())
+        {
+            if (value instanceof ValueLink valueLink && !isLinkReady(valueLink.get(), 0))
+            {
+                return false;
+            }
+        }
+
         for (BodyPart part : form.parts.getAllTyped())
         {
             Form child = part.getForm();
@@ -942,6 +1347,38 @@ public class FormThumbnailCache
             if (child != null && !isFormReady(child, depth + 1))
             {
                 return false;
+            }
+        }
+
+        return true;
+    }
+
+
+    private static boolean isLinkReady(Link link, int depth)
+    {
+        if (link == null || depth > MAX_DEPTH)
+        {
+            return true;
+        }
+
+        if (PlayerSkins.isPending(link))
+        {
+            return false;
+        }
+
+        if (link instanceof MultiLink multi)
+        {
+            if (MultiLinkThread.isPending(multi))
+            {
+                return false;
+            }
+
+            for (FilteredLink child : multi.children)
+            {
+                if (child != null && !isLinkReady(child.path, depth + 1))
+                {
+                    return false;
+                }
             }
         }
 
@@ -1006,6 +1443,134 @@ public class FormThumbnailCache
     }
 
 
+    /**
+     * Pure-Java reverse index between content disk keys and referenced texture links.
+     */
+    public static class LinkIndex
+    {
+        private final Map<Link, Set<String>> linkToKeys = new HashMap<>();
+        private final Map<String, Set<Link>> keyToLinks = new HashMap<>();
+
+
+        public void register(String diskKey, Set<Link> links)
+        {
+            if (diskKey == null)
+            {
+                return;
+            }
+
+            this.removeKey(diskKey);
+
+            if (links == null || links.isEmpty())
+            {
+                return;
+            }
+
+            Set<Link> copy = new HashSet<>(links);
+
+            this.keyToLinks.put(diskKey, copy);
+
+            for (Link link : copy)
+            {
+                if (link != null)
+                {
+                    this.linkToKeys.computeIfAbsent(link, (ignored) -> new HashSet<>()).add(diskKey);
+                }
+            }
+        }
+
+
+        public Set<String> removeLink(Link link)
+        {
+            Set<String> keys = this.linkToKeys.remove(link);
+
+            if (keys == null || keys.isEmpty())
+            {
+                return Collections.emptySet();
+            }
+
+            Set<String> affected = new HashSet<>(keys);
+
+            for (String key : affected)
+            {
+                Set<Link> links = this.keyToLinks.remove(key);
+
+                if (links == null)
+                {
+                    continue;
+                }
+
+                for (Link other : links)
+                {
+                    if (other.equals(link))
+                    {
+                        continue;
+                    }
+
+                    Set<String> otherKeys = this.linkToKeys.get(other);
+
+                    if (otherKeys != null)
+                    {
+                        otherKeys.remove(key);
+
+                        if (otherKeys.isEmpty())
+                        {
+                            this.linkToKeys.remove(other);
+                        }
+                    }
+                }
+            }
+
+            return affected;
+        }
+
+
+        public void removeKey(String diskKey)
+        {
+            Set<Link> links = this.keyToLinks.remove(diskKey);
+
+            if (links == null)
+            {
+                return;
+            }
+
+            for (Link link : links)
+            {
+                Set<String> keys = this.linkToKeys.get(link);
+
+                if (keys != null)
+                {
+                    keys.remove(diskKey);
+
+                    if (keys.isEmpty())
+                    {
+                        this.linkToKeys.remove(link);
+                    }
+                }
+            }
+        }
+
+
+        public void clear()
+        {
+            this.linkToKeys.clear();
+            this.keyToLinks.clear();
+        }
+
+
+        public int size()
+        {
+            return this.keyToLinks.size();
+        }
+
+
+        public boolean containsKey(String diskKey)
+        {
+            return this.keyToLinks.containsKey(diskKey);
+        }
+    }
+
+
     public static class CacheStats
     {
         public final int count;
@@ -1020,22 +1585,36 @@ public class FormThumbnailCache
     }
 
 
-    private static class CacheKey
+    private static class FormCacheState
     {
-        private final WeakReference<Form> formRef;
+        private final String diskKey;
+        private final int texW;
+        private final int texH;
+        private final long globalVersion;
+
+
+        public FormCacheState(String diskKey, int texW, int texH, long globalVersion)
+        {
+            this.diskKey = diskKey;
+            this.texW = texW;
+            this.texH = texH;
+            this.globalVersion = globalVersion;
+        }
+    }
+
+
+    private static class ResolveKey
+    {
+        private final Form form;
         private final int identityHash;
-        private final int cellW;
-        private final int cellH;
         private final int texW;
         private final int texH;
 
 
-        public CacheKey(Form form, int cellW, int cellH, int texW, int texH)
+        public ResolveKey(Form form, int texW, int texH)
         {
-            this.formRef = new WeakReference<>(form);
+            this.form = form;
             this.identityHash = System.identityHashCode(form);
-            this.cellW = cellW;
-            this.cellH = cellH;
             this.texW = texW;
             this.texH = texH;
         }
@@ -1046,8 +1625,6 @@ public class FormThumbnailCache
         {
             int result = this.identityHash;
 
-            result = 31 * result + this.cellW;
-            result = 31 * result + this.cellH;
             result = 31 * result + this.texW;
             result = 31 * result + this.texH;
 
@@ -1063,17 +1640,12 @@ public class FormThumbnailCache
                 return true;
             }
 
-            if (!(obj instanceof CacheKey other))
+            if (!(obj instanceof ResolveKey other))
             {
                 return false;
             }
 
-            Form a = this.formRef.get();
-            Form b = other.formRef.get();
-
-            return a != null && a == b
-                && this.cellW == other.cellW
-                && this.cellH == other.cellH
+            return this.form == other.form
                 && this.texW == other.texW
                 && this.texH == other.texH;
         }
@@ -1100,18 +1672,46 @@ public class FormThumbnailCache
     }
 
 
+    private static class ResolvedThumbnail
+    {
+        private final Form form;
+        private final int texW;
+        private final int texH;
+        private final long epoch;
+        private final long globalVersion;
+        private final String diskKey;
+        private final Set<Link> links;
+        private final Pixels pixels;
+        private final boolean diskMissing;
+
+
+        public ResolvedThumbnail(Form form, int texW, int texH, long epoch, long globalVersion, String diskKey, Set<Link> links, Pixels pixels, boolean diskMissing)
+        {
+            this.form = form;
+            this.texW = texW;
+            this.texH = texH;
+            this.epoch = epoch;
+            this.globalVersion = globalVersion;
+            this.diskKey = diskKey;
+            this.links = links;
+            this.pixels = pixels;
+            this.diskMissing = diskMissing;
+        }
+    }
+
+
     private static class DecodedThumbnail
     {
-        private final CacheKey key;
+        private final String diskKey;
         private final int texW;
         private final int texH;
         private final long epoch;
         private final Pixels pixels;
 
 
-        public DecodedThumbnail(CacheKey key, int texW, int texH, long epoch, Pixels pixels)
+        public DecodedThumbnail(String diskKey, int texW, int texH, long epoch, Pixels pixels)
         {
-            this.key = key;
+            this.diskKey = diskKey;
             this.texW = texW;
             this.texH = texH;
             this.epoch = epoch;

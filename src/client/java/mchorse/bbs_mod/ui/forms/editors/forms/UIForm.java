@@ -14,6 +14,7 @@ import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.FormRenderer;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
+import mchorse.bbs_mod.forms.renderers.utils.RenderFrame;
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.ui.Keys;
 import mchorse.bbs_mod.ui.UIKeys;
@@ -169,7 +170,7 @@ public abstract class UIForm <T extends Form> extends UIPanelBase<UIFormPanel<T>
             return Matrices.EMPTY_4F;
         }
 
-        MatrixCache map = renderer.collectMatrices(this.editor.renderer.getTargetEntity(), transition);
+        MatrixCache map = RenderFrame.collect(root, this.editor.renderer.getTargetEntity(), transition);
         Matrix4f matrix = space.placesOnOwnFrame() ? map.get(path).matrix() : map.get(path).origin();
 
         return matrix == null ? Matrices.EMPTY_4F : matrix;
@@ -190,7 +191,7 @@ public abstract class UIForm <T extends Form> extends UIPanelBase<UIFormPanel<T>
             return null;
         }
 
-        return renderer.collectMatrices(this.editor.renderer.getTargetEntity(), transition).get(path).evaluatedRotation();
+        return RenderFrame.collect(root, this.editor.renderer.getTargetEntity(), transition).get(path).evaluatedRotation();
     }
 
     protected void registerDefaultPanels()

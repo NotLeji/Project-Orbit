@@ -23,6 +23,8 @@ import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.dashboard.panels.UIDashboardPanel;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.forms.UIFormPalette;
+import mchorse.bbs_mod.ui.framework.UIBaseMenu;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.ui.perf.UIWorldSkip;
 import mchorse.bbs_mod.utils.colors.Colors;
@@ -331,7 +333,24 @@ public class GameRendererMixin
             return false;
         }
 
-        if (!Boolean.TRUE.equals(BBSSettings.uiWorldSkip.get()) || !(UIScreen.getCurrentMenu() instanceof UIDashboard dashboard))
+        if (!Boolean.TRUE.equals(BBSSettings.uiWorldSkip.get()))
+        {
+            return false;
+        }
+
+        UIBaseMenu menu = UIScreen.getCurrentMenu();
+
+        if (menu == null)
+        {
+            return false;
+        }
+
+        if (UIFormPalette.hasOpaqueCovering(menu.getRoot(), menu.width, menu.height))
+        {
+            return true;
+        }
+
+        if (!(menu instanceof UIDashboard dashboard))
         {
             return false;
         }
