@@ -90,7 +90,7 @@ public class FormCellRenderer
 
         int pad = Math.max(2, Math.min(w, h) / 8);
 
-        context.batcher.box(x + pad, y + pad, x + w - pad, y + h - pad, Colors.A12 | Colors.WHITE);
+        context.batcher.box(x + pad, y + pad, x + w - pad, y + h - pad, Colors.mulA(Colors.WHITE, 0.08F));
 
         Icon icon = form.getIcon();
 
@@ -98,7 +98,7 @@ public class FormCellRenderer
         {
             int size = Math.max(8, Math.min(24, Math.min(w, h) / 2));
 
-            context.batcher.scaledIcon(icon, Colors.A50 | Colors.WHITE, x + (w - size) / 2, y + (h - size) / 2, size);
+            context.batcher.scaledIcon(icon, Colors.mulA(Colors.WHITE, 0.45F), x + (w - size) / 2, y + (h - size) / 2, size);
         }
     }
 

@@ -153,7 +153,7 @@ public class UIForms extends UIList<UIForms.FormEntry>
 
                 if (icon != null)
                 {
-                    context.batcher.scaledIcon(icon, Colors.A50 | Colors.WHITE, x + 12, y + 12, 16);
+                    context.batcher.scaledIcon(icon, Colors.mulA(Colors.WHITE, 0.45F), x + 12, y + 12, 16);
                 }
             }
 

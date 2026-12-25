@@ -11,6 +11,7 @@ import mchorse.bbs_mod.camera.controller.PlayCameraController;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.PixelArt;
 import mchorse.bbs_mod.client.PreviewSnap;
+import mchorse.bbs_mod.forms.renderers.utils.RenderFrame;
 import mchorse.bbs_mod.mcp.vision.McpCameraPose;
 import mchorse.bbs_mod.mcp.vision.McpVisionRenderer;
 import mchorse.bbs_mod.pov.camera.CameraShakeApplier;
@@ -308,6 +309,8 @@ public class GameRendererMixin
         {
             if (bbs$skipWorld())
             {
+                RenderFrame.nextFrame();
+
                 return;
             }
         }
