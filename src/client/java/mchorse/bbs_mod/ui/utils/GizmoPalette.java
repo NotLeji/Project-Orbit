@@ -7,7 +7,7 @@ import mchorse.bbs_mod.utils.colors.Colors;
 
 /**
  * Central color resolver for gizmo handles, planar squares, rotation rings,
- * hover highlights, and subtle directional face shading.
+ * and hover highlights.
  */
 public final class GizmoPalette
 {
@@ -37,10 +37,6 @@ public final class GizmoPalette
         0xFFFFFFFF,
         0xFFFFFF00
     };
-
-    private static final float LIGHT_X = 0.42F;
-    private static final float LIGHT_Y = 0.78F;
-    private static final float LIGHT_Z = 0.46F;
 
 
     /**
@@ -100,15 +96,6 @@ public final class GizmoPalette
 
 
     /**
-     * Returns the solid border color for a planar handle square.
-     */
-    public static int planeBorderColor(Axis normalAxis)
-    {
-        return Colors.setA(axisColor(normalAxis), 0.95F);
-    }
-
-
-    /**
      * Returns the hover highlight ARGB color for the active palette.
      */
     public static int hoverColor()
@@ -133,17 +120,6 @@ public final class GizmoPalette
         }
 
         return argb;
-    }
-
-
-    /**
-     * Computes a subtle directional shading multiplier for a unit face normal.
-     */
-    public static float shadeFactor(float nx, float ny, float nz)
-    {
-        float dot = nx * LIGHT_X + ny * LIGHT_Y + nz * LIGHT_Z;
-
-        return 0.78F + (dot * 0.5F + 0.5F) * 0.27F;
     }
 
 

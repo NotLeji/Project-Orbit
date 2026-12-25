@@ -37,6 +37,7 @@ import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.keyframes.factories.IKeyframeFactory;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -85,7 +86,7 @@ public class BbsCommonTools
     {
         registry.register(new McpTool(
             "bbs_film",
-            "Manage BBS projects (legacy alias: film), project lifecycle, timeline markers, and character categories (list, get, summary, create, save, duplicate, rename, delete, open, close, markers_list, marker_set, marker_remove, categories_list, category_set).",
+            "Manage BBS projects (legacy alias: film), project lifecycle, timeline markers, character categories, and per-project external media links (list, get, summary, create, save, duplicate, rename, delete, open, close, markers_list, marker_set, marker_remove, categories_list, category_set, media_list, media_add).",
             true,
             filmSchema(),
             (args) -> McpProtocol.textResult(McpDispatcher.runOnMain(() -> handleFilm(args)).toString())
@@ -233,6 +234,8 @@ public class BbsCommonTools
             case "marker_remove" -> removeMarker(McpToolHelpers.resolveFilm(args), args);
             case "categories_list" -> listCategories(McpToolHelpers.resolveFilm(args));
             case "category_set" -> setCategory(McpToolHelpers.resolveFilm(args), args);
+            case "media_list" -> listMedia(McpToolHelpers.resolveFilm(args));
+            case "media_add" -> addMedia(McpToolHelpers.resolveFilm(args), args);
             default -> throw new IllegalArgumentException("Unknown bbs_film action: " + action);
         };
     }
@@ -579,6 +582,50 @@ public class BbsCommonTools
 
         JsonObject out = new JsonObject();
         out.addProperty("path", category.path.get());
+        out.addProperty("saved", saved);
+
+        return out;
+    }
+
+
+    private static JsonObject listMedia(Project film)
+    {
+        List<Link> links = film.getMediaLinks();
+        JsonArray arr = new JsonArray();
+
+        for (Link link : links)
+        {
+            arr.add(link.toString());
+        }
+
+        JsonObject out = new JsonObject();
+
+        out.addProperty("id", film.getId());
+        out.addProperty("count", links.size());
+        out.add("media", arr);
+
+        return out;
+    }
+
+
+    private static JsonObject addMedia(Project film, JsonObject args)
+    {
+        String raw = MinecraftServerTools.requireString(args, "link").trim();
+        Link link = raw.contains(":") ? Link.create(raw) : Link.file(new File(raw));
+
+        if (link == null)
+        {
+            throw new IllegalArgumentException("Invalid media link: " + raw);
+        }
+
+        film.addMediaLink(link);
+
+        boolean saved = McpToolHelpers.saveFilm(film.getId(), film);
+        JsonObject out = new JsonObject();
+
+        out.addProperty("id", film.getId());
+        out.addProperty("link", link.toString());
+        out.addProperty("count", film.getMediaLinks().size());
         out.addProperty("saved", saved);
 
         return out;
@@ -1141,8 +1188,8 @@ public class BbsCommonTools
     private static JsonObject filmSchema()
     {
         return MinecraftServerTools.schema(new String[] {"action"},
-            "action", "string", "list | get | summary | create | save | duplicate | rename | delete | open | close | markers_list | marker_set | marker_remove | categories_list | category_set",
-            "id", "string", "Film ID (falls back to open film for get/summary/markers/categories)",
+            "action", "string", "list | get | summary | create | save | duplicate | rename | delete | open | close | markers_list | marker_set | marker_remove | categories_list | category_set | media_list | media_add",
+            "id", "string", "Film ID (falls back to open film for get/summary/markers/categories/media)",
             "newId", "string", "Target ID (duplicate/rename)",
             "data", "string", "Serialized BBS MapType SNBT/JSON string (save)",
             "openUi", "boolean", "Also open in client dashboard UI if mcpAllowUserControl=true (create/open)",
@@ -1151,7 +1198,8 @@ public class BbsCommonTools
             "title", "string", "Marker title (marker_set)",
             "color", "string", "Hex #RRGGBB color (marker_set/category_set)",
             "category", "string", "Replay category folder path (category_set)",
-            "expanded", "boolean", "Category expanded state (category_set)"
+            "expanded", "boolean", "Category expanded state (category_set)",
+            "link", "string", "External file: link or file path to register on the project (media_add)"
         );
     }
 
