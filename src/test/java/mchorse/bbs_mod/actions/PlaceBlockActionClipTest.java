@@ -4,6 +4,7 @@ import mchorse.bbs_mod.actions.types.blocks.PlaceBlockActionClip;
 import mchorse.bbs_mod.data.types.MapType;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtList;
+import net.minecraft.nbt.NbtString;
 
 /**
  * Headless checks for {@link PlaceBlockActionClip} block-entity NBT encoding, decoding, and serialization helpers.
@@ -100,10 +101,10 @@ public class PlaceBlockActionClipTest
         NbtCompound frontText = new NbtCompound();
         NbtList messages = new NbtList();
 
-        messages.add(net.minecraft.nbt.NbtString.of("{\"text\":\"Hello\"}"));
-        messages.add(net.minecraft.nbt.NbtString.of("{\"text\":\"World\"}"));
-        messages.add(net.minecraft.nbt.NbtString.of("{\"text\":\"\"}"));
-        messages.add(net.minecraft.nbt.NbtString.of("{\"text\":\"\"}"));
+        messages.add(NbtString.of("{\"text\":\"Hello\"}"));
+        messages.add(NbtString.of("{\"text\":\"World\"}"));
+        messages.add(NbtString.of("{\"text\":\"\"}"));
+        messages.add(NbtString.of("{\"text\":\"\"}"));
         frontText.put("messages", messages);
         nbt.putString("id", "minecraft:sign");
         nbt.put("front_text", frontText);
