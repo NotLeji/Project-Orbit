@@ -1570,7 +1570,7 @@ public class PovTest
     {
         PovActionTimelineFactory.setup();
 
-        /* All 29 GUI IDs resolve schemas cleanly */
+        /* All 30 GUI IDs resolve schemas cleanly */
         List<String> expectedIds = List.of(
             "inventory", "creative_inventory", "crafting_table", "anvil", "smithing_table",
             "grindstone", "stonecutter", "cartography_table", "loom", "furnace",
@@ -1676,7 +1676,7 @@ public class PovTest
         check(Math.abs(switcherClip.resolveBgOpacity(0F) - 0F) < 0.0001F, "gamemode_switcher defaults bg_opacity to 0F");
 
         /* Task 3: GuiTypeEntry, Recipe Book shift, Drag Preview, Book PAGE_SEP, GuiActionRenderer */
-        check(GuiTypeEntry.all().size() == 29, "GuiTypeEntry registers all 29 GUI entries");
+        check(GuiTypeEntry.all().size() == 30, "GuiTypeEntry registers all 30 GUI entries");
         check(GuiTypeEntry.INVENTORY_TEXTURE.equals(GuiTypeEntry.get(GuiSlotSchema.GUI_CRAFTER).texture()), "Crafter falls back to inventory texture");
         check(GuiRecipeBook.RECIPE_OPEN_SHIFT == 77, "Recipe book shift is 77px");
 

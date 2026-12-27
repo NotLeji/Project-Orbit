@@ -46,7 +46,7 @@ public class InteractBlockActionClip extends ActionClip
         ItemStack stack = player.getStackInHand(hand);
         ItemActionResult itemResult = state.onUseWithItem(stack, player.getWorld(), player, hand, result);
 
-        if (itemResult == ItemActionResult.PASS_TO_DEFAULT_BLOCK_ACTION && hand == Hand.MAIN_HAND)
+        if (itemResult == ItemActionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION && hand == Hand.MAIN_HAND)
         {
             state.onUse(player.getWorld(), player, result);
         }
