@@ -134,7 +134,7 @@ public final class PackPatcher
         ensureLoaded();
         trackPack(path);
 
-        if (source == null || !enabled())
+        if (source == null || !enabled() || source.contains("irlite_lights.glsl"))
         {
             return source;
         }
@@ -289,18 +289,27 @@ public final class PackPatcher
             fs = "";
         }
 
-        String targetLower = patch.target.toLowerCase(Locale.ROOT);
-        String rawPath = path.toString();
+        String fsLower = fs.toLowerCase(Locale.ROOT);
+        String rawLower = path.toString().toLowerCase(Locale.ROOT);
+        String nameLower = IrisCompat.packName().toLowerCase(Locale.ROOT);
 
-        if (fs.toLowerCase(Locale.ROOT).contains(targetLower)
-            || rawPath.toLowerCase(Locale.ROOT).contains(targetLower))
+        /* Skip shaderpacks already patched for the separate IRLite mod to avoid
+         * double-injecting SSBO light loops that stall OpenGL 3.2 / iGPU drivers.
+         * Check only the current path/filesystem (not IrisCompat.packName(), which
+         * still holds the previous pack while Iris is loading a newly selected one). */
+        if (fsLower.contains("irlight") || rawLower.contains("irlight"))
+        {
+            return false;
+        }
+
+        String targetLower = patch.target.toLowerCase(Locale.ROOT);
+
+        if (fsLower.contains(targetLower) || rawLower.contains(targetLower))
         {
             return true;
         }
 
-        String name = IrisCompat.packName();
-
-        return !name.isEmpty() && name.toLowerCase(Locale.ROOT).contains(targetLower);
+        return !nameLower.isEmpty() && nameLower.contains(targetLower);
     }
 
 

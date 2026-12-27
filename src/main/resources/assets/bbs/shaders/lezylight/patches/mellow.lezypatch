@@ -48,6 +48,7 @@
 @after     LightColorFinal *= Albedo;
 <<<
 #if !defined LEZYLIGHT_VSH && !defined LEZYLIGHT_SKIP && !defined VOXY_TERRAIN && !defined DH_TERRAIN && !defined DH_WATER && !defined LEZY_INK_ONLY
+    if (int(lezyCount.x) > 0)
     {
         vec3 lezyDiffuse;
         vec3 lezySpec;

@@ -27,7 +27,7 @@ uniform sampler2D lezyGroupTex;
 
 bool lezyHasOutline()
 {
-    return int(lezyCount.x) > 0 && lezyAtlas.w >= 1.5;
+    return lezyCount.x > 0.5 && lezyCount.x <= 64.5 && lezyAtlas.w >= 1.5;
 }
 
 #ifdef LEZY_OUTLINE_DEBUG
@@ -63,7 +63,12 @@ void lezylight_run(vec3 playerPos, vec3 shadowPos, vec3 nWorld, vec3 geoNWorld,
     outDiffuse = vec3(0.0);
     outSpec = vec3(0.0);
 
-    int count = int(lezyCount.x);
+    if (!(lezyCount.x > 0.5 && lezyCount.x <= 64.5))
+    {
+        return;
+    }
+
+    int count = min(int(lezyCount.x), 64);
 
     if (count <= 0)
     {
@@ -114,7 +119,7 @@ void lezylight_run(vec3 playerPos, vec3 shadowPos, vec3 nWorld, vec3 geoNWorld,
     S.viewDir = viewDir;
     S.smoothness = smoothness;
     S.specGain = 0.8;
-    S.slopeMax = 2.0;
+    S.slopeMax = 6.0;
 
     for (int i = 0; i < count; i++)
     {
