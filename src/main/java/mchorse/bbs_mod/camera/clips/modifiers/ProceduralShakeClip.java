@@ -134,18 +134,11 @@ public class ProceduralShakeClip extends ComponentClip
         }
 
         float t = context.relativeTick + context.transition;
-        float factor = this.envelope.factorEnabled(this.duration.get(), t);
-
-        if (factor <= 1e-4F)
-        {
-            return;
-        }
-
         float speed = Math.max(this.frequency.get(), 1e-4F);
         double x = t * speed * 0.4D;
         int s = this.seed.get();
         int oct = Math.max(1, this.octaves.get());
-        float global = Math.max(0F, this.intensity.get()) * factor;
+        float global = Math.max(0F, this.intensity.get());
 
         if (this.isActive(0))
         {
