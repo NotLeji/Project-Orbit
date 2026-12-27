@@ -1316,24 +1316,41 @@ public final class DestructionCapture
      */
     public static int captureLight(World world, BlockPos pos)
     {
-        int bestBlock = 0, bestSky = 0;
+        int bestBlock = 0;
+        int bestSky = 0;
+        boolean hasExposedNeighbor = false;
 
         for (net.minecraft.util.math.Direction dir : net.minecraft.util.math.Direction.values())
         {
-            int l = net.minecraft.client.render.WorldRenderer.getLightmapCoordinates(world, pos.offset(dir));
+            BlockPos neighbor = pos.offset(dir);
 
-            bestBlock = Math.max(bestBlock, l & 0xFFFF);
-            bestSky = Math.max(bestSky, (l >> 16) & 0xFFFF);
+            if (!world.getBlockState(neighbor).isOpaqueFullCube(world, neighbor))
+            {
+                hasExposedNeighbor = true;
+
+                int l = net.minecraft.client.render.WorldRenderer.getLightmapCoordinates(world, neighbor);
+
+                bestBlock = Math.max(bestBlock, l & 0xFFFF);
+                bestSky = Math.max(bestSky, (l >> 16) & 0xFFFF);
+            }
         }
 
-        if (bestBlock == 0 && bestSky == 0)
+        if (!hasExposedNeighbor)
         {
-            int top = world.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING, pos.getX(), pos.getZ());
-            int l = net.minecraft.client.render.WorldRenderer.getLightmapCoordinates(world,
-                new BlockPos(pos.getX(), top, pos.getZ()));
+            /* Truly buried subsurface block: scan upward locally without piercing a cave roof. */
+            for (int dy = 1; dy <= 16; dy++)
+            {
+                BlockPos up = pos.up(dy);
 
-            bestBlock = l & 0xFFFF;
-            bestSky = (l >> 16) & 0xFFFF;
+                if (!world.getBlockState(up).isOpaqueFullCube(world, up))
+                {
+                    int l = net.minecraft.client.render.WorldRenderer.getLightmapCoordinates(world, up);
+
+                    bestBlock = l & 0xFFFF;
+                    bestSky = (l >> 16) & 0xFFFF;
+                    break;
+                }
+            }
         }
 
         return (bestSky << 16) | bestBlock;

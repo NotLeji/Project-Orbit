@@ -116,6 +116,23 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
     private float lastParticleT = -1F;
     private DestructionPhysics.Bake particleBake;
 
+    private static int resolveBlockLight(int capturedLight, int liveLight)
+    {
+        if (capturedLight < 0)
+        {
+            return liveLight;
+        }
+
+        /* Clamp leaked sky light on older underground captures when live world sky light is zero. */
+        if (((liveLight >> 16) & 0xFFFF) == 0)
+        {
+            return capturedLight & 0xFFFF;
+        }
+
+        return capturedLight;
+    }
+
+
     private DestructionBoxForm physSourceForm(FormRenderingContext context)
     {
         if (context.entity != null && SmearCharacterState.has(context.entity)
@@ -278,7 +295,7 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
             stack.translate(-0.5F, -0.5F, -0.5F);
 
             /* Per-block light captured pre-cut; -1 = old save → the single actor sample. */
-            int bLight = block.light.get() >= 0 ? block.light.get() : light;
+            int bLight = resolveBlockLight(block.light.get(), light);
 
             DestructionBlockDraw.draw(block.blockState(), block.tint.get(), block.blockState().getRenderingSeed(new net.minecraft.util.math.BlockPos(block.x.get(), block.y.get(), block.z.get())), stack.peek(), consumers, bLight, overlay);
 
@@ -420,7 +437,7 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
             else
             {
                 /* Iris, no instancing support, or a failed build — the far bulk stays a static shell. */
-                DestructionStaticVAO shell = DestructionStaticVAO.of(this.physStaticKey(allBlocks, tierCap), allBlocks, tierC);
+                DestructionStaticVAO shell = DestructionStaticVAO.of(this.physStaticKey(allBlocks, tierCap), allBlocks, tierC, context.light);
 
                 if (shell != null)
                 {
@@ -519,7 +536,7 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
          * The per-block consumer-chain path below stays for the rest pose / VAO build failures. */
         if (DestructionPhysVAO.USE_VAO && bake != null)
         {
-            DestructionPhysVAO vaoPath = DestructionPhysVAO.of(bake, blocks);
+            DestructionPhysVAO vaoPath = DestructionPhysVAO.of(bake, blocks, context.light);
 
             if (vaoPath != null)
             {
@@ -581,7 +598,7 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
             }
 
             /* Per-block light captured pre-cut; -1 = old save → the single actor sample. */
-            int bLight = block.light.get() >= 0 ? block.light.get() : light;
+            int bLight = resolveBlockLight(block.light.get(), light);
 
             int style = bake != null ? bake.fractureStyle : this.form.fractureStyle.get();
 

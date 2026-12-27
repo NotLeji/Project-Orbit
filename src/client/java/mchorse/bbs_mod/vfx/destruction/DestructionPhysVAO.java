@@ -3,6 +3,7 @@ package mchorse.bbs_mod.vfx.destruction;
 import com.mojang.blaze3d.systems.RenderSystem;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.cubic.render.vao.Attributes;
 import mchorse.bbs_mod.cubic.render.vao.ModelVAORenderer;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.GlUniform;
@@ -55,6 +56,7 @@ public class DestructionPhysVAO
     private int midUvBuffer;
     private int lightBuffer;
     private int vertexCount;
+    private boolean builtNoSky;
 
     /** Per unit: first vertex; the unit's range ends at the next entry (a unitCount+1 array). */
     private int[] unitStart;
@@ -71,10 +73,23 @@ public class DestructionPhysVAO
     /** Fetch (or build) the VAO for this bake. Null when the build failed (caller uses the CPU path). */
     public static DestructionPhysVAO of(DestructionPhysics.Bake bake, List<DestructionBlock> blocks)
     {
+        return of(bake, blocks, -1);
+    }
+
+
+    /** Fetch (or build) the VAO for this bake using {@code fallbackLight} for missing samples and underground sky clamping. */
+    public static DestructionPhysVAO of(DestructionPhysics.Bake bake, List<DestructionBlock> blocks, int fallbackLight)
+    {
+        boolean noSky = fallbackLight >= 0 && ((fallbackLight >> 16) & 0xFFFF) == 0;
         DestructionPhysVAO cached = CACHE.get(bake);
 
         if (cached != null)
         {
+            if (fallbackLight >= 0 && cached.builtNoSky != noSky)
+            {
+                cached.refreshLightBuffer(bake, blocks, fallbackLight, noSky);
+            }
+
             return cached;
         }
 
@@ -82,7 +97,7 @@ public class DestructionPhysVAO
 
         try
         {
-            built.build(bake, blocks);
+            built.build(bake, blocks, fallbackLight, noSky);
         }
         catch (Throwable e)
         {
@@ -106,7 +121,7 @@ public class DestructionPhysVAO
     }
 
     /** Capture every unit's rest geometry (unit-local space, quads → triangles) and set up the VAO. */
-    private void build(DestructionPhysics.Bake bake, List<DestructionBlock> blocks)
+    private void build(DestructionPhysics.Bake bake, List<DestructionBlock> blocks, int fallbackLight, boolean noSky)
     {
         Recorder recorder = new Recorder();
         Provider provider = new Provider(recorder);
@@ -188,11 +203,12 @@ public class DestructionPhysVAO
         this.colorBuffer = staticBuffer(1, 4, recorder.colors(), GL15.GL_STATIC_DRAW);
         this.uvBuffer = staticBuffer(2, 2, uvs, GL15.GL_STATIC_DRAW);
         this.normalBuffer = staticBuffer(5, 3, this.localNormal, GL15.GL_DYNAMIC_DRAW);
-        this.midUvBuffer = staticBuffer(8, 2, uvs, GL15.GL_STATIC_DRAW);
-        this.tangentBuffer = staticBuffer(9, 4, this.tmpTangents, GL15.GL_DYNAMIC_DRAW);
+        this.midUvBuffer = staticBuffer(Attributes.MID_TEXTURE_UV, 2, uvs, GL15.GL_STATIC_DRAW);
+        this.tangentBuffer = staticBuffer(Attributes.TANGENTS, 4, this.tmpTangents, GL15.GL_DYNAMIC_DRAW);
 
-        int[] lights = this.computeSmoothLights(bake, blocks);
+        int[] lights = this.computeSmoothLights(bake, blocks, fallbackLight, noSky);
 
+        this.builtNoSky = noSky;
         this.lightBuffer = GL30.glGenBuffers();
         GL30.glBindBuffer(GL15.GL_ARRAY_BUFFER, this.lightBuffer);
         GL30.glBufferData(GL15.GL_ARRAY_BUFFER, lights, GL15.GL_STATIC_DRAW);
@@ -202,7 +218,21 @@ public class DestructionPhysVAO
     }
 
 
-    private int[] computeSmoothLights(DestructionPhysics.Bake bake, List<DestructionBlock> blocks)
+    private void refreshLightBuffer(DestructionPhysics.Bake bake, List<DestructionBlock> blocks, int fallbackLight, boolean noSky)
+    {
+        int[] lights = this.computeSmoothLights(bake, blocks, fallbackLight, noSky);
+        int previousVao = GL30.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING);
+
+        GL30.glBindVertexArray(this.vao);
+        GL30.glBindBuffer(GL15.GL_ARRAY_BUFFER, this.lightBuffer);
+        GL30.glBufferData(GL15.GL_ARRAY_BUFFER, lights, GL15.GL_STATIC_DRAW);
+        GL30.glVertexAttribIPointer(4, 2, GL15.GL_INT, 0, 0L);
+        GL30.glBindVertexArray(previousVao);
+        this.builtNoSky = noSky;
+    }
+
+
+    private int[] computeSmoothLights(DestructionPhysics.Bake bake, List<DestructionBlock> blocks, int fallbackLight, boolean noSky)
     {
         /* PER-VERTEX light captured PRE-cut (cave debris stays dark, sunlit rubble stays bright)
          * instead of the one flat sample; -1 (old saves) → sky-lit. SMOOTHED like vanilla smooth
@@ -228,8 +258,8 @@ public class DestructionPhysVAO
             DestructionBlock block = blocks.get(bake.unitBlock[u]);
             int oct = bake.unitOctant[u];
             int packed = block.light.get();
-            int ownB = packed >= 0 ? packed & 0xFFFF : 0;
-            int ownS = packed >= 0 ? (packed >> 16) & 0xFFFF : 0xF0;
+            int ownB = packed >= 0 ? packed & 0xFFFF : (fallbackLight >= 0 ? fallbackLight & 0xFFFF : 0);
+            int ownS = noSky ? 0 : (packed >= 0 ? (packed >> 16) & 0xFFFF : (fallbackLight >= 0 ? (fallbackLight >> 16) & 0xFFFF : 0xF0));
             float ucx;
             float ucy;
             float ucz;
@@ -277,7 +307,7 @@ public class DestructionPhysVAO
                     else
                     {
                         int lb = l & 0xFFFF;
-                        int ls = (l >> 16) & 0xFFFF;
+                        int ls = noSky ? 0 : ((l >> 16) & 0xFFFF);
 
                         /* Never let buried subsurface cells drag exposed surface vertices darker. */
                         if (lb >= ownB)
@@ -395,11 +425,11 @@ public class DestructionPhysVAO
 
         if (iris)
         {
-            /* The pack's entity program consumes tangents + mid-texcoords (locations 9/8) — feed them
+            /* The pack's entity program consumes tangents + mid-texcoords (locations 8/7) — feed them
              * or the pack's normal mapping breaks. Rest tangents were computed once at build. */
             GL30.glBindBuffer(GL15.GL_ARRAY_BUFFER, this.tangentBuffer);
             GL30.glBufferData(GL15.GL_ARRAY_BUFFER, this.tmpTangents, GL15.GL_DYNAMIC_DRAW);
-            GL30.glVertexAttribPointer(9, 4, GL15.GL_FLOAT, false, 0, 0L);
+            GL30.glVertexAttribPointer(Attributes.TANGENTS, 4, GL15.GL_FLOAT, false, 0, 0L);
         }
 
         /* Vanilla entity shader — Iris swaps it for the pack's gbuffers_entities, so packs light the
@@ -437,8 +467,8 @@ public class DestructionPhysVAO
 
         if (iris)
         {
-            GL30.glEnableVertexAttribArray(8);
-            GL30.glEnableVertexAttribArray(9);
+            GL30.glEnableVertexAttribArray(Attributes.MID_TEXTURE_UV);
+            GL30.glEnableVertexAttribArray(Attributes.TANGENTS);
         }
 
         GL30.glDrawArrays(GL15.GL_TRIANGLES, 0, this.vertexCount);
@@ -451,8 +481,8 @@ public class DestructionPhysVAO
 
         if (iris)
         {
-            GL30.glDisableVertexAttribArray(8);
-            GL30.glDisableVertexAttribArray(9);
+            GL30.glDisableVertexAttribArray(Attributes.MID_TEXTURE_UV);
+            GL30.glDisableVertexAttribArray(Attributes.TANGENTS);
         }
 
         shader.unbind();
