@@ -75,6 +75,10 @@ public class UIGuiActionClip extends UIPovActionClip<GuiPovActionClip>
     public UITextbox bookTitle;
     public UITextbox bookAuthor;
     public UITextbox bookPages;
+    public UITextbox signLines;
+    public UITrackpad signRow;
+    public UITextbox signWood;
+    public UIToggle signHanging;
     public UITrackpad brewProgress;
     public UITrackpad brewFuel;
     public UIButton cartographyModeButton;
@@ -233,6 +237,11 @@ public class UIGuiActionClip extends UIPovActionClip<GuiPovActionClip>
         this.bookTitle = this.screenTextbox(GuiSlotChannels.BOOK_TITLE, 64, "");
         this.bookAuthor = this.screenTextbox(GuiSlotChannels.BOOK_AUTHOR, 64, "");
         this.bookPages = this.screenTextbox(GuiSlotChannels.BOOK_PAGES, 4096, "");
+
+        this.signLines = this.screenTextbox(GuiSlotChannels.SIGN_LINES, 512, "");
+        this.signRow = this.screenIntTrackpad(GuiSlotChannels.SIGN_ROW, 0, 3, 0);
+        this.signWood = this.screenTextbox(GuiSlotChannels.SIGN_WOOD, 32, "oak");
+        this.signHanging = this.screenToggle("Hanging Sign", GuiSlotChannels.SIGN_HANGING, false);
 
         this.brewProgress = this.screenFloatTrackpad(GuiSlotChannels.BREW_PROGRESS, 0F, 1F, 0F);
         this.brewFuel = this.screenFloatTrackpad(GuiSlotChannels.BREW_FUEL, 0F, 1F, 1F);
@@ -530,6 +539,10 @@ public class UIGuiActionClip extends UIPovActionClip<GuiPovActionClip>
         else if (GuiSlotSchema.GUI_BOOK.equals(guiId))
         {
             this.screenSection.fields.add(this.bookWritable, this.bookSigning, UI.label(IKey.constant("Page Index")), this.bookPage, UI.label(IKey.constant("Title")), this.bookTitle, UI.label(IKey.constant("Author")), this.bookAuthor, UI.label(IKey.constant("Pages (\\u001e separated)")), this.bookPages);
+        }
+        else if (GuiSlotSchema.GUI_SIGN.equals(guiId))
+        {
+            this.screenSection.fields.add(this.signHanging, UI.label(IKey.constant("Active Row (0..3)")), this.signRow, UI.label(IKey.constant("Wood Type")), this.signWood, UI.label(IKey.constant("Lines (\\u001e separated)")), this.signLines);
         }
         else if (GuiSlotSchema.GUI_BREWING_STAND.equals(guiId))
         {

@@ -1580,7 +1580,7 @@ public class PovTest
             "donkey", "beacon", "book", "gamemode_switcher"
         );
 
-        check(GuiSlotSchema.ALL_GUI_IDS.size() == 29, "GuiSlotSchema defines all 29 GUI IDs");
+        check(GuiSlotSchema.ALL_GUI_IDS.size() == 30, "GuiSlotSchema defines all 30 GUI IDs");
 
         for (String id : expectedIds)
         {
@@ -1611,6 +1611,7 @@ public class PovTest
         GuiSlotSchema hopper = GuiSlotSchema.get(GuiSlotSchema.GUI_HOPPER);
         GuiSlotSchema creative = GuiSlotSchema.get(GuiSlotSchema.GUI_CREATIVE_INVENTORY);
         GuiSlotSchema book = GuiSlotSchema.get(GuiSlotSchema.GUI_BOOK);
+        GuiSlotSchema sign = GuiSlotSchema.get(GuiSlotSchema.GUI_SIGN);
         GuiSlotSchema switcher = GuiSlotSchema.get(GuiSlotSchema.GUI_GAMEMODE_SWITCHER);
 
         check(inv.playerInvX() == 8 && inv.playerInvY() == 84 && inv.hotbarY() == 142, "Default player inventory offset is (8, 84)");
@@ -1622,7 +1623,7 @@ public class PovTest
         check(enderChest.playerInvX() == 8 && enderChest.playerInvY() == 85, "Ender chest player inventory offset is (8, 85)");
         check(hopper.playerInvX() == 8 && hopper.playerInvY() == 51, "Hopper player inventory offset is (8, 51)");
         check(creative.playerInvX() == 9 && creative.playerInvY() == 54 && creative.hotbarY() == 112, "Creative inventory offset is (9, 54) + hotbarY 112");
-        check(!book.hasPlayerInventory() && !switcher.hasPlayerInventory(), "Book and gamemode_switcher have no player inventory");
+        check(!book.hasPlayerInventory() && !sign.hasPlayerInventory() && !switcher.hasPlayerInventory(), "Book, sign, and gamemode_switcher have no player inventory");
 
         /* Namespaced per-guiId channel isolation & round-trip */
         GuiPovActionClip clip = new GuiPovActionClip();

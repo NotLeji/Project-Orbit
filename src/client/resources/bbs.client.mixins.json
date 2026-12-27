@@ -84,6 +84,7 @@
         "LoomScreenPovAccessor",
         "BookScreenPovAccessor",
         "BookEditScreenPovAccessor",
+        "AbstractSignEditScreenPovAccessor",
         "HorseScreenHandlerPovAccessor",
         "AdvancementToastPovAccessor",
         "RecipeToastPovAccessor",

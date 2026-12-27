@@ -3,22 +3,32 @@ package mchorse.bbs_mod.mixin;
 import com.mojang.brigadier.ParseResults;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.actions.types.blocks.InteractBlockActionClip;
+import mchorse.bbs_mod.actions.types.blocks.PlaceBlockActionClip;
 import mchorse.bbs_mod.actions.types.chat.CommandActionClip;
+import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.block.entity.SignBlockEntity;
 import net.minecraft.item.ItemStack;
+import net.minecraft.network.packet.c2s.play.UpdateSignC2SPacket;
 import net.minecraft.server.command.ServerCommandSource;
+import net.minecraft.server.filter.FilteredMessage;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.network.ServerPlayerInteractionManager;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
 import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+import java.util.List;
 
 @Mixin(ServerPlayNetworkHandler.class)
 public class ServerPlayNetworkHandlerMixin
@@ -53,5 +63,38 @@ public class ServerPlayNetworkHandlerMixin
         });
 
         return manager.interactBlock(player, world, stack, hand, hitResult);
+    }
+
+
+    @Inject(method = "onSignUpdate", at = @At("TAIL"))
+    private void onSignUpdateTail(UpdateSignC2SPacket packet, List<FilteredMessage> signText, CallbackInfo info)
+    {
+        ServerWorld world = this.player.getServerWorld();
+        BlockPos pos = packet.getPos();
+
+        if (!world.isChunkLoaded(pos))
+        {
+            return;
+        }
+
+        BlockEntity blockEntity = world.getBlockEntity(pos);
+
+        if (!(blockEntity instanceof SignBlockEntity))
+        {
+            return;
+        }
+
+        BBSMod.getActions().addAction(this.player, () ->
+        {
+            PlaceBlockActionClip clip = new PlaceBlockActionClip();
+
+            clip.x.set(pos.getX());
+            clip.y.set(pos.getY());
+            clip.z.set(pos.getZ());
+            clip.state.set(world.getBlockState(pos));
+            clip.setBlockEntityNbt(blockEntity.createNbtWithIdentifyingData(world.getRegistryManager()));
+
+            return clip;
+        });
     }
 }

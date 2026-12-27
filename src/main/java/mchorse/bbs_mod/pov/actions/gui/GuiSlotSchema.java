@@ -40,6 +40,7 @@ public final class GuiSlotSchema
     public static final String GUI_DONKEY = "donkey";
     public static final String GUI_BEACON = "beacon";
     public static final String GUI_BOOK = "book";
+    public static final String GUI_SIGN = "sign";
     public static final String GUI_GAMEMODE_SWITCHER = "gamemode_switcher";
 
     private static final Map<String, GuiSlotSchema> SCHEMAS = new LinkedHashMap<>();
@@ -305,6 +306,7 @@ public final class GuiSlotSchema
     private static void registerBookAndSwitcherSchemas()
     {
         register(new GuiSlotSchema(GUI_BOOK, "", 192, 192, false, 0, 0, 0, 0, false, List.of(), List.of()));
+        register(new GuiSlotSchema(GUI_SIGN, "", 176, 166, false, 0, 0, 0, 0, false, List.of(), List.of()));
         register(new GuiSlotSchema(GUI_GAMEMODE_SWITCHER, "", 125, 75, false, 0, 0, 0, 0, false, List.of(), List.of()));
     }
 

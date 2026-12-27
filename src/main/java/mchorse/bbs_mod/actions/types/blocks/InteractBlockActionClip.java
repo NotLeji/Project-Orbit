@@ -7,8 +7,11 @@ import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.utils.clips.Clip;
+import net.minecraft.block.BlockState;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.Hand;
+import net.minecraft.util.ItemActionResult;
 import net.minecraft.util.hit.BlockHitResult;
 
 public class InteractBlockActionClip extends ActionClip
@@ -37,9 +40,16 @@ public class InteractBlockActionClip extends ActionClip
     {
         this.applyPositionRotation(player, replay, tick);
 
+        Hand hand = this.hand.get() ? Hand.MAIN_HAND : Hand.OFF_HAND;
         BlockHitResult result = this.hit.getHitResult();
+        BlockState state = player.getWorld().getBlockState(result.getBlockPos());
+        ItemStack stack = player.getStackInHand(hand);
+        ItemActionResult itemResult = state.onUseWithItem(stack, player.getWorld(), player, hand, result);
 
-        player.getWorld().getBlockState(result.getBlockPos()).onUse(player.getWorld(), player, result);
+        if (itemResult == ItemActionResult.PASS_TO_DEFAULT_BLOCK_ACTION && hand == Hand.MAIN_HAND)
+        {
+            state.onUse(player.getWorld(), player, result);
+        }
     }
 
     /**

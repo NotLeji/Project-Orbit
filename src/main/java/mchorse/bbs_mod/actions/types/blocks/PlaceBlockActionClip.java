@@ -15,6 +15,8 @@ import net.minecraft.block.Blocks;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.sound.BlockSoundGroup;
+import net.minecraft.sound.SoundCategory;
 import net.minecraft.util.math.BlockPos;
 
 /**
@@ -129,7 +131,21 @@ public class PlaceBlockActionClip extends BlockActionClip
             BlockState blockState = this.state.get();
             NbtCompound nbt = this.getBlockEntityNbt();
 
-            player.getWorld().setBlockState(pos, blockState);
+            boolean changed = player.getWorld().setBlockState(pos, blockState);
+
+            if (changed)
+            {
+                BlockSoundGroup soundGroup = blockState.getSoundGroup();
+
+                player.getWorld().playSound(
+                    null,
+                    pos,
+                    soundGroup.getPlaceSound(),
+                    SoundCategory.BLOCKS,
+                    (soundGroup.getVolume() + 1F) / 2F,
+                    soundGroup.getPitch() * 0.8F
+                );
+            }
 
             if (nbt != null)
             {

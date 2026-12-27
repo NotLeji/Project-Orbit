@@ -4,6 +4,7 @@ import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.data.types.ListType;
 import mchorse.bbs_mod.data.types.MapType;
+import mchorse.bbs_mod.mixin.client.AbstractSignEditScreenPovAccessor;
 import mchorse.bbs_mod.mixin.client.AnvilScreenPovAccessor;
 import mchorse.bbs_mod.mixin.client.BookEditScreenPovAccessor;
 import mchorse.bbs_mod.mixin.client.BookScreenPovAccessor;
@@ -24,15 +25,18 @@ import mchorse.bbs_mod.pov.data.RecordedPovActions;
 import mchorse.bbs_mod.pov.gui.CreativeInventoryTabs;
 import mchorse.bbs_mod.pov.gui.GuiTypeResolver;
 import mchorse.bbs_mod.pov.gui.screens.BookScreenRenderer;
+import mchorse.bbs_mod.pov.gui.screens.SignScreenRenderer;
 import mchorse.bbs_mod.pov.hud.HotbarLayoutTransform;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 import mchorse.bbs_mod.utils.pose.Transform;
 import net.fabricmc.fabric.api.client.itemgroup.v1.FabricCreativeInventoryScreen;
+import net.minecraft.block.WoodType;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.GameModeSelectionScreen;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screen.ingame.AbstractSignEditScreen;
 import net.minecraft.client.gui.screen.ingame.AnvilScreen;
 import net.minecraft.client.gui.screen.ingame.BeaconScreen;
 import net.minecraft.client.gui.screen.ingame.BookEditScreen;
@@ -45,6 +49,7 @@ import net.minecraft.client.gui.screen.ingame.EnchantmentScreen;
 import net.minecraft.client.gui.screen.ingame.AbstractFurnaceScreen;
 import net.minecraft.client.gui.screen.ingame.GrindstoneScreen;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
+import net.minecraft.client.gui.screen.ingame.HangingSignEditScreen;
 import net.minecraft.client.gui.screen.ingame.HorseScreen;
 import net.minecraft.client.gui.screen.ingame.LoomScreen;
 import net.minecraft.client.gui.screen.ingame.MerchantScreen;
@@ -635,6 +640,10 @@ public class GuiRecorder
         {
             this.extractBookEdit(edit, rel);
         }
+        else if (screen instanceof AbstractSignEditScreen sign)
+        {
+            this.extractSignEdit(sign, rel);
+        }
         else if (screen instanceof BrewingStandScreen brewing)
         {
             BrewingStandScreenHandler handler = brewing.getScreenHandler();
@@ -825,6 +834,33 @@ public class GuiRecorder
         this.putInt(GuiSlotChannels.BOOK_PAGE, rel, Math.max(0, accessor.bbs$getCurrentPage()));
         this.putString(GuiSlotChannels.BOOK_PAGES, rel, pages == null ? "" : String.join(BookScreenRenderer.PAGE_SEP, pages));
         this.putString(GuiSlotChannels.BOOK_TITLE, rel, accessor.bbs$getTitle() == null ? "" : accessor.bbs$getTitle());
+    }
+
+
+    private void extractSignEdit(AbstractSignEditScreen sign, int rel)
+    {
+        if (!(sign instanceof AbstractSignEditScreenPovAccessor accessor))
+        {
+            return;
+        }
+
+        String[] raw = accessor.bbs$getMessages();
+        String[] lines = new String[] {"", "", "", ""};
+
+        if (raw != null)
+        {
+            for (int i = 0; i < 4 && i < raw.length; i++)
+            {
+                lines[i] = raw[i] == null ? "" : raw[i];
+            }
+        }
+
+        WoodType woodType = accessor.bbs$getSignType();
+
+        this.putString(GuiSlotChannels.SIGN_LINES, rel, String.join(SignScreenRenderer.LINE_SEP, lines));
+        this.putInt(GuiSlotChannels.SIGN_ROW, rel, Math.max(0, Math.min(3, accessor.bbs$getCurrentRow())));
+        this.putString(GuiSlotChannels.SIGN_WOOD, rel, woodType == null ? "oak" : woodType.name());
+        this.putBool(GuiSlotChannels.SIGN_HANGING, rel, sign instanceof HangingSignEditScreen);
     }
 
 

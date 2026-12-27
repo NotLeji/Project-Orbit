@@ -51,6 +51,11 @@ public class GuiSlotChannels extends ValueGroup
     public static final String BOOK_TITLE = "book_title";
     public static final String BOOK_AUTHOR = "book_author";
 
+    public static final String SIGN_LINES = "sign_lines";
+    public static final String SIGN_ROW = "sign_row";
+    public static final String SIGN_WOOD = "sign_wood";
+    public static final String SIGN_HANGING = "sign_hanging";
+
     public static final String BREW_PROGRESS = "brew_progress";
     public static final String BREW_FUEL = "brew_fuel";
 
@@ -137,6 +142,10 @@ public class GuiSlotChannels extends ValueGroup
         CHANNEL_FACTORIES.put(BOOK_PAGES, KeyframeFactories.STRING);
         CHANNEL_FACTORIES.put(BOOK_TITLE, KeyframeFactories.STRING);
         CHANNEL_FACTORIES.put(BOOK_AUTHOR, KeyframeFactories.STRING);
+        CHANNEL_FACTORIES.put(SIGN_LINES, KeyframeFactories.STRING);
+        CHANNEL_FACTORIES.put(SIGN_ROW, KeyframeFactories.INTEGER);
+        CHANNEL_FACTORIES.put(SIGN_WOOD, KeyframeFactories.STRING);
+        CHANNEL_FACTORIES.put(SIGN_HANGING, KeyframeFactories.BOOLEAN);
         CHANNEL_FACTORIES.put(BREW_PROGRESS, KeyframeFactories.FLOAT);
         CHANNEL_FACTORIES.put(BREW_FUEL, KeyframeFactories.FLOAT);
         CHANNEL_FACTORIES.put(CARTOGRAPHY_MODE, KeyframeFactories.INTEGER);

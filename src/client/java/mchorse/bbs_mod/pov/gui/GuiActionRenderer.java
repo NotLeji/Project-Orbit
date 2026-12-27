@@ -9,6 +9,7 @@ import mchorse.bbs_mod.pov.data.RecordedPovActions;
 import mchorse.bbs_mod.pov.gui.screens.AnvilScreenRenderer;
 import mchorse.bbs_mod.pov.gui.screens.BeaconScreenRenderer;
 import mchorse.bbs_mod.pov.gui.screens.BookScreenRenderer;
+import mchorse.bbs_mod.pov.gui.screens.SignScreenRenderer;
 import mchorse.bbs_mod.pov.gui.screens.BrewingScreenRenderer;
 import mchorse.bbs_mod.pov.gui.screens.ContainerScreenRenderer;
 import mchorse.bbs_mod.pov.gui.screens.CrafterBlocksScreenRenderer;
@@ -189,6 +190,13 @@ public final class GuiActionRenderer
         if (GuiSlotSchema.GUI_BOOK.equals(guiId))
         {
             BookScreenRenderer.render(drawContext, mc, clip, relTick, entry, guiX, guiY);
+
+            return;
+        }
+
+        if (GuiSlotSchema.GUI_SIGN.equals(guiId))
+        {
+            SignScreenRenderer.render(drawContext, mc, clip, relTick, entry, guiX, guiY);
 
             return;
         }

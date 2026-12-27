@@ -84,7 +84,7 @@ public final class PovItemTooltipTracker
 
         String guiId = schema.guiId();
 
-        if (GuiSlotSchema.GUI_BOOK.equals(guiId) || GuiSlotSchema.GUI_GAMEMODE_SWITCHER.equals(guiId))
+        if (GuiSlotSchema.GUI_BOOK.equals(guiId) || GuiSlotSchema.GUI_SIGN.equals(guiId) || GuiSlotSchema.GUI_GAMEMODE_SWITCHER.equals(guiId))
         {
             return null;
         }

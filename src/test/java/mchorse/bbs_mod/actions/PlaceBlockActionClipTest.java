@@ -21,6 +21,7 @@ public class PlaceBlockActionClipTest
 
         testEmptyBlockEntityOmitted();
         testShulkerBoxNbtRoundTrip();
+        testOakSignNbtRoundTrip();
         testCopyAndClearSemantics();
 
         if (failures > 0)
@@ -90,6 +91,33 @@ public class PlaceBlockActionClipTest
         check(restoredItem.getByte("Slot") == 0, "Restored item Slot matches");
         check("minecraft:diamond".equals(restoredItem.getString("id")), "Restored item id matches");
         check(restoredItem.getInt("count") == 16, "Restored item count matches");
+    }
+
+
+    private static void testOakSignNbtRoundTrip()
+    {
+        NbtCompound nbt = new NbtCompound();
+        NbtCompound frontText = new NbtCompound();
+        NbtList messages = new NbtList();
+
+        messages.add(net.minecraft.nbt.NbtString.of("{\"text\":\"Hello\"}"));
+        messages.add(net.minecraft.nbt.NbtString.of("{\"text\":\"World\"}"));
+        messages.add(net.minecraft.nbt.NbtString.of("{\"text\":\"\"}"));
+        messages.add(net.minecraft.nbt.NbtString.of("{\"text\":\"\"}"));
+        frontText.put("messages", messages);
+        nbt.putString("id", "minecraft:sign");
+        nbt.put("front_text", frontText);
+
+        MapType encoded = PlaceBlockActionClip.encodeBlockEntityNbt(nbt);
+        MapType serialized = new MapType();
+
+        PlaceBlockActionClip.writeBlockEntity(serialized, encoded);
+
+        NbtCompound restored = PlaceBlockActionClip.decodeBlockEntityNbt(PlaceBlockActionClip.readBlockEntity(serialized));
+
+        check(restored != null, "Restored sign NBT is non-null");
+        check("minecraft:sign".equals(restored.getString("id")), "Restored sign id matches");
+        check(restored.getCompound("front_text").getList("messages", 8).getString(0).contains("Hello"), "Restored sign line 0 matches");
     }
 
 
