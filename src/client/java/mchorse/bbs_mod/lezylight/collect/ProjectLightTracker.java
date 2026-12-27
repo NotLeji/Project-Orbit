@@ -145,7 +145,8 @@ public final class ProjectLightTracker
             {
                 if (actor != null)
                 {
-                    walkLightForms(actor.getForm(), LightRegistry::clearPersisted);
+                    walkLightForms(actor.getForm(), (lightForm) ->
+                        LightRegistry.clearByFormId(lightForm.ensureVfxId()));
                 }
             }
         }

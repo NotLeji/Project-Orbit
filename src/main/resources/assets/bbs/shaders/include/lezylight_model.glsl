@@ -526,7 +526,7 @@ float lezyActorShadow(sampler2D atlas,
     float span = min(sqrt(max(1.0 - facing * facing, 0.0)) / max(facing, 0.1),
         slopeMax <= 1.0 ? 2.0 : max(slopeMax, 6.0));
 
-    vec3 sp = pos + normalize(geoN + lv) * (0.0006 + texWorld * 0.3 * span);
+    vec3 sp = pos + normalize(geoN + lv) * (0.004 + texWorld * 0.6 * span);
 
     vec4 clip = matrix * vec4(sp, 1.0);
 
@@ -551,7 +551,7 @@ float lezyActorShadow(sampler2D atlas,
        mean and self-shadows. */
     float recvDist = lezyLinearDepth(reference, near, far);
 
-    recvDist -= (0.0006 + texWorld * span);
+    recvDist -= (0.006 + texWorld * 1.6 * span);
 
     /* HARD, binary-free: Chebyshev over a 5x5 depth neighborhood — EVSM-on-the-fly
        (IRLite's MSM lesson). Every depth tap feeds a mean/variance pair instead of a
