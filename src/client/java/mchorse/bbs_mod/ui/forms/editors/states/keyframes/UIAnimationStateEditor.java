@@ -14,8 +14,10 @@ import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.IPosedForm;
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.forms.forms.ModelForm;
+import mchorse.bbs_mod.forms.renderers.FormRenderer;
 import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
+import mchorse.bbs_mod.forms.renderers.utils.MatrixCacheEntry;
 import mchorse.bbs_mod.forms.states.AnimationState;
 import mchorse.bbs_mod.l10n.L10n;
 import mchorse.bbs_mod.ui.UIKeys;
@@ -698,8 +700,22 @@ public class UIAnimationStateEditor extends UIElement
         }
 
         Form root = FormUtils.getRoot(this.editor.form);
-        MatrixCache map = FormUtilsClient.getRenderer(root).collectMatrices(this.editor.renderer.getTargetEntity(), transition);
-        Matrix4f matrix = ownFrame ? map.get(bone.a).matrix() : map.get(bone.a).origin();
+        FormRenderer renderer = FormUtilsClient.getRenderer(root);
+
+        if (renderer == null)
+        {
+            return Matrices.EMPTY_4F;
+        }
+
+        MatrixCache map = renderer.collectMatrices(this.editor.renderer.getTargetEntity(), transition);
+        MatrixCacheEntry entry = map.get(bone.a);
+
+        if (entry == null)
+        {
+            return Matrices.EMPTY_4F;
+        }
+
+        Matrix4f matrix = ownFrame ? entry.matrix() : entry.origin();
 
         return matrix == null ? Matrices.EMPTY_4F : matrix;
     }

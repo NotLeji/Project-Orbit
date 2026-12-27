@@ -30,6 +30,63 @@ import java.util.Set;
  */
 public final class SmearRenderer
 {
+    /**
+     * Returns whether {@code renderer} needs smear wrapping for the current form/context.
+     * Keeping a direct {@code renderer.render(context)} fallback in {@link FormUtilsClient#render}
+     * preserves compatibility with addons that redirect that call (such as IRLights).
+     */
+    public static boolean shouldWrap(FormRenderer renderer, FormRenderingContext context)
+    {
+        Form form = renderer.getForm();
+
+        if (form == null)
+        {
+            form = FormUtilsClient.getCurrentForm();
+        }
+
+        if (form == null || context.stencilMap != null || SmearRenderState.active || ImpactSilhouette.replaying)
+        {
+            return false;
+        }
+
+        if (!(renderer instanceof ModelFormRenderer model))
+        {
+            if (form instanceof IFormSmear fs)
+            {
+                Pose fp = fs.vfxFormSmearPose();
+                ISmearBone smear = fp == null ? null : fp.get(IFormSmear.SENTINEL);
+
+                if (smear != null)
+                {
+                    return (smear.vfxSmearArc() > 0F && SmearReplayState.has(context.entity))
+                        || (smear.vfxSmearArc() <= 0F && smear.vfxSmearManual() > 0F);
+                }
+            }
+
+            return false;
+        }
+
+        Pose pose = model.getPose();
+
+        for (PoseTransform transform : pose.transforms.values())
+        {
+            ISmearBone s = transform;
+
+            if (s.vfxSmearArc() > 0F && SmearReplayState.has(context.entity))
+            {
+                return true;
+            }
+
+            if (s.vfxSmearArc() <= 0F && s.vfxSmearManual() > 0F)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+
     public static void render(FormRenderer renderer, FormRenderingContext context)
     {
         Form form = renderer.getForm();

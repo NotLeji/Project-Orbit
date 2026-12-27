@@ -4,6 +4,7 @@ import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.forms.renderers.FormRenderer;
 import mchorse.bbs_mod.utils.profiler.BBSProfiler;
 
 import java.util.IdentityHashMap;
@@ -66,9 +67,16 @@ public class RenderFrame
      */
     public static MatrixCache collect(Form form, IEntity entity, float transition)
     {
+        if (form == null)
+        {
+            return new MatrixCache();
+        }
+
         if (!isEnabled())
         {
-            return FormUtilsClient.getRenderer(form).collectMatrices(entity, transition);
+            FormRenderer renderer = FormUtilsClient.getRenderer(form);
+
+            return renderer == null ? new MatrixCache() : renderer.collectMatrices(entity, transition);
         }
 
         Entry entry = ENTRIES.get(form);
@@ -85,7 +93,8 @@ public class RenderFrame
 
         BBSProfiler.count(BBSProfiler.Section.FRAME_CACHE_MISS);
 
-        MatrixCache matrices = FormUtilsClient.getRenderer(form).collectMatrices(entity, transition);
+        FormRenderer renderer = FormUtilsClient.getRenderer(form);
+        MatrixCache matrices = renderer == null ? new MatrixCache() : renderer.collectMatrices(entity, transition);
 
         ENTRIES.put(form, new Entry(entity, transition, form.getPoseVersion(), matrices));
 

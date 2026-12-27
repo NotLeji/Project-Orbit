@@ -295,7 +295,14 @@ public class FormUtilsClient
 
             try
             {
-                SmearRenderer.render(renderer, context);
+                if (SmearRenderer.shouldWrap(renderer, context))
+                {
+                    SmearRenderer.render(renderer, context);
+                }
+                else
+                {
+                    renderer.render(context);
+                }
             }
             catch (Exception e)
             {
