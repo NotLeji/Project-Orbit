@@ -86,6 +86,7 @@ import mchorse.bbs_mod.film.replays.FormProperties;
 import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.film.lod.LodEngine;
 import mchorse.bbs_mod.film.perf.PerfPolicy;
+import mchorse.bbs_mod.utils.BBSLog;
 import mchorse.bbs_mod.utils.async.DataKeysCache;
 import mchorse.bbs_mod.forms.FormCategories;
 import mchorse.bbs_mod.forms.categories.UserFormCategory;
@@ -243,6 +244,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.InvalidateRenderStateCallback
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.fabricmc.fabric.impl.client.rendering.BlockEntityRendererRegistryImpl;
 import net.fabricmc.loader.api.FabricLoader;
+import org.lwjgl.opengl.GL11;
 import mchorse.bbs_mod.data.GameRegistries;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayNetworkHandler;
@@ -633,6 +635,9 @@ public class BBSModClient implements ClientModInitializer
     {
         AssetProvider provider = this.registerRegistriesAndManagers();
 
+        BBSLog.setContext("iris", this.modState("iris"));
+        BBSLog.setContext("sodium", this.modState("sodium"));
+
         this.registerSettingsCallbacks();
         this.registerClientRegistries();
         this.registerKeybinds();
@@ -661,6 +666,15 @@ public class BBSModClient implements ClientModInitializer
         ProjectEvents.SHUTDOWN.register(ProjectScenes::onShutdown);
 
         BBSMod.events.post(new BBSClientReadyEvent());
+    }
+
+
+    private String modState(String modId)
+    {
+        return FabricLoader.getInstance()
+            .getModContainer(modId)
+            .map((container) -> container.getMetadata().getVersion().getFriendlyString())
+            .orElse("absent");
     }
 
 
@@ -1371,6 +1385,29 @@ public class BBSModClient implements ClientModInitializer
 
             originalFramebufferScale = window.getFramebufferWidth() / window.getWidth();
             mchorse.bbs_mod.graphics.window.Window.installX11ErrorHandler();
+
+            String gpu = "unknown";
+            String glVendor = "unknown";
+
+            if (RenderSystem.isOnRenderThread())
+            {
+                String renderer = GL11.glGetString(GL11.GL_RENDERER);
+                String vendor = GL11.glGetString(GL11.GL_VENDOR);
+
+                gpu = renderer == null ? "unknown" : renderer;
+                glVendor = vendor == null ? "unknown" : vendor;
+            }
+
+            BBSLog.setContext("gpu", gpu);
+            BBSLog.info("ENV", "STARTUP",
+                "phase", "client",
+                "bbs", this.modState(BBSMod.MOD_ID),
+                "mc", this.modState("minecraft"),
+                "iris", this.modState("iris"),
+                "sodium", this.modState("sodium"),
+                "gpu", gpu,
+                "glVendor", glVendor,
+                "fb", window.getFramebufferWidth() + "x" + window.getFramebufferHeight());
         });
 
         URLTextureErrorCallback.EVENT.register((url, error) ->

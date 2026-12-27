@@ -139,6 +139,7 @@ import mchorse.bbs_mod.settings.SettingsBuilder;
 import mchorse.bbs_mod.settings.SettingsManager;
 import mchorse.bbs_mod.ui.utils.icons.Icon;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
+import mchorse.bbs_mod.utils.BBSLog;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.ClipFactory;
 import mchorse.bbs_mod.utils.colors.Colors;
@@ -467,6 +468,23 @@ public class BBSMod implements ModInitializer
 
         assetsFolder.mkdirs();
 
+        String bbsVersion = this.modVersion(MOD_ID);
+        String mcVersion = this.modVersion("minecraft");
+        String side = FabricLoader.getInstance().getEnvironmentType() == EnvType.SERVER ? "server" : "client";
+
+        BBSLog.setContext("bbs", bbsVersion);
+        BBSLog.setContext("mc", mcVersion);
+        BBSLog.setContext("side", side);
+        BBSLog.info("ENV", "STARTUP",
+            "phase", "common",
+            "bbs", bbsVersion,
+            "mc", mcVersion,
+            "side", side,
+            "java", System.getProperty("java.version", "unknown"),
+            "os", System.getProperty("os.name", "unknown"),
+            "arch", System.getProperty("os.arch", "unknown"),
+            "maxMemMb", Runtime.getRuntime().maxMemory() / (1024L * 1024L));
+
         FabricLoader.getInstance()
             .getEntrypointContainers("bbs-addon", BBSAddonMod.class)
             .forEach((container) ->
@@ -526,6 +544,15 @@ public class BBSMod implements ModInitializer
         BbsRigMorphMcpTools.register(McpManager.getInstance().getRegistry());
 
         events.post(new BBSReadyEvent());
+    }
+
+
+    private String modVersion(String modId)
+    {
+        return FabricLoader.getInstance()
+            .getModContainer(modId)
+            .map((container) -> container.getMetadata().getVersion().getFriendlyString())
+            .orElse("unknown");
     }
 
 

@@ -102,6 +102,30 @@ Always read `CONTRIBUTING.md` first before writing code, refactoring, or opening
 - **Unwired Standalone Suites**: Additional `main` test classes in `src/test/java/mchorse/bbs_mod/` are not yet wired into `build.gradle` `check` (`actions.PlaceBlockActionClipTest`, `pov.PovTest`, `editor.DualPreviewTest`, `fonts.SystemFontTest`, `physics.client.scene.PovHandPhysicsTest`, `mcp.BbsModelAuthoringTest`, `mcp.McpActorRecorderTest`, `mcp.McpAiGuardTest`, `mcp.McpHarnessInstallerTest`, `mcp.McpProtocolTest`, `mcp.McpToolRegistrationTest`, `mcp.McpVisionMathTest`, `mcp.McpWorkspaceTest`, `lezylight.LezyLightTest`, `lipsync.LipSyncTest`, `items.GunItemActionTest`, `camera.clips.ProceduralShakeClipTest`, `camera.clips.ScreenClipsTest`, `camera.clips.SubtitleEffectsTest`, `client.ChromaSkyBillboardTest`, `client.FlawlessFramesTest`, `cubic.jem.CemTest`, `forms.MaterialVisibilityTest`, `obj.ObjTransparencyTest`, `utils.pose.PoseVisibilityTest`, `vfx.BeamMathTest`, `vfx.BlendModeTest`, `vfx.CurveSplineTest`, `vfx.DestructionPhysicsTest`, `vfx.ImpactClipTest`, `vfx.SmearPropertiesTest`, `vfx.VfxQualityTest`, `vfx.WindFieldTest`) and are run via `./gradlew -I .github/ci/unwired-tests.init.gradle runUnwiredTests` (or compiled via `./gradlew testClasses clientClasses` and run via `JavaExec`/`java -cp`).
 - **Full Runtime Verification**: Avoid interactive `./gradlew runClient` in automated loops; use `mc-runtime-test` (`https://github.com/headlesshq/mc-runtime-test`) for headless full client/server integration testing.
 
+## Diagnostic Logging & AI Bug/Crash Triage
+All runtime diagnostics use `mchorse.bbs_mod.utils.BBSLog` (SLF4J logger `bbs.diag` + bounded 512-entry in-memory ring buffer with `[BBS:ENV]` header). Pull or export the buffer in one MCP call via `bbs_session(action="diag_log", write_file=true)` (writes `config/bbs/diag-latest.log`).
+
+- **Canonical Format**: `[BBS:<SUBSYSTEM>][<EVENT>] key=val key2=val2` (single line per event, uppercase tags, `err=<Class> errMsg=<msg>` on throwables).
+- **Authoring Rules (mandatory for new features and bugfixes)**:
+  - Log high-signal lifecycle/state transitions, fallback paths, unmapped types/screens, and caught exceptions through `BBSLog` (`info`, `warn`, `error`, `once`, `warnOnce`).
+  - Never add raw `System.out.println`, `System.err.println`, or `printStackTrace()` calls; replace them with `BBSLog` when touching surrounding code.
+  - Per-frame or per-tick paths (`render3D`, `onWorldRender*`, `GuiRecorder.capture`, `GuiActionRenderer.render`, `PovCameraMode.apply`, `MinecraftSoundCapture.captureFrame`, etc.) MUST gate logs behind `BBSLog.once` / `BBSLog.warnOnce` or a cached state-change edge so `latest.log` never spams.
+  - Keep logs privacy-safe: `BBSLog` automatically redacts `user.home` to `~`, escapes `\r/\n/\t`, and caps values at 256 chars; never log tokens, credentials, private paths, or full user transcripts.
+- **AI Bug/Crash Triage Checklist** (for `latest.log` or `config/bbs/diag-latest.log`):
+  1. Check environment first: `grep -F "[BBS:ENV][STARTUP]" latest.log` for mod version, MC version, Java, OS, `iris`, `sodium`, `gpu`, `glVendor`, and framebuffer size.
+  2. Filter the affected subsystem tag:
+     - `[BBS:ACTION]` — block place/interact, sign NBT sync, DamageControl restore, record/play lifecycle
+     - `[BBS:POV]` — POV recording start/stop/merge, GUI screen open/close/unmapped, sign wood fallback
+     - `[BBS:DESTRUCTION]` / `[BBS:EXPLOSION]` — Jolt bake load/save/corrupt, `RENDER_PATH`/`TIER_A_PATH`/`TIER_C_PATH`, `SKY_CLAMP`, VAO vs CPU fallback, recovery failures, caps
+     - `[BBS:LEZYLIGHT]` — `RENDER_MODE` (Iris active, pack name, fallback), `PACK_PATCH`, shadow atlas/mask failures
+     - `[BBS:SCREEN_SHADER]` / `[BBS:VFX_SHADER]` / `[BBS:DOME]` / `[BBS:BLEND]` / `[BBS:OIT]` / `[BBS:IMPACT]` / `[BBS:VFX_QUALITY]` — shader compile/link/null, DeepGlow init, FBO incomplete, quality tier shifts
+     - `[BBS:AUDIO]` / `[BBS:UI]` / `[BBS:IMPORT]` — picker refresh/import/delete, sound load/mix/capture errors, file dialog fallback/busy, UI input crashes
+     - `[BBS:PHYSICS]` — Jolt native load, scene create/fail, bake status, disabled/full cache skips
+     - `[BBS:LIPSYNC]` — Whisper install failures, job result counts/lang, job errors
+     - `[BBS:MCP]` — server start/stop/fail, dispatch timeouts, tool/parse errors, vision fallback
+  3. Narrow failures quickly: `grep -E "\[BBS:.*\] .*(err=|FAIL|FALLBACK|SKIP|UNMAPPED|CORRUPT|TIMEOUT)" latest.log`.
+  4. Never guess a rendering/shader/physics root cause before verifying `iris`, `sodium`, `gpu`, and the matching `[BBS:*]` fallback/path edge in the log.
+
 ## Contribution & Privacy Rules
 1. **Session Branch & PR Workflow**: Every work session that modifies repository files must create a new dedicated branch from the target Minecraft version branch being worked on (for example, branch from and PR into `1.20.1` when working on 1.20.1), defaulting to `master` (1.21.1) when no version is specified. Never push directly to protected `master` or legacy version branches (`1.12.2`, `1.20.1`, `1.20.4`, `1.21.11`); merge changes via Pull Request once checks pass, and delete any unused merged feature branches afterward (local and remote), never deleting `master` or Minecraft version branches.
 2. **Commit Cadence**: Create clean, focused commits after completing a task.
