@@ -2,6 +2,7 @@ package mchorse.bbs_mod.ui.framework.elements.overlay;
 
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
+import mchorse.bbs_mod.BBSResources;
 import mchorse.bbs_mod.audio.AudioCacheManager;
 import mchorse.bbs_mod.audio.AudioReader;
 import mchorse.bbs_mod.audio.ColorCode;
@@ -64,6 +65,7 @@ public class UISoundOverlayPanel extends UIStringOverlayPanel
     private final Consumer<Link> originalCallback;
     private Project project;
     private String selectedSound;
+    private int seenAssetsVersion = BBSResources.getAssetsVersion();
 
     public UISoundOverlayPanel(Consumer<Link> callback)
     {
@@ -383,8 +385,10 @@ public class UISoundOverlayPanel extends UIStringOverlayPanel
         String filter = this.strings.search.getText();
 
         this.strings.filter(filter, true);
+        list.refilter();
         this.strings.resize();
         this.refreshLikedList();
+        this.seenAssetsVersion = BBSResources.getAssetsVersion();
     }
 
     private void pickAudio(String audio)
@@ -577,6 +581,11 @@ public class UISoundOverlayPanel extends UIStringOverlayPanel
     @Override
     public void render(UIContext context)
     {
+        if (this.seenAssetsVersion != BBSResources.getAssetsVersion())
+        {
+            this.refreshSoundList();
+        }
+
         super.render(context);
 
         switch (this.currentMode)
@@ -709,7 +718,11 @@ public class UISoundOverlayPanel extends UIStringOverlayPanel
 
     private void promptImport()
     {
-        UIFileDialogs.pickFiles(UIKeys.OVERLAYS_SOUNDS_IMPORT, BBSMod.getAudioFolder(), Importers.AUDIO_FILTER_PATTERNS, UIKeys.OVERLAYS_SOUNDS_IMPORT_FILTER, (files) ->
+        File audioFolder = BBSMod.getAudioFolder();
+
+        audioFolder.mkdirs();
+
+        UIFileDialogs.pickFiles(UIKeys.OVERLAYS_SOUNDS_IMPORT, audioFolder, Importers.AUDIO_FILTER_PATTERNS, UIKeys.OVERLAYS_SOUNDS_IMPORT_FILTER, (files) ->
         {
             if (files == null || files.isEmpty())
             {

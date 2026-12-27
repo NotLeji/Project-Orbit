@@ -151,7 +151,19 @@ public class UIFileDialogs
 
     private static String path(File file)
     {
-        return file == null ? "" : file.getAbsolutePath();
+        if (file == null)
+        {
+            return "";
+        }
+
+        String absolute = file.getAbsolutePath();
+
+        if (file.isDirectory() && !absolute.endsWith(File.separator))
+        {
+            return absolute + File.separator;
+        }
+
+        return absolute;
     }
 
     private static void open(Supplier<String> dialog, Consumer<String> callback)

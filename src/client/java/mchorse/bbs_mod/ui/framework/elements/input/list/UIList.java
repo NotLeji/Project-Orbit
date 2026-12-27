@@ -438,7 +438,7 @@ public abstract class UIList <T> extends UIItems<T>
      * replay list does it on every change) would otherwise keep showing matches that point at rows
      * it has already thrown away.
      */
-    protected void refilter()
+    public void refilter()
     {
         String filter = this.filter;
 
