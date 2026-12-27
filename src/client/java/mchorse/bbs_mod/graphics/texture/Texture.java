@@ -2,6 +2,7 @@ package mchorse.bbs_mod.graphics.texture;
 
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.platform.TextureUtil;
+import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.utils.resources.Pixels;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30;
@@ -192,8 +193,12 @@ public class Texture
 
     public void delete()
     {
-        GL11.glDeleteTextures(this.id);
-        this.id = -1;
+        if (this.id >= 0)
+        {
+            BBSRendering.onDeleteTexture(this.id);
+            GL11.glDeleteTextures(this.id);
+            this.id = -1;
+        }
     }
 
     public void setSize(int width, int height)

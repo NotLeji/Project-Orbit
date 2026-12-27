@@ -48,6 +48,7 @@ import java.util.Set;
 public class IrisUtils
 {
     private static Set<Texture> textureSet = new HashSet<>();
+    private static Map<Integer, String> trackedTextureKeys = new HashMap<>();
     private static Map<Integer, String> trackedPbrVariants = new HashMap<>();
     private static ShaderProperties properties;
     private static int offscreenDepth;
@@ -180,6 +181,25 @@ public class IrisUtils
         }
     }
 
+    /**
+     * Invalidate Iris' PBR cache when a BBS GL texture id is deleted, preventing stale
+     * specular/normal holders from attaching to a different texture that reuses the id.
+     */
+    public static void onDeleteTexture(int id)
+    {
+        boolean removedVariant = trackedPbrVariants.remove(id) != null;
+        boolean removedTexture = trackedTextureKeys.remove(id) != null;
+
+        textureSet.removeIf((texture) -> texture.id == id);
+
+        if (removedVariant || removedTexture)
+        {
+            PBRTextureManager.INSTANCE.onDeleteTexture(id);
+            PBRTextureManager.notifyPBRTexturesChanged();
+        }
+    }
+
+
     public static void trackTexture(Texture texture)
     {
         TextureManager textures = BBSModClient.getTextures();
@@ -203,7 +223,16 @@ public class IrisUtils
                     index = texture.getParent().textures.indexOf(texture);
                 }
 
+                String trackingKey = key + "#" + index;
+                String previous = trackedTextureKeys.put(texture.id, trackingKey);
+
                 TextureTracker.INSTANCE.trackTexture(texture.id, new IrisTextureWrapper(key, index));
+
+                if (previous != null && !previous.equals(trackingKey))
+                {
+                    PBRTextureManager.INSTANCE.onDeleteTexture(texture.id);
+                    PBRTextureManager.notifyPBRTexturesChanged();
+                }
             }
 
             textureSet.add(texture);

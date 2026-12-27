@@ -1254,6 +1254,17 @@ public class BBSRendering
         IrisUtils.setMainBound(bound);
     }
 
+    public static void onDeleteTexture(int id)
+    {
+        if (!iris)
+        {
+            return;
+        }
+
+        IrisUtils.onDeleteTexture(id);
+    }
+
+
     public static void trackTexture(Texture texture)
     {
         if (!iris)
