@@ -1,7 +1,7 @@
 package mchorse.bbs_mod.physics.engine;
 
 import com.github.stephengold.joltjni.Jolt;
-import mchorse.bbs_mod.physics.BBSPhysics;
+import mchorse.bbs_mod.utils.BBSLog;
 
 /**
  * The process-wide Jolt context: the native library, the object factory and the registered shape
@@ -42,7 +42,7 @@ public final class JoltEngine
             }
             catch (Throwable e)
             {
-                BBSPhysics.LOGGER.error("Jolt failed to start, so physics is unavailable!", e);
+                BBSLog.error("PHYSICS", "JOLT_FAIL", e);
             }
         }
 
@@ -71,7 +71,9 @@ public final class JoltEngine
          * creating any of them is undefined behaviour down in the native code. */
         Jolt.registerTypes();
 
-        BBSPhysics.LOGGER.info("Jolt Physics {} ({}) is up.", Jolt.versionString(), Jolt.buildType());
+        BBSLog.info("PHYSICS", "JOLT_OK",
+            "version", Jolt.versionString(),
+            "build", Jolt.buildType());
     }
 
 

@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.vfx.smear;
 
 import mchorse.bbs_mod.client.BBSShaders;
+import mchorse.bbs_mod.utils.BBSLog;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.ShaderProgram;
 import net.minecraft.client.render.VertexFormats;
@@ -38,7 +39,7 @@ public final class SmearDissolveShader
         }
         catch (IOException e)
         {
-            e.printStackTrace();
+            BBSLog.error("VFX_SHADER", "COMPILE_FAIL", e, "shader", "model_dissolve");
         }
     }
 

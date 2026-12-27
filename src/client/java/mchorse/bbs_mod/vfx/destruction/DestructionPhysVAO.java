@@ -5,6 +5,7 @@ import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.cubic.render.vao.Attributes;
 import mchorse.bbs_mod.cubic.render.vao.ModelVAORenderer;
+import mchorse.bbs_mod.utils.BBSLog;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.GlUniform;
 import net.minecraft.client.gl.ShaderProgram;
@@ -98,10 +99,17 @@ public class DestructionPhysVAO
         try
         {
             built.build(bake, blocks, fallbackLight, noSky);
+            BBSLog.once("destr:phys_sky_clamp:" + System.identityHashCode(bake) + ":" + noSky,
+                "DESTRUCTION", "SKY_CLAMP",
+                "vao", "phys",
+                "noSky", noSky,
+                "fallbackLight", Integer.toHexString(fallbackLight),
+                "units", bake.units);
         }
         catch (Throwable e)
         {
-            System.err.println("[bbsvfx] Destruction physics VAO build failed: " + e);
+            BBSLog.warnOnce("destr:phys_vao_fail:" + System.identityHashCode(bake), "DESTRUCTION", "PHYS_VAO_FAIL",
+                "units", bake.units, "fallback", "cpu", "err", e);
             built.delete();
 
             return null;
@@ -229,6 +237,12 @@ public class DestructionPhysVAO
         GL30.glVertexAttribIPointer(4, 2, GL15.GL_INT, 0, 0L);
         GL30.glBindVertexArray(previousVao);
         this.builtNoSky = noSky;
+        BBSLog.info("DESTRUCTION", "SKY_CLAMP",
+            "vao", "phys",
+            "noSky", noSky,
+            "fallbackLight", Integer.toHexString(fallbackLight),
+            "units", bake.units,
+            "refresh", true);
     }
 
 

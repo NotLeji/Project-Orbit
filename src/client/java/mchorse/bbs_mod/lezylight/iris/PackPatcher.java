@@ -1,8 +1,7 @@
 package mchorse.bbs_mod.lezylight.iris;
 
+import mchorse.bbs_mod.utils.BBSLog;
 import org.lwjgl.opengl.GL;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.io.BufferedReader;
 import java.io.InputStream;
@@ -23,7 +22,6 @@ import java.util.Map;
  */
 public final class PackPatcher
 {
-    private static final Logger LOG = LoggerFactory.getLogger("lezylight");
     private static final String MODEL_MARKER = "//@LEZY_MODEL@";
     private static final String[] PATCH_FILES = {
         "complementary.lezypatch",
@@ -143,6 +141,8 @@ public final class PackPatcher
 
         String key = normalise(path);
         String result = source;
+        int patchedCount = 0;
+        int skippedCount = 0;
 
         for (Patch patch : PATCHES)
         {
@@ -163,7 +163,12 @@ public final class PackPatcher
                 if (at < 0)
                 {
                     missingAnchorCountForTest++;
-                    LOG.warn("[lezylight] pack patch anchor NOT FOUND in {}: \"{}\"", key, insertion.anchor);
+                    skippedCount++;
+                    BBSLog.warn("LEZYLIGHT", "PACK_PATCH",
+                        "packName", IrisCompat.packName(),
+                        "file", key,
+                        "status", "anchor_missing",
+                        "anchor", insertion.anchor);
 
                     continue;
                 }
@@ -179,9 +184,17 @@ public final class PackPatcher
 
                 result = result.substring(0, lineEnd + 1) + insertion.body + tail;
                 packPatched = true;
-                LOG.info("[lezylight] patched {} (anchor \"{}\")", key,
-                    insertion.anchor.length() > 40 ? insertion.anchor.substring(0, 40) + "..." : insertion.anchor);
+                patchedCount++;
             }
+        }
+
+        if (patchedCount > 0 || skippedCount > 0)
+        {
+            BBSLog.info("LEZYLIGHT", "PACK_PATCH",
+                "packName", IrisCompat.packName(),
+                "file", key,
+                "patchedCount", patchedCount,
+                "skipped", skippedCount);
         }
 
         if (packPatched && System.getProperty("lezylight.patch.dump") != null)
@@ -206,7 +219,10 @@ public final class PackPatcher
         }
         catch (Throwable t)
         {
-            LOG.warn("[lezylight] patch dump failed: {}", t.toString());
+            BBSLog.warn("LEZYLIGHT", "PACK_PATCH",
+                "packName", IrisCompat.packName(),
+                "status", "dump_fail",
+                "err", t);
         }
     }
 
@@ -221,7 +237,10 @@ public final class PackPatcher
             {
                 lastPackId = zipId;
                 packPatched = false;
-                LOG.info("[lezylight] pack change detected (zip fs {}), patch state reset", zipId);
+                BBSLog.info("LEZYLIGHT", "PACK_PATCH",
+                    "packName", IrisCompat.packName(),
+                    "status", "pack_changed",
+                    "fs", zipId);
             }
 
             return;
@@ -244,8 +263,11 @@ public final class PackPatcher
         if (!loggedFirstHook)
         {
             loggedFirstHook = true;
-            LOG.info("[lezylight] iris source hook active - first read: fs [{}] path [{}]",
-                path.getFileSystem(), path);
+            BBSLog.info("LEZYLIGHT", "PACK_PATCH",
+                "packName", IrisCompat.packName(),
+                "status", "hook_active",
+                "fs", path.getFileSystem(),
+                "path", path);
         }
     }
 
@@ -260,6 +282,10 @@ public final class PackPatcher
         }
         catch (Throwable ignored)
         {
+            BBSLog.warnOnce("lezylight:fs_err:" + IrisCompat.packName(), "LEZYLIGHT", "PACK_PATCH",
+                "packName", IrisCompat.packName(),
+                "status", "fs_err",
+                "err", ignored);
             fs = "";
         }
 
@@ -290,7 +316,10 @@ public final class PackPatcher
         if (!supported && !ssboWarned)
         {
             ssboWarned = true;
-            LOG.warn("[lezylight] driver has no shader storage buffers - pack lighting disabled");
+            BBSLog.warn("LEZYLIGHT", "PACK_PATCH",
+                "packName", IrisCompat.packName(),
+                "status", "ssbo_disabled",
+                "skipped", PATCH_FILES.length);
         }
 
         return supported;
@@ -320,7 +349,10 @@ public final class PackPatcher
             {
                 if (in == null)
                 {
-                    LOG.warn("[lezylight] bundled patch missing: {}", name);
+                    BBSLog.warn("LEZYLIGHT", "PACK_PATCH",
+                        "packName", IrisCompat.packName(),
+                        "status", "bundled_missing",
+                        "file", name);
 
                     continue;
                 }
@@ -333,11 +365,16 @@ public final class PackPatcher
                 }
 
                 PATCHES.add(patch);
-                LOG.info("[lezylight] loaded pack patch {} (target \"{}\")", name, patch.target);
+                BBSLog.info("LEZYLIGHT", "PACK_PATCH",
+                    "status", "loaded",
+                    "file", name,
+                    "target", patch.target);
             }
             catch (Throwable t)
             {
-                LOG.error("[lezylight] failed to load pack patch " + name, t);
+                BBSLog.error("LEZYLIGHT", "PACK_PATCH", t,
+                    "status", "load_fail",
+                    "file", name);
             }
         }
     }
@@ -350,8 +387,10 @@ public final class PackPatcher
 
         if (prelude == null || model == null)
         {
-            LOG.error("[lezylight] shared light source missing (adapter {}, model {})",
-                prelude == null ? "MISSING" : "ok", model == null ? "MISSING" : "ok");
+            BBSLog.error("LEZYLIGHT", "PACK_PATCH",
+                "status", "shared_source_missing",
+                "adapter", prelude == null ? "MISSING" : "ok",
+                "model", model == null ? "MISSING" : "ok");
 
             return null;
         }
@@ -360,7 +399,9 @@ public final class PackPatcher
 
         if (at < 0)
         {
-            LOG.error("[lezylight] {} marker missing from lezylight_lights.glsl", MODEL_MARKER);
+            BBSLog.error("LEZYLIGHT", "PACK_PATCH",
+                "status", "marker_missing",
+                "marker", MODEL_MARKER);
 
             return null;
         }
@@ -406,7 +447,9 @@ public final class PackPatcher
         }
         catch (Throwable t)
         {
-            LOG.error("[lezylight] failed to read resource " + path, t);
+            BBSLog.error("LEZYLIGHT", "PACK_PATCH", t,
+                "status", "resource_read_fail",
+                "path", path);
 
             return null;
         }

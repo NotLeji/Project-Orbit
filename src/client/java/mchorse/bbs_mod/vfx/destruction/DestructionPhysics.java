@@ -24,6 +24,7 @@ import com.github.stephengold.joltjni.enumerate.EMotionType;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import mchorse.bbs_mod.physics.engine.JoltEngine;
 import mchorse.bbs_mod.physics.engine.PhysicsLayers;
+import mchorse.bbs_mod.utils.BBSLog;
 import net.fabricmc.loader.api.FabricLoader;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -178,7 +179,7 @@ public class DestructionPhysics
             {
                 lastError = String.valueOf(e);
                 initOk = false;
-                System.err.println("[bbsvfx] Jolt Physics init failed: " + e);
+                BBSLog.error("DESTRUCTION", "JOLT_INIT_FAIL", e);
             }
         }
 
@@ -264,7 +265,9 @@ public class DestructionPhysics
             catch (Throwable e)
             {
                 lastError = String.valueOf(e);
-                System.err.println("[bbsvfx] Destruction physics bake failed: " + e);
+                BBSLog.error("DESTRUCTION", "BAKE_FAIL", e,
+                    "key", Long.toHexString(key),
+                    "count", input.count);
             }
             finally
             {
@@ -405,14 +408,21 @@ public class DestructionPhysics
                 floatBuf.get(data, off, n);
             }
 
-            System.out.println("[bbsvfx] Destruction physics bake loaded from disk: " + count + " blocks (" + units + " units), "
-                + steps + " steps, " + ((System.nanoTime() - start) / 1_000_000L) + " ms");
+            BBSLog.info("DESTRUCTION", "BAKE_LOAD",
+                "key", Long.toHexString(key),
+                "blocks", count,
+                "units", units,
+                "steps", steps,
+                "ms", (System.nanoTime() - start) / 1_000_000L);
 
             return new Bake(count, units, unitBlock, unitOctant, fractureStyle, seed, steps, duration, data);
         }
         catch (Exception e)
         {
-            System.err.println("[bbsvfx] Destruction physics: unreadable bake file " + file.getName() + " (" + e + "), re-simulating");
+            BBSLog.warn("DESTRUCTION", "BAKE_CORRUPT",
+                "file", file.getName(),
+                "action", "resimulate",
+                "err", e);
             file.delete();
 
             return null;
@@ -457,7 +467,9 @@ public class DestructionPhysics
         }
         catch (Exception e)
         {
-            System.err.println("[bbsvfx] Destruction physics: failed to persist bake (" + e + ")");
+            BBSLog.warn("DESTRUCTION", "BAKE_SAVE_FAIL",
+                "file", file.getName(),
+                "err", e);
             file.delete();
 
             return;
@@ -640,10 +652,15 @@ public class DestructionPhysics
                 data = Arrays.copyOf(data, baked * units * FLOATS_PER_BLOCK);
             }
 
-            System.out.println("[bbsvfx] Destruction physics baked (Jolt): " + count + " blocks (" + units + " units), "
-                + baked + "/" + steps + " steps @ " + Math.round(hz) + " Hz (settled at "
-                + String.format("%.1f", (baked - 1) * dt) + "s), " + (staticIds.size() - (Float.isNaN(in.groundY) ? 0 : 1))
-                + " world colliders, " + joints.size() + " joints, " + ((System.nanoTime() - start) / 1_000_000L) + " ms");
+            BBSLog.info("DESTRUCTION", "BAKE_DONE",
+                "blocks", count,
+                "units", units,
+                "steps", baked + "/" + steps,
+                "hz", Math.round(hz),
+                "settledSec", String.format("%.1f", (baked - 1) * dt),
+                "colliders", staticIds.size() - (Float.isNaN(in.groundY) ? 0 : 1),
+                "joints", joints.size(),
+                "ms", (System.nanoTime() - start) / 1_000_000L);
 
             return new Bake(count, units, unitBlock, unitOctant, style, in.seed, baked, (baked - 1) * dt, data);
         }

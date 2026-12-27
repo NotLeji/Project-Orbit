@@ -8,6 +8,7 @@ import mchorse.bbs_mod.lipsync.Bundled;
 import mchorse.bbs_mod.lipsync.LipSyncException;
 import mchorse.bbs_mod.lipsync.LipSyncKeys;
 import mchorse.bbs_mod.lipsync.LipSyncSettings;
+import mchorse.bbs_mod.utils.BBSLog;
 
 import java.io.BufferedOutputStream;
 import java.io.BufferedReader;
@@ -354,7 +355,10 @@ public class WhisperRecognizer
 
         if (pipExit != 0)
         {
-            failInstall(installError.isEmpty() ? "uv pip install faster-whisper failed (exit " + pipExit + ")" : installError);
+            String reason = installError.isEmpty() ? "uv pip install faster-whisper failed (exit " + pipExit + ")" : installError;
+
+            BBSLog.warn("LIPSYNC", "WHISPER_INSTALL_FAIL", "step", "uv_pip", "exit", pipExit, "reason", reason);
+            failInstall(reason);
 
             return false;
         }
@@ -369,7 +373,10 @@ public class WhisperRecognizer
 
         if (sysPython == null)
         {
-            failInstall("Python 3.9-3.13 or uv not found on PATH.");
+            String reason = "Python 3.9-3.13 or uv not found on PATH.";
+
+            BBSLog.warn("LIPSYNC", "WHISPER_INSTALL_FAIL", "step", "find_python", "exit", -1, "reason", reason);
+            failInstall(reason);
 
             return false;
         }
@@ -387,7 +394,10 @@ public class WhisperRecognizer
 
         if (venvExit != 0 || !managedPython.isFile())
         {
-            failInstall(installError.isEmpty() ? "python -m venv failed (exit " + venvExit + ")" : installError);
+            String reason = installError.isEmpty() ? "python -m venv failed (exit " + venvExit + ")" : installError;
+
+            BBSLog.warn("LIPSYNC", "WHISPER_INSTALL_FAIL", "step", "venv", "exit", venvExit, "reason", reason);
+            failInstall(reason);
 
             return false;
         }
@@ -405,7 +415,10 @@ public class WhisperRecognizer
 
         if (pipExit != 0)
         {
-            failInstall(installError.isEmpty() ? "pip install faster-whisper failed (exit " + pipExit + ")" : installError);
+            String reason = installError.isEmpty() ? "pip install faster-whisper failed (exit " + pipExit + ")" : installError;
+
+            BBSLog.warn("LIPSYNC", "WHISPER_INSTALL_FAIL", "step", "pip", "exit", pipExit, "reason", reason);
+            failInstall(reason);
 
             return false;
         }

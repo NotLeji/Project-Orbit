@@ -4,6 +4,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.cubic.render.vao.Attributes;
 import mchorse.bbs_mod.cubic.render.vao.ModelVAORenderer;
+import mchorse.bbs_mod.utils.BBSLog;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.GlUniform;
 import net.minecraft.client.gl.ShaderProgram;
@@ -56,7 +57,8 @@ public class DestructionStaticVAO
         }
         catch (Exception e)
         {
-            System.err.println("[bbsvfx] Destruction static VAO build failed: " + e);
+            BBSLog.warnOnce("destr:static_vao_fail:create:" + indices.length, "DESTRUCTION", "STATIC_VAO_FAIL",
+                "blocks", indices.length, "mode", "create", "err", e);
             built.delete();
 
             return null;
@@ -89,10 +91,16 @@ public class DestructionStaticVAO
         try
         {
             built.build(allBlocks, tierC, fallbackLight, noSky);
+            BBSLog.once("destr:static_sky_clamp:" + Long.toHexString(cacheKey) + ":" + noSky,
+                "DESTRUCTION", "SKY_CLAMP",
+                "vao", "static",
+                "noSky", noSky,
+                "fallbackLight", Integer.toHexString(fallbackLight));
         }
         catch (Exception e)
         {
-            System.err.println("[bbsvfx] Destruction static VAO build failed: " + e);
+            BBSLog.warnOnce("destr:static_vao_fail:" + Long.toHexString(cacheKey), "DESTRUCTION", "STATIC_VAO_FAIL",
+                "blocks", tierC.length, "key", Long.toHexString(cacheKey), "err", e);
             built.delete();
 
             return null;

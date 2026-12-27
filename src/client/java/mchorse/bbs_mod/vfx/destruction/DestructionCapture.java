@@ -8,6 +8,7 @@ import mchorse.bbs_mod.actions.DamageControl;
 import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.utils.BBSLog;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
@@ -24,8 +25,6 @@ import net.minecraft.world.World;
 import mchorse.bbs_mod.vfx.forms.DestructionBlock;
 import mchorse.bbs_mod.vfx.forms.DestructionBoxForm;
 import mchorse.bbs_mod.vfx.forms.ExplosionForm;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -61,7 +60,6 @@ public final class DestructionCapture
     private static final int RECOVERY_MAGIC = 0x56465853;
     private static final int MAX_RECOVERY_ENTRIES = 16;
     private static final float DOME_EXTENT_DEFAULT = 40F;
-    private static final Logger LOGGER = LoggerFactory.getLogger("bbs");
     private static final Object HISTORY_LOCK = new Object();
     private static final WeakHashMap<ExplosionForm, double[]> ORIGINS = new WeakHashMap<>();
 
@@ -162,6 +160,8 @@ public final class DestructionCapture
         {
             return;
         }
+
+        logCaptureDone("box", world, cut, form.blocks.getAllTyped());
 
         /* Add the structure as an actor at the box origin (in-place). */
         form.hasCaptureOrigin.set(true);
@@ -298,6 +298,8 @@ public final class DestructionCapture
         {
             return;
         }
+
+        logCaptureDone("explosion", world, cut, form.blocks.getAllTyped());
 
         /* Epicenter = bottom-centre of the captured mass (local space): every block sits at or above it,
          * so the radial blast ejects up-and-out. */
@@ -518,8 +520,12 @@ public final class DestructionCapture
             }
         }
 
-        System.out.println("[bbsvfx] foliage scan r=" + r + " @ " + cx + "," + cy + "," + cz + ": "
-            + found + " blocks + " + grown + " tree-closure, " + loadedCols + "/" + cols + " columns loaded");
+        BBSLog.info("DESTRUCTION", "FOLIAGE_SCAN",
+            "radius", r,
+            "center", cx + "," + cy + "," + cz,
+            "blocks", found,
+            "treeClosure", grown,
+            "loadedCols", loadedCols + "/" + cols);
     }
 
     /* The actor origin of each rendered explosion, noted by the renderer every frame — the FORM
@@ -816,7 +822,7 @@ public final class DestructionCapture
                 if (cut.size() >= MAX_BLOCKS)
                 {
                     capped = true;
-                    org.slf4j.LoggerFactory.getLogger("bbs").warn("[dome-capture] block cap hit ({}) at radius {} — reduce Max radius to level more", MAX_BLOCKS, radius);
+                    BBSLog.warn("DESTRUCTION", "DOME_CAP", "max", MAX_BLOCKS, "radius", radius);
 
                     break;
                 }
@@ -908,7 +914,7 @@ public final class DestructionCapture
         }
         else
         {
-            System.err.println("[bbsvfx] dome re-cut: actor origin unknown yet — let the actor render once");
+            BBSLog.warn("DESTRUCTION", "DOME_RECUT_SKIP", "reason", "origin_unknown");
 
             return;
         }
@@ -998,7 +1004,7 @@ public final class DestructionCapture
 
         if (origin == null)
         {
-            System.err.println("[bbsvfx] foliage rescan: actor origin unknown yet — let the actor render once");
+            BBSLog.warn("DESTRUCTION", "FOLIAGE_RESCAN_SKIP", "reason", "origin_unknown");
 
             return;
         }
@@ -1007,7 +1013,7 @@ public final class DestructionCapture
 
         if (!RESCAN_RUNNING.compareAndSet(false, true))
         {
-            System.err.println("[bbsvfx] foliage rescan is already running — ignored");
+            BBSLog.warn("DESTRUCTION", "FOLIAGE_RESCAN_SKIP", "reason", "already_running");
 
             return;
         }
@@ -1129,8 +1135,10 @@ public final class DestructionCapture
                     }));
                 }
 
-                System.out.println("[bbsvfx] foliage cut verifier round " + round + ": " + recut.size()
-                    + " captured blocks still standing" + (recut.isEmpty() ? " — clean" : " — re-cut"));
+                BBSLog.info("DESTRUCTION", "FOLIAGE_VERIFY",
+                    "round", round,
+                    "standing", recut.size(),
+                    "action", recut.isEmpty() ? "clean" : "recut");
 
                 /* The big cut may still be mid-flight on the server — keep checking until clean. */
                 if (!recut.isEmpty() && round < 4)
@@ -1188,8 +1196,10 @@ public final class DestructionCapture
 
                     if (present < sample * 98 / 100)
                     {
-                        System.out.println("[bbsvfx] foliage rescan attempt " + attempt + ": restore "
-                            + present + "/" + sample + " sampled — waiting for sync");
+                        BBSLog.info("DESTRUCTION", "FOLIAGE_RESCAN",
+                            "phase", "wait_sync",
+                            "attempt", attempt,
+                            "present", present + "/" + sample);
                         rescanAttempt(mc, world, server, serverWorld, scanTarget, mirrorForm, foliage,
                             originX, originY, originZ, radius, attempt + 1);
 
@@ -1214,8 +1224,11 @@ public final class DestructionCapture
                 if (found < foliage.size() * 7 / 10 && attempt < 4)
                 {
                     scanTarget.foliage.clearBlocks();
-                    System.out.println("[bbsvfx] foliage rescan attempt " + attempt + " found " + found
-                        + " of ~" + foliage.size() + " — restore still syncing, retrying");
+                    BBSLog.info("DESTRUCTION", "FOLIAGE_RESCAN",
+                        "phase", "retry",
+                        "attempt", attempt,
+                        "found", found,
+                        "expected", foliage.size());
                     rescanAttempt(mc, world, server, serverWorld, scanTarget, mirrorForm, foliage,
                         originX, originY, originZ, radius, attempt + 1);
 
@@ -1234,7 +1247,7 @@ public final class DestructionCapture
                         cut.add(new BlockPos(originX + block.x.get(), originY + block.y.get(), originZ + block.z.get()));
                     }
 
-                    System.err.println("[bbsvfx] foliage rescan found nothing — kept the previous capture");
+                    BBSLog.warn("DESTRUCTION", "FOLIAGE_RESCAN_EMPTY", "action", "kept_previous", "blocks", foliage.size());
                 }
 
                 server.execute(() -> withDamageControlSuspended(() ->
@@ -1267,8 +1280,10 @@ public final class DestructionCapture
                     mirrorForm.bendRadius.set(scanTarget.bendRadius.get());
                 }
 
-                System.out.println("[bbsvfx] foliage rescan: " + scanTarget.foliage.getList().size()
-                    + " blocks at r=" + Math.round(scanTarget.bendRadius.get()));
+                BBSLog.info("DESTRUCTION", "FOLIAGE_RESCAN",
+                    "phase", "done",
+                    "blocks", scanTarget.foliage.getList().size(),
+                    "radius", Math.round(scanTarget.bendRadius.get()));
 
                 /* Self-heal any restore/cut race: no captured block may stay standing in the world. */
                 verifyCut(mc, world, server, serverWorld, scanTarget, originX, originY, originZ);
@@ -1314,6 +1329,56 @@ public final class DestructionCapture
      * vanilla block rendering does the same per face); a fully BURIED block falls back to its
      * column's surface light, so crater debris flying out into the open reads sun-lit.
      */
+    private static void logCaptureDone(String kind, World world, List<BlockPos> cut, List<DestructionBlock> blocks)
+    {
+        int exposed = 0;
+        int buried = 0;
+        int skyMin = Integer.MAX_VALUE;
+        int skyMax = Integer.MIN_VALUE;
+
+        for (int i = 0; i < cut.size(); i++)
+        {
+            BlockPos pos = cut.get(i);
+            boolean hasExposed = false;
+
+            for (net.minecraft.util.math.Direction dir : net.minecraft.util.math.Direction.values())
+            {
+                BlockPos neighbor = pos.offset(dir);
+
+                if (!world.getBlockState(neighbor).isOpaqueFullCube(world, neighbor))
+                {
+                    hasExposed = true;
+                    break;
+                }
+            }
+
+            if (hasExposed)
+            {
+                exposed++;
+            }
+            else
+            {
+                buried++;
+            }
+
+            int packed = blocks.get(i).light.get();
+            int sky = (packed >> 16) & 0xFFFF;
+
+            skyMin = Math.min(skyMin, sky);
+            skyMax = Math.max(skyMax, sky);
+        }
+
+        String skyRange = cut.isEmpty() ? "0..0" : skyMin + ".." + skyMax;
+
+        BBSLog.info("DESTRUCTION", "CAPTURE_DONE",
+            "kind", kind,
+            "blockCount", cut.size(),
+            "exposed", exposed,
+            "buried", buried,
+            "skyRange", skyRange);
+    }
+
+
     public static int captureLight(World world, BlockPos pos)
     {
         int bestBlock = 0;
@@ -1803,7 +1868,7 @@ public final class DestructionCapture
             }
             catch (Exception e)
             {
-                LOGGER.warn("[bbsvfx] Failed to trim capture recovery log", e);
+                BBSLog.warn("DESTRUCTION", "RECOVERY_TRIM_FAIL", "err", e);
             }
         }
     }
@@ -1841,7 +1906,7 @@ public final class DestructionCapture
                 }
                 catch (Exception e)
                 {
-                    LOGGER.warn("[bbsvfx] Failed to save capture recovery log", e);
+                    BBSLog.warn("DESTRUCTION", "RECOVERY_SAVE_FAIL", "err", e);
                 }
             }
         });
@@ -1883,7 +1948,7 @@ public final class DestructionCapture
             }
             catch (Exception e)
             {
-                LOGGER.warn("[bbsvfx] Failed to restore capture recovery log", e);
+                BBSLog.warn("DESTRUCTION", "RECOVERY_RESTORE_FAIL", "err", e);
 
                 return false;
             }

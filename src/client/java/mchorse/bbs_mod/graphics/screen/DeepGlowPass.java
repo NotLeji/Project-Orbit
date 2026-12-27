@@ -5,6 +5,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.camera.clips.screen.ShaderEffect;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.graphics.texture.TextureFormat;
+import mchorse.bbs_mod.utils.BBSLog;
 import mchorse.bbs_mod.vfx.quality.VfxQuality;
 import net.minecraft.client.gl.Framebuffer;
 import org.lwjgl.opengl.GL11;
@@ -430,6 +431,25 @@ public final class DeepGlowPass
             upProg = CustomShaderRenderer.compileProgram(UP_FRAG, "DeepGlowUp");
             compositeProg = CustomShaderRenderer.compileProgram(COMPOSITE_FRAG, "DeepGlowComposite");
             failed = extractProg == 0 || downProg == 0 || upProg == 0 || compositeProg == 0;
+
+            if (failed)
+            {
+                BBSLog.warnOnce("screen:deepglow_init_fail", "SCREEN_SHADER", "DEEPGLOW_INIT",
+                    "ok", false,
+                    "extract", extractProg,
+                    "down", downProg,
+                    "up", upProg,
+                    "composite", compositeProg);
+            }
+            else
+            {
+                BBSLog.once("screen:deepglow_init_ok", "SCREEN_SHADER", "DEEPGLOW_INIT",
+                    "ok", true,
+                    "extract", extractProg,
+                    "down", downProg,
+                    "up", upProg,
+                    "composite", compositeProg);
+            }
         }
 
         return !failed;
