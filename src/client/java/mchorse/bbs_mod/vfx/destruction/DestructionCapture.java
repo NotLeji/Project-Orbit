@@ -20,6 +20,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.WorldSavePath;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
 import net.minecraft.world.Heightmap;
 import net.minecraft.world.World;
 import mchorse.bbs_mod.vfx.forms.DestructionBlock;
@@ -1323,11 +1324,9 @@ public final class DestructionCapture
             (int) Math.round(origin[0]), (int) Math.round(origin[1]), (int) Math.round(origin[2]));
     }
 
+
     /**
-     * Capture-time light for a block: {@code getLightmapCoordinates} INSIDE an opaque block is 0
-     * (everything rendered black) — take the brightest of the six neighbour cells (the lit face,
-     * vanilla block rendering does the same per face); a fully BURIED block falls back to its
-     * column's surface light, so crater debris flying out into the open reads sun-lit.
+     * Logs a summary of a finished destruction capture (exposed vs. buried counts and sky light range).
      */
     private static void logCaptureDone(String kind, World world, List<BlockPos> cut, List<DestructionBlock> blocks)
     {
@@ -1341,7 +1340,7 @@ public final class DestructionCapture
             BlockPos pos = cut.get(i);
             boolean hasExposed = false;
 
-            for (net.minecraft.util.math.Direction dir : net.minecraft.util.math.Direction.values())
+            for (Direction dir : Direction.values())
             {
                 BlockPos neighbor = pos.offset(dir);
 
@@ -1379,6 +1378,12 @@ public final class DestructionCapture
     }
 
 
+    /**
+     * Capture-time light for a block: {@code getLightmapCoordinates} INSIDE an opaque block is 0
+     * (everything rendered black) — take the brightest of the six neighbour cells (the lit face,
+     * vanilla block rendering does the same per face); a fully BURIED block falls back to its
+     * column's surface light, so crater debris flying out into the open reads sun-lit.
+     */
     public static int captureLight(World world, BlockPos pos)
     {
         int bestBlock = 0;

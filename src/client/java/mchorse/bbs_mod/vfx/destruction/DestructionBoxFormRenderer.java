@@ -65,6 +65,10 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
     /** Whether a block state is an opaque full cube (so it hides the neighbour behind it). Shared cache. */
     private static final Map<BlockState, Boolean> OCCLUDES = new HashMap<>();
 
+    private static String lastRenderPath;
+    private static String lastTierCPath;
+    private static String lastTierAPath;
+
     private final DestructionVAO vao = new DestructionVAO();
     private List<DestructionBlock> vaoList;
     private int vaoSize = -1;
@@ -116,9 +120,6 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
     private boolean[] particleEmitted = new boolean[0];
     private float lastParticleT = -1F;
     private DestructionPhysics.Bake particleBake;
-    private String lastRenderPath;
-    private String lastTierCPath;
-    private String lastTierAPath;
 
     private static int resolveBlockLight(int capturedLight, int liveLight)
     {
@@ -231,9 +232,9 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
         boolean gpuPath = USE_GPU && !shaderNull && !irisEnabled;
         String renderPathState = (gpuPath ? "gpu" : "cpu") + "|" + USE_GPU + "|" + shaderNull + "|" + irisEnabled;
 
-        if (!renderPathState.equals(this.lastRenderPath))
+        if (!renderPathState.equals(lastRenderPath))
         {
-            this.lastRenderPath = renderPathState;
+            lastRenderPath = renderPathState;
             BBSLog.info("DESTRUCTION", "RENDER_PATH",
                 "form", this.form.getFormIdOrName(),
                 "path", gpuPath ? "gpu" : "cpu",
@@ -456,9 +457,9 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
             boolean instancing = usedBallistic || (!iris && !ballisticShaderNull && DestructionBallisticVAO.isSupported());
             String tierCState = (usedBallistic ? "ballistic" : "static") + "|" + iris + "|" + ballisticShaderNull + "|" + instancing;
 
-            if (!tierCState.equals(this.lastTierCPath))
+            if (!tierCState.equals(lastTierCPath))
             {
-                this.lastTierCPath = tierCState;
+                lastTierCPath = tierCState;
                 BBSLog.info("DESTRUCTION", "TIER_C_PATH",
                     "form", this.physSrc.getFormIdOrName(),
                     "path", usedBallistic ? "ballistic" : "static",
@@ -581,9 +582,9 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
             boolean vaoNull = vaoPath == null;
             String tierAState = (vaoNull ? "cpu" : "vao") + "|" + useVao + "|" + vaoNull;
 
-            if (!tierAState.equals(this.lastTierAPath))
+            if (!tierAState.equals(lastTierAPath))
             {
-                this.lastTierAPath = tierAState;
+                lastTierAPath = tierAState;
                 BBSLog.info("DESTRUCTION", "TIER_A_PATH",
                     "form", this.physSrc.getFormIdOrName(),
                     "path", vaoNull ? "cpu" : "vao",

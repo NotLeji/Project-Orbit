@@ -105,7 +105,7 @@ Always read `CONTRIBUTING.md` first before writing code, refactoring, or opening
 ## Diagnostic Logging & AI Bug/Crash Triage
 All runtime diagnostics use `mchorse.bbs_mod.utils.BBSLog` (SLF4J logger `bbs.diag` + bounded 512-entry in-memory ring buffer with `[BBS:ENV]` header). Pull or export the buffer in one MCP call via `bbs_session(action="diag_log", write_file=true)` (writes `config/bbs/diag-latest.log`).
 
-- **Canonical Format**: `[BBS:<SUBSYSTEM>][<EVENT>] key=val key2=val2` (single line per event, uppercase tags, `err=<Class> errMsg=<msg>` on throwables).
+- **Canonical Format**: `[BBS:<SUBSYSTEM>][<EVENT>] key=val key2=val2` (single line per event, uppercase tags; `BBSLog.error(..., Throwable)` emits `err=<Class> errMsg=<msg>`, while `BBSLog.warnOnce(..., "err", e)` / `warn(..., "err", e)` emits `err=<e.toString()>`).
 - **Authoring Rules (mandatory for new features and bugfixes)**:
   - Log high-signal lifecycle/state transitions, fallback paths, unmapped types/screens, and caught exceptions through `BBSLog` (`info`, `warn`, `error`, `once`, `warnOnce`).
   - Never add raw `System.out.println`, `System.err.println`, or `printStackTrace()` calls; replace them with `BBSLog` when touching surrounding code.
@@ -118,8 +118,8 @@ All runtime diagnostics use `mchorse.bbs_mod.utils.BBSLog` (SLF4J logger `bbs.di
      - `[BBS:POV]` — POV recording start/stop/merge, GUI screen open/close/unmapped, sign wood fallback
      - `[BBS:DESTRUCTION]` / `[BBS:EXPLOSION]` — Jolt bake load/save/corrupt, `RENDER_PATH`/`TIER_A_PATH`/`TIER_C_PATH`, `SKY_CLAMP`, VAO vs CPU fallback, recovery failures, caps
      - `[BBS:LEZYLIGHT]` — `RENDER_MODE` (Iris active, pack name, fallback), `PACK_PATCH`, shadow atlas/mask failures
-     - `[BBS:SCREEN_SHADER]` / `[BBS:VFX_SHADER]` / `[BBS:DOME]` / `[BBS:BLEND]` / `[BBS:OIT]` / `[BBS:IMPACT]` / `[BBS:VFX_QUALITY]` — shader compile/link/null, DeepGlow init, FBO incomplete, quality tier shifts
-     - `[BBS:AUDIO]` / `[BBS:UI]` / `[BBS:IMPORT]` — picker refresh/import/delete, sound load/mix/capture errors, file dialog fallback/busy, UI input crashes
+     - `[BBS:SCREEN_SHADER]` / `[BBS:VFX_SHADER]` — shader compile/link/null, DeepGlow init, FBO incomplete
+     - `[BBS:AUDIO]` / `[BBS:UI]` — picker refresh/import/delete, sound load/mix/capture errors, file dialog fallback/busy, UI input crashes
      - `[BBS:PHYSICS]` — Jolt native load, scene create/fail, bake status, disabled/full cache skips
      - `[BBS:LIPSYNC]` — Whisper install failures, job result counts/lang, job errors
      - `[BBS:MCP]` — server start/stop/fail, dispatch timeouts, tool/parse errors, vision fallback

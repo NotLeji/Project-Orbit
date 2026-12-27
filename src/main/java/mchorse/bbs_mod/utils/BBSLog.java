@@ -35,7 +35,7 @@ public final class BBSLog
     private static final Object ONCE_LOCK = new Object();
     private static final Deque<String> BUFFER = new ArrayDeque<>(MAX_ENTRIES);
     private static final Map<String, String> CONTEXT = Collections.synchronizedMap(new LinkedHashMap<>());
-    private static final Set<String> ONCE_KEYS = Collections.newSetFromMap(new LinkedHashMap<String, Boolean>(64, 0.75F, false)
+    private static final Set<String> ONCE_KEYS = Collections.newSetFromMap(new LinkedHashMap<>(64, 0.75F, false)
     {
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest)
@@ -437,5 +437,6 @@ public final class BBSLog
 
 
     private BBSLog()
-    {}
+    {
+    }
 }
