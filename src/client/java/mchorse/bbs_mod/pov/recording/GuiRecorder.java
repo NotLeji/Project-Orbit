@@ -27,6 +27,7 @@ import mchorse.bbs_mod.pov.gui.GuiTypeResolver;
 import mchorse.bbs_mod.pov.gui.screens.BookScreenRenderer;
 import mchorse.bbs_mod.pov.gui.screens.SignScreenRenderer;
 import mchorse.bbs_mod.pov.hud.HotbarLayoutTransform;
+import mchorse.bbs_mod.utils.BBSLog;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
@@ -250,6 +251,13 @@ public class GuiRecorder
 
         if (guiId == null)
         {
+            if (screen != null)
+            {
+                String screenName = screen.getClass().getName();
+
+                BBSLog.once("pov:gui_unmapped:" + screenName, "POV", "GUI_UNMAPPED", "screen", screenName);
+            }
+
             this.closeActiveClip(hud, tick);
 
             return;
@@ -378,6 +386,8 @@ public class GuiRecorder
         this.lastRecordedMouseMask = -1;
         this.lastRecordedScroll = 0F;
         this.lastChannelValues.clear();
+
+        BBSLog.info("POV", "GUI_OPEN", "guiId", guiId, "screen", screen.getClass().getSimpleName(), "tick", tick, "title", title);
     }
 
 
@@ -407,11 +417,20 @@ public class GuiRecorder
             }
         }
 
+        String closedGuiId = this.activeGuiId;
+
         this.activeClip = null;
         this.activeGuiId = "";
         this.lastCursorItem = null;
         this.hasCursor = false;
         this.lastChannelValues.clear();
+
+        BBSLog.info("POV", "GUI_CLOSE", "guiId", closedGuiId, "tick", tick, "duration", dur);
+
+        if (GuiSlotSchema.GUI_SIGN.equals(closedGuiId))
+        {
+            BBSLog.info("POV", "SIGN_EDIT", "phase", "close", "tick", tick, "duration", dur);
+        }
     }
 
 
@@ -856,11 +875,33 @@ public class GuiRecorder
         }
 
         WoodType woodType = accessor.bbs$getSignType();
+        String joinedLines = String.join(SignScreenRenderer.LINE_SEP, lines);
+        int row = Math.max(0, Math.min(3, accessor.bbs$getCurrentRow()));
+        String wood = woodType == null ? "oak" : woodType.name();
+        boolean hanging = sign instanceof HangingSignEditScreen;
+        boolean hadSign = this.lastChannelValues.containsKey(GuiSlotChannels.SIGN_LINES);
+        boolean changed = !joinedLines.equals(this.lastChannelValues.get(GuiSlotChannels.SIGN_LINES))
+            || !Integer.valueOf(row).equals(this.lastChannelValues.get(GuiSlotChannels.SIGN_ROW))
+            || !wood.equals(this.lastChannelValues.get(GuiSlotChannels.SIGN_WOOD))
+            || !Boolean.valueOf(hanging).equals(this.lastChannelValues.get(GuiSlotChannels.SIGN_HANGING));
 
-        this.putString(GuiSlotChannels.SIGN_LINES, rel, String.join(SignScreenRenderer.LINE_SEP, lines));
-        this.putInt(GuiSlotChannels.SIGN_ROW, rel, Math.max(0, Math.min(3, accessor.bbs$getCurrentRow())));
-        this.putString(GuiSlotChannels.SIGN_WOOD, rel, woodType == null ? "oak" : woodType.name());
-        this.putBool(GuiSlotChannels.SIGN_HANGING, rel, sign instanceof HangingSignEditScreen);
+        this.putString(GuiSlotChannels.SIGN_LINES, rel, joinedLines);
+        this.putInt(GuiSlotChannels.SIGN_ROW, rel, row);
+        this.putString(GuiSlotChannels.SIGN_WOOD, rel, wood);
+        this.putBool(GuiSlotChannels.SIGN_HANGING, rel, hanging);
+
+        if (changed)
+        {
+            BBSLog.info(
+                "POV", "SIGN_EDIT",
+                "phase", hadSign ? "change" : "open",
+                "rel", rel,
+                "row", row,
+                "wood", wood,
+                "hanging", hanging,
+                "lineLen", joinedLines.length()
+            );
+        }
     }
 
 

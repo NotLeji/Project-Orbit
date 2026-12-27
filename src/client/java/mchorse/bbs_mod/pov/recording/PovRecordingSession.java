@@ -14,6 +14,7 @@ import mchorse.bbs_mod.pov.actions.ToastPovActionClip;
 import mchorse.bbs_mod.pov.data.RecordedHandData;
 import mchorse.bbs_mod.pov.data.RecordedPovActions;
 import mchorse.bbs_mod.pov.overlay.ChatMorphHelper;
+import mchorse.bbs_mod.utils.BBSLog;
 import mchorse.bbs_mod.utils.CollectionUtils;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
@@ -150,6 +151,15 @@ public class PovRecordingSession
 
         int safeEndTick = Math.max(startTick, endTick);
         int safeClipEndTick = Math.max(startTick + 1, clipEndTick);
+
+        BBSLog.info(
+            "POV", "REC_MERGE",
+            "startTick", startTick,
+            "endTick", safeEndTick,
+            "clipEndTick", safeClipEndTick,
+            "outside", outside,
+            "clipCount", recordedActions == null ? 0 : recordedActions.get().size()
+        );
 
         HudRecorder.addRecordingEndKeyframes(recordedKeyframes, startTick, safeEndTick);
         recordedKeyframes.compressItemChannels();
@@ -369,6 +379,14 @@ public class PovRecordingSession
         int safeEnd = Math.max(this.startTick, endTick);
         int safeClipEnd = Math.max(this.startTick + 1, clipEndTick);
 
+        BBSLog.info(
+            "POV", "REC_STOP",
+            "startTick", this.startTick,
+            "endTick", safeEnd,
+            "clipEndTick", safeClipEnd,
+            "clipCount", this.actions.get().size()
+        );
+
         this.guiRecorder.finish(keyframes.hud, safeClipEnd);
         this.cameraShakeRecorder.ensureBakingBounds(this.actions, safeClipEnd);
         this.menuRecorder.finish(keyframes.hud, safeClipEnd);
@@ -472,6 +490,8 @@ public class PovRecordingSession
         ToastRecorder.setActiveInstance(this.toastRecorder);
         ParticleRecorder.setActiveInstance(this.particleRecorder);
         ActionRecorder.setSuppressNativeChatAndCommands(true);
+
+        BBSLog.info("POV", "REC_START", "startTick", this.startTick);
     }
 
 

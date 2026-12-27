@@ -3,6 +3,7 @@ package mchorse.bbs_mod.pov.gui.screens;
 import mchorse.bbs_mod.pov.actions.GuiPovActionClip;
 import mchorse.bbs_mod.pov.actions.gui.GuiSlotChannels;
 import mchorse.bbs_mod.pov.gui.GuiTypeEntry;
+import mchorse.bbs_mod.utils.BBSLog;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -43,6 +44,8 @@ public final class SignScreenRenderer
         {
             return Identifier.ofVanilla("textures/block/" + normalized + "_planks.png");
         }
+
+        BBSLog.warnOnce("pov:sign_wood:" + normalized, "POV", "SIGN_WOOD_FALLBACK", "wood", normalized, "fallback", "oak");
 
         return DEFAULT_WOOD_TEX;
     }

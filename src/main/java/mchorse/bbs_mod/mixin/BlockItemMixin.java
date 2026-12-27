@@ -2,10 +2,12 @@ package mchorse.bbs_mod.mixin;
 
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.actions.types.blocks.PlaceBlockActionClip;
+import mchorse.bbs_mod.utils.BBSLog;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.item.BlockItem;
 import net.minecraft.item.ItemPlacementContext;
+import net.minecraft.registry.Registries;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.math.BlockPos;
@@ -53,18 +55,39 @@ public class BlockItemMixin
 
         PENDING_CLIP.remove();
 
-        if (clip == null || info.getReturnValue() == null || !info.getReturnValue().isAccepted())
+        if (clip == null)
         {
             return;
         }
 
-        World world = context.getWorld();
         BlockPos pos = new BlockPos(clip.x.get(), clip.y.get(), clip.z.get());
+        ActionResult result = info.getReturnValue();
+
+        if (result == null || !result.isAccepted())
+        {
+            BBSLog.warn(
+                "ACTION", "REC_PLACE_DROP",
+                "pos", pos.toShortString(),
+                "block", Registries.BLOCK.getId(clip.state.get().getBlock()),
+                "result", result == null ? "null" : result.name()
+            );
+
+            return;
+        }
+
+        World world = context.getWorld();
         BlockEntity blockEntity = world.getBlockEntity(pos);
 
         if (blockEntity != null)
         {
             clip.setBlockEntityNbt(blockEntity.createNbtWithIdentifyingData(world.getRegistryManager()));
+            BBSLog.info(
+                "ACTION", "REC_PLACE_BE",
+                "pos", pos.toShortString(),
+                "block", Registries.BLOCK.getId(clip.state.get().getBlock()),
+                "result", result.name(),
+                "hasBe", true
+            );
         }
     }
 }

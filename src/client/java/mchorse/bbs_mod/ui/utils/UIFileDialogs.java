@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.ui.utils;
 
 import mchorse.bbs_mod.l10n.keys.IKey;
+import mchorse.bbs_mod.utils.BBSLog;
 import mchorse.bbs_mod.utils.OS;
 import net.minecraft.client.MinecraftClient;
 import org.lwjgl.PointerBuffer;
@@ -48,7 +49,7 @@ public class UIFileDialogs
         String titleString = title.get();
         String path = path(folder);
 
-        open(() ->
+        open("folder", path, () ->
         {
             if (OS.CURRENT == OS.WINDOWS)
             {
@@ -60,7 +61,7 @@ public class UIFileDialogs
                 {
                     /* COM wouldn't hand over the dialog - the old picker still
                      * beats no picker */
-                    t.printStackTrace();
+                    BBSLog.error("UI", "DIALOG_FAIL", t, "os", OS.CURRENT, "mode", "folder_win_fallback", "path", path);
                 }
             }
 
@@ -112,7 +113,7 @@ public class UIFileDialogs
         String descriptionString = description == null ? null : description.get();
         String path = path(file);
 
-        open(() ->
+        open(multiple ? "files" : "file", path, () ->
         {
             utf8();
 
@@ -166,12 +167,16 @@ public class UIFileDialogs
         return absolute;
     }
 
-    private static void open(Supplier<String> dialog, Consumer<String> callback)
+    private static void open(String mode, String path, Supplier<String> dialog, Consumer<String> callback)
     {
         if (!OPEN.compareAndSet(false, true))
         {
+            BBSLog.warn("UI", "DIALOG_BUSY", "os", OS.CURRENT, "mode", mode, "path", path);
+
             return;
         }
+
+        BBSLog.info("UI", "DIALOG_OPEN", "os", OS.CURRENT, "mode", mode, "path", path);
 
         Thread thread = new Thread(() ->
         {
@@ -186,7 +191,7 @@ public class UIFileDialogs
                 /* Linux without zenity/kdialog, or natives that didn't extract.
                  * Throwable rather than Exception: a missing native is an
                  * UnsatisfiedLinkError, and it must not kill the thread quietly */
-                t.printStackTrace();
+                BBSLog.error("UI", "DIALOG_FAIL", t, "os", OS.CURRENT, "mode", mode, "path", path);
             }
             finally
             {
