@@ -116,6 +116,7 @@ import mchorse.bbs_mod.mcp.tools.McpAiPlayerTools;
 import mchorse.bbs_mod.mcp.tools.MinecraftServerTools;
 import net.fabricmc.api.EnvType;
 import mchorse.bbs_mod.morphing.Morph;
+import mchorse.bbs_mod.network.PlayerSnapLock;
 import mchorse.bbs_mod.network.ServerNetwork;
 import mchorse.bbs_mod.physics.BBSPhysics;
 import mchorse.bbs_mod.physics.BBSPhysicsSettings;
@@ -743,10 +744,15 @@ public class BBSMod implements ModInitializer
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, srv) ->
         {
+            PlayerSnapLock.onPlayerJoin(handler.getPlayer());
             ServerNetwork.sendHandshake(srv, sender);
             McpAgentManager.getInstance().onPlayerJoin(handler.getPlayer());
         });
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> actions.stopFor(handler.getPlayer()));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
+        {
+            PlayerSnapLock.onPlayerDisconnect(handler.getPlayer());
+            actions.stopFor(handler.getPlayer());
+        });
 
         ActionHandler.registerHandlers(actions);
 
@@ -768,6 +774,7 @@ public class BBSMod implements ModInitializer
 
         ServerLifecycleEvents.SERVER_STOPPING.register((stopping) ->
         {
+            PlayerSnapLock.onServerStopping(stopping);
             McpAgentManager.getInstance().onServerStopping(stopping);
         });
 

@@ -32,6 +32,7 @@ import mchorse.bbs_mod.video.VideoManager;
 import mchorse.bbs_mod.video.EncoderProbe;
 import mchorse.bbs_mod.camera.controller.CameraController;
 import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.client.PreviewSnap;
 import mchorse.bbs_mod.client.ChromaSkyBillboard;
 import mchorse.bbs_mod.pov.camera.PovBlockOutlineRenderer;
 import mchorse.bbs_mod.pov.camera.PovHeadLookEvaluator;
@@ -1307,6 +1308,7 @@ public class BBSModClient implements ClientModInitializer
             films = new Projects();
 
             ClientNetwork.resetHandshake();
+            PreviewSnap.reset();
             DataKeysCache.clear();
             DestructionCapture.clearSession();
             DestructionPhysics.clearCache();
