@@ -574,7 +574,7 @@ public class UIProjectPreview extends UIElement
             }
         }
 
-        UIFilmPanel.applyExportSizeToBBS();
+        UIProjectPanel.applyExportSizeToBBS();
         BBSRendering.scheduleAfterNextExportFrame(() ->
         {
             this.panel.recorder.startRecording(duration, BBSRendering.getTexture().id, BBSRendering.getVideoWidth(), BBSRendering.getVideoHeight(), fromCursor);

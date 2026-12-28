@@ -58,7 +58,7 @@ public final class SmearRenderer
 
                 if (smear != null)
                 {
-                    return (smear.vfxSmearArc() > 0F && SmearReplayState.has(context.entity))
+                    return (smear.vfxSmearArc() > 0F && SmearCharacterState.has(context.entity))
                         || (smear.vfxSmearArc() <= 0F && smear.vfxSmearManual() > 0F);
                 }
             }
@@ -72,7 +72,7 @@ public final class SmearRenderer
         {
             ISmearBone s = transform;
 
-            if (s.vfxSmearArc() > 0F && SmearReplayState.has(context.entity))
+            if (s.vfxSmearArc() > 0F && SmearCharacterState.has(context.entity))
             {
                 return true;
             }
