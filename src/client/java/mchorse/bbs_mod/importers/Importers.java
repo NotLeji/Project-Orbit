@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.importers;
 
+import mchorse.bbs_mod.audio.AudioReader;
 import mchorse.bbs_mod.importers.types.GIFImporter;
 import mchorse.bbs_mod.importers.types.CopyAudioImporter;
 import mchorse.bbs_mod.importers.types.CopyVideoImporter;
@@ -41,7 +42,7 @@ public class Importers
     public static final String[] AIFF_AUDIO = {".aiff"};
     public static final String[] IMAGE_FILTER_PATTERNS = {"*.png", "*.jpg", "*.jpeg", "*.webp", "*.gif"};
     public static final String[] AUDIO_FILTER_PATTERNS = {"*.wav", "*.ogg", "*.oga", "*.mp3", "*.mp4", "*.m4a", "*.aac", "*.opus", "*.wma", "*.flac", "*.aiff"};
-    public static final String[] VIDEO_FILTER_PATTERNS = {"*.mp4", "*.mov", "*.mkv", "*.webm", "*.avi", "*.m4v"};
+    public static final String[] VIDEO_FILTER_PATTERNS = AudioReader.getVideoFilterPatterns();
 
     /**
      * Fills the registry. Called by BBS while it initialises, and followed by the event that

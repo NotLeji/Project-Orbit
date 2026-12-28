@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.importers.types;
 
 import mchorse.bbs_mod.BBSMod;
+import mchorse.bbs_mod.audio.AudioReader;
 import mchorse.bbs_mod.importers.ImporterContext;
 import mchorse.bbs_mod.importers.ImporterUtils;
 import mchorse.bbs_mod.l10n.keys.IKey;
@@ -13,7 +14,7 @@ import java.io.File;
  */
 public class CopyVideoImporter implements IImporter
 {
-    public static final String[] EXTENSIONS = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v"};
+    public static final String[] EXTENSIONS = AudioReader.VIDEO_EXTENSIONS;
 
 
     @Override

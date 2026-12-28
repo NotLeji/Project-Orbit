@@ -4,6 +4,7 @@ import mchorse.bbs_mod.api.client.events.TimelineEvents;
 
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSSettings;
+import mchorse.bbs_mod.audio.AudioReader;
 import mchorse.bbs_mod.camera.clips.CameraClip;
 import mchorse.bbs_mod.camera.clips.ClipFactoryData;
 import mchorse.bbs_mod.camera.clips.converters.IClipConverter;
@@ -79,7 +80,6 @@ public class UIClips extends UITimelineCanvas implements IFileDropListener
     public static final String CLIPBOARD_LEGACY = "_CopyClips";
 
     private static final String[] DROP_AUDIO_EXTENSIONS = {".wav", ".ogg", ".mp3", ".flac", ".m4a", ".aac", ".opus"};
-    private static final String[] DROP_VIDEO_EXTENSIONS = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v"};
 
     private static final int MARGIN = 10;
     private static final int LAYER_HEIGHT_MIN = 12;
@@ -561,7 +561,7 @@ public class UIClips extends UITimelineCanvas implements IFileDropListener
 
             File file = new File(path);
 
-            if (file.isFile() && (isDropExtension(file.getName(), DROP_AUDIO_EXTENSIONS) || isDropExtension(file.getName(), DROP_VIDEO_EXTENSIONS)))
+            if (file.isFile() && (isDropExtension(file.getName(), DROP_AUDIO_EXTENSIONS) || AudioReader.isVideo(file.getName().toLowerCase(Locale.ROOT))))
             {
                 mediaFiles.add(file);
             }
@@ -593,7 +593,7 @@ public class UIClips extends UITimelineCanvas implements IFileDropListener
         {
             for (File file : mediaFiles)
             {
-                boolean isVideo = isDropExtension(file.getName(), DROP_VIDEO_EXTENSIONS);
+                boolean isVideo = AudioReader.isVideo(file.getName().toLowerCase(Locale.ROOT));
                 Clip clip = isVideo ? new VideoClientClip() : new AudioClientClip();
                 Link link = Link.file(file);
 

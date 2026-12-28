@@ -2,6 +2,7 @@ package mchorse.bbs_mod.mixin;
 
 import com.mojang.brigadier.ParseResults;
 import mchorse.bbs_mod.BBSMod;
+import mchorse.bbs_mod.actions.BlockEntitySync;
 import mchorse.bbs_mod.actions.types.blocks.InteractBlockActionClip;
 import mchorse.bbs_mod.actions.types.blocks.PlaceBlockActionClip;
 import mchorse.bbs_mod.actions.types.chat.CommandActionClip;
@@ -9,6 +10,7 @@ import mchorse.bbs_mod.utils.BBSLog;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.entity.SignBlockEntity;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.packet.c2s.play.UpdateSignC2SPacket;
 import net.minecraft.registry.Registries;
 import net.minecraft.server.command.ServerCommandSource;
@@ -131,6 +133,7 @@ public class ServerPlayNetworkHandlerMixin
             return;
         }
 
+        NbtCompound nbt = blockEntity.createNbtWithIdentifyingData(world.getRegistryManager());
         boolean[] recorded = new boolean[1];
 
         BBSMod.getActions().addAction(this.player, () ->
@@ -141,12 +144,17 @@ public class ServerPlayNetworkHandlerMixin
             clip.y.set(pos.getY());
             clip.z.set(pos.getZ());
             clip.state.set(world.getBlockState(pos));
-            clip.setBlockEntityNbt(blockEntity.createNbtWithIdentifyingData(world.getRegistryManager()));
+            clip.setBlockEntityNbt(nbt);
             recorded[0] = true;
 
             return clip;
         });
 
-        BBSLog.info("ACTION", "SIGN_SYNC", "pos", pos.toShortString(), "recorded", recorded[0]);
+        BBSLog.info(
+            "ACTION", "SIGN_SYNC",
+            "pos", pos.toShortString(),
+            "recorded", recorded[0],
+            "nonEmptyLines", BlockEntitySync.countNonEmptySignLines(nbt)
+        );
     }
 }
