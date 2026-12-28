@@ -31,6 +31,12 @@ public class AudioReader
     private static final int HEADER_PEEK_BYTES = 256;
 
 
+    public static final String[] VIDEO_EXTENSIONS = {
+        ".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v",
+        ".flv", ".wmv", ".ts", ".mts", ".m2ts", ".ogv",
+        ".3gp", ".mpg", ".mpeg", ".vob"
+    };
+
     private static final String[] AUDIO_EXTENSIONS = {
         ".wav", ".ogg", ".oga",
         ".mp3", ".m4a", ".aac", ".opus", ".wma",
@@ -62,8 +68,28 @@ public class AudioReader
             return false;
         }
 
-        return pathLower.endsWith(".mp4") || pathLower.endsWith(".mov") || pathLower.endsWith(".mkv")
-            || pathLower.endsWith(".webm") || pathLower.endsWith(".avi") || pathLower.endsWith(".m4v");
+        for (String extension : VIDEO_EXTENSIONS)
+        {
+            if (pathLower.endsWith(extension))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+
+    public static String[] getVideoFilterPatterns()
+    {
+        String[] patterns = new String[VIDEO_EXTENSIONS.length];
+
+        for (int i = 0; i < VIDEO_EXTENSIONS.length; i++)
+        {
+            patterns[i] = "*" + VIDEO_EXTENSIONS[i];
+        }
+
+        return patterns;
     }
 
     public static boolean isSupported(String pathLower)

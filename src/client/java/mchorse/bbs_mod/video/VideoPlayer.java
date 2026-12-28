@@ -2,6 +2,7 @@ package mchorse.bbs_mod.video;
 
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.graphics.texture.Texture;
+import mchorse.bbs_mod.utils.BBSLog;
 import mchorse.bbs_mod.utils.FFMpegUtils;
 import mchorse.bbs_mod.utils.MathUtils;
 import org.lwjgl.opengl.GL11;
@@ -27,8 +28,12 @@ import java.util.regex.Pattern;
  */
 public class VideoPlayer
 {
-    private static final Pattern SIZE_PATTERN = Pattern.compile("Video:.*?(\\d{2,5})x(\\d{2,5})");
-    private static final Pattern FPS_PATTERN = Pattern.compile("(\\d+(?:\\.\\d+)?) fps");
+    private static final Pattern STREAM_HEADER_PATTERN = Pattern.compile("^\\s*Stream\\s+#\\d+:\\d+.*?:\\s*");
+    private static final Pattern SIZE_PATTERN = Pattern.compile("(?:,\\s+|\\s)(\\d{2,5})x(\\d{2,5})(?:\\b|\\s|,|\\[)");
+    private static final Pattern FPS_PATTERN = Pattern.compile("(\\d+(?:\\.\\d+)?)\\s+fps");
+    private static final Pattern TBR_PATTERN = Pattern.compile("(\\d+(?:\\.\\d+)?)\\s+tbr");
+    private static final Pattern DISPLAYMATRIX_ROTATION_PATTERN = Pattern.compile("display\\s*matrix:\\s*rotation of\\s*-?(?:90|270)(?:\\.0+)?\\s*degrees", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ROTATE_TAG_PATTERN = Pattern.compile("\\brotate\\s*:\\s*(?:90|270)\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern DURATION_PATTERN = Pattern.compile("Duration: (\\d+):(\\d+):(\\d+(?:\\.\\d+)?)");
 
     /* A forward step within this still counts as sequential playback and is decoded
@@ -86,6 +91,113 @@ public class VideoPlayer
     private volatile boolean seeking;
     private volatile boolean pendingReady;
     private volatile int pendingFrame = -1;
+
+
+    /**
+     * Parses FFmpeg {@code -i} probe text into video dimensions, frame rate, and duration.
+     * Skips {@code (attached pic)} cover-art streams, avoids hex codec tags, falls back from
+     * {@code fps} to {@code tbr}, and swaps dimensions for 90/270-degree rotated streams.
+     */
+    public static ProbeResult parseProbeOutput(String output)
+    {
+        if (output == null || output.isEmpty())
+        {
+            return null;
+        }
+
+        Matcher durationMatcher = DURATION_PATTERN.matcher(output);
+
+        if (!durationMatcher.find())
+        {
+            return null;
+        }
+
+        float duration = Integer.parseInt(durationMatcher.group(1)) * 3600F
+            + Integer.parseInt(durationMatcher.group(2)) * 60F
+            + Float.parseFloat(durationMatcher.group(3));
+
+        if (duration <= 0F)
+        {
+            return null;
+        }
+
+        String[] lines = output.split("\\r?\\n");
+        int videoLineIndex = findPrimaryVideoLineIndex(lines);
+
+        if (videoLineIndex < 0)
+        {
+            return null;
+        }
+
+        String videoLine = lines[videoLineIndex];
+        Matcher sizeMatcher = SIZE_PATTERN.matcher(videoLine);
+
+        if (!sizeMatcher.find())
+        {
+            return null;
+        }
+
+        int width = Integer.parseInt(sizeMatcher.group(1));
+        int height = Integer.parseInt(sizeMatcher.group(2));
+        Matcher fpsMatcher = FPS_PATTERN.matcher(videoLine);
+        Matcher tbrMatcher = TBR_PATTERN.matcher(videoLine);
+        float fps = fpsMatcher.find()
+            ? Float.parseFloat(fpsMatcher.group(1))
+            : (tbrMatcher.find() ? Float.parseFloat(tbrMatcher.group(1)) : 30F);
+
+        if (width <= 0 || height <= 0 || fps <= 0F)
+        {
+            return null;
+        }
+
+        if (hasQuarterTurnRotation(lines, videoLineIndex))
+        {
+            int swap = width;
+
+            width = height;
+            height = swap;
+        }
+
+        return new ProbeResult(width, height, fps, duration);
+    }
+
+
+    private static int findPrimaryVideoLineIndex(String[] lines)
+    {
+        for (int i = 0; i < lines.length; i++)
+        {
+            String line = lines[i];
+
+            if (line.contains("Video:") && STREAM_HEADER_PATTERN.matcher(line).find() && !line.contains("(attached pic)"))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+
+    private static boolean hasQuarterTurnRotation(String[] lines, int videoLineIndex)
+    {
+        for (int i = videoLineIndex + 1; i < lines.length; i++)
+        {
+            String next = lines[i];
+
+            if (STREAM_HEADER_PATTERN.matcher(next).find() || next.startsWith("Output #") || next.startsWith("At least one output"))
+            {
+                break;
+            }
+
+            if (DISPLAYMATRIX_ROTATION_PATTERN.matcher(next).find() || ROTATE_TAG_PATTERN.matcher(next).find())
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
 
     public VideoPlayer(File file)
     {
@@ -153,36 +265,25 @@ public class VideoPlayer
                 probe.destroy();
             }
 
-            Matcher size = SIZE_PATTERN.matcher(output);
-            Matcher fps = FPS_PATTERN.matcher(output);
-            Matcher duration = DURATION_PATTERN.matcher(output);
+            ProbeResult result = parseProbeOutput(output);
 
-            if (!size.find() || !duration.find())
+            if (result == null)
             {
+                BBSLog.warn("VIDEO", "PROBE_FAIL", "file", this.file.getName(), "reason", "unparsed_metadata");
                 this.state = STATE_INVALID;
 
                 return;
             }
 
-            this.width = Integer.parseInt(size.group(1));
-            this.height = Integer.parseInt(size.group(2));
-            this.fps = fps.find() ? Float.parseFloat(fps.group(1)) : 30F;
-            this.duration = Integer.parseInt(duration.group(1)) * 3600
-                + Integer.parseInt(duration.group(2)) * 60
-                + Float.parseFloat(duration.group(3));
-
-            if (this.width <= 0 || this.height <= 0 || this.fps <= 0 || this.duration <= 0)
-            {
-                this.state = STATE_INVALID;
-
-                return;
-            }
-
+            this.width = result.width;
+            this.height = result.height;
+            this.fps = result.fps;
+            this.duration = result.duration;
             this.state = STATE_VALID;
         }
         catch (Exception e)
         {
-            e.printStackTrace();
+            BBSLog.error("VIDEO", "PROBE_FAIL", e, "file", this.file.getName(), "reason", "exception");
 
             this.state = STATE_INVALID;
         }
@@ -412,7 +513,9 @@ public class VideoPlayer
                 FFMpegUtils.getFFMPEG(),
                 "-ss", String.valueOf(seconds),
                 "-i", this.file.getAbsolutePath(),
+                "-map", "0:v:0",
                 "-an", "-sn", "-dn",
+                "-r", String.valueOf(this.fps),
                 "-f", "rawvideo", "-pix_fmt", "rgba",
                 "pipe:1"
             );
@@ -426,7 +529,7 @@ public class VideoPlayer
         }
         catch (Exception e)
         {
-            e.printStackTrace();
+            BBSLog.error("VIDEO", "DECODE_FAIL", e, "file", this.file.getName());
 
             this.stop();
             this.state = STATE_INVALID;
@@ -525,5 +628,23 @@ public class VideoPlayer
         }
 
         this.state = STATE_INVALID;
+    }
+
+
+    public static final class ProbeResult
+    {
+        public final int width;
+        public final int height;
+        public final float fps;
+        public final float duration;
+
+
+        public ProbeResult(int width, int height, float fps, float duration)
+        {
+            this.width = width;
+            this.height = height;
+            this.fps = fps;
+            this.duration = duration;
+        }
     }
 }

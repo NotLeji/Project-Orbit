@@ -27,6 +27,7 @@ public class PlaceBlockActionClipTest
         testEmptyBlockEntityOmitted();
         testShulkerBoxNbtRoundTrip();
         testOakSignNbtRoundTrip();
+        testSignFrontAndBackAndLineCount();
         testCopyAndClearSemantics();
         testBlockEntitySyncNullSafety();
         testInventorySnapshotHelpers();
@@ -125,6 +126,57 @@ public class PlaceBlockActionClipTest
         check(restored != null, "Restored sign NBT is non-null");
         check("minecraft:sign".equals(restored.getString("id")), "Restored sign id matches");
         check(restored.getCompound("front_text").getList("messages", 8).getString(0).contains("Hello"), "Restored sign line 0 matches");
+    }
+
+
+    private static void testSignFrontAndBackAndLineCount()
+    {
+        check(BlockEntitySync.countNonEmptySignLines(null) == 0, "Null sign NBT has 0 non-empty lines");
+        check(BlockEntitySync.countNonEmptySignLines(new NbtCompound()) == 0, "Empty sign NBT has 0 non-empty lines");
+
+        NbtCompound emptySign = new NbtCompound();
+        NbtCompound emptyFront = new NbtCompound();
+        NbtList emptyMessages = new NbtList();
+
+        emptyMessages.add(NbtString.of("\"\""));
+        emptyMessages.add(NbtString.of("{\"text\":\"\"}"));
+        emptyMessages.add(NbtString.of(""));
+        emptyMessages.add(NbtString.of("\"\""));
+        emptyFront.put("messages", emptyMessages);
+        emptySign.put("front_text", emptyFront);
+        check(BlockEntitySync.countNonEmptySignLines(emptySign) == 0, "Empty quoted/JSON sign lines count as 0");
+
+        NbtCompound sign = new NbtCompound();
+        NbtCompound front = new NbtCompound();
+        NbtList frontMessages = new NbtList();
+        NbtCompound back = new NbtCompound();
+        NbtList backMessages = new NbtList();
+
+        frontMessages.add(NbtString.of("\"Line A\""));
+        frontMessages.add(NbtString.of("\"\""));
+        frontMessages.add(NbtString.of("\"Line C\""));
+        frontMessages.add(NbtString.of("\"\""));
+        front.put("messages", frontMessages);
+
+        backMessages.add(NbtString.of("\"Back 1\""));
+        backMessages.add(NbtString.of("\"\""));
+        backMessages.add(NbtString.of("\"\""));
+        backMessages.add(NbtString.of("\"\""));
+        back.put("messages", backMessages);
+
+        sign.putString("id", "minecraft:sign");
+        sign.put("front_text", front);
+        sign.put("back_text", back);
+
+        MapType serialized = new MapType();
+
+        PlaceBlockActionClip.writeBlockEntity(serialized, PlaceBlockActionClip.encodeBlockEntityNbt(sign));
+
+        NbtCompound restored = PlaceBlockActionClip.decodeBlockEntityNbt(PlaceBlockActionClip.readBlockEntity(serialized));
+
+        check(restored != null, "Front+back sign NBT round-trips non-null");
+        check(BlockEntitySync.countNonEmptySignLines(restored) == 3, "Front+back sign reports 3 non-empty lines");
+        check(restored.getCompound("back_text").getList("messages", 8).getString(0).contains("Back 1"), "Back sign text preserved");
     }
 
 
