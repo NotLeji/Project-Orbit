@@ -38,6 +38,7 @@ public class DestructionPhysicsTest
         testTempAllocatorScalingAndLargeBake();
         testShatterFractureCollapseAndParticlesPresets();
         testCapturedFormUndoRedoDiff();
+        testUndergroundWorldColliderFilter();
 
         System.out.println("DestructionPhysicsTest passed");
     }
@@ -413,5 +414,42 @@ public class DestructionPhysicsTest
         form.blocks.getAllTyped().add(null);
 
         return form;
+    }
+
+
+    private static void testUndergroundWorldColliderFilter()
+    {
+        /* Outdoor structure sitting above surfaceY=8: surface band included, buried rock excluded. */
+        if (!DestructionBoxFormRenderer.shouldIncludeWorldColliderCell(7, 8, 9, 12, false))
+        {
+            throw new AssertionError("Outdoor surface block must be included");
+        }
+
+        if (DestructionBoxFormRenderer.shouldIncludeWorldColliderCell(2, 8, 9, 12, false))
+        {
+            throw new AssertionError("Outdoor buried cave block must be excluded");
+        }
+
+        /* Underground/indoor structure at y=2..4 beneath ceiling surfaceY=9: cave band included. */
+        if (!DestructionBoxFormRenderer.shouldIncludeWorldColliderCell(0, 9, 2, 4, false))
+        {
+            throw new AssertionError("Underground cave floor block must be included");
+        }
+
+        if (!DestructionBoxFormRenderer.shouldIncludeWorldColliderCell(3, 9, 2, 4, false))
+        {
+            throw new AssertionError("Underground cave wall block must be included");
+        }
+
+        if (DestructionBoxFormRenderer.shouldIncludeWorldColliderCell(-10, 9, 2, 4, false))
+        {
+            throw new AssertionError("Deep rock far below cave floor must stay excluded");
+        }
+
+        /* Rest column is always included regardless of surface height. */
+        if (!DestructionBoxFormRenderer.shouldIncludeWorldColliderCell(-20, 64, 70, 72, true))
+        {
+            throw new AssertionError("Rest column must always be included");
+        }
     }
 }

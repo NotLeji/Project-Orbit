@@ -988,7 +988,7 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
     /** Bump when BAKE-AFFECTING logic changes (unit layout, shatter selection, collider building...) —
      *  the content key can't see code, so a stale PERSISTED bake would otherwise resurrect the old
      *  behaviour (e.g. pre-gate trapdoor shatter duplicates surviving the non-full-cube fix). */
-    private static final int BAKE_LOGIC_VERSION = 11;
+    private static final int BAKE_LOGIC_VERSION = 12;
 
     private long physKey(List<DestructionBlock> blocks, boolean withWorld, FormRenderingContext context)
     {
@@ -1806,6 +1806,28 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
      * tunnel into the void) and a "buried" crater floor with no colliders at all. Treating those cells
      * as air makes the pre-cut scan produce exactly the post-cut colliders, killing the race.</p>
      */
+    /**
+     * Returns whether a world cell at {@code y} should be eligible as a static Jolt collider.
+     * Outdoor structures only need cells near the heightmap surface (plus their own cut columns),
+     * while underground or indoor structures below {@code surfaceY - 2} also need their nearby
+     * cave floor, walls, and ceiling band so debris does not fall through enclosed terrain.
+     */
+    public static boolean shouldIncludeWorldColliderCell(int y, int surfaceY, int structMinWorldY, int structMaxWorldY, boolean inRestColumn)
+    {
+        if (inRestColumn || y >= surfaceY - 2)
+        {
+            return true;
+        }
+
+        if (structMinWorldY < surfaceY - 2)
+        {
+            return y >= structMinWorldY - 8 && y <= structMaxWorldY + 4;
+        }
+
+        return false;
+    }
+
+
     private float[] physScanWorld(net.minecraft.world.World world, double ox, double oy, double oz,
         int minX, int minY, int minZ, int maxX, int maxY, int maxZ,
         it.unimi.dsi.fastutil.longs.LongOpenHashSet restCells,
@@ -1823,6 +1845,8 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
         int toX = (int) Math.floor(ox + maxX + 1 + margin);
         int toY = (int) Math.floor(oy + maxY + 1 + margin);
         int toZ = (int) Math.floor(oz + maxZ + 1 + margin);
+        int structMinWorldY = (int) Math.floor(oy + minY);
+        int structMaxWorldY = (int) Math.floor(oy + maxY);
 
         /* Per-column surface height over the whole detailed region, ONE heightmap pass: everything
          * more than a couple of blocks BELOW its column's surface (and outside the cut's own columns —
@@ -1871,8 +1895,12 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
                         net.minecraft.util.math.Box box = null;
 
                         if (x <= toX && !restCells.contains(BlockPos.asLong(x, y, z))
-                            && (y >= surface[(x - fromX) * spanZ + (z - fromZ)] - 2
-                                || restColumns.contains(((long) x << 32) ^ (z & 0xFFFFFFFFL))))
+                            && shouldIncludeWorldColliderCell(
+                                y,
+                                surface[(x - fromX) * spanZ + (z - fromZ)],
+                                structMinWorldY,
+                                structMaxWorldY,
+                                restColumns.contains(((long) x << 32) ^ (z & 0xFFFFFFFFL))))
                         {
                             p.set(x, y, z);
 
