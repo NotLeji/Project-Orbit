@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.actions.types.blocks;
 
+import mchorse.bbs_mod.actions.BlockEntitySync;
 import mchorse.bbs_mod.actions.SuperFakePlayer;
 import mchorse.bbs_mod.data.DataStorageUtils;
 import mchorse.bbs_mod.data.types.BaseType;
@@ -9,12 +10,15 @@ import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.settings.values.base.BaseValueGroup;
 import mchorse.bbs_mod.settings.values.mc.ValueBlockState;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
+import mchorse.bbs_mod.utils.BBSLog;
 import mchorse.bbs_mod.utils.clips.Clip;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
-import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.registry.Registries;
+import net.minecraft.sound.BlockSoundGroup;
+import net.minecraft.sound.SoundCategory;
 import net.minecraft.util.math.BlockPos;
 
 /**
@@ -119,28 +123,55 @@ public class PlaceBlockActionClip extends BlockActionClip
     public void applyAction(LivingEntity actor, SuperFakePlayer player, Project film, Character replay, int tick)
     {
         BlockPos pos = new BlockPos(this.x.get(), this.y.get(), this.z.get());
+        BlockState blockState = this.state.get();
+        boolean air = blockState.getBlock() == Blocks.AIR;
+        boolean changed;
+        boolean sound = false;
+        boolean hasNbt = false;
+        boolean beCreated = false;
 
-        if (this.state.get().getBlock() == Blocks.AIR)
+        if (air)
         {
-            player.getWorld().breakBlock(pos, this.drop.get());
+            changed = player.getWorld().breakBlock(pos, this.drop.get());
         }
         else
         {
-            BlockState blockState = this.state.get();
             NbtCompound nbt = this.getBlockEntityNbt();
 
-            player.getWorld().setBlockState(pos, blockState);
+            hasNbt = nbt != null;
+            changed = player.getWorld().setBlockState(pos, blockState);
+
+            if (changed)
+            {
+                BlockSoundGroup soundGroup = blockState.getSoundGroup();
+
+                player.getWorld().playSound(
+                    null,
+                    pos,
+                    soundGroup.getPlaceSound(),
+                    SoundCategory.BLOCKS,
+                    (soundGroup.getVolume() + 1F) / 2F,
+                    soundGroup.getPitch() * 0.8F
+                );
+                sound = true;
+            }
 
             if (nbt != null)
             {
-                BlockEntity blockEntity = BlockEntity.createFromNbt(pos, blockState, nbt, player.getWorld().getRegistryManager());
-
-                if (blockEntity != null)
-                {
-                    player.getWorld().addBlockEntity(blockEntity);
-                }
+                beCreated = BlockEntitySync.applyAndSync(player.getWorld(), pos, blockState, nbt);
             }
         }
+
+        BBSLog.info(
+            "ACTION", "PLACE_BLOCK",
+            "pos", pos.toShortString(),
+            "block", Registries.BLOCK.getId(blockState.getBlock()),
+            "air", air,
+            "changed", changed,
+            "sound", sound,
+            "hasNbt", hasNbt,
+            "beCreated", beCreated
+        );
     }
 
 

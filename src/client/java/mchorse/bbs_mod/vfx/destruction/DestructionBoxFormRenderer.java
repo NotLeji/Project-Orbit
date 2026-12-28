@@ -22,6 +22,7 @@ import mchorse.bbs_mod.forms.renderers.utils.FormColorBlend;
 import mchorse.bbs_mod.graphics.screen.DeepGlowPass;
 import mchorse.bbs_mod.graphics.Draw;
 import mchorse.bbs_mod.ui.framework.UIContext;
+import mchorse.bbs_mod.utils.BBSLog;
 import mchorse.bbs_mod.utils.colors.Color;
 import net.minecraft.block.BlockState;
 import net.minecraft.client.util.math.MatrixStack;
@@ -63,6 +64,10 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
 
     /** Whether a block state is an opaque full cube (so it hides the neighbour behind it). Shared cache. */
     private static final Map<BlockState, Boolean> OCCLUDES = new HashMap<>();
+
+    private static String lastRenderPath;
+    private static String lastTierCPath;
+    private static String lastTierAPath;
 
     private final DestructionVAO vao = new DestructionVAO();
     private List<DestructionBlock> vaoList;
@@ -115,6 +120,23 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
     private boolean[] particleEmitted = new boolean[0];
     private float lastParticleT = -1F;
     private DestructionPhysics.Bake particleBake;
+
+    private static int resolveBlockLight(int capturedLight, int liveLight)
+    {
+        if (capturedLight < 0)
+        {
+            return liveLight;
+        }
+
+        /* Clamp leaked sky light on older underground captures when live world sky light is zero. */
+        if (((liveLight >> 16) & 0xFFFF) == 0)
+        {
+            return capturedLight & 0xFFFF;
+        }
+
+        return capturedLight;
+    }
+
 
     private DestructionBoxForm physSourceForm(FormRenderingContext context)
     {
@@ -205,7 +227,23 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
 
         /* GPU shatter path (vanilla only): a custom core shader isn't picked up by Iris, so under an
          * active shaderpack fall back to the CPU path (batching + occlusion culling, which Iris handles). */
-        if (USE_GPU && DestructionShader.PROGRAM != null && !BBSRendering.isIrisShadersEnabled())
+        boolean irisEnabled = BBSRendering.isIrisShadersEnabled();
+        boolean shaderNull = DestructionShader.PROGRAM == null;
+        boolean gpuPath = USE_GPU && !shaderNull && !irisEnabled;
+        String renderPathState = (gpuPath ? "gpu" : "cpu") + "|" + USE_GPU + "|" + shaderNull + "|" + irisEnabled;
+
+        if (!renderPathState.equals(lastRenderPath))
+        {
+            lastRenderPath = renderPathState;
+            BBSLog.info("DESTRUCTION", "RENDER_PATH",
+                "form", this.form.getFormIdOrName(),
+                "path", gpuPath ? "gpu" : "cpu",
+                "useGpu", USE_GPU,
+                "shaderNull", shaderNull,
+                "iris", irisEnabled);
+        }
+
+        if (gpuPath)
         {
             this.renderGpu(context, blocks);
             return;
@@ -278,7 +316,7 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
             stack.translate(-0.5F, -0.5F, -0.5F);
 
             /* Per-block light captured pre-cut; -1 = old save → the single actor sample. */
-            int bLight = block.light.get() >= 0 ? block.light.get() : light;
+            int bLight = resolveBlockLight(block.light.get(), light);
 
             DestructionBlockDraw.draw(block.blockState(), block.tint.get(), block.blockState().getRenderingSeed(new net.minecraft.util.math.BlockPos(block.x.get(), block.y.get(), block.z.get())), stack.peek(), consumers, bLight, overlay);
 
@@ -398,7 +436,10 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
             float simTime = t * (bake != null ? bake.duration : this.physSrc.physDuration.get());
             DestructionBallisticVAO ballistic = null;
 
-            if (!BBSRendering.isIrisShadersEnabled() && DestructionShader.BALLISTIC != null)
+            boolean iris = BBSRendering.isIrisShadersEnabled();
+            boolean ballisticShaderNull = DestructionShader.BALLISTIC == null;
+
+            if (!iris && !ballisticShaderNull)
             {
                 /* Terrain-aware landing shares the world-collision gating (and the actor origin) with
                  * the sim — the form-editor preview and world-collision-off fall back to the plane. */
@@ -412,7 +453,23 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
                     this.tierMinY, withWorld ? mc.world : null, ox, oy, oz);
             }
 
-            if (ballistic != null)
+            boolean usedBallistic = ballistic != null;
+            boolean instancing = usedBallistic || (!iris && !ballisticShaderNull && DestructionBallisticVAO.isSupported());
+            String tierCState = (usedBallistic ? "ballistic" : "static") + "|" + iris + "|" + ballisticShaderNull + "|" + instancing;
+
+            if (!tierCState.equals(lastTierCPath))
+            {
+                lastTierCPath = tierCState;
+                BBSLog.info("DESTRUCTION", "TIER_C_PATH",
+                    "form", this.physSrc.getFormIdOrName(),
+                    "path", usedBallistic ? "ballistic" : "static",
+                    "iris", iris,
+                    "shaderNull", ballisticShaderNull,
+                    "instancing", instancing,
+                    "blocks", tierC.length);
+            }
+
+            if (usedBallistic)
             {
                 ballistic.render(stack, simTime, this.physSrc.physGravity.get(),
                     this.physSrc.physBounciness.get(), context.light, context.overlay);
@@ -420,7 +477,7 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
             else
             {
                 /* Iris, no instancing support, or a failed build — the far bulk stays a static shell. */
-                DestructionStaticVAO shell = DestructionStaticVAO.of(this.physStaticKey(allBlocks, tierCap), allBlocks, tierC);
+                DestructionStaticVAO shell = DestructionStaticVAO.of(this.physStaticKey(allBlocks, tierCap), allBlocks, tierC, context.light);
 
                 if (shell != null)
                 {
@@ -517,31 +574,46 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
         /* Fast path: one CPU transform loop into a VBO + a single draw with the VANILLA entity shader
          * (Iris swaps in the pack's program → works under shaderpacks, unlike a custom core shader).
          * The per-block consumer-chain path below stays for the rest pose / VAO build failures. */
-        if (DestructionPhysVAO.USE_VAO && bake != null)
+        boolean useVao = DestructionPhysVAO.USE_VAO;
+        DestructionPhysVAO vaoPath = useVao && bake != null ? DestructionPhysVAO.of(bake, blocks, context.light) : null;
+
+        if (bake != null)
         {
-            DestructionPhysVAO vaoPath = DestructionPhysVAO.of(bake, blocks);
+            boolean vaoNull = vaoPath == null;
+            String tierAState = (vaoNull ? "cpu" : "vao") + "|" + useVao + "|" + vaoNull;
 
-            if (vaoPath != null)
+            if (!tierAState.equals(lastTierAPath))
             {
-                this.color.set(context.color);
-                FormColorBlend.blend(this.color, this.blockForm.color.get());
-                float[] shardScale = this.buildShardScaleArray(bake, unitCount, t);
-
-                vaoPath.render(this.physPose, shardScale, unitCount, stack, this.color.r, this.color.g, this.color.b, this.color.a,
-                    context.light, context.overlay);
-
-                this.emitShatterParticles(context, blocks, bake, unitCount, t);
-                this.renderExplosionFx(context, allBlocks, bake, t, stack);
-                if (context.type == FormRenderType.PREVIEW)
-                {
-                    Vector3f point = this.physSrc.point();
-                    float s = 0.35F;
-
-                    Draw.renderBox(stack, point.x - s, point.y - s, point.z - s, s * 2F, s * 2F, s * 2F, 1F, 0.6F, 0.2F);
-                }
-
-                return true;
+                lastTierAPath = tierAState;
+                BBSLog.info("DESTRUCTION", "TIER_A_PATH",
+                    "form", this.physSrc.getFormIdOrName(),
+                    "path", vaoNull ? "cpu" : "vao",
+                    "useVao", useVao,
+                    "vaoNull", vaoNull,
+                    "units", unitCount);
             }
+        }
+
+        if (vaoPath != null)
+        {
+            this.color.set(context.color);
+            FormColorBlend.blend(this.color, this.blockForm.color.get());
+            float[] shardScale = this.buildShardScaleArray(bake, unitCount, t);
+
+            vaoPath.render(this.physPose, shardScale, unitCount, stack, this.color.r, this.color.g, this.color.b, this.color.a,
+                context.light, context.overlay);
+
+            this.emitShatterParticles(context, blocks, bake, unitCount, t);
+            this.renderExplosionFx(context, allBlocks, bake, t, stack);
+            if (context.type == FormRenderType.PREVIEW)
+            {
+                Vector3f point = this.physSrc.point();
+                float s = 0.35F;
+
+                Draw.renderBox(stack, point.x - s, point.y - s, point.z - s, s * 2F, s * 2F, s * 2F, 1F, 0.6F, 0.2F);
+            }
+
+            return true;
         }
 
         CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();
@@ -581,7 +653,7 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
             }
 
             /* Per-block light captured pre-cut; -1 = old save → the single actor sample. */
-            int bLight = block.light.get() >= 0 ? block.light.get() : light;
+            int bLight = resolveBlockLight(block.light.get(), light);
 
             int style = bake != null ? bake.fractureStyle : this.form.fractureStyle.get();
 
@@ -916,7 +988,7 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
     /** Bump when BAKE-AFFECTING logic changes (unit layout, shatter selection, collider building...) —
      *  the content key can't see code, so a stale PERSISTED bake would otherwise resurrect the old
      *  behaviour (e.g. pre-gate trapdoor shatter duplicates surviving the non-full-cube fix). */
-    private static final int BAKE_LOGIC_VERSION = 11;
+    private static final int BAKE_LOGIC_VERSION = 12;
 
     private long physKey(List<DestructionBlock> blocks, boolean withWorld, FormRenderingContext context)
     {
@@ -1420,7 +1492,8 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
 
             if (budget == 0)
             {
-                System.err.println("[bbsvfx] Destruction physics: sub-block shatter cap (3000 blocks) hit, shrink the zone");
+                BBSLog.warnOnce("destr:shatter_cap:" + this.physSrc.getFormIdOrName(),
+                    "DESTRUCTION", "SHATTER_CAP", "cap", 3000, "blocks", count);
             }
 
             if (any)
@@ -1733,6 +1806,28 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
      * tunnel into the void) and a "buried" crater floor with no colliders at all. Treating those cells
      * as air makes the pre-cut scan produce exactly the post-cut colliders, killing the race.</p>
      */
+    /**
+     * Returns whether a world cell at {@code y} should be eligible as a static Jolt collider.
+     * Outdoor structures only need cells near the heightmap surface (plus their own cut columns),
+     * while underground or indoor structures below {@code surfaceY - 2} also need their nearby
+     * cave floor, walls, and ceiling band so debris does not fall through enclosed terrain.
+     */
+    public static boolean shouldIncludeWorldColliderCell(int y, int surfaceY, int structMinWorldY, int structMaxWorldY, boolean inRestColumn)
+    {
+        if (inRestColumn || y >= surfaceY - 2)
+        {
+            return true;
+        }
+
+        if (structMinWorldY < surfaceY - 2)
+        {
+            return y >= structMinWorldY - 8 && y <= structMaxWorldY + 4;
+        }
+
+        return false;
+    }
+
+
     private float[] physScanWorld(net.minecraft.world.World world, double ox, double oy, double oz,
         int minX, int minY, int minZ, int maxX, int maxY, int maxZ,
         it.unimi.dsi.fastutil.longs.LongOpenHashSet restCells,
@@ -1750,6 +1845,8 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
         int toX = (int) Math.floor(ox + maxX + 1 + margin);
         int toY = (int) Math.floor(oy + maxY + 1 + margin);
         int toZ = (int) Math.floor(oz + maxZ + 1 + margin);
+        int structMinWorldY = (int) Math.floor(oy + minY);
+        int structMaxWorldY = (int) Math.floor(oy + maxY);
 
         /* Per-column surface height over the whole detailed region, ONE heightmap pass: everything
          * more than a couple of blocks BELOW its column's surface (and outside the cut's own columns —
@@ -1798,8 +1895,12 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
                         net.minecraft.util.math.Box box = null;
 
                         if (x <= toX && !restCells.contains(BlockPos.asLong(x, y, z))
-                            && (y >= surface[(x - fromX) * spanZ + (z - fromZ)] - 2
-                                || restColumns.contains(((long) x << 32) ^ (z & 0xFFFFFFFFL))))
+                            && shouldIncludeWorldColliderCell(
+                                y,
+                                surface[(x - fromX) * spanZ + (z - fromZ)],
+                                structMinWorldY,
+                                structMaxWorldY,
+                                restColumns.contains(((long) x << 32) ^ (z & 0xFFFFFFFFL))))
                         {
                             p.set(x, y, z);
 
@@ -1877,7 +1978,8 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
                     /* Stop the DETAILED scan but still build the heightmap ring below (with the
                      * reserved budget) — bailing out entirely left the distant terrain with no
                      * colliders at all, and most debris fell into the void. */
-                    System.err.println("[bbsvfx] Destruction physics: world collider cap hit on the detailed scan, shrink the margin");
+                    BBSLog.warnOnce("destr:collider_cap:detailed",
+                        "DESTRUCTION", "WORLD_COLLIDER_CAP", "stage", "detailed", "cap", MAX_WORLD_COLLIDERS);
 
                     break inner;
                 }
@@ -1970,7 +2072,8 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
 
                 if (boxes.size() / 6 >= MAX_WORLD_COLLIDERS)
                 {
-                    System.err.println("[bbsvfx] Destruction physics: world collider cap (" + MAX_WORLD_COLLIDERS + ") hit on the heightmap ring");
+                    BBSLog.warnOnce("destr:collider_cap:heightmap",
+                        "DESTRUCTION", "WORLD_COLLIDER_CAP", "stage", "heightmap", "cap", MAX_WORLD_COLLIDERS);
 
                     return boxes.toFloatArray();
                 }
@@ -2110,6 +2213,8 @@ public class DestructionBoxFormRenderer extends FormRenderer<DestructionBoxForm>
             }
             catch (Exception e)
             {
+                BBSLog.warnOnce("destr:occluder_err:" + state.getBlock(),
+                    "DESTRUCTION", "OCCLUDER_ERR", "block", state.getBlock(), "err", e);
                 occluder = false;
             }
 

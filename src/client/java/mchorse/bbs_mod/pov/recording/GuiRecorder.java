@@ -4,6 +4,7 @@ import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.data.types.ListType;
 import mchorse.bbs_mod.data.types.MapType;
+import mchorse.bbs_mod.mixin.client.AbstractSignEditScreenPovAccessor;
 import mchorse.bbs_mod.mixin.client.AnvilScreenPovAccessor;
 import mchorse.bbs_mod.mixin.client.BookEditScreenPovAccessor;
 import mchorse.bbs_mod.mixin.client.BookScreenPovAccessor;
@@ -24,15 +25,19 @@ import mchorse.bbs_mod.pov.data.RecordedPovActions;
 import mchorse.bbs_mod.pov.gui.CreativeInventoryTabs;
 import mchorse.bbs_mod.pov.gui.GuiTypeResolver;
 import mchorse.bbs_mod.pov.gui.screens.BookScreenRenderer;
+import mchorse.bbs_mod.pov.gui.screens.SignScreenRenderer;
 import mchorse.bbs_mod.pov.hud.HotbarLayoutTransform;
+import mchorse.bbs_mod.utils.BBSLog;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 import mchorse.bbs_mod.utils.pose.Transform;
 import net.fabricmc.fabric.api.client.itemgroup.v1.FabricCreativeInventoryScreen;
+import net.minecraft.block.WoodType;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.GameModeSelectionScreen;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screen.ingame.AbstractSignEditScreen;
 import net.minecraft.client.gui.screen.ingame.AnvilScreen;
 import net.minecraft.client.gui.screen.ingame.BeaconScreen;
 import net.minecraft.client.gui.screen.ingame.BookEditScreen;
@@ -45,6 +50,7 @@ import net.minecraft.client.gui.screen.ingame.EnchantmentScreen;
 import net.minecraft.client.gui.screen.ingame.AbstractFurnaceScreen;
 import net.minecraft.client.gui.screen.ingame.GrindstoneScreen;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
+import net.minecraft.client.gui.screen.ingame.HangingSignEditScreen;
 import net.minecraft.client.gui.screen.ingame.HorseScreen;
 import net.minecraft.client.gui.screen.ingame.LoomScreen;
 import net.minecraft.client.gui.screen.ingame.MerchantScreen;
@@ -245,6 +251,13 @@ public class GuiRecorder
 
         if (guiId == null)
         {
+            if (screen != null)
+            {
+                String screenName = screen.getClass().getName();
+
+                BBSLog.once("pov:gui_unmapped:" + screenName, "POV", "GUI_UNMAPPED", "screen", screenName);
+            }
+
             this.closeActiveClip(hud, tick);
 
             return;
@@ -373,6 +386,8 @@ public class GuiRecorder
         this.lastRecordedMouseMask = -1;
         this.lastRecordedScroll = 0F;
         this.lastChannelValues.clear();
+
+        BBSLog.info("POV", "GUI_OPEN", "guiId", guiId, "screen", screen.getClass().getSimpleName(), "tick", tick, "title", title);
     }
 
 
@@ -402,11 +417,20 @@ public class GuiRecorder
             }
         }
 
+        String closedGuiId = this.activeGuiId;
+
         this.activeClip = null;
         this.activeGuiId = "";
         this.lastCursorItem = null;
         this.hasCursor = false;
         this.lastChannelValues.clear();
+
+        BBSLog.info("POV", "GUI_CLOSE", "guiId", closedGuiId, "tick", tick, "duration", dur);
+
+        if (GuiSlotSchema.GUI_SIGN.equals(closedGuiId))
+        {
+            BBSLog.info("POV", "SIGN_EDIT", "phase", "close", "tick", tick, "duration", dur);
+        }
     }
 
 
@@ -635,6 +659,10 @@ public class GuiRecorder
         {
             this.extractBookEdit(edit, rel);
         }
+        else if (screen instanceof AbstractSignEditScreen sign)
+        {
+            this.extractSignEdit(sign, rel);
+        }
         else if (screen instanceof BrewingStandScreen brewing)
         {
             BrewingStandScreenHandler handler = brewing.getScreenHandler();
@@ -825,6 +853,55 @@ public class GuiRecorder
         this.putInt(GuiSlotChannels.BOOK_PAGE, rel, Math.max(0, accessor.bbs$getCurrentPage()));
         this.putString(GuiSlotChannels.BOOK_PAGES, rel, pages == null ? "" : String.join(BookScreenRenderer.PAGE_SEP, pages));
         this.putString(GuiSlotChannels.BOOK_TITLE, rel, accessor.bbs$getTitle() == null ? "" : accessor.bbs$getTitle());
+    }
+
+
+    private void extractSignEdit(AbstractSignEditScreen sign, int rel)
+    {
+        if (!(sign instanceof AbstractSignEditScreenPovAccessor accessor))
+        {
+            return;
+        }
+
+        String[] raw = accessor.bbs$getMessages();
+        String[] lines = new String[] {"", "", "", ""};
+
+        if (raw != null)
+        {
+            for (int i = 0; i < 4 && i < raw.length; i++)
+            {
+                lines[i] = raw[i] == null ? "" : raw[i];
+            }
+        }
+
+        WoodType woodType = accessor.bbs$getSignType();
+        String joinedLines = String.join(SignScreenRenderer.LINE_SEP, lines);
+        int row = Math.max(0, Math.min(3, accessor.bbs$getCurrentRow()));
+        String wood = woodType == null ? "oak" : woodType.name();
+        boolean hanging = sign instanceof HangingSignEditScreen;
+        boolean hadSign = this.lastChannelValues.containsKey(GuiSlotChannels.SIGN_LINES);
+        boolean changed = !joinedLines.equals(this.lastChannelValues.get(GuiSlotChannels.SIGN_LINES))
+            || !Integer.valueOf(row).equals(this.lastChannelValues.get(GuiSlotChannels.SIGN_ROW))
+            || !wood.equals(this.lastChannelValues.get(GuiSlotChannels.SIGN_WOOD))
+            || !Boolean.valueOf(hanging).equals(this.lastChannelValues.get(GuiSlotChannels.SIGN_HANGING));
+
+        this.putString(GuiSlotChannels.SIGN_LINES, rel, joinedLines);
+        this.putInt(GuiSlotChannels.SIGN_ROW, rel, row);
+        this.putString(GuiSlotChannels.SIGN_WOOD, rel, wood);
+        this.putBool(GuiSlotChannels.SIGN_HANGING, rel, hanging);
+
+        if (changed)
+        {
+            BBSLog.info(
+                "POV", "SIGN_EDIT",
+                "phase", hadSign ? "change" : "open",
+                "rel", rel,
+                "row", row,
+                "wood", wood,
+                "hanging", hanging,
+                "lineLen", joinedLines.length()
+            );
+        }
     }
 
 

@@ -7,6 +7,7 @@ import mchorse.bbs_mod.entity.ActorEntity;
 import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.mcp.agent.McpAgentPlayer;
+import mchorse.bbs_mod.utils.BBSLog;
 import mchorse.bbs_mod.utils.CollectionUtils;
 import mchorse.bbs_mod.utils.DataPath;
 import net.minecraft.block.BlockState;
@@ -101,6 +102,7 @@ public class ActionManager
 
         for (ActionRecorder recorder : this.recorders.values())
         {
+            recorder.restoreInventory(recorder.resolvePlayer());
             this.stopDamage(recorder.getWorld(), recorder);
         }
 
@@ -145,6 +147,7 @@ public class ActionManager
 
         if (recorder != null)
         {
+            recorder.restoreInventory(player);
             this.stopDamage(recorder.getWorld(), recorder);
         }
     }
@@ -229,6 +232,8 @@ public class ActionManager
              * without having to remember to say so here. */
             this.trackDamage(world, player);
 
+            BBSLog.info("ACTION", "PLAY_START", "film", film.getId(), "type", type == null ? "null" : type.name(), "tick", tick, "countdown", countdown, "exception", exception);
+
             return player;
         }
 
@@ -245,6 +250,7 @@ public class ActionManager
 
             if (next.film.getId().equals(filmId))
             {
+                BBSLog.info("ACTION", "PLAY_STOP", "film", filmId, "type", next.type == null ? "null" : next.type.name(), "tick", next.tick);
                 next.stop();
                 it.remove();
             }
@@ -265,6 +271,8 @@ public class ActionManager
         this.trackDamage(recorder.getWorld(), recorder);
 
         this.recorders.put(entity.getUuid(), recorder);
+
+        BBSLog.info("ACTION", "REC_START", "film", film == null ? "null" : film.getId(), "tick", tick, "countdown", countdown, "replayId", replayId);
     }
 
     public void registerExternalRecorder(ServerPlayerEntity entity, ActionRecorder recorder)
@@ -360,12 +368,20 @@ public class ActionManager
         }
 
         this.stop(remove.getFilm().getId());
+        remove.restoreInventory(entity);
         this.stopDamage(remove.getWorld(), remove);
 
         if (entity != null)
         {
             entity.clearStatusEffects();
         }
+
+        BBSLog.info(
+            "ACTION", "REC_STOP",
+            "film", remove.getFilm() == null ? "null" : remove.getFilm().getId(),
+            "replayId", remove.getRecordingReplayId(),
+            "clips", remove.getClips().get().size()
+        );
 
         return remove;
     }

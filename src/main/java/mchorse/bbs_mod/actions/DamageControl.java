@@ -2,8 +2,8 @@ package mchorse.bbs_mod.actions;
 
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.entity.ActorEntity;
+import mchorse.bbs_mod.utils.BBSLog;
 import net.minecraft.block.BlockState;
-import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.entity.Entity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.world.ServerWorld;
@@ -199,7 +199,14 @@ public class DamageControl
                 }
                 catch (Exception e)
                 {
-                    e.printStackTrace();
+                    BBSLog.warnOnce(
+                        "dc:entity:" + entity.getId() + ":" + e.getClass().getSimpleName(),
+                        "ACTION", "DC_RESTORE_FAIL",
+                        "kind", "entity",
+                        "entity", entity.getType(),
+                        "err", e.getClass().getSimpleName(),
+                        "errMsg", e.getMessage()
+                    );
                 }
             }
         }
@@ -223,20 +230,20 @@ public class DamageControl
 
             if (block.blockEntity != null)
             {
-                BlockEntity blockEntity = BlockEntity.createFromNbt(block.pos, block.lastState, block.blockEntity, this.world.getRegistryManager());
-
-                /* Null when the block entity's type is gone - a mod removed since the take was
-                 * captured. The block itself is already back, which is the most that can be
-                 * done for it. */
-                if (blockEntity != null)
-                {
-                    this.world.addBlockEntity(blockEntity);
-                }
+                BlockEntitySync.applyAndSync(this.world, block.pos, block.lastState, block.blockEntity);
             }
         }
         catch (Exception e)
         {
-            e.printStackTrace();
+            BBSLog.warnOnce(
+                "dc:block:" + block.pos.toShortString() + ":" + e.getClass().getSimpleName(),
+                "ACTION", "DC_RESTORE_FAIL",
+                "kind", "block",
+                "pos", block.pos.toShortString(),
+                "state", block.lastState,
+                "err", e.getClass().getSimpleName(),
+                "errMsg", e.getMessage()
+            );
         }
     }
 

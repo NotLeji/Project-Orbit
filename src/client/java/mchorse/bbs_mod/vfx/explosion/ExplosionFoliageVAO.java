@@ -8,7 +8,9 @@ import mchorse.bbs_mod.vfx.wind.WindField;
 import com.mojang.blaze3d.systems.RenderSystem;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.cubic.render.vao.Attributes;
 import mchorse.bbs_mod.cubic.render.vao.ModelVAORenderer;
+import mchorse.bbs_mod.utils.BBSLog;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.GlUniform;
 import net.minecraft.client.gl.ShaderProgram;
@@ -147,7 +149,8 @@ public class ExplosionFoliageVAO
         }
         catch (Exception e)
         {
-            System.err.println("[bbsvfx] Explosion foliage VAO build failed: " + e);
+            BBSLog.warnOnce("explosion:foliage_vao_fail:" + stamp, "EXPLOSION", "FOLIAGE_VAO_FAIL",
+                "blocks", foliage.size(), "err", e);
             built.delete();
 
             return null;
@@ -520,15 +523,18 @@ public class ExplosionFoliageVAO
         this.uvBuffer = attrib(2, 2, uvs, GL15.GL_STATIC_DRAW);
         this.lightBuffer = attribI(4, 2, recorder.lights());
         this.normalBuffer = attrib(5, 3, this.tmpNormal, GL15.GL_DYNAMIC_DRAW);
-        this.midUvBuffer = attrib(8, 2, uvs, GL15.GL_STATIC_DRAW);
-        this.tangentBuffer = attrib(9, 4, this.tmpTangents, GL15.GL_DYNAMIC_DRAW);
+        this.midUvBuffer = attrib(Attributes.MID_TEXTURE_UV, 2, uvs, GL15.GL_STATIC_DRAW);
+        this.tangentBuffer = attrib(Attributes.TANGENTS, 4, this.tmpTangents, GL15.GL_DYNAMIC_DRAW);
 
         GL30.glBindVertexArray(previousVao);
         this.restUploaded = true;
 
-        System.out.println("[bbsvfx] foliage proxy: " + n + " blocks -> " + treeCount + " trees + "
-            + (this.units - treeCount) + " plants, " + this.vertexCount + " verts (interior-face cull "
-            + quadsRecorded + " -> " + quadsKept + " quads)");
+        BBSLog.info("EXPLOSION", "FOLIAGE_PROXY_BUILD",
+            "blocks", n,
+            "trees", treeCount,
+            "plants", this.units - treeCount,
+            "verts", this.vertexCount,
+            "quads", quadsRecorded + "->" + quadsKept);
     }
 
     private static int attrib(int location, int size, float[] data, int usage)
@@ -781,8 +787,8 @@ public class ExplosionFoliageVAO
 
         if (iris)
         {
-            GL30.glEnableVertexAttribArray(8);
-            GL30.glEnableVertexAttribArray(9);
+            GL30.glEnableVertexAttribArray(Attributes.MID_TEXTURE_UV);
+            GL30.glEnableVertexAttribArray(Attributes.TANGENTS);
         }
 
         GL30.glDrawArrays(GL15.GL_TRIANGLES, 0, this.vertexCount);
@@ -795,8 +801,8 @@ public class ExplosionFoliageVAO
 
         if (iris)
         {
-            GL30.glDisableVertexAttribArray(8);
-            GL30.glDisableVertexAttribArray(9);
+            GL30.glDisableVertexAttribArray(Attributes.MID_TEXTURE_UV);
+            GL30.glDisableVertexAttribArray(Attributes.TANGENTS);
         }
 
         shader.unbind();
@@ -1005,8 +1011,8 @@ public class ExplosionFoliageVAO
 
         if (iris)
         {
-            GL30.glEnableVertexAttribArray(8);
-            GL30.glEnableVertexAttribArray(9);
+            GL30.glEnableVertexAttribArray(Attributes.MID_TEXTURE_UV);
+            GL30.glEnableVertexAttribArray(Attributes.TANGENTS);
         }
 
         GL30.glDrawArrays(GL15.GL_TRIANGLES, 0, this.vertexCount);
@@ -1019,8 +1025,8 @@ public class ExplosionFoliageVAO
 
         if (iris)
         {
-            GL30.glDisableVertexAttribArray(8);
-            GL30.glDisableVertexAttribArray(9);
+            GL30.glDisableVertexAttribArray(Attributes.MID_TEXTURE_UV);
+            GL30.glDisableVertexAttribArray(Attributes.TANGENTS);
         }
 
         shader.unbind();

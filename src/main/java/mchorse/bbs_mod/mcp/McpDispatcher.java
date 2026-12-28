@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.mcp;
 
+import mchorse.bbs_mod.utils.BBSLog;
 import net.minecraft.server.MinecraftServer;
 
 import java.util.concurrent.CompletableFuture;
@@ -127,16 +128,20 @@ public class McpDispatcher
         catch (TimeoutException e)
         {
             future.cancel(true);
+            BBSLog.error("MCP", "DISPATCH_TIMEOUT", e, "timeoutMs", timeoutMs);
             throw new McpDispatchTimeoutException("Main-thread dispatch timed out after " + timeoutMs + " ms");
         }
         catch (InterruptedException e)
         {
             Thread.currentThread().interrupt();
+            BBSLog.warn("MCP", "DISPATCH_ERR", "timeoutMs", timeoutMs, "err", e.getClass().getSimpleName(), "errMsg", e.getMessage());
             throw new RuntimeException("Main-thread dispatch interrupted", e);
         }
         catch (ExecutionException e)
         {
             Throwable cause = e.getCause();
+
+            BBSLog.error("MCP", "DISPATCH_ERR", cause != null ? cause : e, "timeoutMs", timeoutMs);
 
             if (cause instanceof RuntimeException runtime)
             {

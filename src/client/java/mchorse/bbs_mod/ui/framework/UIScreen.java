@@ -13,6 +13,7 @@ import mchorse.bbs_mod.mixin.client.RenderTickCounterAccessor;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.utils.IFileDropListener;
 import mchorse.bbs_mod.ui.utils.UIUtils;
+import mchorse.bbs_mod.utils.BBSLog;
 import mchorse.bbs_mod.utils.FFMpegUtils;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.MinecraftClient;
@@ -273,8 +274,9 @@ public class UIScreen extends Screen implements IFileDropListener
      */
     private boolean report(String action, Throwable e)
     {
-        System.err.println("[BBS UI] Unhandled exception on " + action + " in " + this.menu.getClass().getSimpleName());
-        e.printStackTrace();
+        String menuName = this.menu == null ? "null" : this.menu.getClass().getSimpleName();
+
+        BBSLog.error("UI", "INPUT_CRASH", e, "action", action, "menu", menuName);
 
         if (e instanceof RuntimeException runtime)
         {

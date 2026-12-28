@@ -39,6 +39,7 @@ public class ActionRecorder
     private InteractBlockActionClip interactClip;
     /** Active block-break crack clips by position so their duration spans until the next stage or reset. */
     private final Map<BlockPos, BreakBlockActionClip> activeBreakClips = new HashMap<>();
+    private final PlayerInventorySnapshot inventorySnapshot;
 
 
     /**
@@ -109,6 +110,20 @@ public class ActionRecorder
         this.countdown = countdown;
         this.initialTick = tick;
         this.recordingReplayId = recordingReplayId;
+        this.inventorySnapshot = entity != null && BBSSettings.damageControl != null && BBSSettings.damageControl.get()
+            ? PlayerInventorySnapshot.capture(entity)
+            : null;
+    }
+
+
+    public void restoreInventory(ServerPlayerEntity player)
+    {
+        if (this.inventorySnapshot != null)
+        {
+            ServerPlayerEntity target = player != null ? player : this.resolvePlayer();
+
+            this.inventorySnapshot.restore(target);
+        }
     }
 
 

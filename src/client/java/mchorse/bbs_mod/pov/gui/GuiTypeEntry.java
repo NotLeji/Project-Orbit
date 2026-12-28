@@ -69,6 +69,7 @@ public final class GuiTypeEntry
         reg(GuiSlotSchema.GUI_DONKEY, HORSE_TEXTURE, 8, 6, 72, true, true);
         reg(GuiSlotSchema.GUI_BEACON, Identifier.ofVanilla("textures/gui/container/beacon.png"), 0, 0, -1, false, false);
         reg(GuiSlotSchema.GUI_BOOK, Identifier.ofVanilla("textures/gui/book.png"), 0, 0, -1, false, false);
+        reg(GuiSlotSchema.GUI_SIGN, Identifier.ofVanilla("textures/block/oak_planks.png"), 0, 0, -1, false, false);
         reg(GuiSlotSchema.GUI_GAMEMODE_SWITCHER, Identifier.ofVanilla("textures/gui/container/gamemode_switcher.png"), 0, 0, -1, false, false);
     }
 

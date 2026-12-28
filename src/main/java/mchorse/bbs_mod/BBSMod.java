@@ -116,6 +116,7 @@ import mchorse.bbs_mod.mcp.tools.McpAiPlayerTools;
 import mchorse.bbs_mod.mcp.tools.MinecraftServerTools;
 import net.fabricmc.api.EnvType;
 import mchorse.bbs_mod.morphing.Morph;
+import mchorse.bbs_mod.network.PlayerSnapLock;
 import mchorse.bbs_mod.network.ServerNetwork;
 import mchorse.bbs_mod.physics.BBSPhysics;
 import mchorse.bbs_mod.physics.BBSPhysicsSettings;
@@ -139,6 +140,7 @@ import mchorse.bbs_mod.settings.SettingsBuilder;
 import mchorse.bbs_mod.settings.SettingsManager;
 import mchorse.bbs_mod.ui.utils.icons.Icon;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
+import mchorse.bbs_mod.utils.BBSLog;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.ClipFactory;
 import mchorse.bbs_mod.utils.colors.Colors;
@@ -467,6 +469,23 @@ public class BBSMod implements ModInitializer
 
         assetsFolder.mkdirs();
 
+        String bbsVersion = this.modVersion(MOD_ID);
+        String mcVersion = this.modVersion("minecraft");
+        String side = FabricLoader.getInstance().getEnvironmentType() == EnvType.SERVER ? "server" : "client";
+
+        BBSLog.setContext("bbs", bbsVersion);
+        BBSLog.setContext("mc", mcVersion);
+        BBSLog.setContext("side", side);
+        BBSLog.info("ENV", "STARTUP",
+            "phase", "common",
+            "bbs", bbsVersion,
+            "mc", mcVersion,
+            "side", side,
+            "java", System.getProperty("java.version", "unknown"),
+            "os", System.getProperty("os.name", "unknown"),
+            "arch", System.getProperty("os.arch", "unknown"),
+            "maxMemMb", Runtime.getRuntime().maxMemory() / (1024L * 1024L));
+
         FabricLoader.getInstance()
             .getEntrypointContainers("bbs-addon", BBSAddonMod.class)
             .forEach((container) ->
@@ -526,6 +545,15 @@ public class BBSMod implements ModInitializer
         BbsRigMorphMcpTools.register(McpManager.getInstance().getRegistry());
 
         events.post(new BBSReadyEvent());
+    }
+
+
+    private String modVersion(String modId)
+    {
+        return FabricLoader.getInstance()
+            .getModContainer(modId)
+            .map((container) -> container.getMetadata().getVersion().getFriendlyString())
+            .orElse("unknown");
     }
 
 
@@ -716,10 +744,15 @@ public class BBSMod implements ModInitializer
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, srv) ->
         {
+            PlayerSnapLock.onPlayerJoin(handler.getPlayer());
             ServerNetwork.sendHandshake(srv, sender);
             McpAgentManager.getInstance().onPlayerJoin(handler.getPlayer());
         });
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> actions.stopFor(handler.getPlayer()));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
+        {
+            PlayerSnapLock.onPlayerDisconnect(handler.getPlayer());
+            actions.stopFor(handler.getPlayer());
+        });
 
         ActionHandler.registerHandlers(actions);
 
@@ -741,6 +774,7 @@ public class BBSMod implements ModInitializer
 
         ServerLifecycleEvents.SERVER_STOPPING.register((stopping) ->
         {
+            PlayerSnapLock.onServerStopping(stopping);
             McpAgentManager.getInstance().onServerStopping(stopping);
         });
 

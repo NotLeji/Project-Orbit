@@ -2,7 +2,9 @@ package mchorse.bbs_mod.vfx.destruction;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.cubic.render.vao.Attributes;
 import mchorse.bbs_mod.cubic.render.vao.ModelVAORenderer;
+import mchorse.bbs_mod.utils.BBSLog;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.GlUniform;
 import net.minecraft.client.gl.ShaderProgram;
@@ -51,11 +53,12 @@ public class DestructionStaticVAO
 
         try
         {
-            built.build(allBlocks, indices);
+            built.build(allBlocks, indices, -1, false);
         }
         catch (Exception e)
         {
-            System.err.println("[bbsvfx] Destruction static VAO build failed: " + e);
+            BBSLog.warnOnce("destr:static_vao_fail:create:" + indices.length, "DESTRUCTION", "STATIC_VAO_FAIL",
+                "blocks", indices.length, "mode", "create", "err", e);
             built.delete();
 
             return null;
@@ -67,7 +70,16 @@ public class DestructionStaticVAO
     /** Fetch (or build) the static shell for this tier-C set. Null when the build failed. */
     public static DestructionStaticVAO of(long key, List<DestructionBlock> allBlocks, int[] tierC)
     {
-        DestructionStaticVAO cached = CACHE.get(key);
+        return of(key, allBlocks, tierC, -1);
+    }
+
+
+    /** Fetch (or build) the static shell using {@code fallbackLight} for missing samples and underground sky clamping. */
+    public static DestructionStaticVAO of(long key, List<DestructionBlock> allBlocks, int[] tierC, int fallbackLight)
+    {
+        boolean noSky = fallbackLight >= 0 && ((fallbackLight >> 16) & 0xFFFF) == 0;
+        long cacheKey = noSky ? key ^ 0x517cc1b727220a95L : key;
+        DestructionStaticVAO cached = CACHE.get(cacheKey);
 
         if (cached != null)
         {
@@ -78,17 +90,23 @@ public class DestructionStaticVAO
 
         try
         {
-            built.build(allBlocks, tierC);
+            built.build(allBlocks, tierC, fallbackLight, noSky);
+            BBSLog.once("destr:static_sky_clamp:" + Long.toHexString(cacheKey) + ":" + noSky,
+                "DESTRUCTION", "SKY_CLAMP",
+                "vao", "static",
+                "noSky", noSky,
+                "fallbackLight", Integer.toHexString(fallbackLight));
         }
         catch (Exception e)
         {
-            System.err.println("[bbsvfx] Destruction static VAO build failed: " + e);
+            BBSLog.warnOnce("destr:static_vao_fail:" + Long.toHexString(cacheKey), "DESTRUCTION", "STATIC_VAO_FAIL",
+                "blocks", tierC.length, "key", Long.toHexString(cacheKey), "err", e);
             built.delete();
 
             return null;
         }
 
-        CACHE.put(key, built);
+        CACHE.put(cacheKey, built);
 
         while (CACHE.size() > MAX_CACHED)
         {
@@ -101,7 +119,7 @@ public class DestructionStaticVAO
         return built;
     }
 
-    private void build(List<DestructionBlock> allBlocks, int[] tierC)
+    private void build(List<DestructionBlock> allBlocks, int[] tierC, int fallbackLight, boolean noSky)
     {
         /* Occluding cells of the WHOLE structure (both tiers): a tier-C face against a tier-A block is
          * still hidden at rest — and by the time that block flies away the whole hero zone is moving,
@@ -182,8 +200,8 @@ public class DestructionStaticVAO
         this.colorBuffer = attrib(1, 4, recorder.colors());
         this.uvBuffer = attrib(2, 2, uvs);
         this.normalBuffer = attrib(5, 3, normals);
-        this.midUvBuffer = attrib(8, 2, uvs);
-        this.tangentBuffer = attrib(9, 4, tangents);
+        this.midUvBuffer = attrib(Attributes.MID_TEXTURE_UV, 2, uvs);
+        this.tangentBuffer = attrib(Attributes.TANGENTS, 4, tangents);
 
         /* Per-VERTEX light captured PRE-cut, SMOOTHED over the 8 cells around each vertex corner —
          * flat per-block light read as a patchwork against the world's interpolated terrain. */
@@ -204,8 +222,8 @@ public class DestructionStaticVAO
 
         for (int[] range : lightRanges)
         {
-            int ownB = range[2] >= 0 ? range[2] & 0xFFFF : 0;
-            int ownS = range[2] >= 0 ? (range[2] >> 16) & 0xFFFF : 0xF0;
+            int ownB = range[2] >= 0 ? range[2] & 0xFFFF : (fallbackLight >= 0 ? fallbackLight & 0xFFFF : 0);
+            int ownS = noSky ? 0 : (range[2] >= 0 ? (range[2] >> 16) & 0xFFFF : (fallbackLight >= 0 ? (fallbackLight >> 16) & 0xFFFF : 0xF0));
 
             for (int v = range[0]; v < range[1]; v++)
             {
@@ -229,7 +247,7 @@ public class DestructionStaticVAO
                     else
                     {
                         int lb = l & 0xFFFF;
-                        int ls = (l >> 16) & 0xFFFF;
+                        int ls = noSky ? 0 : ((l >> 16) & 0xFFFF);
 
                         /* Never let buried subsurface cells drag exposed surface vertices darker. */
                         if (lb >= ownB)
@@ -330,8 +348,8 @@ public class DestructionStaticVAO
 
         if (iris)
         {
-            GL30.glEnableVertexAttribArray(8);
-            GL30.glEnableVertexAttribArray(9);
+            GL30.glEnableVertexAttribArray(Attributes.MID_TEXTURE_UV);
+            GL30.glEnableVertexAttribArray(Attributes.TANGENTS);
         }
 
         GL30.glDrawArrays(GL15.GL_TRIANGLES, 0, this.vertexCount);
@@ -344,8 +362,8 @@ public class DestructionStaticVAO
 
         if (iris)
         {
-            GL30.glDisableVertexAttribArray(8);
-            GL30.glDisableVertexAttribArray(9);
+            GL30.glDisableVertexAttribArray(Attributes.MID_TEXTURE_UV);
+            GL30.glDisableVertexAttribArray(Attributes.TANGENTS);
         }
 
         shader.unbind();

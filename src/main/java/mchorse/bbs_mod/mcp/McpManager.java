@@ -1,8 +1,7 @@
 package mchorse.bbs_mod.mcp;
 
 import mchorse.bbs_mod.BBSSettings;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import mchorse.bbs_mod.utils.BBSLog;
 
 import java.io.IOException;
 import java.util.Objects;
@@ -13,7 +12,6 @@ import java.util.Objects;
 public class McpManager
 {
     private static final McpManager INSTANCE = new McpManager();
-    private static final Logger LOGGER = LoggerFactory.getLogger("bbs-mcp");
 
     private final McpToolRegistry registry = new McpToolRegistry();
     private final McpServer server = new McpServer(this.registry);
@@ -61,7 +59,7 @@ public class McpManager
 
         if (!shouldRun)
         {
-            this.server.stop();
+            this.stopServer();
             return;
         }
 
@@ -80,17 +78,31 @@ public class McpManager
         try
         {
             this.server.start(targetPort, targetToken, targetReadOnly);
-            LOGGER.info("BBS MCP server listening on http://127.0.0.1:{}/mcp", this.server.getPort());
+            BBSLog.info("MCP", "SERVER_START", "port", this.server.getPort(), "readOnly", targetReadOnly, "dedicated", this.dedicatedServerMode);
         }
         catch (IOException e)
         {
-            LOGGER.error("Failed to start BBS MCP server on port {}", targetPort, e);
+            BBSLog.error("MCP", "SERVER_FAIL", e, "port", targetPort, "readOnly", targetReadOnly, "dedicated", this.dedicatedServerMode);
         }
     }
 
 
     public synchronized void stop()
     {
+        this.stopServer();
+    }
+
+
+    private void stopServer()
+    {
+        boolean wasRunning = this.server.isRunning();
+        int prevPort = this.server.getPort();
+
         this.server.stop();
+
+        if (wasRunning)
+        {
+            BBSLog.info("MCP", "SERVER_STOP", "port", prevPort, "dedicated", this.dedicatedServerMode);
+        }
     }
 }

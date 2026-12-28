@@ -5,6 +5,7 @@ import mchorse.bbs_mod.camera.clips.screen.ColorMaskData;
 import mchorse.bbs_mod.camera.clips.screen.ColorMaskShape;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.graphics.texture.TextureFormat;
+import mchorse.bbs_mod.utils.BBSLog;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL13;
@@ -330,7 +331,9 @@ public class ColorMaskRenderer
 
         if (GL20.glGetProgrami(program, GL20.GL_LINK_STATUS) == GL11.GL_FALSE)
         {
-            System.err.println("[ColorMaskRenderer] Link failed:\n" + GL20.glGetProgramInfoLog(program));
+            BBSLog.error("SCREEN_SHADER", "LINK_FAIL",
+                "shader", "ColorMask",
+                "log", GL20.glGetProgramInfoLog(program));
             GL20.glDeleteProgram(program);
             program = 0;
             failed = true;
@@ -363,7 +366,10 @@ public class ColorMaskRenderer
 
         if (GL20.glGetShaderi(shader, GL20.GL_COMPILE_STATUS) == GL11.GL_FALSE)
         {
-            System.err.println("[ColorMaskRenderer] " + label + " shader failed:\n" + GL20.glGetShaderInfoLog(shader));
+            BBSLog.error("SCREEN_SHADER", "COMPILE_FAIL",
+                "shader", "ColorMask",
+                "stage", label,
+                "log", GL20.glGetShaderInfoLog(shader));
             GL20.glDeleteShader(shader);
 
             return 0;

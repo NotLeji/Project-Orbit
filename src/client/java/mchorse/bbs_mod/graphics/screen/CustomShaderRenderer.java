@@ -7,6 +7,7 @@ import mchorse.bbs_mod.camera.clips.screen.ShaderPreset;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.graphics.texture.TextureFormat;
 import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.utils.BBSLog;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.Framebuffer;
 import org.lwjgl.opengl.GL11;
@@ -655,7 +656,7 @@ public class CustomShaderRenderer
         {
             String log = GL20.glGetProgramInfoLog(program);
 
-            System.err.println("[CustomShaderRenderer] " + label + " link failed:\n" + log);
+            BBSLog.error("SCREEN_SHADER", "LINK_FAIL", "shader", label, "log", log);
 
             if (errorOut != null)
             {
@@ -682,7 +683,7 @@ public class CustomShaderRenderer
         {
             String log = GL20.glGetShaderInfoLog(shader);
 
-            System.err.println("[CustomShaderRenderer] " + label + " failed:\n" + log);
+            BBSLog.error("SCREEN_SHADER", "COMPILE_FAIL", "shader", label, "log", log);
 
             if (errorOut != null)
             {

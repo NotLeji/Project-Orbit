@@ -3,6 +3,7 @@ package mchorse.bbs_mod.pov.gui;
 import mchorse.bbs_mod.pov.actions.gui.GuiSlotSchema;
 import net.minecraft.client.gui.screen.GameModeSelectionScreen;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screen.ingame.AbstractSignEditScreen;
 import net.minecraft.client.gui.screen.ingame.AnvilScreen;
 import net.minecraft.client.gui.screen.ingame.BeaconScreen;
 import net.minecraft.client.gui.screen.ingame.BlastFurnaceScreen;
@@ -166,6 +167,11 @@ public final class GuiTypeResolver
         if (screen instanceof BookScreen || screen instanceof BookEditScreen)
         {
             return GuiSlotSchema.GUI_BOOK;
+        }
+
+        if (screen instanceof AbstractSignEditScreen)
+        {
+            return GuiSlotSchema.GUI_SIGN;
         }
 
         if (screen instanceof GameModeSelectionScreen)

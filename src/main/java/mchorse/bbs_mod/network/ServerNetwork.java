@@ -103,35 +103,21 @@ public class ServerNetwork
     public static final Identifier SERVER_CUT_STRUCTURE = Identifier.of(BBSMod.MOD_ID, "s16");
     public static final Identifier SERVER_PLAYER_SNAP_LOCK = Identifier.of(BBSMod.MOD_ID, "s17");
 
-    private static final java.util.Map<java.util.UUID, Boolean> SNAP_LOCKS = new java.util.concurrent.ConcurrentHashMap<>();
-
     public static boolean isSnapLocked(java.util.UUID uuid)
     {
-        return uuid != null && SNAP_LOCKS.containsKey(uuid);
+        return PlayerSnapLock.isLocked(uuid);
     }
 
     public static void releaseSnapLock(ServerPlayerEntity player)
     {
-        if (player == null)
-        {
-            return;
-        }
-
-        Boolean previous = SNAP_LOCKS.remove(player.getUuid());
-
-        if (previous != null)
-        {
-            player.setNoGravity(previous);
-            player.setVelocity(net.minecraft.util.math.Vec3d.ZERO);
-            player.velocityModified = true;
-            player.fallDistance = 0F;
-        }
+        PlayerSnapLock.unlock(player);
     }
 
     private static ServerPacketCrusher crusher = new ServerPacketCrusher();
 
     public static void reset()
     {
+        PlayerSnapLock.clear();
         crusher.reset();
     }
 
@@ -725,13 +711,7 @@ public class ServerNetwork
             player.setBodyYaw(bodyYaw);
             player.setPitch(pitch);
 
-            if (isSnapLocked(player.getUuid()))
-            {
-                player.setNoGravity(true);
-                player.setVelocity(net.minecraft.util.math.Vec3d.ZERO);
-                player.velocityModified = true;
-                player.fallDistance = 0F;
-            }
+            PlayerSnapLock.onTick(player);
         });
     }
 
@@ -748,15 +728,11 @@ public class ServerNetwork
         {
             if (locked)
             {
-                SNAP_LOCKS.putIfAbsent(player.getUuid(), player.hasNoGravity());
-                player.setNoGravity(true);
-                player.setVelocity(net.minecraft.util.math.Vec3d.ZERO);
-                player.velocityModified = true;
-                player.fallDistance = 0F;
+                PlayerSnapLock.lock(player);
             }
             else
             {
-                releaseSnapLock(player);
+                PlayerSnapLock.unlock(player);
             }
         });
     }

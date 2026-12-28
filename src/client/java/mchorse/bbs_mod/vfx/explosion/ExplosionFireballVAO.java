@@ -2,6 +2,7 @@ package mchorse.bbs_mod.vfx.explosion;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.cubic.render.vao.Attributes;
 import mchorse.bbs_mod.cubic.render.vao.ModelVAORenderer;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.ShaderProgram;
@@ -153,7 +154,7 @@ public final class ExplosionFireballVAO
         this.colorBuffer = attrib(1, 4, this.color);
         this.uvBuffer = attrib(2, 2, this.uv);
         this.normalBuffer = attrib(5, 3, this.normal);
-        this.midUvBuffer = attrib(8, 2, this.uv);
+        this.midUvBuffer = attrib(Attributes.MID_TEXTURE_UV, 2, this.uv);
 
         /* Static dummy tangents (toon bands don't need normal mapping; Iris just wants the attribute). */
         float[] tangents = new float[this.totalVerts * 4];
@@ -164,7 +165,7 @@ public final class ExplosionFireballVAO
             tangents[i * 4 + 3] = 1F;
         }
 
-        this.tangentBuffer = attrib(9, 4, tangents);
+        this.tangentBuffer = attrib(Attributes.TANGENTS, 4, tangents);
 
         GL30.glBindVertexArray(previousVao);
         GL30.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
@@ -289,8 +290,8 @@ public final class ExplosionFireballVAO
 
         if (iris)
         {
-            GL30.glEnableVertexAttribArray(8);
-            GL30.glEnableVertexAttribArray(9);
+            GL30.glEnableVertexAttribArray(Attributes.MID_TEXTURE_UV);
+            GL30.glEnableVertexAttribArray(Attributes.TANGENTS);
         }
 
         GL30.glDrawArrays(GL15.GL_TRIANGLES, 0, this.totalVerts);
@@ -350,8 +351,8 @@ public final class ExplosionFireballVAO
 
         if (iris)
         {
-            GL30.glDisableVertexAttribArray(8);
-            GL30.glDisableVertexAttribArray(9);
+            GL30.glDisableVertexAttribArray(Attributes.MID_TEXTURE_UV);
+            GL30.glDisableVertexAttribArray(Attributes.TANGENTS);
         }
 
         GL30.glBindVertexArray(previousVao);

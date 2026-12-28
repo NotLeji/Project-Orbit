@@ -2,6 +2,7 @@ package mchorse.bbs_mod.ui.framework.elements.overlay;
 
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
+import mchorse.bbs_mod.BBSResources;
 import mchorse.bbs_mod.audio.AudioCacheManager;
 import mchorse.bbs_mod.audio.AudioReader;
 import mchorse.bbs_mod.audio.ColorCode;
@@ -27,6 +28,7 @@ import mchorse.bbs_mod.ui.framework.elements.input.list.UISearchList;
 import mchorse.bbs_mod.ui.framework.elements.input.list.UIVanillaSoundList;
 import mchorse.bbs_mod.ui.utils.UIFileDialogs;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
+import mchorse.bbs_mod.utils.BBSLog;
 import mchorse.bbs_mod.utils.Direction;
 
 import java.io.File;
@@ -64,6 +66,7 @@ public class UISoundOverlayPanel extends UIStringOverlayPanel
     private final Consumer<Link> originalCallback;
     private Project project;
     private String selectedSound;
+    private int seenAssetsVersion = BBSResources.getAssetsVersion();
 
     public UISoundOverlayPanel(Consumer<Link> callback)
     {
@@ -383,8 +386,12 @@ public class UISoundOverlayPanel extends UIStringOverlayPanel
         String filter = this.strings.search.getText();
 
         this.strings.filter(filter, true);
+        list.refilter();
         this.strings.resize();
         this.refreshLikedList();
+        this.seenAssetsVersion = BBSResources.getAssetsVersion();
+
+        BBSLog.info("AUDIO", "PICKER_REFRESH", "count", sorted.size(), "filter", filter, "assetsVer", this.seenAssetsVersion);
     }
 
     private void pickAudio(String audio)
@@ -577,6 +584,11 @@ public class UISoundOverlayPanel extends UIStringOverlayPanel
     @Override
     public void render(UIContext context)
     {
+        if (this.seenAssetsVersion != BBSResources.getAssetsVersion())
+        {
+            this.refreshSoundList();
+        }
+
         super.render(context);
 
         switch (this.currentMode)
@@ -673,6 +685,12 @@ public class UISoundOverlayPanel extends UIStringOverlayPanel
             this.refreshSoundList();
             this.refreshVanillaSoundList();
             this.refreshLikedList();
+
+            BBSLog.info("AUDIO", "PICKER_RENAME", "from", oldName, "to", newAssetId, "ok", true);
+        }
+        else
+        {
+            BBSLog.warn("AUDIO", "PICKER_RENAME", "from", oldName, "to", newAssetId, "ok", false);
         }
     }
 
@@ -704,12 +722,22 @@ public class UISoundOverlayPanel extends UIStringOverlayPanel
             this.refreshSoundList();
             this.refreshVanillaSoundList();
             this.refreshLikedList();
+
+            BBSLog.info("AUDIO", "PICKER_DELETE", "link", soundName, "ok", true);
+        }
+        else if (audioFile.exists())
+        {
+            BBSLog.warn("AUDIO", "PICKER_DELETE", "link", soundName, "ok", false);
         }
     }
 
     private void promptImport()
     {
-        UIFileDialogs.pickFiles(UIKeys.OVERLAYS_SOUNDS_IMPORT, BBSMod.getAudioFolder(), Importers.AUDIO_FILTER_PATTERNS, UIKeys.OVERLAYS_SOUNDS_IMPORT_FILTER, (files) ->
+        File audioFolder = BBSMod.getAudioFolder();
+
+        audioFolder.mkdirs();
+
+        UIFileDialogs.pickFiles(UIKeys.OVERLAYS_SOUNDS_IMPORT, audioFolder, Importers.AUDIO_FILTER_PATTERNS, UIKeys.OVERLAYS_SOUNDS_IMPORT_FILTER, (files) ->
         {
             if (files == null || files.isEmpty())
             {
@@ -727,6 +755,8 @@ public class UISoundOverlayPanel extends UIStringOverlayPanel
             {
                 this.project.addMediaLink(link);
             }
+
+            BBSLog.info("AUDIO", "PICKER_IMPORT", "link", link, "hasProject", this.project != null);
 
             if (this.originalCallback != null)
             {

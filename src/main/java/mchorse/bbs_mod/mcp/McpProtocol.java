@@ -8,6 +8,7 @@ import com.google.gson.JsonParser;
 import com.google.gson.JsonSyntaxException;
 import mchorse.bbs_mod.mcp.agent.McpAgentManager;
 import mchorse.bbs_mod.mcp.tools.McpToolHelpers;
+import mchorse.bbs_mod.utils.BBSLog;
 
 /**
  * JSON-RPC 2.0 protocol dispatcher for MCP requests.
@@ -118,6 +119,8 @@ public class McpProtocol
         }
         catch (JsonSyntaxException e)
         {
+            BBSLog.warn("MCP", "PARSE_ERR", "code", ERR_PARSE, "err", e.getClass().getSimpleName(), "errMsg", e.getMessage());
+
             return errorResponse(JsonNull.INSTANCE, ERR_PARSE, "Parse error: " + e.getMessage());
         }
 
@@ -326,10 +329,14 @@ public class McpProtocol
         }
         catch (IllegalArgumentException e)
         {
+            BBSLog.warn("MCP", "TOOL_ERR", "tool", name, "action", getActionName(args), "code", ERR_INVALID_PARAMS, "err", e.getClass().getSimpleName(), "errMsg", e.getMessage());
+
             return errorResponse(id, ERR_INVALID_PARAMS, e.getMessage());
         }
         catch (Throwable t)
         {
+            BBSLog.error("MCP", "TOOL_ERR", t, "tool", name, "action", getActionName(args), "code", ERR_SERVER);
+
             return serverErrorResponse(id, t);
         }
         finally
@@ -339,6 +346,17 @@ public class McpProtocol
                 McpToolHelpers.endMcpMutation();
             }
         }
+    }
+
+
+    private static String getActionName(JsonObject args)
+    {
+        if (args != null && args.has("action") && args.get("action").isJsonPrimitive() && args.get("action").getAsJsonPrimitive().isString())
+        {
+            return args.get("action").getAsString();
+        }
+
+        return "";
     }
 
 

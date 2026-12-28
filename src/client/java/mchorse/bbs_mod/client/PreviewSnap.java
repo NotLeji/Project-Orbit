@@ -202,7 +202,7 @@ public class PreviewSnap
 
             if (savedClientNoGravity == null)
             {
-                savedClientNoGravity = player.hasNoGravity();
+                savedClientNoGravity = Boolean.FALSE;
             }
 
             player.setNoGravity(true);
@@ -334,6 +334,23 @@ public class PreviewSnap
 
             savedClientNoGravity = null;
         }
+    }
+
+
+    /**
+     * Clears client-side preview snap state on world disconnect so stale flags
+     * or poisoned gravity state cannot leak into the next session.
+     */
+    public static void reset()
+    {
+        active = false;
+        snapshot = null;
+        lastSnapX = Double.NaN;
+        lastSnapY = Double.NaN;
+        lastSnapZ = Double.NaN;
+        lastSnapYaw = Float.NaN;
+        lastSnapPitch = Float.NaN;
+        savedClientNoGravity = null;
     }
 
 

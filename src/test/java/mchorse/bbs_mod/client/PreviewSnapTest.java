@@ -1,5 +1,9 @@
 package mchorse.bbs_mod.client;
 
+import mchorse.bbs_mod.network.PlayerSnapLock;
+
+import java.util.UUID;
+
 /**
  * Headless verification test asserting PreviewSnap state machine lifecycle,
  * snapshot storage, restoration, deadband thresholds, interaction suppression, and entity hiding.
@@ -17,6 +21,7 @@ public class PreviewSnapTest
         testPlayerEntityIdentification();
         testSnapshotDoesNotOverwriteOnReactivation();
         testLifecycleReset();
+        testPlayerSnapLockLifecycle();
 
         if (failures > 0)
         {
@@ -103,6 +108,37 @@ public class PreviewSnapTest
         check(!PreviewSnap.active, "Active is false after onLeave");
         check(PreviewSnap.snapshot == null, "Snapshot is null after onLeave");
         check(!PreviewSnap.blocksInteractions(), "Interactions unblocked after onLeave");
+
+        PreviewSnap.snapshot = new double[] {1.0D, 2.0D, 3.0D};
+        PreviewSnap.active = true;
+        PreviewSnap.reset();
+
+        check(!PreviewSnap.active, "Active is false after reset");
+        check(PreviewSnap.snapshot == null, "Snapshot is null after reset");
+    }
+
+
+    private static void testPlayerSnapLockLifecycle()
+    {
+        PlayerSnapLock.clear();
+        UUID id = UUID.randomUUID();
+
+        check(!PlayerSnapLock.isLocked(id), "SnapLock initially unlocked");
+        check(PlayerSnapLock.shouldHealOnJoin(id, true), "Poisoned noGravity without lock heals on join");
+        check(!PlayerSnapLock.shouldHealOnJoin(id, false), "Normal gravity does not trigger join heal");
+
+        check(PlayerSnapLock.lockId(id), "lockId acquires new lock");
+        check(!PlayerSnapLock.lockId(id), "lockId is idempotent");
+        check(PlayerSnapLock.isLocked(id), "isLocked true after lockId");
+        check(!PlayerSnapLock.shouldHealOnJoin(id, true), "Active lock is not healed away");
+
+        check(PlayerSnapLock.unlockId(id), "unlockId releases active lock");
+        check(!PlayerSnapLock.unlockId(id), "unlockId returns false when already unlocked");
+        check(!PlayerSnapLock.isLocked(id), "isLocked false after unlockId");
+
+        PlayerSnapLock.lockId(id);
+        PlayerSnapLock.clear();
+        check(!PlayerSnapLock.isLocked(id), "clear removes all active locks");
     }
 
 

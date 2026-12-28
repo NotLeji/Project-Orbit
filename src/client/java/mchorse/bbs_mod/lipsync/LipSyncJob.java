@@ -11,12 +11,12 @@ import mchorse.bbs_mod.lipsync.model.Word;
 import mchorse.bbs_mod.lipsync.phonemes.LetterMap;
 import mchorse.bbs_mod.lipsync.phonemes.VisemeTimeline;
 import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.utils.BBSLog;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import net.minecraft.client.MinecraftClient;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.Locale;
 import java.util.function.Consumer;
 
 /**
@@ -88,28 +88,10 @@ public class LipSyncJob
 
     private static void log(List<Word> words, List<VisemeTimeline.Segment> segments, String detected)
     {
-        try
-        {
-            StringBuilder heard = new StringBuilder();
-            StringBuilder shapes = new StringBuilder();
-
-            for (Word word : words)
-            {
-                heard.append(String.format(Locale.ROOT, "%.2f-%.2f:%s ", word.start(), word.end(), word.text()));
-            }
-
-            for (VisemeTimeline.Segment segment : segments)
-            {
-                shapes.append(String.format(Locale.ROOT, "%.2f-%.2f:%s ", segment.start(), segment.end(), segment.viseme().id));
-            }
-
-            System.out.println("[lipsync] lang=" + detected + " words: " + heard);
-            System.out.println("[lipsync] shapes: " + shapes);
-        }
-        catch (Exception e)
-        {
-            e.printStackTrace();
-        }
+        BBSLog.info("LIPSYNC", "RESULT",
+            "lang", detected,
+            "words", words == null ? 0 : words.size(),
+            "segments", segments == null ? 0 : segments.size());
     }
 
 
@@ -317,10 +299,10 @@ public class LipSyncJob
 
     private void fail(IKey message, Throwable cause)
     {
-        if (cause != null)
-        {
-            cause.printStackTrace();
-        }
+        BBSLog.error("LIPSYNC", "JOB_FAIL", cause,
+            "stage", this.stage,
+            "lang", this.languageCode,
+            "model", this.modelName);
 
         this.errorMessage = message == null ? "" : message.get();
         this.finish(Stage.FAILED);

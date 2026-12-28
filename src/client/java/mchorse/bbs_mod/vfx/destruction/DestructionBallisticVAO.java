@@ -3,6 +3,7 @@ package mchorse.bbs_mod.vfx.destruction;
 import mchorse.bbs_mod.vfx.forms.ExplosionForm;
 
 import mchorse.bbs_mod.cubic.render.vao.ModelVAORenderer;
+import mchorse.bbs_mod.utils.BBSLog;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.GlUniform;
 import net.minecraft.client.gl.ShaderProgram;
@@ -84,8 +85,12 @@ public class DestructionBallisticVAO
 
             if (!supported)
             {
-                System.err.println("[bbsvfx] Destruction ballistic path unavailable: no instancing "
-                    + "(GL33/ARB_instanced_arrays + GL31/ARB_draw_instanced) — falling back to the static shell");
+                BBSLog.warnOnce("destr:ballistic_unsupported", "DESTRUCTION", "BALLISTIC_UNSUPPORTED",
+                    "gl33", caps.OpenGL33,
+                    "arbInst", caps.GL_ARB_instanced_arrays,
+                    "gl31", caps.OpenGL31,
+                    "arbDraw", caps.GL_ARB_draw_instanced,
+                    "fallback", "static");
             }
         }
 
@@ -134,7 +139,8 @@ public class DestructionBallisticVAO
         }
         catch (Exception e)
         {
-            System.err.println("[bbsvfx] Destruction ballistic VAO build failed: " + e);
+            BBSLog.warnOnce("destr:ballistic_vao_fail:" + Long.toHexString(key), "DESTRUCTION", "BALLISTIC_VAO_FAIL",
+                "key", Long.toHexString(key), "blocks", tierC.length, "err", e);
             built.delete();
 
             return null;
@@ -367,10 +373,14 @@ public class DestructionBallisticVAO
 
         this.builtAt = System.currentTimeMillis();
 
-        System.out.println("[bbsvfx] ballistic VBO: " + n + " instances, tLand min/avg/max = "
-            + String.format("%.2f/%.2f/%.2f", tMin, n > flyOff ? tSum / (n - flyOff) : 0D, tMax)
-            + "s, flyOff = " + flyOff + ", unloaded cols = " + this.unloadedColumns
-            + (this.unloadedColumns > 0 ? " (provisional, will rebuild)" : ""));
+        BBSLog.info("DESTRUCTION", "BALLISTIC_BUILD",
+            "instances", n,
+            "tLandMin", String.format("%.2f", tMin),
+            "tLandAvg", String.format("%.2f", n > flyOff ? tSum / (n - flyOff) : 0D),
+            "tLandMax", String.format("%.2f", tMax),
+            "flyOff", flyOff,
+            "unloadedCols", this.unloadedColumns,
+            "provisional", this.unloadedColumns > 0);
 
         int previousVao = GL30.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING);
 

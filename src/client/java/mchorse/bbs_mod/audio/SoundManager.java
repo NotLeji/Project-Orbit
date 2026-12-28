@@ -7,6 +7,7 @@ import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.ListType;
 import mchorse.bbs_mod.resources.AssetProvider;
 import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.utils.BBSLog;
 import mchorse.bbs_mod.utils.IOUtils;
 import mchorse.bbs_mod.utils.watchdog.IWatchDogListener;
 import mchorse.bbs_mod.utils.watchdog.WatchDogEvent;
@@ -87,7 +88,7 @@ public class SoundManager implements IWatchDogListener
         {
             this.buffers.put(link, null);
 
-            e.printStackTrace();
+            BBSLog.error("AUDIO", "LOAD_FAIL", e, "link", link, "waveform", includeWaveform);
         }
 
         return null;
@@ -148,7 +149,7 @@ public class SoundManager implements IWatchDogListener
             }
             catch (IOException e)
             {
-                e.printStackTrace();
+                BBSLog.error("AUDIO", "LOAD_FAIL", e, "link", link, "kind", "color_codes");
             }
         }
     }

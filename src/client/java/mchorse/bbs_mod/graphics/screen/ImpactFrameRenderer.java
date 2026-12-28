@@ -4,6 +4,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.camera.clips.screen.ImpactFrameEffect;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.graphics.texture.TextureFormat;
+import mchorse.bbs_mod.utils.BBSLog;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.Framebuffer;
 import org.lwjgl.opengl.GL11;
@@ -383,7 +384,9 @@ public class ImpactFrameRenderer
 
         if (GL20.glGetProgrami(program, GL20.GL_LINK_STATUS) == GL11.GL_FALSE)
         {
-            System.err.println("[ImpactFrameRenderer] Link failed:\n" + GL20.glGetProgramInfoLog(program));
+            BBSLog.error("SCREEN_SHADER", "LINK_FAIL",
+                "shader", "ImpactFrame",
+                "log", GL20.glGetProgramInfoLog(program));
             GL20.glDeleteProgram(program);
             program = 0;
             failed = true;
@@ -405,7 +408,10 @@ public class ImpactFrameRenderer
 
         if (GL20.glGetShaderi(shader, GL20.GL_COMPILE_STATUS) == GL11.GL_FALSE)
         {
-            System.err.println("[ImpactFrameRenderer] " + label + " shader failed:\n" + GL20.glGetShaderInfoLog(shader));
+            BBSLog.error("SCREEN_SHADER", "COMPILE_FAIL",
+                "shader", "ImpactFrame",
+                "stage", label,
+                "log", GL20.glGetShaderInfoLog(shader));
             GL20.glDeleteShader(shader);
 
             return 0;

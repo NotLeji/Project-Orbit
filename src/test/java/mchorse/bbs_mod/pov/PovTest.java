@@ -1570,7 +1570,7 @@ public class PovTest
     {
         PovActionTimelineFactory.setup();
 
-        /* All 29 GUI IDs resolve schemas cleanly */
+        /* All 30 GUI IDs resolve schemas cleanly */
         List<String> expectedIds = List.of(
             "inventory", "creative_inventory", "crafting_table", "anvil", "smithing_table",
             "grindstone", "stonecutter", "cartography_table", "loom", "furnace",
@@ -1580,7 +1580,7 @@ public class PovTest
             "donkey", "beacon", "book", "gamemode_switcher"
         );
 
-        check(GuiSlotSchema.ALL_GUI_IDS.size() == 29, "GuiSlotSchema defines all 29 GUI IDs");
+        check(GuiSlotSchema.ALL_GUI_IDS.size() == 30, "GuiSlotSchema defines all 30 GUI IDs");
 
         for (String id : expectedIds)
         {
@@ -1611,6 +1611,7 @@ public class PovTest
         GuiSlotSchema hopper = GuiSlotSchema.get(GuiSlotSchema.GUI_HOPPER);
         GuiSlotSchema creative = GuiSlotSchema.get(GuiSlotSchema.GUI_CREATIVE_INVENTORY);
         GuiSlotSchema book = GuiSlotSchema.get(GuiSlotSchema.GUI_BOOK);
+        GuiSlotSchema sign = GuiSlotSchema.get(GuiSlotSchema.GUI_SIGN);
         GuiSlotSchema switcher = GuiSlotSchema.get(GuiSlotSchema.GUI_GAMEMODE_SWITCHER);
 
         check(inv.playerInvX() == 8 && inv.playerInvY() == 84 && inv.hotbarY() == 142, "Default player inventory offset is (8, 84)");
@@ -1622,7 +1623,7 @@ public class PovTest
         check(enderChest.playerInvX() == 8 && enderChest.playerInvY() == 85, "Ender chest player inventory offset is (8, 85)");
         check(hopper.playerInvX() == 8 && hopper.playerInvY() == 51, "Hopper player inventory offset is (8, 51)");
         check(creative.playerInvX() == 9 && creative.playerInvY() == 54 && creative.hotbarY() == 112, "Creative inventory offset is (9, 54) + hotbarY 112");
-        check(!book.hasPlayerInventory() && !switcher.hasPlayerInventory(), "Book and gamemode_switcher have no player inventory");
+        check(!book.hasPlayerInventory() && !sign.hasPlayerInventory() && !switcher.hasPlayerInventory(), "Book, sign, and gamemode_switcher have no player inventory");
 
         /* Namespaced per-guiId channel isolation & round-trip */
         GuiPovActionClip clip = new GuiPovActionClip();
@@ -1675,7 +1676,7 @@ public class PovTest
         check(Math.abs(switcherClip.resolveBgOpacity(0F) - 0F) < 0.0001F, "gamemode_switcher defaults bg_opacity to 0F");
 
         /* Task 3: GuiTypeEntry, Recipe Book shift, Drag Preview, Book PAGE_SEP, GuiActionRenderer */
-        check(GuiTypeEntry.all().size() == 29, "GuiTypeEntry registers all 29 GUI entries");
+        check(GuiTypeEntry.all().size() == 30, "GuiTypeEntry registers all 30 GUI entries");
         check(GuiTypeEntry.INVENTORY_TEXTURE.equals(GuiTypeEntry.get(GuiSlotSchema.GUI_CRAFTER).texture()), "Crafter falls back to inventory texture");
         check(GuiRecipeBook.RECIPE_OPEN_SHIFT == 77, "Recipe book shift is 77px");
 

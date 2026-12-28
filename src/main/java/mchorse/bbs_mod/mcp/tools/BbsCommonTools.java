@@ -31,6 +31,7 @@ import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueDouble;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
+import mchorse.bbs_mod.utils.BBSLog;
 import mchorse.bbs_mod.utils.DataPath;
 import mchorse.bbs_mod.utils.categories.Category;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
@@ -38,6 +39,7 @@ import mchorse.bbs_mod.utils.keyframes.factories.IKeyframeFactory;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -94,7 +96,7 @@ public class BbsCommonTools
 
         registry.register(new McpTool(
             "bbs_session",
-            "Inspect combined BBS/Minecraft/workspace session status, read bundled filmmaking guides, or bracket unified Ctrl+Z undo tasks (status, guide, task_begin, task_end).",
+            "Inspect combined BBS/Minecraft/workspace session status, read bundled filmmaking guides, export diagnostic logs, or bracket unified Ctrl+Z undo tasks (status, guide, diag_log, task_begin, task_end).",
             false,
             sessionSchema(),
             (args) -> handleSession(args)
@@ -171,6 +173,31 @@ public class BbsCommonTools
             out.addProperty("taskActive", false);
 
             return McpProtocol.textResult(out.toString());
+        }
+
+        if ("diag_log".equals(action))
+        {
+            String report = BBSLog.dumpRecent();
+            boolean writeFile = McpToolHelpers.optionalBool(args, "write_file", false);
+
+            if (writeFile)
+            {
+                File baseDir = BBSMod.getGameFolder() != null ? BBSMod.getGameFolder() : new File(".");
+                File outFile = new File(baseDir, "config/bbs/diag-latest.log");
+
+                try
+                {
+                    BBSLog.writeReport(outFile);
+                    report = report + "\n[written: config/bbs/diag-latest.log]";
+                }
+                catch (IOException ex)
+                {
+                    BBSLog.error("MCP", "DIAG_WRITE_FAIL", ex, "path", "config/bbs/diag-latest.log");
+                    report = report + "\n[write_failed: " + ex.getMessage() + "]";
+                }
+            }
+
+            return McpProtocol.textResult(report);
         }
 
         if (!"status".equals(action))
@@ -1207,9 +1234,10 @@ public class BbsCommonTools
     private static JsonObject sessionSchema()
     {
         return MinecraftServerTools.schema(new String[0],
-            "action", "string", "status (default) | guide | task_begin | task_end",
+            "action", "string", "status (default) | guide | diag_log | task_begin | task_end",
             "topic", "string", "Guide topic: overview | film-camera-export | actors-animation-pov | world-lights-physics | ai-player-workspace-vision",
-            "label", "string", "Optional task label for unified Ctrl+Z undo grouping (task_begin)"
+            "label", "string", "Optional task label for unified Ctrl+Z undo grouping (task_begin)",
+            "write_file", "boolean", "When true with diag_log, also write report to config/bbs/diag-latest.log"
         );
     }
 

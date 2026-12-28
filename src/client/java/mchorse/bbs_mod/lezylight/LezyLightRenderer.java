@@ -39,14 +39,13 @@ import mchorse.bbs_mod.ui.forms.editors.panels.lights.UILightStructKeyframeFacto
 import mchorse.bbs_mod.ui.forms.editors.panels.lights.UIPointLightFormPanel;
 import mchorse.bbs_mod.ui.forms.editors.panels.lights.UISpotLightFormPanel;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.UIKeyframeFactory;
+import mchorse.bbs_mod.utils.BBSLog;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix4f;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.io.BufferedReader;
 import java.io.InputStream;
@@ -62,9 +61,10 @@ import java.util.regex.Pattern;
  */
 public final class LezyLightRenderer
 {
-    private static final Logger LOG = LoggerFactory.getLogger("lezylight");
     private static final Pattern TILE_DEF = Pattern.compile("LEZY_TILE\\s*=\\s*([0-9.]+)");
     private static final Pattern NEAR_DEF = Pattern.compile("LEZY_NEAR\\s*=\\s*([0-9.]+)");
+
+    private static String lastRenderMode;
 
 
     /**
@@ -118,7 +118,24 @@ public final class LezyLightRenderer
             Light.updateEffectClock((world.getTime() % 100_000L + context.tickCounter().getTickDelta(false)) / 20F);
         }
 
-        if (IrisCompat.packInUse())
+        boolean irisActive = IrisCompat.packInUse();
+        String packName = irisActive ? IrisCompat.packName() : "none";
+        boolean patched = irisActive && PackPatcher.isCurrentPackPatched();
+        boolean fallback = !irisActive || !patched;
+        boolean shadowAtlasOk = ShadowAtlas.isReady();
+        String modeKey = irisActive + "|" + packName + "|" + fallback + "|" + shadowAtlasOk;
+
+        if (!modeKey.equals(lastRenderMode))
+        {
+            lastRenderMode = modeKey;
+            BBSLog.info("LEZYLIGHT", "RENDER_MODE",
+                "iris", irisActive,
+                "packName", packName,
+                "fallback", fallback,
+                "shadowAtlasOk", shadowAtlasOk);
+        }
+
+        if (irisActive)
         {
             Vec3d cam = context.camera().getPos();
             List<Light> startLights = LightRegistry.getLights(cam.x, cam.y, cam.z, PackLightUploader.MAX_LIGHTS);
@@ -287,6 +304,8 @@ public final class LezyLightRenderer
         {
             if (stream == null)
             {
+                BBSLog.warnOnce("lezylight:model_const_missing", "LEZYLIGHT", "MODEL_CONST_CHECK", "status", "missing");
+
                 return;
             }
 
@@ -300,22 +319,31 @@ public final class LezyLightRenderer
 
                     if (tile.find() && Math.abs(Float.parseFloat(tile.group(1)) - ShadowAtlas.DEFAULT_TILE_SIZE) > 0.01F)
                     {
-                        LOG.error("Shader LEZY_TILE {} disagrees with ShadowAtlas.DEFAULT_TILE_SIZE {}",
-                            tile.group(1), ShadowAtlas.DEFAULT_TILE_SIZE);
+                        BBSLog.error("LEZYLIGHT", "MODEL_CONST_CHECK",
+                            "status", "mismatch",
+                            "const", "LEZY_TILE",
+                            "shader", tile.group(1),
+                            "java", ShadowAtlas.DEFAULT_TILE_SIZE);
                     }
 
                     Matcher near = NEAR_DEF.matcher(line);
 
                     if (near.find() && Math.abs(Float.parseFloat(near.group(1)) - ShadowAtlas.NEAR) > 0.0001F)
                     {
-                        LOG.error("Shader LEZY_NEAR {} disagrees with ShadowAtlas.NEAR {}",
-                            near.group(1), ShadowAtlas.NEAR);
+                        BBSLog.error("LEZYLIGHT", "MODEL_CONST_CHECK",
+                            "status", "mismatch",
+                            "const", "LEZY_NEAR",
+                            "shader", near.group(1),
+                            "java", ShadowAtlas.NEAR);
                     }
                 }
             }
         }
-        catch (Throwable ignored)
-        {}
+        catch (Throwable t)
+        {
+            BBSLog.warnOnce("lezylight:model_const_err", "LEZYLIGHT", "MODEL_CONST_CHECK",
+                "status", "error", "err", t);
+        }
     }
 
 
