@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.actions.types.blocks;
 
+import mchorse.bbs_mod.actions.BlockEntitySync;
 import mchorse.bbs_mod.actions.SuperFakePlayer;
 import mchorse.bbs_mod.data.DataStorageUtils;
 import mchorse.bbs_mod.data.types.BaseType;
@@ -13,7 +14,6 @@ import mchorse.bbs_mod.utils.BBSLog;
 import mchorse.bbs_mod.utils.clips.Clip;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
-import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.registry.Registries;
@@ -158,13 +158,7 @@ public class PlaceBlockActionClip extends BlockActionClip
 
             if (nbt != null)
             {
-                BlockEntity blockEntity = BlockEntity.createFromNbt(pos, blockState, nbt, player.getWorld().getRegistryManager());
-
-                if (blockEntity != null)
-                {
-                    player.getWorld().addBlockEntity(blockEntity);
-                    beCreated = true;
-                }
+                beCreated = BlockEntitySync.applyAndSync(player.getWorld(), pos, blockState, nbt);
             }
         }
 

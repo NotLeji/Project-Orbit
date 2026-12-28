@@ -102,6 +102,7 @@ public class ActionManager
 
         for (ActionRecorder recorder : this.recorders.values())
         {
+            recorder.restoreInventory(recorder.resolvePlayer());
             this.stopDamage(recorder.getWorld(), recorder);
         }
 
@@ -146,6 +147,7 @@ public class ActionManager
 
         if (recorder != null)
         {
+            recorder.restoreInventory(player);
             this.stopDamage(recorder.getWorld(), recorder);
         }
     }
@@ -366,6 +368,7 @@ public class ActionManager
         }
 
         this.stop(remove.getFilm().getId());
+        remove.restoreInventory(entity);
         this.stopDamage(remove.getWorld(), remove);
 
         if (entity != null)

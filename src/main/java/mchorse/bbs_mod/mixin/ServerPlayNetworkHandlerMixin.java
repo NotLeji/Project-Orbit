@@ -84,6 +84,31 @@ public class ServerPlayNetworkHandlerMixin
     }
 
 
+    @Inject(method = "onSignUpdate", at = @At("HEAD"))
+    private void onSignUpdateHead(UpdateSignC2SPacket packet, List<FilteredMessage> signText, CallbackInfo info)
+    {
+        if (BBSMod.getActions() == null || !BBSMod.getActions().isTracking())
+        {
+            return;
+        }
+
+        ServerWorld world = this.player.getServerWorld();
+        BlockPos pos = packet.getPos();
+
+        if (!world.isChunkLoaded(pos))
+        {
+            return;
+        }
+
+        BlockEntity blockEntity = world.getBlockEntity(pos);
+
+        if (blockEntity instanceof SignBlockEntity sign)
+        {
+            BBSMod.getActions().changedBlock(pos, world.getBlockState(pos), sign.createNbtWithId(world.getRegistryManager()));
+        }
+    }
+
+
     @Inject(method = "onSignUpdate", at = @At("TAIL"))
     private void onSignUpdateTail(UpdateSignC2SPacket packet, List<FilteredMessage> signText, CallbackInfo info)
     {

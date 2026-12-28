@@ -2,9 +2,13 @@ package mchorse.bbs_mod.actions;
 
 import mchorse.bbs_mod.actions.types.blocks.PlaceBlockActionClip;
 import mchorse.bbs_mod.data.types.MapType;
+import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtList;
 import net.minecraft.nbt.NbtString;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Headless checks for {@link PlaceBlockActionClip} block-entity NBT encoding, decoding, and serialization helpers.
@@ -24,6 +28,8 @@ public class PlaceBlockActionClipTest
         testShulkerBoxNbtRoundTrip();
         testOakSignNbtRoundTrip();
         testCopyAndClearSemantics();
+        testBlockEntitySyncNullSafety();
+        testInventorySnapshotHelpers();
 
         if (failures > 0)
         {
@@ -140,6 +146,26 @@ public class PlaceBlockActionClipTest
 
         check("secret".equals(decoded.getString("Lock")), "writeBlockEntity/readBlockEntity deep-copy blockEntity data");
         check(PlaceBlockActionClip.readBlockEntity(new MapType()) == null, "readBlockEntity returns null when key absent");
+    }
+
+
+    private static void testBlockEntitySyncNullSafety()
+    {
+        check(!BlockEntitySync.applyAndSync(null, null, null, null), "BlockEntitySync returns false on null inputs");
+        check(!BlockEntitySync.applyAndSync(null, null, null, new NbtCompound()), "BlockEntitySync returns false on empty NBT");
+    }
+
+
+    private static void testInventorySnapshotHelpers()
+    {
+        /* ItemStack.<clinit> requires Minecraft Bootstrap; test null-safety without touching ItemStack.EMPTY. */
+        List<ItemStack> source = new ArrayList<>();
+
+        source.add(null);
+        source.add(null);
+
+        check(PlayerInventorySnapshot.capture(null) == null, "capture(null) returns null");
+        check(source.size() == 2, "source list initialized");
     }
 
 

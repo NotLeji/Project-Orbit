@@ -4,7 +4,6 @@ import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.entity.ActorEntity;
 import mchorse.bbs_mod.utils.BBSLog;
 import net.minecraft.block.BlockState;
-import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.entity.Entity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.world.ServerWorld;
@@ -231,15 +230,7 @@ public class DamageControl
 
             if (block.blockEntity != null)
             {
-                BlockEntity blockEntity = BlockEntity.createFromNbt(block.pos, block.lastState, block.blockEntity, this.world.getRegistryManager());
-
-                /* Null when the block entity's type is gone - a mod removed since the take was
-                 * captured. The block itself is already back, which is the most that can be
-                 * done for it. */
-                if (blockEntity != null)
-                {
-                    this.world.addBlockEntity(blockEntity);
-                }
+                BlockEntitySync.applyAndSync(this.world, block.pos, block.lastState, block.blockEntity);
             }
         }
         catch (Exception e)
