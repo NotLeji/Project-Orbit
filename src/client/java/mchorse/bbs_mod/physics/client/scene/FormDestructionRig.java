@@ -418,7 +418,7 @@ public final class FormDestructionRig implements SceneRig
                 bodyApi.activateBody(this.bodies[i]);
                 matched = true;
 
-                BBSLog.once("DESTRUCTION", "FORM_PHYS_DISMEMBER",
+                BBSLog.once("form-phys-dismember-" + this.form.getFormIdOrName() + "-" + bone, "DESTRUCTION", "FORM_PHYS_DISMEMBER",
                     "form", this.form.getFormIdOrName(),
                     "bone", bone);
             }
@@ -471,7 +471,7 @@ public final class FormDestructionRig implements SceneRig
             if (!this.detached[i] && speedSq > breakThreshold * breakThreshold)
             {
                 this.detachIndex(bodyApi, i);
-                BBSLog.once("DESTRUCTION", "FORM_PHYS_BREAK",
+                BBSLog.once("form-phys-break-" + this.form.getFormIdOrName() + "-" + this.labels[i], "DESTRUCTION", "FORM_PHYS_BREAK",
                     "form", this.form.getFormIdOrName(),
                     "piece", this.labels[i],
                     "speed", String.format("%.2f", Math.sqrt(speedSq)));

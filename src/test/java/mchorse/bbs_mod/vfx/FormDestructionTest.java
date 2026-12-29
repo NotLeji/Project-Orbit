@@ -254,12 +254,38 @@ public final class FormDestructionTest
     private static void assertValidShards(List<MeshFractureEngine.FractureShard> shards, boolean expectCaps, String label)
     {
         int totalCaps = 0;
+        float capEps = 0.03F;
 
         for (MeshFractureEngine.FractureShard s : shards)
         {
             assertTrue(!s.exterior().isEmpty(), label + " shard has exterior tris");
             assertTrue(Float.isFinite(s.cx()) && Float.isFinite(s.cy()) && Float.isFinite(s.cz()), label + " finite centroid");
             assertTrue(s.hx() > 0F && s.hy() > 0F && s.hz() > 0F, label + " positive half extents");
+
+            float minX = Float.POSITIVE_INFINITY;
+            float minY = Float.POSITIVE_INFINITY;
+            float minZ = Float.POSITIVE_INFINITY;
+            float maxX = Float.NEGATIVE_INFINITY;
+            float maxY = Float.NEGATIVE_INFINITY;
+            float maxZ = Float.NEGATIVE_INFINITY;
+
+            for (MeshFractureEngine.RawTriangle tri : s.exterior())
+            {
+                minX = Math.min(minX, Math.min(tri.x0(), Math.min(tri.x1(), tri.x2())));
+                minY = Math.min(minY, Math.min(tri.y0(), Math.min(tri.y1(), tri.y2())));
+                minZ = Math.min(minZ, Math.min(tri.z0(), Math.min(tri.z1(), tri.z2())));
+                maxX = Math.max(maxX, Math.max(tri.x0(), Math.max(tri.x1(), tri.x2())));
+                maxY = Math.max(maxY, Math.max(tri.y0(), Math.max(tri.y1(), tri.y2())));
+                maxZ = Math.max(maxZ, Math.max(tri.z0(), Math.max(tri.z1(), tri.z2())));
+            }
+
+            for (MeshFractureEngine.RawTriangle cap : s.caps())
+            {
+                assertCapVertexInBounds(cap.x0(), cap.y0(), cap.z0(), minX, minY, minZ, maxX, maxY, maxZ, capEps, label);
+                assertCapVertexInBounds(cap.x1(), cap.y1(), cap.z1(), minX, minY, minZ, maxX, maxY, maxZ, capEps, label);
+                assertCapVertexInBounds(cap.x2(), cap.y2(), cap.z2(), minX, minY, minZ, maxX, maxY, maxZ, capEps, label);
+            }
+
             totalCaps += s.caps().size();
         }
 
@@ -267,6 +293,17 @@ public final class FormDestructionTest
         {
             assertTrue(totalCaps > 0, label + " generates solid interior cap triangles");
         }
+    }
+
+
+    private static void assertCapVertexInBounds(float x, float y, float z,
+        float minX, float minY, float minZ, float maxX, float maxY, float maxZ, float eps, String label)
+    {
+        boolean inside = x >= minX - eps && x <= maxX + eps
+            && y >= minY - eps && y <= maxY + eps
+            && z >= minZ - eps && z <= maxZ + eps;
+
+        assertTrue(inside, label + " cap vertex within shard exterior AABB");
     }
 
 

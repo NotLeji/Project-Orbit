@@ -127,7 +127,7 @@ public final class SceneVfxBridge
             return;
         }
 
-        BBSLog.once("VFX_PHYS", "BRIDGE_ACTIVE",
+        BBSLog.once("vfx-phys-bridge-" + source.getFormIdOrName(), "VFX_PHYS", "BRIDGE_ACTIVE",
             "form", source.getFormIdOrName(),
             "actors", this.scene.getActors().size());
 

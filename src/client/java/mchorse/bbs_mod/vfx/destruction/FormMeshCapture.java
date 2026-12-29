@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.vfx.destruction;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.bobj.BOBJArmature;
 import mchorse.bbs_mod.bobj.BOBJBone;
@@ -47,12 +48,14 @@ import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.pose.Pose;
+import mchorse.bbs_mod.utils.resources.Pixels;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.model.ModelPart;
 import net.minecraft.client.render.OverlayTexture;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexConsumerProvider;
+import net.minecraft.client.render.entity.EntityRenderer;
 import net.minecraft.client.texture.AbstractTexture;
 import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.texture.NativeImageBackedTexture;
@@ -81,10 +84,14 @@ import java.util.regex.Pattern;
  */
 public final class FormMeshCapture
 {
-    private static final Pattern LAYER_TEXTURE_PATTERN = Pattern.compile("texture=Optional\\[([a-z0-9_.-]+:[a-z0-9_./-]+)]");
+    private static final Pattern LAYER_TEXTURE_PATTERN = Pattern.compile("([a-z0-9_.-]+:[a-z0-9_./-]+\\.png)");
+    private static final Identifier NO_TEX_MATCH = Identifier.of("bbs", "internal/no_tex_match");
     private static final ThreadLocal<Boolean> CAPTURING = ThreadLocal.withInitial(() -> false);
     private static final Map<String, Identifier> LAYER_TEX_CACHE = new HashMap<>();
+    private static final Map<Link, Integer> LINK_RGB_CACHE = new HashMap<>();
     private static final int DEFAULT_AVG_RGB = 0x8A847E;
+    private static final float CAP_DARKEN = 0.78F;
+    private static final int MAX_SAMPLE_DIM = 4096;
     private static final float SLAB_HALF_THICKNESS = 0.02F;
 
 
@@ -115,7 +122,7 @@ public final class FormMeshCapture
 
             FormMeshSnapshot snapshot = builder.build();
 
-            BBSLog.once("DESTRUCTION", "FORM_CAPTURE",
+            BBSLog.once("form-capture-" + form.getFormIdOrName(), "DESTRUCTION", "FORM_CAPTURE",
                 "form", form.getFormIdOrName(),
                 "tris", snapshot.mesh.triangles.size(),
                 "batches", snapshot.batches.size(),
@@ -125,7 +132,7 @@ public final class FormMeshCapture
         }
         catch (Throwable e)
         {
-            BBSLog.warnOnce("DESTRUCTION", "FORM_CAPTURE_FAIL",
+            BBSLog.warnOnce("form-capture-fail-" + form.getFormIdOrName(), "DESTRUCTION", "FORM_CAPTURE_FAIL",
                 "form", form.getFormIdOrName(),
                 "err", String.valueOf(e));
 
@@ -311,7 +318,7 @@ public final class FormMeshCapture
             int argb = resolveMaterialColor(form, material, formColor, group.color);
             FormMeshSnapshot.LayerKind kind = (argb >>> 24) < 250 ? FormMeshSnapshot.LayerKind.TRANSLUCENT : FormMeshSnapshot.LayerKind.CUTOUT;
             int batch = builder.batch(null, tex, kind, argb);
-            int avgRgb = sampleAverageRgb(argb);
+            int avgRgb = sampleLinkAverageRgb(tex, argb);
 
             for (ModelQuad quad : cube.quads)
             {
@@ -374,7 +381,7 @@ public final class FormMeshCapture
                 ? FormMeshSnapshot.LayerKind.TRANSLUCENT
                 : FormMeshSnapshot.LayerKind.CUTOUT;
             int batch = builder.batch(null, tex, kind, argb);
-            int avgRgb = sampleAverageRgb(argb);
+            int avgRgb = sampleLinkAverageRgb(tex, argb);
             ModelData data = mesh.baseData;
 
             if (data == null || data.vertices.size() < 3)
@@ -457,7 +464,7 @@ public final class FormMeshCapture
             Link tex = resolveMaterialTexture(form, instance, material, baseTex);
             int argb = resolveMaterialColor(form, material, formColor, Color.white());
             int batch = builder.batch(null, tex, FormMeshSnapshot.LayerKind.CUTOUT, argb);
-            int avgRgb = sampleAverageRgb(argb);
+            int avgRgb = sampleLinkAverageRgb(tex, argb);
             int vertCount = data.posData.length / 3;
             float[] px = new float[vertCount];
             float[] py = new float[vertCount];
@@ -603,7 +610,8 @@ public final class FormMeshCapture
         }
 
         List<BoneBox> boneBoxes = buildMobBoneBoxes(rig, bones, localMatrix);
-        CapturingProvider provider = new CapturingProvider(builder, form.texture.get(), fallbackBone, boneBoxes, localMatrix);
+        Identifier entityTex = resolveEntityTexture(entity);
+        CapturingProvider provider = new CapturingProvider(builder, form.texture.get(), entityTex, fallbackBone, boneBoxes, localMatrix);
         MatrixStack stack = new MatrixStack();
 
         if (form.mobID.get().equals("minecraft:ender_dragon"))
@@ -678,7 +686,7 @@ public final class FormMeshCapture
         int argb = form.color.get().getARGBColor();
         int batch = builder.batch(null, link, FormMeshSnapshot.LayerKind.TRANSLUCENT, argb);
         int boneId = builder.bone(boneTag);
-        int avgRgb = sampleAverageRgb(argb);
+        int avgRgb = sampleLinkAverageRgb(link, argb);
         Vector3f p0 = localMatrix.transformPosition(new Vector3f(fx0, fy0, SLAB_HALF_THICKNESS));
         Vector3f p1 = localMatrix.transformPosition(new Vector3f(fx1, fy0, SLAB_HALF_THICKNESS));
         Vector3f p2 = localMatrix.transformPosition(new Vector3f(fx1, fy1, SLAB_HALF_THICKNESS));
@@ -710,7 +718,7 @@ public final class FormMeshCapture
         int argb = form.color.get().getARGBColor();
         int batch = builder.batch(null, link, FormMeshSnapshot.LayerKind.CUTOUT, argb);
         int boneId = builder.bone(boneTag);
-        int avgRgb = sampleAverageRgb(argb);
+        int avgRgb = sampleLinkAverageRgb(link, argb);
         float w = 0.5F;
         float h = 0.5F;
         float d = 0.04F;
@@ -738,7 +746,7 @@ public final class FormMeshCapture
     private static void captureViaRenderer(Form form, FormRenderingContext context, Matrix4f localMatrix,
         String boneTag, FormMeshSnapshot.Builder builder)
     {
-        CapturingProvider provider = new CapturingProvider(builder, null, boneTag, List.of(), localMatrix);
+        CapturingProvider provider = new CapturingProvider(builder, null, null, boneTag, List.of(), localMatrix);
         MatrixStack stack = new MatrixStack();
         MinecraftClient mc = MinecraftClient.getInstance();
 
@@ -963,6 +971,99 @@ public final class FormMeshCapture
     }
 
 
+    private static int sampleLinkAverageRgb(Link link, int argb)
+    {
+        if (link == null || !RenderSystem.isOnRenderThread())
+        {
+            return sampleAverageRgb(argb);
+        }
+
+        Integer cached = LINK_RGB_CACHE.get(link);
+
+        if (cached == null)
+        {
+            cached = DEFAULT_AVG_RGB;
+
+            try
+            {
+                Texture tex = BBSModClient.getTextures().getTexture(link);
+
+                if (tex != null && tex.isValid() && tex.width > 0 && tex.height > 0
+                    && tex.width <= MAX_SAMPLE_DIM && tex.height <= MAX_SAMPLE_DIM)
+                {
+                    Pixels pixels = Texture.pixelsFromTexture(tex);
+
+                    if (pixels != null)
+                    {
+                        try
+                        {
+                            int total = pixels.getCount();
+                            int stride = Math.max(1, total / 256);
+                            double sr = 0D;
+                            double sg = 0D;
+                            double sb = 0D;
+                            int hits = 0;
+
+                            for (int i = 0; i < total; i += stride)
+                            {
+                                Color c = pixels.getColor(i);
+
+                                if (c != null && c.a > 0.5F)
+                                {
+                                    sr += c.r;
+                                    sg += c.g;
+                                    sb += c.b;
+                                    hits += 1;
+                                }
+                            }
+
+                            if (hits > 0)
+                            {
+                                int r = clampByte(Math.round((float) (sr / hits) * 255F * CAP_DARKEN));
+                                int g = clampByte(Math.round((float) (sg / hits) * 255F * CAP_DARKEN));
+                                int b = clampByte(Math.round((float) (sb / hits) * 255F * CAP_DARKEN));
+
+                                cached = (r << 16) | (g << 8) | b;
+                            }
+                        }
+                        finally
+                        {
+                            pixels.delete();
+                        }
+                    }
+                }
+            }
+            catch (Throwable e)
+            {
+                BBSLog.warnOnce("form-rgb-sample-" + link, "DESTRUCTION", "FORM_RGB_SAMPLE_FAIL",
+                    "link", String.valueOf(link),
+                    "err", String.valueOf(e));
+            }
+
+            LINK_RGB_CACHE.put(link, cached);
+        }
+
+        int rgb = argb & 0xFFFFFF;
+
+        if (rgb != 0xFFFFFF && rgb != 0)
+        {
+            int tr = ((cached >> 16) & 0xFF) * ((rgb >> 16) & 0xFF) / 255;
+            int tg = ((cached >> 8) & 0xFF) * ((rgb >> 8) & 0xFF) / 255;
+            int tb = (cached & 0xFF) * (rgb & 0xFF) / 255;
+
+            return (tr << 16) | (tg << 8) | tb;
+        }
+
+        return cached;
+    }
+
+
+    private static int clampByte(int value)
+    {
+        return Math.max(0, Math.min(255, value));
+    }
+
+
     private static int sampleAverageRgb(int argb)
     {
         int rgb = argb & 0xFFFFFF;
@@ -976,27 +1077,42 @@ public final class FormMeshCapture
     }
 
 
-    private static Identifier extractTextureId(RenderLayer layer)
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static Identifier resolveEntityTexture(Entity entity)
+    {
+        try
+        {
+            EntityRenderer renderer = MinecraftClient.getInstance().getEntityRenderDispatcher().getRenderer(entity);
+
+            return renderer == null ? null : renderer.getTexture(entity);
+        }
+        catch (Throwable e)
+        {
+            return null;
+        }
+    }
+
+
+    private static Identifier extractTextureId(RenderLayer layer, Identifier fallback)
     {
         String key = layer.toString();
         Identifier cached = LAYER_TEX_CACHE.get(key);
 
-        if (cached != null)
+        if (cached == null)
         {
-            return cached;
+            Matcher matcher = LAYER_TEXTURE_PATTERN.matcher(key);
+            Identifier parsed = matcher.find() ? Identifier.tryParse(matcher.group(1)) : null;
+
+            cached = parsed != null ? parsed : NO_TEX_MATCH;
+            LAYER_TEX_CACHE.put(key, cached);
         }
 
-        Matcher matcher = LAYER_TEXTURE_PATTERN.matcher(key);
-        Identifier resolved = matcher.find() ? Identifier.tryParse(matcher.group(1)) : SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE;
-
-        if (resolved == null)
+        if (cached == NO_TEX_MATCH)
         {
-            resolved = SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE;
+            return fallback != null ? fallback : SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE;
         }
 
-        LAYER_TEX_CACHE.put(key, resolved);
-
-        return resolved;
+        return cached;
     }
 
 
@@ -1026,31 +1142,35 @@ public final class FormMeshCapture
     {
         private final FormMeshSnapshot.Builder builder;
         private final Link linkOverride;
+        private final Identifier fallbackTexture;
         private final String fallbackBone;
         private final List<BoneBox> boneBoxes;
         private final Matrix4f localMatrix;
+        private final int defaultAvgRgb;
         private final List<CapturingConsumer> consumers = new ArrayList<>();
 
 
-        CapturingProvider(FormMeshSnapshot.Builder builder, Link linkOverride, String fallbackBone, List<BoneBox> boneBoxes, Matrix4f localMatrix)
+        CapturingProvider(FormMeshSnapshot.Builder builder, Link linkOverride, Identifier fallbackTexture, String fallbackBone, List<BoneBox> boneBoxes, Matrix4f localMatrix)
         {
             this.builder = builder;
             this.linkOverride = linkOverride;
+            this.fallbackTexture = fallbackTexture;
             this.fallbackBone = fallbackBone;
             this.boneBoxes = boneBoxes;
             this.localMatrix = localMatrix;
+            this.defaultAvgRgb = sampleLinkAverageRgb(linkOverride, Colors.WHITE);
         }
 
 
         @Override
         public VertexConsumer getBuffer(RenderLayer layer)
         {
-            Identifier id = extractTextureId(layer);
+            Identifier id = extractTextureId(layer, this.fallbackTexture);
             FormMeshSnapshot.LayerKind kind = layer.isTranslucent()
                 ? FormMeshSnapshot.LayerKind.TRANSLUCENT
                 : FormMeshSnapshot.LayerKind.CUTOUT;
             int batch = this.builder.batch(this.linkOverride == null ? id : null, this.linkOverride, kind, Colors.WHITE);
-            CapturingConsumer consumer = new CapturingConsumer(this.builder, batch, this.fallbackBone, this.boneBoxes, this.localMatrix);
+            CapturingConsumer consumer = new CapturingConsumer(this.builder, batch, this.fallbackBone, this.boneBoxes, this.localMatrix, this.defaultAvgRgb);
 
             this.consumers.add(consumer);
 
@@ -1077,6 +1197,7 @@ public final class FormMeshCapture
         private final String fallbackBone;
         private final List<BoneBox> boneBoxes;
         private final Matrix4f localMatrix;
+        private final int defaultAvgRgb;
         private final float[] vx = new float[4];
         private final float[] vy = new float[4];
         private final float[] vz = new float[4];
@@ -1099,13 +1220,14 @@ public final class FormMeshCapture
         private boolean hasVertex;
 
 
-        CapturingConsumer(FormMeshSnapshot.Builder builder, int batchIndex, String fallbackBone, List<BoneBox> boneBoxes, Matrix4f localMatrix)
+        CapturingConsumer(FormMeshSnapshot.Builder builder, int batchIndex, String fallbackBone, List<BoneBox> boneBoxes, Matrix4f localMatrix, int defaultAvgRgb)
         {
             this.builder = builder;
             this.batchIndex = batchIndex;
             this.fallbackBone = fallbackBone;
             this.boneBoxes = boneBoxes;
             this.localMatrix = localMatrix;
+            this.defaultAvgRgb = defaultAvgRgb;
         }
 
 
@@ -1150,7 +1272,7 @@ public final class FormMeshCapture
             float cy = (this.vy[0] + this.vy[1] + this.vy[2] + this.vy[3]) * 0.25F;
             float cz = (this.vz[0] + this.vz[1] + this.vz[2] + this.vz[3]) * 0.25F;
             int boneId = this.builder.bone(this.resolveBone(cx, cy, cz));
-            int avgRgb = sampleAverageRgb(this.argb[0]);
+            int avgRgb = (this.argb[0] & 0xFFFFFF) == 0xFFFFFF ? this.defaultAvgRgb : sampleAverageRgb(this.argb[0]);
 
             this.builder.addTriangle(
                 this.vx[0], this.vy[0], this.vz[0], this.vx[1], this.vy[1], this.vz[1], this.vx[2], this.vy[2], this.vz[2],
@@ -1232,7 +1354,7 @@ public final class FormMeshCapture
                     this.vx[0], this.vy[0], this.vz[0], this.vx[1], this.vy[1], this.vz[1], this.vx[2], this.vy[2], this.vz[2],
                     this.nx[0], this.ny[0], this.nz[0], this.nx[1], this.ny[1], this.nz[1], this.nx[2], this.ny[2], this.nz[2],
                     this.u[0], this.v[0], this.u[1], this.v[1], this.u[2], this.v[2],
-                    this.argb[0], this.batchIndex, boneId, sampleAverageRgb(this.argb[0])
+                    this.argb[0], this.batchIndex, boneId, (this.argb[0] & 0xFFFFFF) == 0xFFFFFF ? this.defaultAvgRgb : sampleAverageRgb(this.argb[0])
                 );
             }
 

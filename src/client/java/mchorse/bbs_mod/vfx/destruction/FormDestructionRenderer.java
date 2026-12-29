@@ -205,7 +205,7 @@ public final class FormDestructionRenderer
 
             if (snapshot == null || snapshot.isEmpty())
             {
-                BBSLog.warnOnce("DESTRUCTION", "FORM_EMPTY_CAPTURE", "form", form.getFormIdOrName());
+                BBSLog.warnOnce("form-empty-capture-" + form.getFormIdOrName(), "DESTRUCTION", "FORM_EMPTY_CAPTURE", "form", form.getFormIdOrName());
 
                 return;
             }

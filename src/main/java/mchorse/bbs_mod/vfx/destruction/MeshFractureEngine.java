@@ -22,7 +22,7 @@ public final class MeshFractureEngine
     private static final int MAX_VORONOI_NEIGHBORS = 12;
     private static final float PLANE_EPS = 1e-5F;
     private static final float MIN_EXTENT = 0.015F;
-    private static final float POLYGON_THICKNESS = 0.025F;
+    private static final float POLYGON_THICKNESS = 0.008F;
 
 
     /**
@@ -602,7 +602,7 @@ public final class MeshFractureEngine
                     continue;
                 }
 
-                poly = clipPolygon(poly, plane[0], plane[1], plane[2], plane[3], generateCaps ? planePoints.get(p) : null);
+                poly = clipPolygon(poly, plane[0], plane[1], plane[2], plane[3]);
             }
 
             if (poly.size() < 3)
@@ -611,6 +611,7 @@ public final class MeshFractureEngine
             }
 
             ClipVertex a = poly.get(0);
+            boolean emittedAny = false;
 
             for (int k = 1; k < poly.size() - 1; k++)
             {
@@ -626,6 +627,31 @@ public final class MeshFractureEngine
                 if (emitted.area() > 1e-6F)
                 {
                     exterior.add(emitted);
+                    emittedAny = true;
+                }
+            }
+
+            if (generateCaps && emittedAny)
+            {
+                /* Collect cap points solely from surviving shard vertices so later planes cannot leave protruding hull points. */
+                for (int p = 0; p < planes.length; p++)
+                {
+                    float[] plane = planes[p];
+
+                    if (!Float.isFinite(plane[3]))
+                    {
+                        continue;
+                    }
+
+                    List<float[]> pts = planePoints.get(p);
+
+                    for (ClipVertex v : poly)
+                    {
+                        if (Math.abs(plane[0] * v.x + plane[1] * v.y + plane[2] * v.z - plane[3]) <= 1e-4F)
+                        {
+                            pts.add(new float[] {v.x, v.y, v.z});
+                        }
+                    }
                 }
             }
         }
@@ -656,7 +682,7 @@ public final class MeshFractureEngine
     }
 
 
-    private static List<ClipVertex> clipPolygon(List<ClipVertex> input, float nx, float ny, float nz, float d, List<float[]> cutPoints)
+    private static List<ClipVertex> clipPolygon(List<ClipVertex> input, float nx, float ny, float nz, float d)
     {
         List<ClipVertex> output = new ArrayList<>(input.size() + 1);
         int size = input.size();
@@ -674,24 +700,13 @@ public final class MeshFractureEngine
             {
                 float denom = dp - dc;
                 float t = Math.abs(denom) < 1e-8F ? 0.5F : Math.max(0F, Math.min(1F, dp / denom));
-                ClipVertex inter = lerpVertex(prev, curr, t);
 
-                output.add(inter);
-
-                if (cutPoints != null)
-                {
-                    cutPoints.add(new float[] {inter.x, inter.y, inter.z});
-                }
+                output.add(lerpVertex(prev, curr, t));
             }
 
             if (currIn)
             {
                 output.add(curr);
-
-                if (cutPoints != null && Math.abs(dc) <= PLANE_EPS * 10F)
-                {
-                    cutPoints.add(new float[] {curr.x, curr.y, curr.z});
-                }
             }
         }
 
