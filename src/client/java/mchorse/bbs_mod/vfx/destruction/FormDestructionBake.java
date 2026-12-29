@@ -35,6 +35,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -48,7 +49,7 @@ import java.util.concurrent.Executors;
 public final class FormDestructionBake
 {
     public static volatile int rebakeNonce;
-    public static volatile String lastError;
+    private static final Set<Long> FAILED = ConcurrentHashMap.newKeySet();
 
     private static final float SAMPLE_HZ = 30F;
     private static final float FIXED_DT = 1F / 60F;
@@ -75,11 +76,18 @@ public final class FormDestructionBake
     public static void clearCache()
     {
         rebakeNonce += 1;
+        FAILED.clear();
 
         synchronized (CACHE)
         {
             CACHE.clear();
         }
+    }
+
+
+    public static boolean hasError(long key)
+    {
+        return FAILED.contains(key);
     }
 
 
@@ -131,6 +139,8 @@ public final class FormDestructionBake
         h = h * 31L + (props.physSupport.get() ? 32 : 0);
         h = h * 31L + props.physClusterSize.get();
         h = h * 31L + Float.floatToRawIntBits(props.physClusterStrength.get());
+        h = h * 31L + props.physMaxBodies.get();
+        h = h * 31L + Float.floatToRawIntBits(props.physWorldMargin.get());
         h = h * 31L + Float.floatToRawIntBits(groundY);
         h = h * 31L + worldX * 73856093L + worldY * 19349663L + worldZ * 83492791L;
 
@@ -255,7 +265,7 @@ public final class FormDestructionBake
 
         if (!JoltEngine.available())
         {
-            lastError = "Jolt unavailable";
+            FAILED.add(key);
             PENDING.remove(key);
 
             return;
@@ -267,7 +277,7 @@ public final class FormDestructionBake
             {
                 Bake bake = simulate(input);
 
-                lastError = null;
+                FAILED.remove(key);
 
                 synchronized (CACHE)
                 {
@@ -284,11 +294,11 @@ public final class FormDestructionBake
                 BBSLog.info("DESTRUCTION", "FORM_BAKE_READY",
                     "shards", bake.units,
                     "steps", bake.steps,
-                    "duration", String.format("%.2f", bake.duration));
+                    "duration", String.format(Locale.ROOT, "%.2f", bake.duration));
             }
             catch (Throwable e)
             {
-                lastError = String.valueOf(e);
+                FAILED.add(key);
                 BBSLog.error("DESTRUCTION", "FORM_BAKE_FAIL", e);
             }
             finally
@@ -602,6 +612,10 @@ public final class FormDestructionBake
             }
 
             system.close();
+            jobs.close();
+            objVsBp.close();
+            broadPhase.close();
+            pairFilter.close();
             allocator.close();
         }
     }

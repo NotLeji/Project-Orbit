@@ -8,6 +8,7 @@ import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.FormRenderer;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import mchorse.bbs_mod.graphics.texture.Texture;
+import mchorse.bbs_mod.physics.destruction.FormDestructionConfig;
 import mchorse.bbs_mod.physics.destruction.FormDestructionState;
 import mchorse.bbs_mod.physics.destruction.FormDestructions;
 import mchorse.bbs_mod.resources.Link;
@@ -28,6 +29,8 @@ import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -105,7 +108,7 @@ public final class FormDestructionRenderer
         }
 
         FormDestructionProperties sourceProps = resolveSourceProps(form, context);
-        float d = form.vfxDestruction().destruction.get();
+        float d = sourceProps == null ? 0F : sourceProps.destruction.get();
 
         if (sourceProps == null || !sourceProps.enabled.get() || d <= 0F)
         {
@@ -116,6 +119,8 @@ public final class FormDestructionRenderer
                 if (cached != null)
                 {
                     cached.particlesEmitted = false;
+                    cached.snapshot = null;
+                    cached.shards = null;
                 }
             }
 
@@ -141,22 +146,25 @@ public final class FormDestructionRenderer
                 return;
             }
 
-            List<MeshFractureEngine.FractureShard> shards = MeshFractureEngine.fracture(
+            int style = liveState.subMode == FormDestructionConfig.SubMode.INTACT_SHATTER
+                ? FormDestructions.get(form).fractureStyle()
+                : FormDestructionProperties.STYLE_LIMB;
+            List<MeshFractureEngine.FractureShard> rawShards = MeshFractureEngine.fracture(
                 snapshot.mesh,
-                FormDestructions.get(form).fractureStyle(),
+                style,
                 Math.min(liveState.count(), FormDestructions.MAX_LIVE_BODIES),
                 0,
                 0.15F
             );
+            List<MeshFractureEngine.FractureShard> aligned = alignShardsToState(snapshot, rawShards, liveState);
 
-            bundle = new MeshBundle(snapshot, shards);
+            bundle = new MeshBundle(snapshot, aligned);
             liveState.setMeshHandle(bundle);
         }
 
         context.stack.push();
         MatrixStackUtils.applyTransform(context.stack, form.transform.get());
 
-        Matrix4f pieceMat = new Matrix4f();
         Vector3f localPos = new Vector3f();
         Quaternionf localRot = new Quaternionf();
         int count = Math.min(liveState.count(), bundle.shards.size());
@@ -166,24 +174,61 @@ public final class FormDestructionRenderer
 
         for (int i = 0; i < count; i++)
         {
-            if (liveState.isShattered(i))
+            MeshFractureEngine.FractureShard shard = bundle.shards.get(i);
+
+            if (shard == null || liveState.isShattered(i))
             {
                 continue;
             }
 
-            MeshFractureEngine.FractureShard shard = bundle.shards.get(i);
+            Vector3f pivot = liveState.restCentroids[i];
 
             liveState.pieceLocalPose(i, context.transition, localPos, localRot);
 
             context.stack.push();
             context.stack.translate(localPos.x, localPos.y, localPos.z);
             context.stack.multiply(localRot);
-            context.stack.translate(-shard.cx(), -shard.cy(), -shard.cz());
+            context.stack.translate(-pivot.x, -pivot.y, -pivot.z);
             drawShard(bundle.snapshot, shard, context, customInner, innerRgb, 1F);
             context.stack.pop();
         }
 
         context.stack.pop();
+    }
+
+
+    private static List<MeshFractureEngine.FractureShard> alignShardsToState(
+        FormMeshSnapshot snapshot,
+        List<MeshFractureEngine.FractureShard> rawShards,
+        FormDestructionState liveState
+    )
+    {
+        if (liveState.subMode == FormDestructionConfig.SubMode.INTACT_SHATTER)
+        {
+            return rawShards;
+        }
+
+        Map<String, MeshFractureEngine.FractureShard> byBone = new HashMap<>();
+
+        for (MeshFractureEngine.FractureShard shard : rawShards)
+        {
+            if (shard.boneId() >= 0 && shard.boneId() < snapshot.mesh.boneNames.size())
+            {
+                byBone.put(snapshot.mesh.boneNames.get(shard.boneId()), shard);
+            }
+        }
+
+        List<MeshFractureEngine.FractureShard> aligned = new ArrayList<>(liveState.count());
+
+        for (int i = 0; i < liveState.count(); i++)
+        {
+            String label = liveState.pieceLabels.get(i);
+            MeshFractureEngine.FractureShard match = byBone.get(label);
+
+            aligned.add(match != null ? match : (i < rawShards.size() ? rawShards.get(i) : null));
+        }
+
+        return aligned;
     }
 
 
@@ -268,7 +313,7 @@ public final class FormDestructionRenderer
                     FormDestructionBake.request(key, input);
                 }
 
-                state.status = FormDestructionBake.lastError != null ? STATUS_UNAVAILABLE : STATUS_BAKING;
+                state.status = FormDestructionBake.hasError(key) ? STATUS_UNAVAILABLE : STATUS_BAKING;
             }
             else
             {
@@ -388,18 +433,24 @@ public final class FormDestructionRenderer
                 layer = RenderLayer.getEntitySolid(whiteId);
             }
 
-            VertexConsumer vc = consumers.getBuffer(layer);
-
-            for (MeshFractureEngine.RawTriangle tri : shard.exterior())
+            try
             {
-                if (tri.batchIndex() == b)
-                {
-                    emitTriangle(vc, entry, posMat, tri, tri.argb(), alphaMul, light, overlay);
-                }
-            }
+                VertexConsumer vc = consumers.getBuffer(layer);
 
-            consumers.draw();
-            CustomVertexConsumerProvider.clearRunnables();
+                for (MeshFractureEngine.RawTriangle tri : shard.exterior())
+                {
+                    if (tri.batchIndex() == b)
+                    {
+                        emitTriangle(vc, entry, posMat, tri, tri.argb(), alphaMul, light, overlay);
+                    }
+                }
+
+                consumers.draw();
+            }
+            finally
+            {
+                CustomVertexConsumerProvider.clearRunnables();
+            }
         }
 
         if (!shard.caps().isEmpty())

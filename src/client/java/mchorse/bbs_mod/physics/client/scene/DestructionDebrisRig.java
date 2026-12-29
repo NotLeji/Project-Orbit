@@ -138,6 +138,19 @@ public final class DestructionDebrisRig implements SceneRig
         Vector3f center = this.form.center();
         Vector3f point = this.form.point();
         float d = this.form.destruction.get();
+
+        if (d <= 0F)
+        {
+            BodyInterface bodyApi = update.physics.getBodies();
+
+            for (int id : this.bodyIds)
+            {
+                bodyApi.setObjectLayer(id, PhysicsLayers.GHOST);
+            }
+
+            return;
+        }
+
         BodyInterface bodyApi = update.physics.getBodies();
 
         for (int i = 0; i < this.bodyIds.length; i++)
@@ -149,6 +162,7 @@ public final class DestructionDebrisRig implements SceneRig
                 continue;
             }
 
+            bodyApi.setObjectLayer(this.bodyIds[i], PhysicsLayers.BONE);
             DestructionBlock block = blocks.get(idx);
 
             this.orig.set(block.x.get() + 0.5F, block.y.get() + 0.5F, block.z.get() + 0.5F);

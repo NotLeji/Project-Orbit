@@ -3,6 +3,7 @@ package mchorse.bbs_mod.physics.client.scene;
 import com.github.stephengold.joltjni.BodyCreationSettings;
 import com.github.stephengold.joltjni.BodyInterface;
 import com.github.stephengold.joltjni.BoxShape;
+import com.github.stephengold.joltjni.MassProperties;
 import com.github.stephengold.joltjni.Quat;
 import com.github.stephengold.joltjni.RVec3;
 import com.github.stephengold.joltjni.SwingTwistConstraintSettings;
@@ -12,12 +13,14 @@ import com.github.stephengold.joltjni.enumerate.EActivation;
 import com.github.stephengold.joltjni.enumerate.EConstraintSpace;
 import com.github.stephengold.joltjni.enumerate.EMotionQuality;
 import com.github.stephengold.joltjni.enumerate.EMotionType;
+import com.github.stephengold.joltjni.enumerate.EOverrideMassProperties;
 import mchorse.bbs_mod.cubic.IModel;
 import mchorse.bbs_mod.cubic.ModelInstance;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.MobForm;
 import mchorse.bbs_mod.forms.forms.ModelForm;
+import mchorse.bbs_mod.forms.renderers.FormRenderType;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
@@ -30,6 +33,7 @@ import mchorse.bbs_mod.physics.engine.BodyDrive;
 import mchorse.bbs_mod.physics.engine.KinematicDrive;
 import mchorse.bbs_mod.physics.engine.PhysicsCache;
 import mchorse.bbs_mod.physics.engine.PhysicsLayers;
+import mchorse.bbs_mod.physics.engine.PhysicsMath;
 import mchorse.bbs_mod.physics.engine.PhysicsWorld;
 import mchorse.bbs_mod.physics.forms.PhysicsForms;
 import mchorse.bbs_mod.utils.BBSLog;
@@ -47,7 +51,9 @@ import org.joml.Vector3f;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * Live ProjectScene rig implementing {@link FormDestructionConfig.SubMode#INTACT_SHATTER},
@@ -114,6 +120,7 @@ public final class FormDestructionRig implements SceneRig
         String[] labels = new String[cap];
         String[] parents = new String[cap];
         Vector3f[] centroids = new Vector3f[cap];
+        Vector3f[] pivots = new Vector3f[cap];
         Map<String, Integer> labelToIndex = new HashMap<>();
         boolean startDynamic = subMode == FormDestructionConfig.SubMode.RAGDOLL_SHATTER && PhysicsForms.getAuthority(form) < 1F;
 
@@ -132,6 +139,11 @@ public final class FormDestructionRig implements SceneRig
                 startDynamic ? PhysicsLayers.MOVING : PhysicsLayers.BONE
             );
 
+            MassProperties massProps = shape.getMassProperties();
+
+            massProps.scaleToMass(Math.max(0.05F, config.shardMass()));
+            settings.setOverrideMassProperties(EOverrideMassProperties.CalculateInertia);
+            settings.setMassPropertiesOverride(massProps);
             settings.setFriction(config.shardFriction());
             settings.setRestitution(config.shardRestitution());
             settings.setMotionQuality(EMotionQuality.LinearCast);
@@ -140,6 +152,7 @@ public final class FormDestructionRig implements SceneRig
             labels[i] = spec.label;
             parents[i] = spec.parent;
             centroids[i] = new Vector3f(spec.center);
+            pivots[i] = new Vector3f(spec.pivot);
             labelToIndex.put(spec.label, i);
         }
 
@@ -164,10 +177,27 @@ public final class FormDestructionRig implements SceneRig
                 }
 
                 SwingTwistConstraintSettings cs = new SwingTwistConstraintSettings();
+                Vector3f axis = new Vector3f(centroids[i]).sub(pivots[i]);
+
+                if (axis.lengthSquared() < 1e-6F)
+                {
+                    axis.set(0F, -1F, 0F);
+                }
+                else
+                {
+                    axis.normalize();
+                }
+
+                Vector3f plane = PhysicsMath.perpendicular(axis);
+                RVec3 pivotPoint = new RVec3(pivots[i].x, pivots[i].y, pivots[i].z);
 
                 cs.setSpace(EConstraintSpace.WorldSpace);
-                cs.setPosition1(new RVec3(centroids[pIdx].x, centroids[pIdx].y, centroids[pIdx].z));
-                cs.setPosition2(new RVec3(centroids[i].x, centroids[i].y, centroids[i].z));
+                cs.setPosition1(pivotPoint);
+                cs.setPosition2(pivotPoint);
+                cs.setTwistAxis1(new Vec3(axis.x, axis.y, axis.z));
+                cs.setTwistAxis2(new Vec3(axis.x, axis.y, axis.z));
+                cs.setPlaneAxis1(new Vec3(plane.x, plane.y, plane.z));
+                cs.setPlaneAxis2(new Vec3(plane.x, plane.y, plane.z));
                 cs.setNormalHalfConeAngle(0.75F);
                 cs.setPlaneHalfConeAngle(0.75F);
                 cs.setTwistMinAngle(-0.5F);
@@ -208,7 +238,7 @@ public final class FormDestructionRig implements SceneRig
 
                 for (MobCollisionHelper.LimbBox limb : limbs)
                 {
-                    specs.add(new PieceSpec(limb.name(), limb.parentName(), limb.center(), limb.halfExtents()));
+                    specs.add(new PieceSpec(limb.name(), limb.parentName(), limb.center(), limb.halfExtents(), limb.pivot()));
                 }
             }
             else if (form instanceof ModelForm modelForm)
@@ -219,17 +249,20 @@ public final class FormDestructionRig implements SceneRig
                 if (model != null)
                 {
                     FormRenderingContext ctx = new FormRenderingContext()
-                        .set(mchorse.bbs_mod.forms.renderers.FormRenderType.ENTITY, entity, new MatrixStack(),
+                        .set(FormRenderType.ENTITY, entity, new MatrixStack(),
                             LightmapTextureManager.MAX_BLOCK_LIGHT_COORDINATE, OverlayTexture.DEFAULT_UV, 0F);
                     FormMeshSnapshot snap = FormMeshCapture.capture(form, ctx, true);
 
                     if (snap != null && !snap.boneBounds.isEmpty())
                     {
-                        for (FormMeshSnapshot.BoneBounds bb : snap.boneBounds.values())
+                        Map<String, FormMeshSnapshot.BoneBounds> sorted = new TreeMap<>(snap.boneBounds);
+
+                        for (FormMeshSnapshot.BoneBounds bb : sorted.values())
                         {
                             String parent = model.getParentGroupKey(bb.name());
+                            Vector3f pivot = new Vector3f(bb.center().x, bb.center().y + bb.halfExtents().y, bb.center().z);
 
-                            specs.add(new PieceSpec(bb.name(), parent == null ? "" : parent, bb.center(), bb.halfExtents()));
+                            specs.add(new PieceSpec(bb.name(), parent == null ? "" : parent, bb.center(), bb.halfExtents(), pivot));
                         }
                     }
                 }
@@ -243,7 +276,7 @@ public final class FormDestructionRig implements SceneRig
 
         /* INTACT_SHATTER (or fallback when a model has no separated bones). */
         FormRenderingContext ctx = new FormRenderingContext()
-            .set(mchorse.bbs_mod.forms.renderers.FormRenderType.ENTITY, entity, new MatrixStack(),
+            .set(FormRenderType.ENTITY, entity, new MatrixStack(),
                 LightmapTextureManager.MAX_BLOCK_LIGHT_COORDINATE, OverlayTexture.DEFAULT_UV, 0F);
         FormMeshSnapshot snap = FormMeshCapture.capture(form, ctx, form.vfxDestruction().includeBodyParts.get());
 
@@ -259,20 +292,19 @@ public final class FormDestructionRig implements SceneRig
             for (int i = 0; i < shards.size(); i++)
             {
                 MeshFractureEngine.FractureShard s = shards.get(i);
-                String name = s.boneId() >= 0 && s.boneId() < snap.mesh.boneNames.size()
-                    ? snap.mesh.boneNames.get(s.boneId())
-                    : "shard_" + i;
+                String name = "shard_" + i;
+                Vector3f center = new Vector3f(s.cx(), s.cy(), s.cz());
 
-                specs.add(new PieceSpec(name, "", new Vector3f(s.cx(), s.cy(), s.cz()), new Vector3f(s.hx(), s.hy(), s.hz())));
+                specs.add(new PieceSpec(name, "", center, new Vector3f(s.hx(), s.hy(), s.hz()), center));
             }
         }
 
         if (specs.isEmpty())
         {
             /* Minimal fallback cluster so physics destruction always has valid pieces. */
-            specs.add(new PieceSpec("top", "", new Vector3f(0F, 1.35F, 0F), new Vector3f(0.25F, 0.35F, 0.25F)));
-            specs.add(new PieceSpec("mid", "", new Vector3f(0F, 0.75F, 0F), new Vector3f(0.3F, 0.3F, 0.2F)));
-            specs.add(new PieceSpec("bot", "", new Vector3f(0F, 0.3F, 0F), new Vector3f(0.25F, 0.3F, 0.2F)));
+            specs.add(new PieceSpec("top", "", new Vector3f(0F, 1.35F, 0F), new Vector3f(0.25F, 0.35F, 0.25F), new Vector3f(0F, 1F, 0F)));
+            specs.add(new PieceSpec("mid", "", new Vector3f(0F, 0.75F, 0F), new Vector3f(0.3F, 0.3F, 0.2F), new Vector3f(0F, 0.75F, 0F)));
+            specs.add(new PieceSpec("bot", "", new Vector3f(0F, 0.3F, 0F), new Vector3f(0.25F, 0.3F, 0.2F), new Vector3f(0F, 0.3F, 0F)));
         }
 
         return specs;
@@ -474,14 +506,14 @@ public final class FormDestructionRig implements SceneRig
                 BBSLog.once("form-phys-break-" + this.form.getFormIdOrName() + "-" + this.labels[i], "DESTRUCTION", "FORM_PHYS_BREAK",
                     "form", this.form.getFormIdOrName(),
                     "piece", this.labels[i],
-                    "speed", String.format("%.2f", Math.sqrt(speedSq)));
+                    "speed", String.format(Locale.ROOT, "%.2f", Math.sqrt(speedSq)));
             }
-
-            if (this.detached[i]
+            else if (this.detached[i]
                 && (this.state.subMode == FormDestructionConfig.SubMode.RAGDOLL_SHATTER || this.config.limbSubShatter())
                 && speedSq > shatterThreshold * shatterThreshold)
             {
                 this.shattered[i] = true;
+                bodyApi.setObjectLayer(this.bodies[i], PhysicsLayers.GHOST);
                 bodyApi.setMotionType(this.bodies[i], EMotionType.Kinematic, EActivation.DontActivate);
                 continue;
             }
@@ -545,7 +577,7 @@ public final class FormDestructionRig implements SceneRig
     }
 
 
-    private record PieceSpec(String label, String parent, Vector3f center, Vector3f halfExtents)
+    private record PieceSpec(String label, String parent, Vector3f center, Vector3f halfExtents, Vector3f pivot)
     {}
 
 

@@ -1040,6 +1040,11 @@ public final class FormMeshCapture
                     "err", String.valueOf(e));
             }
 
+            if (LINK_RGB_CACHE.size() > 256)
+            {
+                LINK_RGB_CACHE.clear();
+            }
+
             LINK_RGB_CACHE.put(link, cached);
         }
 
@@ -1102,6 +1107,11 @@ public final class FormMeshCapture
         {
             Matcher matcher = LAYER_TEXTURE_PATTERN.matcher(key);
             Identifier parsed = matcher.find() ? Identifier.tryParse(matcher.group(1)) : null;
+
+            if (LAYER_TEX_CACHE.size() > 256)
+            {
+                LAYER_TEX_CACHE.clear();
+            }
 
             cached = parsed != null ? parsed : NO_TEX_MATCH;
             LAYER_TEX_CACHE.put(key, cached);

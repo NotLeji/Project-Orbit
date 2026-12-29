@@ -53,6 +53,7 @@ public final class PhysicsForms
         }
 
         if (form instanceof IPhysicsForm physics
+            && !(form instanceof IStructurePhysicsForm)
             && FormDestructionProperties.supportsFormDestruction(form)
             && FormDestructions.isBlobEnabled(physics.bbs_physics$getFormDestruction()))
         {
