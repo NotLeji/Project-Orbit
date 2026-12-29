@@ -43,6 +43,8 @@ public class UIWindFormPanel extends UIFormPanel<WindForm>
     public final UITrackpad duration;
     public final UIToggle sway;
     public final UITrackpad swayAmount;
+    public final UIToggle affectPhysics;
+    public final UITrackpad physicsForceScale;
     public final UIButton restore;
 
     public final UISection windSection;
@@ -134,6 +136,11 @@ public class UIWindFormPanel extends UIFormPanel<WindForm>
         this.opacity.limit(0F, 1F).values(0.01F);
         this.duration = VfxUI.tip(new UITrackpad((v) -> this.form.duration.set(v.floatValue())), "Loop duration in seconds");
         this.duration.limit(0.1F, 600F).values(0.1F);
+        this.affectPhysics = VfxUI.tip(new UIToggle(IKey.constant("Affect BBS Physics"), (b) -> this.form.affectPhysics.set(b.getValue())),
+            "Push/swirl/lift nearby BBS Physics rigs");
+        this.physicsForceScale = VfxUI.tip(new UITrackpad((v) -> this.form.physicsForceScale.set(v.floatValue())),
+            "Force multiplier applied to BBS Physics rigs");
+        this.physicsForceScale.limit(0F, 10F).values(0.1F);
 
         this.sway = VfxUI.tip(new UIToggle(IKey.constant("Sway foliage (film only)"), (b) ->
         {
@@ -179,7 +186,9 @@ public class UIWindFormPanel extends UIFormPanel<WindForm>
 
         this.timelineSection = VfxUI.section("Timeline", false,
             UI.label(IKey.constant("Progress / opacity")), UI.row(this.progress, this.opacity),
-            UI.label(IKey.constant("Duration (s)")), this.duration);
+            UI.label(IKey.constant("Duration (s)")), this.duration,
+            this.affectPhysics,
+            UI.label(IKey.constant("Force scale")), this.physicsForceScale);
 
         this.rebuild();
     }
@@ -240,5 +249,7 @@ public class UIWindFormPanel extends UIFormPanel<WindForm>
         this.duration.setValue(form.duration.get());
         this.sway.setValue(form.sway.get());
         this.swayAmount.setValue(form.swayAmount.get());
+        this.affectPhysics.setValue(form.affectPhysics.get());
+        this.physicsForceScale.setValue(form.physicsForceScale.get());
     }
 }

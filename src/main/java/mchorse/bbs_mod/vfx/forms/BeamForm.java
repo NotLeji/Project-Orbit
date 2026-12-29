@@ -54,6 +54,9 @@ public class BeamForm extends Form
     public final ValueInt captureOriginY = new ValueInt("capture_origin_y", 0);
     public final ValueInt captureOriginZ = new ValueInt("capture_origin_z", 0);
 
+    public final ValueBoolean affectPhysics = new ValueBoolean("affect_physics", true);
+    public final ValueFloat physicsForceScale = new ValueFloat("physics_force_scale", 1F, 0F, 10F);
+
 
     public BeamForm()
     {
@@ -92,6 +95,8 @@ public class BeamForm extends Form
         this.captureOriginX.invisible();
         this.captureOriginY.invisible();
         this.captureOriginZ.invisible();
+        this.affectPhysics.invisible();
+        this.physicsForceScale.invisible();
 
         this.add(this.progress);
         this.add(this.opacity);
@@ -127,6 +132,8 @@ public class BeamForm extends Form
         this.add(this.captureOriginX);
         this.add(this.captureOriginY);
         this.add(this.captureOriginZ);
+        this.add(this.affectPhysics);
+        this.add(this.physicsForceScale);
     }
 
 

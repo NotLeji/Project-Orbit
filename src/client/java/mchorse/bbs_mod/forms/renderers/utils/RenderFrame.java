@@ -66,9 +66,14 @@ public class RenderFrame
      */
     public static MatrixCache collect(Form form, IEntity entity, float transition)
     {
+        if (form == null)
+        {
+            return new MatrixCache();
+        }
+
         if (!isEnabled())
         {
-            return FormUtilsClient.getRenderer(form).collectMatrices(entity, transition);
+            return FormUtilsClient.collectMatrices(form, entity, transition);
         }
 
         Entry entry = ENTRIES.get(form);
@@ -85,7 +90,7 @@ public class RenderFrame
 
         BBSProfiler.count(BBSProfiler.Section.FRAME_CACHE_MISS);
 
-        MatrixCache matrices = FormUtilsClient.getRenderer(form).collectMatrices(entity, transition);
+        MatrixCache matrices = FormUtilsClient.collectMatrices(form, entity, transition);
 
         ENTRIES.put(form, new Entry(entity, transition, form.getPoseVersion(), matrices));
 

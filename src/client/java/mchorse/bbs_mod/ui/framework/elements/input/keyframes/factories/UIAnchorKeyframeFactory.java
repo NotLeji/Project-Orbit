@@ -93,7 +93,7 @@ public class UIAnchorKeyframeFactory extends UIKeyframeFactory<Anchor>
         }
 
         Form form = entity.getForm();
-        Set<String> attachments = FormUtilsClient.getRenderer(form).collectMatrices(entity, 0F).keySet();
+        Set<String> attachments = FormUtilsClient.collectMatrices(form, entity, 0F).keySet();
 
         if (attachments.isEmpty())
         {

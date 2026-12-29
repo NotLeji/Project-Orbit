@@ -20,6 +20,8 @@ import mchorse.bbs_mod.forms.states.AnimationStates;
 import mchorse.bbs_mod.forms.states.StatePlayer;
 import mchorse.bbs_mod.forms.values.ValueAnchor;
 import mchorse.bbs_mod.physics.collision.FormCollisions;
+import mchorse.bbs_mod.physics.destruction.FormDestructionState;
+import mchorse.bbs_mod.physics.destruction.FormDestructions;
 import mchorse.bbs_mod.physics.forms.BodyKnob;
 import mchorse.bbs_mod.physics.forms.IPhysicsForm;
 import mchorse.bbs_mod.physics.forms.PhysicsAuthorityValue;
@@ -46,6 +48,7 @@ import mchorse.bbs_mod.utils.StringUtils;
 import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.pose.Transform;
 import mchorse.bbs_mod.utils.pose.Pose;
+import mchorse.bbs_mod.vfx.forms.FormDestructionProperties;
 import mchorse.bbs_mod.vfx.forms.IFormSmear;
 import mchorse.bbs_mod.vfx.forms.ISmearHolder;
 import mchorse.bbs_mod.vfx.forms.SmearProperties;
@@ -126,10 +129,14 @@ public abstract class Form extends ValueGroup implements IPhysicsForm, ISmearHol
 
     private ValueData collision;
     private ValueData body;
+    private ValueData formDestruction;
     private ValueFloat authority;
     private PhysicsBodyState bodyState;
+    private FormDestructionState formDestructionState;
     private PhysicsKnobValue[] bodyKnobs;
     private SmearProperties vfxSmearProps;
+    private FormDestructionProperties vfxDestruction;
+    private ValueFloat vfxDestructionAmount;
     private ValueFormSmearPose vfxFormSmear;
 
     /**
@@ -226,18 +233,26 @@ public abstract class Form extends ValueGroup implements IPhysicsForm, ISmearHol
 
         this.collision = new ValueData(FormCollisions.KEY);
         this.body = new ValueData(PhysicsForms.BODY_KEY);
+        this.formDestruction = new ValueData(FormDestructions.KEY);
         this.authority = new PhysicsAuthorityValue(PhysicsForms.AUTHORITY_KEY);
 
         this.collision.invisible();
         this.body.invisible();
+        this.formDestruction.invisible();
         this.authority.slider();
 
         this.add(this.collision);
         this.add(this.body);
+        this.add(this.formDestruction);
         this.add(this.authority);
 
         this.vfxSmearProps = new SmearProperties("xavin_smear");
         this.add(this.vfxSmearProps);
+        this.vfxDestruction = new FormDestructionProperties("vfx_destruction");
+        this.add(this.vfxDestruction);
+        this.vfxDestructionAmount = this.createVfxDestructionTrack();
+        this.vfxDestructionAmount.slider();
+        this.add(this.vfxDestructionAmount);
         this.add(new ValueFloat("follow_offset", 0F, -1F, 1F)
         {
             @Override
@@ -274,6 +289,45 @@ public abstract class Form extends ValueGroup implements IPhysicsForm, ISmearHol
             this.bodyKnobs[knob.ordinal()] = value;
             this.add(value);
         }
+    }
+
+
+    private ValueFloat createVfxDestructionTrack()
+    {
+        return new ValueFloat("vfx_destruction:destruction", 0F, 0F, 1F)
+        {
+            @Override
+            public boolean isVisible()
+            {
+                return super.isVisible()
+                    && FormDestructionProperties.supportsFormDestruction(Form.this)
+                    && Form.this.vfxDestruction.enabled.get();
+            }
+
+            @Override
+            public Float get()
+            {
+                return Form.this.vfxDestruction.destruction.get();
+            }
+
+            @Override
+            public void set(Float value, int flag)
+            {
+                Form.this.vfxDestruction.destruction.set(value, flag);
+            }
+
+            @Override
+            public Float getRuntimeValue()
+            {
+                return Form.this.vfxDestruction.destruction.getRuntimeValue();
+            }
+
+            @Override
+            public void setRuntimeValue(Float value)
+            {
+                Form.this.vfxDestruction.destruction.setRuntimeValue(value);
+            }
+        };
     }
 
     /** Apply the global overlay counts to existing forms as well as newly created ones. */
@@ -718,6 +772,21 @@ public abstract class Form extends ValueGroup implements IPhysicsForm, ISmearHol
             return authority.isWorthStoring();
         }
 
+        if (value instanceof FormDestructionProperties destruction)
+        {
+            return destruction.isWorthStoring();
+        }
+
+        if (value == this.vfxDestructionAmount)
+        {
+            return false;
+        }
+
+        if (value == this.formDestruction)
+        {
+            return this.formDestruction.get() != null;
+        }
+
         return true;
     }
 
@@ -761,6 +830,33 @@ public abstract class Form extends ValueGroup implements IPhysicsForm, ISmearHol
     public void bbs_physics$setBodyState(PhysicsBodyState state)
     {
         this.bodyState = state;
+    }
+
+
+    @Override
+    public ValueData bbs_physics$getFormDestruction()
+    {
+        return this.formDestruction;
+    }
+
+
+    @Override
+    public FormDestructionState bbs_physics$getFormDestructionState()
+    {
+        return this.formDestructionState;
+    }
+
+
+    @Override
+    public void bbs_physics$setFormDestructionState(FormDestructionState state)
+    {
+        this.formDestructionState = state;
+    }
+
+
+    public FormDestructionProperties vfxDestruction()
+    {
+        return this.vfxDestruction;
     }
 
 

@@ -2,6 +2,7 @@ package mchorse.bbs_mod.physics.client.scene;
 
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.FormUtilsClient;
+import mchorse.bbs_mod.forms.renderers.FormRenderer;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.physics.BBSPhysics;
@@ -193,8 +194,15 @@ public final class SceneActor
 
         try (PoseEvaluation ignored = this.evaluations.get(rig).enter())
         {
+            FormRenderer renderer = FormUtilsClient.getRenderer(root);
+
+            if (renderer == null)
+            {
+                return;
+            }
+
             RagdollPoseApplier.setEvaluating(reset);
-            MatrixCache matrices = FormUtilsClient.getRenderer(root).collectMatrices(this.entity, transition);
+            MatrixCache matrices = renderer.collectMatrices(this.entity, transition);
             Matrix4f actorWorld = scene.actorWorld(this.entity, transition, anchored);
             this.update.on(matrices, actorWorld, reset);
         }

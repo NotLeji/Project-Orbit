@@ -14,6 +14,8 @@ import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.forms.StructureForm;
 import mchorse.bbs_mod.physics.structure.StructureDestruction;
+import mchorse.bbs_mod.physics.destruction.FormDestructions;
+import mchorse.bbs_mod.vfx.forms.DestructionBoxForm;
 import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.physics.BBSPhysics;
@@ -171,7 +173,10 @@ final class SceneBuilder
         IEntity entity = member.entity;
         Form root = entity.getForm();
         Form povSource = PovHandPhysicsPose.resolvePhysicsForm(this.scene.getFilm(), member.replay);
-        boolean hasRootPhysics = root != null && FormTreeWalk.any(root, (form) -> PhysicsForms.isSimulated(form) || FormCollisions.has(form));
+        boolean hasRootPhysics = root != null && FormTreeWalk.any(root, (form) ->
+            PhysicsForms.isSimulated(form)
+                || FormCollisions.has(form)
+                || (form instanceof DestructionBoxForm box && box.debrisCollidePhysics.get()));
 
         /* Ordinary actors remain in SceneCast for animation and anchors, but do not need
          * collision matrices, model-load watches or a Jolt collision group of their own. */
@@ -257,25 +262,7 @@ final class SceneBuilder
                 }
             }
 
-            this.buildRagdollRigs(ragdolls, pieces, bones, matrices, actorWorld, actorGroup, rigs);
-
-            if (matrices != null)
-            {
-                this.buildFormRigs(root, matrices, actorWorld, rigs);
-            }
-
-            /* After the kinematic bones, like the ragdolls: a strand hangs off the bone above it, and
-             * that bone is usually one the animation kept. */
-            for (ClaimedChain claim : chains)
-            {
-                BoneChainRig chain = BoneChainRig.build(this.world, claim.form(), claim.formPath(), claim.claimed(),
-                    bones, matrices, actorWorld, this.scene, actorGroup);
-
-                if (chain != null)
-                {
-                    rigs.add(chain);
-                }
-            }
+            this.buildSecondaryRigs(entity, root, bones, ragdolls, pieces, chains, matrices, actorWorld, actorGroup, rigs);
 
             if (rigs.isEmpty())
             {
@@ -312,6 +299,32 @@ final class SceneBuilder
             }
 
             throw e;
+        }
+    }
+
+
+    private void buildSecondaryRigs(IEntity entity, Form root, BoneRig bones, List<ClaimedRagdoll> ragdolls,
+        List<CollisionCollector.Piece> pieces, List<ClaimedChain> chains, MatrixCache matrices,
+        Matrix4f actorWorld, ActorCollisionGroup actorGroup, List<SceneRig> rigs)
+    {
+        this.buildRagdollRigs(ragdolls, pieces, bones, matrices, actorWorld, actorGroup, rigs);
+
+        if (matrices != null)
+        {
+            this.buildFormRigs(entity, root, matrices, actorWorld, rigs);
+        }
+
+        /* After the kinematic bones, like the ragdolls: a strand hangs off the bone above it, and
+         * that bone is usually one the animation kept. */
+        for (ClaimedChain claim : chains)
+        {
+            BoneChainRig chain = BoneChainRig.build(this.world, claim.form(), claim.formPath(), claim.claimed(),
+                bones, matrices, actorWorld, this.scene, actorGroup);
+
+            if (chain != null)
+            {
+                rigs.add(chain);
+            }
         }
     }
 
@@ -359,13 +372,15 @@ final class SceneBuilder
      * is two bodies. What the outer one <em>collides</em> as stops at the inner one, which is the
      * collector's business, not this walk's.</p>
      */
-    private void buildFormRigs(Form root, MatrixCache matrices, Matrix4f actorWorld, List<SceneRig> rigs)
+    private void buildFormRigs(IEntity entity, Form root, MatrixCache matrices, Matrix4f actorWorld, List<SceneRig> rigs)
     {
         List<Found> bodies = new ArrayList<>(0);
         List<Found> cloths = new ArrayList<>(0);
         List<Found> balloons = new ArrayList<>(0);
         List<Found> chains = new ArrayList<>(0);
         List<Found> structures = new ArrayList<>(0);
+        List<Found> formDestructions = new ArrayList<>(0);
+        List<Found> vfxDebris = new ArrayList<>(0);
 
         FormTreeWalk.walk(root, (form, path, anchor) ->
         {
@@ -373,9 +388,17 @@ final class SceneBuilder
             {
                 bodies.add(new Found(form, path));
             }
+            else if (form instanceof DestructionBoxForm box && box.debrisCollidePhysics.get())
+            {
+                vfxDebris.add(new Found(form, path));
+            }
             else if (form instanceof StructureForm && StructureDestruction.isEnabled(form))
             {
                 structures.add(new Found(form, path));
+            }
+            else if (FormDestructions.isEnabled(form))
+            {
+                formDestructions.add(new Found(form, path));
             }
             else if (form instanceof ClothForm)
             {
@@ -415,6 +438,16 @@ final class SceneBuilder
         for (Found found : structures)
         {
             add(rigs, StructureRig.build(this.world, (StructureForm) found.form(), found.path(), matrices, actorWorld, this.scene));
+        }
+
+        for (Found found : formDestructions)
+        {
+            add(rigs, FormDestructionRig.build(this.world, found.form(), found.path(), entity, matrices, actorWorld, this.scene));
+        }
+
+        for (Found found : vfxDebris)
+        {
+            add(rigs, DestructionDebrisRig.build(this.world, (DestructionBoxForm) found.form(), found.path(), matrices, actorWorld, this.scene));
         }
 
         for (Found found : balloons)

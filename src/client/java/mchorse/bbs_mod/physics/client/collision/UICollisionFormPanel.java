@@ -565,7 +565,7 @@ public class UICollisionFormPanel extends UIFormPanel<Form> implements FormEdito
             path = StringUtils.combinePaths(path, this.slot);
         }
 
-        MatrixCacheEntry entry = FormUtilsClient.getRenderer(root).collectMatrices(entity, transition).get(path);
+        MatrixCacheEntry entry = FormUtilsClient.collectMatrices(root, entity, transition).get(path);
 
         if (entry == null || entry.matrix() == null)
         {

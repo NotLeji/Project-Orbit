@@ -75,7 +75,7 @@ public class TrackerFrame
             return null;
         }
 
-        MatrixCache map = FormUtilsClient.getRenderer(form).collectMatrices(entity, transition);
+        MatrixCache map = FormUtilsClient.collectMatrices(form, entity, transition);
 
         if (!map.has(group))
         {

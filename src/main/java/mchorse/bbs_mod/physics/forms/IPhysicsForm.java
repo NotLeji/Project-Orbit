@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.physics.forms;
 
+import mchorse.bbs_mod.physics.destruction.FormDestructionState;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 
 /**
@@ -30,4 +31,10 @@ public interface IPhysicsForm
     PhysicsBodyState bbs_physics$getBodyState();
 
     void bbs_physics$setBodyState(PhysicsBodyState state);
+
+    ValueData bbs_physics$getFormDestruction();
+
+    FormDestructionState bbs_physics$getFormDestructionState();
+
+    void bbs_physics$setFormDestructionState(FormDestructionState state);
 }

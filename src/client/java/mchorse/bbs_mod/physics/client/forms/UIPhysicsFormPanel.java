@@ -8,6 +8,9 @@ import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.forms.StructureForm;
 import mchorse.bbs_mod.physics.structure.StructureDestruction;
+import mchorse.bbs_mod.physics.destruction.FormDestructionConfig;
+import mchorse.bbs_mod.physics.destruction.FormDestructions;
+import mchorse.bbs_mod.vfx.forms.FormDestructionProperties;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.film.UIProjectPanel;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIForm;
@@ -24,10 +27,12 @@ import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UICirculate;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
+import mchorse.bbs_mod.ui.framework.elements.input.UIColor;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.UIConstants;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
+import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.physics.chain.FormChains;
 import mchorse.bbs_mod.physics.client.chain.UIChainSection;
 import mchorse.bbs_mod.physics.client.ragdoll.UIRagdollSection;
@@ -46,6 +51,25 @@ public class UIPhysicsFormPanel extends UIFormPanel<Form>
     private final UIElement physicsTypeRow;
     private final UITrackpad destructionStrength;
     private final UIElement destructionStrengthRow;
+    private UIButton formDestructionSubMode;
+    private UIElement formDestructionSubModeRow;
+    private UITrackpad formBreakStrength;
+    private UIElement formBreakStrengthRow;
+    private UITrackpad formShatterStrength;
+    private UIElement formShatterStrengthRow;
+    private UIButton formFractureStyle;
+    private UITrackpad formPieceCount;
+    private UIElement formPieceCountRow;
+    private UIToggle formLimbSubShatter;
+    private UITrackpad formShardMass;
+    private UIElement formShardMassRow;
+    private UITrackpad formShardFriction;
+    private UITrackpad formShardRestitution;
+    private UIElement formShardMaterialRow;
+    private UIToggle formCustomInnerColor;
+    private UIColor formInnerColor;
+    private UITrackpad formDestructionAuthority;
+    private UIElement formDestructionAuthorityRow;
 
     /** Blender's "Bake to Keyframes": the recording becomes ordinary keys, see {@link PhysicsBake}. */
     private final UIButton bake;
@@ -110,6 +134,8 @@ public class UIPhysicsFormPanel extends UIFormPanel<Form>
         this.destructionStrength.limit(0D, 1000D).increment(0.5D);
         this.destructionStrength.tooltip(PhysicsKeys.DESTRUCTION_STRENGTH_TOOLTIP);
         this.destructionStrengthRow = UI.labelRow(PhysicsKeys.DESTRUCTION_STRENGTH, this.destructionStrength);
+
+        this.initFormDestructionControls();
         this.bake = new UIButton(PhysicsKeys.BAKE, (b) -> this.confirmBake());
         this.bake.tooltip(PhysicsKeys.BAKE_TOOLTIP);
 
@@ -225,6 +251,48 @@ public class UIPhysicsFormPanel extends UIFormPanel<Form>
 
     }
 
+
+    private void initFormDestructionControls()
+    {
+        this.formDestructionSubMode = new UIButton(IKey.constant("Intact -> Shatter"), (b) -> this.openDestructionSubModeMenu());
+        this.formDestructionSubModeRow = UI.labelRow(IKey.constant("Sub-mode"), this.formDestructionSubMode);
+        this.formBreakStrength = new UITrackpad((v) -> this.editFormDestruction((c) -> c.withBreakStrength(v.floatValue())));
+        this.formBreakStrength.limit(0D, 1000D).increment(0.5D);
+        this.formBreakStrengthRow = UI.labelRow(IKey.constant("Break strength"), this.formBreakStrength);
+        this.formShatterStrength = new UITrackpad((v) -> this.editFormDestruction((c) -> c.withShatterStrength(v.floatValue())));
+        this.formShatterStrength.limit(0D, 1000D).increment(0.5D);
+        this.formShatterStrengthRow = UI.labelRow(IKey.constant("Shatter strength"), this.formShatterStrength);
+        this.formFractureStyle = new UIButton(IKey.constant("Style: Voronoi (Jagged)"), (b) -> this.openDestructionStyleMenu());
+        this.formPieceCount = new UITrackpad((v) -> this.editFormDestruction((c) -> c.withPieceCount(v.intValue())));
+        this.formPieceCount.limit(FormDestructionProperties.MIN_PIECES, FormDestructions.MAX_LIVE_BODIES, true).increment(4);
+        this.formPieceCountRow = UI.labelRow(IKey.constant("Pieces (<= 128)"), this.formPieceCount);
+        this.formLimbSubShatter = new UIToggle(IKey.constant("Sub-shatter limbs"), (b) -> this.editFormDestruction((c) -> c.withLimbSubShatter(b.getValue())));
+        this.formShardMass = new UITrackpad((v) -> this.editFormDestruction((c) -> c.withShardMass(v.floatValue())));
+        this.formShardMass.limit(0.05D, 1000D).increment(0.25D);
+        this.formShardMassRow = UI.labelRow(IKey.constant("Shard mass"), this.formShardMass);
+        this.formShardFriction = new UITrackpad((v) -> this.editFormDestruction((c) -> c.withShardFriction(v.floatValue())));
+        this.formShardFriction.limit(0D, 2D).increment(0.05D);
+        this.formShardRestitution = new UITrackpad((v) -> this.editFormDestruction((c) -> c.withShardRestitution(v.floatValue())));
+        this.formShardRestitution.limit(0D, 1D).increment(0.05D);
+        this.formShardMaterialRow = UI.row(this.formShardFriction, this.formShardRestitution);
+        this.formCustomInnerColor = new UIToggle(IKey.constant("Custom inner color"), (b) ->
+        {
+            if (!this.syncing && this.form != null)
+            {
+                this.form.vfxDestruction().customInnerColor.set(b.getValue());
+            }
+        });
+        this.formInnerColor = new UIColor((c) ->
+        {
+            if (!this.syncing && this.form != null)
+            {
+                this.form.vfxDestruction().innerColor.set(Color.rgb(c));
+            }
+        });
+        this.formDestructionAuthority = PhysicsFields.authority(this::setAuthority);
+        this.formDestructionAuthorityRow = UI.labelRow(PhysicsKeys.AUTHORITY, this.formDestructionAuthority);
+    }
+
     /* Editing */
 
     private void openTypeMenu()
@@ -239,7 +307,7 @@ public class UIPhysicsFormPanel extends UIFormPanel<Form>
             menu.action(Icons.CLOSE, PhysicsKeys.PHYSICS_NONE, () -> this.selectType(PhysicsType.NONE));
             menu.action(Icons.BLOCK, PhysicsKeys.BODY_TITLE, () -> this.selectType(PhysicsType.BODY));
 
-            if (this.form instanceof StructureForm)
+            if (this.form instanceof StructureForm || FormDestructionProperties.supportsFormDestruction(this.form))
             {
                 menu.action(Icons.BLOCK, PhysicsKeys.DESTRUCTION, () -> this.selectType(PhysicsType.DESTRUCTION));
             }
@@ -312,6 +380,72 @@ public class UIPhysicsFormPanel extends UIFormPanel<Form>
         FormRagdolls.set(this.form, edit.apply(FormRagdolls.get(this.form)));
     }
 
+
+    private void editFormDestruction(UnaryOperator<FormDestructionConfig> edit)
+    {
+        if (this.syncing || this.form == null)
+        {
+            return;
+        }
+
+        FormDestructions.set(this.form, edit.apply(FormDestructions.get(this.form)));
+    }
+
+
+    private void openDestructionSubModeMenu()
+    {
+        if (this.form == null)
+        {
+            return;
+        }
+
+        this.getContext().replaceContextMenu((menu) ->
+        {
+            menu.action(Icons.BLOCK, IKey.constant(FormDestructionConfig.SubMode.INTACT_SHATTER.label), () ->
+            {
+                this.editFormDestruction((c) -> c.withSubMode(FormDestructionConfig.SubMode.INTACT_SHATTER));
+                this.sync();
+            });
+
+            if (FormDestructions.supportsSubModes(this.form))
+            {
+                menu.action(Icons.LIMB, IKey.constant(FormDestructionConfig.SubMode.LIMB_DISMEMBER.label), () ->
+                {
+                    this.editFormDestruction((c) -> c.withSubMode(FormDestructionConfig.SubMode.LIMB_DISMEMBER));
+                    this.sync();
+                });
+                menu.action(Icons.POSE, IKey.constant(FormDestructionConfig.SubMode.RAGDOLL_SHATTER.label), () ->
+                {
+                    this.editFormDestruction((c) -> c.withSubMode(FormDestructionConfig.SubMode.RAGDOLL_SHATTER));
+                    this.sync();
+                });
+            }
+        });
+    }
+
+
+    private void openDestructionStyleMenu()
+    {
+        if (this.form == null)
+        {
+            return;
+        }
+
+        this.getContext().replaceContextMenu((menu) ->
+        {
+            for (int s = FormDestructionProperties.STYLE_VORONOI; s <= FormDestructionProperties.STYLE_LIMB; s++)
+            {
+                int styleIndex = s;
+
+                menu.action(Icons.BLOCK, IKey.constant(FormDestructionProperties.styleLabel(styleIndex)), () ->
+                {
+                    this.editFormDestruction((c) -> c.withFractureStyle(styleIndex));
+                    this.sync();
+                });
+            }
+        });
+    }
+
     /* Syncing the UI */
 
     @Override
@@ -367,6 +501,20 @@ public class UIPhysicsFormPanel extends UIFormPanel<Form>
             case DESTRUCTION -> PhysicsKeys.DESTRUCTION;
         };
         this.destructionStrength.setValue(StructureDestruction.strength(this.form));
+        FormDestructionConfig fdc = FormDestructions.get(this.form);
+
+        this.formDestructionSubMode.label = IKey.constant(fdc.subMode().label);
+        this.formBreakStrength.setValue(fdc.breakStrength());
+        this.formShatterStrength.setValue(fdc.shatterStrength());
+        this.formFractureStyle.label = IKey.constant("Style: " + FormDestructionProperties.styleLabel(fdc.fractureStyle()));
+        this.formPieceCount.setValue(fdc.pieceCount());
+        this.formLimbSubShatter.setValue(fdc.limbSubShatter());
+        this.formShardMass.setValue(fdc.shardMass());
+        this.formShardFriction.setValue(fdc.shardFriction());
+        this.formShardRestitution.setValue(fdc.shardRestitution());
+        this.formCustomInnerColor.setValue(this.form.vfxDestruction().customInnerColor.get());
+        this.formInnerColor.setColor(this.form.vfxDestruction().innerColor.get().getARGBColor());
+        this.formDestructionAuthority.setValue(authority);
         this.type.setValue(body.passive() ? 1 : 0);
         this.mass.setValue(body.mass());
         this.friction.setValue(body.friction());
@@ -420,6 +568,38 @@ public class UIPhysicsFormPanel extends UIFormPanel<Form>
         if (StructureDestruction.isEnabled(this.form))
         {
             this.options.add(this.destructionStrengthRow);
+        }
+        else if (FormDestructions.isEnabled(this.form))
+        {
+            FormDestructionConfig fdc = FormDestructions.get(this.form);
+
+            if (FormDestructions.supportsSubModes(this.form))
+            {
+                this.options.add(this.formDestructionSubModeRow);
+            }
+
+            if (fdc.subMode() == FormDestructionConfig.SubMode.RAGDOLL_SHATTER && FormDestructions.supportsSubModes(this.form))
+            {
+                this.options.add(this.formDestructionAuthorityRow);
+            }
+
+            this.options.add(this.formBreakStrengthRow);
+
+            if (fdc.subMode() == FormDestructionConfig.SubMode.RAGDOLL_SHATTER || fdc.limbSubShatter())
+            {
+                this.options.add(this.formShatterStrengthRow);
+            }
+
+            if (fdc.subMode() == FormDestructionConfig.SubMode.INTACT_SHATTER || !FormDestructions.supportsSubModes(this.form))
+            {
+                this.options.add(this.formFractureStyle, this.formPieceCountRow);
+            }
+            else if (fdc.subMode() == FormDestructionConfig.SubMode.LIMB_DISMEMBER)
+            {
+                this.options.add(this.formLimbSubShatter);
+            }
+
+            this.options.add(this.formShardMassRow, this.formShardMaterialRow, this.formCustomInnerColor, this.formInnerColor);
         }
 
         if (body)

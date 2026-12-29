@@ -159,7 +159,7 @@ public class PovBodyPartPlayback
 
     private static void captureSubMatrices(String prefix, Form form, IEntity entity, MatrixStack stack, float transition)
     {
-        MatrixCache subMatrices = FormUtilsClient.getRenderer(form).collectMatrices(entity, transition);
+        MatrixCache subMatrices = FormUtilsClient.collectMatrices(form, entity, transition);
         Matrix4f base = stack.peek().getPositionMatrix();
 
         for (Map.Entry<String, MatrixCacheEntry> entry : subMatrices.entrySet())

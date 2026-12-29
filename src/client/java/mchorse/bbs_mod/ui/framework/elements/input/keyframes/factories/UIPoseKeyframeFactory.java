@@ -5,6 +5,7 @@ import mchorse.bbs_mod.cubic.ik.ModelIKRuntime;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.FormUtilsClient;
+import mchorse.bbs_mod.forms.renderers.FormRenderer;
 import mchorse.bbs_mod.forms.renderers.MobFormRenderer;
 import mchorse.bbs_mod.forms.renderers.mob.MobRig;
 import mchorse.bbs_mod.forms.forms.MobForm;
@@ -78,7 +79,12 @@ public class UIPoseKeyframeFactory extends UIKeyframeFactory<Pose>
 
             if (rig == null)
             {
-                this.poseEditor.fillGroups(FormUtilsClient.getRenderer(mobForm).getBones(), false);
+                FormRenderer renderer = FormUtilsClient.getRenderer(mobForm);
+
+                if (renderer != null)
+                {
+                    this.poseEditor.fillGroups(renderer.getBones(), false);
+                }
             }
             else
             {

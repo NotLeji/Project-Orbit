@@ -154,6 +154,9 @@ import mchorse.bbs_mod.vfx.ui.UIBlendKeyframeFactory;
 import mchorse.bbs_mod.vfx.ui.UIBlendModeKeyframeFactory;
 import mchorse.bbs_mod.vfx.ui.UICurveForm;
 import mchorse.bbs_mod.vfx.ui.UIDestructionBoxForm;
+import mchorse.bbs_mod.vfx.ui.UIDestructionFormPanel;
+import mchorse.bbs_mod.vfx.ui.VfxIcons;
+import mchorse.bbs_mod.vfx.forms.FormDestructionProperties;
 import mchorse.bbs_mod.vfx.ui.UIDestructionKeyframeFactory;
 import mchorse.bbs_mod.vfx.ui.UIDomeForm;
 import mchorse.bbs_mod.vfx.ui.UIExplosionForm;
@@ -206,8 +209,14 @@ import mchorse.bbs_mod.lipsync.settings.ValueSpeechLanguage;
 import mchorse.bbs_mod.lipsync.settings.ValueTimingPreset;
 import mchorse.bbs_mod.lipsync.ui.UILipSyncFormPanel;
 import mchorse.bbs_mod.lipsync.ui.UILipSyncKeyframeFactory;
+import mchorse.bbs_mod.ui.forms.editors.forms.UIBlockForm;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIBillboardForm;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIExtrudedForm;
+import mchorse.bbs_mod.ui.forms.editors.forms.UIItemForm;
+import mchorse.bbs_mod.ui.forms.editors.forms.UILabelForm;
+import mchorse.bbs_mod.ui.forms.editors.forms.UIMobForm;
+import mchorse.bbs_mod.ui.forms.editors.forms.UIStructureForm;
+import mchorse.bbs_mod.ui.forms.editors.forms.UIVideoForm;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIForm;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIModelForm;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
@@ -944,6 +953,7 @@ public class BBSModClient implements ClientModInitializer
         UIFormEditor.register(ExplosionForm.class, UIExplosionForm::new);
         BBSMod.events.post(new RegisterFormEditorsEvent());
         this.registerPhysicsFormPanels();
+        this.registerDestructionFormPanels();
         this.registerLipSyncFormPanels();
         BBSMod.events.post(new RegisterFormPanelsEvent());
         UICharacterPropertiesPanel.registerAction(ProjectBake::button);
@@ -1034,6 +1044,30 @@ public class BBSModClient implements ClientModInitializer
 
 
     @SuppressWarnings({"rawtypes", "unchecked"})
+    private void registerDestructionFormPanels()
+    {
+        UIForm.registerPanelExtension((editor) ->
+        {
+            if (editor instanceof UIDestructionBoxForm || editor instanceof UISoftForm)
+            {
+                return;
+            }
+
+            if (editor instanceof UIModelForm || editor instanceof UIMobForm
+                || editor instanceof UIBlockForm || editor instanceof UIItemForm
+                || editor instanceof UIStructureForm || editor instanceof UIBillboardForm
+                || editor instanceof UIExtrudedForm || editor instanceof UILabelForm
+                || editor instanceof UIVideoForm)
+            {
+                UIForm raw = editor;
+
+                raw.registerPanel(new UIDestructionFormPanel(raw), IKey.constant("Destruction"), VfxIcons.DESTRUCTION);
+            }
+        });
+    }
+
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
     private void registerLipSyncFormPanels()
     {
         UIForm.registerPanelExtension((editor) ->
@@ -1094,6 +1128,9 @@ public class BBSModClient implements ClientModInitializer
                 case BEND -> PhysicsKeys.CHAIN_BEND_LABEL;
             });
         }
+
+        TrackStyle.register("vfx_destruction:destruction", VfxIcons.DESTRUCTION, 0xe06b4f);
+        TrackStyle.registerLabel("vfx_destruction:destruction", IKey.constant("Destruction"));
     }
 
 

@@ -16,7 +16,7 @@ public final class StructureDestruction
 
     public static boolean isEnabled(Form form)
     {
-        return PhysicsForms.getType(form) == PhysicsType.DESTRUCTION;
+        return form instanceof IStructurePhysicsForm && PhysicsForms.getType(form) == PhysicsType.DESTRUCTION;
     }
 
 

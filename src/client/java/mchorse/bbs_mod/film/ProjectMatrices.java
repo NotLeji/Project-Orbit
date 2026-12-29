@@ -263,9 +263,10 @@ public class ProjectMatrices
 
         String mapKey = boneMapKey(bonePath);
 
-        MatrixCache map = FormUtilsClient.getRenderer(FormUtils.getRoot(entity.getForm())).collectMatrices(entity, transition);
+        MatrixCache map = FormUtilsClient.collectMatrices(FormUtils.getRoot(entity.getForm()), entity, transition);
+        MatrixCacheEntry entry = map.get(mapKey);
 
-        return map.get(mapKey).evaluatedRotation();
+        return entry == null ? null : entry.evaluatedRotation();
     }
 
     /**
