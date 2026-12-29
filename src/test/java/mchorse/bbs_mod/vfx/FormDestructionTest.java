@@ -1,10 +1,16 @@
 package mchorse.bbs_mod.vfx;
 
 import mchorse.bbs_mod.data.types.MapType;
+import mchorse.bbs_mod.film.replays.FormProperties;
+import mchorse.bbs_mod.film.replays.tracks.TrackContext;
+import mchorse.bbs_mod.film.replays.tracks.TrackId;
+import mchorse.bbs_mod.film.replays.tracks.behaviours.PropertyTrack;
+import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.forms.forms.AnchorForm;
 import mchorse.bbs_mod.forms.forms.BillboardForm;
 import mchorse.bbs_mod.forms.forms.BlockForm;
 import mchorse.bbs_mod.forms.forms.ExtrudedForm;
+import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ItemForm;
 import mchorse.bbs_mod.forms.forms.LabelForm;
 import mchorse.bbs_mod.forms.forms.MobForm;
@@ -18,6 +24,7 @@ import mchorse.bbs_mod.physics.destruction.FormDestructions;
 import mchorse.bbs_mod.physics.forms.PhysicsForms;
 import mchorse.bbs_mod.physics.forms.PhysicsType;
 import mchorse.bbs_mod.physics.structure.StructureDestruction;
+import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.vfx.destruction.MeshFractureEngine;
 import mchorse.bbs_mod.vfx.forms.DestructionBoxForm;
 import mchorse.bbs_mod.vfx.forms.FormDestructionProperties;
@@ -25,6 +32,7 @@ import org.joml.Matrix4f;
 import sun.misc.Unsafe;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -44,6 +52,7 @@ public final class FormDestructionTest
     {
         testSupportMatrix();
         testPropertiesDefaultsAndPresets();
+        testKeyframeableDestructionTrack();
         testPhysicsDestructionConfigAndTypes();
         testFormDestructionState();
         testFractureVoronoiAndVoxelAndPolygonAndParticles();
@@ -109,6 +118,43 @@ public final class FormDestructionTest
         assertTrue(restored.fractureStyle.get().intValue() == props.fractureStyle.get().intValue(), "Round-trip fractureStyle");
         assertTrue(restored.pieceCount.get().intValue() == props.pieceCount.get().intValue(), "Round-trip pieceCount");
         assertTrue(Math.abs(restored.physExplosionStrength.get() - props.physExplosionStrength.get()) < 1e-4F, "Round-trip explosion strength");
+    }
+
+
+    private static void testKeyframeableDestructionTrack() throws Exception
+    {
+        ModelForm form = new ModelForm();
+        PointLightForm light = new PointLightForm();
+        FormProperties tracks = new FormProperties("properties");
+        TrackId tid = TrackId.property("", "vfx_destruction:destruction");
+
+        assertTrue(tracks.getOrCreate(form, tid) == null, "Disabled form hides destruction track");
+
+        form.vfxDestruction().enabled.set(true);
+        assertTrue(tracks.getOrCreate(light, tid) == null, "Unsupported form hides destruction track");
+
+        KeyframeChannel channel = tracks.getOrCreate(form, tid);
+
+        assertTrue(channel != null, "Enabled form exposes vfx_destruction:destruction track");
+
+        form.vfxDestruction().destruction.set(0.2F);
+        channel.insert(0F, 0F);
+        channel.insert(20F, 1F);
+
+        PropertyTrack track = new PropertyTrack();
+        TrackContext ctx = TrackContext.of(form);
+
+        track.apply(ctx, tid, channel, 10F, 1F);
+        assertTrue(Math.abs(form.vfxDestruction().destruction.get() - 0.5F) < 1e-3F, "PropertyTrack drives destruction at midpoint");
+
+        track.reset(form, tid);
+        assertTrue(Math.abs(form.vfxDestruction().destruction.get() - 0.2F) < 1e-3F, "PropertyTrack reset restores base destruction");
+
+        Method canPersist = Form.class.getDeclaredMethod("canPersist", BaseValue.class);
+
+        canPersist.setAccessible(true);
+        assertTrue(!(Boolean) canPersist.invoke(form, form.getBasic("vfx_destruction:destruction")), "Duplicate alias key is not persisted");
+        assertTrue((Boolean) canPersist.invoke(form, form.vfxDestruction()), "vfx_destruction group remains persisted source of truth");
     }
 
 

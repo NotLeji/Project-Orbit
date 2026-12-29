@@ -136,6 +136,7 @@ public abstract class Form extends ValueGroup implements IPhysicsForm, ISmearHol
     private PhysicsKnobValue[] bodyKnobs;
     private SmearProperties vfxSmearProps;
     private FormDestructionProperties vfxDestruction;
+    private ValueFloat vfxDestructionAmount;
     private ValueFormSmearPose vfxFormSmear;
 
     /**
@@ -249,6 +250,42 @@ public abstract class Form extends ValueGroup implements IPhysicsForm, ISmearHol
         this.add(this.vfxSmearProps);
         this.vfxDestruction = new FormDestructionProperties("vfx_destruction");
         this.add(this.vfxDestruction);
+        this.vfxDestructionAmount = new ValueFloat("vfx_destruction:destruction", 0F, 0F, 1F)
+        {
+            @Override
+            public boolean isVisible()
+            {
+                return super.isVisible()
+                    && FormDestructionProperties.supportsFormDestruction(Form.this)
+                    && Form.this.vfxDestruction.enabled.get();
+            }
+
+            @Override
+            public Float get()
+            {
+                return Form.this.vfxDestruction.destruction.get();
+            }
+
+            @Override
+            public void set(Float value, int flag)
+            {
+                Form.this.vfxDestruction.destruction.set(value, flag);
+            }
+
+            @Override
+            public Float getRuntimeValue()
+            {
+                return Form.this.vfxDestruction.destruction.getRuntimeValue();
+            }
+
+            @Override
+            public void setRuntimeValue(Float value)
+            {
+                Form.this.vfxDestruction.destruction.setRuntimeValue(value);
+            }
+        };
+        this.vfxDestructionAmount.slider();
+        this.add(this.vfxDestructionAmount);
         this.add(new ValueFloat("follow_offset", 0F, -1F, 1F)
         {
             @Override
@@ -732,6 +769,11 @@ public abstract class Form extends ValueGroup implements IPhysicsForm, ISmearHol
         if (value instanceof FormDestructionProperties destruction)
         {
             return destruction.isWorthStoring();
+        }
+
+        if (value == this.vfxDestructionAmount)
+        {
+            return false;
         }
 
         if (value == this.formDestruction)

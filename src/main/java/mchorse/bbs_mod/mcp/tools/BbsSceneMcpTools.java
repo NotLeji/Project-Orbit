@@ -2019,7 +2019,7 @@ public class BbsSceneMcpTools
             "destruction", "number", "For form_set_destruction (DestructionBoxForm): scrub progress 0..1",
             "explosionEnabled", "boolean", "For form_set_destruction (DestructionBoxForm): toggle radial blast impulse",
             "radius", "number", "For form_set_destruction (DestructionBoxForm): explosion radius",
-            "fractureStyle", "integer", "For form_set_destruction (DestructionBoxForm): 0=Octant, 1=Voronoi, 2=Voxel, 3=Particles",
+            "fractureStyle", "integer", "For form_set_destruction: DestructionBoxForm (0=Octant, 1=Voronoi, 2=Voxel, 3=Particles); generic forms (0=Voronoi, 1=Voxel, 2=Polygon, 3=Particles, 4=Limb)",
             "shatterFade", "boolean", "For form_set_destruction (DestructionBoxForm): fade/shrink pieces near destruction=1",
             "shatterJitter", "number", "For form_set_destruction (DestructionBoxForm): shard jitter 0..1",
             "shatterParticles", "boolean", "For form_set_destruction (DestructionBoxForm): extra dust burst toggle",

@@ -274,12 +274,12 @@ public final class FormMeshCapture
 
         for (ModelGroup group : cubic.topGroups)
         {
-            extractCubicGroup(form, instance, group, stack, baseTex, formColor, fallbackBone, builder, outBoneMatrices);
+            extractCubicGroup(form, instance, cubic, group, stack, baseTex, formColor, fallbackBone, builder, outBoneMatrices);
         }
     }
 
 
-    private static void extractCubicGroup(ModelForm form, ModelInstance instance, ModelGroup group, MatrixStack stack,
+    private static void extractCubicGroup(ModelForm form, ModelInstance instance, Model cubic, ModelGroup group, MatrixStack stack,
         Link baseTex, Color formColor, String fallbackBone, FormMeshSnapshot.Builder builder, Map<String, Matrix4f> outBoneMatrices)
     {
         if (!group.isVisible())
@@ -320,6 +320,20 @@ public final class FormMeshCapture
             int batch = builder.batch(null, tex, kind, argb);
             int avgRgb = sampleLinkAverageRgb(tex, argb);
 
+            Matrix4f cubeMat = mat;
+            Matrix3f cubeNMat = nMat;
+
+            if (cube.rotate.x != 0F || cube.rotate.y != 0F || cube.rotate.z != 0F)
+            {
+                cubeMat = new Matrix4f(mat)
+                    .translate(cube.pivot.x / 16F, cube.pivot.y / 16F, cube.pivot.z / 16F)
+                    .rotateZ(MathUtils.toRad(cube.rotate.z))
+                    .rotateY(MathUtils.toRad(cube.rotate.y))
+                    .rotateX(MathUtils.toRad(cube.rotate.x))
+                    .translate(-cube.pivot.x / 16F, -cube.pivot.y / 16F, -cube.pivot.z / 16F);
+                cubeNMat = new Matrix3f(cubeMat).invert().transpose();
+            }
+
             for (ModelQuad quad : cube.quads)
             {
                 if (quad.vertices.size() < 3)
@@ -334,7 +348,7 @@ public final class FormMeshCapture
                 float[] vs = new float[quad.vertices.size()];
 
                 n.set(quad.normal.x, quad.normal.y, quad.normal.z);
-                nMat.transform(n);
+                cubeNMat.transform(n);
 
                 if (n.lengthSquared() > 1e-6F)
                 {
@@ -346,7 +360,7 @@ public final class FormMeshCapture
                     ModelVertex v = quad.vertices.get(i);
 
                     p.set(v.vertex.x, v.vertex.y, v.vertex.z);
-                    mat.transformPosition(p);
+                    cubeMat.transformPosition(p);
                     xs[i] = p.x;
                     ys[i] = p.y;
                     zs[i] = p.z;
@@ -393,12 +407,16 @@ public final class FormMeshCapture
 
             if (mesh.rotate.x != 0F || mesh.rotate.y != 0F || mesh.rotate.z != 0F)
             {
-                meshMat.translate(mesh.origin.x, mesh.origin.y, mesh.origin.z)
-                    .rotateZYX(mesh.rotate.z, mesh.rotate.y, mesh.rotate.x)
-                    .translate(-mesh.origin.x, -mesh.origin.y, -mesh.origin.z);
+                meshMat.translate(mesh.origin.x / 16F, mesh.origin.y / 16F, mesh.origin.z / 16F)
+                    .rotateZ(MathUtils.toRad(mesh.rotate.z))
+                    .rotateY(MathUtils.toRad(mesh.rotate.y))
+                    .rotateX(MathUtils.toRad(mesh.rotate.x))
+                    .translate(-mesh.origin.x / 16F, -mesh.origin.y / 16F, -mesh.origin.z / 16F);
             }
 
             Matrix3f meshNMat = new Matrix3f(meshMat).invert().transpose();
+            float invTexW = 1F / Math.max(1, cubic.textureWidth);
+            float invTexH = 1F / Math.max(1, cubic.textureHeight);
             int triCount = data.vertices.size() / 3;
 
             for (int t = 0; t < triCount; t++)
@@ -406,9 +424,9 @@ public final class FormMeshCapture
                 int i0 = t * 3;
                 int i1 = i0 + 1;
                 int i2 = i0 + 2;
-                Vector3f v0 = meshMat.transformPosition(new Vector3f(data.vertices.get(i0)));
-                Vector3f v1 = meshMat.transformPosition(new Vector3f(data.vertices.get(i1)));
-                Vector3f v2 = meshMat.transformPosition(new Vector3f(data.vertices.get(i2)));
+                Vector3f v0 = meshMat.transformPosition(new Vector3f(data.vertices.get(i0)).div(16F));
+                Vector3f v1 = meshMat.transformPosition(new Vector3f(data.vertices.get(i1)).div(16F));
+                Vector3f v2 = meshMat.transformPosition(new Vector3f(data.vertices.get(i2)).div(16F));
                 Vector3f n0 = i0 < data.normals.size() ? meshNMat.transform(new Vector3f(data.normals.get(i0))) : new Vector3f(0F, 1F, 0F);
                 Vector3f n1 = i1 < data.normals.size() ? meshNMat.transform(new Vector3f(data.normals.get(i1))) : n0;
                 Vector3f n2 = i2 < data.normals.size() ? meshNMat.transform(new Vector3f(data.normals.get(i2))) : n0;
@@ -417,12 +435,12 @@ public final class FormMeshCapture
                 if (n1.lengthSquared() > 1e-6F) n1.normalize();
                 if (n2.lengthSquared() > 1e-6F) n2.normalize();
 
-                float u0 = i0 < data.uvs.size() ? data.uvs.get(i0).x : 0F;
-                float vv0 = i0 < data.uvs.size() ? data.uvs.get(i0).y : 0F;
-                float u1 = i1 < data.uvs.size() ? data.uvs.get(i1).x : 0F;
-                float vv1 = i1 < data.uvs.size() ? data.uvs.get(i1).y : 0F;
-                float u2 = i2 < data.uvs.size() ? data.uvs.get(i2).x : 0F;
-                float vv2 = i2 < data.uvs.size() ? data.uvs.get(i2).y : 0F;
+                float u0 = (i0 < data.uvs.size() ? data.uvs.get(i0).x : 0F) * invTexW;
+                float vv0 = (i0 < data.uvs.size() ? data.uvs.get(i0).y : 0F) * invTexH;
+                float u1 = (i1 < data.uvs.size() ? data.uvs.get(i1).x : 0F) * invTexW;
+                float vv1 = (i1 < data.uvs.size() ? data.uvs.get(i1).y : 0F) * invTexH;
+                float u2 = (i2 < data.uvs.size() ? data.uvs.get(i2).x : 0F) * invTexW;
+                float vv2 = (i2 < data.uvs.size() ? data.uvs.get(i2).y : 0F) * invTexH;
 
                 builder.addTriangle(
                     v0.x, v0.y, v0.z, v1.x, v1.y, v1.z, v2.x, v2.y, v2.z,
@@ -435,7 +453,7 @@ public final class FormMeshCapture
 
         for (ModelGroup child : group.children)
         {
-            extractCubicGroup(form, instance, child, stack, baseTex, formColor, fallbackBone, builder, outBoneMatrices);
+            extractCubicGroup(form, instance, cubic, child, stack, baseTex, formColor, fallbackBone, builder, outBoneMatrices);
         }
 
         stack.pop();

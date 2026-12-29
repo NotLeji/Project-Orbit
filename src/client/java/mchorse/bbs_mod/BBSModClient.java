@@ -1129,8 +1129,8 @@ public class BBSModClient implements ClientModInitializer
             });
         }
 
-        TrackStyle.register("vfx_destruction/destruction", VfxIcons.DESTRUCTION, 0xe06b4f);
-        TrackStyle.registerLabel("vfx_destruction/destruction", IKey.constant("Destruction"));
+        TrackStyle.register("vfx_destruction:destruction", VfxIcons.DESTRUCTION, 0xe06b4f);
+        TrackStyle.registerLabel("vfx_destruction:destruction", IKey.constant("Destruction"));
     }
 
 

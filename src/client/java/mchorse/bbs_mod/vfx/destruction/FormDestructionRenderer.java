@@ -108,7 +108,8 @@ public final class FormDestructionRenderer
         }
 
         FormDestructionProperties sourceProps = resolveSourceProps(form, context);
-        float d = sourceProps == null ? 0F : sourceProps.destruction.get();
+        Float runtimeD = form.vfxDestruction().destruction.getRuntimeValue();
+        float d = runtimeD != null ? runtimeD : (sourceProps == null ? 0F : sourceProps.destruction.get());
 
         if (sourceProps == null || !sourceProps.enabled.get() || d <= 0F)
         {

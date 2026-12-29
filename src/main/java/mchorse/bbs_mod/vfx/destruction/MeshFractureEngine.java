@@ -235,7 +235,7 @@ public final class MeshFractureEngine
                 continue;
             }
 
-            shards.add(buildShard(shards.size(), ext, buildCentroidCap(ext, sites[i][0], sites[i][1], sites[i][2])));
+            shards.add(buildShard(shards.size(), ext, buildShellBackCaps(ext)));
         }
 
         return shards;
@@ -407,28 +407,7 @@ public final class MeshFractureEngine
                 continue;
             }
 
-            List<RawTriangle> caps = new ArrayList<>(ext.size());
-            int rgb = dominantRgb(ext);
-
-            for (RawTriangle tri : ext)
-            {
-                float ox = -tri.nx0 * POLYGON_THICKNESS;
-                float oy = -tri.ny0 * POLYGON_THICKNESS;
-                float oz = -tri.nz0 * POLYGON_THICKNESS;
-
-                caps.add(new RawTriangle(
-                    tri.x0 + ox, tri.y0 + oy, tri.z0 + oz,
-                    tri.x2 + ox, tri.y2 + oy, tri.z2 + oz,
-                    tri.x1 + ox, tri.y1 + oy, tri.z1 + oz,
-                    -tri.nx0, -tri.ny0, -tri.nz0,
-                    -tri.nx2, -tri.ny2, -tri.nz2,
-                    -tri.nx1, -tri.ny1, -tri.nz1,
-                    tri.u0, tri.v0, tri.u2, tri.v2, tri.u1, tri.v1,
-                    0xFF000000 | rgb, -1, tri.boneId, rgb
-                ));
-            }
-
-            shards.add(buildShard(shards.size(), ext, caps));
+            shards.add(buildShard(shards.size(), ext, buildShellBackCaps(ext)));
         }
 
         return shards;
@@ -876,32 +855,30 @@ public final class MeshFractureEngine
     }
 
 
-    private static List<RawTriangle> buildCentroidCap(List<RawTriangle> tris, float sx, float sy, float sz)
+    private static List<RawTriangle> buildShellBackCaps(List<RawTriangle> ext)
     {
-        int rgb = dominantRgb(tris);
-        int boneId = dominantBoneId(tris);
-        float minX = Float.POSITIVE_INFINITY;
-        float minY = Float.POSITIVE_INFINITY;
-        float minZ = Float.POSITIVE_INFINITY;
-        float maxX = Float.NEGATIVE_INFINITY;
-        float maxY = Float.NEGATIVE_INFINITY;
-        float maxZ = Float.NEGATIVE_INFINITY;
+        List<RawTriangle> caps = new ArrayList<>(ext.size());
+        int rgb = dominantRgb(ext);
 
-        for (RawTriangle tri : tris)
+        for (RawTriangle tri : ext)
         {
-            minX = Math.min(minX, Math.min(tri.x0, Math.min(tri.x1, tri.x2)));
-            minY = Math.min(minY, Math.min(tri.y0, Math.min(tri.y1, tri.y2)));
-            minZ = Math.min(minZ, Math.min(tri.z0, Math.min(tri.z1, tri.z2)));
-            maxX = Math.max(maxX, Math.max(tri.x0, Math.max(tri.x1, tri.x2)));
-            maxY = Math.max(maxY, Math.max(tri.y0, Math.max(tri.y1, tri.y2)));
-            maxZ = Math.max(maxZ, Math.max(tri.z0, Math.max(tri.z1, tri.z2)));
+            float ox = -tri.nx0 * POLYGON_THICKNESS;
+            float oy = -tri.ny0 * POLYGON_THICKNESS;
+            float oz = -tri.nz0 * POLYGON_THICKNESS;
+
+            caps.add(new RawTriangle(
+                tri.x0 + ox, tri.y0 + oy, tri.z0 + oz,
+                tri.x2 + ox, tri.y2 + oy, tri.z2 + oz,
+                tri.x1 + ox, tri.y1 + oy, tri.z1 + oz,
+                -tri.nx0, -tri.ny0, -tri.nz0,
+                -tri.nx2, -tri.ny2, -tri.nz2,
+                -tri.nx1, -tri.ny1, -tri.nz1,
+                tri.u0, tri.v0, tri.u2, tri.v2, tri.u1, tri.v1,
+                0xFF000000 | rgb, -1, tri.boneId, rgb
+            ));
         }
 
-        float rx = Math.max(0.015F, (maxX - minX) * 0.35F);
-        float ry = Math.max(0.015F, (maxY - minY) * 0.35F);
-        float rz = Math.max(0.015F, (maxZ - minZ) * 0.35F);
-
-        return buildBoxCap(sx - rx, sy - ry, sz - rz, sx + rx, sy + ry, sz + rz, rgb, boneId);
+        return caps;
     }
 
 
