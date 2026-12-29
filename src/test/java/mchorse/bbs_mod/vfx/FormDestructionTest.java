@@ -17,6 +17,7 @@ import mchorse.bbs_mod.physics.destruction.FormDestructionState;
 import mchorse.bbs_mod.physics.destruction.FormDestructions;
 import mchorse.bbs_mod.physics.forms.PhysicsForms;
 import mchorse.bbs_mod.physics.forms.PhysicsType;
+import mchorse.bbs_mod.physics.structure.StructureDestruction;
 import mchorse.bbs_mod.vfx.destruction.MeshFractureEngine;
 import mchorse.bbs_mod.vfx.forms.DestructionBoxForm;
 import mchorse.bbs_mod.vfx.forms.FormDestructionProperties;
@@ -131,6 +132,7 @@ public final class FormDestructionTest
         assertTrue(PhysicsForms.getType(model) == PhysicsType.DESTRUCTION, "ModelForm accepts DESTRUCTION");
         assertTrue(PhysicsForms.isSimulated(model), "ModelForm destruction is simulated");
         assertTrue(FormDestructions.isEnabled(model), "FormDestructions enabled on ModelForm");
+        assertTrue(!StructureDestruction.isEnabled(model), "StructureDestruction disabled on ModelForm");
 
         FormDestructionConfig cfg = FormDestructionConfig.DEFAULT
             .withSubMode(FormDestructionConfig.SubMode.RAGDOLL_SHATTER)
@@ -151,6 +153,7 @@ public final class FormDestructionTest
         PhysicsForms.setType(structure, PhysicsType.DESTRUCTION);
         assertTrue(PhysicsForms.getType(structure) == PhysicsType.DESTRUCTION, "StructureForm keeps DESTRUCTION");
         assertTrue(!FormDestructions.isEnabled(structure), "StructureForm stays on StructureDestruction");
+        assertTrue(StructureDestruction.isEnabled(structure), "StructureDestruction enabled on StructureForm");
     }
 
 
