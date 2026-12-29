@@ -48,12 +48,19 @@ import mchorse.bbs_mod.physics.collision.FormCollisions;
 import mchorse.bbs_mod.physics.engine.JoltEngine;
 import mchorse.bbs_mod.physics.forms.FormBody;
 import mchorse.bbs_mod.physics.forms.PhysicsForms;
+import mchorse.bbs_mod.physics.destruction.FormDestructionConfig;
+import mchorse.bbs_mod.physics.destruction.FormDestructions;
+import mchorse.bbs_mod.physics.forms.PhysicsType;
 import mchorse.bbs_mod.physics.ragdoll.FormRagdoll;
 import mchorse.bbs_mod.physics.ragdoll.FormRagdolls;
 import mchorse.bbs_mod.physics.structure.StructureDestruction;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.utils.StructureSaver;
+import mchorse.bbs_mod.vfx.forms.BeamForm;
 import mchorse.bbs_mod.vfx.forms.DestructionBoxForm;
+import mchorse.bbs_mod.vfx.forms.DomeForm;
+import mchorse.bbs_mod.vfx.forms.FormDestructionProperties;
+import mchorse.bbs_mod.vfx.forms.WindForm;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
@@ -853,13 +860,31 @@ public class BbsSceneMcpTools
                 return serializePhysicsForm(form);
             }
 
-            if (!(form instanceof StructureForm))
+            if (form instanceof WindForm || form instanceof BeamForm || form instanceof DomeForm)
             {
-                throw new IllegalArgumentException("set_destruction requires a StructureForm or DestructionBoxForm");
+                applyVfxPhysicsArgs(form, args);
+                McpToolHelpers.saveFilm(filmId, film);
+
+                return serializePhysicsForm(form);
             }
 
-            float strength = BbsAnimationMcpTools.requireFloat(args, "strength");
-            StructureDestruction.setStrength(form, strength);
+            if (form instanceof StructureForm && McpToolHelpers.hasArg(args, "strength")
+                && !McpToolHelpers.hasArg(args, "preset") && !McpToolHelpers.hasArg(args, "destruction"))
+            {
+                float strength = BbsAnimationMcpTools.requireFloat(args, "strength");
+
+                StructureDestruction.setStrength(form, strength);
+                McpToolHelpers.saveFilm(filmId, film);
+
+                return serializePhysicsForm(form);
+            }
+
+            if (!FormDestructionProperties.supportsFormDestruction(form))
+            {
+                throw new IllegalArgumentException("set_destruction requires a geometry or VFX form");
+            }
+
+            applyFormDestructionArgs(form, args);
             McpToolHelpers.saveFilm(filmId, film);
 
             return serializePhysicsForm(form);
@@ -951,7 +976,61 @@ public class BbsSceneMcpTools
             db.addProperty("shatterParticles", dbf.shatterParticles.get());
             db.addProperty("shatterParticleCount", dbf.shatterParticleCount.get());
             db.addProperty("blockCount", dbf.blocks.getList().size());
+            db.addProperty("affectPhysics", dbf.affectPhysics.get());
+            db.addProperty("physicsForceScale", dbf.physicsForceScale.get());
+            db.addProperty("debrisCollidePhysics", dbf.debrisCollidePhysics.get());
+            db.addProperty("debrisPhysicsCap", dbf.debrisPhysicsCap.get());
             out.add("destructionBox", db);
+        }
+
+        if (form instanceof WindForm wf)
+        {
+            JsonObject vp = new JsonObject();
+
+            vp.addProperty("affectPhysics", wf.affectPhysics.get());
+            vp.addProperty("physicsForceScale", wf.physicsForceScale.get());
+            out.add("vfxPhysics", vp);
+        }
+        else if (form instanceof BeamForm bf)
+        {
+            JsonObject vp = new JsonObject();
+
+            vp.addProperty("affectPhysics", bf.affectPhysics.get());
+            vp.addProperty("physicsForceScale", bf.physicsForceScale.get());
+            out.add("vfxPhysics", vp);
+        }
+        else if (form instanceof DomeForm df)
+        {
+            JsonObject vp = new JsonObject();
+
+            vp.addProperty("affectPhysics", df.affectPhysics.get());
+            vp.addProperty("physicsForceScale", df.physicsForceScale.get());
+            out.add("vfxPhysics", vp);
+        }
+
+        if (FormDestructionProperties.supportsFormDestruction(form))
+        {
+            FormDestructionProperties fd = form.vfxDestruction();
+            JsonObject fdo = new JsonObject();
+
+            fdo.addProperty("enabled", fd.enabled.get());
+            fdo.addProperty("preset", fd.preset.get());
+            fdo.addProperty("destruction", fd.destruction.get());
+            fdo.addProperty("fractureStyle", fd.fractureStyle.get());
+            fdo.addProperty("pieceCount", fd.pieceCount.get());
+            fdo.addProperty("includeBodyParts", fd.includeBodyParts.get());
+            fdo.addProperty("physicsMode", fd.physicsMode.get());
+            fdo.addProperty("pointMode", fd.pointMode.get());
+            fdo.addProperty("customInnerColor", fd.customInnerColor.get());
+            fdo.addProperty("physicsDestruction", FormDestructions.isEnabled(form));
+
+            FormDestructionConfig cfg = FormDestructions.get(form);
+
+            fdo.addProperty("subMode", cfg.subMode().id);
+            fdo.addProperty("breakStrength", cfg.breakStrength());
+            fdo.addProperty("shatterStrength", cfg.shatterStrength());
+            fdo.addProperty("limbSubShatter", cfg.limbSubShatter());
+            out.add("formDestruction", fdo);
         }
 
         return out;
@@ -1033,6 +1112,213 @@ public class BbsSceneMcpTools
         if (McpToolHelpers.hasArg(args, "shatterParticleCount"))
         {
             dbf.shatterParticleCount.set(args.get("shatterParticleCount").getAsInt());
+        }
+
+        if (McpToolHelpers.hasArg(args, "affectPhysics"))
+        {
+            dbf.affectPhysics.set(args.get("affectPhysics").getAsBoolean());
+        }
+
+        if (McpToolHelpers.hasArg(args, "physicsForceScale"))
+        {
+            dbf.physicsForceScale.set(args.get("physicsForceScale").getAsFloat());
+        }
+
+        if (McpToolHelpers.hasArg(args, "debrisCollidePhysics"))
+        {
+            dbf.debrisCollidePhysics.set(args.get("debrisCollidePhysics").getAsBoolean());
+        }
+
+        if (McpToolHelpers.hasArg(args, "debrisPhysicsCap"))
+        {
+            dbf.debrisPhysicsCap.set(args.get("debrisPhysicsCap").getAsInt());
+        }
+    }
+
+
+    private static void applyVfxPhysicsArgs(Form form, JsonObject args)
+    {
+        if (form instanceof WindForm wf)
+        {
+            if (McpToolHelpers.hasArg(args, "affectPhysics"))
+            {
+                wf.affectPhysics.set(args.get("affectPhysics").getAsBoolean());
+            }
+
+            if (McpToolHelpers.hasArg(args, "physicsForceScale"))
+            {
+                wf.physicsForceScale.set(args.get("physicsForceScale").getAsFloat());
+            }
+        }
+        else if (form instanceof BeamForm bf)
+        {
+            if (McpToolHelpers.hasArg(args, "affectPhysics"))
+            {
+                bf.affectPhysics.set(args.get("affectPhysics").getAsBoolean());
+            }
+
+            if (McpToolHelpers.hasArg(args, "physicsForceScale"))
+            {
+                bf.physicsForceScale.set(args.get("physicsForceScale").getAsFloat());
+            }
+        }
+        else if (form instanceof DomeForm df)
+        {
+            if (McpToolHelpers.hasArg(args, "affectPhysics"))
+            {
+                df.affectPhysics.set(args.get("affectPhysics").getAsBoolean());
+            }
+
+            if (McpToolHelpers.hasArg(args, "physicsForceScale"))
+            {
+                df.physicsForceScale.set(args.get("physicsForceScale").getAsFloat());
+            }
+        }
+    }
+
+
+    private static void applyFormDestructionArgs(Form form, JsonObject args)
+    {
+        FormDestructionProperties fd = form.vfxDestruction();
+
+        if (McpToolHelpers.hasArg(args, "preset"))
+        {
+            JsonElement pe = args.get("preset");
+            FormDestructionProperties.Preset[] presets = FormDestructionProperties.Preset.values();
+
+            if (pe.isJsonPrimitive() && pe.getAsJsonPrimitive().isNumber())
+            {
+                int idx = Math.max(0, Math.min(presets.length - 1, pe.getAsInt()));
+
+                fd.applyPreset(presets[idx]);
+            }
+            else
+            {
+                String name = pe.getAsString().trim();
+
+                for (FormDestructionProperties.Preset p : presets)
+                {
+                    if (p.name().equalsIgnoreCase(name) || p.label.equalsIgnoreCase(name))
+                    {
+                        fd.applyPreset(p);
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (McpToolHelpers.hasArg(args, "enabled"))
+        {
+            fd.enabled.set(args.get("enabled").getAsBoolean());
+        }
+
+        if (McpToolHelpers.hasArg(args, "destruction"))
+        {
+            fd.destruction.set(args.get("destruction").getAsFloat());
+        }
+
+        if (McpToolHelpers.hasArg(args, "fractureStyle"))
+        {
+            fd.fractureStyle.set(args.get("fractureStyle").getAsInt());
+        }
+
+        if (McpToolHelpers.hasArg(args, "pieceCount"))
+        {
+            fd.pieceCount.set(args.get("pieceCount").getAsInt());
+        }
+
+        if (McpToolHelpers.hasArg(args, "includeBodyParts"))
+        {
+            fd.includeBodyParts.set(args.get("includeBodyParts").getAsBoolean());
+        }
+
+        if (McpToolHelpers.hasArg(args, "physicsMode"))
+        {
+            fd.physicsMode.set(args.get("physicsMode").getAsBoolean());
+        }
+
+        if (McpToolHelpers.hasArg(args, "pointMode"))
+        {
+            fd.pointMode.set(args.get("pointMode").getAsBoolean());
+        }
+
+        if (McpToolHelpers.hasArg(args, "customInnerColor"))
+        {
+            fd.customInnerColor.set(args.get("customInnerColor").getAsBoolean());
+        }
+
+        if (McpToolHelpers.hasArg(args, "shatterFade"))
+        {
+            fd.shatterFade.set(args.get("shatterFade").getAsBoolean());
+        }
+
+        if (McpToolHelpers.hasArg(args, "shatterJitter"))
+        {
+            fd.shatterJitter.set(args.get("shatterJitter").getAsFloat());
+        }
+
+        if (McpToolHelpers.hasArg(args, "shatterParticles"))
+        {
+            fd.shatterParticles.set(args.get("shatterParticles").getAsBoolean());
+        }
+
+        if (McpToolHelpers.hasArg(args, "shatterParticleCount"))
+        {
+            fd.shatterParticleCount.set(args.get("shatterParticleCount").getAsInt());
+        }
+
+        if (McpToolHelpers.hasArg(args, "physicsDestruction") && !(form instanceof StructureForm))
+        {
+            boolean enable = args.get("physicsDestruction").getAsBoolean();
+
+            PhysicsForms.setType(form, enable ? PhysicsType.DESTRUCTION : PhysicsType.NONE);
+        }
+
+        if (!(form instanceof StructureForm))
+        {
+            FormDestructionConfig cfg = FormDestructions.get(form);
+            boolean changed = false;
+
+            if (McpToolHelpers.hasArg(args, "subMode"))
+            {
+                cfg = cfg.withSubMode(FormDestructionConfig.SubMode.fromId(args.get("subMode").getAsString()));
+                changed = true;
+            }
+
+            if (McpToolHelpers.hasArg(args, "breakStrength"))
+            {
+                cfg = cfg.withBreakStrength(args.get("breakStrength").getAsFloat());
+                changed = true;
+            }
+
+            if (McpToolHelpers.hasArg(args, "shatterStrength"))
+            {
+                cfg = cfg.withShatterStrength(args.get("shatterStrength").getAsFloat());
+                changed = true;
+            }
+
+            if (McpToolHelpers.hasArg(args, "fractureStyle"))
+            {
+                cfg = cfg.withFractureStyle(args.get("fractureStyle").getAsInt());
+                changed = true;
+            }
+
+            if (McpToolHelpers.hasArg(args, "pieceCount"))
+            {
+                cfg = cfg.withPieceCount(args.get("pieceCount").getAsInt());
+                changed = true;
+            }
+
+            if (McpToolHelpers.hasArg(args, "limbSubShatter"))
+            {
+                cfg = cfg.withLimbSubShatter(args.get("limbSubShatter").getAsBoolean());
+                changed = true;
+            }
+
+            if (changed)
+            {
+                FormDestructions.set(form, cfg);
+            }
         }
     }
 
@@ -1737,7 +2023,21 @@ public class BbsSceneMcpTools
             "shatterFade", "boolean", "For form_set_destruction (DestructionBoxForm): fade/shrink pieces near destruction=1",
             "shatterJitter", "number", "For form_set_destruction (DestructionBoxForm): shard jitter 0..1",
             "shatterParticles", "boolean", "For form_set_destruction (DestructionBoxForm): extra dust burst toggle",
-            "shatterParticleCount", "integer", "For form_set_destruction (DestructionBoxForm): dust burst count 1..32",
+            "shatterParticleCount", "integer", "For form_set_destruction: dust burst count 1..32",
+            "pieceCount", "integer", "For form_set_destruction (Issue #138): shard/piece count 4..512 (<=128 live physics)",
+            "includeBodyParts", "boolean", "For form_set_destruction (Issue #138): capture attached BodyParts",
+            "physicsMode", "boolean", "For form_set_destruction (Issue #138): Jolt bake mode vs parametric",
+            "pointMode", "boolean", "For form_set_destruction (Issue #138): point wave mode",
+            "customInnerColor", "boolean", "For form_set_destruction (Issue #138): use custom cut-face color",
+            "physicsDestruction", "boolean", "For form_set_destruction (Issue #138): enable live ProjectScene PhysicsType.DESTRUCTION",
+            "subMode", "string", "For form_set_destruction (Issue #138): intact_shatter | limb_dismember | ragdoll_shatter",
+            "breakStrength", "number", "For form_set_destruction (Issue #138): impulse break threshold",
+            "shatterStrength", "number", "For form_set_destruction (Issue #138): secondary shatter threshold",
+            "limbSubShatter", "boolean", "For form_set_destruction (Issue #138): allow detached limbs to shatter",
+            "affectPhysics", "boolean", "For form_set_destruction (Issue #117): VFX form affects BBS Physics rigs",
+            "physicsForceScale", "number", "For form_set_destruction (Issue #117): VFX force multiplier 0..10",
+            "debrisCollidePhysics", "boolean", "For form_set_destruction (Issue #117): DestructionBox/Explosion kinematic rubble colliders",
+            "debrisPhysicsCap", "integer", "For form_set_destruction (Issue #117): max rubble colliders 8..128",
             "tick", "number", "Target tick for scene_step",
             "start", "number", "Bake start tick (scene_bake)",
             "end", "number", "Bake end tick (scene_bake)"
