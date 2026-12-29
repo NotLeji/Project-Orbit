@@ -69,6 +69,10 @@ public class UIDestructionBoxFormPanel extends UIFormPanel<DestructionBoxForm>
     public final UIButton clear;
     public final UILabel count;
     public final UILabel physStatus;
+    public final UIToggle affectPhysics;
+    public final UITrackpad physicsForceScale;
+    public final UIToggle debrisCollidePhysics;
+    public final UITrackpad debrisPhysicsCap;
 
     /* Pre-built sections, added/removed per mode (the inactive mode's section is left out entirely).
      * Built ONCE and re-added (not rebuilt) so the contained widgets are never re-parented. */
@@ -212,6 +216,16 @@ public class UIDestructionBoxFormPanel extends UIFormPanel<DestructionBoxForm>
         });
         this.count = UI.label(IKey.constant(""));
         this.physStatus = UI.label(IKey.constant(""));
+        this.affectPhysics = VfxUI.tip(new UIToggle(IKey.constant("Affect BBS Physics"), (b) -> this.form.affectPhysics.set(b.getValue())),
+            "Push nearby rigid bodies, ragdolls, cloth, and destructible forms");
+        this.physicsForceScale = VfxUI.tip(new UITrackpad((v) -> this.form.physicsForceScale.set(v.floatValue())),
+            "Multiplier for force applied to BBS Physics rigs");
+        this.physicsForceScale.limit(0F, 10F).values(0.1F);
+        this.debrisCollidePhysics = VfxUI.tip(new UIToggle(IKey.constant("Debris collides physics"), (b) -> this.form.debrisCollidePhysics.set(b.getValue())),
+            "Spawn capped kinematic rubble colliders in ProjectScene");
+        this.debrisPhysicsCap = VfxUI.tip(new UITrackpad((v) -> this.form.debrisPhysicsCap.set(v.intValue())),
+            "Max kinematic debris colliders (8..128)");
+        this.debrisPhysicsCap.limit(8, 128, true).increment(8);
 
         this.initSections();
         this.bbsvfx$rebuildOptions();
@@ -241,7 +255,11 @@ public class UIDestructionBoxFormPanel extends UIFormPanel<DestructionBoxForm>
             VfxUI.tip(this.pointMode, "Parametric pull/push from point"),
             VfxUI.tip(this.physicsMode, "Rigid-body Jolt physics bake"),
             VfxUI.tip(this.physRebake, "Clear cache and re-simulate physics"),
-            VfxUI.tip(this.physStatus, "Physics bake status (scrub Destruction to play)"));
+            VfxUI.tip(this.physStatus, "Physics bake status (scrub Destruction to play)"),
+            this.affectPhysics,
+            UI.label(IKey.constant("Force scale")), this.physicsForceScale,
+            this.debrisCollidePhysics,
+            UI.label(IKey.constant("Debris collider cap")), this.debrisPhysicsCap);
         this.physicsSection = VfxUI.section("Physics Tuning", false,
             UI.label(IKey.constant("Max duration (s)")), VfxUI.tip(this.physDuration, "Maximum simulated seconds"),
             UI.label(IKey.constant("Max bodies (0 = all, rest fly ballistic)")), VfxUI.tip(this.physMaxBodies, "Tier-A rigid body cap"),
@@ -466,6 +484,10 @@ public class UIDestructionBoxFormPanel extends UIFormPanel<DestructionBoxForm>
         this.stagger.setValue(form.stagger.get());
         this.pointAway.setValue(form.pointAway.get());
         this.invertOrder.setValue(form.invertOrder.get());
+        this.affectPhysics.setValue(form.affectPhysics.get());
+        this.physicsForceScale.setValue(form.physicsForceScale.get());
+        this.debrisCollidePhysics.setValue(form.debrisCollidePhysics.get());
+        this.debrisPhysicsCap.setValue(form.debrisPhysicsCap.get());
 
         ((UIDestructionBoxForm) this.editor).syncPointWidget();
 

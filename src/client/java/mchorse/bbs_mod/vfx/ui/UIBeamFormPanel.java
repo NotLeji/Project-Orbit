@@ -51,6 +51,8 @@ public class UIBeamFormPanel extends UIFormPanel<BeamForm>
     public final UITrackpad destructRadius;
     public final UITrackpad destructDepth;
     public final UITrackpad impactAt;
+    public final UIToggle affectPhysics;
+    public final UITrackpad physicsForceScale;
 
 
     public UIBeamFormPanel(UIForm editor)
@@ -159,6 +161,11 @@ public class UIBeamFormPanel extends UIFormPanel<BeamForm>
         this.impactAt = VfxUI.tip(new UITrackpad((v) -> this.form.impactAt.set(v.floatValue())),
             "Normalized progress (0..1) when beam hits the ground");
         this.impactAt.limit(0F, 1F).values(0.01F);
+        this.affectPhysics = VfxUI.tip(new UIToggle(IKey.constant("Affect BBS Physics"), (b) -> this.form.affectPhysics.set(b.getValue())),
+            "Apply impact blast and beam column push to BBS Physics rigs");
+        this.physicsForceScale = VfxUI.tip(new UITrackpad((v) -> this.form.physicsForceScale.set(v.floatValue())),
+            "Force multiplier applied to BBS Physics rigs");
+        this.physicsForceScale.limit(0F, 10F).values(0.1F);
 
         this.options.add(VfxUI.section("Beam Essentials", true,
             UI.label(IKey.constant("Progress / opacity")), UI.row(
@@ -205,7 +212,9 @@ public class UIBeamFormPanel extends UIFormPanel<BeamForm>
         this.options.add(VfxUI.section("Devour terrain", false,
             this.destruction,
             UI.label(IKey.constant("Radius / crater depth")), UI.row(this.destructRadius, this.destructDepth),
-            UI.label(IKey.constant("Impact at (progress)")), this.impactAt));
+            UI.label(IKey.constant("Impact at (progress)")), this.impactAt,
+            this.affectPhysics,
+            UI.label(IKey.constant("Force scale")), this.physicsForceScale));
     }
 
 
@@ -243,5 +252,7 @@ public class UIBeamFormPanel extends UIFormPanel<BeamForm>
         this.destructRadius.setValue(form.destructRadius.get());
         this.destructDepth.setValue(form.destructDepth.get());
         this.impactAt.setValue(form.impactAt.get());
+        this.affectPhysics.setValue(form.affectPhysics.get());
+        this.physicsForceScale.setValue(form.physicsForceScale.get());
     }
 }

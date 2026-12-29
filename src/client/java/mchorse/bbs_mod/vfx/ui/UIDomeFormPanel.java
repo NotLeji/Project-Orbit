@@ -68,6 +68,8 @@ public class UIDomeFormPanel extends UIFormPanel<DomeForm>
 
     public final UIToggle destruction;
     public final UITrackpad clearSpan;
+    public final UIToggle affectPhysics;
+    public final UITrackpad physicsForceScale;
 
 
     public UIDomeFormPanel(UIForm editor)
@@ -247,6 +249,11 @@ public class UIDomeFormPanel extends UIFormPanel<DomeForm>
         this.clearSpan = VfxUI.tip(new UITrackpad((v) -> this.form.clearSpan.set(v.floatValue())),
             "Blocks cleared ahead of expanding dome edge");
         this.clearSpan.limit(0.5F, 32F).values(0.1F);
+        this.affectPhysics = VfxUI.tip(new UIToggle(IKey.constant("Affect BBS Physics"), (b) -> this.form.affectPhysics.set(b.getValue())),
+            "Apply impact burst and expanding shell push to BBS Physics rigs");
+        this.physicsForceScale = VfxUI.tip(new UITrackpad((v) -> this.form.physicsForceScale.set(v.floatValue())),
+            "Force multiplier applied to BBS Physics rigs");
+        this.physicsForceScale.limit(0F, 10F).values(0.1F);
 
         UIButton recut = VfxUI.tip(new UIButton(IKey.constant("Re-cut world to radius"),
             (b) -> DestructionCapture.recutDome(this.form)), "Restore old cut and re-capture at current Max radius");
@@ -254,7 +261,9 @@ public class UIDomeFormPanel extends UIFormPanel<DomeForm>
         this.options.add(VfxUI.section("Destruction", false,
             this.destruction,
             UI.label(IKey.constant("Clear span (blocks past front)")), this.clearSpan,
-            recut));
+            recut,
+            this.affectPhysics,
+            UI.label(IKey.constant("Force scale")), this.physicsForceScale));
     }
 
 
@@ -306,5 +315,7 @@ public class UIDomeFormPanel extends UIFormPanel<DomeForm>
         this.bloomIntensity.setValue(form.bloomIntensity.get());
         this.destruction.setValue(form.destruction.get());
         this.clearSpan.setValue(form.clearSpan.get());
+        this.affectPhysics.setValue(form.affectPhysics.get());
+        this.physicsForceScale.setValue(form.physicsForceScale.get());
     }
 }

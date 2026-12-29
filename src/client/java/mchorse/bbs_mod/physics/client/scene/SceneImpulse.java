@@ -39,11 +39,14 @@ public class SceneImpulse
     /** Null for a radial push; a unit vector for a directed one. */
     private final Vector3f direction;
 
+    /** Non-null when this impulse wraps an arbitrary Issue #117 VFX force field. */
+    private final Sampler field;
+
     /* Scratch, allocated once per firing rather than per body. */
     private final Vector3f velocity = new Vector3f();
     private final Vec3 scratch = new Vec3();
 
-    private SceneImpulse(float x, float y, float z, float radius, float strength, Vector3f direction)
+    private SceneImpulse(float x, float y, float z, float radius, float strength, Vector3f direction, Sampler field)
     {
         this.x = x;
         this.y = y;
@@ -51,6 +54,15 @@ public class SceneImpulse
         this.radius = radius;
         this.strength = strength;
         this.direction = direction;
+        this.field = field;
+    }
+
+    /**
+     * Builds an impulse backed by a custom spatial sampler (used by {@link SceneVfxBridge}).
+     */
+    public static SceneImpulse ofField(Sampler field)
+    {
+        return field == null ? null : new SceneImpulse(0F, 0F, 0F, Float.POSITIVE_INFINITY, 1F, null, field);
     }
 
     /**
@@ -81,7 +93,7 @@ public class SceneImpulse
             direction = new Vector3f(direction).normalize();
         }
 
-        return new SceneImpulse(x, y, z, radius, strength, direction);
+        return new SceneImpulse(x, y, z, radius, strength, direction, null);
     }
 
     /**
@@ -91,6 +103,11 @@ public class SceneImpulse
      */
     public boolean velocityAt(float px, float py, float pz, Vector3f out)
     {
+        if (this.field != null)
+        {
+            return this.field.sample(px, py, pz, out);
+        }
+
         float dx = px - this.x;
         float dy = py - this.y;
         float dz = pz - this.z;
@@ -154,5 +171,12 @@ public class SceneImpulse
         /* A sleeping body ignores a written velocity, and a crate that settled would sleep through
          * the blast. */
         bodies.activateBody(id);
+    }
+
+
+    @FunctionalInterface
+    public interface Sampler
+    {
+        boolean sample(float px, float py, float pz, Vector3f out);
     }
 }

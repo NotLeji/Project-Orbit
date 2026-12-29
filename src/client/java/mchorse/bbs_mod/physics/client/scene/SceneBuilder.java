@@ -15,6 +15,7 @@ import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.forms.StructureForm;
 import mchorse.bbs_mod.physics.structure.StructureDestruction;
 import mchorse.bbs_mod.physics.destruction.FormDestructions;
+import mchorse.bbs_mod.vfx.forms.DestructionBoxForm;
 import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.physics.BBSPhysics;
@@ -172,7 +173,10 @@ final class SceneBuilder
         IEntity entity = member.entity;
         Form root = entity.getForm();
         Form povSource = PovHandPhysicsPose.resolvePhysicsForm(this.scene.getFilm(), member.replay);
-        boolean hasRootPhysics = root != null && FormTreeWalk.any(root, (form) -> PhysicsForms.isSimulated(form) || FormCollisions.has(form));
+        boolean hasRootPhysics = root != null && FormTreeWalk.any(root, (form) ->
+            PhysicsForms.isSimulated(form)
+                || FormCollisions.has(form)
+                || (form instanceof DestructionBoxForm box && box.debrisCollidePhysics.get()));
 
         /* Ordinary actors remain in SceneCast for animation and anchors, but do not need
          * collision matrices, model-load watches or a Jolt collision group of their own. */
@@ -368,12 +372,17 @@ final class SceneBuilder
         List<Found> chains = new ArrayList<>(0);
         List<Found> structures = new ArrayList<>(0);
         List<Found> formDestructions = new ArrayList<>(0);
+        List<Found> vfxDebris = new ArrayList<>(0);
 
         FormTreeWalk.walk(root, (form, path, anchor) ->
         {
             if (PhysicsForms.isBody(form))
             {
                 bodies.add(new Found(form, path));
+            }
+            else if (form instanceof DestructionBoxForm box && box.debrisCollidePhysics.get())
+            {
+                vfxDebris.add(new Found(form, path));
             }
             else if (form instanceof StructureForm && StructureDestruction.isEnabled(form))
             {
@@ -426,6 +435,11 @@ final class SceneBuilder
         for (Found found : formDestructions)
         {
             add(rigs, FormDestructionRig.build(this.world, found.form(), found.path(), entity, matrices, actorWorld, this.scene));
+        }
+
+        for (Found found : vfxDebris)
+        {
+            add(rigs, DestructionDebrisRig.build(this.world, (DestructionBoxForm) found.form(), found.path(), matrices, actorWorld, this.scene));
         }
 
         for (Found found : balloons)

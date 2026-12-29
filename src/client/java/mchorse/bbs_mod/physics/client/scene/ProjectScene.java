@@ -102,6 +102,9 @@ public class ProjectScene implements AutoCloseable
     /** The film's physics action clips — the pushes and tears (Э5). */
     private final SceneClips clips = new SceneClips(this);
 
+    /** Deterministic Issue #117 VFX force-field bridge evaluated right after clips. */
+    private final SceneVfxBridge vfxBridge = new SceneVfxBridge(this);
+
     /** The film's cast, as the anchor resolution needs it — an anchor points at another actor. */
     private final Map<String, IEntity> entities;
 
@@ -236,7 +239,9 @@ public class ProjectScene implements AutoCloseable
              * after the cast was handed back — as it was — the film's opening frame carried whatever
              * the handle happened to say at the cursor. */
             this.timeline.start();
+            this.vfxBridge.reset();
             this.clips.apply(this.cast, 0);
+            this.vfxBridge.apply(this.cast, 0);
             this.record(0);
         }
         finally
@@ -634,6 +639,7 @@ public class ProjectScene implements AutoCloseable
         /* After the drives, deliberately: a drive writes a body's velocity outright, so a push
          * applied before it would be erased in the same tick it was given. */
         this.clips.apply(this.cast, tick);
+        this.vfxBridge.apply(this.cast, tick);
     }
 
     /**
@@ -979,7 +985,9 @@ public class ProjectScene implements AutoCloseable
              * it fires here or not at all. And inside the borrow for the same reason as at assembly
              * — recording a tick reads the handle off the form, which only says tick 0's value while
              * the cast is standing on tick 0. */
+            this.vfxBridge.reset();
             this.clips.apply(this.cast, 0);
+            this.vfxBridge.apply(this.cast, 0);
             this.record(0);
         }
         finally
