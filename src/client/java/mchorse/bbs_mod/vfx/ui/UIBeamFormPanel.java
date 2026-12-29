@@ -108,6 +108,35 @@ public class UIBeamFormPanel extends UIFormPanel<BeamForm>
         this.groundRadius = new UITrackpad((v) -> this.form.groundRadius.set(v.floatValue()));
         this.groundRadius.limit(0F, Float.POSITIVE_INFINITY).values(0.25F);
 
+        this.bloom = VfxUI.tip(new UIToggle(IKey.constant("Bloom"), (b) -> this.form.bloom.set(b.getValue())),
+            "Dual-Kawase HDR glow bloom (great with shaders)");
+        this.bloomIntensity = VfxUI.tip(new UITrackpad((v) -> this.form.bloomIntensity.set(v.floatValue())),
+            "Bloom glow intensity (0..3)");
+        this.bloomIntensity.limit(0F, 3F).values(0.05F);
+
+        this.destruction = VfxUI.tip(new UIToggle(IKey.constant("Devour terrain"), (b) -> this.form.destruction.set(b.getValue())),
+            "Pull captured world blocks upward into the beam");
+        this.destructRadius = VfxUI.tip(new UITrackpad((v) -> this.form.destructRadius.set(v.floatValue())),
+            "Radius around beam center to devour");
+        this.destructRadius.limit(1F, 64F).increment(1);
+        this.destructDepth = VfxUI.tip(new UITrackpad((v) -> this.form.destructDepth.set(v.floatValue())),
+            "Maximum crater depth in blocks");
+        this.destructDepth.limit(1F, 32F).increment(1);
+        this.impactAt = VfxUI.tip(new UITrackpad((v) -> this.form.impactAt.set(v.floatValue())),
+            "Normalized progress (0..1) when beam hits the ground");
+        this.impactAt.limit(0F, 1F).values(0.01F);
+        this.affectPhysics = VfxUI.tip(new UIToggle(IKey.constant("Affect BBS Physics"), (b) -> this.form.affectPhysics.set(b.getValue())),
+            "Apply impact blast and beam column push to BBS Physics rigs");
+        this.physicsForceScale = VfxUI.tip(new UITrackpad((v) -> this.form.physicsForceScale.set(v.floatValue())),
+            "Force multiplier applied to BBS Physics rigs");
+        this.physicsForceScale.limit(0F, 10F).values(0.1F);
+
+        this.buildSections();
+    }
+
+
+    private void buildSections()
+    {
         this.options.add(VfxUI.tip(new UIButton(IKey.constant("Preset..."), (b) ->
         {
             b.getContext().replaceContextMenu((menu) ->
@@ -143,29 +172,6 @@ public class UIBeamFormPanel extends UIFormPanel<BeamForm>
                 });
             });
         }), "Apply a ready-made beam preset"));
-
-        this.bloom = VfxUI.tip(new UIToggle(IKey.constant("Bloom"), (b) -> this.form.bloom.set(b.getValue())),
-            "Dual-Kawase HDR glow bloom (great with shaders)");
-        this.bloomIntensity = VfxUI.tip(new UITrackpad((v) -> this.form.bloomIntensity.set(v.floatValue())),
-            "Bloom glow intensity (0..3)");
-        this.bloomIntensity.limit(0F, 3F).values(0.05F);
-
-        this.destruction = VfxUI.tip(new UIToggle(IKey.constant("Devour terrain"), (b) -> this.form.destruction.set(b.getValue())),
-            "Pull captured world blocks upward into the beam");
-        this.destructRadius = VfxUI.tip(new UITrackpad((v) -> this.form.destructRadius.set(v.floatValue())),
-            "Radius around beam center to devour");
-        this.destructRadius.limit(1F, 64F).increment(1);
-        this.destructDepth = VfxUI.tip(new UITrackpad((v) -> this.form.destructDepth.set(v.floatValue())),
-            "Maximum crater depth in blocks");
-        this.destructDepth.limit(1F, 32F).increment(1);
-        this.impactAt = VfxUI.tip(new UITrackpad((v) -> this.form.impactAt.set(v.floatValue())),
-            "Normalized progress (0..1) when beam hits the ground");
-        this.impactAt.limit(0F, 1F).values(0.01F);
-        this.affectPhysics = VfxUI.tip(new UIToggle(IKey.constant("Affect BBS Physics"), (b) -> this.form.affectPhysics.set(b.getValue())),
-            "Apply impact blast and beam column push to BBS Physics rigs");
-        this.physicsForceScale = VfxUI.tip(new UITrackpad((v) -> this.form.physicsForceScale.set(v.floatValue())),
-            "Force multiplier applied to BBS Physics rigs");
-        this.physicsForceScale.limit(0F, 10F).values(0.1F);
 
         this.options.add(VfxUI.section("Beam Essentials", true,
             UI.label(IKey.constant("Progress / opacity")), UI.row(

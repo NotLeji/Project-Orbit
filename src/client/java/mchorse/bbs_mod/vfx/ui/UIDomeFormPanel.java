@@ -130,6 +130,53 @@ public class UIDomeFormPanel extends UIFormPanel<DomeForm>
         this.ringWidth = new UITrackpad((v) -> this.form.ringWidth.set(v.floatValue()));
         this.ringWidth.limit(0.05F, Float.POSITIVE_INFINITY).values(0.05F);
 
+        this.bloom = VfxUI.tip(new UIToggle(IKey.constant("Bloom"), (b) -> this.form.bloom.set(b.getValue())),
+            "Dual-Kawase HDR glow bloom (great with shaders)");
+        this.bloomIntensity = VfxUI.tip(new UITrackpad((v) -> this.form.bloomIntensity.set(v.floatValue())),
+            "Bloom glow intensity (0..3)");
+        this.bloomIntensity.limit(0F, 3F).values(0.05F);
+
+        this.cracks = VfxUI.tip(new UIToggle(IKey.constant("Ground cracks"), (b) -> this.form.cracks.set(b.getValue())),
+            "Render volumetric glowing ground fissures");
+        this.crackColor = VfxUI.tip(new UIColor((c) -> this.form.crackColor.set(Color.rgba(c))), "Glow color of cracks");
+        this.crackReach = VfxUI.tip(new UITrackpad((v) -> this.form.crackReach.set(v.floatValue())), "Crack reach multiplier");
+        this.crackReach.limit(0.05F, 4F).values(0.05F);
+        this.crackScale = VfxUI.tip(new UITrackpad((v) -> this.form.crackScale.set(v.floatValue())), "Crack pattern frequency");
+        this.crackScale.limit(0.02F, 2F).values(0.01F);
+        this.crackGlow = VfxUI.tip(new UITrackpad((v) -> this.form.crackGlow.set(v.floatValue())), "Emissive glow intensity");
+        this.crackGlow.limit(0F, 8F).values(0.05F);
+        this.crackDepth = VfxUI.tip(new UITrackpad((v) -> this.form.crackDepth.set(v.floatValue())), "Parallax depth in blocks");
+        this.crackDepth.limit(1F, 32F).values(0.5F);
+
+        this.smoke = VfxUI.tip(new UIToggle(IKey.constant("Rising smoke"), (b) -> this.form.smoke.set(b.getValue())),
+            "Render volumetric rising smoke around dome");
+        this.smokeColor = VfxUI.tip(new UIColor((c) -> this.form.smokeColor.set(Color.rgba(c))), "Smoke color");
+        this.smokeHeight = VfxUI.tip(new UITrackpad((v) -> this.form.smokeHeight.set(v.floatValue())), "Smoke column height");
+        this.smokeHeight.limit(1F, 96F).values(0.5F);
+        this.smokeDensity = VfxUI.tip(new UITrackpad((v) -> this.form.smokeDensity.set(v.floatValue())), "Smoke opacity density");
+        this.smokeDensity.limit(0F, 4F).values(0.05F);
+        this.smokeScale = VfxUI.tip(new UITrackpad((v) -> this.form.smokeScale.set(v.floatValue())), "Noise wisp scale");
+        this.smokeScale.limit(0.02F, 1F).values(0.01F);
+        this.smokeRise = VfxUI.tip(new UITrackpad((v) -> this.form.smokeRise.set(v.floatValue())), "Smoke upward speed");
+        this.smokeRise.limit(0F, 4F).values(0.05F);
+
+        this.destruction = VfxUI.tip(new UIToggle(IKey.constant("Level the world"), (b) -> this.form.destruction.set(b.getValue())),
+            "Show captured razed blocks flying outward with the front");
+        this.clearSpan = VfxUI.tip(new UITrackpad((v) -> this.form.clearSpan.set(v.floatValue())),
+            "Blocks cleared ahead of expanding dome edge");
+        this.clearSpan.limit(0.5F, 32F).values(0.1F);
+        this.affectPhysics = VfxUI.tip(new UIToggle(IKey.constant("Affect BBS Physics"), (b) -> this.form.affectPhysics.set(b.getValue())),
+            "Apply impact burst and expanding shell push to BBS Physics rigs");
+        this.physicsForceScale = VfxUI.tip(new UITrackpad((v) -> this.form.physicsForceScale.set(v.floatValue())),
+            "Force multiplier applied to BBS Physics rigs");
+        this.physicsForceScale.limit(0F, 10F).values(0.1F);
+
+        this.buildSections();
+    }
+
+
+    private void buildSections()
+    {
         this.options.add(VfxUI.tip(new UIButton(IKey.constant("Preset..."), (b) ->
         {
             b.getContext().replaceContextMenu((menu) ->
@@ -162,12 +209,6 @@ public class UIDomeFormPanel extends UIFormPanel<DomeForm>
                 });
             });
         }), "Apply a ready-made dome preset"));
-
-        this.bloom = VfxUI.tip(new UIToggle(IKey.constant("Bloom"), (b) -> this.form.bloom.set(b.getValue())),
-            "Dual-Kawase HDR glow bloom (great with shaders)");
-        this.bloomIntensity = VfxUI.tip(new UITrackpad((v) -> this.form.bloomIntensity.set(v.floatValue())),
-            "Bloom glow intensity (0..3)");
-        this.bloomIntensity.limit(0F, 3F).values(0.05F);
 
         this.options.add(VfxUI.section("Dome Essentials", true,
             UI.label(IKey.constant("Progress / opacity")), UI.row(
@@ -208,52 +249,17 @@ public class UIDomeFormPanel extends UIFormPanel<DomeForm>
             VfxUI.tip(this.baseRing, "Render ground ring around dome perimeter"),
             UI.label(IKey.constant("Ring width (blocks)")), VfxUI.tip(this.ringWidth, "Ground ring width")));
 
-        this.cracks = VfxUI.tip(new UIToggle(IKey.constant("Ground cracks"), (b) -> this.form.cracks.set(b.getValue())),
-            "Render volumetric glowing ground fissures");
-        this.crackColor = VfxUI.tip(new UIColor((c) -> this.form.crackColor.set(Color.rgba(c))), "Glow color of cracks");
-        this.crackReach = VfxUI.tip(new UITrackpad((v) -> this.form.crackReach.set(v.floatValue())), "Crack reach multiplier");
-        this.crackReach.limit(0.05F, 4F).values(0.05F);
-        this.crackScale = VfxUI.tip(new UITrackpad((v) -> this.form.crackScale.set(v.floatValue())), "Crack pattern frequency");
-        this.crackScale.limit(0.02F, 2F).values(0.01F);
-        this.crackGlow = VfxUI.tip(new UITrackpad((v) -> this.form.crackGlow.set(v.floatValue())), "Emissive glow intensity");
-        this.crackGlow.limit(0F, 8F).values(0.05F);
-        this.crackDepth = VfxUI.tip(new UITrackpad((v) -> this.form.crackDepth.set(v.floatValue())), "Parallax depth in blocks");
-        this.crackDepth.limit(1F, 32F).values(0.5F);
-
         this.options.add(VfxUI.section("Ground cracks", false,
             this.cracks,
             UI.label(IKey.constant("Magma colour")), this.crackColor,
             UI.label(IKey.constant("Reach (x radius) / pattern scale")), UI.row(this.crackReach, this.crackScale),
             UI.label(IKey.constant("Glow / depth (blocks)")), UI.row(this.crackGlow, this.crackDepth)));
 
-        this.smoke = VfxUI.tip(new UIToggle(IKey.constant("Rising smoke"), (b) -> this.form.smoke.set(b.getValue())),
-            "Render volumetric rising smoke around dome");
-        this.smokeColor = VfxUI.tip(new UIColor((c) -> this.form.smokeColor.set(Color.rgba(c))), "Smoke color");
-        this.smokeHeight = VfxUI.tip(new UITrackpad((v) -> this.form.smokeHeight.set(v.floatValue())), "Smoke column height");
-        this.smokeHeight.limit(1F, 96F).values(0.5F);
-        this.smokeDensity = VfxUI.tip(new UITrackpad((v) -> this.form.smokeDensity.set(v.floatValue())), "Smoke opacity density");
-        this.smokeDensity.limit(0F, 4F).values(0.05F);
-        this.smokeScale = VfxUI.tip(new UITrackpad((v) -> this.form.smokeScale.set(v.floatValue())), "Noise wisp scale");
-        this.smokeScale.limit(0.02F, 1F).values(0.01F);
-        this.smokeRise = VfxUI.tip(new UITrackpad((v) -> this.form.smokeRise.set(v.floatValue())), "Smoke upward speed");
-        this.smokeRise.limit(0F, 4F).values(0.05F);
-
         this.options.add(VfxUI.section("Rising smoke", false,
             this.smoke,
             UI.label(IKey.constant("Smoke colour")), this.smokeColor,
             UI.label(IKey.constant("Height / density")), UI.row(this.smokeHeight, this.smokeDensity),
             UI.label(IKey.constant("Wisp scale / rise speed")), UI.row(this.smokeScale, this.smokeRise)));
-
-        this.destruction = VfxUI.tip(new UIToggle(IKey.constant("Level the world"), (b) -> this.form.destruction.set(b.getValue())),
-            "Show captured razed blocks flying outward with the front");
-        this.clearSpan = VfxUI.tip(new UITrackpad((v) -> this.form.clearSpan.set(v.floatValue())),
-            "Blocks cleared ahead of expanding dome edge");
-        this.clearSpan.limit(0.5F, 32F).values(0.1F);
-        this.affectPhysics = VfxUI.tip(new UIToggle(IKey.constant("Affect BBS Physics"), (b) -> this.form.affectPhysics.set(b.getValue())),
-            "Apply impact burst and expanding shell push to BBS Physics rigs");
-        this.physicsForceScale = VfxUI.tip(new UITrackpad((v) -> this.form.physicsForceScale.set(v.floatValue())),
-            "Force multiplier applied to BBS Physics rigs");
-        this.physicsForceScale.limit(0F, 10F).values(0.1F);
 
         UIButton recut = VfxUI.tip(new UIButton(IKey.constant("Re-cut world to radius"),
             (b) -> DestructionCapture.recutDome(this.form)), "Restore old cut and re-capture at current Max radius");

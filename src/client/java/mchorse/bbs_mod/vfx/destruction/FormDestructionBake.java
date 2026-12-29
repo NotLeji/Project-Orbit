@@ -427,206 +427,21 @@ public final class FormDestructionBake
         BodyInterface bodies = system.getBodyInterface();
         List<Integer> createdIds = new ArrayList<>(n + statics);
         List<FixedConstraint> constraints = new ArrayList<>();
+        float[] releaseTime = new float[n];
+        boolean[] dynamic = new boolean[n];
 
         try
         {
-            if (in.ground)
-            {
-                BodyCreationSettings floor = new BodyCreationSettings(
-                    new BoxShape(64F, 0.5F, 64F),
-                    new RVec3(in.centerX, in.groundY - 0.5D, in.centerZ),
-                    Quat.sIdentity(),
-                    EMotionType.Static,
-                    LAYER_STATIC
-                );
-
-                floor.setFriction(in.friction);
-                floor.setRestitution(in.restitution);
-                createdIds.add(bodies.createAndAddBody(floor, EActivation.DontActivate));
-            }
-
-            for (float[] col : in.worldColliders)
-            {
-                BodyCreationSettings block = new BodyCreationSettings(
-                    new BoxShape(0.5F, 0.5F, 0.5F),
-                    new RVec3(col[0], col[1], col[2]),
-                    Quat.sIdentity(),
-                    EMotionType.Static,
-                    LAYER_STATIC
-                );
-
-                block.setFriction(in.friction);
-                block.setRestitution(in.restitution);
-                createdIds.add(bodies.createAndAddBody(block, EActivation.DontActivate));
-            }
-
-            int[] bodyIds = new int[n];
-            float[] releaseTime = new float[n];
-            boolean[] dynamic = new boolean[n];
-            float maxDist = 0F;
-
-            for (int i = 0; i < n; i++)
-            {
-                float d = dist(in.cx[i], in.cy[i], in.cz[i], in.pointX, in.pointY, in.pointZ);
-
-                if (d > maxDist)
-                {
-                    maxDist = d;
-                }
-            }
-
-            for (int i = 0; i < n; i++)
-            {
-                float norm = maxDist > 1e-4F ? dist(in.cx[i], in.cy[i], in.cz[i], in.pointX, in.pointY, in.pointZ) / maxDist : 0F;
-
-                if (in.invertOrder)
-                {
-                    norm = 1F - norm;
-                }
-
-                releaseTime[i] = in.wave ? norm * in.waveTime : 0F;
-
-                boolean startKinematic = in.wave || in.support;
-                BoxShape shape = new BoxShape(
-                    new Vec3(in.hx[i], in.hy[i], in.hz[i]),
-                    Math.min(0.01F, Math.min(in.hx[i], Math.min(in.hy[i], in.hz[i])) * 0.5F)
-                );
-                BodyCreationSettings settings = new BodyCreationSettings(
-                    shape,
-                    new RVec3(in.cx[i], in.cy[i], in.cz[i]),
-                    Quat.sIdentity(),
-                    startKinematic ? EMotionType.Kinematic : EMotionType.Dynamic,
-                    startKinematic ? LAYER_STATIC : LAYER_MOVING
-                );
-
-                settings.setFriction(in.friction);
-                settings.setRestitution(in.restitution);
-                settings.setMotionQuality(EMotionQuality.LinearCast);
-
-                int id = bodies.createAndAddBody(settings, startKinematic ? EActivation.DontActivate : EActivation.Activate);
-
-                bodyIds[i] = id;
-                createdIds.add(id);
-
-                if (!startKinematic)
-                {
-                    dynamic[i] = true;
-                    applyLaunchVelocity(bodies, id, i, in);
-                }
-            }
+            int[] bodyIds = createBakeBodies(bodies, in, createdIds, releaseTime, dynamic);
 
             if (in.clusterSize > 1)
             {
-                int clusterSize = in.clusterSize;
-
-                for (int i = 0; i < n - 1; i++)
-                {
-                    if ((i + 1) % clusterSize == 0)
-                    {
-                        continue;
-                    }
-
-                    FixedConstraintSettings cs = new FixedConstraintSettings();
-
-                    cs.setSpace(EConstraintSpace.LocalToBodyCom);
-                    FixedConstraint c = (FixedConstraint) bodies.createConstraint(cs, bodyIds[i], bodyIds[i + 1]);
-
-                    if (c != null)
-                    {
-                        system.addConstraint(c);
-                        constraints.add(c);
-                    }
-                }
+                createClusterConstraints(system, bodies, bodyIds, in, constraints);
             }
 
             system.optimizeBroadPhase();
 
-            int totalSteps = Math.max(2, Math.round(in.duration * SAMPLE_HZ));
-            int subSteps = Math.max(1, Math.round((1F / SAMPLE_HZ) / FIXED_DT));
-            float[] data = new float[totalSteps * n * FLOATS_PER_SHARD];
-            RVec3 pos = new RVec3();
-            Quat rot = new Quat();
-            int lastMovingStep = 0;
-
-            for (int step = 0; step < totalSteps; step++)
-            {
-                float simTime = step / SAMPLE_HZ;
-                boolean anyActive = false;
-
-                for (int i = 0; i < n; i++)
-                {
-                    if (!dynamic[i])
-                    {
-                        boolean byWave = in.wave && simTime >= releaseTime[i];
-                        boolean byBlast = in.support && in.explosionStrength > 0F
-                            && dist(in.cx[i], in.cy[i], in.cz[i], in.pointX, in.pointY, in.pointZ) <= in.explosionRadius;
-                        boolean unsupported = in.support && in.cy[i] > in.groundY + 0.35F && simTime > 0.05F;
-
-                        if (byWave || byBlast || unsupported || (!in.wave && !in.support))
-                        {
-                            dynamic[i] = true;
-                            bodies.setObjectLayer(bodyIds[i], LAYER_MOVING);
-                            bodies.setMotionType(bodyIds[i], EMotionType.Dynamic, EActivation.Activate);
-                            applyLaunchVelocity(bodies, bodyIds[i], i, in);
-                            anyActive = true;
-                        }
-                    }
-                }
-
-                if (step > 0)
-                {
-                    for (int s = 0; s < subSteps; s++)
-                    {
-                        system.update(FIXED_DT, 1, allocator, jobs);
-                    }
-                }
-
-                int base = step * n * FLOATS_PER_SHARD;
-
-                for (int i = 0; i < n; i++)
-                {
-                    bodies.getPositionAndRotation(bodyIds[i], pos, rot);
-                    int o = base + i * FLOATS_PER_SHARD;
-
-                    data[o] = (float) pos.xx();
-                    data[o + 1] = (float) pos.yy();
-                    data[o + 2] = (float) pos.zz();
-                    data[o + 3] = rot.getX();
-                    data[o + 4] = rot.getY();
-                    data[o + 5] = rot.getZ();
-                    data[o + 6] = rot.getW();
-
-                    if (!anyActive)
-                    {
-                        if (!dynamic[i])
-                        {
-                            anyActive = true;
-                        }
-                        else
-                        {
-                            Vec3 lv = bodies.getLinearVelocity(bodyIds[i]);
-                            Vec3 av = bodies.getAngularVelocity(bodyIds[i]);
-
-                            if (lv.lengthSq() > 0.01F || av.lengthSq() > 0.04F)
-                            {
-                                anyActive = true;
-                            }
-                        }
-                    }
-                }
-
-                if (anyActive)
-                {
-                    lastMovingStep = step;
-                }
-            }
-
-            int trimmedSteps = Math.min(totalSteps, Math.max(30, lastMovingStep + 10));
-            float[] trimmedData = trimmedSteps < totalSteps
-                ? Arrays.copyOf(data, trimmedSteps * n * FLOATS_PER_SHARD)
-                : data;
-
-            return new Bake(n, trimmedSteps, trimmedSteps / SAMPLE_HZ, trimmedData);
+            return stepBakeWorld(system, bodies, allocator, jobs, bodyIds, releaseTime, dynamic, in);
         }
         finally
         {
@@ -649,6 +464,216 @@ public final class FormDestructionBake
             pairFilter.close();
             allocator.close();
         }
+    }
+
+
+    private static int[] createBakeBodies(BodyInterface bodies, BakeInput in, List<Integer> createdIds, float[] releaseTime, boolean[] dynamic)
+    {
+        int n = in.count;
+
+        if (in.ground)
+        {
+            BodyCreationSettings floor = new BodyCreationSettings(
+                new BoxShape(64F, 0.5F, 64F),
+                new RVec3(in.centerX, in.groundY - 0.5D, in.centerZ),
+                Quat.sIdentity(),
+                EMotionType.Static,
+                LAYER_STATIC
+            );
+
+            floor.setFriction(in.friction);
+            floor.setRestitution(in.restitution);
+            createdIds.add(bodies.createAndAddBody(floor, EActivation.DontActivate));
+        }
+
+        for (float[] col : in.worldColliders)
+        {
+            BodyCreationSettings block = new BodyCreationSettings(
+                new BoxShape(0.5F, 0.5F, 0.5F),
+                new RVec3(col[0], col[1], col[2]),
+                Quat.sIdentity(),
+                EMotionType.Static,
+                LAYER_STATIC
+            );
+
+            block.setFriction(in.friction);
+            block.setRestitution(in.restitution);
+            createdIds.add(bodies.createAndAddBody(block, EActivation.DontActivate));
+        }
+
+        int[] bodyIds = new int[n];
+        float maxDist = 0F;
+
+        for (int i = 0; i < n; i++)
+        {
+            float d = dist(in.cx[i], in.cy[i], in.cz[i], in.pointX, in.pointY, in.pointZ);
+
+            if (d > maxDist)
+            {
+                maxDist = d;
+            }
+        }
+
+        for (int i = 0; i < n; i++)
+        {
+            float norm = maxDist > 1e-4F ? dist(in.cx[i], in.cy[i], in.cz[i], in.pointX, in.pointY, in.pointZ) / maxDist : 0F;
+
+            if (in.invertOrder)
+            {
+                norm = 1F - norm;
+            }
+
+            releaseTime[i] = in.wave ? norm * in.waveTime : 0F;
+
+            boolean startKinematic = in.wave || in.support;
+            BoxShape shape = new BoxShape(
+                new Vec3(in.hx[i], in.hy[i], in.hz[i]),
+                Math.min(0.01F, Math.min(in.hx[i], Math.min(in.hy[i], in.hz[i])) * 0.5F)
+            );
+            BodyCreationSettings settings = new BodyCreationSettings(
+                shape,
+                new RVec3(in.cx[i], in.cy[i], in.cz[i]),
+                Quat.sIdentity(),
+                startKinematic ? EMotionType.Kinematic : EMotionType.Dynamic,
+                startKinematic ? LAYER_STATIC : LAYER_MOVING
+            );
+
+            settings.setFriction(in.friction);
+            settings.setRestitution(in.restitution);
+            settings.setMotionQuality(EMotionQuality.LinearCast);
+
+            int id = bodies.createAndAddBody(settings, startKinematic ? EActivation.DontActivate : EActivation.Activate);
+
+            bodyIds[i] = id;
+            createdIds.add(id);
+
+            if (!startKinematic)
+            {
+                dynamic[i] = true;
+                applyLaunchVelocity(bodies, id, i, in);
+            }
+        }
+
+        return bodyIds;
+    }
+
+
+    private static void createClusterConstraints(PhysicsSystem system, BodyInterface bodies, int[] bodyIds, BakeInput in, List<FixedConstraint> constraints)
+    {
+        int n = in.count;
+        int clusterSize = in.clusterSize;
+
+        for (int i = 0; i < n - 1; i++)
+        {
+            if ((i + 1) % clusterSize == 0)
+            {
+                continue;
+            }
+
+            FixedConstraintSettings cs = new FixedConstraintSettings();
+
+            cs.setSpace(EConstraintSpace.LocalToBodyCom);
+            FixedConstraint c = (FixedConstraint) bodies.createConstraint(cs, bodyIds[i], bodyIds[i + 1]);
+
+            if (c != null)
+            {
+                system.addConstraint(c);
+                constraints.add(c);
+            }
+        }
+    }
+
+
+    private static Bake stepBakeWorld(PhysicsSystem system, BodyInterface bodies, TempAllocator allocator, JobSystem jobs,
+        int[] bodyIds, float[] releaseTime, boolean[] dynamic, BakeInput in)
+    {
+        int n = in.count;
+        int totalSteps = Math.max(2, Math.round(in.duration * SAMPLE_HZ));
+        int subSteps = Math.max(1, Math.round((1F / SAMPLE_HZ) / FIXED_DT));
+        float[] data = new float[totalSteps * n * FLOATS_PER_SHARD];
+        RVec3 pos = new RVec3();
+        Quat rot = new Quat();
+        int lastMovingStep = 0;
+
+        for (int step = 0; step < totalSteps; step++)
+        {
+            float simTime = step / SAMPLE_HZ;
+            boolean anyActive = false;
+
+            for (int i = 0; i < n; i++)
+            {
+                if (!dynamic[i])
+                {
+                    boolean byWave = in.wave && simTime >= releaseTime[i];
+                    boolean byBlast = in.support && in.explosionStrength > 0F
+                        && dist(in.cx[i], in.cy[i], in.cz[i], in.pointX, in.pointY, in.pointZ) <= in.explosionRadius;
+                    boolean unsupported = in.support && in.cy[i] > in.groundY + 0.35F && simTime > 0.05F;
+
+                    if (byWave || byBlast || unsupported || (!in.wave && !in.support))
+                    {
+                        dynamic[i] = true;
+                        bodies.setObjectLayer(bodyIds[i], LAYER_MOVING);
+                        bodies.setMotionType(bodyIds[i], EMotionType.Dynamic, EActivation.Activate);
+                        applyLaunchVelocity(bodies, bodyIds[i], i, in);
+                        anyActive = true;
+                    }
+                }
+            }
+
+            if (step > 0)
+            {
+                for (int s = 0; s < subSteps; s++)
+                {
+                    system.update(FIXED_DT, 1, allocator, jobs);
+                }
+            }
+
+            int base = step * n * FLOATS_PER_SHARD;
+
+            for (int i = 0; i < n; i++)
+            {
+                bodies.getPositionAndRotation(bodyIds[i], pos, rot);
+                int o = base + i * FLOATS_PER_SHARD;
+
+                data[o] = (float) pos.xx();
+                data[o + 1] = (float) pos.yy();
+                data[o + 2] = (float) pos.zz();
+                data[o + 3] = rot.getX();
+                data[o + 4] = rot.getY();
+                data[o + 5] = rot.getZ();
+                data[o + 6] = rot.getW();
+
+                if (!anyActive)
+                {
+                    if (!dynamic[i])
+                    {
+                        anyActive = true;
+                    }
+                    else
+                    {
+                        Vec3 lv = bodies.getLinearVelocity(bodyIds[i]);
+                        Vec3 av = bodies.getAngularVelocity(bodyIds[i]);
+
+                        if (lv.lengthSq() > 0.01F || av.lengthSq() > 0.04F)
+                        {
+                            anyActive = true;
+                        }
+                    }
+                }
+            }
+
+            if (anyActive)
+            {
+                lastMovingStep = step;
+            }
+        }
+
+        int trimmedSteps = Math.min(totalSteps, Math.max(30, lastMovingStep + 10));
+        float[] trimmedData = trimmedSteps < totalSteps
+            ? Arrays.copyOf(data, trimmedSteps * n * FLOATS_PER_SHARD)
+            : data;
+
+        return new Bake(n, trimmedSteps, trimmedSteps / SAMPLE_HZ, trimmedData);
     }
 
 

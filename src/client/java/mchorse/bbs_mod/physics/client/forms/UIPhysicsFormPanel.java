@@ -51,25 +51,25 @@ public class UIPhysicsFormPanel extends UIFormPanel<Form>
     private final UIElement physicsTypeRow;
     private final UITrackpad destructionStrength;
     private final UIElement destructionStrengthRow;
-    private final UIButton formDestructionSubMode;
-    private final UIElement formDestructionSubModeRow;
-    private final UITrackpad formBreakStrength;
-    private final UIElement formBreakStrengthRow;
-    private final UITrackpad formShatterStrength;
-    private final UIElement formShatterStrengthRow;
-    private final UIButton formFractureStyle;
-    private final UITrackpad formPieceCount;
-    private final UIElement formPieceCountRow;
-    private final UIToggle formLimbSubShatter;
-    private final UITrackpad formShardMass;
-    private final UIElement formShardMassRow;
-    private final UITrackpad formShardFriction;
-    private final UITrackpad formShardRestitution;
-    private final UIElement formShardMaterialRow;
-    private final UIToggle formCustomInnerColor;
-    private final UIColor formInnerColor;
-    private final UITrackpad formDestructionAuthority;
-    private final UIElement formDestructionAuthorityRow;
+    private UIButton formDestructionSubMode;
+    private UIElement formDestructionSubModeRow;
+    private UITrackpad formBreakStrength;
+    private UIElement formBreakStrengthRow;
+    private UITrackpad formShatterStrength;
+    private UIElement formShatterStrengthRow;
+    private UIButton formFractureStyle;
+    private UITrackpad formPieceCount;
+    private UIElement formPieceCountRow;
+    private UIToggle formLimbSubShatter;
+    private UITrackpad formShardMass;
+    private UIElement formShardMassRow;
+    private UITrackpad formShardFriction;
+    private UITrackpad formShardRestitution;
+    private UIElement formShardMaterialRow;
+    private UIToggle formCustomInnerColor;
+    private UIColor formInnerColor;
+    private UITrackpad formDestructionAuthority;
+    private UIElement formDestructionAuthorityRow;
 
     /** Blender's "Bake to Keyframes": the recording becomes ordinary keys, see {@link PhysicsBake}. */
     private final UIButton bake;
@@ -135,43 +135,7 @@ public class UIPhysicsFormPanel extends UIFormPanel<Form>
         this.destructionStrength.tooltip(PhysicsKeys.DESTRUCTION_STRENGTH_TOOLTIP);
         this.destructionStrengthRow = UI.labelRow(PhysicsKeys.DESTRUCTION_STRENGTH, this.destructionStrength);
 
-        this.formDestructionSubMode = new UIButton(IKey.constant("Intact -> Shatter"), (b) -> this.openDestructionSubModeMenu());
-        this.formDestructionSubModeRow = UI.labelRow(IKey.constant("Sub-mode"), this.formDestructionSubMode);
-        this.formBreakStrength = new UITrackpad((v) -> this.editFormDestruction((c) -> c.withBreakStrength(v.floatValue())));
-        this.formBreakStrength.limit(0D, 1000D).increment(0.5D);
-        this.formBreakStrengthRow = UI.labelRow(IKey.constant("Break strength"), this.formBreakStrength);
-        this.formShatterStrength = new UITrackpad((v) -> this.editFormDestruction((c) -> c.withShatterStrength(v.floatValue())));
-        this.formShatterStrength.limit(0D, 1000D).increment(0.5D);
-        this.formShatterStrengthRow = UI.labelRow(IKey.constant("Shatter strength"), this.formShatterStrength);
-        this.formFractureStyle = new UIButton(IKey.constant("Style: Voronoi (Jagged)"), (b) -> this.openDestructionStyleMenu());
-        this.formPieceCount = new UITrackpad((v) -> this.editFormDestruction((c) -> c.withPieceCount(v.intValue())));
-        this.formPieceCount.limit(FormDestructionProperties.MIN_PIECES, FormDestructions.MAX_LIVE_BODIES, true).increment(4);
-        this.formPieceCountRow = UI.labelRow(IKey.constant("Pieces (<= 128)"), this.formPieceCount);
-        this.formLimbSubShatter = new UIToggle(IKey.constant("Sub-shatter limbs"), (b) -> this.editFormDestruction((c) -> c.withLimbSubShatter(b.getValue())));
-        this.formShardMass = new UITrackpad((v) -> this.editFormDestruction((c) -> c.withShardMass(v.floatValue())));
-        this.formShardMass.limit(0.05D, 1000D).increment(0.25D);
-        this.formShardMassRow = UI.labelRow(IKey.constant("Shard mass"), this.formShardMass);
-        this.formShardFriction = new UITrackpad((v) -> this.editFormDestruction((c) -> c.withShardFriction(v.floatValue())));
-        this.formShardFriction.limit(0D, 2D).increment(0.05D);
-        this.formShardRestitution = new UITrackpad((v) -> this.editFormDestruction((c) -> c.withShardRestitution(v.floatValue())));
-        this.formShardRestitution.limit(0D, 1D).increment(0.05D);
-        this.formShardMaterialRow = UI.row(this.formShardFriction, this.formShardRestitution);
-        this.formCustomInnerColor = new UIToggle(IKey.constant("Custom inner color"), (b) ->
-        {
-            if (!this.syncing && this.form != null)
-            {
-                this.form.vfxDestruction().customInnerColor.set(b.getValue());
-            }
-        });
-        this.formInnerColor = new UIColor((c) ->
-        {
-            if (!this.syncing && this.form != null)
-            {
-                this.form.vfxDestruction().innerColor.set(Color.rgb(c));
-            }
-        });
-        this.formDestructionAuthority = PhysicsFields.authority(this::setAuthority);
-        this.formDestructionAuthorityRow = UI.labelRow(PhysicsKeys.AUTHORITY, this.formDestructionAuthority);
+        this.initFormDestructionControls();
         this.bake = new UIButton(PhysicsKeys.BAKE, (b) -> this.confirmBake());
         this.bake.tooltip(PhysicsKeys.BAKE_TOOLTIP);
 
@@ -285,6 +249,48 @@ public class UIPhysicsFormPanel extends UIFormPanel<Form>
         this.chainAuthorityRow = UI.labelRow(PhysicsKeys.AUTHORITY, this.chainAuthority);
         this.chainBones = new UIChainSection(() -> this.options.resize());
 
+    }
+
+
+    private void initFormDestructionControls()
+    {
+        this.formDestructionSubMode = new UIButton(IKey.constant("Intact -> Shatter"), (b) -> this.openDestructionSubModeMenu());
+        this.formDestructionSubModeRow = UI.labelRow(IKey.constant("Sub-mode"), this.formDestructionSubMode);
+        this.formBreakStrength = new UITrackpad((v) -> this.editFormDestruction((c) -> c.withBreakStrength(v.floatValue())));
+        this.formBreakStrength.limit(0D, 1000D).increment(0.5D);
+        this.formBreakStrengthRow = UI.labelRow(IKey.constant("Break strength"), this.formBreakStrength);
+        this.formShatterStrength = new UITrackpad((v) -> this.editFormDestruction((c) -> c.withShatterStrength(v.floatValue())));
+        this.formShatterStrength.limit(0D, 1000D).increment(0.5D);
+        this.formShatterStrengthRow = UI.labelRow(IKey.constant("Shatter strength"), this.formShatterStrength);
+        this.formFractureStyle = new UIButton(IKey.constant("Style: Voronoi (Jagged)"), (b) -> this.openDestructionStyleMenu());
+        this.formPieceCount = new UITrackpad((v) -> this.editFormDestruction((c) -> c.withPieceCount(v.intValue())));
+        this.formPieceCount.limit(FormDestructionProperties.MIN_PIECES, FormDestructions.MAX_LIVE_BODIES, true).increment(4);
+        this.formPieceCountRow = UI.labelRow(IKey.constant("Pieces (<= 128)"), this.formPieceCount);
+        this.formLimbSubShatter = new UIToggle(IKey.constant("Sub-shatter limbs"), (b) -> this.editFormDestruction((c) -> c.withLimbSubShatter(b.getValue())));
+        this.formShardMass = new UITrackpad((v) -> this.editFormDestruction((c) -> c.withShardMass(v.floatValue())));
+        this.formShardMass.limit(0.05D, 1000D).increment(0.25D);
+        this.formShardMassRow = UI.labelRow(IKey.constant("Shard mass"), this.formShardMass);
+        this.formShardFriction = new UITrackpad((v) -> this.editFormDestruction((c) -> c.withShardFriction(v.floatValue())));
+        this.formShardFriction.limit(0D, 2D).increment(0.05D);
+        this.formShardRestitution = new UITrackpad((v) -> this.editFormDestruction((c) -> c.withShardRestitution(v.floatValue())));
+        this.formShardRestitution.limit(0D, 1D).increment(0.05D);
+        this.formShardMaterialRow = UI.row(this.formShardFriction, this.formShardRestitution);
+        this.formCustomInnerColor = new UIToggle(IKey.constant("Custom inner color"), (b) ->
+        {
+            if (!this.syncing && this.form != null)
+            {
+                this.form.vfxDestruction().customInnerColor.set(b.getValue());
+            }
+        });
+        this.formInnerColor = new UIColor((c) ->
+        {
+            if (!this.syncing && this.form != null)
+            {
+                this.form.vfxDestruction().innerColor.set(Color.rgb(c));
+            }
+        });
+        this.formDestructionAuthority = PhysicsFields.authority(this::setAuthority);
+        this.formDestructionAuthorityRow = UI.labelRow(PhysicsKeys.AUTHORITY, this.formDestructionAuthority);
     }
 
     /* Editing */

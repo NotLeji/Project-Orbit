@@ -5,7 +5,6 @@ import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.film.ProjectMatrices;
 import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.FormUtilsClient;
-import mchorse.bbs_mod.forms.renderers.FormRenderer;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
@@ -1170,9 +1169,7 @@ public class ProjectScene implements AutoCloseable
 
         try
         {
-            FormRenderer renderer = FormUtilsClient.getRenderer(root);
-
-            return renderer == null ? new MatrixCache() : renderer.collectMatrices(entity, 1F);
+            return FormUtilsClient.collectMatrices(root, entity, 1F);
         }
         finally
         {

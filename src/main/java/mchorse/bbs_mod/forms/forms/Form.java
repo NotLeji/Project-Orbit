@@ -250,40 +250,7 @@ public abstract class Form extends ValueGroup implements IPhysicsForm, ISmearHol
         this.add(this.vfxSmearProps);
         this.vfxDestruction = new FormDestructionProperties("vfx_destruction");
         this.add(this.vfxDestruction);
-        this.vfxDestructionAmount = new ValueFloat("vfx_destruction:destruction", 0F, 0F, 1F)
-        {
-            @Override
-            public boolean isVisible()
-            {
-                return super.isVisible()
-                    && FormDestructionProperties.supportsFormDestruction(Form.this)
-                    && Form.this.vfxDestruction.enabled.get();
-            }
-
-            @Override
-            public Float get()
-            {
-                return Form.this.vfxDestruction.destruction.get();
-            }
-
-            @Override
-            public void set(Float value, int flag)
-            {
-                Form.this.vfxDestruction.destruction.set(value, flag);
-            }
-
-            @Override
-            public Float getRuntimeValue()
-            {
-                return Form.this.vfxDestruction.destruction.getRuntimeValue();
-            }
-
-            @Override
-            public void setRuntimeValue(Float value)
-            {
-                Form.this.vfxDestruction.destruction.setRuntimeValue(value);
-            }
-        };
+        this.vfxDestructionAmount = this.createVfxDestructionTrack();
         this.vfxDestructionAmount.slider();
         this.add(this.vfxDestructionAmount);
         this.add(new ValueFloat("follow_offset", 0F, -1F, 1F)
@@ -322,6 +289,45 @@ public abstract class Form extends ValueGroup implements IPhysicsForm, ISmearHol
             this.bodyKnobs[knob.ordinal()] = value;
             this.add(value);
         }
+    }
+
+
+    private ValueFloat createVfxDestructionTrack()
+    {
+        return new ValueFloat("vfx_destruction:destruction", 0F, 0F, 1F)
+        {
+            @Override
+            public boolean isVisible()
+            {
+                return super.isVisible()
+                    && FormDestructionProperties.supportsFormDestruction(Form.this)
+                    && Form.this.vfxDestruction.enabled.get();
+            }
+
+            @Override
+            public Float get()
+            {
+                return Form.this.vfxDestruction.destruction.get();
+            }
+
+            @Override
+            public void set(Float value, int flag)
+            {
+                Form.this.vfxDestruction.destruction.set(value, flag);
+            }
+
+            @Override
+            public Float getRuntimeValue()
+            {
+                return Form.this.vfxDestruction.destruction.getRuntimeValue();
+            }
+
+            @Override
+            public void setRuntimeValue(Float value)
+            {
+                Form.this.vfxDestruction.destruction.setRuntimeValue(value);
+            }
+        };
     }
 
     /** Apply the global overlay counts to existing forms as well as newly created ones. */

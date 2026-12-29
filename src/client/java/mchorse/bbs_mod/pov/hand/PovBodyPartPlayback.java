@@ -8,7 +8,6 @@ import mchorse.bbs_mod.forms.entities.StubEntity;
 import mchorse.bbs_mod.forms.forms.BodyPart;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.FormRenderType;
-import mchorse.bbs_mod.forms.renderers.FormRenderer;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCacheEntry;
@@ -160,14 +159,7 @@ public class PovBodyPartPlayback
 
     private static void captureSubMatrices(String prefix, Form form, IEntity entity, MatrixStack stack, float transition)
     {
-        FormRenderer renderer = FormUtilsClient.getRenderer(form);
-
-        if (renderer == null)
-        {
-            return;
-        }
-
-        MatrixCache subMatrices = renderer.collectMatrices(entity, transition);
+        MatrixCache subMatrices = FormUtilsClient.collectMatrices(form, entity, transition);
         Matrix4f base = stack.peek().getPositionMatrix();
 
         for (Map.Entry<String, MatrixCacheEntry> entry : subMatrices.entrySet())

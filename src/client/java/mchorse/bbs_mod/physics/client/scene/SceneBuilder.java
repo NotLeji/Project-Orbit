@@ -262,25 +262,7 @@ final class SceneBuilder
                 }
             }
 
-            this.buildRagdollRigs(ragdolls, pieces, bones, matrices, actorWorld, actorGroup, rigs);
-
-            if (matrices != null)
-            {
-                this.buildFormRigs(entity, root, matrices, actorWorld, rigs);
-            }
-
-            /* After the kinematic bones, like the ragdolls: a strand hangs off the bone above it, and
-             * that bone is usually one the animation kept. */
-            for (ClaimedChain claim : chains)
-            {
-                BoneChainRig chain = BoneChainRig.build(this.world, claim.form(), claim.formPath(), claim.claimed(),
-                    bones, matrices, actorWorld, this.scene, actorGroup);
-
-                if (chain != null)
-                {
-                    rigs.add(chain);
-                }
-            }
+            this.buildSecondaryRigs(entity, root, bones, ragdolls, pieces, chains, matrices, actorWorld, actorGroup, rigs);
 
             if (rigs.isEmpty())
             {
@@ -317,6 +299,32 @@ final class SceneBuilder
             }
 
             throw e;
+        }
+    }
+
+
+    private void buildSecondaryRigs(IEntity entity, Form root, BoneRig bones, List<ClaimedRagdoll> ragdolls,
+        List<CollisionCollector.Piece> pieces, List<ClaimedChain> chains, MatrixCache matrices,
+        Matrix4f actorWorld, ActorCollisionGroup actorGroup, List<SceneRig> rigs)
+    {
+        this.buildRagdollRigs(ragdolls, pieces, bones, matrices, actorWorld, actorGroup, rigs);
+
+        if (matrices != null)
+        {
+            this.buildFormRigs(entity, root, matrices, actorWorld, rigs);
+        }
+
+        /* After the kinematic bones, like the ragdolls: a strand hangs off the bone above it, and
+         * that bone is usually one the animation kept. */
+        for (ClaimedChain claim : chains)
+        {
+            BoneChainRig chain = BoneChainRig.build(this.world, claim.form(), claim.formPath(), claim.claimed(),
+                bones, matrices, actorWorld, this.scene, actorGroup);
+
+            if (chain != null)
+            {
+                rigs.add(chain);
+            }
         }
     }
 

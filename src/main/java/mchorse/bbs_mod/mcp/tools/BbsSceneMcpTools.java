@@ -796,99 +796,17 @@ public class BbsSceneMcpTools
 
         if ("set_ragdoll".equals(action))
         {
-            if (!(form instanceof ModelForm))
-            {
-                throw new IllegalArgumentException("set_ragdoll requires a ModelForm");
-            }
-
-            FormRagdoll cur = FormRagdolls.get(form);
-            Set<String> excluded = args.has("excluded") && args.get("excluded").isJsonArray()
-                ? toStringSet(args.getAsJsonArray("excluded"))
-                : cur.excluded();
-            FormRagdoll updated = new FormRagdoll(
-                BbsAnimationMcpTools.optionalBool(args, "enabled", true),
-                excluded,
-                cur.joints(),
-                optFloat(args, "mass", cur.mass()),
-                optFloat(args, "damping", cur.damping()),
-                optFloat(args, "friction", cur.friction()),
-                optFloat(args, "gravity", cur.gravity()),
-                BbsAnimationMcpTools.optionalBool(args, "selfCollide", cur.selfCollide()),
-                optFloat(args, "muscles", cur.muscles()),
-                optFloat(args, "muscleDamping", cur.muscleDamping())
-            );
-            FormRagdolls.set(form, updated);
-            McpToolHelpers.saveFilm(filmId, film);
-
-            return serializePhysicsForm(form);
+            return handlePhysicsSetRagdoll(filmId, film, form, args);
         }
 
         if ("set_chain".equals(action))
         {
-            if (!(form instanceof ModelForm))
-            {
-                throw new IllegalArgumentException("set_chain requires a ModelForm");
-            }
-
-            FormChain cur = FormChains.get(form);
-            Set<String> bones = args.has("bones") && args.get("bones").isJsonArray()
-                ? toStringSet(args.getAsJsonArray("bones"))
-                : cur.bones();
-            FormChain updated = new FormChain(
-                BbsAnimationMcpTools.optionalBool(args, "enabled", true),
-                bones,
-                optFloat(args, "stiffness", cur.stiffness()),
-                optFloat(args, "damping", cur.damping()),
-                optFloat(args, "gravity", cur.gravity()),
-                optFloat(args, "mass", cur.mass()),
-                BbsAnimationMcpTools.optionalBool(args, "selfCollision", cur.selfCollision()),
-                optFloat(args, "falloff", cur.falloff()),
-                optFloat(args, "bend", cur.bend())
-            );
-            FormChains.set(form, updated);
-            McpToolHelpers.saveFilm(filmId, film);
-
-            return serializePhysicsForm(form);
+            return handlePhysicsSetChain(filmId, film, form, args);
         }
 
         if ("set_destruction".equals(action))
         {
-            if (form instanceof DestructionBoxForm dbf)
-            {
-                applyDestructionBoxArgs(dbf, args);
-                McpToolHelpers.saveFilm(filmId, film);
-
-                return serializePhysicsForm(form);
-            }
-
-            if (form instanceof WindForm || form instanceof BeamForm || form instanceof DomeForm)
-            {
-                applyVfxPhysicsArgs(form, args);
-                McpToolHelpers.saveFilm(filmId, film);
-
-                return serializePhysicsForm(form);
-            }
-
-            if (form instanceof StructureForm && McpToolHelpers.hasArg(args, "strength")
-                && !McpToolHelpers.hasArg(args, "preset") && !McpToolHelpers.hasArg(args, "destruction"))
-            {
-                float strength = BbsAnimationMcpTools.requireFloat(args, "strength");
-
-                StructureDestruction.setStrength(form, strength);
-                McpToolHelpers.saveFilm(filmId, film);
-
-                return serializePhysicsForm(form);
-            }
-
-            if (!FormDestructionProperties.supportsFormDestruction(form))
-            {
-                throw new IllegalArgumentException("set_destruction requires a geometry or VFX form");
-            }
-
-            applyFormDestructionArgs(form, args);
-            McpToolHelpers.saveFilm(filmId, film);
-
-            return serializePhysicsForm(form);
+            return handlePhysicsSetDestruction(filmId, film, form, args);
         }
 
         if ("clear".equals(action))
@@ -1179,10 +1097,121 @@ public class BbsSceneMcpTools
     }
 
 
+    private static JsonObject handlePhysicsSetRagdoll(String filmId, Project film, Form form, JsonObject args)
+    {
+        if (!(form instanceof ModelForm))
+        {
+            throw new IllegalArgumentException("set_ragdoll requires a ModelForm");
+        }
+
+        FormRagdoll cur = FormRagdolls.get(form);
+        Set<String> excluded = args.has("excluded") && args.get("excluded").isJsonArray()
+            ? toStringSet(args.getAsJsonArray("excluded"))
+            : cur.excluded();
+        FormRagdoll updated = new FormRagdoll(
+            BbsAnimationMcpTools.optionalBool(args, "enabled", true),
+            excluded,
+            cur.joints(),
+            optFloat(args, "mass", cur.mass()),
+            optFloat(args, "damping", cur.damping()),
+            optFloat(args, "friction", cur.friction()),
+            optFloat(args, "gravity", cur.gravity()),
+            BbsAnimationMcpTools.optionalBool(args, "selfCollide", cur.selfCollide()),
+            optFloat(args, "muscles", cur.muscles()),
+            optFloat(args, "muscleDamping", cur.muscleDamping())
+        );
+
+        FormRagdolls.set(form, updated);
+        McpToolHelpers.saveFilm(filmId, film);
+
+        return serializePhysicsForm(form);
+    }
+
+
+    private static JsonObject handlePhysicsSetChain(String filmId, Project film, Form form, JsonObject args)
+    {
+        if (!(form instanceof ModelForm))
+        {
+            throw new IllegalArgumentException("set_chain requires a ModelForm");
+        }
+
+        FormChain cur = FormChains.get(form);
+        Set<String> bones = args.has("bones") && args.get("bones").isJsonArray()
+            ? toStringSet(args.getAsJsonArray("bones"))
+            : cur.bones();
+        FormChain updated = new FormChain(
+            BbsAnimationMcpTools.optionalBool(args, "enabled", true),
+            bones,
+            optFloat(args, "stiffness", cur.stiffness()),
+            optFloat(args, "damping", cur.damping()),
+            optFloat(args, "gravity", cur.gravity()),
+            optFloat(args, "mass", cur.mass()),
+            BbsAnimationMcpTools.optionalBool(args, "selfCollision", cur.selfCollision()),
+            optFloat(args, "falloff", cur.falloff()),
+            optFloat(args, "bend", cur.bend())
+        );
+
+        FormChains.set(form, updated);
+        McpToolHelpers.saveFilm(filmId, film);
+
+        return serializePhysicsForm(form);
+    }
+
+
+    private static JsonObject handlePhysicsSetDestruction(String filmId, Project film, Form form, JsonObject args)
+    {
+        if (form instanceof DestructionBoxForm dbf)
+        {
+            applyDestructionBoxArgs(dbf, args);
+            McpToolHelpers.saveFilm(filmId, film);
+
+            return serializePhysicsForm(form);
+        }
+
+        if (form instanceof WindForm || form instanceof BeamForm || form instanceof DomeForm)
+        {
+            applyVfxPhysicsArgs(form, args);
+            McpToolHelpers.saveFilm(filmId, film);
+
+            return serializePhysicsForm(form);
+        }
+
+        if (form instanceof StructureForm && McpToolHelpers.hasArg(args, "strength")
+            && !McpToolHelpers.hasArg(args, "preset") && !McpToolHelpers.hasArg(args, "destruction"))
+        {
+            float strength = BbsAnimationMcpTools.requireFloat(args, "strength");
+
+            StructureDestruction.setStrength(form, strength);
+            McpToolHelpers.saveFilm(filmId, film);
+
+            return serializePhysicsForm(form);
+        }
+
+        if (!FormDestructionProperties.supportsFormDestruction(form))
+        {
+            throw new IllegalArgumentException("set_destruction requires a geometry or VFX form");
+        }
+
+        applyFormDestructionArgs(form, args);
+        McpToolHelpers.saveFilm(filmId, film);
+
+        return serializePhysicsForm(form);
+    }
+
+
     private static void applyFormDestructionArgs(Form form, JsonObject args)
     {
-        FormDestructionProperties fd = form.vfxDestruction();
+        applyVfxDestructionProps(form.vfxDestruction(), args);
 
+        if (!(form instanceof StructureForm))
+        {
+            applyLiveDestructionConfig(form, args);
+        }
+    }
+
+
+    private static void applyVfxDestructionProps(FormDestructionProperties fd, JsonObject args)
+    {
         if (McpToolHelpers.hasArg(args, "preset"))
         {
             JsonElement pe = args.get("preset");
@@ -1292,59 +1321,60 @@ public class BbsSceneMcpTools
         {
             fd.shatterParticleCount.set(args.get("shatterParticleCount").getAsInt());
         }
+    }
 
-        if (McpToolHelpers.hasArg(args, "physicsDestruction") && !(form instanceof StructureForm))
+
+    private static void applyLiveDestructionConfig(Form form, JsonObject args)
+    {
+        if (McpToolHelpers.hasArg(args, "physicsDestruction"))
         {
             boolean enable = args.get("physicsDestruction").getAsBoolean();
 
             PhysicsForms.setType(form, enable ? PhysicsType.DESTRUCTION : PhysicsType.NONE);
         }
 
-        if (!(form instanceof StructureForm))
+        FormDestructionConfig cfg = FormDestructions.get(form);
+        boolean changed = false;
+
+        if (McpToolHelpers.hasArg(args, "subMode"))
         {
-            FormDestructionConfig cfg = FormDestructions.get(form);
-            boolean changed = false;
+            cfg = cfg.withSubMode(FormDestructionConfig.SubMode.fromId(args.get("subMode").getAsString()));
+            changed = true;
+        }
 
-            if (McpToolHelpers.hasArg(args, "subMode"))
-            {
-                cfg = cfg.withSubMode(FormDestructionConfig.SubMode.fromId(args.get("subMode").getAsString()));
-                changed = true;
-            }
+        if (McpToolHelpers.hasArg(args, "breakStrength"))
+        {
+            cfg = cfg.withBreakStrength(args.get("breakStrength").getAsFloat());
+            changed = true;
+        }
 
-            if (McpToolHelpers.hasArg(args, "breakStrength"))
-            {
-                cfg = cfg.withBreakStrength(args.get("breakStrength").getAsFloat());
-                changed = true;
-            }
+        if (McpToolHelpers.hasArg(args, "shatterStrength"))
+        {
+            cfg = cfg.withShatterStrength(args.get("shatterStrength").getAsFloat());
+            changed = true;
+        }
 
-            if (McpToolHelpers.hasArg(args, "shatterStrength"))
-            {
-                cfg = cfg.withShatterStrength(args.get("shatterStrength").getAsFloat());
-                changed = true;
-            }
+        if (McpToolHelpers.hasArg(args, "fractureStyle"))
+        {
+            cfg = cfg.withFractureStyle(args.get("fractureStyle").getAsInt());
+            changed = true;
+        }
 
-            if (McpToolHelpers.hasArg(args, "fractureStyle"))
-            {
-                cfg = cfg.withFractureStyle(args.get("fractureStyle").getAsInt());
-                changed = true;
-            }
+        if (McpToolHelpers.hasArg(args, "pieceCount"))
+        {
+            cfg = cfg.withPieceCount(args.get("pieceCount").getAsInt());
+            changed = true;
+        }
 
-            if (McpToolHelpers.hasArg(args, "pieceCount"))
-            {
-                cfg = cfg.withPieceCount(args.get("pieceCount").getAsInt());
-                changed = true;
-            }
+        if (McpToolHelpers.hasArg(args, "limbSubShatter"))
+        {
+            cfg = cfg.withLimbSubShatter(args.get("limbSubShatter").getAsBoolean());
+            changed = true;
+        }
 
-            if (McpToolHelpers.hasArg(args, "limbSubShatter"))
-            {
-                cfg = cfg.withLimbSubShatter(args.get("limbSubShatter").getAsBoolean());
-                changed = true;
-            }
-
-            if (changed)
-            {
-                FormDestructions.set(form, cfg);
-            }
+        if (changed)
+        {
+            FormDestructions.set(form, cfg);
         }
     }
 

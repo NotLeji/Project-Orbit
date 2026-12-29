@@ -8,6 +8,7 @@ import mchorse.bbs_mod.forms.forms.BlockForm;
 import mchorse.bbs_mod.forms.forms.CensorForm;
 import mchorse.bbs_mod.forms.forms.ExtrudedForm;
 import mchorse.bbs_mod.cubic.IBoneHierarchy;
+import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.FramebufferForm;
 import mchorse.bbs_mod.forms.forms.FxForm;
@@ -29,6 +30,7 @@ import mchorse.bbs_mod.forms.renderers.FormRenderer;
 import mchorse.bbs_mod.utils.profiler.BBSProfiler;
 import mchorse.bbs_mod.api.client.events.FormRenderEvents;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
+import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.forms.renderers.FramebufferFormRenderer;
 import mchorse.bbs_mod.forms.renderers.FxFormRenderer;
 import mchorse.bbs_mod.forms.renderers.ItemFormRenderer;
@@ -346,6 +348,16 @@ public class FormUtilsClient
         }
 
         return Collections.emptyList();
+    }
+
+    /**
+     * Collect bone matrices for {@code form}, returning an empty cache when no renderer is registered.
+     */
+    public static MatrixCache collectMatrices(Form form, IEntity entity, float transition)
+    {
+        FormRenderer renderer = getRenderer(form);
+
+        return renderer == null ? new MatrixCache() : renderer.collectMatrices(entity, transition);
     }
 
     public static interface IFormRendererFactory <T extends Form>

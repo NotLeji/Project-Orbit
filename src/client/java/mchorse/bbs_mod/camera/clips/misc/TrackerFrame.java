@@ -7,7 +7,6 @@ import mchorse.bbs_mod.film.ProjectMatrices;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.forms.renderers.FormRenderer;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.utils.MatrixUtils;
 import mchorse.bbs_mod.utils.Pair;
@@ -76,14 +75,7 @@ public class TrackerFrame
             return null;
         }
 
-        FormRenderer renderer = FormUtilsClient.getRenderer(form);
-
-        if (renderer == null)
-        {
-            return null;
-        }
-
-        MatrixCache map = renderer.collectMatrices(entity, transition);
+        MatrixCache map = FormUtilsClient.collectMatrices(form, entity, transition);
 
         if (!map.has(group))
         {

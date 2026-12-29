@@ -4,7 +4,6 @@ import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.film.AnchorRebase;
 import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.forms.FormUtilsClient;
-import mchorse.bbs_mod.forms.renderers.FormRenderer;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
 import mchorse.bbs_mod.ui.utils.UI;
@@ -94,14 +93,7 @@ public class UIAnchorKeyframeFactory extends UIKeyframeFactory<Anchor>
         }
 
         Form form = entity.getForm();
-        FormRenderer renderer = FormUtilsClient.getRenderer(form);
-
-        if (renderer == null)
-        {
-            return;
-        }
-
-        Set<String> attachments = renderer.collectMatrices(entity, 0F).keySet();
+        Set<String> attachments = FormUtilsClient.collectMatrices(form, entity, 0F).keySet();
 
         if (attachments.isEmpty())
         {

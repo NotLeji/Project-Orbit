@@ -14,7 +14,6 @@ import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.IPosedForm;
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.forms.forms.ModelForm;
-import mchorse.bbs_mod.forms.renderers.FormRenderer;
 import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCacheEntry;
@@ -700,14 +699,7 @@ public class UIAnimationStateEditor extends UIElement
         }
 
         Form root = FormUtils.getRoot(this.editor.form);
-        FormRenderer renderer = FormUtilsClient.getRenderer(root);
-
-        if (renderer == null)
-        {
-            return Matrices.EMPTY_4F;
-        }
-
-        MatrixCache map = renderer.collectMatrices(this.editor.renderer.getTargetEntity(), transition);
+        MatrixCache map = FormUtilsClient.collectMatrices(root, this.editor.renderer.getTargetEntity(), transition);
         MatrixCacheEntry entry = map.get(bone.a);
 
         if (entry == null)

@@ -41,38 +41,38 @@ public class UIDestructionFormPanel extends UIFormPanel<Form>
     private final UIToggle dustBurst;
     private final UITrackpad dustCount;
 
-    private final UITrackpad physDuration;
-    private final UITrackpad physGravity;
-    private final UITrackpad physFriction;
-    private final UITrackpad physBounciness;
-    private final UIToggle physGround;
-    private final UIToggle physWorld;
-    private final UITrackpad physWorldMargin;
-    private final UITrackpad physMaxBodies;
+    private UITrackpad physDuration;
+    private UITrackpad physGravity;
+    private UITrackpad physFriction;
+    private UITrackpad physBounciness;
+    private UIToggle physGround;
+    private UIToggle physWorld;
+    private UITrackpad physWorldMargin;
+    private UITrackpad physMaxBodies;
 
-    private final UIToggle explosionEnabled;
-    private final UITrackpad explosionStrength;
-    private final UITrackpad explosionRadius;
-    private final UITrackpad explosionCone;
+    private UIToggle explosionEnabled;
+    private UITrackpad explosionStrength;
+    private UITrackpad explosionRadius;
+    private UITrackpad explosionCone;
 
-    private final UIToggle waveEnabled;
-    private final UITrackpad waveTime;
-    private final UIToggle supportIntegrity;
-    private final UIToggle invertOrder;
-    private final UITrackpad clusterSize;
-    private final UITrackpad clusterStrength;
+    private UIToggle waveEnabled;
+    private UITrackpad waveTime;
+    private UIToggle supportIntegrity;
+    private UIToggle invertOrder;
+    private UITrackpad clusterSize;
+    private UITrackpad clusterStrength;
 
-    private final UITrackpad dirYaw;
-    private final UITrackpad dirPitch;
-    private final UITrackpad dirStrength;
-    private final UITrackpad radialStrength;
-    private final UITrackpad randomAmount;
-    private final UITrackpad seed;
-    private final UITrackpad rotationAmount;
+    private UITrackpad dirYaw;
+    private UITrackpad dirPitch;
+    private UITrackpad dirStrength;
+    private UITrackpad radialStrength;
+    private UITrackpad randomAmount;
+    private UITrackpad seed;
+    private UITrackpad rotationAmount;
 
-    private final UITrackpad pointStrength;
-    private final UITrackpad stagger;
-    private final UIToggle pointAway;
+    private UITrackpad pointStrength;
+    private UITrackpad stagger;
+    private UIToggle pointAway;
 
     private UISection essentialsSection;
     private UISection fractureSection;
@@ -210,6 +210,13 @@ public class UIDestructionFormPanel extends UIFormPanel<Form>
         });
         this.dustCount.limit(1, 32, true).increment(1);
 
+        this.initPhysicsBakeControls();
+        this.initSections();
+    }
+
+
+    private void initPhysicsBakeControls()
+    {
         this.physDuration = new UITrackpad((v) -> this.setFloat((p) -> p.physDuration.set(v.floatValue())));
         this.physDuration.limit(0.5F, 60F).values(0.2F);
         this.physGravity = new UITrackpad((v) -> this.setFloat((p) -> p.physGravity.set(v.floatValue())));
@@ -261,8 +268,6 @@ public class UIDestructionFormPanel extends UIFormPanel<Form>
         this.stagger = new UITrackpad((v) -> this.setFloat((p) -> p.stagger.set(v.floatValue())));
         this.stagger.limit(0F, 1F).values(0.05F);
         this.pointAway = new UIToggle(IKey.constant("Away from point"), (b) -> this.setFloat((p) -> p.pointAway.set(b.getValue())));
-
-        this.initSections();
     }
 
 

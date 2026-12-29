@@ -302,153 +302,14 @@ public final class FormMeshCapture
 
         outBoneMatrices.put(group.id, mat);
 
-        Vector3f p = new Vector3f();
-        Vector3f n = new Vector3f();
-
         for (ModelCube cube : group.cubes)
         {
-            String material = cube.material == null ? "" : cube.material;
-
-            if (isMaterialHidden(form, material))
-            {
-                continue;
-            }
-
-            Link tex = resolveMaterialTexture(form, instance, material, baseTex);
-            int argb = resolveMaterialColor(form, material, formColor, group.color);
-            FormMeshSnapshot.LayerKind kind = (argb >>> 24) < 250 ? FormMeshSnapshot.LayerKind.TRANSLUCENT : FormMeshSnapshot.LayerKind.CUTOUT;
-            int batch = builder.batch(null, tex, kind, argb);
-            int avgRgb = sampleLinkAverageRgb(tex, argb);
-
-            Matrix4f cubeMat = mat;
-            Matrix3f cubeNMat = nMat;
-
-            if (cube.rotate.x != 0F || cube.rotate.y != 0F || cube.rotate.z != 0F)
-            {
-                cubeMat = new Matrix4f(mat)
-                    .translate(cube.pivot.x / 16F, cube.pivot.y / 16F, cube.pivot.z / 16F)
-                    .rotateZ(MathUtils.toRad(cube.rotate.z))
-                    .rotateY(MathUtils.toRad(cube.rotate.y))
-                    .rotateX(MathUtils.toRad(cube.rotate.x))
-                    .translate(-cube.pivot.x / 16F, -cube.pivot.y / 16F, -cube.pivot.z / 16F);
-                cubeNMat = new Matrix3f(cubeMat).invert().transpose();
-            }
-
-            for (ModelQuad quad : cube.quads)
-            {
-                if (quad.vertices.size() < 3)
-                {
-                    continue;
-                }
-
-                float[] xs = new float[quad.vertices.size()];
-                float[] ys = new float[quad.vertices.size()];
-                float[] zs = new float[quad.vertices.size()];
-                float[] us = new float[quad.vertices.size()];
-                float[] vs = new float[quad.vertices.size()];
-
-                n.set(quad.normal.x, quad.normal.y, quad.normal.z);
-                cubeNMat.transform(n);
-
-                if (n.lengthSquared() > 1e-6F)
-                {
-                    n.normalize();
-                }
-
-                for (int i = 0; i < quad.vertices.size(); i++)
-                {
-                    ModelVertex v = quad.vertices.get(i);
-
-                    p.set(v.vertex.x, v.vertex.y, v.vertex.z);
-                    cubeMat.transformPosition(p);
-                    xs[i] = p.x;
-                    ys[i] = p.y;
-                    zs[i] = p.z;
-                    us[i] = v.uv.x;
-                    vs[i] = v.uv.y;
-                }
-
-                for (int k = 1; k < quad.vertices.size() - 1; k++)
-                {
-                    builder.addTriangle(
-                        xs[0], ys[0], zs[0], xs[k], ys[k], zs[k], xs[k + 1], ys[k + 1], zs[k + 1],
-                        n.x, n.y, n.z, n.x, n.y, n.z, n.x, n.y, n.z,
-                        us[0], vs[0], us[k], vs[k], us[k + 1], vs[k + 1],
-                        argb, batch, boneId, avgRgb
-                    );
-                }
-            }
+            extractCubicCube(form, instance, group, cube, mat, nMat, baseTex, formColor, boneId, builder);
         }
 
         for (ModelMesh mesh : group.meshes)
         {
-            String material = mesh.material == null ? "" : mesh.material;
-
-            if (isMaterialHidden(form, material))
-            {
-                continue;
-            }
-
-            Link tex = resolveMaterialTexture(form, instance, material, baseTex);
-            int argb = resolveMaterialColor(form, material, formColor, group.color);
-            FormMeshSnapshot.LayerKind kind = mesh.translucent || mesh.alpha < 0.99F || (argb >>> 24) < 250
-                ? FormMeshSnapshot.LayerKind.TRANSLUCENT
-                : FormMeshSnapshot.LayerKind.CUTOUT;
-            int batch = builder.batch(null, tex, kind, argb);
-            int avgRgb = sampleLinkAverageRgb(tex, argb);
-            ModelData data = mesh.baseData;
-
-            if (data == null || data.vertices.size() < 3)
-            {
-                continue;
-            }
-
-            Matrix4f meshMat = new Matrix4f(mat);
-
-            if (mesh.rotate.x != 0F || mesh.rotate.y != 0F || mesh.rotate.z != 0F)
-            {
-                meshMat.translate(mesh.origin.x / 16F, mesh.origin.y / 16F, mesh.origin.z / 16F)
-                    .rotateZ(MathUtils.toRad(mesh.rotate.z))
-                    .rotateY(MathUtils.toRad(mesh.rotate.y))
-                    .rotateX(MathUtils.toRad(mesh.rotate.x))
-                    .translate(-mesh.origin.x / 16F, -mesh.origin.y / 16F, -mesh.origin.z / 16F);
-            }
-
-            Matrix3f meshNMat = new Matrix3f(meshMat).invert().transpose();
-            float invTexW = 1F / Math.max(1, cubic.textureWidth);
-            float invTexH = 1F / Math.max(1, cubic.textureHeight);
-            int triCount = data.vertices.size() / 3;
-
-            for (int t = 0; t < triCount; t++)
-            {
-                int i0 = t * 3;
-                int i1 = i0 + 1;
-                int i2 = i0 + 2;
-                Vector3f v0 = meshMat.transformPosition(new Vector3f(data.vertices.get(i0)).div(16F));
-                Vector3f v1 = meshMat.transformPosition(new Vector3f(data.vertices.get(i1)).div(16F));
-                Vector3f v2 = meshMat.transformPosition(new Vector3f(data.vertices.get(i2)).div(16F));
-                Vector3f n0 = i0 < data.normals.size() ? meshNMat.transform(new Vector3f(data.normals.get(i0))) : new Vector3f(0F, 1F, 0F);
-                Vector3f n1 = i1 < data.normals.size() ? meshNMat.transform(new Vector3f(data.normals.get(i1))) : n0;
-                Vector3f n2 = i2 < data.normals.size() ? meshNMat.transform(new Vector3f(data.normals.get(i2))) : n0;
-
-                if (n0.lengthSquared() > 1e-6F) n0.normalize();
-                if (n1.lengthSquared() > 1e-6F) n1.normalize();
-                if (n2.lengthSquared() > 1e-6F) n2.normalize();
-
-                float u0 = (i0 < data.uvs.size() ? data.uvs.get(i0).x : 0F) * invTexW;
-                float vv0 = (i0 < data.uvs.size() ? data.uvs.get(i0).y : 0F) * invTexH;
-                float u1 = (i1 < data.uvs.size() ? data.uvs.get(i1).x : 0F) * invTexW;
-                float vv1 = (i1 < data.uvs.size() ? data.uvs.get(i1).y : 0F) * invTexH;
-                float u2 = (i2 < data.uvs.size() ? data.uvs.get(i2).x : 0F) * invTexW;
-                float vv2 = (i2 < data.uvs.size() ? data.uvs.get(i2).y : 0F) * invTexH;
-
-                builder.addTriangle(
-                    v0.x, v0.y, v0.z, v1.x, v1.y, v1.z, v2.x, v2.y, v2.z,
-                    n0.x, n0.y, n0.z, n1.x, n1.y, n1.z, n2.x, n2.y, n2.z,
-                    u0, vv0, u1, vv1, u2, vv2,
-                    argb, batch, boneId, avgRgb
-                );
-            }
+            extractCubicMesh(form, instance, cubic, group, mesh, mat, baseTex, formColor, boneId, builder);
         }
 
         for (ModelGroup child : group.children)
@@ -457,6 +318,168 @@ public final class FormMeshCapture
         }
 
         stack.pop();
+    }
+
+
+    private static void extractCubicCube(ModelForm form, ModelInstance instance, ModelGroup group, ModelCube cube,
+        Matrix4f mat, Matrix3f nMat, Link baseTex, Color formColor, int boneId, FormMeshSnapshot.Builder builder)
+    {
+        String material = cube.material == null ? "" : cube.material;
+
+        if (isMaterialHidden(form, material))
+        {
+            return;
+        }
+
+        Link tex = resolveMaterialTexture(form, instance, material, baseTex);
+        int argb = resolveMaterialColor(form, material, formColor, group.color);
+        FormMeshSnapshot.LayerKind kind = (argb >>> 24) < 250 ? FormMeshSnapshot.LayerKind.TRANSLUCENT : FormMeshSnapshot.LayerKind.CUTOUT;
+        int batch = builder.batch(null, tex, kind, argb);
+        int avgRgb = sampleLinkAverageRgb(tex, argb);
+        Matrix4f cubeMat = mat;
+        Matrix3f cubeNMat = nMat;
+        Vector3f p = new Vector3f();
+        Vector3f n = new Vector3f();
+
+        if (cube.rotate.x != 0F || cube.rotate.y != 0F || cube.rotate.z != 0F)
+        {
+            cubeMat = new Matrix4f(mat)
+                .translate(cube.pivot.x / 16F, cube.pivot.y / 16F, cube.pivot.z / 16F)
+                .rotateZ(MathUtils.toRad(cube.rotate.z))
+                .rotateY(MathUtils.toRad(cube.rotate.y))
+                .rotateX(MathUtils.toRad(cube.rotate.x))
+                .translate(-cube.pivot.x / 16F, -cube.pivot.y / 16F, -cube.pivot.z / 16F);
+            cubeNMat = new Matrix3f(cubeMat).invert().transpose();
+        }
+
+        for (ModelQuad quad : cube.quads)
+        {
+            if (quad.vertices.size() < 3)
+            {
+                continue;
+            }
+
+            float[] xs = new float[quad.vertices.size()];
+            float[] ys = new float[quad.vertices.size()];
+            float[] zs = new float[quad.vertices.size()];
+            float[] us = new float[quad.vertices.size()];
+            float[] vs = new float[quad.vertices.size()];
+
+            n.set(quad.normal.x, quad.normal.y, quad.normal.z);
+            cubeNMat.transform(n);
+
+            if (n.lengthSquared() > 1e-6F)
+            {
+                n.normalize();
+            }
+
+            for (int i = 0; i < quad.vertices.size(); i++)
+            {
+                ModelVertex v = quad.vertices.get(i);
+
+                p.set(v.vertex.x, v.vertex.y, v.vertex.z);
+                cubeMat.transformPosition(p);
+                xs[i] = p.x;
+                ys[i] = p.y;
+                zs[i] = p.z;
+                us[i] = v.uv.x;
+                vs[i] = v.uv.y;
+            }
+
+            for (int k = 1; k < quad.vertices.size() - 1; k++)
+            {
+                builder.addTriangle(
+                    xs[0], ys[0], zs[0], xs[k], ys[k], zs[k], xs[k + 1], ys[k + 1], zs[k + 1],
+                    n.x, n.y, n.z, n.x, n.y, n.z, n.x, n.y, n.z,
+                    us[0], vs[0], us[k], vs[k], us[k + 1], vs[k + 1],
+                    argb, batch, boneId, avgRgb
+                );
+            }
+        }
+    }
+
+
+    private static void extractCubicMesh(ModelForm form, ModelInstance instance, Model cubic, ModelGroup group, ModelMesh mesh,
+        Matrix4f mat, Link baseTex, Color formColor, int boneId, FormMeshSnapshot.Builder builder)
+    {
+        String material = mesh.material == null ? "" : mesh.material;
+
+        if (isMaterialHidden(form, material))
+        {
+            return;
+        }
+
+        ModelData data = mesh.baseData;
+
+        if (data == null || data.vertices.size() < 3)
+        {
+            return;
+        }
+
+        Link tex = resolveMaterialTexture(form, instance, material, baseTex);
+        int argb = resolveMaterialColor(form, material, formColor, group.color);
+        FormMeshSnapshot.LayerKind kind = mesh.translucent || mesh.alpha < 0.99F || (argb >>> 24) < 250
+            ? FormMeshSnapshot.LayerKind.TRANSLUCENT
+            : FormMeshSnapshot.LayerKind.CUTOUT;
+        int batch = builder.batch(null, tex, kind, argb);
+        int avgRgb = sampleLinkAverageRgb(tex, argb);
+        Matrix4f meshMat = new Matrix4f(mat);
+
+        if (mesh.rotate.x != 0F || mesh.rotate.y != 0F || mesh.rotate.z != 0F)
+        {
+            meshMat.translate(mesh.origin.x / 16F, mesh.origin.y / 16F, mesh.origin.z / 16F)
+                .rotateZ(MathUtils.toRad(mesh.rotate.z))
+                .rotateY(MathUtils.toRad(mesh.rotate.y))
+                .rotateX(MathUtils.toRad(mesh.rotate.x))
+                .translate(-mesh.origin.x / 16F, -mesh.origin.y / 16F, -mesh.origin.z / 16F);
+        }
+
+        Matrix3f meshNMat = new Matrix3f(meshMat).invert().transpose();
+        float invTexW = 1F / Math.max(1, cubic.textureWidth);
+        float invTexH = 1F / Math.max(1, cubic.textureHeight);
+        int triCount = data.vertices.size() / 3;
+
+        for (int t = 0; t < triCount; t++)
+        {
+            int i0 = t * 3;
+            int i1 = i0 + 1;
+            int i2 = i0 + 2;
+            Vector3f v0 = meshMat.transformPosition(new Vector3f(data.vertices.get(i0)).div(16F));
+            Vector3f v1 = meshMat.transformPosition(new Vector3f(data.vertices.get(i1)).div(16F));
+            Vector3f v2 = meshMat.transformPosition(new Vector3f(data.vertices.get(i2)).div(16F));
+            Vector3f n0 = i0 < data.normals.size() ? meshNMat.transform(new Vector3f(data.normals.get(i0))) : new Vector3f(0F, 1F, 0F);
+            Vector3f n1 = i1 < data.normals.size() ? meshNMat.transform(new Vector3f(data.normals.get(i1))) : n0;
+            Vector3f n2 = i2 < data.normals.size() ? meshNMat.transform(new Vector3f(data.normals.get(i2))) : n0;
+
+            if (n0.lengthSquared() > 1e-6F)
+            {
+                n0.normalize();
+            }
+
+            if (n1.lengthSquared() > 1e-6F)
+            {
+                n1.normalize();
+            }
+
+            if (n2.lengthSquared() > 1e-6F)
+            {
+                n2.normalize();
+            }
+
+            float u0 = (i0 < data.uvs.size() ? data.uvs.get(i0).x : 0F) * invTexW;
+            float vv0 = (i0 < data.uvs.size() ? data.uvs.get(i0).y : 0F) * invTexH;
+            float u1 = (i1 < data.uvs.size() ? data.uvs.get(i1).x : 0F) * invTexW;
+            float vv1 = (i1 < data.uvs.size() ? data.uvs.get(i1).y : 0F) * invTexH;
+            float u2 = (i2 < data.uvs.size() ? data.uvs.get(i2).x : 0F) * invTexW;
+            float vv2 = (i2 < data.uvs.size() ? data.uvs.get(i2).y : 0F) * invTexH;
+
+            builder.addTriangle(
+                v0.x, v0.y, v0.z, v1.x, v1.y, v1.z, v2.x, v2.y, v2.z,
+                n0.x, n0.y, n0.z, n1.x, n1.y, n1.z, n2.x, n2.y, n2.z,
+                u0, vv0, u1, vv1, u2, vv2,
+                argb, batch, boneId, avgRgb
+            );
+        }
     }
 
 
