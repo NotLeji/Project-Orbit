@@ -9,6 +9,7 @@ import mchorse.bbs_mod.cubic.data.model.Model;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.FormUtilsClient;
+import mchorse.bbs_mod.forms.renderers.FormRenderer;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
@@ -565,7 +566,14 @@ public class UICollisionFormPanel extends UIFormPanel<Form> implements FormEdito
             path = StringUtils.combinePaths(path, this.slot);
         }
 
-        MatrixCacheEntry entry = FormUtilsClient.getRenderer(root).collectMatrices(entity, transition).get(path);
+        FormRenderer renderer = FormUtilsClient.getRenderer(root);
+
+        if (renderer == null)
+        {
+            return null;
+        }
+
+        MatrixCacheEntry entry = renderer.collectMatrices(entity, transition).get(path);
 
         if (entry == null || entry.matrix() == null)
         {
