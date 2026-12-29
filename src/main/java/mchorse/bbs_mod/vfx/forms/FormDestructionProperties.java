@@ -79,7 +79,7 @@ public class FormDestructionProperties extends ValueGroup
     public final ValueFloat physWorldMargin = new ValueFloat("phys_world_margin", 0F, 0F, 64F);
 
     public final ValueBoolean physExplosionEnabled = new ValueBoolean("phys_explosion_enabled", false);
-    public final ValueFloat physExplosionStrength = new ValueFloat("phys_explosion", 0F, 0F, Float.POSITIVE_INFINITY);
+    public final ValueFloat physExplosionStrength = new ValueFloat("phys_explosion", 10F, 0F, Float.POSITIVE_INFINITY);
     public final ValueFloat physExplosionRadius = new ValueFloat("phys_explosion_radius", 8F, 1F, Float.POSITIVE_INFINITY);
     public final ValueFloat physExplosionCone = new ValueFloat("phys_explosion_cone", 0F, 0F, 1F);
 
@@ -246,7 +246,7 @@ public class FormDestructionProperties extends ValueGroup
             && !this.pointMode.get()
             && this.physicsMode.get()
             && !this.physExplosionEnabled.get()
-            && this.physExplosionStrength.get() == 0F
+            && this.physExplosionStrength.get() == 10F
             && !this.physWave.get()
             && !this.physSupport.get()
             && this.physClusterSize.get() == 1
@@ -300,7 +300,7 @@ public class FormDestructionProperties extends ValueGroup
         this.dirStrength.set(0F);
         this.radialStrength.set(1.5F);
         this.physExplosionEnabled.set(false);
-        this.physExplosionStrength.set(0F);
+        this.physExplosionStrength.set(10F);
         this.physExplosionRadius.set(8F);
         this.physExplosionCone.set(0F);
         this.physWave.set(false);

@@ -95,6 +95,8 @@ public final class FormDestructionTest
         FormDestructionProperties props = form.vfxDestruction();
 
         assertTrue(props.isDefault(), "Default properties flagged default");
+        assertTrue(props.physExplosionStrength.get() == 10F, "Default explosion strength ready when toggled on");
+        assertTrue(props.effectiveExplosionStrength() == 0F, "Explosion effective strength 0 while disabled");
         assertTrue(!props.isWorthStoring(), "Default properties skipped on persist");
         assertTrue(!props.isVisible(), "Disabled properties hidden from timeline");
 
@@ -263,6 +265,9 @@ public final class FormDestructionTest
 
         assertTrue(limbs.size() == 3, "Limb style produces 3 bone shards: " + limbs.size());
         assertTrue(limbs.get(0).boneId() == 0 && limbs.get(1).boneId() == 1 && limbs.get(2).boneId() == 2, "Bone ids preserved");
+        assertTrue(!limbs.get(0).caps().isEmpty() && limbs.get(0).caps().get(0).y0() < 1.4F, "Head cap sits below head at neck");
+        assertTrue(!limbs.get(1).caps().isEmpty() && limbs.get(1).caps().get(0).y0() > 1.4F, "Body cap offset above top seam");
+        assertTrue(!limbs.get(2).caps().isEmpty() && limbs.get(2).caps().get(0).y0() > 1.4F, "Limb cap offset above top seam");
 
         MeshFractureEngine.RawMesh unrigged = buildUnitCubeMesh(0, 0x888888);
         List<MeshFractureEngine.FractureShard> fallback = MeshFractureEngine.fracture(unrigged, FormDestructionProperties.STYLE_LIMB, 12, 1, 0F);

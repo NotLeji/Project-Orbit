@@ -8,6 +8,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -23,6 +24,8 @@ public final class MeshFractureEngine
     private static final float PLANE_EPS = 1e-5F;
     private static final float MIN_EXTENT = 0.015F;
     private static final float POLYGON_THICKNESS = 0.008F;
+    private static final float CAP_INSET = 0.0025F;
+    private static final float LIMB_CAP_OFFSET = 0.004F;
 
 
     /**
@@ -496,7 +499,8 @@ public final class MeshFractureEngine
                 continue;
             }
 
-            List<RawTriangle> caps = buildLimbSeamCaps(tris, dominantRgb(tris), boneId);
+            String boneName = boneId >= 0 && boneId < mesh.boneNames.size() ? mesh.boneNames.get(boneId) : "";
+            List<RawTriangle> caps = buildLimbSeamCaps(tris, dominantRgb(tris), boneId, boneName);
 
             shards.add(buildShard(shards.size(), tris, caps, boneId));
         }
@@ -505,7 +509,7 @@ public final class MeshFractureEngine
     }
 
 
-    private static List<RawTriangle> buildLimbSeamCaps(List<RawTriangle> tris, int rgb, int boneId)
+    private static List<RawTriangle> buildLimbSeamCaps(List<RawTriangle> tris, int rgb, int boneId, String boneName)
     {
         float minX = Float.POSITIVE_INFINITY;
         float minY = Float.POSITIVE_INFINITY;
@@ -525,30 +529,54 @@ public final class MeshFractureEngine
         }
 
         float cx = (minX + maxX) * 0.5F;
-        float cy = (minY + maxY) * 0.5F;
         float cz = (minZ + maxZ) * 0.5F;
-        float hx = Math.max(0.01F, (maxX - minX) * 0.42F);
-        float hz = Math.max(0.01F, (maxZ - minZ) * 0.42F);
-        float yTop = cy + (maxY - minY) * 0.48F;
+        float hx = Math.max(0.01F, (maxX - minX) * 0.45F);
+        float hz = Math.max(0.01F, (maxZ - minZ) * 0.45F);
+        String lower = boneName == null ? "" : boneName.toLowerCase(Locale.ROOT);
+        boolean isHead = lower.contains("head") || lower.contains("hat");
+        float ySeam = isHead ? minY - LIMB_CAP_OFFSET : maxY + LIMB_CAP_OFFSET;
+        float ny = isHead ? -1F : 1F;
         int color = 0xFF000000 | rgb;
         List<RawTriangle> caps = new ArrayList<>(2);
 
-        caps.add(new RawTriangle(
-            cx - hx, yTop, cz - hz,
-            cx + hx, yTop, cz - hz,
-            cx + hx, yTop, cz + hz,
-            0F, 1F, 0F, 0F, 1F, 0F, 0F, 1F, 0F,
-            0F, 0F, 1F, 0F, 1F, 1F,
-            color, -1, boneId, rgb
-        ));
-        caps.add(new RawTriangle(
-            cx - hx, yTop, cz - hz,
-            cx + hx, yTop, cz + hz,
-            cx - hx, yTop, cz + hz,
-            0F, 1F, 0F, 0F, 1F, 0F, 0F, 1F, 0F,
-            0F, 0F, 1F, 1F, 0F, 1F,
-            color, -1, boneId, rgb
-        ));
+        if (isHead)
+        {
+            caps.add(new RawTriangle(
+                cx - hx, ySeam, cz - hz,
+                cx + hx, ySeam, cz + hz,
+                cx + hx, ySeam, cz - hz,
+                0F, ny, 0F, 0F, ny, 0F, 0F, ny, 0F,
+                0F, 0F, 1F, 1F, 1F, 0F,
+                color, -1, boneId, rgb
+            ));
+            caps.add(new RawTriangle(
+                cx - hx, ySeam, cz - hz,
+                cx - hx, ySeam, cz + hz,
+                cx + hx, ySeam, cz + hz,
+                0F, ny, 0F, 0F, ny, 0F, 0F, ny, 0F,
+                0F, 0F, 0F, 1F, 1F, 1F,
+                color, -1, boneId, rgb
+            ));
+        }
+        else
+        {
+            caps.add(new RawTriangle(
+                cx - hx, ySeam, cz - hz,
+                cx + hx, ySeam, cz - hz,
+                cx + hx, ySeam, cz + hz,
+                0F, ny, 0F, 0F, ny, 0F, 0F, ny, 0F,
+                0F, 0F, 1F, 0F, 1F, 1F,
+                color, -1, boneId, rgb
+            ));
+            caps.add(new RawTriangle(
+                cx - hx, ySeam, cz - hz,
+                cx + hx, ySeam, cz + hz,
+                cx - hx, ySeam, cz + hz,
+                0F, ny, 0F, 0F, ny, 0F, 0F, ny, 0F,
+                0F, 0F, 1F, 1F, 0F, 1F,
+                color, -1, boneId, rgb
+            ));
+        }
 
         return caps;
     }
@@ -761,6 +789,9 @@ public final class MeshFractureEngine
         cy *= inv;
         cz *= inv;
 
+        float ox = -nx * CAP_INSET;
+        float oy = -ny * CAP_INSET;
+        float oz = -nz * CAP_INSET;
         int argb = 0xFF000000 | rgb;
 
         for (int i = 0; i < hull.size(); i++)
@@ -769,7 +800,9 @@ public final class MeshFractureEngine
             float[] b = hull.get((i + 1) % hull.size());
 
             RawTriangle cap = new RawTriangle(
-                cx, cy, cz, a[2], a[3], a[4], b[2], b[3], b[4],
+                cx + ox, cy + oy, cz + oz,
+                a[2] + ox, a[3] + oy, a[4] + oz,
+                b[2] + ox, b[3] + oy, b[4] + oz,
                 nx, ny, nz, nx, ny, nz, nx, ny, nz,
                 0.5F, 0.5F, 0.5F + a[0], 0.5F + a[1], 0.5F + b[0], 0.5F + b[1],
                 argb, -1, boneId, rgb

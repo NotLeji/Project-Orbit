@@ -172,9 +172,9 @@ public final class FormDestructionBake
             cx[i] = s.cx();
             cy[i] = s.cy();
             cz[i] = s.cz();
-            hx[i] = Math.max(0.02F, s.hx());
-            hy[i] = Math.max(0.02F, s.hy());
-            hz[i] = Math.max(0.02F, s.hz());
+            hx[i] = Math.max(0.02F, Math.min(0.45F, s.hx() * 0.65F));
+            hy[i] = Math.max(0.02F, Math.min(0.45F, s.hy() * 0.65F));
+            hz[i] = Math.max(0.02F, Math.min(0.45F, s.hz() * 0.65F));
             sumX += cx[i];
             sumY += cy[i];
             sumZ += cz[i];
@@ -546,10 +546,12 @@ public final class FormDestructionBake
             float[] data = new float[totalSteps * n * FLOATS_PER_SHARD];
             RVec3 pos = new RVec3();
             Quat rot = new Quat();
+            int lastMovingStep = 0;
 
             for (int step = 0; step < totalSteps; step++)
             {
                 float simTime = step / SAMPLE_HZ;
+                boolean anyActive = false;
 
                 for (int i = 0; i < n; i++)
                 {
@@ -566,6 +568,7 @@ public final class FormDestructionBake
                             bodies.setObjectLayer(bodyIds[i], LAYER_MOVING);
                             bodies.setMotionType(bodyIds[i], EMotionType.Dynamic, EActivation.Activate);
                             applyLaunchVelocity(bodies, bodyIds[i], i, in);
+                            anyActive = true;
                         }
                     }
                 }
@@ -592,10 +595,38 @@ public final class FormDestructionBake
                     data[o + 4] = rot.getY();
                     data[o + 5] = rot.getZ();
                     data[o + 6] = rot.getW();
+
+                    if (!anyActive)
+                    {
+                        if (!dynamic[i])
+                        {
+                            anyActive = true;
+                        }
+                        else
+                        {
+                            Vec3 lv = bodies.getLinearVelocity(bodyIds[i]);
+                            Vec3 av = bodies.getAngularVelocity(bodyIds[i]);
+
+                            if (lv.lengthSq() > 0.01F || av.lengthSq() > 0.04F)
+                            {
+                                anyActive = true;
+                            }
+                        }
+                    }
+                }
+
+                if (anyActive)
+                {
+                    lastMovingStep = step;
                 }
             }
 
-            return new Bake(n, totalSteps, in.duration, data);
+            int trimmedSteps = Math.min(totalSteps, Math.max(30, lastMovingStep + 10));
+            float[] trimmedData = trimmedSteps < totalSteps
+                ? Arrays.copyOf(data, trimmedSteps * n * FLOATS_PER_SHARD)
+                : data;
+
+            return new Bake(n, trimmedSteps, trimmedSteps / SAMPLE_HZ, trimmedData);
         }
         finally
         {
@@ -673,6 +704,12 @@ public final class FormDestructionBake
                     vz += fz / fLen * mag;
                 }
             }
+        }
+
+        if (in.radialStrength > 0F || in.explosionStrength > 0F)
+        {
+            /* Give low-slung props and vehicles upward lift so shards arc instead of scraping the floor. */
+            vy += Math.max(1.2F, Math.max(in.radialStrength, in.explosionStrength * 0.3F) * 0.55F);
         }
 
         bodies.setLinearVelocity(id, new Vec3(vx, vy, vz));

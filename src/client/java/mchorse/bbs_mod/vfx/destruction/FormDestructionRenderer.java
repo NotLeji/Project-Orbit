@@ -458,14 +458,27 @@ public final class FormDestructionRenderer
         {
             int capRgb = customInner ? innerRgb : shard.dominantRgb();
             int capArgb = 0xFF000000 | (capRgb & 0xFFFFFF);
-            VertexConsumer vc = consumers.getBuffer(RenderLayer.getEntityCutoutNoCull(whiteId));
 
-            for (MeshFractureEngine.RawTriangle tri : shard.caps())
+            /* Push caps slightly back in depth so coplanar outer textured faces never Z-fight. */
+            RenderSystem.enablePolygonOffset();
+            RenderSystem.polygonOffset(1.5F, 2.0F);
+
+            try
             {
-                emitTriangle(vc, entry, posMat, tri, capArgb, alphaMul, light, overlay);
-            }
+                VertexConsumer vc = consumers.getBuffer(RenderLayer.getEntityCutoutNoCull(whiteId));
 
-            consumers.draw();
+                for (MeshFractureEngine.RawTriangle tri : shard.caps())
+                {
+                    emitTriangle(vc, entry, posMat, tri, capArgb, alphaMul, light, overlay);
+                }
+
+                consumers.draw();
+            }
+            finally
+            {
+                RenderSystem.polygonOffset(0F, 0F);
+                RenderSystem.disablePolygonOffset();
+            }
         }
     }
 
