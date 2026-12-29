@@ -40,6 +40,7 @@ import mchorse.bbs_mod.forms.renderers.StructureFormRenderer;
 import mchorse.bbs_mod.forms.renderers.TrailFormRenderer;
 import mchorse.bbs_mod.forms.renderers.VanillaParticleFormRenderer;
 import mchorse.bbs_mod.vfx.blend.FormBlend;
+import mchorse.bbs_mod.vfx.destruction.FormDestructionRenderer;
 import mchorse.bbs_mod.vfx.impact.ImpactSilhouette;
 import mchorse.bbs_mod.vfx.smear.SmearRenderer;
 import mchorse.bbs_mod.forms.renderers.VideoFormRenderer;
@@ -295,7 +296,7 @@ public class FormUtilsClient
 
             try
             {
-                SmearRenderer.render(renderer, context);
+                FormDestructionRenderer.render(renderer, context);
             }
             catch (Exception e)
             {

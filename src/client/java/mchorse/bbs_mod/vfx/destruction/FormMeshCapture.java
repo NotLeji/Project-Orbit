@@ -36,6 +36,8 @@ import mchorse.bbs_mod.forms.renderers.mob.MobRigMatrices;
 import mchorse.bbs_mod.forms.renderers.mob.MobStandIn;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCacheEntry;
+import mchorse.bbs_mod.forms.structure.StructureManager;
+import mchorse.bbs_mod.forms.structure.StructureRenderData;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.lipsync.bake.LipSyncEvaluator;
 import mchorse.bbs_mod.resources.Link;
@@ -751,13 +753,47 @@ public final class FormMeshCapture
             mc.getItemRenderer().renderItem(itemForm.stack.get(), itemForm.modelTransform.get(), context.light, OverlayTexture.DEFAULT_UV, stack, provider, mc.world, 0);
             provider.flush();
         }
-        else if (form instanceof StructureForm)
+        else if (form instanceof StructureForm structureForm)
         {
-            int argb = Colors.WHITE;
-            int batch = builder.batch(SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE, null, FormMeshSnapshot.LayerKind.CUTOUT, argb);
-            int boneId = builder.bone(boneTag);
+            StructureRenderData data = StructureManager.get(structureForm.structure.get());
 
-            addFallbackUnitBox(localMatrix, argb, batch, boneId, builder);
+            if (data != null && !data.getBlocks().isEmpty())
+            {
+                int captured = 0;
+
+                for (Map.Entry<net.minecraft.util.math.BlockPos, net.minecraft.block.BlockState> entry : data.getBlocks().entrySet())
+                {
+                    if (captured >= 256)
+                    {
+                        break;
+                    }
+
+                    net.minecraft.block.BlockState bs = entry.getValue();
+
+                    if (bs.isAir())
+                    {
+                        continue;
+                    }
+
+                    net.minecraft.util.math.BlockPos bp = entry.getKey();
+
+                    stack.push();
+                    stack.translate(bp.getX() - data.size.getX() * 0.5F, bp.getY(), bp.getZ() - data.size.getZ() * 0.5F);
+                    mc.getBlockRenderManager().renderBlockAsEntity(bs, stack, provider, context.light, OverlayTexture.DEFAULT_UV);
+                    stack.pop();
+                    captured += 1;
+                }
+
+                provider.flush();
+            }
+            else
+            {
+                int argb = Colors.WHITE;
+                int batch = builder.batch(SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE, null, FormMeshSnapshot.LayerKind.CUTOUT, argb);
+                int boneId = builder.bone(boneTag);
+
+                addFallbackUnitBox(localMatrix, argb, batch, boneId, builder);
+            }
         }
         else if (form instanceof LabelForm labelForm)
         {
