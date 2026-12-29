@@ -169,9 +169,9 @@ public final class FormDestructionRenderer
         Vector3f localPos = new Vector3f();
         Quaternionf localRot = new Quaternionf();
         int count = Math.min(liveState.count(), bundle.shards.size());
-        FormDestructionProperties props = form.vfxDestruction();
-        boolean customInner = props.customInnerColor.get();
-        int innerRgb = props.innerColor.get().getRGBColor();
+        FormDestructionProperties props = resolveSourceProps(form, context);
+        boolean customInner = props != null && props.customInnerColor.get();
+        int innerRgb = props == null ? FormDestructionProperties.DEFAULT_INNER_COLOR.getRGBColor() : props.innerColor.get().getRGBColor();
 
         for (int i = 0; i < count; i++)
         {
@@ -458,7 +458,7 @@ public final class FormDestructionRenderer
         {
             int capRgb = customInner ? innerRgb : shard.dominantRgb();
             int capArgb = 0xFF000000 | (capRgb & 0xFFFFFF);
-            VertexConsumer vc = consumers.getBuffer(RenderLayer.getEntitySolid(whiteId));
+            VertexConsumer vc = consumers.getBuffer(RenderLayer.getEntityCutoutNoCull(whiteId));
 
             for (MeshFractureEngine.RawTriangle tri : shard.caps())
             {

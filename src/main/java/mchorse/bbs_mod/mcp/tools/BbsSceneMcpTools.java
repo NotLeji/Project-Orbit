@@ -56,6 +56,7 @@ import mchorse.bbs_mod.physics.ragdoll.FormRagdolls;
 import mchorse.bbs_mod.physics.structure.StructureDestruction;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.utils.StructureSaver;
+import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.vfx.forms.BeamForm;
 import mchorse.bbs_mod.vfx.forms.DestructionBoxForm;
 import mchorse.bbs_mod.vfx.forms.DomeForm;
@@ -1022,6 +1023,7 @@ public class BbsSceneMcpTools
             fdo.addProperty("physicsMode", fd.physicsMode.get());
             fdo.addProperty("pointMode", fd.pointMode.get());
             fdo.addProperty("customInnerColor", fd.customInnerColor.get());
+            fdo.addProperty("innerColor", String.format(Locale.ROOT, "#%06X", fd.innerColor.get().getRGBColor() & 0xFFFFFF));
             fdo.addProperty("physicsDestruction", FormDestructions.isEnabled(form));
 
             FormDestructionConfig cfg = FormDestructions.get(form);
@@ -1245,6 +1247,30 @@ public class BbsSceneMcpTools
         if (McpToolHelpers.hasArg(args, "customInnerColor"))
         {
             fd.customInnerColor.set(args.get("customInnerColor").getAsBoolean());
+        }
+
+        if (McpToolHelpers.hasArg(args, "innerColor"))
+        {
+            JsonElement elem = args.get("innerColor");
+            int rgb;
+
+            if (elem.isJsonPrimitive() && elem.getAsJsonPrimitive().isNumber())
+            {
+                rgb = elem.getAsInt() & 0xFFFFFF;
+            }
+            else
+            {
+                String hex = elem.getAsString().trim();
+
+                if (hex.startsWith("#"))
+                {
+                    hex = hex.substring(1);
+                }
+
+                rgb = Integer.parseInt(hex, 16) & 0xFFFFFF;
+            }
+
+            fd.innerColor.set(Color.rgb(rgb));
         }
 
         if (McpToolHelpers.hasArg(args, "shatterFade"))
@@ -2029,6 +2055,7 @@ public class BbsSceneMcpTools
             "physicsMode", "boolean", "For form_set_destruction (Issue #138): Jolt bake mode vs parametric",
             "pointMode", "boolean", "For form_set_destruction (Issue #138): point wave mode",
             "customInnerColor", "boolean", "For form_set_destruction (Issue #138): use custom cut-face color",
+            "innerColor", "string", "For form_set_destruction (Issue #138): custom cut-face hex color #RRGGBB (e.g. #B81D24 flesh red, #22CC44 alien green)",
             "physicsDestruction", "boolean", "For form_set_destruction (Issue #138): enable live ProjectScene PhysicsType.DESTRUCTION",
             "subMode", "string", "For form_set_destruction (Issue #138): intact_shatter | limb_dismember | ragdoll_shatter",
             "breakStrength", "number", "For form_set_destruction (Issue #138): impulse break threshold",

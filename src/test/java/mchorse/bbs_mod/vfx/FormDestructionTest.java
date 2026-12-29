@@ -25,6 +25,7 @@ import mchorse.bbs_mod.physics.forms.PhysicsForms;
 import mchorse.bbs_mod.physics.forms.PhysicsType;
 import mchorse.bbs_mod.physics.structure.StructureDestruction;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
+import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.vfx.destruction.MeshFractureEngine;
 import mchorse.bbs_mod.vfx.forms.DestructionBoxForm;
 import mchorse.bbs_mod.vfx.forms.FormDestructionProperties;
@@ -106,6 +107,8 @@ public final class FormDestructionTest
         }
 
         props.applyPreset(FormDestructionProperties.Preset.CINEMATIC_BLAST);
+        props.customInnerColor.set(true);
+        props.innerColor.set(Color.rgb(0xB81D24));
         assertTrue(props.physExplosionEnabled.get(), "Cinematic blast enables explosion");
         assertTrue(props.physExplosionStrength.get() > 0F, "Cinematic blast explosion strength > 0");
         assertTrue(props.shatterParticles.get(), "Cinematic blast enables dust burst");
@@ -115,9 +118,17 @@ public final class FormDestructionTest
 
         restored.fromData(saved);
         assertTrue(restored.enabled.get(), "Round-trip enabled");
+        assertTrue(restored.customInnerColor.get(), "Round-trip customInnerColor");
+        assertTrue((restored.innerColor.get().getRGBColor() & 0xFFFFFF) == 0xB81D24, "Round-trip flesh red innerColor");
         assertTrue(restored.fractureStyle.get().intValue() == props.fractureStyle.get().intValue(), "Round-trip fractureStyle");
         assertTrue(restored.pieceCount.get().intValue() == props.pieceCount.get().intValue(), "Round-trip pieceCount");
         assertTrue(Math.abs(restored.physExplosionStrength.get() - props.physExplosionStrength.get()) < 1e-4F, "Round-trip explosion strength");
+
+        props.innerColor.set(Color.rgb(0x22CC44));
+        FormDestructionProperties greenRestored = new FormDestructionProperties("vfx_destruction");
+
+        greenRestored.fromData((MapType) props.toData());
+        assertTrue((greenRestored.innerColor.get().getRGBColor() & 0xFFFFFF) == 0x22CC44, "Round-trip alien green innerColor");
     }
 
 

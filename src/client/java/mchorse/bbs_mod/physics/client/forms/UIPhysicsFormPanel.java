@@ -27,10 +27,12 @@ import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UICirculate;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
+import mchorse.bbs_mod.ui.framework.elements.input.UIColor;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.UIConstants;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
+import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.physics.chain.FormChains;
 import mchorse.bbs_mod.physics.client.chain.UIChainSection;
 import mchorse.bbs_mod.physics.client.ragdoll.UIRagdollSection;
@@ -64,6 +66,8 @@ public class UIPhysicsFormPanel extends UIFormPanel<Form>
     private final UITrackpad formShardFriction;
     private final UITrackpad formShardRestitution;
     private final UIElement formShardMaterialRow;
+    private final UIToggle formCustomInnerColor;
+    private final UIColor formInnerColor;
     private final UITrackpad formDestructionAuthority;
     private final UIElement formDestructionAuthorityRow;
 
@@ -152,6 +156,20 @@ public class UIPhysicsFormPanel extends UIFormPanel<Form>
         this.formShardRestitution = new UITrackpad((v) -> this.editFormDestruction((c) -> c.withShardRestitution(v.floatValue())));
         this.formShardRestitution.limit(0D, 1D).increment(0.05D);
         this.formShardMaterialRow = UI.row(this.formShardFriction, this.formShardRestitution);
+        this.formCustomInnerColor = new UIToggle(IKey.constant("Custom inner color"), (b) ->
+        {
+            if (!this.syncing && this.form != null)
+            {
+                this.form.vfxDestruction().customInnerColor.set(b.getValue());
+            }
+        });
+        this.formInnerColor = new UIColor((c) ->
+        {
+            if (!this.syncing && this.form != null)
+            {
+                this.form.vfxDestruction().innerColor.set(Color.rgb(c));
+            }
+        });
         this.formDestructionAuthority = PhysicsFields.authority(this::setAuthority);
         this.formDestructionAuthorityRow = UI.labelRow(PhysicsKeys.AUTHORITY, this.formDestructionAuthority);
         this.bake = new UIButton(PhysicsKeys.BAKE, (b) -> this.confirmBake());
@@ -488,6 +506,8 @@ public class UIPhysicsFormPanel extends UIFormPanel<Form>
         this.formShardMass.setValue(fdc.shardMass());
         this.formShardFriction.setValue(fdc.shardFriction());
         this.formShardRestitution.setValue(fdc.shardRestitution());
+        this.formCustomInnerColor.setValue(this.form.vfxDestruction().customInnerColor.get());
+        this.formInnerColor.setColor(this.form.vfxDestruction().innerColor.get().getARGBColor());
         this.formDestructionAuthority.setValue(authority);
         this.type.setValue(body.passive() ? 1 : 0);
         this.mass.setValue(body.mass());
@@ -573,7 +593,7 @@ public class UIPhysicsFormPanel extends UIFormPanel<Form>
                 this.options.add(this.formLimbSubShatter);
             }
 
-            this.options.add(this.formShardMassRow, this.formShardMaterialRow);
+            this.options.add(this.formShardMassRow, this.formShardMaterialRow, this.formCustomInnerColor, this.formInnerColor);
         }
 
         if (body)
