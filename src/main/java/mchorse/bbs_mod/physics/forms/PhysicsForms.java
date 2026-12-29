@@ -8,9 +8,11 @@ import mchorse.bbs_mod.physics.balloon.BalloonForm;
 import mchorse.bbs_mod.physics.chain.ChainForm;
 import mchorse.bbs_mod.physics.chain.ChainIO;
 import mchorse.bbs_mod.physics.cloth.ClothForm;
+import mchorse.bbs_mod.physics.destruction.FormDestructions;
 import mchorse.bbs_mod.physics.ragdoll.FormRagdolls;
 import mchorse.bbs_mod.physics.ragdoll.RagdollIO;
 import mchorse.bbs_mod.physics.structure.IStructurePhysicsForm;
+import mchorse.bbs_mod.vfx.forms.FormDestructionProperties;
 
 /**
  * Reading and writing the physics a form carries: its rigid body modifier and the one handle both
@@ -50,6 +52,13 @@ public final class PhysicsForms
             return PhysicsType.DESTRUCTION;
         }
 
+        if (form instanceof IPhysicsForm physics
+            && FormDestructionProperties.supportsFormDestruction(form)
+            && FormDestructions.isBlobEnabled(physics.bbs_physics$getFormDestruction()))
+        {
+            return PhysicsType.DESTRUCTION;
+        }
+
         if (form instanceof IModelPhysicsForm model)
         {
             ValueData ragdoll = model.bbs_physics$getRagdoll();
@@ -74,7 +83,7 @@ public final class PhysicsForms
     {
         if (form == null || type == null || !(form instanceof IPhysicsForm)
             || ((type == PhysicsType.RAGDOLL || type == PhysicsType.CHAIN) && !(form instanceof IModelPhysicsForm))
-            || (type == PhysicsType.DESTRUCTION && !(form instanceof IStructurePhysicsForm)))
+            || (type == PhysicsType.DESTRUCTION && !(form instanceof IStructurePhysicsForm) && !FormDestructionProperties.supportsFormDestruction(form)))
         {
             return;
         }
@@ -84,6 +93,10 @@ public final class PhysicsForms
         if (form instanceof IStructurePhysicsForm structure)
         {
             setEnabled(structure.bbs_physics$getDestruction(), type == PhysicsType.DESTRUCTION);
+        }
+        else if (form instanceof IPhysicsForm physics && FormDestructionProperties.supportsFormDestruction(form))
+        {
+            setEnabled(physics.bbs_physics$getFormDestruction(), type == PhysicsType.DESTRUCTION);
         }
 
         if (form instanceof IModelPhysicsForm model)

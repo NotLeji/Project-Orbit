@@ -187,6 +187,11 @@ public class DestructionBoxForm extends Form
     public final ValueInt captureOriginY = new ValueInt("capture_origin_y", 0);
     public final ValueInt captureOriginZ = new ValueInt("capture_origin_z", 0);
 
+    public final ValueBoolean affectPhysics = new ValueBoolean("affect_physics", true);
+    public final ValueFloat physicsForceScale = new ValueFloat("physics_force_scale", 1F, 0F, 10F);
+    public final ValueBoolean debrisCollidePhysics = new ValueBoolean("debris_collide_physics", false);
+    public final ValueInt debrisPhysicsCap = new ValueInt("debris_physics_cap", 64, 8, 128);
+
     public DestructionBoxForm()
     {
         super();
@@ -230,6 +235,10 @@ public class DestructionBoxForm extends Form
         this.captureOriginX.invisible();
         this.captureOriginY.invisible();
         this.captureOriginZ.invisible();
+        this.affectPhysics.invisible();
+        this.physicsForceScale.invisible();
+        this.debrisCollidePhysics.invisible();
+        this.debrisPhysicsCap.invisible();
 
         this.add(this.blocks);
         this.add(this.destruction);
@@ -278,6 +287,10 @@ public class DestructionBoxForm extends Form
         this.add(this.captureOriginX);
         this.add(this.captureOriginY);
         this.add(this.captureOriginZ);
+        this.add(this.affectPhysics);
+        this.add(this.physicsForceScale);
+        this.add(this.debrisCollidePhysics);
+        this.add(this.debrisPhysicsCap);
     }
 
     @Override

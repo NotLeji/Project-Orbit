@@ -43,6 +43,9 @@ public class WindForm extends Form
     public final ValueBoolean sway = new ValueBoolean("sway", false);
     public final ValueFloat swayAmount = new ValueFloat("sway_amount", 9F, 0F, 45F);
 
+    public final ValueBoolean affectPhysics = new ValueBoolean("affect_physics", true);
+    public final ValueFloat physicsForceScale = new ValueFloat("physics_force_scale", 1F, 0F, 10F);
+
 
     public WindForm()
     {
@@ -70,6 +73,8 @@ public class WindForm extends Form
         this.suction.invisible();
         this.sway.invisible();
         this.swayAmount.invisible();
+        this.affectPhysics.invisible();
+        this.physicsForceScale.invisible();
 
         this.add(this.progress);
         this.add(this.opacity);
@@ -94,6 +99,8 @@ public class WindForm extends Form
         this.add(this.suction);
         this.add(this.sway);
         this.add(this.swayAmount);
+        this.add(this.affectPhysics);
+        this.add(this.physicsForceScale);
     }
 
 

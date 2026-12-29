@@ -1,6 +1,8 @@
 package mchorse.bbs_mod.physics.forms;
 
 import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.physics.destruction.FormDestructionConfig;
+import mchorse.bbs_mod.physics.destruction.FormDestructions;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 
 /**
@@ -25,8 +27,18 @@ public class PhysicsAuthorityValue extends ValueFloat
     @Override
     public boolean isVisible()
     {
-        return super.isVisible() && this.getParent() instanceof Form form && PhysicsForms.isSimulated(form)
-            && PhysicsForms.getType(form) != PhysicsType.DESTRUCTION;
+        if (!super.isVisible() || !(this.getParent() instanceof Form form) || !PhysicsForms.isSimulated(form))
+        {
+            return false;
+        }
+
+        if (PhysicsForms.getType(form) == PhysicsType.DESTRUCTION)
+        {
+            return FormDestructions.isEnabled(form)
+                && FormDestructions.get(form).subMode() == FormDestructionConfig.SubMode.RAGDOLL_SHATTER;
+        }
+
+        return true;
     }
 
 
