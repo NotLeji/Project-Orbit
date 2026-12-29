@@ -14,6 +14,7 @@ import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.forms.StructureForm;
 import mchorse.bbs_mod.physics.structure.StructureDestruction;
+import mchorse.bbs_mod.physics.destruction.FormDestructions;
 import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.physics.BBSPhysics;
@@ -261,7 +262,7 @@ final class SceneBuilder
 
             if (matrices != null)
             {
-                this.buildFormRigs(root, matrices, actorWorld, rigs);
+                this.buildFormRigs(entity, root, matrices, actorWorld, rigs);
             }
 
             /* After the kinematic bones, like the ragdolls: a strand hangs off the bone above it, and
@@ -359,13 +360,14 @@ final class SceneBuilder
      * is two bodies. What the outer one <em>collides</em> as stops at the inner one, which is the
      * collector's business, not this walk's.</p>
      */
-    private void buildFormRigs(Form root, MatrixCache matrices, Matrix4f actorWorld, List<SceneRig> rigs)
+    private void buildFormRigs(IEntity entity, Form root, MatrixCache matrices, Matrix4f actorWorld, List<SceneRig> rigs)
     {
         List<Found> bodies = new ArrayList<>(0);
         List<Found> cloths = new ArrayList<>(0);
         List<Found> balloons = new ArrayList<>(0);
         List<Found> chains = new ArrayList<>(0);
         List<Found> structures = new ArrayList<>(0);
+        List<Found> formDestructions = new ArrayList<>(0);
 
         FormTreeWalk.walk(root, (form, path, anchor) ->
         {
@@ -376,6 +378,10 @@ final class SceneBuilder
             else if (form instanceof StructureForm && StructureDestruction.isEnabled(form))
             {
                 structures.add(new Found(form, path));
+            }
+            else if (FormDestructions.isEnabled(form))
+            {
+                formDestructions.add(new Found(form, path));
             }
             else if (form instanceof ClothForm)
             {
@@ -415,6 +421,11 @@ final class SceneBuilder
         for (Found found : structures)
         {
             add(rigs, StructureRig.build(this.world, (StructureForm) found.form(), found.path(), matrices, actorWorld, this.scene));
+        }
+
+        for (Found found : formDestructions)
+        {
+            add(rigs, FormDestructionRig.build(this.world, found.form(), found.path(), entity, matrices, actorWorld, this.scene));
         }
 
         for (Found found : balloons)

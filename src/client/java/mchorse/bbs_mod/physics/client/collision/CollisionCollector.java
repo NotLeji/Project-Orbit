@@ -16,6 +16,7 @@ import mchorse.bbs_mod.physics.collision.FormCollisions;
 import mchorse.bbs_mod.physics.forms.FormTreeWalk;
 import mchorse.bbs_mod.physics.forms.PhysicsForms;
 import mchorse.bbs_mod.physics.structure.StructureDestruction;
+import mchorse.bbs_mod.physics.destruction.FormDestructions;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -100,7 +101,7 @@ public final class CollisionCollector
         FormTreeWalk.walk(root, path, (form, formPath, anchor) ->
         {
             if (stopAtBodies && !(enterRoot && form == root)
-                && (PhysicsForms.isBody(form) || StructureDestruction.isEnabled(form)))
+                && (PhysicsForms.isBody(form) || StructureDestruction.isEnabled(form) || FormDestructions.isEnabled(form)))
             {
                 return false;
             }
@@ -116,7 +117,7 @@ public final class CollisionCollector
     /** The markup of one form: its own shape, plus its bones when it is a model. */
     private static void collectForm(Form form, String path, MatrixCache matrices, List<Piece> pieces)
     {
-        if (StructureDestruction.isEnabled(form)) return;
+        if (StructureDestruction.isEnabled(form) || FormDestructions.isEnabled(form)) return;
 
         FormCollision collision = FormCollisions.get(form);
 

@@ -170,6 +170,11 @@ public final class SceneClips
                 {
                     return;
                 }
+
+                if (rig instanceof FormDestructionRig destruct && destruct.tear(this.scene.getWorld(), bone, kick.x, kick.y, kick.z))
+                {
+                    return;
+                }
             }
         }
 
