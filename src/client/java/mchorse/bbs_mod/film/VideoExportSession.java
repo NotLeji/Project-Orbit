@@ -9,6 +9,7 @@ import mchorse.bbs_mod.audio.wav.WaveReader;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.FlawlessFrames;
 import mchorse.bbs_mod.lezylight.LezyLightAPI;
+import mchorse.bbs_mod.utils.BBSLog;
 import mchorse.bbs_mod.utils.StringUtils;
 import mchorse.bbs_mod.utils.VideoMuxer;
 import mchorse.bbs_mod.utils.VideoRecorder;
@@ -292,6 +293,9 @@ public abstract class VideoExportSession
         int recordedFrames = recorder.getCounter();
         MinecraftSoundCapture capture = BBSModClient.getMinecraftSoundCapture();
         boolean postPass = capture.isActive();
+
+        BBSLog.info("EXPORT", "STOPPING", "cancelled", cancelled, "frames", recordedFrames, "postPass", postPass);
+        this.onRecordingStopping(cancelled);
 
         if (recorder.isRecording())
         {
@@ -621,6 +625,10 @@ public abstract class VideoExportSession
 
     /** Whether the recording has reached its natural end. */
     protected abstract boolean isFinished();
+
+    /** Invoked at the start of finish before blocking recorder stop and audio muxing. */
+    protected void onRecordingStopping(boolean cancelled)
+    {}
 
     /** Restore whatever {@link #prepare()}/{@link #applyExportTarget()} changed. */
     protected abstract void teardown(boolean cancelled);

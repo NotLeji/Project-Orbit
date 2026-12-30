@@ -122,6 +122,15 @@ public class PanelVideoExportSession extends VideoExportSession
     }
 
     @Override
+    protected void onRecordingStopping(boolean cancelled)
+    {
+        if (this.editor.isRunning())
+        {
+            this.editor.togglePlayback();
+        }
+    }
+
+    @Override
     protected void teardown(boolean cancelled)
     {
         this.editor.getController().setPaused(this.restorePaused);
