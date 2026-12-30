@@ -8,6 +8,7 @@ import mchorse.bbs_mod.forms.categories.FormCategory;
 import mchorse.bbs_mod.forms.categories.RecentFormCategory;
 import mchorse.bbs_mod.forms.categories.UserFormCategory;
 import mchorse.bbs_mod.l10n.keys.IKey;
+import mchorse.bbs_mod.utils.BBSExecutors;
 import mchorse.bbs_mod.utils.IOUtils;
 
 import java.io.File;
@@ -17,8 +18,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.Executor;
 
 public class UserFormSection extends FormSection
 {
@@ -31,14 +31,7 @@ public class UserFormSection extends FormSection
      * once, off the render thread.
      */
     private final Set<UserFormCategory> dirty = new LinkedHashSet<>();
-    private final ExecutorService writer = Executors.newSingleThreadExecutor((runnable) ->
-    {
-        Thread thread = new Thread(runnable, "BBS user form categories writer");
-
-        thread.setDaemon(true);
-
-        return thread;
-    });
+    private final Executor writer = BBSExecutors.createSerialExecutor(BBSExecutors.io());
 
     public static File getUserCategoriesFile(int index)
     {
@@ -143,7 +136,7 @@ public class UserFormSection extends FormSection
             File file = getUserCategoriesFile(index);
             String text = DataToString.toString(category.toData(), true);
 
-            this.writer.submit(() ->
+            this.writer.execute(() ->
             {
                 file.getParentFile().mkdirs();
 

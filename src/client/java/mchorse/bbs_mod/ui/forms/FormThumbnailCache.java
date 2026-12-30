@@ -24,6 +24,7 @@ import mchorse.bbs_mod.graphics.Renderbuffer;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.graphics.texture.TextureManager;
 import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.utils.BBSExecutors;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.settings.values.core.ValueLink;
 import mchorse.bbs_mod.ui.framework.UIContext;
@@ -90,7 +91,6 @@ public class FormThumbnailCache
 
     private static final AtomicLong GLOBAL_VERSION = new AtomicLong();
     private static final AtomicLong DISK_EPOCH = new AtomicLong();
-    private static final AtomicInteger IO_THREAD_COUNTER = new AtomicInteger();
     private static final Matrix4f TEMP_ORTHO = new Matrix4f();
 
     private static final SlotAllocator ALLOCATOR = new SlotAllocator(MAX_SLOTS);
@@ -105,15 +105,6 @@ public class FormThumbnailCache
     private static final ConcurrentLinkedQueue<ResolvedThumbnail> READY_RESOLVES = new ConcurrentLinkedQueue<>();
     private static final ConcurrentLinkedQueue<DecodedThumbnail> READY_DISK_LOADS = new ConcurrentLinkedQueue<>();
     private static final ConcurrentLinkedQueue<Link> PENDING_LINK_INVALIDATIONS = new ConcurrentLinkedQueue<>();
-
-    private static final ExecutorService IO_EXECUTOR = Executors.newFixedThreadPool(IO_THREADS, (runnable) ->
-    {
-        Thread thread = new Thread(runnable, "BBS thumbnail cache IO-" + IO_THREAD_COUNTER.incrementAndGet());
-
-        thread.setDaemon(true);
-
-        return thread;
-    });
 
     private static Framebuffer framebuffer;
     private static Texture atlasTexture;
@@ -645,7 +636,7 @@ public class FormThumbnailCache
         String currentPack = packSignature;
         File cacheDir = BBSMod.getThumbnailCacheFolder();
 
-        IO_EXECUTOR.submit(() ->
+        BBSExecutors.io().submit(() ->
         {
             Pixels decoded = null;
             String diskKey = null;
@@ -906,7 +897,7 @@ public class FormThumbnailCache
         long epoch = DISK_EPOCH.get();
         File pngFile = new File(BBSMod.getThumbnailCacheFolder(), diskKey + ".png");
 
-        IO_EXECUTOR.submit(() ->
+        BBSExecutors.io().submit(() ->
         {
             Pixels pixels = null;
 
@@ -948,7 +939,7 @@ public class FormThumbnailCache
 
         DISK_MISSING.remove(diskKey);
 
-        IO_EXECUTOR.submit(() ->
+        BBSExecutors.io().submit(() ->
         {
             try
             {
@@ -1171,7 +1162,7 @@ public class FormThumbnailCache
 
             boolean errorBound = textures.wasErrorBound();
 
-            if (errorBound)
+            if (errorBound || textures.wasLoadingBound())
             {
                 return false;
             }

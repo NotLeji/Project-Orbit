@@ -14,9 +14,15 @@ import mchorse.bbs_mod.film.lod.LodEngine;
 import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.film.replays.tracks.TrackId;
+import mchorse.bbs_mod.cubic.model.ModelLoader;
+import mchorse.bbs_mod.cubic.model.ModelManager;
+import mchorse.bbs_mod.graphics.texture.TextureUploadQueue;
 import mchorse.bbs_mod.forms.entities.StubEntity;
 import mchorse.bbs_mod.forms.forms.BillboardForm;
+import mchorse.bbs_mod.math.molang.MolangParser;
+import mchorse.bbs_mod.utils.BBSExecutors;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
+import mchorse.bbs_mod.utils.resources.TextureProcessor;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueDouble;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
@@ -76,6 +82,10 @@ public class PerfTest
         testProcessCpuInactiveHelper();
         testLodCulledForCpuDualPreview();
         testVisibleTrackWakeup();
+        testTextureUploadQueueBudgetAndStaleDiscard();
+        testTextureProcessorPartialFailure();
+        testParallelMolangParserIsolation();
+        testModelLoaderDedupAndGeneration();
 
         if (failures > 0)
         {
@@ -693,5 +703,166 @@ public class PerfTest
 
         hiddenForm.visible.set(true);
         check(!PerfPolicy.isFormHiddenAtTick(staticHidden, hiddenForm, 5F), "Static visible form reports not hidden");
+    }
+
+
+    private static void testTextureUploadQueueBudgetAndStaleDiscard()
+    {
+        TextureUploadQueue.clear();
+
+        AtomicInteger activeGen = new AtomicInteger(1);
+        AtomicInteger uploaded = new AtomicInteger();
+        AtomicInteger discarded = new AtomicInteger();
+
+        /* Stale task must discard without uploading. */
+        TextureUploadQueue.add(0, activeGen::get, uploaded::incrementAndGet, discarded::incrementAndGet);
+        TextureUploadQueue.drain(true);
+
+        check(uploaded.get() == 0 && discarded.get() == 1, "Stale upload task calls onDiscard and never uploads");
+
+        /* Budget stops draining once exceeded (each task sleeps 4ms > 3ms budget). */
+        uploaded.set(0);
+        discarded.set(0);
+
+        for (int i = 0; i < 4; i++)
+        {
+            TextureUploadQueue.add(1, activeGen::get, () ->
+            {
+                uploaded.incrementAndGet();
+
+                try
+                {
+                    Thread.sleep(4L);
+                }
+                catch (InterruptedException e)
+                {
+                    Thread.currentThread().interrupt();
+                }
+            }, discarded::incrementAndGet);
+        }
+
+        TextureUploadQueue.drain(false);
+        check(uploaded.get() == 1, "Budgeted drain stops after exceeding frame budget");
+        check(TextureUploadQueue.size() == 3, "Remaining 3 uploads stay queued for next frame");
+
+        TextureUploadQueue.clear();
+        check(discarded.get() == 3 && TextureUploadQueue.size() == 0, "clear() invokes onDiscard on every remaining queued task");
+    }
+
+
+    private static void testTextureProcessorPartialFailure()
+    {
+        MultiLink empty = new MultiLink();
+
+        empty.children.add(new FilteredLink(Link.create("bbs:missing_a.png")));
+        empty.children.add(new FilteredLink(Link.create("bbs:missing_b.png")));
+
+        Pixels result = TextureProcessor.process(empty, (link) ->
+        {
+            if (link.path.equals("missing_a.png"))
+            {
+                throw new RuntimeException("simulated missing child");
+            }
+
+            return null;
+        });
+
+        check(result == null, "TextureProcessor returns null cleanly when all children fail or are missing");
+
+        Pixels partial = TextureProcessor.process(empty, (link) ->
+        {
+            if (link.path.equals("missing_a.png"))
+            {
+                throw new RuntimeException("simulated missing child");
+            }
+
+            return Pixels.fromSize(4, 4);
+        });
+
+        check(partial != null && partial.width == 4 && partial.height == 4, "TextureProcessor skips failed child without IndexOutOfBoundsException");
+
+        if (partial != null)
+        {
+            partial.delete();
+        }
+    }
+
+
+    private static void testParallelMolangParserIsolation()
+    {
+        ModelManager manager = new ModelManager(null);
+        int tasks = 8;
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(tasks);
+        AtomicInteger errors = new AtomicInteger();
+
+        for (int i = 0; i < tasks; i++)
+        {
+            final int val = i + 1;
+
+            BBSExecutors.cpu().submit(() ->
+            {
+                try
+                {
+                    start.await();
+
+                    MolangParser p = manager.createParser();
+
+                    for (int k = 0; k < 200; k++)
+                    {
+                        double got = p.parseExpression(val + " + " + k).get();
+
+                        if (Math.abs(got - (val + k)) > 1e-6D)
+                        {
+                            errors.incrementAndGet();
+                        }
+                    }
+                }
+                catch (Exception e)
+                {
+                    errors.incrementAndGet();
+                }
+                finally
+                {
+                    done.countDown();
+                }
+            });
+        }
+
+        start.countDown();
+
+        try
+        {
+            check(done.await(10L, TimeUnit.SECONDS), "Concurrent MolangParser tasks completed within timeout");
+        }
+        catch (InterruptedException e)
+        {
+            Thread.currentThread().interrupt();
+            check(false, "Interrupted waiting for MolangParser tasks");
+        }
+
+        check(errors.get() == 0, "Isolated per-load MolangParsers produce zero concurrent errors");
+        BBSExecutors.shutdown();
+    }
+
+
+    private static void testModelLoaderDedupAndGeneration()
+    {
+        ModelManager manager = new ModelManager(null);
+        int genBefore = manager.getGeneration();
+
+        check(manager.isCurrentGeneration("hero", genBefore) == false, "Unregistered model key is not current generation");
+
+        /* Shutdown stops enqueueing cleanly and deduplicates repeated keys before clear. */
+        ModelLoader loader = new ModelLoader(manager);
+
+        loader.shutdown();
+        loader.add("dup_a", genBefore);
+        loader.add("dup_a", genBefore);
+        check(loader.queuedCount() == 0, "Stopped ModelLoader rejects queued keys");
+
+        manager.reload();
+        check(manager.getGeneration() == genBefore + 1, "ModelManager.reload() increments generation token");
+        check(!manager.isCurrentGeneration("hero", genBefore), "Old generation token invalid after reload");
     }
 }

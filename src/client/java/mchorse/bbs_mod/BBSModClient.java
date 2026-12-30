@@ -47,6 +47,10 @@ import mchorse.bbs_mod.client.renderer.entity.GunProjectileEntityRenderer;
 import mchorse.bbs_mod.client.renderer.item.GunItemRenderer;
 import mchorse.bbs_mod.client.renderer.item.ModelBlockItemRenderer;
 import mchorse.bbs_mod.cubic.model.ModelManager;
+import mchorse.bbs_mod.cubic.model.ModelSetupQueue;
+import mchorse.bbs_mod.graphics.texture.TextureUploadQueue;
+import mchorse.bbs_mod.utils.BBSExecutors;
+import mchorse.bbs_mod.utils.resources.MultiLinkThread;
 import mchorse.bbs_mod.api.BBSAddonMod;
 import mchorse.bbs_mod.api.client.events.BBSClientReadyEvent;
 import mchorse.bbs_mod.api.client.events.RegisterClientSettingsEvent;
@@ -1377,6 +1381,25 @@ public class BBSModClient implements ClientModInitializer
         ClientLifecycleEvents.CLIENT_STOPPING.register((e) ->
         {
             BBSResources.stopWatchdog();
+            MultiLinkThread.clear();
+            TextureUploadQueue.clear();
+            ModelSetupQueue.clear();
+
+            if (models != null)
+            {
+                models.shutdown();
+            }
+
+            if (textures != null)
+            {
+                textures.delete();
+            }
+
+            if (fonts != null)
+            {
+                fonts.delete();
+            }
+
             FormThumbnailCache.delete();
             UIModelRenderer.deleteGridBuffer();
             McpVisionRenderer.destroy();
@@ -1384,6 +1407,7 @@ public class BBSModClient implements ClientModInitializer
             DiscordRpcManager.getInstance().shutdown();
             McpDispatcher.setClientThreadCheck(null);
             McpDispatcher.setClientExecutor(null);
+            BBSExecutors.shutdown();
         });
         ProjectEvents.SHUTDOWN.register((controller) -> ColorGradeRenderer.clearTrail());
         ClientLifecycleEvents.CLIENT_STARTED.register((e) ->
@@ -1451,20 +1475,32 @@ public class BBSModClient implements ClientModInitializer
 
         URLTextureErrorCallback.EVENT.register((url, error) ->
         {
-            UIBaseMenu menu = UIScreen.getCurrentMenu();
-
-            if (menu != null)
+            MinecraftClient client = MinecraftClient.getInstance();
+            String safeUrl = url.substring(0, MathUtils.clamp(url.length(), 0, 40));
+            Runnable notify = () ->
             {
-                url = url.substring(0, MathUtils.clamp(url.length(), 0, 40));
+                UIBaseMenu menu = UIScreen.getCurrentMenu();
 
-                if (error == URLError.FFMPEG)
+                if (menu != null)
                 {
-                    menu.context.notifyError(UIKeys.TEXTURE_URL_ERROR_FFMPEG.format(url));
+                    if (error == URLError.FFMPEG)
+                    {
+                        menu.context.notifyError(UIKeys.TEXTURE_URL_ERROR_FFMPEG.format(safeUrl));
+                    }
+                    else if (error == URLError.HTTP_ERROR)
+                    {
+                        menu.context.notifyError(UIKeys.TEXTURE_URL_ERROR_HTTP.format(safeUrl));
+                    }
                 }
-                else if (error == URLError.HTTP_ERROR)
-                {
-                    menu.context.notifyError(UIKeys.TEXTURE_URL_ERROR_HTTP.format(url));
-                }
+            };
+
+            if (client == null || client.isOnThread())
+            {
+                notify.run();
+            }
+            else
+            {
+                client.execute(notify);
             }
         });
 

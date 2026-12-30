@@ -1,84 +1,141 @@
 package mchorse.bbs_mod.utils.resources;
 
 import mchorse.bbs_mod.BBSMod;
+import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.utils.BBSLog;
 import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.colors.Colors;
 
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 
 public class TextureProcessor
 {
     public static Pixels process(MultiLink multi)
     {
-        List<Pixels> images = new ArrayList<>();
-
-        int w = 0;
-        int h = 0;
-
-        for (int i = 0; i < multi.children.size(); i++)
+        return process(multi, (link) ->
         {
-            FilteredLink child = multi.children.get(i);
-
-            try (InputStream asset = BBSMod.getProvider().getAsset(child.path))
+            try (InputStream asset = BBSMod.getProvider().getAsset(link))
             {
-                Pixels pixels = Pixels.fromPNGStream(asset);
-
-                w = Math.max(w, child.getWidth(pixels.width));
-                h = Math.max(h, child.getHeight(pixels.height));
-
-                images.add(pixels);
+                return Pixels.fromPNGStream(asset);
             }
             catch (Exception e)
             {
-                e.printStackTrace();
+                BBSLog.warnOnce("tex:child:" + link, "TEXTURE", "MULTILINK_CHILD_FAIL", "link", link, "err", e.getMessage());
+
+                return null;
             }
-        }
+        });
+    }
 
-        Pixels output = Pixels.fromSize(w, h);
 
-        for (int i = 0; i < multi.children.size(); i++)
+    public static Pixels process(MultiLink multi, Function<Link, Pixels> loader)
+    {
+        List<Pixels> images = new ArrayList<>(multi.children.size());
+        Pixels output = null;
+        int w = 0;
+        int h = 0;
+
+        try
         {
-            Pixels pixels = images.get(i);
-            FilteredLink filter = multi.children.get(i);
-            int iw = pixels.width;
-            int ih = pixels.height;
+            for (int i = 0; i < multi.children.size(); i++)
+            {
+                FilteredLink child = multi.children.get(i);
+                Pixels pixels = null;
 
-            if (filter.scaleToLargest)
-            {
-                iw = w;
-                ih = h;
-            }
-            else if (filter.scale != 0 && filter.scale > 0)
-            {
-                iw = (int) (iw * filter.scale);
-                ih = (int) (ih * filter.scale);
-            }
-
-            if (iw > 0 && ih > 0)
-            {
-                if (filter.erase)
+                try
                 {
-                    processErase(output, pixels, filter, iw, ih);
+                    pixels = loader.apply(child.path);
                 }
-                else
+                catch (Exception e)
                 {
-                    if (filter.color != Colors.WHITE || filter.pixelate > 1)
+                    BBSLog.warnOnce("tex:child:" + child.path, "TEXTURE", "MULTILINK_CHILD_FAIL", "link", child.path, "err", e.getMessage());
+                }
+
+                if (pixels != null)
+                {
+                    w = Math.max(w, child.getWidth(pixels.width));
+                    h = Math.max(h, child.getHeight(pixels.height));
+                }
+
+                /* Keep 1:1 alignment with multi.children even when a layer fails to load. */
+                images.add(pixels);
+            }
+
+            if (w <= 0 || h <= 0)
+            {
+                return null;
+            }
+
+            output = Pixels.fromSize(w, h);
+
+            for (int i = 0; i < multi.children.size(); i++)
+            {
+                Pixels pixels = images.get(i);
+
+                if (pixels == null)
+                {
+                    continue;
+                }
+
+                FilteredLink filter = multi.children.get(i);
+                int iw = pixels.width;
+                int ih = pixels.height;
+
+                if (filter.scaleToLargest)
+                {
+                    iw = w;
+                    ih = h;
+                }
+                else if (filter.scale != 0 && filter.scale > 0)
+                {
+                    iw = (int) (iw * filter.scale);
+                    ih = (int) (ih * filter.scale);
+                }
+
+                if (iw > 0 && ih > 0)
+                {
+                    if (filter.erase)
                     {
-                        processImage(pixels, filter);
+                        processErase(output, pixels, filter, iw, ih);
                     }
+                    else
+                    {
+                        if (filter.color != Colors.WHITE || filter.pixelate > 1)
+                        {
+                            processImage(pixels, filter);
+                        }
 
-                    output.draw(pixels, filter.shiftX, filter.shiftY, iw, ih);
+                        output.draw(pixels, filter.shiftX, filter.shiftY, iw, ih);
+                    }
                 }
             }
 
-            pixels.delete();
+            output.rewindBuffer();
+
+            Pixels result = output;
+
+            output = null;
+
+            return result;
         }
+        finally
+        {
+            if (output != null)
+            {
+                output.delete();
+            }
 
-        output.rewindBuffer();
-
-        return output;
+            for (Pixels pixels : images)
+            {
+                if (pixels != null)
+                {
+                    pixels.delete();
+                }
+            }
+        }
     }
 
     /**

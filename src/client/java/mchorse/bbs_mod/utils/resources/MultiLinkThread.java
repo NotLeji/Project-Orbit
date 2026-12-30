@@ -3,21 +3,30 @@ package mchorse.bbs_mod.utils.resources;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.graphics.texture.Texture;
-import net.minecraft.client.MinecraftClient;
+import mchorse.bbs_mod.graphics.texture.TextureUploadQueue;
+import mchorse.bbs_mod.utils.BBSExecutors;
+import mchorse.bbs_mod.utils.BBSLog;
 
 import java.io.IOException;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 public class MultiLinkThread
 {
     private static final Map<MultiLink, Object> inFlight = new ConcurrentHashMap<>();
+    private static final Set<MultiLink> pendingUploads = ConcurrentHashMap.newKeySet();
     private static volatile int generation;
-    private static ExecutorService executor;
+
+
+    public static int getGeneration()
+    {
+        return generation;
+    }
+
+
     /**
      * Get stream for multi resource location
      */
@@ -49,21 +58,44 @@ public class MultiLinkThread
         }
     }
 
+
     public static synchronized void add(MultiLink location)
     {
+        final int taskGeneration = generation;
+
         add(location, TextureProcessor::process, (link, pixels) ->
         {
-            MinecraftClient.getInstance().execute(() ->
+            pendingUploads.add(link);
+            TextureUploadQueue.add(taskGeneration, MultiLinkThread::getGeneration, () ->
             {
-                Texture newTexture = BBSModClient.getTextures().createTexture(link);
+                boolean uploaded = false;
 
-                newTexture.bind();
-                newTexture.uploadTexture(pixels);
-
-                if (newTexture.isMipmap())
+                try
                 {
-                    newTexture.generateMipmap();
+                    Texture newTexture = BBSModClient.getTextures().createTexture(link);
+
+                    newTexture.bind();
+                    newTexture.uploadTexture(pixels);
+                    uploaded = true;
+
+                    if (newTexture.isMipmap())
+                    {
+                        newTexture.generateMipmap();
+                    }
                 }
+                finally
+                {
+                    if (!uploaded)
+                    {
+                        pixels.delete();
+                    }
+
+                    pendingUploads.remove(link);
+                }
+            }, () ->
+            {
+                pixels.delete();
+                pendingUploads.remove(link);
             });
         });
     }
@@ -85,7 +117,7 @@ public class MultiLinkThread
 
         final int taskGeneration = generation;
 
-        getExecutor().submit(() ->
+        BBSExecutors.cpu().submit(() ->
         {
             try
             {
@@ -110,7 +142,7 @@ public class MultiLinkThread
             }
             catch (Exception e)
             {
-                e.printStackTrace();
+                BBSLog.warnOnce("multilink:" + location, "TEXTURE", "MULTILINK_FAIL", "link", location, "err", e.getMessage());
             }
             finally
             {
@@ -122,31 +154,14 @@ public class MultiLinkThread
 
     public static boolean isPending(MultiLink location)
     {
-        return location != null && inFlight.containsKey(location);
+        return location != null && (inFlight.containsKey(location) || pendingUploads.contains(location));
     }
 
 
     public static synchronized void clear()
     {
         generation += 1;
-
-        if (executor != null)
-        {
-            executor.shutdownNow();
-            executor = null;
-        }
-
         inFlight.clear();
-    }
-
-
-    private static synchronized ExecutorService getExecutor()
-    {
-        if (executor == null || executor.isShutdown())
-        {
-            executor = Executors.newVirtualThreadPerTaskExecutor();
-        }
-
-        return executor;
+        pendingUploads.clear();
     }
 }

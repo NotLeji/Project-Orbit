@@ -47,6 +47,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -74,6 +75,9 @@ public class ModelManager implements IWatchDogListener
     public final Map<String, ModelInstance> models = new ConcurrentHashMap<>();
     private final Set<String> requested = ConcurrentHashMap.newKeySet();
     private final Set<String> pending = ConcurrentHashMap.newKeySet();
+    private final AtomicInteger generation = new AtomicInteger();
+    private final Map<String, Integer> keyGeneration = new ConcurrentHashMap<>();
+    private final ThreadLocal<MolangParser> activeLoadParser = new ThreadLocal<>();
     public final List<IModelLoader> loaders = new ArrayList<>();
     public final AssetProvider provider;
     public final MolangParser parser;
@@ -83,11 +87,53 @@ public class ModelManager implements IWatchDogListener
     public ModelManager(AssetProvider provider)
     {
         this.provider = provider;
-        this.parser = new MolangParser();
-
-        MolangHelper.registerVars(this.parser);
+        this.parser = this.createParser();
 
         this.setupLoaders();
+    }
+
+
+    /** Creates an isolated {@link MolangParser} populated with standard BBS Molang variables. */
+    public MolangParser createParser()
+    {
+        MolangParser created = new MolangParser();
+
+        MolangHelper.registerVars(created);
+
+        return created;
+    }
+
+
+    /**
+     * Returns the isolated per-load parser bound to the current worker thread during
+     * {@link #loadModel(String, int)}, falling back to {@link #parser} for direct callers.
+     */
+    public MolangParser getLoadParser()
+    {
+        MolangParser active = this.activeLoadParser.get();
+
+        return active != null ? active : this.parser;
+    }
+
+
+    public int getGeneration()
+    {
+        return this.generation.get();
+    }
+
+
+    public boolean isCurrentGeneration(String id, int loadGen)
+    {
+        return loadGen == this.generation.get() && Integer.valueOf(loadGen).equals(this.keyGeneration.get(id));
+    }
+
+
+    public void shutdown()
+    {
+        this.generation.incrementAndGet();
+        this.keyGeneration.clear();
+        this.pending.clear();
+        this.loader.shutdown();
     }
 
     private void setupLoaders()
@@ -164,8 +210,11 @@ public class ModelManager implements IWatchDogListener
          * is what the old null-in-the-map marker meant. */
         if (this.requested.add(id))
         {
+            int loadGen = this.generation.get();
+
+            this.keyGeneration.put(id, loadGen);
             this.pending.add(id);
-            this.loader.add(id);
+            this.loader.add(id, loadGen);
         }
 
         return null;
@@ -178,8 +227,28 @@ public class ModelManager implements IWatchDogListener
 
     public ModelInstance loadModel(String id)
     {
+        int loadGen = this.generation.get();
+
+        this.keyGeneration.putIfAbsent(id, loadGen);
+
+        return this.loadModel(id, loadGen);
+    }
+
+
+    public ModelInstance loadModel(String id, int loadGen)
+    {
+        MolangParser loadParser = this.createParser();
+        MolangParser previousParser = this.activeLoadParser.get();
+
+        this.activeLoadParser.set(loadParser);
+
         try
         {
+            if (!this.isCurrentGeneration(id, loadGen))
+            {
+                return null;
+            }
+
             ModelInstance model = null;
             Link modelLink = Link.assets(MODELS_PREFIX + id);
             Collection<Link> links = this.provider.getLinksFromPath(modelLink, true);
@@ -195,6 +264,16 @@ public class ModelManager implements IWatchDogListener
                 {
                     break;
                 }
+            }
+
+            if (!this.isCurrentGeneration(id, loadGen))
+            {
+                if (model != null)
+                {
+                    model.delete();
+                }
+
+                return null;
             }
 
             if (model == null)
@@ -213,7 +292,19 @@ public class ModelManager implements IWatchDogListener
         }
         finally
         {
-            this.pending.remove(id);
+            if (previousParser == null)
+            {
+                this.activeLoadParser.remove();
+            }
+            else
+            {
+                this.activeLoadParser.set(previousParser);
+            }
+
+            if (this.isCurrentGeneration(id, loadGen))
+            {
+                this.pending.remove(id);
+            }
         }
     }
 
@@ -530,6 +621,12 @@ public class ModelManager implements IWatchDogListener
 
     public void reload()
     {
+        this.generation.incrementAndGet();
+        this.keyGeneration.clear();
+        this.pending.clear();
+        this.loader.clear();
+        ModelSetupQueue.clear();
+
         for (ModelInstance model : this.models.values())
         {
             if (model != null)
@@ -653,6 +750,7 @@ public class ModelManager implements IWatchDogListener
          * the edited model would never reload. */
         this.requested.remove(key);
         this.pending.remove(key);
+        this.keyGeneration.remove(key);
         FormThumbnailCache.markDirty();
 
         if (model != null)

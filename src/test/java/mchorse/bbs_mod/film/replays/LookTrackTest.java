@@ -35,6 +35,7 @@ public class LookTrackTest
         testLiveLookAtWeightAndTargetKeyframing();
         testLiveLookAtSerializationAndReset();
         testKeyframeLookAtBatchNonDestructive();
+        testIndexedLookAtParity();
         if (failures > 0)
         {
             throw new AssertionError(failures + " LookTrack checks failed");
@@ -168,6 +169,42 @@ public class LookTrackTest
 
         check(Math.abs(entity.getYaw() - 0.0F) < 0.01F, "Entity yaw correctly oriented toward target");
         check(Math.abs(entity.getPitch() - -45.0F) < 0.01F, "Entity pitch correctly oriented toward target");
+    }
+
+
+    private static void testIndexedLookAtParity()
+    {
+        Character observer = new Character("obs", null);
+        Character target = new Character("tgt", null);
+
+        observer.keyframes.x.insert(0F, 0D);
+        observer.keyframes.y.insert(0F, 0D);
+        observer.keyframes.z.insert(0F, 0D);
+        target.keyframes.x.insert(0F, 10D);
+        target.keyframes.y.insert(0F, 0D);
+        target.keyframes.z.insert(0F, 10D);
+
+        KeyframeChannel<LookAtTarget> lookAt = LookTrack.getOrCreateLookAt(observer.keyframes);
+
+        lookAt.insert(0F, new LookAtTarget("tgt", 1D, true));
+
+        List<Character> list = List.of(observer, target);
+        Map<String, Character> byId = new HashMap<>();
+
+        byId.put(observer.getId(), observer);
+        byId.put(target.getId(), target);
+
+        IEntity viaList = createMockEntity();
+        IEntity viaMap = createMockEntity();
+
+        observer.keyframes.apply(0F, viaList);
+        LookTrack.applyLiveLookAt(observer, list, 0F, viaList, null);
+
+        observer.keyframes.apply(0F, viaMap);
+        LookTrack.applyLiveLookAt(observer, byId, 0F, viaMap, null);
+
+        check(Math.abs(viaList.getYaw() - viaMap.getYaw()) < 1e-4F, "Indexed LookTrack yaw matches linear list lookup");
+        check(Math.abs(viaList.getPitch() - viaMap.getPitch()) < 1e-4F, "Indexed LookTrack pitch matches linear list lookup");
     }
 
 

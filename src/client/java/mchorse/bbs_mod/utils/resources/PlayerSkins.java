@@ -12,6 +12,9 @@ import mchorse.bbs_mod.BBSResources;
 import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.graphics.texture.Texture;
+import mchorse.bbs_mod.graphics.texture.TextureUploadQueue;
+import mchorse.bbs_mod.utils.BBSExecutors;
+import mchorse.bbs_mod.utils.BBSLog;
 import mchorse.bbs_mod.resources.Link;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayNetworkHandler;
@@ -35,8 +38,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
@@ -82,16 +83,6 @@ public class PlayerSkins
 
     /** Nicknames a background fetch is running for, so a stalled network can't queue one per frame. */
     private static final Set<String> pending = ConcurrentHashMap.newKeySet();
-
-    /* One thread: skins arrive one after another, which also keeps Mojang's rate limit far away */
-    private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor((runnable) ->
-    {
-        Thread thread = new Thread(runnable, "BBS player skins");
-
-        thread.setDaemon(true);
-
-        return thread;
-    });
 
     private static class Entry
     {
@@ -299,7 +290,7 @@ public class PlayerSkins
 
         String url = skinUrlFromOnlinePlayers(nickname);
 
-        EXECUTOR.execute(() ->
+        BBSExecutors.io().execute(() ->
         {
             boolean loaded = false;
 
@@ -309,7 +300,7 @@ public class PlayerSkins
             }
             catch (Exception e)
             {
-                e.printStackTrace();
+                BBSLog.warnOnce("skin:fetch:" + nickname, "TEXTURE", "PLAYER_SKIN_FAIL", "name", nickname, "err", e.getMessage());
             }
             finally
             {
@@ -320,7 +311,6 @@ public class PlayerSkins
             {
                 boolean result = loaded;
 
-                /* Behind the upload queued by the fetch, so the cache is already in by then */
                 MinecraftClient.getInstance().execute(() -> callback.accept(result));
             }
         });
@@ -332,7 +322,7 @@ public class PlayerSkins
 
         if (url == null)
         {
-            System.out.println("Player skin \"" + nickname + "\" couldn't be found!");
+            BBSLog.warnOnce("skin:missing:" + nickname, "TEXTURE", "PLAYER_SKIN_MISSING", "name", nickname);
 
             return false;
         }
@@ -341,7 +331,7 @@ public class PlayerSkins
 
         if (image == null)
         {
-            System.out.println("Player skin \"" + nickname + "\" wasn't a picture!");
+            BBSLog.warnOnce("skin:invalid:" + nickname, "TEXTURE", "PLAYER_SKIN_INVALID", "name", nickname);
 
             return false;
         }
@@ -349,57 +339,62 @@ public class PlayerSkins
         File file = skinFile(nickname);
 
         ImageIO.write(PlayerSkinImage.normalize(image), "png", file);
+        cache.put(nickname.toLowerCase(), new Entry(nickname, System.currentTimeMillis()));
+        saveCache();
 
-        MinecraftClient.getInstance().execute(() ->
+        Pixels decoded;
+
+        try (InputStream stream = new FileInputStream(file))
         {
-            cache.put(nickname.toLowerCase(), new Entry(nickname, System.currentTimeMillis()));
-            saveCache();
+            decoded = Pixels.fromPNGStream(stream);
+        }
 
-            /* A skin typed by hand into a path is a new file in the "player:" source as far as
-             * a texture browser is concerned — it relists off this, the same as for the disk */
-            BBSResources.markAssetsChanged();
+        final Pixels pixels = decoded;
+        final int uploadGen = MultiLinkThread.getGeneration();
 
-            upload(link, file);
-        });
+        TextureUploadQueue.add(uploadGen, MultiLinkThread::getGeneration, () ->
+        {
+            boolean uploaded = false;
+
+            try
+            {
+                BBSResources.markAssetsChanged();
+
+                Texture texture = BBSModClient.getTextures().createTexture(link);
+
+                texture.bind();
+                texture.uploadTexture(pixels);
+                uploaded = true;
+                BBSModClient.getTextures().invalidateMultiLinksReferencing(link);
+            }
+            finally
+            {
+                if (!uploaded)
+                {
+                    pixels.delete();
+                }
+            }
+        }, pixels::delete);
 
         return true;
     }
 
     /**
-     * Replaces the pixels of the texture the link already got — the default skin handed out
-     * while the fetch was running — instead of dropping it: everything that took the texture
-     * keeps the same GL id, and the skin simply appears.
-     */
-    private static void upload(Link link, File file)
-    {
-        try (InputStream stream = new FileInputStream(file))
-        {
-            Texture texture = BBSModClient.getTextures().createTexture(link);
-
-            texture.bind();
-            texture.uploadTexture(Pixels.fromPNGStream(stream));
-
-            System.out.println("Player skin \"" + link + "\" was loaded!");
-        }
-        catch (Exception e)
-        {
-            e.printStackTrace();
-        }
-    }
-
-    /* Resolving */
-
-    /**
-     * The skin of a player who is on the server right now, straight out of the profile the
-     * server sent: no request to Mojang, and it's the skin this very server shows. A multiskin
-     * asks for its layers off the render thread, where the player list may be changing under
-     * this loop — a miss there simply falls through to Mojang.
+     * Only reads the online player list from the client thread; background callers fall through
+     * cleanly to Mojang's API without touching MinecraftClient state off-thread.
      */
     private static String skinUrlFromOnlinePlayers(String nickname)
     {
+        MinecraftClient client = MinecraftClient.getInstance();
+
+        if (client == null || !client.isOnThread())
+        {
+            return null;
+        }
+
         try
         {
-            ClientPlayNetworkHandler handler = MinecraftClient.getInstance().getNetworkHandler();
+            ClientPlayNetworkHandler handler = client.getNetworkHandler();
 
             if (handler == null)
             {

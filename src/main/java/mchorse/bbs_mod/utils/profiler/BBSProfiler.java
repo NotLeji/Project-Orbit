@@ -13,6 +13,8 @@ package mchorse.bbs_mod.utils.profiler;
  * ({@code BBSRendering.onWorldRenderBegin}); it snapshots the finished frame for the overlay
  * (so numbers don't flicker mid-frame) and zeroes the live row. Render thread only.</p>
  */
+import java.util.concurrent.atomic.AtomicLongArray;
+
 public class BBSProfiler
 {
     public enum Section
@@ -88,7 +90,7 @@ public class BBSProfiler
     /** Master switch, mirrored from the settings row by the overlay owner. */
     public static boolean enabled;
 
-    private static final long[] LIVE = new long[Section.VALUES.length];
+    private static final AtomicLongArray LIVE = new AtomicLongArray(Section.VALUES.length);
     private static final long[] SNAPSHOT = new long[Section.VALUES.length];
 
     private static final long[] TIMER_LIVE = new long[Timer.VALUES.length];
@@ -121,7 +123,7 @@ public class BBSProfiler
     {
         if (enabled)
         {
-            LIVE[section.ordinal()] += 1;
+            LIVE.incrementAndGet(section.ordinal());
         }
     }
 
@@ -129,7 +131,7 @@ public class BBSProfiler
     {
         if (enabled)
         {
-            LIVE[section.ordinal()] += n;
+            LIVE.addAndGet(section.ordinal(), n);
         }
     }
 
@@ -142,13 +144,12 @@ public class BBSProfiler
     /** Frame boundary: publish the finished frame and start counting the next one. */
     public static void frame()
     {
-        System.arraycopy(LIVE, 0, SNAPSHOT, 0, LIVE.length);
-        System.arraycopy(TIMER_LIVE, 0, TIMER_SNAPSHOT, 0, TIMER_LIVE.length);
-
-        for (int i = 0; i < LIVE.length; i++)
+        for (int i = 0; i < SNAPSHOT.length; i++)
         {
-            LIVE[i] = 0L;
+            SNAPSHOT[i] = LIVE.getAndSet(i, 0L);
         }
+
+        System.arraycopy(TIMER_LIVE, 0, TIMER_SNAPSHOT, 0, TIMER_LIVE.length);
 
         for (int i = 0; i < TIMER_LIVE.length; i++)
         {

@@ -197,6 +197,33 @@ public class LookTrack
 
 
     /**
+     * Indexed O(1) lookup variant of {@link #applyLiveLookAt(Character, List, float, IEntity, List)}.
+     */
+    public static void applyLiveLookAt(Character replay, Map<String, Character> replayById, float filmTick, IEntity entity, List<String> groups)
+    {
+        if (replay == null || replay.keyframes == null || entity == null || replayById == null || replayById.isEmpty())
+        {
+            return;
+        }
+
+        float currentTick = replay.getTick(filmTick);
+        float prevTick = replay.getTick(filmTick - 1F);
+
+        applyLiveLookAt(replay.keyframes, currentTick, prevTick, (id) ->
+        {
+            if (id == null || id.isEmpty())
+            {
+                return null;
+            }
+
+            Character candidate = replayById.get(id);
+
+            return candidate != null && candidate.keyframes != null ? new ResolvedTarget(candidate, candidate.keyframes) : null;
+        }, filmTick, entity, groups);
+    }
+
+
+    /**
      * Evaluates the live keyframeable look-at channel against a map of replay keyframes.
      */
     public static void applyLiveLookAt(CharacterKeyframes keyframes, Map<String, CharacterKeyframes> targets, float filmTick, IEntity entity, List<String> groups)

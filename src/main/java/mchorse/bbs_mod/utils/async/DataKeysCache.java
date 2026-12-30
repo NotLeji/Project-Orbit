@@ -1,11 +1,11 @@
 package mchorse.bbs_mod.utils.async;
 
+import mchorse.bbs_mod.utils.BBSExecutors;
+import mchorse.bbs_mod.utils.BBSLog;
 import mchorse.bbs_mod.utils.manager.FolderManager;
 
 import java.util.Collection;
 import java.util.concurrent.Executor;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 /**
@@ -17,14 +17,7 @@ import java.util.function.Consumer;
  */
 public final class DataKeysCache
 {
-    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor((runnable) ->
-    {
-        Thread thread = new Thread(runnable, "BBS UI I/O Worker");
-
-        thread.setDaemon(true);
-
-        return thread;
-    });
+    private static final Executor WORKER = BBSExecutors.createSerialExecutor(BBSExecutors.io());
 
     /* Read through on every hand-off, so configuring it after the first use still takes effect. */
     private static volatile Executor main = Runnable::run;
@@ -50,7 +43,7 @@ public final class DataKeysCache
         }
         catch (Throwable t)
         {
-            t.printStackTrace(); /* Fail open: the caller's synchronous walk still runs */
+            BBSLog.warnOnce("keys:req:" + t.getClass().getSimpleName(), "CACHE", "KEYS_FAIL", "err", t.getMessage());
 
             callback.accept(manager.getKeys());
         }

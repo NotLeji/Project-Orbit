@@ -28,7 +28,7 @@ public class Pixels
     public static Pixels fromPNGStream(InputStream stream) throws IOException
     {
         ByteBuffer image = IOUtils.readByteBuffer(stream, 8 * 1024);
-        ByteBuffer pixels;
+        ByteBuffer pixels = null;
         int w;
         int h;
         int bitsPerPixel;
@@ -41,7 +41,7 @@ public class Pixels
 
             if (!STBImage.stbi_info_from_memory(image, width, height, bits))
             {
-                throw new RuntimeException("Failed to read image information: " + STBImage.stbi_failure_reason());
+                throw new IOException("Failed to read image information: " + STBImage.stbi_failure_reason());
             }
 
             w = width.get(0);
@@ -49,6 +49,11 @@ public class Pixels
             bitsPerPixel = bits.get(0);
 
             pixels = STBImage.stbi_load_from_memory(image, width, height, bits, 0);
+
+            if (pixels == null)
+            {
+                throw new IOException("Failed to decode image pixels: " + STBImage.stbi_failure_reason());
+            }
 
             /* Convert grayscale to RGBA */
             if (bitsPerPixel <= 2)
@@ -75,16 +80,19 @@ public class Pixels
                 pixels = newBuffer;
                 bitsPerPixel = 4;
             }
+
+            return new Pixels(pixels, w, h, bitsPerPixel);
         }
-
-        MemoryUtil.memFree(image);
-
-        return new Pixels(pixels, w, h, bitsPerPixel);
+        finally
+        {
+            MemoryUtil.memFree(image);
+        }
     }
 
     public static Pixels fromIntArray(int width, int height, int[] data)
     {
         Pixels pixels = fromSize(width, height);
+        Color local = new Color();
 
         for (int x = 0; x < width; x++)
         {
@@ -92,7 +100,7 @@ public class Pixels
             {
                 int i = x + y * width;
 
-                pixels.setColor(x, y, Colors.COLOR.set(data[i]));
+                pixels.setColor(x, y, local.set(data[i]));
             }
         }
 
