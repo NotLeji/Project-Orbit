@@ -62,6 +62,16 @@ public final class PerfDecision
 
 
     /**
+     * Per-character Process CPU gate: when {@code processCpu} is false and the character is not
+     * protected, skip evaluation whenever hidden or culled by Character Cap (LOD).
+     */
+    public static boolean shouldSkipInactive(boolean processCpu, boolean hidden, boolean lodCulled, boolean protectedActor)
+    {
+        return !processCpu && !protectedActor && (hidden || lodCulled);
+    }
+
+
+    /**
      * Tick-path verdict: the protections and the near band run every tick, the throttle band runs
      * only on the ticks its phase matches, and everything else is left where it was.
      */

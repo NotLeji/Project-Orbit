@@ -140,6 +140,7 @@ public class BbsProjectExtraTools
         ro.addProperty("nameTag", replay.nameTag.get());
         ro.addProperty("category", replay.category.get());
         ro.addProperty("enabled", replay.enabled.get());
+        ro.addProperty("processCpu", replay.processCpu.get());
         ro.addProperty("actor", replay.actor.get());
         ro.addProperty("fp", replay.fp.get());
         ro.addProperty("povHandPhysics", replay.povHandPhysics.get());
@@ -358,6 +359,7 @@ public class BbsProjectExtraTools
     private static void applyActorFlags(Character replay, JsonObject args)
     {
         if (McpToolHelpers.hasArg(args, "enabled")) replay.enabled.set(args.get("enabled").getAsBoolean());
+        if (McpToolHelpers.hasArg(args, "processCpu")) replay.processCpu.set(args.get("processCpu").getAsBoolean());
         if (McpToolHelpers.hasArg(args, "actor")) replay.actor.set(args.get("actor").getAsBoolean());
         if (McpToolHelpers.hasArg(args, "fp")) replay.fp.set(args.get("fp").getAsBoolean());
         if (McpToolHelpers.hasArg(args, "povHandPhysics")) replay.povHandPhysics.set(args.get("povHandPhysics").getAsBoolean());
@@ -962,6 +964,7 @@ public class BbsProjectExtraTools
             "spacing", "number", "Brush spacing for grid/line (place, default 2)",
             "seed", "integer", "Scatter brush RNG seed (place, default 1)",
             "enabled", "boolean", "Replay enabled",
+            "processCpu", "boolean", "When false, skips CPU tick/frame updates while hidden or culled by Character Cap (LOD)",
             "actor", "boolean", "Replay is world actor",
             "fp", "boolean", "First-person playback replay",
             "povHandPhysics", "boolean", "POV hand physics toggle",

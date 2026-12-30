@@ -5,9 +5,11 @@ import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.actions.types.DamageActionClip;
 import mchorse.bbs_mod.actions.types.blocks.BreakBlockActionClip;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.renderer.ItemUseEffects;
@@ -88,6 +90,8 @@ public abstract class BaseProjectController
 
     private final AnchorResolver anchors = this::resolveAnchor;
     private final Map<String, LiveActorState> liveActorStates = new LinkedHashMap<>();
+    private final Set<IEntity> skippedTickEntities = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<IEntity> skippedFrameEntities = Collections.newSetFromMap(new IdentityHashMap<>());
 
     private static final Matrix4f IDENTITY = new Matrix4f();
     private static final Vector3f TEMP_VECTOR = new Vector3f();
@@ -200,6 +204,8 @@ public abstract class BaseProjectController
     {
         this.entities.clear();
         this.liveActorStates.clear();
+        this.skippedTickEntities.clear();
+        this.skippedFrameEntities.clear();
 
         if (this.film == null)
         {
@@ -279,13 +285,22 @@ public abstract class BaseProjectController
 
                 if (PerfPolicy.shouldSkipTick(this, replay, entity, replayTicks))
                 {
+                    this.skippedTickEntities.add(entity);
                     PerfPolicy.holdPose(entity);
 
                     continue;
                 }
 
+                boolean resumedFromSkip = this.skippedTickEntities.remove(entity);
+
                 this.updateEntityAndForm(entity, replayTicks);
                 this.applyReplay(replay, replayTicks, entity);
+
+                /* Snap previous pose on resume so interpolation never streaks from the frozen tick. */
+                if (resumedFromSkip)
+                {
+                    PerfPolicy.holdPose(entity);
+                }
 
                 /* Vanilla's eating and drinking effects: the actor never ticks
                  * an item use, so the crumbs and chewing come from the clip.
@@ -510,8 +525,12 @@ public abstract class BaseProjectController
 
             if (PerfPolicy.shouldSkipFrame(this, replay, entity, tick))
             {
+                this.skippedFrameEntities.add(entity);
+
                 continue;
             }
+
+            this.skippedFrameEntities.remove(entity);
 
             /* Apply property */
             Form form1 = entity.getForm();
@@ -1111,6 +1130,12 @@ public abstract class BaseProjectController
         float delta = this.getTransition(entity, context.tickCounter().getTickDelta(false));
         int index = this.film != null ? this.film.replays.getList().indexOf(replay) : -1;
 
+        /* Catch up FormProperties if LodEngine un-culled this entity after startRenderFrame ran. */
+        if (this.skippedFrameEntities.remove(entity))
+        {
+            this.applyTracks(replay, entity.getForm(), baseTick + delta, delta);
+        }
+
         SmearCharacterState.begin(replay, entity, baseTick, delta, index);
         ImpactSilhouette.setCurrentReplayIndex(index);
 
@@ -1144,6 +1169,8 @@ public abstract class BaseProjectController
         ItemUseEffects.clear();
         LivePlayerItemUse.clear();
         BreakBlockActionClip.clearClientBreaks(MinecraftClient.getInstance().world);
+        this.skippedTickEntities.clear();
+        this.skippedFrameEntities.clear();
     }
 
     public static enum UpdateMode

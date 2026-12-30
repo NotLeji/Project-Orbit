@@ -523,6 +523,10 @@ public class UIKeys
     public static final IKey FILM_REPLAY_CONTEXT_BAKE_IK = L10n.lang("bbs.ui.film.replay.context.bake_ik");
     public static final IKey FILM_REPLAY_CONTEXT_MOVE_ALL_HERE = L10n.lang("bbs.ui.film.replay.context.move_all_here");
     public static final IKey FILM_REPLAY_CONTEXT_MOVE_HERE = L10n.lang("bbs.ui.film.replay.context.move_here");
+    public static final IKey FILM_REPLAY_CONTEXT_ENABLE_PROCESS_CPU_CATEGORY = L10n.lang("bbs.ui.film.replay.context.enable_process_cpu_category");
+    public static final IKey FILM_REPLAY_CONTEXT_DISABLE_PROCESS_CPU_CATEGORY = L10n.lang("bbs.ui.film.replay.context.disable_process_cpu_category");
+    public static final IKey FILM_REPLAY_PROCESS_CPU = L10n.lang("bbs.ui.film.replay.process_cpu");
+    public static final IKey FILM_REPLAY_PROCESS_CPU_TOOLTIP = L10n.lang("bbs.ui.film.replay.process_cpu-tooltip");
     public static final IKey FILM_REPLAY_FILTER_SHEETS = L10n.lang("bbs.ui.film.replay.filter_sheets");
     public static final IKey FILM_REPLAY_FILTER_SHEETS_TITLE = L10n.lang("bbs.ui.film.replay.filter_sheets-title");
     public static final IKey FILM_REPLAY_FILTER_SHEETS_DISABLE_ALL = L10n.lang("bbs.ui.film.replay.filter_sheets-disable_all");

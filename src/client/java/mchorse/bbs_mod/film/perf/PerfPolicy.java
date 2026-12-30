@@ -9,10 +9,14 @@ import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.film.lod.LodEngine;
 import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.film.replays.CharacterKeyframes;
+import mchorse.bbs_mod.film.replays.tracks.TrackId;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.utils.Anchor;
+import mchorse.bbs_mod.mcp.vision.McpVisionRenderer;
 import mchorse.bbs_mod.settings.values.core.ValueTransform;
+import mchorse.bbs_mod.utils.BBSLog;
+import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.pose.Transform;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.Camera;
@@ -71,16 +75,66 @@ public final class PerfPolicy
         states.remove(controller);
     }
 
+    /**
+     * Evaluates whether {@code form} is hidden at {@code tick}. When a root {@code visible}
+     * property track is present and non-empty, its value at {@code tick} wins over the static
+     * checkbox so a keyframed {@code false -> true} transition always wakes the character up.
+     */
+    public static boolean isFormHiddenAtTick(Character replay, Form form, float tick)
+    {
+        if (replay != null)
+        {
+            KeyframeChannel visibleTrack = replay.properties.get(TrackId.property("", "visible"));
+
+            if (visibleTrack != null && !visibleTrack.isEmpty())
+            {
+                Object value = visibleTrack.interpolate(tick);
+
+                if (value instanceof Boolean visible)
+                {
+                    return !visible;
+                }
+            }
+        }
+
+        return form != null && Boolean.FALSE.equals(form.visible.getOriginalValue());
+    }
+
+
     private static boolean skip(BaseProjectController controller, Character replay, IEntity entity, int replayTicks, boolean frame)
     {
         try
         {
-            if (!enabled() || controller == null || controller.film == null || controller.exception >= 0)
+            if (BBSModClient.isCapturingFrames() || McpVisionRenderer.isRendering() || controller == null || controller.film == null || controller.exception >= 0)
             {
                 return false;
             }
 
-            if (controller.protectsFromEvaluationBudget(replay, entity))
+            /* The live form is the clone the renderer draws and the one LodEngine culls, so the
+             * identity lookup has to read it from the entity, not from the replay's template. */
+            Form form = entity == null ? null : entity.getForm();
+            Map<String, Integer> actors = controller.getActors();
+            boolean shellActor = replay != null && (replay.fp.get() || (replay.actor.get() && actors != null && actors.containsKey(replay.getId())));
+            boolean anchoredByOther = replay != null && anchorTargets(controller).contains(replay.getId());
+            boolean cameraLocked = form != null && form.anchor.get().hasTarget();
+            boolean protectedActor = controller.protectsFromEvaluationBudget(replay, entity)
+                || shellActor
+                || anchoredByOther
+                || cameraLocked;
+
+            /* Per-character Process CPU opt-out applies even when global perfEnabled is off. */
+            if (replay != null && !replay.processCpu.get())
+            {
+                boolean hidden = isFormHiddenAtTick(replay, form, replayTicks);
+                boolean lodCulled = LodEngine.isCulledForCpu(controller, form);
+
+                if (PerfDecision.shouldSkipInactive(false, hidden, lodCulled, protectedActor))
+                {
+                    return true;
+                }
+            }
+
+            if (!enabled() || protectedActor)
             {
                 return false;
             }
@@ -94,10 +148,6 @@ public final class PerfPolicy
 
             Camera camera = mc.gameRenderer.getCamera();
             Vec3d camPos = camera.getPos();
-
-            /* The live form is the clone the renderer draws and the one LodEngine culls, so the
-             * identity lookup has to read it from the entity, not from the replay's template. */
-            Form form = entity == null ? null : entity.getForm();
             Vector3d pos = resolveWorldPosition(replay, entity, replayTicks, new Vector3d());
             double ex = entity == null && replay == null ? camPos.x : pos.x;
             double ey = entity == null && replay == null ? camPos.y : pos.y;
@@ -122,12 +172,6 @@ public final class PerfPolicy
                 throttleDist = temp;
             }
 
-            Map<String, Integer> actors = controller.getActors();
-            boolean shellActor = replay != null && (replay.fp.get() || (replay.actor.get() && actors != null && actors.containsKey(replay.getId())));
-            boolean anchoredByOther = replay != null && anchorTargets(controller).contains(replay.getId());
-            boolean cameraLocked = form != null && form.anchor.get().hasTarget();
-
-            /* LodEngine's draw cap must only hide drawing, never freeze StubEntity evaluation. */
             PerfDecision.Inputs inputs = new PerfDecision.Inputs(
                 distSq,
                 true,
@@ -147,7 +191,7 @@ public final class PerfPolicy
         }
         catch (Throwable t)
         {
-            t.printStackTrace();
+            BBSLog.warnOnce("perf:skip:" + t.getClass().getSimpleName(), "PERF", "SKIP_EVAL_FAIL", "err", t.getClass().getSimpleName(), "errMsg", t.getMessage());
 
             return false;
         }

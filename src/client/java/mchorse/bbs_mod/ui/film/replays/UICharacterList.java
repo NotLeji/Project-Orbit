@@ -162,9 +162,11 @@ public class UICharacterList extends UIList<CharacterListEntry>
         if (film != null && this.contextFolderPath != null)
         {
             boolean enabled = this.isCategoryEnabled(folder);
+            boolean processCpu = this.isCategoryProcessCpu(folder);
 
             menu.action(Icons.EDIT, UIKeys.SCENE_REPLAYS_CONTEXT_EDIT_CATEGORY, () -> this.openCategoryEditMenu(folder));
             menu.action(enabled ? Icons.INVISIBLE : Icons.VISIBLE, enabled ? UIKeys.SCENE_REPLAYS_CONTEXT_DISABLE_CATEGORY : UIKeys.SCENE_REPLAYS_CONTEXT_ENABLE_CATEGORY, () -> this.setCategoryEnabled(folder, !enabled));
+            menu.action(Icons.GEAR, processCpu ? UIKeys.FILM_REPLAY_CONTEXT_DISABLE_PROCESS_CPU_CATEGORY : UIKeys.FILM_REPLAY_CONTEXT_ENABLE_PROCESS_CPU_CATEGORY, () -> this.setCategoryProcessCpu(folder, !processCpu));
             menu.action(Icons.TRASH, UIKeys.SCENE_REPLAYS_CONTEXT_REMOVE_CATEGORY, () -> this.removeReplayCategory(folder));
         }
 
@@ -974,6 +976,48 @@ public class UICharacterList extends UIList<CharacterListEntry>
             if (CategoryPath.isInside(Character.normalizeCategory(replay.category.get()), path))
             {
                 replay.enabled.set(enabled);
+            }
+        }
+
+        this.updateFilmEditor();
+    }
+
+
+    private boolean isCategoryProcessCpu(String path)
+    {
+        Project film = this.panel.getData();
+
+        if (film == null)
+        {
+            return false;
+        }
+
+        for (Character replay : film.replays.getList())
+        {
+            if (replay.processCpu.get() && CategoryPath.isInside(Character.normalizeCategory(replay.category.get()), path))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+
+    private void setCategoryProcessCpu(String path, boolean processCpu)
+    {
+        Project film = this.panel.getData();
+
+        if (film == null)
+        {
+            return;
+        }
+
+        for (Character replay : film.replays.getList())
+        {
+            if (CategoryPath.isInside(Character.normalizeCategory(replay.category.get()), path))
+            {
+                replay.processCpu.set(processCpu);
             }
         }
 

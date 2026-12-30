@@ -11,9 +11,12 @@ import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.actions.types.ActionClip;
 import mchorse.bbs_mod.film.BaseProjectController;
 import mchorse.bbs_mod.film.lod.LodEngine;
+import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.film.replays.CharacterKeyframes;
+import mchorse.bbs_mod.film.replays.tracks.TrackId;
 import mchorse.bbs_mod.forms.entities.StubEntity;
 import mchorse.bbs_mod.forms.forms.BillboardForm;
+import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueDouble;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
@@ -70,6 +73,9 @@ public class PerfTest
         testActionClipRelativePosition();
         testDualPreviewMinDistanceSq();
         testDualPreviewLodSlotIsolation();
+        testProcessCpuInactiveHelper();
+        testLodCulledForCpuDualPreview();
+        testVisibleTrackWakeup();
 
         if (failures > 0)
         {
@@ -587,5 +593,105 @@ public class PerfTest
             BBSSettings.lodRenderLimit = prevLodLimit;
             BBSSettings.lodFocusDistance = prevLodFocus;
         }
+    }
+
+
+    private static void testProcessCpuInactiveHelper()
+    {
+        check(!PerfDecision.shouldSkipInactive(true, true, true, false), "processCpu=true never skips inactive characters");
+        check(!PerfDecision.shouldSkipInactive(false, true, true, true), "Protected actor never skips even when processCpu=false");
+        check(PerfDecision.shouldSkipInactive(false, true, false, false), "processCpu=false skips manually hidden character even when LOD cap is off");
+        check(PerfDecision.shouldSkipInactive(false, false, true, false), "processCpu=false skips LOD-culled character");
+        check(!PerfDecision.shouldSkipInactive(false, false, false, false), "processCpu=false evaluates visible un-culled character");
+    }
+
+
+    private static void testLodCulledForCpuDualPreview()
+    {
+        ValueBoolean prevLodEnabled = BBSSettings.lodEnabled;
+        ValueInt prevLodLimit = BBSSettings.lodRenderLimit;
+        ValueDouble prevLodFocus = BBSSettings.lodFocusDistance;
+
+        BBSSettings.lodEnabled = new ValueBoolean("lod_enabled", true);
+        BBSSettings.lodRenderLimit = new ValueInt("lod_render_limit", 1, 0, 1000);
+        BBSSettings.lodFocusDistance = new ValueDouble("lod_focus_distance", 16D, 0D, 128D);
+
+        try
+        {
+            BillboardForm formA = new BillboardForm();
+            BillboardForm formB = new BillboardForm();
+            BillboardForm formC = new BillboardForm();
+            StubEntity entityA = new StubEntity(null);
+            StubEntity entityB = new StubEntity(null);
+            StubEntity entityC = new StubEntity(null);
+
+            entityA.setForm(formA);
+            entityB.setForm(formB);
+            entityC.setForm(formC);
+            entityA.setPosition(0D, 64D, 20D);
+            entityB.setPosition(0D, 64D, -20D);
+            entityC.setPosition(100D, 64D, 0D);
+
+            BaseProjectController controller = new BaseProjectController(null)
+            {
+                @Override
+                public Map<String, Integer> getActors()
+                {
+                    return Collections.emptyMap();
+                }
+
+                @Override
+                public int getTick()
+                {
+                    return 0;
+                }
+            };
+
+            controller.entities.put("a", entityA);
+            controller.entities.put("b", entityB);
+            controller.entities.put("c", entityC);
+
+            LodEngine.prepareFrameForSlot(controller, 0, 0D, 64D, 0D, 0F, 0F);
+            LodEngine.prepareFrameForSlot(controller, 1, 0D, 64D, 0D, 180F, 0F);
+
+            check(!LodEngine.isCulledForCpuDual(controller, formA), "Form visible in slot 0 is not culled for CPU in Dual Preview");
+            check(!LodEngine.isCulledForCpuDual(controller, formB), "Form visible in slot 1 is not culled for CPU in Dual Preview");
+            check(LodEngine.isCulledForCpuDual(controller, formC), "Form culled in both slots is culled for CPU in Dual Preview");
+            LodEngine.finishFrame();
+        }
+        finally
+        {
+            BBSSettings.lodEnabled = prevLodEnabled;
+            BBSSettings.lodRenderLimit = prevLodLimit;
+            BBSSettings.lodFocusDistance = prevLodFocus;
+        }
+    }
+
+
+    private static void testVisibleTrackWakeup()
+    {
+        Character replay = new Character("0", null);
+        BillboardForm form = new BillboardForm();
+
+        form.visible.set(false);
+        replay.processCpu.set(false);
+
+        KeyframeChannel visibleTrack = replay.properties.getOrCreate(form, TrackId.property("", "visible"));
+
+        visibleTrack.insert(0F, false);
+        visibleTrack.insert(20F, true);
+
+        check(PerfPolicy.isFormHiddenAtTick(replay, form, 0F), "Hidden at tick 0 when visible track is false");
+        check(!PerfPolicy.isFormHiddenAtTick(replay, form, 20F), "Not hidden at tick 20 when visible track flips to true");
+
+        /* Without a visible track, falls back to base form visibility. */
+        Character staticHidden = new Character("1", null);
+        BillboardForm hiddenForm = new BillboardForm();
+
+        hiddenForm.visible.set(false);
+        check(PerfPolicy.isFormHiddenAtTick(staticHidden, hiddenForm, 5F), "Static hidden form reports hidden");
+
+        hiddenForm.visible.set(true);
+        check(!PerfPolicy.isFormHiddenAtTick(staticHidden, hiddenForm, 5F), "Static visible form reports not hidden");
     }
 }
