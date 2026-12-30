@@ -736,6 +736,7 @@ public class BBSMod implements ModInitializer
             DataKeysCache.clear();
             server = event;
             McpDispatcher.setServer(event);
+            actions.recoverPersistedDamage(event);
 
             if (FabricLoader.getInstance().getEnvironmentType() == EnvType.SERVER)
             {
@@ -774,6 +775,7 @@ public class BBSMod implements ModInitializer
 
         ServerLifecycleEvents.SERVER_STOPPING.register((stopping) ->
         {
+            actions.reset();
             PlayerSnapLock.onServerStopping(stopping);
             McpAgentManager.getInstance().onServerStopping(stopping);
         });

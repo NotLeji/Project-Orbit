@@ -14,6 +14,7 @@ import net.minecraft.block.BlockState;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
@@ -33,6 +34,7 @@ public class ActionManager
     private Map<UUID, ActionRecorder> recorders = new HashMap<>();
     private Map<UUID, ActionRecorder> externalRecorders = new HashMap<>();
     private Map<ServerWorld, DamageControl> dc = new HashMap<>();
+    private long serverTick;
 
 
     /**
@@ -154,6 +156,8 @@ public class ActionManager
 
     public void tick()
     {
+        this.serverTick += 1L;
+
         this.players.removeIf((player) ->
         {
             boolean tick = player.tick();
@@ -174,6 +178,11 @@ public class ActionManager
             {
                 recorder.tick(player);
             }
+        }
+
+        for (DamageControl control : this.dc.values())
+        {
+            control.flushIfDirty(this.serverTick, false);
         }
     }
 
@@ -457,6 +466,17 @@ public class ActionManager
         }
     }
 
+    public void changedBlock(ServerWorld world, BlockPos pos, BlockState state, NbtCompound blockEntity)
+    {
+        DamageControl control = this.dc.get(world);
+
+        if (control != null)
+        {
+            control.addBlock(pos, state, blockEntity);
+        }
+    }
+
+
     public void changedBlock(BlockPos pos, BlockState state, NbtCompound blockEntity)
     {
         for (DamageControl control : this.dc.values())
@@ -465,9 +485,23 @@ public class ActionManager
         }
     }
 
+
     /**
-     * Take a region out of every snapshot. Block changes go into all of them (see
-     * {@link #changedBlock}), so a region only stays gone if it leaves all of them too.
+     * Take a region out of the matching world's snapshot.
+     */
+    public void forgetBlocks(ServerWorld world, BlockPos min, BlockPos max)
+    {
+        DamageControl control = this.dc.get(world);
+
+        if (control != null)
+        {
+            control.forget(min, max);
+        }
+    }
+
+
+    /**
+     * Take a region out of every snapshot. Kept for callers without a dimension reference.
      */
     public void forgetBlocks(BlockPos min, BlockPos max)
     {
@@ -477,14 +511,55 @@ public class ActionManager
         }
     }
 
+
+    public void flushDamage(ServerWorld world)
+    {
+        DamageControl control = this.dc.get(world);
+
+        if (control != null)
+        {
+            control.flushIfDirty(this.serverTick, true);
+        }
+    }
+
+
+    public void recoverPersistedDamage(MinecraftServer server)
+    {
+        if (!this.dc.isEmpty())
+        {
+            return;
+        }
+
+        DamageControlStorage.recoverAll(server);
+    }
+
+
     public Collection<DamageControl> getDamageControls()
     {
         return this.dc.values();
     }
 
 
+    public void spawnedEntity(ServerWorld world, Entity entity)
+    {
+        DamageControl control = this.dc.get(world);
+
+        if (control != null)
+        {
+            control.addEntity(entity);
+        }
+    }
+
+
     public void spawnedEntity(Entity entity)
     {
+        if (entity != null && entity.getWorld() instanceof ServerWorld serverWorld)
+        {
+            this.spawnedEntity(serverWorld, entity);
+
+            return;
+        }
+
         for (DamageControl control : this.dc.values())
         {
             control.addEntity(entity);

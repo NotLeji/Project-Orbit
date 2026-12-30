@@ -106,7 +106,7 @@ public class ServerPlayNetworkHandlerMixin
 
         if (blockEntity instanceof SignBlockEntity sign)
         {
-            BBSMod.getActions().changedBlock(pos, world.getBlockState(pos), sign.createNbtWithId(world.getRegistryManager()));
+            BBSMod.getActions().changedBlock(world, pos, world.getBlockState(pos), sign.createNbtWithId(world.getRegistryManager()));
         }
     }
 

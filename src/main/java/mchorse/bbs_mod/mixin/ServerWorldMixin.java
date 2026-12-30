@@ -5,6 +5,7 @@ import mchorse.bbs_mod.actions.types.blocks.BreakBlockActionClip;
 import net.minecraft.entity.Entity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.ProgressListener;
 import net.minecraft.util.math.BlockPos;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -40,6 +41,13 @@ public class ServerWorldMixin
     @Inject(method = "spawnEntity", at = @At("HEAD"))
     public void onSpawnEntity(Entity entity, CallbackInfoReturnable<Boolean> info)
     {
-        BBSMod.getActions().spawnedEntity(entity);
+        BBSMod.getActions().spawnedEntity((ServerWorld) (Object) this, entity);
+    }
+
+
+    @Inject(method = "save(Lnet/minecraft/util/ProgressListener;ZZ)V", at = @At("HEAD"))
+    public void onSave(ProgressListener progressListener, boolean flush, boolean savingDisabled, CallbackInfo info)
+    {
+        BBSMod.getActions().flushDamage((ServerWorld) (Object) this);
     }
 }

@@ -6,7 +6,11 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtList;
 import net.minecraft.nbt.NbtString;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
 
+import java.io.File;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -32,6 +36,9 @@ public class PlaceBlockActionClipTest
         testBlockEntitySyncNullSafety();
         testInventorySnapshotHelpers();
         testActionPlayerSeekPlan();
+        testDamageControlStorageFilename();
+        testDamageControlStorageAtomicRoundTrip();
+        testDamageControlStoragePaletteAndMalformed();
 
         if (failures > 0)
         {
@@ -273,6 +280,92 @@ public class PlaceBlockActionClipTest
 
         check(negativeClamp.rewind(), "Backward seek with negative target rewinds in FILM_EDITOR");
         check(negativeClamp.replayStart() == 0 && negativeClamp.replayEnd() == 0, "Negative target clamps to 0");
+    }
+
+
+    private static void testDamageControlStorageFilename()
+    {
+        String overworld = DamageControlStorage.sanitizeDimensionFileName(Identifier.of("minecraft", "overworld"));
+        String custom = DamageControlStorage.sanitizeDimensionFileName(Identifier.of("orbit", "arena/floor_1"));
+
+        check("minecraft__overworld.dat".equals(overworld), "Overworld filename sanitized cleanly");
+        check("orbit__arena_floor_1.dat".equals(custom), "Nested custom dimension path escaped safely");
+        check(!custom.contains("/") && !custom.contains("\\"), "Sanitized filename has no path separators");
+    }
+
+
+    private static void testDamageControlStorageAtomicRoundTrip()
+    {
+        try
+        {
+            File dir = Files.createTempDirectory("bbs-dc-test-").toFile();
+            File target = new File(dir, "minecraft__overworld.dat");
+            File tmp = new File(dir, "minecraft__overworld.dat.tmp");
+            NbtCompound payload = new NbtCompound();
+
+            payload.putInt("version", 1);
+            payload.putString("dimension", "minecraft:overworld");
+            DamageControlStorage.writeAtomic(target, payload);
+
+            check(target.isFile(), "Atomic write creates target snapshot file");
+            check(!tmp.exists(), "Atomic write leaves no sibling .tmp file");
+
+            NbtCompound read = DamageControlStorage.readCompressed(target);
+
+            check(read.getInt("version") == 1, "Compressed NBT read restores version");
+            check("minecraft:overworld".equals(read.getString("dimension")), "Compressed NBT read restores dimension");
+
+            Files.writeString(tmp.toPath(), "stale");
+            DamageControlStorage.deleteQuietly(target);
+
+            check(!target.exists(), "deleteQuietly removes snapshot file");
+            check(!tmp.exists(), "deleteQuietly removes stale .tmp file");
+            dir.delete();
+        }
+        catch (Exception e)
+        {
+            check(false, "Atomic write/read/delete threw: " + e.getMessage());
+        }
+    }
+
+
+    private static void testDamageControlStoragePaletteAndMalformed()
+    {
+        NbtCompound stone = new NbtCompound();
+        NbtCompound chestState = new NbtCompound();
+        NbtCompound chestBe = new NbtCompound();
+        List<DamageControlStorage.RawBlockEntry> entries = new ArrayList<>();
+
+        stone.putString("Name", "minecraft:stone");
+        chestState.putString("Name", "minecraft:chest");
+        chestBe.putString("id", "minecraft:chest");
+        chestBe.putString("CustomName", "\"Stash\"");
+
+        entries.add(new DamageControlStorage.RawBlockEntry(BlockPos.asLong(1, 64, 2), stone, null));
+        entries.add(new DamageControlStorage.RawBlockEntry(BlockPos.asLong(3, 64, 4), stone, null));
+        entries.add(new DamageControlStorage.RawBlockEntry(BlockPos.asLong(5, 65, 6), chestState, chestBe));
+
+        NbtCompound encoded = DamageControlStorage.encode("minecraft:overworld", entries);
+
+        check("minecraft:overworld".equals(encoded.getString("dimension")), "Encoded root stores dimension id");
+        check(encoded.getList("palette", 10).size() == 2, "Duplicate block states deduplicated in palette");
+        check(encoded.getList("blocks", 10).size() == 3, "All block entries encoded");
+
+        /* Inject malformed entry with out-of-range palette index; decode must skip it safely. */
+        NbtCompound bad = new NbtCompound();
+
+        bad.putLong("p", BlockPos.asLong(9, 9, 9));
+        bad.putInt("s", 99);
+        encoded.getList("blocks", 10).add(bad);
+
+        List<DamageControlStorage.RawBlockEntry> decoded = DamageControlStorage.decode(encoded);
+
+        check(decoded.size() == 3, "Malformed palette index entry skipped cleanly");
+        check(decoded.get(0).packedPos() == BlockPos.asLong(1, 64, 2), "Entry 0 pos preserved");
+        check("minecraft:stone".equals(decoded.get(0).stateNbt().getString("Name")), "Entry 0 state preserved");
+        check(decoded.get(0).blockEntityNbt() == null, "Entry 0 null blockEntity preserved");
+        check(decoded.get(2).blockEntityNbt() != null, "Entry 2 blockEntity preserved");
+        check("\"Stash\"".equals(decoded.get(2).blockEntityNbt().getString("CustomName")), "Entry 2 blockEntity CustomName preserved");
     }
 
 

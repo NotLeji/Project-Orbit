@@ -60,9 +60,9 @@ public class WorldChunkMixin
         BlockState previous = info.getReturnValue();
         WorldChunk chunk = (WorldChunk) (Object) this;
 
-        if (previous != null && isTracking() && chunk.getWorld() instanceof ServerWorld)
+        if (previous != null && isTracking() && chunk.getWorld() instanceof ServerWorld world)
         {
-            BBSMod.getActions().changedBlock(pos, previous, replaced.get());
+            BBSMod.getActions().changedBlock(world, pos, previous, replaced.get());
         }
     }
 
