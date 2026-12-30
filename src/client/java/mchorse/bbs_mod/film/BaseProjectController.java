@@ -4,10 +4,15 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.actions.types.DamageActionClip;
 import mchorse.bbs_mod.actions.types.blocks.BreakBlockActionClip;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.renderer.ItemUseEffects;
@@ -54,6 +59,8 @@ import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import mchorse.bbs_mod.utils.BBSExecutors;
+import mchorse.bbs_mod.utils.BBSLog;
 import mchorse.bbs_mod.utils.Pair;
 import mchorse.bbs_mod.utils.interps.Lerps;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
@@ -66,7 +73,9 @@ import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.render.Frustum;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.item.ItemStack;
 import net.minecraft.entity.MovementType;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.math.Box;
@@ -78,6 +87,11 @@ import org.joml.Vector3f;
 
 public abstract class BaseProjectController
 {
+    private static final int PARALLEL_EVAL_THRESHOLD = 16;
+
+    private static final Matrix4f IDENTITY = new Matrix4f();
+    private static final Vector3f TEMP_VECTOR = new Vector3f();
+
     public final Project film;
 
     /** The film's entities keyed by their replay's stable id, in replay-list order. */
@@ -88,9 +102,8 @@ public abstract class BaseProjectController
 
     private final AnchorResolver anchors = this::resolveAnchor;
     private final Map<String, LiveActorState> liveActorStates = new LinkedHashMap<>();
-
-    private static final Matrix4f IDENTITY = new Matrix4f();
-    private static final Vector3f TEMP_VECTOR = new Vector3f();
+    private final Set<IEntity> skippedTickEntities = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<IEntity> skippedFrameEntities = Collections.newSetFromMap(new IdentityHashMap<>());
 
     /* Rendering helpers */
 
@@ -200,6 +213,8 @@ public abstract class BaseProjectController
     {
         this.entities.clear();
         this.liveActorStates.clear();
+        this.skippedTickEntities.clear();
+        this.skippedFrameEntities.clear();
 
         if (this.film == null)
         {
@@ -260,6 +275,17 @@ public abstract class BaseProjectController
 
 
         List<Character> replays = this.replays();
+        Map<String, Character> replayById = new HashMap<>(replays.size());
+
+        for (Character candidate : replays)
+        {
+            if (candidate != null)
+            {
+                replayById.put(candidate.getId(), candidate);
+            }
+        }
+
+        List<TickEntry> active = new ArrayList<>(replays.size());
 
         for (int i = 0; i < replays.size(); i++)
         {
@@ -279,88 +305,158 @@ public abstract class BaseProjectController
 
                 if (PerfPolicy.shouldSkipTick(this, replay, entity, replayTicks))
                 {
+                    this.skippedTickEntities.add(entity);
                     PerfPolicy.holdPose(entity);
 
                     continue;
                 }
 
+                boolean resumedFromSkip = this.skippedTickEntities.remove(entity);
+
                 this.updateEntityAndForm(entity, replayTicks);
-                this.applyReplay(replay, replayTicks, entity);
-
-                /* Vanilla's eating and drinking effects: the actor never ticks
-                 * an item use, so the crumbs and chewing come from the clip.
-                 * The take the real player acts is no exception - the film's use
-                 * is only answered while drawing, so vanilla's own tick spits
-                 * nothing for them either (see LivePlayerItemUse). */
-                ItemUseEffects.tick(replay, entity, replayTicks);
-
-                Map<String, Integer> actors = this.getActors();
-                boolean clientActionsApplied = false;
-
-                if (actors != null)
-                {
-                    Integer entityId = actors.get(replay.getId());
-
-                    if (entityId != null)
-                    {
-                        Entity anEntity = MinecraftClient.getInstance().world.getEntityById(entityId);
-
-                        if (anEntity instanceof ActorEntity actor)
-                        {
-                            /* Force synchronize entity angles */
-                            float yaw = entity.getYaw();
-                            float pitch = entity.getPitch();
-
-                            actor.setYaw(yaw);
-                            actor.setHeadYaw(entity.getHeadYaw());
-                            actor.setBodyYaw(entity.getBodyYaw());
-                            actor.setPitch(pitch);
-
-                            /* And its position, for the same reason the angles are forced: the body
-                             * is drawn from these keyframes, while the entity's own position comes
-                             * over the network and vanilla eases it in over three ticks. Vanilla
-                             * settles a blow against the hitbox the client can see, so a hitbox
-                             * trailing the body means aiming at the body and missing. Zero
-                             * interpolation steps is what stops that easing from dragging it back. */
-                            double x = replay.keyframes.x.interpolate(replayTicks);
-                            double y = replay.keyframes.y.interpolate(replayTicks);
-                            double z = replay.keyframes.z.interpolate(replayTicks);
-
-                            actor.updateTrackedPositionAndAngles(x, y, z, yaw, pitch, 0);
-                            actor.setPosition(x, y, z);
-
-                            /* The blow itself lands on the entity, but the body that shows it is the
-                             * replay's, so the flash has to be carried across without wiping clip flashes. */
-                            entity.setHurtTimer(Math.max(entity.getHurtTimer(), actor.hurtTime));
-
-                            replay.applyClientActions(replayTicks, new MCEntity(anEntity), this.film);
-                            clientActionsApplied = true;
-                        }
-                        else if (anEntity instanceof PlayerEntity player)
-                        {
-                            double x = replay.keyframes.x.interpolate(replayTicks);
-                            double y = replay.keyframes.y.interpolate(replayTicks);
-                            double z = replay.keyframes.z.interpolate(replayTicks);
-                            double prevX = replay.keyframes.x.interpolate(replayTicks - 1);
-                            double prevY = replay.keyframes.y.interpolate(replayTicks - 1);
-                            double prevZ = replay.keyframes.z.interpolate(replayTicks - 1);
-
-                            player.setVelocity(x - prevX, y - prevY, z - prevZ);
-                        }
-                    }
-                }
-
-                if (!clientActionsApplied)
-                {
-                    replay.applyClientActions(replayTicks, entity, this.film);
-                }
+                active.add(new TickEntry(replay, entity, replayTicks, resumedFromSkip));
             }
+        }
+
+        /* Pre-evaluate pure-CPU keyframe interpolation and live LookTrack angles in parallel for large casts. */
+        this.preEvaluateActiveReplays(active, replayById);
+
+        Map<String, Integer> actors = this.getActors();
+
+        for (TickEntry entry : active)
+        {
+            this.applyEvaluatedEntry(entry, replayById, actors);
         }
 
         BreakBlockActionClip.endClientBreakFrame(MinecraftClient.getInstance().world);
 
 
         ProjectEvents.TICK_AFTER.invoker().onFilmTick(this, ticks);
+    }
+
+
+    private void preEvaluateActiveReplays(List<TickEntry> active, Map<String, Character> replayById)
+    {
+        if (active.size() < PARALLEL_EVAL_THRESHOLD || BBSExecutors.cpuThreads() <= 1)
+        {
+            return;
+        }
+
+        int workers = Math.min(BBSExecutors.cpuThreads(), active.size());
+        int chunk = (active.size() + workers - 1) / workers;
+        List<CompletableFuture<Void>> futures = new ArrayList<>(workers);
+        int filmTick = this.getTick();
+
+        for (int start = 0; start < active.size(); start += chunk)
+        {
+            final int from = start;
+            final int to = Math.min(active.size(), start + chunk);
+
+            futures.add(CompletableFuture.runAsync(() ->
+            {
+                for (int k = from; k < to; k++)
+                {
+                    TickEntry entry = active.get(k);
+
+                    try
+                    {
+                        StubEntity scratch = new StubEntity(null);
+
+                        scratch.copy(entry.entity);
+                        copyEquipment(entry.entity, scratch);
+                        entry.replay.keyframes.apply(entry.replayTicks, scratch);
+                        LookTrack.applyLiveLookAt(entry.replay, replayById, filmTick, scratch, null);
+                        entry.scratch = scratch;
+                    }
+                    catch (Exception e)
+                    {
+                        BBSLog.warnOnce("perf:pareval:" + e.getClass().getSimpleName(), "PERF", "PARALLEL_EVAL_FAIL", "replay", entry.replay.getId(), "err", e.getMessage());
+                    }
+                }
+            }, BBSExecutors.cpu()));
+        }
+
+        CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
+    }
+
+
+    private void applyEvaluatedEntry(TickEntry entry, Map<String, Character> replayById, Map<String, Integer> actors)
+    {
+        Character replay = entry.replay;
+        IEntity entity = entry.entity;
+        int replayTicks = entry.replayTicks;
+
+        if (entry.scratch != null)
+        {
+            copyEvaluatedState(entry.scratch, entity);
+
+            if (DamageActionClip.hasHurtAt(replay, replayTicks))
+            {
+                entity.setHurtTimer(Math.max(entity.getHurtTimer(), DamageActionClip.HURT_FLASH_TICKS));
+            }
+        }
+        else
+        {
+            this.applyReplay(replay, replayTicks, entity, replayById);
+        }
+
+        /* Snap previous pose on resume so interpolation never streaks from the frozen tick. */
+        if (entry.resumedFromSkip)
+        {
+            PerfPolicy.holdPose(entity);
+        }
+
+        ItemUseEffects.tick(replay, entity, replayTicks);
+
+        boolean clientActionsApplied = false;
+
+        if (actors != null)
+        {
+            Integer entityId = actors.get(replay.getId());
+
+            if (entityId != null)
+            {
+                Entity anEntity = MinecraftClient.getInstance().world.getEntityById(entityId);
+
+                if (anEntity instanceof ActorEntity actor)
+                {
+                    float yaw = entity.getYaw();
+                    float pitch = entity.getPitch();
+
+                    actor.setYaw(yaw);
+                    actor.setHeadYaw(entity.getHeadYaw());
+                    actor.setBodyYaw(entity.getBodyYaw());
+                    actor.setPitch(pitch);
+
+                    double x = replay.keyframes.x.interpolate(replayTicks);
+                    double y = replay.keyframes.y.interpolate(replayTicks);
+                    double z = replay.keyframes.z.interpolate(replayTicks);
+
+                    actor.updateTrackedPositionAndAngles(x, y, z, yaw, pitch, 0);
+                    actor.setPosition(x, y, z);
+
+                    entity.setHurtTimer(Math.max(entity.getHurtTimer(), actor.hurtTime));
+                    replay.applyClientActions(replayTicks, new MCEntity(anEntity), this.film);
+                    clientActionsApplied = true;
+                }
+                else if (anEntity instanceof PlayerEntity player)
+                {
+                    double x = replay.keyframes.x.interpolate(replayTicks);
+                    double y = replay.keyframes.y.interpolate(replayTicks);
+                    double z = replay.keyframes.z.interpolate(replayTicks);
+                    double prevX = replay.keyframes.x.interpolate(replayTicks - 1);
+                    double prevY = replay.keyframes.y.interpolate(replayTicks - 1);
+                    double prevZ = replay.keyframes.z.interpolate(replayTicks - 1);
+
+                    player.setVelocity(x - prevX, y - prevY, z - prevZ);
+                }
+            }
+        }
+
+        if (!clientActionsApplied)
+        {
+            replay.applyClientActions(replayTicks, entity, this.film);
+        }
     }
 
     public void updateEndWorld()
@@ -481,13 +577,79 @@ public abstract class BaseProjectController
 
     protected void applyReplay(Character replay, int ticks, IEntity entity)
     {
+        this.applyReplay(replay, ticks, entity, null);
+    }
+
+
+    protected void applyReplay(Character replay, int ticks, IEntity entity, Map<String, Character> replayById)
+    {
         replay.keyframes.apply(ticks, entity);
-        LookTrack.applyLiveLookAt(replay, this.replays(), this.getTick(), entity, null);
+
+        if (replayById != null)
+        {
+            LookTrack.applyLiveLookAt(replay, replayById, this.getTick(), entity, null);
+        }
+        else
+        {
+            LookTrack.applyLiveLookAt(replay, this.replays(), this.getTick(), entity, null);
+        }
+
         replay.applyClientActions(ticks, entity, this.film);
 
         if (DamageActionClip.hasHurtAt(replay, ticks))
         {
             entity.setHurtTimer(Math.max(entity.getHurtTimer(), DamageActionClip.HURT_FLASH_TICKS));
+        }
+    }
+
+
+    private static void copyEvaluatedState(IEntity from, IEntity to)
+    {
+        to.copy(from);
+        to.setLeaningPitch(from.getLeaningPitch(1F));
+        to.setRoll(from.getRoll());
+        copyEquipment(from, to);
+    }
+
+
+    private static void copyEquipment(IEntity from, IEntity to)
+    {
+        for (EquipmentSlot slot : EquipmentSlot.values())
+        {
+            ItemStack stack = from.getEquipmentStack(slot);
+
+            if (stack != null)
+            {
+                to.setEquipmentStack(slot, stack);
+            }
+        }
+
+        for (int s = 0; s < CharacterKeyframes.HOTBAR_SIZE; s++)
+        {
+            ItemStack stack = from.getHotbarStack(s);
+
+            if (stack != null)
+            {
+                to.setHotbarStack(s, stack);
+            }
+        }
+    }
+
+
+    private static class TickEntry
+    {
+        public final Character replay;
+        public final IEntity entity;
+        public final int replayTicks;
+        public final boolean resumedFromSkip;
+        public StubEntity scratch;
+
+        public TickEntry(Character replay, IEntity entity, int replayTicks, boolean resumedFromSkip)
+        {
+            this.replay = replay;
+            this.entity = entity;
+            this.replayTicks = replayTicks;
+            this.resumedFromSkip = resumedFromSkip;
         }
     }
 
@@ -510,8 +672,12 @@ public abstract class BaseProjectController
 
             if (PerfPolicy.shouldSkipFrame(this, replay, entity, tick))
             {
+                this.skippedFrameEntities.add(entity);
+
                 continue;
             }
+
+            this.skippedFrameEntities.remove(entity);
 
             /* Apply property */
             Form form1 = entity.getForm();
@@ -1111,6 +1277,18 @@ public abstract class BaseProjectController
         float delta = this.getTransition(entity, context.tickCounter().getTickDelta(false));
         int index = this.film != null ? this.film.replays.getList().indexOf(replay) : -1;
 
+        /* Catch up FormProperties and item-use state if LodEngine un-culled this entity after startRenderFrame ran. */
+        if (this.skippedFrameEntities.remove(entity))
+        {
+            this.applyTracks(replay, entity.getForm(), baseTick + delta, delta);
+
+            LivingEntity user = ItemUsePose.livingOf(entity);
+            ItemUsePose.Use use = CharacterItemUse.compute(replay, baseTick + delta, true, user);
+            ItemUsePose.Use offUse = CharacterItemUse.compute(replay, baseTick + delta, false, user);
+
+            ThirdPersonItemUse.set(ThirdPersonItemUse.keyOf(entity), use, offUse);
+        }
+
         SmearCharacterState.begin(replay, entity, baseTick, delta, index);
         ImpactSilhouette.setCurrentReplayIndex(index);
 
@@ -1144,6 +1322,8 @@ public abstract class BaseProjectController
         ItemUseEffects.clear();
         LivePlayerItemUse.clear();
         BreakBlockActionClip.clearClientBreaks(MinecraftClient.getInstance().world);
+        this.skippedTickEntities.clear();
+        this.skippedFrameEntities.clear();
     }
 
     public static enum UpdateMode

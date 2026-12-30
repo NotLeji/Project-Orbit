@@ -385,6 +385,60 @@ public class LodEngine
         return err + (1.0D - dot) * 0.5D;
     }
 
+    public static boolean isBudgetActive()
+    {
+        return enabled() && BBSSettings.lodRenderLimit.get() > 0;
+    }
+
+
+    /**
+     * Returns whether {@code form} is currently culled by Character Cap for CPU skipping.
+     * In Dual Preview a form is only considered culled when both preview slots culled it.
+     */
+    public static boolean isCulledForCpu(BaseProjectController controller, Form form)
+    {
+        if (!isBudgetActive() || controller == null || form == null)
+        {
+            return false;
+        }
+
+        if (BBSRendering.isDualPreviewActive())
+        {
+            return isCulledForCpuDual(controller, form);
+        }
+
+        ControllerState state = states.get(controller);
+
+        if (state == null)
+        {
+            return false;
+        }
+
+        return state.slots[0].culledForms.contains(form);
+    }
+
+
+    /**
+     * Dual-preview intersection check: true only when both slot 0 and slot 1 culled {@code form}.
+     */
+    public static boolean isCulledForCpuDual(BaseProjectController controller, Form form)
+    {
+        if (!isBudgetActive() || controller == null || form == null)
+        {
+            return false;
+        }
+
+        ControllerState state = states.get(controller);
+
+        if (state == null)
+        {
+            return false;
+        }
+
+        return state.slots[0].culledForms.contains(form) && state.slots[1].culledForms.contains(form);
+    }
+
+
     private static boolean enabled()
     {
         return Boolean.TRUE.equals(BBSSettings.lodEnabled.get()) && !BBSModClient.isCapturingFrames() && !McpVisionRenderer.isRendering();

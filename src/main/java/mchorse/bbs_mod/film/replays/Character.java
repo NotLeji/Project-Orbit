@@ -42,6 +42,7 @@ public class Character extends ValueGroup
     public final RecordedPovActions povActions = new RecordedPovActions();
 
     public final ValueBoolean enabled = new ValueBoolean("enabled", true);
+    public final ValueBoolean processCpu = new ValueBoolean("process_cpu", true);
     /**
      * Path of the folder this replay sits in for the replay list, {@code "Crowd/Guards"};
      * empty is the root. See {@link CategoryPath} for why the path itself is the address.
@@ -96,6 +97,7 @@ public class Character extends ValueGroup
         this.add(this.povActions);
 
         this.add(this.enabled);
+        this.add(this.processCpu);
         this.add(this.category);
         this.add(this.label);
         this.add(this.nameTag);

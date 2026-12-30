@@ -114,6 +114,7 @@ public class EditorToolsTest
         testReplayViewportMarquee();
         testCensorForm();
         testTabListClose();
+        testTabListOpenOrFocusAndMany();
         testPerformanceOptimizations();
         testAudioStaleOwnerEviction();
         testMotionPathExportHide();
@@ -1036,6 +1037,81 @@ public class EditorToolsTest
         check(tabs.getTabCount() == 1 && openId[0] == null && tabs.get(0).dataId == null,
             "Closing the last remaining tab empties it");
         check(saveCount[0] > 0, "Tab switches and closes flush open document via saveOpen");
+    }
+
+
+    private static void testTabListOpenOrFocusAndMany()
+    {
+        String[] openId = new String[] {null};
+        int[] saveCount = new int[] {0};
+        List<String> openCalls = new ArrayList<>();
+        IUITabsHost host = new IUITabsHost()
+        {
+            @Override
+            public void openTab(String id)
+            {
+                openId[0] = id;
+                openCalls.add(id);
+            }
+
+            @Override
+            public String getOpenId()
+            {
+                return openId[0];
+            }
+
+            @Override
+            public void saveOpen()
+            {
+                saveCount[0] += 1;
+            }
+
+            @Override
+            public IKey getNewTabLabel()
+            {
+                return IKey.raw("New");
+            }
+
+            @Override
+            public Icon getTabIcon(String id)
+            {
+                return Icons.FILM;
+            }
+        };
+
+        UITabList tabs = new UITabList(host);
+
+        tabs.openOrFocus("alpha", false);
+        check(tabs.getTabCount() == 1 && "alpha".equals(openId[0]), "openOrFocus replaces empty initial tab");
+
+        openCalls.clear();
+        tabs.openOrFocus("beta", true);
+        check(tabs.getTabCount() == 2 && tabs.getCurrentTab() == 1 && "beta".equals(openId[0]), "openOrFocus newTab appends beta");
+        check(openCalls.size() == 1 && "beta".equals(openCalls.get(0)), "openOrFocus newTab opens beta directly without flashing null");
+
+        /* Focusing existing tab must not duplicate it. */
+        tabs.openOrFocus("alpha", true);
+        check(tabs.getTabCount() == 2 && tabs.getCurrentTab() == 0 && "alpha".equals(openId[0]), "openOrFocus deduplicates existing alpha");
+
+        /* openMany preserves order, deduplicates, skips intermediate loads, and focuses activeId. */
+        openCalls.clear();
+        int savesBefore = saveCount[0];
+        int active = tabs.openMany(Arrays.asList("beta", "gamma", "gamma", "delta"), "gamma", false);
+
+        check(active == 2, "openMany returns index of activeId gamma");
+        check(tabs.getTabIds().equals(Arrays.asList("alpha", "beta", "gamma", "delta")), "openMany appends deduplicated tabs without duplicating beta");
+        check("gamma".equals(openId[0]), "openMany opens requested activeId");
+        check(openCalls.size() == 1 && "gamma".equals(openCalls.get(0)), "openMany loads only the target active tab");
+        check(saveCount[0] == savesBefore + 1, "openMany flushes active tab once via saveOpen");
+
+        /* replaceTabs replaces existing tabs and defaults focus to first id when activeId is null. */
+        openCalls.clear();
+        int replacedActive = tabs.openMany(Arrays.asList("shot_1", "shot_2", "shot_1"), null, true);
+
+        check(replacedActive == 0, "openMany replaceTabs focuses first id by default");
+        check(tabs.getTabIds().equals(Arrays.asList("shot_1", "shot_2")), "openMany replaceTabs removes old tabs and deduplicates");
+        check("shot_1".equals(openId[0]) && openCalls.size() == 1, "openMany replaceTabs opens shot_1 once");
+        check(tabs.findTabById("shot_2") == 1 && tabs.findTabById("missing") == -1, "findTabById locates open tab or returns -1");
     }
 
 

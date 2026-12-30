@@ -53,6 +53,7 @@ import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.ui.framework.elements.utils.Batcher2D;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.cubic.model.ModelSetupQueue;
+import mchorse.bbs_mod.graphics.texture.TextureUploadQueue;
 import mchorse.bbs_mod.forms.renderers.utils.RenderFrame;
 import mchorse.bbs_mod.ui.utils.Gizmo;
 import mchorse.bbs_mod.utils.colors.Color;
@@ -736,6 +737,7 @@ public class BBSRendering
         /* The budgeted tail of model loading: VAO bakes for whatever the background loader
          * finished, a few milliseconds' worth per frame instead of all of them at once. */
         ModelSetupQueue.drain();
+        TextureUploadQueue.drain();
 
         BBSModClient.getVideos().startFrame();
         BBSModClient.getFilms().startRenderFrame(mc.getRenderTickCounter().getTickDelta(false));

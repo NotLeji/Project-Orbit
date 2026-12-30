@@ -57,6 +57,7 @@ public class UICharacterPropertiesPanel extends UIElement
     public UIElement properties;
     public UINestedEdit pickEdit;
     public UIToggle enabled;
+    public UIToggle processCpu;
     public UITextbox label;
     public UITextbox nameTag;
     public UISection povSection;
@@ -137,6 +138,11 @@ public class UICharacterPropertiesPanel extends UIElement
             this.edit((replay) -> replay.enabled.set(b.getValue()));
             filmPanel.getController().createEntities();
         }), (r) -> this.enabled.setValue(r.enabled.get()));
+        this.processCpu = this.bound(
+            new UIToggle(UIKeys.FILM_REPLAY_PROCESS_CPU, (b) -> this.edit((replay) -> replay.processCpu.set(b.getValue()))),
+            (r) -> this.processCpu.setValue(r.processCpu.get())
+        );
+        this.processCpu.tooltip(UIKeys.FILM_REPLAY_PROCESS_CPU_TOOLTIP);
         this.label = this.bound(new UITextbox(1000, (s) -> this.edit((replay) -> replay.label.set(s))), (r) -> this.label.setText(r.label.get()));
         this.label.textbox.setPlaceholder(UIKeys.FILM_REPLAY_LABEL);
         this.nameTag = this.bound(new UITextbox(1000, (s) -> this.edit((replay) -> replay.nameTag.set(s))), (r) -> this.nameTag.setText(r.nameTag.get()));
@@ -226,7 +232,7 @@ public class UICharacterPropertiesPanel extends UIElement
         other.setExpanded(false);
 
         this.properties = UI.scrollView(UIConstants.MARGIN, UIConstants.SCROLL_PADDING,
-            this.pickEdit, this.enabled, this.label, this.nameTag,
+            this.pickEdit, this.enabled, this.processCpu, this.label, this.nameTag,
             this.povSection,
             shadowSection,
             other

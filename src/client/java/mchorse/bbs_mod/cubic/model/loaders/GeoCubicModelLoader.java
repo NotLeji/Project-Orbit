@@ -35,7 +35,7 @@ public class GeoCubicModelLoader implements IModelLoader
         try (InputStream geoStream = BBSMod.getProvider().getAsset(modelGeo.get(0)))
         {
             JsonObject modelJson = JsonParser.parseString(IOUtils.readText(geoStream)).getAsJsonObject();
-            Animations modelAnimations = new Animations(models.parser);
+            Animations modelAnimations = new Animations(models.getLoadParser());
 
             for (Link link : modelAnimation)
             {
@@ -48,7 +48,7 @@ public class GeoCubicModelLoader implements IModelLoader
                     {
                         JsonObject animation = animationsJson.getAsJsonObject(key);
 
-                        modelAnimations.animations.put(key, GeoAnimationParser.parse(models.parser, key, animation));
+                        modelAnimations.animations.put(key, GeoAnimationParser.parse(models.getLoadParser(), key, animation));
                     }
                 }
                 catch (Exception e)
@@ -57,7 +57,7 @@ public class GeoCubicModelLoader implements IModelLoader
                 }
             }
 
-            Model modelModel = GeoModelParser.parse(modelJson, models.parser);
+            Model modelModel = GeoModelParser.parse(modelJson, models.getLoadParser());
             ModelInstance newModel = new ModelInstance(id, modelModel, modelAnimations, modelTexture);
 
             if (modelModel.topGroups.isEmpty())

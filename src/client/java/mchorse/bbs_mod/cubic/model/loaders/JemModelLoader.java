@@ -115,7 +115,7 @@ public class JemModelLoader implements IModelLoader
 
             this.print(model, warnings);
 
-            ModelInstance newModel = new ModelInstance(id, modelModel, new Animations(models.parser), modelTexture);
+            ModelInstance newModel = new ModelInstance(id, modelModel, new Animations(models.getLoadParser()), modelTexture);
 
             newModel.cemAnimation = result.animation();
             newModel.cemAnimation.jem = entity;
@@ -157,7 +157,7 @@ public class JemModelLoader implements IModelLoader
         {
             JsonObject jem = JsonParser.parseString(IOUtils.readText(stream)).getAsJsonObject();
 
-            return JemModelParser.parse(jem, jpms::get, models.parser, hierarchy);
+            return JemModelParser.parse(jem, jpms::get, models.getLoadParser(), hierarchy);
         }
     }
 

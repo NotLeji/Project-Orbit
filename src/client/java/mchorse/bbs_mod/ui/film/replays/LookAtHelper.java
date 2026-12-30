@@ -10,6 +10,7 @@ import mchorse.bbs_mod.ui.film.UIProjectPanel;
 import mchorse.bbs_mod.ui.film.controller.UIProjectController;
 import mchorse.bbs_mod.ui.film.replays.overlays.UIBakingProgressOverlayPanel;
 import mchorse.bbs_mod.ui.forms.editors.UIFormUndoHandler;
+import mchorse.bbs_mod.utils.BBSExecutors;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import net.minecraft.client.MinecraftClient;
@@ -17,10 +18,9 @@ import net.minecraft.entity.Entity;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ForkJoinPool;
 import java.util.Map;
 import java.util.Objects;
-import java.util.stream.Collectors;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Helper utilities for baking non-destructive look-at keyframes and resetting look channels.
@@ -414,17 +414,48 @@ public class LookAtHelper
             progressPanel.updateProgress(0.05F, "Calculating orientation vectors...");
         }
 
+        /* Create any missing look channels on the Render thread so workers never mutate ValueGroup. */
+        boolean wantYaw = allChannels || wantsYaw(channels);
+        boolean wantPitch = allChannels || wantsPitch(channels);
+
+        for (CharacterBatchProcessor.VisibleReplay vr : selected)
+        {
+            if (vr != null && vr.replay != null && vr.replay.keyframes != null && vr.replay != target)
+            {
+                if (wantYaw)
+                {
+                    LookTrack.getOrCreateLookYaw(vr.replay.keyframes);
+                }
+
+                if (wantPitch)
+                {
+                    LookTrack.getOrCreateLookPitch(vr.replay.keyframes);
+                }
+            }
+        }
+
         try
         {
-            ForkJoinPool.commonPool().execute(() ->
+            BBSExecutors.cpu().execute(() ->
             {
                 try
                 {
-                    List<BakedReplay> bakedList = selected.parallelStream()
-                        .filter(Objects::nonNull)
-                        .map(vr -> vr.replay == null ? null : computeForReplay(vr.replay, target, tick, allChannels, channels))
-                        .filter(Objects::nonNull)
-                        .collect(Collectors.toList());
+                    List<BakedReplay> bakedList = new ArrayList<>(selected.size());
+
+                    for (CharacterBatchProcessor.VisibleReplay vr : selected)
+                    {
+                        if (vr == null || vr.replay == null)
+                        {
+                            continue;
+                        }
+
+                        BakedReplay baked = computeForReplay(vr.replay, target, tick, allChannels, channels);
+
+                        if (baked != null)
+                        {
+                            bakedList.add(baked);
+                        }
+                    }
 
                     MinecraftClient mc = MinecraftClient.getInstance();
 
@@ -486,15 +517,8 @@ public class LookAtHelper
 
             if (end < total)
             {
-                ForkJoinPool.commonPool().execute(() ->
+                BBSExecutors.scheduler().schedule(() ->
                 {
-                    try
-                    {
-                        Thread.sleep(delayMs);
-                    }
-                    catch (InterruptedException ignored)
-                    {}
-
                     MinecraftClient mc = MinecraftClient.getInstance();
 
                     if (mc != null)
@@ -508,7 +532,7 @@ public class LookAtHelper
                     {
                         abortAsyncBatch(progressPanel);
                     }
-                });
+                }, delayMs, TimeUnit.MILLISECONDS);
             }
             else
             {
@@ -517,15 +541,8 @@ public class LookAtHelper
                     progressPanel.updateProgress(0.95F, "Updating replay scene...");
                 }
 
-                ForkJoinPool.commonPool().execute(() ->
+                BBSExecutors.scheduler().schedule(() ->
                 {
-                    try
-                    {
-                        Thread.sleep(30L);
-                    }
-                    catch (InterruptedException ignored)
-                    {}
-
                     MinecraftClient mc = MinecraftClient.getInstance();
 
                     if (mc != null)
@@ -583,7 +600,7 @@ public class LookAtHelper
                     {
                         abortAsyncBatch(progressPanel);
                     }
-                });
+                }, 30L, TimeUnit.MILLISECONDS);
             }
         }
         catch (Throwable t)
@@ -732,8 +749,12 @@ public class LookAtHelper
 
         try
         {
-            List<BakedReplay> bakedList = new ArrayList<>();
+            List<BakedReplay> shells = new ArrayList<>(replays.size());
+            List<Character> sources = new ArrayList<>(replays.size());
+            List<KeyframeChannel<Double>> yawChannels = new ArrayList<>(replays.size());
+            List<KeyframeChannel<Double>> pitchChannels = new ArrayList<>(replays.size());
 
+            /* Pre-create channels on the Render thread before dispatching math to BBSExecutors.cpu(). */
             for (Character replay : replays)
             {
                 if (replay == null || replay.keyframes == null || replay == target)
@@ -741,32 +762,60 @@ public class LookAtHelper
                     continue;
                 }
 
-                BakedReplay baked = new BakedReplay();
-                KeyframeChannel<Double> lookYawChannel = LookTrack.getOrCreateLookYaw(replay.keyframes);
-                KeyframeChannel<Double> lookPitchChannel = LookTrack.getOrCreateLookPitch(replay.keyframes);
-
-                for (int t = startTick; t <= endTick; t += Math.max(1, step))
-                {
-                    float tick = (float) t;
-                    double targetYaw = computeAngle(tick, replay.keyframes, target.keyframes, false);
-                    double targetPitch = computeAngle(tick, replay.keyframes, target.keyframes, true);
-
-                    double baseYaw = replay.keyframes.yaw.interpolate(tick);
-                    double basePitch = replay.keyframes.pitch.interpolate(tick);
-
-                    double deltaYaw = LookTrack.normalizeDelta(targetYaw - baseYaw);
-                    double deltaPitch = targetPitch - basePitch;
-
-                    double unwrappedYaw = unwrap(lookYawChannel, tick, deltaYaw);
-
-                    baked.channels.add(new BakedChannel(lookYawChannel, tick, unwrappedYaw));
-                    baked.channels.add(new BakedChannel(lookPitchChannel, tick, deltaPitch));
-                }
-
-                bakedList.add(baked);
+                sources.add(replay);
+                shells.add(new BakedReplay());
+                yawChannels.add(LookTrack.getOrCreateLookYaw(replay.keyframes));
+                pitchChannels.add(LookTrack.getOrCreateLookPitch(replay.keyframes));
             }
 
-            applyBatch(panel, bakedList, 0, batchSize, progressPanel);
+            int safeStep = Math.max(1, step);
+
+            BBSExecutors.cpu().execute(() ->
+            {
+                try
+                {
+                    for (int idx = 0; idx < sources.size(); idx++)
+                    {
+                        Character replay = sources.get(idx);
+                        BakedReplay baked = shells.get(idx);
+                        KeyframeChannel<Double> lookYawChannel = yawChannels.get(idx);
+                        KeyframeChannel<Double> lookPitchChannel = pitchChannels.get(idx);
+
+                        for (int t = startTick; t <= endTick; t += safeStep)
+                        {
+                            float tick = (float) t;
+                            double targetYaw = computeAngle(tick, replay.keyframes, target.keyframes, false);
+                            double targetPitch = computeAngle(tick, replay.keyframes, target.keyframes, true);
+
+                            double baseYaw = replay.keyframes.yaw.interpolate(tick);
+                            double basePitch = replay.keyframes.pitch.interpolate(tick);
+
+                            double deltaYaw = LookTrack.normalizeDelta(targetYaw - baseYaw);
+                            double deltaPitch = targetPitch - basePitch;
+
+                            double unwrappedYaw = unwrap(lookYawChannel, tick, deltaYaw);
+
+                            baked.channels.add(new BakedChannel(lookYawChannel, tick, unwrappedYaw));
+                            baked.channels.add(new BakedChannel(lookPitchChannel, tick, deltaPitch));
+                        }
+                    }
+
+                    MinecraftClient mc = MinecraftClient.getInstance();
+
+                    if (mc != null)
+                    {
+                        mc.execute(() -> applyBatch(panel, shells, 0, batchSize, progressPanel));
+                    }
+                    else
+                    {
+                        abortAsyncBatch(progressPanel);
+                    }
+                }
+                catch (Throwable t)
+                {
+                    abortAsyncBatchFromWorker(progressPanel);
+                }
+            });
         }
         catch (Throwable t)
         {

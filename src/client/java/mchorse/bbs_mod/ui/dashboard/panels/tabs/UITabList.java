@@ -5,7 +5,10 @@ import mchorse.bbs_mod.ui.utils.icons.Icon;
 
 import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.IntPredicate;
 import java.util.function.UnaryOperator;
 
@@ -129,6 +132,169 @@ public class UITabList implements IUITabs, Iterable<DataTab>
         }
 
         return -1;
+    }
+
+
+    /** Index of the first tab matching {@code id}, or -1. */
+    public int findTabById(String id)
+    {
+        for (int i = 0; i < this.tabs.size(); i++)
+        {
+            if (Objects.equals(this.tabs.get(i).dataId, id))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+
+    /** Ordered snapshot of open tab ids (entries may be null for empty tabs). */
+    public List<String> getTabIds()
+    {
+        List<String> ids = new ArrayList<>(this.tabs.size());
+
+        for (DataTab tab : this.tabs)
+        {
+            ids.add(tab.dataId);
+        }
+
+        return ids;
+    }
+
+
+    /**
+     * Focus an already-open tab for {@code id}, or open it in a new/empty tab (or the current tab
+     * when {@code newTab} is false) without duplicating open ids.
+     */
+    public int openOrFocus(String id, boolean newTab)
+    {
+        int existing = this.findTabById(id);
+
+        if (existing >= 0)
+        {
+            this.switchTab(existing);
+
+            return this.current;
+        }
+
+        if (newTab)
+        {
+            this.host.saveOpen();
+
+            if (this.current >= 0 && this.current < this.tabs.size())
+            {
+                String open = this.host.getOpenId();
+
+                if (open != null)
+                {
+                    this.tabs.get(this.current).dataId = open;
+                }
+            }
+
+            int empty = this.findEmptyTab();
+
+            if (empty >= 0)
+            {
+                this.current = empty;
+                this.tabs.get(empty).dataId = id;
+            }
+            else
+            {
+                this.tabs.add(new DataTab(id));
+                this.current = this.tabs.size() - 1;
+            }
+
+            this.host.openTab(id);
+            this.sync();
+
+            return this.current;
+        }
+
+        this.pick(id);
+
+        return this.current;
+    }
+
+
+    /**
+     * Open multiple deduplicated ids as tabs in one step, flushing the currently open document once
+     * and loading only the target active tab.
+     */
+    public int openMany(List<String> ids, String activeId, boolean replaceTabs)
+    {
+        Set<String> unique = new LinkedHashSet<>();
+
+        if (ids != null)
+        {
+            for (String id : ids)
+            {
+                if (id != null && !id.isBlank())
+                {
+                    unique.add(id);
+                }
+            }
+        }
+
+        if (unique.isEmpty())
+        {
+            return this.current;
+        }
+
+        this.host.saveOpen();
+
+        if (!replaceTabs && this.current >= 0 && this.current < this.tabs.size())
+        {
+            String open = this.host.getOpenId();
+
+            if (open != null)
+            {
+                this.tabs.get(this.current).dataId = open;
+            }
+        }
+
+        if (replaceTabs)
+        {
+            this.tabs.clear();
+
+            for (String id : unique)
+            {
+                this.tabs.add(new DataTab(id));
+            }
+        }
+        else
+        {
+            for (String id : unique)
+            {
+                if (this.findTabById(id) >= 0)
+                {
+                    continue;
+                }
+
+                int empty = this.findEmptyTab();
+
+                if (empty >= 0)
+                {
+                    this.tabs.get(empty).dataId = id;
+                }
+                else
+                {
+                    this.tabs.add(new DataTab(id));
+                }
+            }
+        }
+
+        String firstId = unique.iterator().next();
+        String targetId = activeId != null && !activeId.isBlank() && this.findTabById(activeId) >= 0
+            ? activeId
+            : firstId;
+
+        this.current = Math.max(0, this.findTabById(targetId));
+        this.host.openTab(this.tabs.get(this.current).dataId);
+        this.sync();
+
+        return this.current;
     }
 
     /* IUITabs — index based, for the strip */

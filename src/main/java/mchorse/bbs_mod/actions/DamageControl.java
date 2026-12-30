@@ -6,9 +6,12 @@ import mchorse.bbs_mod.utils.BBSLog;
 import net.minecraft.block.BlockState;
 import net.minecraft.entity.Entity;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtHelper;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -32,6 +35,10 @@ public class DamageControl
 {
     /** Smallest size worth walking the spawn list for - see {@link #addEntity(Entity)}. */
     private static final int PRUNE_FLOOR = 256;
+    private static final long FLUSH_DELAY_TICKS = 20L;
+    private static final int FLUSH_BLOCK_THRESHOLD = 256;
+
+    private static Runnable onRestoreListener;
 
     /* Insertion ordered, so blocks are put back in the order they were first changed, and keyed
      * by position, so re-touching a block during a long take is a lookup rather than a scan of
@@ -46,13 +53,29 @@ public class DamageControl
     private int manualHolds;
 
     private ServerWorld world;
+    private File snapshotFile;
+    private boolean dirty;
+    private long dirtySinceTick = -1L;
+    private int dirtyCount;
 
     public boolean enable;
+
+
+    public static void setOnRestoreListener(Runnable listener)
+    {
+        onRestoreListener = listener;
+    }
+
 
     public DamageControl(ServerWorld world)
     {
         this.world = world;
         this.enable = BBSSettings.damageControl.get();
+
+        if (world != null && world.getServer() != null)
+        {
+            this.snapshotFile = DamageControlStorage.getWorldFile(world.getServer(), world.getRegistryKey());
+        }
     }
 
     /**
@@ -105,6 +128,7 @@ public class DamageControl
         BlockPos key = new BlockPos(pos);
 
         this.blocks.put(key, new BlockCapture(key, state, blockEntity));
+        this.markDirty();
     }
 
     /**
@@ -117,18 +141,116 @@ public class DamageControl
      */
     public void forgetPositions(Collection<BlockPos> positions)
     {
+        boolean removed = false;
+
         for (BlockPos pos : positions)
         {
-            this.blocks.remove(pos);
+            if (this.blocks.remove(pos) != null)
+            {
+                removed = true;
+            }
+        }
+
+        if (removed)
+        {
+            this.markDirty();
         }
     }
 
     public void forget(BlockPos min, BlockPos max)
     {
-        this.blocks.keySet().removeIf((pos) ->
+        boolean removed = this.blocks.keySet().removeIf((pos) ->
             pos.getX() >= min.getX() && pos.getX() <= max.getX() &&
             pos.getY() >= min.getY() && pos.getY() <= max.getY() &&
             pos.getZ() >= min.getZ() && pos.getZ() <= max.getZ());
+
+        if (removed)
+        {
+            this.markDirty();
+        }
+    }
+
+
+    public boolean isEmpty()
+    {
+        return this.blocks.isEmpty();
+    }
+
+
+    public ServerWorld getWorld()
+    {
+        return this.world;
+    }
+
+
+    private void markDirty()
+    {
+        this.dirty = true;
+        this.dirtyCount += 1;
+    }
+
+
+    /**
+     * Flush dirty block snapshots to the crash-recovery journal on disk.
+     */
+    public void flushIfDirty(long serverTick, boolean force)
+    {
+        if (this.snapshotFile == null || !this.dirty)
+        {
+            return;
+        }
+
+        if (!force)
+        {
+            if (this.dirtySinceTick < 0L)
+            {
+                this.dirtySinceTick = serverTick;
+            }
+
+            if (serverTick - this.dirtySinceTick < FLUSH_DELAY_TICKS && this.dirtyCount < FLUSH_BLOCK_THRESHOLD)
+            {
+                return;
+            }
+        }
+
+        if (this.blocks.isEmpty())
+        {
+            DamageControlStorage.deleteQuietly(this.snapshotFile);
+            this.clearDirty();
+
+            return;
+        }
+
+        List<DamageControlStorage.RawBlockEntry> entries = new ArrayList<>(this.blocks.size());
+
+        for (BlockCapture block : this.blocks.values())
+        {
+            entries.add(new DamageControlStorage.RawBlockEntry(
+                block.pos.asLong(),
+                NbtHelper.fromBlockState(block.lastState),
+                block.blockEntity
+            ));
+        }
+
+        String dimId = this.world.getRegistryKey().getValue().toString();
+
+        try
+        {
+            DamageControlStorage.writeAtomic(this.snapshotFile, DamageControlStorage.encode(dimId, entries));
+            this.clearDirty();
+        }
+        catch (IOException e)
+        {
+            BBSLog.error("ACTION", "DC_PERSIST_FAIL", e, "file", this.snapshotFile.getName(), "blocks", entries.size());
+        }
+    }
+
+
+    private void clearDirty()
+    {
+        this.dirty = false;
+        this.dirtySinceTick = -1L;
+        this.dirtyCount = 0;
     }
 
     public void addEntity(Entity entity)
@@ -170,15 +292,6 @@ public class DamageControl
      * position outside the world - must not cost the rest of them, so every entry is put back
      * on its own and the snapshot is emptied whatever happens.
      */
-    private static Runnable onRestoreListener;
-
-
-    public static void setOnRestoreListener(Runnable listener)
-    {
-        onRestoreListener = listener;
-    }
-
-
     public void restore()
     {
         try
@@ -214,6 +327,8 @@ public class DamageControl
         {
             this.blocks.clear();
             this.entities.clear();
+            this.clearDirty();
+            DamageControlStorage.deleteQuietly(this.snapshotFile);
 
             if (onRestoreListener != null)
             {

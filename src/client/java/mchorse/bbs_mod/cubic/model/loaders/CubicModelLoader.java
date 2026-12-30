@@ -99,14 +99,14 @@ public class CubicModelLoader implements IModelLoader
     {
         Link modelBBS = IModelLoader.getLink(model.combine("model.bbs.json"), links, ".bbs.json");
         Link modelTexture = IModelLoader.getLink(model.combine("model.png"), links, ".png");
-        ModelInstance newModel = new ModelInstance(id, null, new Animations(models.parser), modelTexture);
+        ModelInstance newModel = new ModelInstance(id, null, new Animations(models.getLoadParser()), modelTexture);
         Map<String, MeshesOBJ> compile = this.tryLoadingOBJMeshes(models, model, IModelLoader.getLinks(links, ".obj"));
         Model theModel = null;
 
         try (InputStream stream = models.provider.getAsset(modelBBS))
         {
             CubicLoader loader = new CubicLoader();
-            CubicLoader.LoadingInfo info = loader.load(models.parser, stream, modelBBS.path);
+            CubicLoader.LoadingInfo info = loader.load(models.getLoadParser(), stream, modelBBS.path);
 
             if (info.model != null)
             {
@@ -133,7 +133,7 @@ public class CubicModelLoader implements IModelLoader
 
             if (theModel == null)
             {
-                theModel = new Model(models.parser);
+                theModel = new Model(models.getLoadParser());
                 theModel.textureWidth = 1;
                 theModel.textureHeight = 1;
             }
@@ -379,7 +379,7 @@ public class CubicModelLoader implements IModelLoader
      */
     private Animations tryLoadingExternalAnimations(ModelManager models, MapType config)
     {
-        Animations animations = new Animations(models.parser);
+        Animations animations = new Animations(models.getLoadParser());
 
         if (config == null)
         {
@@ -395,7 +395,7 @@ public class CubicModelLoader implements IModelLoader
                 try (InputStream asset = models.provider.getAsset(animationFile))
                 {
                     CubicLoader loader = new CubicLoader();
-                    CubicLoader.LoadingInfo info = loader.load(models.parser, asset, type.asString());
+                    CubicLoader.LoadingInfo info = loader.load(models.getLoadParser(), asset, type.asString());
 
                     if (info.animations != null)
                     {
@@ -407,7 +407,7 @@ public class CubicModelLoader implements IModelLoader
                 }
                 catch (FileNotFoundException e)
                 {
-                    return new Animations(models.parser);
+                    return new Animations(models.getLoadParser());
                 }
                 catch (Exception e)
                 {

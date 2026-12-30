@@ -585,6 +585,16 @@ public final class McpToolHelpers
 
         void onFilmOpened(String id, Project film, boolean openUi);
 
+        default void onFilmOpened(String id, Project film, boolean openUi, boolean newTab)
+        {
+            this.onFilmOpened(id, film, openUi);
+        }
+
+        default JsonObject openFilmsInUi(List<String> ids, String activeId, boolean replaceTabs)
+        {
+            throw new IllegalStateException("Client UI is unavailable on dedicated server.");
+        }
+
         void onFilmClosed(String id);
 
         void onFilmDeleted(String id);

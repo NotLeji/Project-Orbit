@@ -29,7 +29,13 @@ public class AnimatedTexture
     /** An {@code .mcmeta} animation over a strip; the strip stays the caller's to delete. */
     public static AnimatedTexture load(InputStream stream, Pixels pixels) throws Exception
     {
-        MapType data = DataToString.mapFromString(IOUtils.readText(stream));
+        return loadFromText(IOUtils.readText(stream), pixels);
+    }
+
+
+    public static AnimatedTexture loadFromText(String mcmetaText, Pixels pixels) throws Exception
+    {
+        MapType data = DataToString.mapFromString(mcmetaText);
         MapType animation = data.getMap("animation");
         ListType listFrames = animation.getList("frames");
 
@@ -54,10 +60,8 @@ public class AnimatedTexture
      * decoder stacks the pictures top to bottom, so the strip is cut the way an {@code .mcmeta}
      * one is.
      */
-    public static AnimatedTexture fromGif(InputStream stream) throws Exception
+    public static AnimatedTexture fromGifFrames(GifFrames gif) throws Exception
     {
-        GifFrames gif = GifFrames.read(stream);
-
         try
         {
             AnimatedTexture texture = computeFrames(gif.delays);
@@ -70,6 +74,12 @@ public class AnimatedTexture
         {
             gif.strip.delete();
         }
+    }
+
+
+    public static AnimatedTexture fromGif(InputStream stream) throws Exception
+    {
+        return fromGifFrames(GifFrames.read(stream));
     }
 
     private static AnimatedTexture computeFrames(Pixels pixels, ListType frames, int h, int frameTime)

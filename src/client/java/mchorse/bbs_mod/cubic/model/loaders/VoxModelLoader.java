@@ -34,7 +34,7 @@ public class VoxModelLoader implements IModelLoader
         }
 
         Link palette = IModelLoader.getLink(model.combine("palette.png"), links, ".png");
-        Model newModel = new Model(models.parser);
+        Model newModel = new Model(models.getLoadParser());
 
         try (InputStream asset = models.provider.getAsset(modelVox))
         {
@@ -57,7 +57,7 @@ public class VoxModelLoader implements IModelLoader
             newModel.initialize();
             this.ensurePalette(models.provider, document, modelVox, palette);
 
-            ModelInstance modelInstance = new ModelInstance(id, newModel, new Animations(models.parser), palette);
+            ModelInstance modelInstance = new ModelInstance(id, newModel, new Animations(models.getLoadParser()), palette);
 
             modelInstance.applyConfig(config);
 

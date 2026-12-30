@@ -21,7 +21,7 @@ import java.util.Optional;
 public class MinecraftSourcePack implements ISourcePack
 {
     private final ResourceManager manager;
-    private Map<String, Object> links = new HashMap<>();
+    private volatile Map<String, Object> links = new HashMap<>();
 
     public MinecraftSourcePack()
     {
@@ -32,19 +32,22 @@ public class MinecraftSourcePack implements ISourcePack
 
     public void setupPaths()
     {
+        Map<String, Object> next = new HashMap<>();
         Map<Identifier, List<Resource>> map = this.manager.findAllResources("textures", (l) -> l.getNamespace().equals("minecraft") && l.getPath().endsWith(".png"));
 
         for (Identifier id : map.keySet())
         {
             DataPath path = new DataPath(id.getPath());
 
-            this.insert(path);
+            this.insert(next, path);
         }
+
+        this.links = next;
     }
 
-    private void insert(DataPath path)
+    private void insert(Map<String, Object> root, DataPath path)
     {
-        Map<String, Object> links = this.links;
+        Map<String, Object> links = root;
 
         for (String string : path.strings)
         {

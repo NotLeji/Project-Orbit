@@ -29,6 +29,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
+import mchorse.bbs_mod.utils.BBSExecutors;
+
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -37,8 +39,7 @@ import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.Executor;
 
 /**
  * Hands out {@link FontRenderer}s over TrueType/OpenType files from the assets
@@ -82,14 +83,7 @@ public class FontManager implements IWatchDogListener
     private final Map<FontKey, FontEntry> fonts = new HashMap<>();
     private final Set<FontKey> pendingReads = ConcurrentHashMap.newKeySet();
     private final Queue<PreloadedFont> readyReads = new ConcurrentLinkedQueue<>();
-    private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor((r) ->
-    {
-        Thread thread = new Thread(r, "BBS-Font-IO");
-
-        thread.setDaemon(true);
-
-        return thread;
-    });
+    private final Executor ioExecutor = BBSExecutors.createSerialExecutor(BBSExecutors::io);
 
     public static boolean isFont(String path)
     {

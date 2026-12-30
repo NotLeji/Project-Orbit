@@ -159,7 +159,7 @@ public class KeyframeChannel <T> extends ValueList<Keyframe<T>>
 
     /* The backing list is final in ValueList, so one unmodifiable view serves forever —
      * getKeyframes() sits in every per-frame interpolation path and used to wrap anew each call. */
-    private List<Keyframe<T>> keyframesView;
+    private volatile List<Keyframe<T>> keyframesView;
 
     public List<Keyframe<T>> getKeyframes()
     {

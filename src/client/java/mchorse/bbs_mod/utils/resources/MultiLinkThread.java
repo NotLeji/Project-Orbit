@@ -3,21 +3,30 @@ package mchorse.bbs_mod.utils.resources;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.graphics.texture.Texture;
-import net.minecraft.client.MinecraftClient;
+import mchorse.bbs_mod.graphics.texture.TextureUploadQueue;
+import mchorse.bbs_mod.utils.BBSExecutors;
+import mchorse.bbs_mod.utils.BBSLog;
 
 import java.io.IOException;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 public class MultiLinkThread
 {
     private static final Map<MultiLink, Object> inFlight = new ConcurrentHashMap<>();
+    private static final Map<MultiLink, Object> pendingUploads = new ConcurrentHashMap<>();
     private static volatile int generation;
-    private static ExecutorService executor;
+
+
+    public static int getGeneration()
+    {
+        return generation;
+    }
+
+
     /**
      * Get stream for multi resource location
      */
@@ -49,21 +58,46 @@ public class MultiLinkThread
         }
     }
 
+
     public static synchronized void add(MultiLink location)
     {
+        final int taskGeneration = generation;
+
         add(location, TextureProcessor::process, (link, pixels) ->
         {
-            MinecraftClient.getInstance().execute(() ->
+            Object uploadToken = new Object();
+
+            pendingUploads.put(link, uploadToken);
+            TextureUploadQueue.add(taskGeneration, MultiLinkThread::getGeneration, () ->
             {
-                Texture newTexture = BBSModClient.getTextures().createTexture(link);
+                boolean uploaded = false;
 
-                newTexture.bind();
-                newTexture.uploadTexture(pixels);
-
-                if (newTexture.isMipmap())
+                try
                 {
-                    newTexture.generateMipmap();
+                    Texture newTexture = BBSModClient.getTextures().createTexture(link);
+
+                    newTexture.bind();
+                    newTexture.uploadTexture(pixels);
+                    uploaded = true;
+
+                    if (newTexture.isMipmap())
+                    {
+                        newTexture.generateMipmap();
+                    }
                 }
+                finally
+                {
+                    if (!uploaded)
+                    {
+                        pixels.delete();
+                    }
+
+                    pendingUploads.remove(link, uploadToken);
+                }
+            }, () ->
+            {
+                pixels.delete();
+                pendingUploads.remove(link, uploadToken);
             });
         });
     }
@@ -85,68 +119,58 @@ public class MultiLinkThread
 
         final int taskGeneration = generation;
 
-        getExecutor().submit(() ->
+        try
         {
-            try
+            BBSExecutors.cpu().submit(() ->
             {
-                if (Thread.currentThread().isInterrupted() || taskGeneration != generation)
-                {
-                    return;
-                }
-
-                Pixels pixels = processor.apply(location);
-
-                if (pixels != null)
+                try
                 {
                     if (Thread.currentThread().isInterrupted() || taskGeneration != generation)
                     {
-                        pixels.delete();
-
                         return;
                     }
 
-                    uploader.accept(location, pixels);
+                    Pixels pixels = processor.apply(location);
+
+                    if (pixels != null)
+                    {
+                        if (Thread.currentThread().isInterrupted() || taskGeneration != generation)
+                        {
+                            pixels.delete();
+
+                            return;
+                        }
+
+                        uploader.accept(location, pixels);
+                    }
                 }
-            }
-            catch (Exception e)
-            {
-                e.printStackTrace();
-            }
-            finally
-            {
-                inFlight.remove(location, token);
-            }
-        });
+                catch (Exception e)
+                {
+                    BBSLog.warnOnce("multilink:" + location, "TEXTURE", "MULTILINK_FAIL", "link", location, "err", e.getMessage());
+                }
+                finally
+                {
+                    inFlight.remove(location, token);
+                }
+            });
+        }
+        catch (RejectedExecutionException e)
+        {
+            inFlight.remove(location, token);
+        }
     }
 
 
     public static boolean isPending(MultiLink location)
     {
-        return location != null && inFlight.containsKey(location);
+        return location != null && (inFlight.containsKey(location) || pendingUploads.containsKey(location));
     }
 
 
     public static synchronized void clear()
     {
         generation += 1;
-
-        if (executor != null)
-        {
-            executor.shutdownNow();
-            executor = null;
-        }
-
         inFlight.clear();
-    }
-
-
-    private static synchronized ExecutorService getExecutor()
-    {
-        if (executor == null || executor.isShutdown())
-        {
-            executor = Executors.newVirtualThreadPerTaskExecutor();
-        }
-
-        return executor;
+        pendingUploads.clear();
     }
 }

@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.mcp.tools;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
@@ -87,7 +88,57 @@ public class BbsClientTools
 
     private static void installClientBridges()
     {
-        McpToolHelpers.setFilmBridge(new McpToolHelpers.FilmBridge()
+        McpToolHelpers.setFilmBridge(createFilmBridge());
+
+        McpToolHelpers.setClientAssetSupplier(BbsDirectorClientTools::supplyClientAssets);
+        McpToolHelpers.setClientModelBridge(new McpToolHelpers.ClientModelBridge()
+        {
+            @Override
+            public JsonObject listOrSearchModels(String query, int limit)
+            {
+                return BbsClientTools.listOrSearchModels(query, limit);
+            }
+
+
+            @Override
+            public JsonObject inspectModel(String modelKey)
+            {
+                return BbsDirectorClientTools.inspectModel(modelKey);
+            }
+        });
+        McpToolHelpers.setClientBakeBridge(BbsClientExtraTools::bakeReplay);
+        McpToolHelpers.setClientPhysicsBridge(BbsDirectorClientTools::handlePhysicsScene);
+        McpToolHelpers.setClientRecordBridge((filmId) -> executeOnClient(() ->
+        {
+            if (filmId == null || filmId.isEmpty())
+            {
+                return;
+            }
+
+            McpToolHelpers.beginMcpMutation();
+
+            try
+            {
+                Project film = BBSMod.getFilms().load(filmId);
+
+                if (film != null)
+                {
+                    onFilmMutatedOnClient(filmId, film);
+                }
+            }
+            finally
+            {
+                McpToolHelpers.endMcpMutation();
+            }
+        }));
+        BbsCommonTools.setClientSessionSupplier(BbsClientExtraTools::getSessionStatus);
+        McpToolHelpers.setClientFormPreviewBridge(McpStudioPreviewRenderer::handleFormPreview);
+    }
+
+
+    private static McpToolHelpers.FilmBridge createFilmBridge()
+    {
+        return new McpToolHelpers.FilmBridge()
         {
             @Override
             public String getActiveFilmId()
@@ -113,6 +164,36 @@ public class BbsClientTools
             @Override
             public void onFilmOpened(String id, Project film, boolean openUi)
             {
+                this.onFilmOpened(id, film, openUi, false);
+            }
+
+
+            @Override
+            public void onFilmOpened(String id, Project film, boolean openUi, boolean newTab)
+            {
+                if (openUi)
+                {
+                    McpDispatcher.runOnClient(() ->
+                    {
+                        McpWorkspace.assertUserUiAllowed("bbs_film open (openUi=true)", McpAgentManager.isUserControlAllowed());
+
+                        if (film != null)
+                        {
+                            McpWorkspace.getDefault().openFilm(film);
+                        }
+                        else
+                        {
+                            McpWorkspace.getDefault().openFilm(id);
+                        }
+
+                        openFilmInPanel(id, newTab);
+
+                        return null;
+                    });
+
+                    return;
+                }
+
                 executeOnClient(() ->
                 {
                     if (film != null)
@@ -123,12 +204,14 @@ public class BbsClientTools
                     {
                         McpWorkspace.getDefault().openFilm(id);
                     }
-
-                    if (openUi)
-                    {
-                        openFilmInPanel(id);
-                    }
                 });
+            }
+
+
+            @Override
+            public JsonObject openFilmsInUi(List<String> ids, String activeId, boolean replaceTabs)
+            {
+                return McpDispatcher.runOnClient(() -> openFilmsInPanel(ids, activeId, replaceTabs, "bbs_film open (ids)"));
             }
 
 
@@ -205,51 +288,7 @@ public class BbsClientTools
                     }
                 });
             }
-        });
-
-        McpToolHelpers.setClientAssetSupplier(BbsDirectorClientTools::supplyClientAssets);
-        McpToolHelpers.setClientModelBridge(new McpToolHelpers.ClientModelBridge()
-        {
-            @Override
-            public JsonObject listOrSearchModels(String query, int limit)
-            {
-                return BbsClientTools.listOrSearchModels(query, limit);
-            }
-
-
-            @Override
-            public JsonObject inspectModel(String modelKey)
-            {
-                return BbsDirectorClientTools.inspectModel(modelKey);
-            }
-        });
-        McpToolHelpers.setClientBakeBridge(BbsClientExtraTools::bakeReplay);
-        McpToolHelpers.setClientPhysicsBridge(BbsDirectorClientTools::handlePhysicsScene);
-        McpToolHelpers.setClientRecordBridge((filmId) -> executeOnClient(() ->
-        {
-            if (filmId == null || filmId.isEmpty())
-            {
-                return;
-            }
-
-            McpToolHelpers.beginMcpMutation();
-
-            try
-            {
-                Project film = BBSMod.getFilms().load(filmId);
-
-                if (film != null)
-                {
-                    onFilmMutatedOnClient(filmId, film);
-                }
-            }
-            finally
-            {
-                McpToolHelpers.endMcpMutation();
-            }
-        }));
-        BbsCommonTools.setClientSessionSupplier(BbsClientExtraTools::getSessionStatus);
-        McpToolHelpers.setClientFormPreviewBridge(McpStudioPreviewRenderer::handleFormPreview);
+        };
     }
 
 
@@ -437,9 +476,9 @@ public class BbsClientTools
         UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
         UIProjectPanel panel = dashboard != null ? dashboard.getPanel(UIProjectPanel.class) : null;
 
-        if (panel != null && panel.getData() != null && id.equals(panel.getData().getId()))
+        if (panel != null)
         {
-            panel.fill(null);
+            panel.onDataRemoved(id);
         }
     }
 
@@ -451,9 +490,14 @@ public class BbsClientTools
         UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
         UIProjectPanel panel = dashboard != null ? dashboard.getPanel(UIProjectPanel.class) : null;
 
-        if (panel != null && panel.getData() != null && oldId.equals(panel.getData().getId()))
+        if (panel != null)
         {
-            panel.getData().setId(newId);
+            panel.onDataRenamed(oldId, newId);
+
+            if (panel.getData() != null && oldId.equals(panel.getData().getId()))
+            {
+                panel.getData().setId(newId);
+            }
         }
 
         for (BaseProjectController controller : BBSModClient.getFilms().getControllers())
@@ -815,19 +859,19 @@ public class BbsClientTools
 
     public static UIProjectPanel openFilmInPanel(String filmId)
     {
+        return openFilmInPanel(filmId, false);
+    }
+
+
+    public static UIProjectPanel openFilmInPanel(String filmId, boolean newTab)
+    {
         UIDashboard dashboard = BBSModClient.getDashboard();
         UIProjectPanel panel = dashboard.getPanel(UIProjectPanel.class);
-        Project film = McpToolHelpers.loadFilmOrThrow(filmId);
 
-        if (panel.getData() == null || !filmId.equals(panel.getData().getId()) || panel.getData() != film)
-        {
-            dashboard.setPanel(panel);
-            panel.fill(film);
-        }
-        else
-        {
-            dashboard.setPanel(panel);
-        }
+        McpToolHelpers.loadFilmOrThrow(filmId);
+        dashboard.setPanel(panel);
+        panel.tabs.openOrFocus(filmId, newTab);
+        panel.syncLanding();
 
         if (UIScreen.getCurrentMenu() != dashboard)
         {
@@ -835,6 +879,58 @@ public class BbsClientTools
         }
 
         return panel;
+    }
+
+
+    public static JsonObject openFilmsInPanel(List<String> ids, String activeId, boolean replaceTabs)
+    {
+        return openFilmsInPanel(ids, activeId, replaceTabs, "bbs_ui open_dashboard (ids)");
+    }
+
+
+    public static JsonObject openFilmsInPanel(List<String> ids, String activeId, boolean replaceTabs, String authLabel)
+    {
+        McpWorkspace.assertUserUiAllowed(authLabel, McpAgentManager.isUserControlAllowed());
+
+        List<String> unique = new ArrayList<>();
+
+        for (String filmId : ids)
+        {
+            if (filmId == null || filmId.isBlank())
+            {
+                throw new IllegalArgumentException("Every entry in ids must be a non-empty string");
+            }
+
+            if (!unique.contains(filmId))
+            {
+                McpToolHelpers.loadFilmOrThrow(filmId);
+                unique.add(filmId);
+            }
+        }
+
+        if (unique.isEmpty())
+        {
+            throw new IllegalArgumentException("ids must contain at least one film ID");
+        }
+
+        if (activeId != null && !activeId.isBlank() && !unique.contains(activeId))
+        {
+            throw new IllegalArgumentException("activeId must be included in ids: " + activeId);
+        }
+
+        UIDashboard dashboard = BBSModClient.getDashboard();
+        UIProjectPanel panel = dashboard.getPanel(UIProjectPanel.class);
+
+        dashboard.setPanel(panel);
+        panel.tabs.openMany(unique, activeId, replaceTabs);
+        panel.syncLanding();
+
+        if (UIScreen.getCurrentMenu() != dashboard)
+        {
+            UIScreen.open(dashboard);
+        }
+
+        return buildTabsState(panel);
     }
 
 
@@ -888,6 +984,12 @@ public class BbsClientTools
                     return controlPlacement(args);
                 case "thumbnail_cache":
                     return handleThumbnailCache(args);
+                case "tabs_list":
+                    return listTabs();
+                case "tab_switch":
+                    return switchTab(args);
+                case "tab_close":
+                    return closeTab(args);
                 default:
                     throw new IllegalArgumentException("Unsupported bbs_ui action: " + action);
             }
@@ -1001,15 +1103,192 @@ public class BbsClientTools
 
         out.add("aiWorkspace", McpWorkspace.getDefault().buildStatusJson());
 
+        UIDashboard createdDashboard = BBSModClient.getDashboardIfCreated();
+        UIProjectPanel tabsPanel = createdDashboard != null ? createdDashboard.getPanel(UIProjectPanel.class) : null;
+
+        if (tabsPanel != null && tabsPanel.tabs != null)
+        {
+            JsonObject tabsState = buildTabsState(tabsPanel);
+
+            out.add("openTabs", tabsState.get("openTabs"));
+            out.add("activeTabIndex", tabsState.get("activeTabIndex"));
+            out.add("activeTabId", tabsState.get("activeTabId"));
+        }
+
         return out;
+    }
+
+
+    private static JsonObject buildTabsState(UIProjectPanel panel)
+    {
+        JsonObject out = new JsonObject();
+        JsonArray arr = new JsonArray();
+        List<String> ids = panel.tabs.getTabIds();
+        int current = panel.tabs.getCurrentTab();
+
+        for (int i = 0; i < ids.size(); i++)
+        {
+            JsonObject entry = new JsonObject();
+
+            entry.addProperty("index", i);
+
+            if (ids.get(i) != null)
+            {
+                entry.addProperty("id", ids.get(i));
+            }
+            else
+            {
+                entry.add("id", null);
+            }
+
+            entry.addProperty("active", i == current);
+            arr.add(entry);
+        }
+
+        out.add("openTabs", arr);
+        out.addProperty("activeTabIndex", current);
+
+        String activeId = panel.tabs.getCurrentId();
+
+        if (activeId != null)
+        {
+            out.addProperty("activeTabId", activeId);
+        }
+        else
+        {
+            out.add("activeTabId", null);
+        }
+
+        return out;
+    }
+
+
+    private static JsonObject listTabs()
+    {
+        UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
+        UIProjectPanel panel = dashboard != null ? dashboard.getPanel(UIProjectPanel.class) : null;
+
+        if (panel == null || panel.tabs == null)
+        {
+            JsonObject empty = new JsonObject();
+
+            empty.add("openTabs", new JsonArray());
+            empty.addProperty("activeTabIndex", -1);
+            empty.add("activeTabId", null);
+
+            return empty;
+        }
+
+        return buildTabsState(panel);
+    }
+
+
+    private static int resolveTabIndex(UIProjectPanel panel, JsonObject args)
+    {
+        if (McpToolHelpers.hasArg(args, "id"))
+        {
+            String id = args.get("id").getAsString();
+            int idx = panel.tabs.findTabById(id);
+
+            if (idx < 0)
+            {
+                throw new IllegalArgumentException("No open tab found for film id: " + id);
+            }
+
+            return idx;
+        }
+
+        if (McpToolHelpers.hasArg(args, "index"))
+        {
+            int idx = args.get("index").getAsInt();
+
+            if (idx < 0 || idx >= panel.tabs.getTabCount())
+            {
+                throw new IllegalArgumentException("Tab index out of range: " + idx);
+            }
+
+            return idx;
+        }
+
+        return panel.tabs.getCurrentTab();
+    }
+
+
+    private static JsonObject switchTab(JsonObject args)
+    {
+        McpWorkspace.assertUserUiAllowed("bbs_ui tab_switch", McpAgentManager.isUserControlAllowed());
+        UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
+        UIProjectPanel panel = dashboard != null ? dashboard.getPanel(UIProjectPanel.class) : null;
+
+        if (panel == null || panel.tabs == null)
+        {
+            throw new IllegalArgumentException("No UIProjectPanel tabs are open yet");
+        }
+
+        int idx = resolveTabIndex(panel, args);
+
+        dashboard.setPanel(panel);
+        panel.tabs.switchTab(idx);
+        panel.syncLanding();
+
+        return buildTabsState(panel);
+    }
+
+
+    private static JsonObject closeTab(JsonObject args)
+    {
+        McpWorkspace.assertUserUiAllowed("bbs_ui tab_close", McpAgentManager.isUserControlAllowed());
+        UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
+        UIProjectPanel panel = dashboard != null ? dashboard.getPanel(UIProjectPanel.class) : null;
+
+        if (panel == null || panel.tabs == null)
+        {
+            throw new IllegalArgumentException("No UIProjectPanel tabs are open yet");
+        }
+
+        int idx = resolveTabIndex(panel, args);
+
+        panel.tabs.closeTab(idx);
+        panel.syncLanding();
+
+        return buildTabsState(panel);
     }
 
 
     private static JsonObject openDashboard(JsonObject args)
     {
         McpWorkspace.assertUserUiAllowed("bbs_ui open_dashboard", McpAgentManager.isUserControlAllowed());
-        UIDashboard dashboard = BBSModClient.getDashboard();
         String panelName = McpToolHelpers.optionalString(args, "panel", "").toLowerCase(Locale.ROOT);
+
+        /* Validate multi-tab film arguments before mutating the active dashboard panel. */
+        if (args.has("ids") && !args.get("ids").isJsonNull() && ("film".equals(panelName) || panelName.isEmpty()))
+        {
+            if (!args.get("ids").isJsonArray())
+            {
+                throw new IllegalArgumentException("ids must be a JSON array of film IDs");
+            }
+
+            List<String> ids = new ArrayList<>();
+
+            for (JsonElement element : args.getAsJsonArray("ids"))
+            {
+                if (element == null || element.isJsonNull() || !element.isJsonPrimitive())
+                {
+                    throw new IllegalArgumentException("Every entry in ids must be a non-empty string");
+                }
+
+                ids.add(element.getAsString());
+            }
+
+            String activeId = McpToolHelpers.optionalString(args, "activeId", "");
+            boolean replaceTabs = McpToolHelpers.optionalBool(args, "replaceTabs", false);
+
+            openFilmsInPanel(ids, activeId.isEmpty() ? null : activeId, replaceTabs, "bbs_ui open_dashboard (ids)");
+
+            return getUiState();
+        }
+
+        UIDashboard dashboard = BBSModClient.getDashboard();
 
         switch (panelName)
         {
@@ -1026,7 +1305,7 @@ public class BbsClientTools
 
         if (McpToolHelpers.hasArg(args, "id") && ("film".equals(panelName) || panelName.isEmpty()))
         {
-            openFilmInPanel(args.get("id").getAsString());
+            openFilmInPanel(args.get("id").getAsString(), McpToolHelpers.optionalBool(args, "newTab", false));
         }
         else if (McpToolHelpers.hasArg(args, "id") && ("model_editor".equals(panelName) || "modeleditor".equals(panelName)))
         {
@@ -1214,13 +1493,17 @@ public class BbsClientTools
 
     private static JsonObject uiSchema()
     {
-        return MinecraftServerTools.schema(
+        JsonObject schema = MinecraftServerTools.schema(
             new String[] {"action"},
-            "action", "string", "state | open_dashboard | sync | placement | settings_get | settings_set | thumbnail_cache",
+            "action", "string", "state | open_dashboard | sync | placement | settings_get | settings_set | thumbnail_cache | tabs_list | tab_switch | tab_close",
             "subAction", "string", "stats | clear (thumbnail_cache)",
             "panel", "string", "Dashboard panel for open_dashboard: film | morphing | model_blocks | particles | model_editor | textures | audio",
-            "id", "string", "Optional film ID (sync / open_dashboard film / placement)",
+            "id", "string", "Optional film ID (sync / open_dashboard film / placement / tab_switch / tab_close)",
+            "index", "integer", "0-based tab index (tab_switch / tab_close)",
             "openUi", "boolean", "Open film in UIFilmPanel during sync (requires mcpAllowUserControl)",
+            "newTab", "boolean", "Open single film in a new tab instead of replacing the current tab (open_dashboard)",
+            "activeId", "string", "Tab ID to focus after opening multiple films (open_dashboard with ids)",
+            "replaceTabs", "boolean", "Close existing tabs before opening ids (open_dashboard with ids; default false)",
             "enabled", "boolean", "Enter/exit Placement Editor tab (placement)",
             "brushMode", "string", "single | circle | ring | arc | square | grid | line | spiral | scatter (placement)",
             "radius", "number", "Brush radius in blocks 0.5..32 (placement)",
@@ -1247,5 +1530,9 @@ public class BbsClientTools
             "key", "string", "Setting key (settings_set)",
             "value", "string", "Setting value SNBT/string (settings_set)"
         );
+
+        McpToolHelpers.addArrayProp(schema.getAsJsonObject("properties"), "ids", "string", "Open multiple films as deduplicated tabs in UIProjectPanel (open_dashboard)");
+
+        return schema;
     }
 }

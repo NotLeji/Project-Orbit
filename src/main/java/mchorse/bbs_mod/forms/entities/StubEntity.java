@@ -15,6 +15,7 @@ import net.minecraft.world.World;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class StubEntity implements IEntity
 {
@@ -34,9 +35,9 @@ public class StubEntity implements IEntity
     private int deathTime;
 
     /** Hands every stub its own {@link #getId()}: a number that stays put for the life of the instance. */
-    private static int nextId;
+    private static final AtomicInteger nextId = new AtomicInteger();
 
-    private final int id = nextId++;
+    private final int id = nextId.getAndIncrement();
 
     private float prevLeaningPitch;
     private float leaningPitch;
