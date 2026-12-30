@@ -106,7 +106,7 @@ public class LodEngine
      */
     private static void onCreated(BaseProjectController controller)
     {
-        rankFromGameCamera(controller);
+        rankFromGameCamera(controller, true);
     }
 
     /**
@@ -120,7 +120,7 @@ public class LodEngine
             return;
         }
 
-        rankFromGameCamera(controller);
+        rankFromGameCamera(controller, false);
     }
 
     /**
@@ -160,7 +160,7 @@ public class LodEngine
     }
 
 
-    private static void rankFromGameCamera(BaseProjectController controller)
+    private static void rankFromGameCamera(BaseProjectController controller, boolean force)
     {
         if (BBSRendering.isIrisShadowPass())
         {
@@ -182,9 +182,7 @@ public class LodEngine
         Camera camera = mc.gameRenderer.getCamera();
         Vec3d camPos = camera.getPos();
 
-        /* Tick/created handlers run outside the frame: overrides from the last frame are stale,
-         * so force a fresh ranking on the active preview slot. */
-        rank(controller, BBSRendering.getActivePreviewSlot(), camPos.x, camPos.y, camPos.z, camera.getYaw(), camera.getPitch(), true);
+        rank(controller, BBSRendering.getActivePreviewSlot(), camPos.x, camPos.y, camPos.z, camera.getYaw(), camera.getPitch(), force);
     }
 
     private static boolean refreshBudget()
@@ -388,6 +386,20 @@ public class LodEngine
     public static boolean isBudgetActive()
     {
         return enabled() && BBSSettings.lodRenderLimit.get() > 0;
+    }
+
+
+    /**
+     * Returns whether {@code form} is culled for the active render pass. Matches {@link #before}
+     * so callers can short-circuit per-entity render setup before invoking {@code FormUtilsClient}.
+     */
+    public static boolean isCulledForRender(Form form)
+    {
+        return form != null
+            && !BBSRendering.isIrisShadowPass()
+            && budgetValid
+            && enabled()
+            && culled.contains(form);
     }
 
 

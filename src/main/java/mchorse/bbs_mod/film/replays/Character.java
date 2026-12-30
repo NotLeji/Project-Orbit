@@ -42,7 +42,7 @@ public class Character extends ValueGroup
     public final RecordedPovActions povActions = new RecordedPovActions();
 
     public final ValueBoolean enabled = new ValueBoolean("enabled", true);
-    public final ValueBoolean processCpu = new ValueBoolean("process_cpu", true);
+    public final ValueBoolean processCpu = new ValueBoolean("process_cpu", false);
     /**
      * Path of the folder this replay sits in for the replay list, {@code "Crowd/Guards"};
      * empty is the root. See {@link CategoryPath} for why the path itself is the address.

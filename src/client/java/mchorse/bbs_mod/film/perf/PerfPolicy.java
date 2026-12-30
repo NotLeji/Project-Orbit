@@ -13,6 +13,7 @@ import mchorse.bbs_mod.film.replays.tracks.TrackId;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.utils.Anchor;
+import mchorse.bbs_mod.forms.renderers.utils.RenderFrame;
 import mchorse.bbs_mod.mcp.vision.McpVisionRenderer;
 import mchorse.bbs_mod.settings.values.core.ValueTransform;
 import mchorse.bbs_mod.utils.BBSLog;
@@ -39,6 +40,7 @@ import java.util.Set;
 public final class PerfPolicy
 {
     private static final Map<BaseProjectController, ControllerState> states = new WeakHashMap<>();
+    private static final TrackId VISIBLE_TRACK_ID = TrackId.property("", "visible");
 
     /**
      * Subscribes the per-controller caches to the film lifecycle. Called once from the client
@@ -84,7 +86,7 @@ public final class PerfPolicy
     {
         if (replay != null)
         {
-            KeyframeChannel visibleTrack = replay.properties.get(TrackId.property("", "visible"));
+            KeyframeChannel visibleTrack = replay.properties.get(VISIBLE_TRACK_ID);
 
             if (visibleTrack != null && !visibleTrack.isEmpty())
             {
@@ -110,7 +112,8 @@ public final class PerfPolicy
                 return false;
             }
 
-            boolean checkProcessCpu = replay != null && !replay.processCpu.get();
+            boolean characterCapActive = LodEngine.isBudgetActive();
+            boolean checkProcessCpu = characterCapActive && replay != null && !replay.processCpu.get();
 
             if (!checkProcessCpu && !enabled())
             {
@@ -120,6 +123,20 @@ public final class PerfPolicy
             /* The live form is the clone the renderer draws and the one LodEngine culls, so the
              * identity lookup has to read it from the entity, not from the replay's template. */
             Form form = entity == null ? null : entity.getForm();
+            boolean lodCulled = false;
+            boolean hidden = false;
+
+            if (checkProcessCpu)
+            {
+                lodCulled = LodEngine.isCulledForCpu(controller, form);
+                hidden = isFormHiddenAtTick(replay, form, replayTicks);
+
+                if (!enabled() && !lodCulled && !hidden)
+                {
+                    return false;
+                }
+            }
+
             Map<String, Integer> actors = controller.getActors();
             boolean shellActor = replay != null && (replay.fp.get() || (replay.actor.get() && actors != null && actors.containsKey(replay.getId())));
             boolean anchoredByOther = replay != null && anchorTargets(controller).contains(replay.getId());
@@ -129,16 +146,10 @@ public final class PerfPolicy
                 || anchoredByOther
                 || cameraLocked;
 
-            /* Per-character Process CPU opt-out applies even when global perfEnabled is off. */
-            if (checkProcessCpu)
+            /* Per-character Process CPU opt-out applies while Character Cap is active, even when global perfEnabled is off. */
+            if (checkProcessCpu && PerfDecision.shouldSkipInactive(characterCapActive, false, hidden, lodCulled, protectedActor))
             {
-                boolean hidden = isFormHiddenAtTick(replay, form, replayTicks);
-                boolean lodCulled = LodEngine.isCulledForCpu(controller, form);
-
-                if (PerfDecision.shouldSkipInactive(false, hidden, lodCulled, protectedActor))
-                {
-                    return true;
-                }
+                return true;
             }
 
             if (!enabled() || protectedActor)
@@ -267,6 +278,16 @@ public final class PerfPolicy
     {
         ControllerState state = states.computeIfAbsent(controller, (key) -> new ControllerState());
         List<Character> replays = controller.film.replays.getList();
+        int tick = controller.getTick();
+        long epoch = RenderFrame.getEpoch();
+
+        if (state.film == controller.film
+            && state.replayCount == replays.size()
+            && state.lastTick == tick
+            && state.lastEpoch == epoch)
+        {
+            return state.anchoredTargetIds;
+        }
 
         Set<String> ids = new HashSet<>();
 
@@ -291,6 +312,8 @@ public final class PerfPolicy
         state.anchoredTargetIds.addAll(ids);
         state.film = controller.film;
         state.replayCount = replays.size();
+        state.lastTick = tick;
+        state.lastEpoch = epoch;
 
         return state.anchoredTargetIds;
     }
@@ -307,6 +330,8 @@ public final class PerfPolicy
 
         public Project film;
         public int replayCount = -1;
+        public int lastTick = Integer.MIN_VALUE;
+        public long lastEpoch = Long.MIN_VALUE;
     }
 
 

@@ -3,6 +3,7 @@ package mchorse.bbs_mod.lezylight.shadow;
 import mchorse.bbs_mod.blocks.entities.ModelBlockEntity;
 import mchorse.bbs_mod.blocks.entities.ModelProperties;
 import mchorse.bbs_mod.film.BaseProjectController;
+import mchorse.bbs_mod.film.lod.LodEngine;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.lezylight.Light;
@@ -64,7 +65,7 @@ final class ShadowCasters
                 IEntity actor = entry.getValue();
                 Form form = actor == null ? null : actor.getForm();
 
-                if (form == null)
+                if (form == null || LodEngine.isCulledForCpu(controller, form))
                 {
                     continue;
                 }

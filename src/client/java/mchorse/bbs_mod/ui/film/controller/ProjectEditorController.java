@@ -207,7 +207,7 @@ public class ProjectEditorController extends BaseProjectController
             || entity == this.controller.getControlled()
             || entity == this.controller.getCurrentEntity()
             || this.controller.isReplaySelected(replay)
-            || (!this.controller.isPlaying() && this.getTick() != this.lastTick);
+            || (this.getTick() != this.lastTick && !this.controller.isPlaying());
     }
 
     @Override

@@ -10,6 +10,7 @@ import mchorse.bbs_mod.settings.values.core.ValueString;
 
 import mchorse.bbs_mod.actions.types.ActionClip;
 import mchorse.bbs_mod.film.BaseProjectController;
+import mchorse.bbs_mod.film.Project;
 import mchorse.bbs_mod.film.lod.LodEngine;
 import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.film.replays.CharacterKeyframes;
@@ -608,11 +609,94 @@ public class PerfTest
 
     private static void testProcessCpuInactiveHelper()
     {
-        check(!PerfDecision.shouldSkipInactive(true, true, true, false), "processCpu=true never skips inactive characters");
-        check(!PerfDecision.shouldSkipInactive(false, true, true, true), "Protected actor never skips even when processCpu=false");
-        check(PerfDecision.shouldSkipInactive(false, true, false, false), "processCpu=false skips manually hidden character even when LOD cap is off");
-        check(PerfDecision.shouldSkipInactive(false, false, true, false), "processCpu=false skips LOD-culled character");
-        check(!PerfDecision.shouldSkipInactive(false, false, false, false), "processCpu=false evaluates visible un-culled character");
+        Character defaultReplay = new Character("0", null);
+
+        check(!defaultReplay.processCpu.get(), "processCpu defaults to false");
+        check(!PerfDecision.shouldSkipInactive(false, false, true, true, false), "Character Cap off disables Process CPU skipping even when hidden and culled");
+        check(!PerfDecision.shouldSkipInactive(true, true, true, true, false), "processCpu=true never skips inactive characters");
+        check(!PerfDecision.shouldSkipInactive(true, false, true, true, true), "Protected actor never skips even when Character Cap is on and processCpu=false");
+        check(PerfDecision.shouldSkipInactive(true, false, true, false, false), "Character Cap on with processCpu=false skips manually hidden character");
+        check(PerfDecision.shouldSkipInactive(true, false, false, true, false), "Character Cap on with processCpu=false skips LOD-culled character");
+        check(!PerfDecision.shouldSkipInactive(true, false, false, false, false), "processCpu=false evaluates visible un-culled character");
+
+        ValueBoolean prevPerfEnabled = BBSSettings.perfEnabled;
+        ValueBoolean prevLodEnabled = BBSSettings.lodEnabled;
+        ValueInt prevLodLimit = BBSSettings.lodRenderLimit;
+        ValueDouble prevLodFocus = BBSSettings.lodFocusDistance;
+
+        BBSSettings.perfEnabled = new ValueBoolean("perf_enabled", false);
+        BBSSettings.lodEnabled = new ValueBoolean("lod_enabled", false);
+        BBSSettings.lodRenderLimit = new ValueInt("lod_render_limit", 1, 0, 1000);
+        BBSSettings.lodFocusDistance = new ValueDouble("lod_focus_distance", 16D, 0D, 128D);
+
+        try
+        {
+            Project film = new Project(null, null);
+            Character hiddenOff = new Character("h0", null);
+            Character visibleOff = new Character("v0", null);
+            Character hiddenOn = new Character("h1", null);
+            BillboardForm hiddenForm = new BillboardForm();
+            BillboardForm nearForm = new BillboardForm();
+            BillboardForm farForm = new BillboardForm();
+            StubEntity hiddenEntity = new StubEntity(null);
+            StubEntity nearEntity = new StubEntity(null);
+            StubEntity farEntity = new StubEntity(null);
+
+            hiddenForm.visible.set(false);
+            hiddenOn.processCpu.set(true);
+            nearForm.visible.set(true);
+            farForm.visible.set(true);
+            hiddenEntity.setForm(hiddenForm);
+            nearEntity.setForm(nearForm);
+            farEntity.setForm(farForm);
+            hiddenEntity.setPosition(0D, 64D, 5D);
+            nearEntity.setPosition(0D, 64D, 5D);
+            farEntity.setPosition(100D, 64D, 0D);
+
+            film.replays.add(hiddenOff);
+            film.replays.add(visibleOff);
+            film.replays.add(hiddenOn);
+
+            BaseProjectController controller = new BaseProjectController(film)
+            {
+                @Override
+                public Map<String, Integer> getActors()
+                {
+                    return Collections.emptyMap();
+                }
+
+                @Override
+                public int getTick()
+                {
+                    return 0;
+                }
+            };
+
+            controller.entities.put("h0", hiddenEntity);
+            controller.entities.put("v0", nearEntity);
+            controller.entities.put("h1", farEntity);
+
+            check(!PerfPolicy.shouldSkipTick(controller, hiddenOff, hiddenEntity, 0), "shouldSkipTick stays false when Character Cap is off");
+            check(!PerfPolicy.shouldSkipFrame(controller, hiddenOff, hiddenEntity, 0), "shouldSkipFrame stays false when Character Cap is off");
+
+            BBSSettings.lodEnabled.set(true);
+            LodEngine.prepareFrameForSlot(controller, 0, 0D, 64D, 0D, 0F, 0F);
+
+            check(PerfPolicy.shouldSkipTick(controller, hiddenOff, hiddenEntity, 0), "shouldSkipTick skips hidden processCpu=false when Character Cap is on");
+            check(PerfPolicy.shouldSkipFrame(controller, hiddenOff, hiddenEntity, 0), "shouldSkipFrame skips hidden processCpu=false when Character Cap is on");
+            check(!PerfPolicy.shouldSkipTick(controller, visibleOff, nearEntity, 0), "shouldSkipTick keeps visible un-culled processCpu=false");
+            check(!PerfPolicy.shouldSkipTick(controller, hiddenOn, farEntity, 0), "shouldSkipTick keeps culled processCpu=true");
+            check(LodEngine.isCulledForRender(farForm), "isCulledForRender matches culled far form");
+            check(!LodEngine.isCulledForRender(nearForm), "isCulledForRender keeps near form");
+            LodEngine.finishFrame();
+        }
+        finally
+        {
+            BBSSettings.perfEnabled = prevPerfEnabled;
+            BBSSettings.lodEnabled = prevLodEnabled;
+            BBSSettings.lodRenderLimit = prevLodLimit;
+            BBSSettings.lodFocusDistance = prevLodFocus;
+        }
     }
 
 

@@ -964,7 +964,7 @@ public class BbsProjectExtraTools
             "spacing", "number", "Brush spacing for grid/line (place, default 2)",
             "seed", "integer", "Scatter brush RNG seed (place, default 1)",
             "enabled", "boolean", "Replay enabled",
-            "processCpu", "boolean", "When false, skips CPU tick/frame updates while hidden or culled by Character Cap (LOD)",
+            "processCpu", "boolean", "When false (default), skips CPU tick/frame updates while hidden or culled when Character Cap (LOD) is active; has no effect when Character Cap is off",
             "actor", "boolean", "Replay is world actor",
             "fp", "boolean", "First-person playback replay",
             "povHandPhysics", "boolean", "POV hand physics toggle",
