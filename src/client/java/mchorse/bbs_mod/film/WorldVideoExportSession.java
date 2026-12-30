@@ -193,13 +193,17 @@ public class WorldVideoExportSession extends VideoExportSession
     }
 
     @Override
-    protected void teardown(boolean cancelled)
+    protected void onRecordingStopping(boolean cancelled)
     {
         if (cancelled && this.filmId != null && BBSModClient.getFilms().has(this.filmId))
         {
             Projects.playFilm(this.filmId, false);
         }
+    }
 
+    @Override
+    protected void teardown(boolean cancelled)
+    {
         BBSRendering.setCustomSize(false, 0, 0);
         this.windowSession.restore();
 

@@ -31,6 +31,7 @@ public class PlaceBlockActionClipTest
         testCopyAndClearSemantics();
         testBlockEntitySyncNullSafety();
         testInventorySnapshotHelpers();
+        testActionPlayerSeekPlan();
 
         if (failures > 0)
         {
@@ -218,6 +219,60 @@ public class PlaceBlockActionClipTest
 
         check(PlayerInventorySnapshot.capture(null) == null, "capture(null) returns null");
         check(source.size() == 2, "source list initialized");
+    }
+
+
+    private static void testActionPlayerSeekPlan()
+    {
+        ActionPlayer.SeekPlan forwardZero = ActionPlayer.computeSeekPlan(0, 450, PlayerType.FILM_EDITOR);
+
+        check(!forwardZero.rewind(), "Forward seek from 0 does not rewind");
+        check(forwardZero.replayStart() == 0 && forwardZero.replayEnd() == 450, "Forward seek from 0 replays 0..450");
+
+        ActionPlayer.SeekPlan forwardMid = ActionPlayer.computeSeekPlan(100, 450, PlayerType.FILM_EDITOR);
+
+        check(!forwardMid.rewind(), "Forward seek from 100 does not rewind");
+        check(forwardMid.replayStart() == 100 && forwardMid.replayEnd() == 450, "Forward seek from 100 replays 100..450");
+
+        ActionPlayer.SeekPlan sameTick = ActionPlayer.computeSeekPlan(450, 450, PlayerType.FILM_EDITOR);
+
+        check(!sameTick.rewind(), "Same-tick seek does not rewind");
+        check(sameTick.replayStart() == sameTick.replayEnd(), "Same-tick seek replays no range");
+
+        ActionPlayer.SeekPlan sameZero = ActionPlayer.computeSeekPlan(0, 0, PlayerType.FILM_EDITOR);
+
+        check(!sameZero.rewind(), "Same-tick 0 seek does not rewind");
+        check(sameZero.replayStart() == sameZero.replayEnd(), "Same-tick 0 seek replays no range");
+
+        ActionPlayer.SeekPlan backEditor = ActionPlayer.computeSeekPlan(510, 450, PlayerType.FILM_EDITOR);
+
+        check(backEditor.rewind(), "Backward seek in FILM_EDITOR rewinds DamageControl");
+        check(backEditor.replayStart() == 0 && backEditor.replayEnd() == 450, "Backward seek in FILM_EDITOR replays 0..450");
+
+        ActionPlayer.SeekPlan backOne = ActionPlayer.computeSeekPlan(451, 450, PlayerType.FILM_EDITOR);
+
+        check(backOne.rewind(), "Single-tick backward seek in FILM_EDITOR rewinds");
+        check(backOne.replayStart() == 0 && backOne.replayEnd() == 450, "Single-tick backward seek replays 0..450");
+
+        ActionPlayer.SeekPlan backToZero = ActionPlayer.computeSeekPlan(450, 0, PlayerType.FILM_EDITOR);
+
+        check(backToZero.rewind(), "Backward seek to 0 in FILM_EDITOR rewinds");
+        check(backToZero.replayStart() == 0 && backToZero.replayEnd() == 0, "Backward seek to 0 replays empty range");
+
+        ActionPlayer.SeekPlan backNormal = ActionPlayer.computeSeekPlan(510, 450, PlayerType.NORMAL);
+
+        check(!backNormal.rewind(), "Backward seek in NORMAL does not rewind");
+        check(backNormal.replayStart() == backNormal.replayEnd(), "Backward seek in NORMAL skips reverse action walk");
+
+        ActionPlayer.SeekPlan backRecording = ActionPlayer.computeSeekPlan(510, 450, PlayerType.RECORDING);
+
+        check(!backRecording.rewind(), "Backward seek in RECORDING does not rewind");
+        check(backRecording.replayStart() == backRecording.replayEnd(), "Backward seek in RECORDING skips reverse action walk");
+
+        ActionPlayer.SeekPlan negativeClamp = ActionPlayer.computeSeekPlan(10, -5, PlayerType.FILM_EDITOR);
+
+        check(negativeClamp.rewind(), "Backward seek with negative target rewinds in FILM_EDITOR");
+        check(negativeClamp.replayStart() == 0 && negativeClamp.replayEnd() == 0, "Negative target clamps to 0");
     }
 
 

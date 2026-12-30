@@ -20,6 +20,7 @@ import mchorse.bbs_mod.pov.actions.StatusEffectsPovActionClip;
 import mchorse.bbs_mod.pov.camera.PovPlayerProtection;
 import mchorse.bbs_mod.pov.data.RecordedHudData;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
+import mchorse.bbs_mod.utils.BBSLog;
 import mchorse.bbs_mod.utils.DataPath;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
@@ -97,6 +98,33 @@ public class ActionPlayer
     public static boolean shouldRefreshStatusEffect(int currentAmp, int currentDuration, int targetAmp, int targetDuration)
     {
         return currentAmp != targetAmp || Math.abs(currentDuration - targetDuration) > 25;
+    }
+
+    /**
+     * Computes how {@link #goTo(int, int)} should move from {@code from} to {@code target}.
+     * Backward seeks in {@link PlayerType#FILM_EDITOR} rewind world damage and replay forward
+     * from tick {@code 0} instead of executing crossed action clips in reverse order.
+     */
+    public static SeekPlan computeSeekPlan(int from, int target, PlayerType type)
+    {
+        int clampedTarget = Math.max(0, target);
+
+        if (from < clampedTarget)
+        {
+            return new SeekPlan(false, from, clampedTarget);
+        }
+
+        if (from == clampedTarget)
+        {
+            return new SeekPlan(false, clampedTarget, clampedTarget);
+        }
+
+        if (type == PlayerType.FILM_EDITOR)
+        {
+            return new SeekPlan(true, 0, clampedTarget);
+        }
+
+        return new SeekPlan(false, clampedTarget, clampedTarget);
     }
 
     /**
@@ -919,13 +947,22 @@ public class ActionPlayer
 
     public void goTo(int from, int tick)
     {
-        if (from != tick)
-        {
-            this.tick = from;
+        int target = Math.max(0, tick);
+        SeekPlan plan = computeSeekPlan(from, target, this.type);
 
-            while (this.tick != tick)
+        if (plan.rewind())
+        {
+            BBSLog.info("ACTION", "REWIND_SEEK", "film", this.film != null ? this.film.getId() : "", "from", from, "to", target);
+            this.rewindForSeek();
+        }
+
+        if (plan.replayStart() < plan.replayEnd())
+        {
+            this.tick = plan.replayStart();
+
+            while (this.tick < plan.replayEnd())
             {
-                this.tick += this.tick > tick ? -1 : 1;
+                this.tick += 1;
 
                 for (LivingEntity actor : this.actors.values())
                 {
@@ -947,7 +984,7 @@ public class ActionPlayer
         {
             /* Nothing to replay, but the destination is still the destination: a rewind to the
              * very frame the walk would have started from has to land there all the same. */
-            this.tick = tick;
+            this.tick = target;
         }
 
         /* Poses after the actions and at the destination, not before: replaying the actions walks
@@ -963,6 +1000,18 @@ public class ActionPlayer
                 this.apply(entry.getValue(), replay, this.tick, false);
             }
         }
+    }
+
+    private void rewindForSeek()
+    {
+        ActionManager actions = BBSMod.getActions();
+
+        if (actions != null && this.world != null)
+        {
+            actions.restoreDamage(this.world);
+        }
+
+        this.resetActors();
     }
 
     public void stop()
@@ -1025,4 +1074,10 @@ public class ActionPlayer
     {
         this.playing = !this.playing;
     }
+
+    /**
+     * Execution plan returned by {@link #computeSeekPlan(int, int, PlayerType)}.
+     */
+    public record SeekPlan(boolean rewind, int replayStart, int replayEnd)
+    {}
 }
