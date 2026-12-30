@@ -206,6 +206,20 @@ public class McpToolRegistrationTest
             throw new AssertionError("Expected bbs_ui schema to expose placement action and brushMode");
         }
 
+        JsonObject filmProps = registry.get("bbs_film").getInputSchema().getAsJsonObject("properties");
+
+        if (!filmProps.has("ids") || !filmProps.has("newTab") || !filmProps.has("activeId") || !filmProps.has("replaceTabs"))
+        {
+            throw new AssertionError("Expected bbs_film schema to expose ids, newTab, activeId, and replaceTabs");
+        }
+
+        String uiActions = uiProps.getAsJsonObject("action").get("description").getAsString();
+
+        if (!uiProps.has("ids") || !uiProps.has("index") || !uiActions.contains("tabs_list") || !uiActions.contains("tab_switch") || !uiActions.contains("tab_close"))
+        {
+            throw new AssertionError("Expected bbs_ui schema to expose ids, index, tabs_list, tab_switch, and tab_close");
+        }
+
         if (!lipsyncProps.has("replayId") || !lipsyncProps.has("audioClip") || !lipsyncProps.has("modelSize")
             || !lipsyncProps.getAsJsonObject("action").get("description").getAsString().contains("generate_audio"))
         {

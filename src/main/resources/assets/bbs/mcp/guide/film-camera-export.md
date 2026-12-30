@@ -18,7 +18,7 @@ Conventions across this file:
 - `duplicate`: `id*`, `newId*` — Copy film to `newId` on disk.
 - `rename`: `id*`, `newId*` — Rename film on disk and update open UI/workspace references.
 - `delete`: `id*` — Delete film on disk and close/stop live references.
-- `open`: `id*`, `openUi` (bool, default `false`; `true` opens `UIFilmPanel` when `mcpAllowUserControl=true`) — Open film into live workspace.
+- `open`: `id*` (or `ids`: `string[]`), `openUi` (bool, default `false` for single `id`, `true` for `ids`; requires `mcpAllowUserControl=true`), `newTab` (bool, default `false`), `activeId` (string, defaults to first ID with `ids`), `replaceTabs` (bool, default `false`) — Open film(s) into live workspace and/or `UIProjectPanel` tabs. All IDs are validated upfront and deduplicated.
 - `close`: Unload active AI workspace film.
 - `markers_list`: List timeline markers (`tick`, `color`, `title`).
 - `marker_set`: `tick*` (int), `title`, `color` (`#RRGGBB` or hex int), `index` (opt update) — Create or update timeline marker.
@@ -101,9 +101,10 @@ All preview/capture actions below (`frame`, `storyboard`, `vision`, `form_previe
 
 ## 7. UI, Settings, Session & Batch (`bbs_ui`, `bbs_session`, `bbs_batch`)
 
-- `bbs_ui`: `action*` (`state | open_dashboard | sync | placement | settings_get | settings_set | thumbnail_cache`).
-  - `state` includes active `placement` telemetry and Replay Editor multi-selection (`replayEditorSelected`, `selectedReplayIndices`).
-  - `open_dashboard` accepts `panel`: `film | morphing | model_blocks | particles | model_editor | textures | audio`.
+- `bbs_ui`: `action*` (`state | open_dashboard | sync | placement | settings_get | settings_set | thumbnail_cache | tabs_list | tab_switch | tab_close`).
+  - `state` includes active `placement` telemetry, Replay Editor multi-selection (`replayEditorSelected`, `selectedReplayIndices`), and open tab state (`openTabs`, `activeTabIndex`, `activeTabId`).
+  - `open_dashboard` accepts `panel`: `film | morphing | model_blocks | particles | model_editor | textures | audio`, plus `id`, `ids`, `activeId`, `replaceTabs`, `newTab` for `film`.
+  - `tabs_list` returns `{openTabs, activeTabIndex, activeTabId}` (read-only). `tab_switch` and `tab_close` accept `id` or `index` (requires `mcpAllowUserControl`).
   - `sync` pushes disk/live film updates across `UIFilmPanel`, `McpWorkspace`, and active world controllers.
   - `placement` controls the Film Placement tab (`enabled`, `brushMode`, `radius`, `count`, `spacing`, `snapToSurface`, `reseed`, `yaw`, `pitch`, `rotationStep`, `rotate`, `faceCamera`, `resetOrientation`, `placeAtCurrentTick`, `sourceMode`, `cloneReplayIndex`, `formId`/`model`, `x/y/z`, `stamp`; requires `mcpAllowUserControl`).
   - `thumbnail_cache`: `subAction*` (`stats | clear`) — Inspect or clear the texture/model thumbnail cache.

@@ -395,7 +395,7 @@ public class McpProtocol
             case "bbs_export" -> "status".equals(action) || "settings_get".equals(action);
             case "bbs_scene" -> "assets".equals(action) || "model_block_list".equals(action)
                 || "model_block_get".equals(action) || "structure_list".equals(action);
-            case "bbs_ui" -> "state".equals(action) || "settings_get".equals(action);
+            case "bbs_ui" -> "state".equals(action) || "settings_get".equals(action) || "tabs_list".equals(action);
             default -> false;
         };
     }

@@ -42,7 +42,9 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -254,7 +256,7 @@ public class BbsCommonTools
             case "duplicate" -> duplicateFilm(MinecraftServerTools.requireString(args, "id"), MinecraftServerTools.requireString(args, "newId"));
             case "rename" -> renameFilm(MinecraftServerTools.requireString(args, "id"), MinecraftServerTools.requireString(args, "newId"));
             case "delete" -> deleteFilm(MinecraftServerTools.requireString(args, "id"));
-            case "open" -> openFilm(MinecraftServerTools.requireString(args, "id"), McpToolHelpers.optionalBool(args, "openUi", false));
+            case "open" -> handleOpenFilm(args);
             case "close" -> closeFilm(McpToolHelpers.optionalString(args, "id", ""));
             case "markers_list" -> listMarkers(McpToolHelpers.resolveFilm(args));
             case "marker_set" -> setMarker(McpToolHelpers.resolveFilm(args), args);
@@ -447,13 +449,129 @@ public class BbsCommonTools
     }
 
 
+    private static JsonObject handleOpenFilm(JsonObject args)
+    {
+        if (args.has("ids") && !args.get("ids").isJsonNull())
+        {
+            if (!args.get("ids").isJsonArray())
+            {
+                throw new IllegalArgumentException("ids must be a JSON array of film IDs");
+            }
+
+            List<String> ids = parseUniqueFilmIds(args.getAsJsonArray("ids"));
+
+            if (ids.isEmpty())
+            {
+                throw new IllegalArgumentException("ids must contain at least one non-empty film ID");
+            }
+
+            /* Validate every project atomically upfront before mutating tabs or workspace. */
+            List<Project> loaded = new ArrayList<>(ids.size());
+
+            for (String filmId : ids)
+            {
+                loaded.add(McpToolHelpers.loadFilmOrThrow(filmId));
+            }
+
+            String activeId = McpToolHelpers.optionalString(args, "activeId", "");
+
+            if (!activeId.isEmpty() && !ids.contains(activeId))
+            {
+                throw new IllegalArgumentException("activeId must be included in ids: " + activeId);
+            }
+
+            String targetActiveId = activeId.isEmpty() ? ids.get(0) : activeId;
+            Project activeFilm = loaded.get(ids.indexOf(targetActiveId));
+            boolean openUi = McpToolHelpers.optionalBool(args, "openUi", true);
+            boolean replaceTabs = McpToolHelpers.optionalBool(args, "replaceTabs", false);
+            JsonObject out = new JsonObject();
+            JsonArray openedArr = new JsonArray();
+
+            for (String filmId : ids)
+            {
+                openedArr.add(filmId);
+            }
+
+            McpToolHelpers.FilmBridge bridge = McpToolHelpers.getFilmBridge();
+
+            if (bridge != null)
+            {
+                if (openUi)
+                {
+                    JsonObject uiResult = bridge.openFilmsInUi(ids, targetActiveId, replaceTabs);
+
+                    if (uiResult != null)
+                    {
+                        if (uiResult.has("openTabs"))
+                        {
+                            out.add("openTabs", uiResult.get("openTabs"));
+                        }
+
+                        if (uiResult.has("activeTabIndex"))
+                        {
+                            out.add("activeTabIndex", uiResult.get("activeTabIndex"));
+                        }
+                    }
+                }
+
+                bridge.onFilmOpened(targetActiveId, activeFilm, false, false);
+            }
+
+            out.add("openedIds", openedArr);
+            out.addProperty("activeId", targetActiveId);
+            out.addProperty("opened", true);
+            out.addProperty("duration", activeFilm.calculateDuration());
+            out.addProperty("replays", activeFilm.replays.getList().size());
+
+            return out;
+        }
+
+        return openFilm(
+            MinecraftServerTools.requireString(args, "id"),
+            McpToolHelpers.optionalBool(args, "openUi", false),
+            McpToolHelpers.optionalBool(args, "newTab", false)
+        );
+    }
+
+
+    private static List<String> parseUniqueFilmIds(JsonArray arr)
+    {
+        Set<String> unique = new LinkedHashSet<>();
+
+        for (JsonElement element : arr)
+        {
+            if (element == null || element.isJsonNull() || !element.isJsonPrimitive())
+            {
+                throw new IllegalArgumentException("Every entry in ids must be a non-empty string");
+            }
+
+            String id = element.getAsString();
+
+            if (id.isBlank())
+            {
+                throw new IllegalArgumentException("Every entry in ids must be a non-empty string");
+            }
+
+            unique.add(id);
+        }
+
+        return new ArrayList<>(unique);
+    }
+
+
     private static JsonObject openFilm(String id, boolean openUi)
+    {
+        return openFilm(id, openUi, false);
+    }
+
+
+    private static JsonObject openFilm(String id, boolean openUi, boolean newTab)
     {
         Project film = McpToolHelpers.loadFilmOrThrow(id);
 
         if (McpToolHelpers.getFilmBridge() != null)
         {
-            McpToolHelpers.getFilmBridge().onFilmOpened(id, film, openUi);
+            McpToolHelpers.getFilmBridge().onFilmOpened(id, film, openUi, newTab);
         }
 
         JsonObject out = new JsonObject();
@@ -1214,12 +1332,15 @@ public class BbsCommonTools
 
     private static JsonObject filmSchema()
     {
-        return MinecraftServerTools.schema(new String[] {"action"},
+        JsonObject schema = MinecraftServerTools.schema(new String[] {"action"},
             "action", "string", "list | get | summary | create | save | duplicate | rename | delete | open | close | markers_list | marker_set | marker_remove | categories_list | category_set | media_list | media_add",
             "id", "string", "Film ID (falls back to open film for get/summary/markers/categories/media)",
             "newId", "string", "Target ID (duplicate/rename)",
             "data", "string", "Serialized BBS MapType SNBT/JSON string (save)",
             "openUi", "boolean", "Also open in client dashboard UI if mcpAllowUserControl=true (create/open)",
+            "newTab", "boolean", "Open single film in a new tab instead of replacing the current tab (open)",
+            "activeId", "string", "Tab ID to focus after opening multiple films (open with ids; defaults to first ID)",
+            "replaceTabs", "boolean", "Close existing tabs before opening ids (open with ids; default false)",
             "markerId", "string", "Marker ID (marker_set/marker_remove)",
             "tick", "integer", "Marker tick (marker_set/marker_remove)",
             "title", "string", "Marker title (marker_set)",
@@ -1228,6 +1349,10 @@ public class BbsCommonTools
             "expanded", "boolean", "Category expanded state (category_set)",
             "link", "string", "External file: link or file path to register on the project (media_add)"
         );
+
+        McpToolHelpers.addArrayProp(schema.getAsJsonObject("properties"), "ids", "string", "Open multiple films as deduplicated tabs in UIProjectPanel (open)");
+
+        return schema;
     }
 
 
