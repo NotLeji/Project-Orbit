@@ -223,7 +223,7 @@ public class UICharacterPropertiesPanel extends UIElement
         UISection other = new UISection(UIKeys.FILM_REPLAY_SECTION_OTHER);
 
         other.fields.add(
-            this.looping, this.actor, this.actorPickup, this.fp, this.povHandPhysics,
+            this.processCpu, this.looping, this.actor, this.actorPickup, this.fp, this.povHandPhysics,
             this.relative, UI.row(this.relativeOffsetX, this.relativeOffsetY, this.relativeOffsetZ),
             this.axesPreview, this.pickAxesPreviewBone
         );
@@ -232,7 +232,7 @@ public class UICharacterPropertiesPanel extends UIElement
         other.setExpanded(false);
 
         this.properties = UI.scrollView(UIConstants.MARGIN, UIConstants.SCROLL_PADDING,
-            this.pickEdit, this.enabled, this.processCpu, this.label, this.nameTag,
+            this.pickEdit, this.enabled, this.label, this.nameTag,
             this.povSection,
             shadowSection,
             other

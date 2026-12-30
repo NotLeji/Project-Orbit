@@ -104,6 +104,7 @@ public abstract class BaseProjectController
     private final Map<String, LiveActorState> liveActorStates = new LinkedHashMap<>();
     private final Set<IEntity> skippedTickEntities = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<IEntity> skippedFrameEntities = Collections.newSetFromMap(new IdentityHashMap<>());
+    private int currentRenderIndex = -1;
 
     /* Rendering helpers */
 
@@ -752,7 +753,7 @@ public abstract class BaseProjectController
             Character replay = replays.get(i);
             IEntity entity = this.entities.get(replay.getId());
 
-            if (entity == null)
+            if (entity == null || this.skippedFrameEntities.contains(entity))
             {
                 continue;
             }
@@ -1069,7 +1070,27 @@ public abstract class BaseProjectController
                     continue;
                 }
 
-                this.renderEntity(context, replay, entity);
+                Form form = entity.getForm();
+
+                if (!BBSRendering.isIrisShadowPass()
+                    && form != null
+                    && !replay.processCpu.get()
+                    && !this.protectsFromEvaluationBudget(replay, entity)
+                    && LodEngine.isCulledForRender(form))
+                {
+                    continue;
+                }
+
+                this.currentRenderIndex = i;
+
+                try
+                {
+                    this.renderEntity(context, replay, entity);
+                }
+                finally
+                {
+                    this.currentRenderIndex = -1;
+                }
             }
         }
         finally
@@ -1275,10 +1296,10 @@ public abstract class BaseProjectController
 
         int baseTick = replay.getTick(this.getTick());
         float delta = this.getTransition(entity, context.tickCounter().getTickDelta(false));
-        int index = this.film != null ? this.film.replays.getList().indexOf(replay) : -1;
+        int index = this.currentRenderIndex >= 0 ? this.currentRenderIndex : (this.film != null ? this.film.replays.getList().indexOf(replay) : -1);
 
         /* Catch up FormProperties and item-use state if LodEngine un-culled this entity after startRenderFrame ran. */
-        if (this.skippedFrameEntities.remove(entity))
+        if (!LodEngine.isCulledForRender(entity.getForm()) && this.skippedFrameEntities.remove(entity))
         {
             this.applyTracks(replay, entity.getForm(), baseTick + delta, delta);
 

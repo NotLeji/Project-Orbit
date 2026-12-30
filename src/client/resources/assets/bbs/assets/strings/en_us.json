@@ -1053,7 +1053,7 @@
 	"bbs.ui.film.replay.context.enable_process_cpu_category": "Enable Process CPU (category)",
 	"bbs.ui.film.replay.context.disable_process_cpu_category": "Disable Process CPU (category)",
 	"bbs.ui.film.replay.process_cpu": "Process CPU",
-	"bbs.ui.film.replay.process_cpu-tooltip": "ON (default): Keeps evaluating CPU keyframes, actions, and pose even when hidden or culled by Character Cap (LOD). Use for story characters, triggers, or anchor targets. OFF: Skips CPU tick and frame evaluation whenever hidden or culled by Character Cap (LOD). Use for decorative/crowd characters.",
+	"bbs.ui.film.replay.process_cpu-tooltip": "OFF (default): When Character Cap (LOD) is active, skips CPU tick and frame evaluation whenever hidden or culled to maximize FPS and lower latency. Has no effect when Character Cap is off. ON: Keeps evaluating CPU keyframes, actions, and pose even when hidden or culled by Character Cap. Use for story characters, triggers, or anchor targets.",
 	"bbs.ui.film.replay.filter_sheets": "Filter tracks...",
 	"bbs.ui.film.replay.filter_sheets-title": "Keyframe tracks",
 	"bbs.ui.film.replay.filter_sheets-disable_all": "Disable all",

@@ -62,12 +62,13 @@ public final class PerfDecision
 
 
     /**
-     * Per-character Process CPU gate: when {@code processCpu} is false and the character is not
+     * Per-character Process CPU gate: active only while Character Cap (LOD) is active. When
+     * {@code characterCapActive} is true, {@code processCpu} is false, and the character is not
      * protected, skip evaluation whenever hidden or culled by Character Cap (LOD).
      */
-    public static boolean shouldSkipInactive(boolean processCpu, boolean hidden, boolean lodCulled, boolean protectedActor)
+    public static boolean shouldSkipInactive(boolean characterCapActive, boolean processCpu, boolean hidden, boolean lodCulled, boolean protectedActor)
     {
-        return !processCpu && !protectedActor && (hidden || lodCulled);
+        return characterCapActive && !processCpu && !protectedActor && (hidden || lodCulled);
     }
 
 

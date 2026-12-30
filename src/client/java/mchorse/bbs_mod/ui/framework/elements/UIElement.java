@@ -247,6 +247,24 @@ public class UIElement implements IUIElement, IUndoElement
         return this.children;
     }
 
+    public boolean hasChild(Class<?> clazz)
+    {
+        for (IUIElement element : this.getChildren())
+        {
+            if (clazz.isAssignableFrom(element.getClass()))
+            {
+                return true;
+            }
+
+            if (element instanceof UIElement && ((UIElement) element).hasChild(clazz))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public <T> List<T> getChildren(Class<T> clazz)
     {
         return this.getChildren(clazz, new ArrayList<>());

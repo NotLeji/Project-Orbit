@@ -151,7 +151,7 @@ public class UIOverlay extends UIElement
 
     public static boolean has(UIContext context)
     {
-        return context != null && context.menu != null && !context.menu.getRoot().getChildren(UIOverlayPanel.class).isEmpty();
+        return context != null && context.menu != null && context.menu.overlay != null && context.menu.overlay.hasChild(UIOverlayPanel.class);
     }
 
     public UIOverlay()
