@@ -22,6 +22,7 @@ import mchorse.bbs_mod.math.molang.MolangParser;
 import mchorse.bbs_mod.resources.AssetProvider;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.forms.FormThumbnailCache;
+import mchorse.bbs_mod.utils.BBSLog;
 import mchorse.bbs_mod.utils.IOUtils;
 import mchorse.bbs_mod.utils.PNGEncoder;
 import mchorse.bbs_mod.utils.StringUtils;
@@ -282,11 +283,11 @@ public class ModelManager implements IWatchDogListener
                 }
                 else if (model == null)
                 {
-                    System.err.println("Model \"" + id + "\" wasn't loaded properly, or was loaded with no top level groups!");
+                    BBSLog.warn("MODEL", "LOAD_INVALID", "id", id);
                 }
                 else
                 {
-                    System.out.println("Model \"" + id + "\" was loaded!");
+                    BBSLog.info("MODEL", "LOADED", "id", id);
 
                     model.setup();
                     this.models.put(id, model);

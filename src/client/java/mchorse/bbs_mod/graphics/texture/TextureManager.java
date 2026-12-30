@@ -578,198 +578,224 @@ public class TextureManager implements IWatchDogListener
 
         try
         {
-            BBSExecutors.io().submit(() ->
-            {
-                boolean handedOff = false;
-
-                try
-                {
-                    if (!this.isTaskCurrent(link, taskGen, taskLinkGen))
-                    {
-                        return;
-                    }
-
-                    if (GifFrames.isGif(link))
-                    {
-                        try (InputStream stream = this.provider.getAsset(link))
-                        {
-                            GifFrames gif = GifFrames.read(stream);
-
-                            if (!this.isTaskCurrent(link, taskGen, taskLinkGen))
-                            {
-                                gif.strip.delete();
-
-                                return;
-                            }
-
-                            handedOff = true;
-                            TextureUploadQueue.add(taskGen, () -> this.isTaskCurrent(link, taskGen, taskLinkGen) ? taskGen : -1, () ->
-                            {
-                                try
-                                {
-                                    AnimatedTexture animatedTexture = AnimatedTexture.fromGifFrames(gif);
-                                    AnimatedTexture prev = this.animatedTextures.put(link, animatedTexture);
-
-                                    if (prev != null)
-                                    {
-                                        prev.delete();
-                                    }
-
-                                    this.failed.remove(link);
-                                    FormThumbnailCache.invalidateLink(link);
-                                }
-                                catch (Exception e)
-                                {
-                                    this.failed.add(link);
-                                }
-                                finally
-                                {
-                                    this.pendingAsync.remove(link, token);
-                                }
-                            }, () ->
-                            {
-                                gif.strip.delete();
-                                this.pendingAsync.remove(link, token);
-                            });
-
-                            return;
-                        }
-                        catch (Exception e)
-                        {
-                            if (!silent)
-                            {
-                                BBSLog.warnOnce("tex:gif:" + link, "TEXTURE", "GIF_LOAD_FAIL", "link", link, "err", e.getMessage());
-                            }
-                        }
-                    }
-
-                    Pixels decoded;
-
-                    try (InputStream asset = this.provider.getAsset(link))
-                    {
-                        decoded = Pixels.fromPNGStream(asset);
-                    }
-
-                    String mcmeta = null;
-
-                    if (!link.source.startsWith("http"))
-                    {
-                        try (InputStream metaStream = this.provider.getAsset(new Link(link.source, link.path + ".mcmeta")))
-                        {
-                            mcmeta = IOUtils.readText(metaStream);
-                        }
-                        catch (Exception ignored)
-                        {}
-                    }
-
-                    final Pixels pixels = decoded;
-                    final String mcmetaText = mcmeta;
-
-                    if (!this.isTaskCurrent(link, taskGen, taskLinkGen))
-                    {
-                        pixels.delete();
-
-                        return;
-                    }
-
-                    handedOff = true;
-                    TextureUploadQueue.add(taskGen, () -> this.isTaskCurrent(link, taskGen, taskLinkGen) ? taskGen : -1, () ->
-                    {
-                        boolean consumed = false;
-
-                        try
-                        {
-                            if (mcmetaText != null)
-                            {
-                                try
-                                {
-                                    AnimatedTexture animatedTexture = AnimatedTexture.loadFromText(mcmetaText, pixels);
-                                    AnimatedTexture prev = this.animatedTextures.put(link, animatedTexture);
-
-                                    if (prev != null)
-                                    {
-                                        prev.delete();
-                                    }
-
-                                    pixels.delete();
-                                    consumed = true;
-                                    this.failed.remove(link);
-                                    FormThumbnailCache.invalidateLink(link);
-
-                                    return;
-                                }
-                                catch (Exception ignored)
-                                {}
-                            }
-
-                            Texture loaded = Texture.textureFromPixels(pixels, filter);
-                            consumed = true;
-                            Texture prev = this.textures.put(link, loaded);
-
-                            if (prev != null)
-                            {
-                                prev.delete();
-                            }
-
-                            this.failed.remove(link);
-                            FormThumbnailCache.invalidateLink(link);
-                        }
-                        finally
-                        {
-                            if (!consumed)
-                            {
-                                pixels.delete();
-                            }
-
-                            this.pendingAsync.remove(link, token);
-                        }
-                    }, () ->
-                    {
-                        pixels.delete();
-                        this.pendingAsync.remove(link, token);
-                    });
-                }
-                catch (Exception e)
-                {
-                    if (!silent)
-                    {
-                        BBSLog.warnOnce("tex:load:" + link, "TEXTURE", "LOAD_FAIL", "link", link, "err", e.getMessage());
-                    }
-
-                    MinecraftClient client = MinecraftClient.getInstance();
-
-                    if (client != null)
-                    {
-                        handedOff = true;
-                        client.execute(() ->
-                        {
-                            try
-                            {
-                                if (this.isTaskCurrent(link, taskGen, taskLinkGen))
-                                {
-                                    this.failed.add(link);
-                                }
-                            }
-                            finally
-                            {
-                                this.pendingAsync.remove(link, token);
-                            }
-                        });
-                    }
-                }
-                finally
-                {
-                    if (!handedOff)
-                    {
-                        this.pendingAsync.remove(link, token);
-                    }
-                }
-            });
+            BBSExecutors.io().submit(() -> this.runAsyncTextureLoad(link, filter, silent, taskGen, taskLinkGen, token));
         }
         catch (RejectedExecutionException e)
         {
             this.pendingAsync.remove(link, token);
         }
+    }
+
+
+    private void runAsyncTextureLoad(Link link, int filter, boolean silent, int taskGen, int taskLinkGen, Object token)
+    {
+        boolean handedOff = false;
+
+        try
+        {
+            if (!this.isTaskCurrent(link, taskGen, taskLinkGen))
+            {
+                return;
+            }
+
+            if (GifFrames.isGif(link))
+            {
+                if (this.tryQueueAsyncGif(link, silent, taskGen, taskLinkGen, token))
+                {
+                    handedOff = true;
+
+                    return;
+                }
+            }
+
+            Pixels decoded;
+
+            try (InputStream asset = this.provider.getAsset(link))
+            {
+                decoded = Pixels.fromPNGStream(asset);
+            }
+
+            String mcmeta = this.readMcmetaText(link);
+
+            if (!this.isTaskCurrent(link, taskGen, taskLinkGen))
+            {
+                decoded.delete();
+
+                return;
+            }
+
+            handedOff = true;
+            this.queuePixelsUpload(link, filter, decoded, mcmeta, taskGen, taskLinkGen, token);
+        }
+        catch (Exception e)
+        {
+            if (!silent)
+            {
+                BBSLog.warnOnce("tex:load:" + link, "TEXTURE", "LOAD_FAIL", "link", link, "err", e.getMessage());
+            }
+
+            MinecraftClient client = MinecraftClient.getInstance();
+
+            if (client != null)
+            {
+                handedOff = true;
+                client.execute(() ->
+                {
+                    try
+                    {
+                        if (this.isTaskCurrent(link, taskGen, taskLinkGen))
+                        {
+                            this.failed.add(link);
+                        }
+                    }
+                    finally
+                    {
+                        this.pendingAsync.remove(link, token);
+                    }
+                });
+            }
+        }
+        finally
+        {
+            if (!handedOff)
+            {
+                this.pendingAsync.remove(link, token);
+            }
+        }
+    }
+
+
+    private boolean tryQueueAsyncGif(Link link, boolean silent, int taskGen, int taskLinkGen, Object token)
+    {
+        try (InputStream stream = this.provider.getAsset(link))
+        {
+            GifFrames gif = GifFrames.read(stream);
+
+            if (!this.isTaskCurrent(link, taskGen, taskLinkGen))
+            {
+                gif.strip.delete();
+
+                return true;
+            }
+
+            TextureUploadQueue.add(taskGen, () -> this.isTaskCurrent(link, taskGen, taskLinkGen) ? taskGen : -1, () ->
+            {
+                try
+                {
+                    AnimatedTexture animatedTexture = AnimatedTexture.fromGifFrames(gif);
+                    AnimatedTexture prev = this.animatedTextures.put(link, animatedTexture);
+
+                    if (prev != null)
+                    {
+                        prev.delete();
+                    }
+
+                    this.failed.remove(link);
+                    FormThumbnailCache.invalidateLink(link);
+                }
+                catch (Exception e)
+                {
+                    this.failed.add(link);
+                }
+                finally
+                {
+                    this.pendingAsync.remove(link, token);
+                }
+            }, () ->
+            {
+                gif.strip.delete();
+                this.pendingAsync.remove(link, token);
+            });
+
+            return true;
+        }
+        catch (Exception e)
+        {
+            if (!silent)
+            {
+                BBSLog.warnOnce("tex:gif:" + link, "TEXTURE", "GIF_LOAD_FAIL", "link", link, "err", e.getMessage());
+            }
+
+            return false;
+        }
+    }
+
+
+    private String readMcmetaText(Link link)
+    {
+        if (link.source.startsWith("http"))
+        {
+            return null;
+        }
+
+        try (InputStream metaStream = this.provider.getAsset(new Link(link.source, link.path + ".mcmeta")))
+        {
+            return IOUtils.readText(metaStream);
+        }
+        catch (Exception ignored)
+        {
+            return null;
+        }
+    }
+
+
+    private void queuePixelsUpload(Link link, int filter, Pixels pixels, String mcmetaText, int taskGen, int taskLinkGen, Object token)
+    {
+        TextureUploadQueue.add(taskGen, () -> this.isTaskCurrent(link, taskGen, taskLinkGen) ? taskGen : -1, () ->
+        {
+            boolean consumed = false;
+
+            try
+            {
+                if (mcmetaText != null)
+                {
+                    try
+                    {
+                        AnimatedTexture animatedTexture = AnimatedTexture.loadFromText(mcmetaText, pixels);
+                        AnimatedTexture prev = this.animatedTextures.put(link, animatedTexture);
+
+                        if (prev != null)
+                        {
+                            prev.delete();
+                        }
+
+                        pixels.delete();
+                        consumed = true;
+                        this.failed.remove(link);
+                        FormThumbnailCache.invalidateLink(link);
+
+                        return;
+                    }
+                    catch (Exception ignored)
+                    {}
+                }
+
+                Texture loaded = Texture.textureFromPixels(pixels, filter);
+                consumed = true;
+                Texture prev = this.textures.put(link, loaded);
+
+                if (prev != null)
+                {
+                    prev.delete();
+                }
+
+                this.failed.remove(link);
+                FormThumbnailCache.invalidateLink(link);
+            }
+            finally
+            {
+                if (!consumed)
+                {
+                    pixels.delete();
+                }
+
+                this.pendingAsync.remove(link, token);
+            }
+        }, () ->
+        {
+            pixels.delete();
+            this.pendingAsync.remove(link, token);
+        });
     }
 
 

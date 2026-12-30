@@ -88,7 +88,57 @@ public class BbsClientTools
 
     private static void installClientBridges()
     {
-        McpToolHelpers.setFilmBridge(new McpToolHelpers.FilmBridge()
+        McpToolHelpers.setFilmBridge(createFilmBridge());
+
+        McpToolHelpers.setClientAssetSupplier(BbsDirectorClientTools::supplyClientAssets);
+        McpToolHelpers.setClientModelBridge(new McpToolHelpers.ClientModelBridge()
+        {
+            @Override
+            public JsonObject listOrSearchModels(String query, int limit)
+            {
+                return BbsClientTools.listOrSearchModels(query, limit);
+            }
+
+
+            @Override
+            public JsonObject inspectModel(String modelKey)
+            {
+                return BbsDirectorClientTools.inspectModel(modelKey);
+            }
+        });
+        McpToolHelpers.setClientBakeBridge(BbsClientExtraTools::bakeReplay);
+        McpToolHelpers.setClientPhysicsBridge(BbsDirectorClientTools::handlePhysicsScene);
+        McpToolHelpers.setClientRecordBridge((filmId) -> executeOnClient(() ->
+        {
+            if (filmId == null || filmId.isEmpty())
+            {
+                return;
+            }
+
+            McpToolHelpers.beginMcpMutation();
+
+            try
+            {
+                Project film = BBSMod.getFilms().load(filmId);
+
+                if (film != null)
+                {
+                    onFilmMutatedOnClient(filmId, film);
+                }
+            }
+            finally
+            {
+                McpToolHelpers.endMcpMutation();
+            }
+        }));
+        BbsCommonTools.setClientSessionSupplier(BbsClientExtraTools::getSessionStatus);
+        McpToolHelpers.setClientFormPreviewBridge(McpStudioPreviewRenderer::handleFormPreview);
+    }
+
+
+    private static McpToolHelpers.FilmBridge createFilmBridge()
+    {
+        return new McpToolHelpers.FilmBridge()
         {
             @Override
             public String getActiveFilmId()
@@ -238,51 +288,7 @@ public class BbsClientTools
                     }
                 });
             }
-        });
-
-        McpToolHelpers.setClientAssetSupplier(BbsDirectorClientTools::supplyClientAssets);
-        McpToolHelpers.setClientModelBridge(new McpToolHelpers.ClientModelBridge()
-        {
-            @Override
-            public JsonObject listOrSearchModels(String query, int limit)
-            {
-                return BbsClientTools.listOrSearchModels(query, limit);
-            }
-
-
-            @Override
-            public JsonObject inspectModel(String modelKey)
-            {
-                return BbsDirectorClientTools.inspectModel(modelKey);
-            }
-        });
-        McpToolHelpers.setClientBakeBridge(BbsClientExtraTools::bakeReplay);
-        McpToolHelpers.setClientPhysicsBridge(BbsDirectorClientTools::handlePhysicsScene);
-        McpToolHelpers.setClientRecordBridge((filmId) -> executeOnClient(() ->
-        {
-            if (filmId == null || filmId.isEmpty())
-            {
-                return;
-            }
-
-            McpToolHelpers.beginMcpMutation();
-
-            try
-            {
-                Project film = BBSMod.getFilms().load(filmId);
-
-                if (film != null)
-                {
-                    onFilmMutatedOnClient(filmId, film);
-                }
-            }
-            finally
-            {
-                McpToolHelpers.endMcpMutation();
-            }
-        }));
-        BbsCommonTools.setClientSessionSupplier(BbsClientExtraTools::getSessionStatus);
-        McpToolHelpers.setClientFormPreviewBridge(McpStudioPreviewRenderer::handleFormPreview);
+        };
     }
 
 

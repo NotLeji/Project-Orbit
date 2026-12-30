@@ -319,130 +319,144 @@ public abstract class BaseProjectController
         }
 
         /* Pre-evaluate pure-CPU keyframe interpolation and live LookTrack angles in parallel for large casts. */
-        if (active.size() >= PARALLEL_EVAL_THRESHOLD && BBSExecutors.cpuThreads() > 1)
-        {
-            int workers = Math.min(BBSExecutors.cpuThreads(), active.size());
-            int chunk = (active.size() + workers - 1) / workers;
-            List<CompletableFuture<Void>> futures = new ArrayList<>(workers);
-            int filmTick = this.getTick();
-
-            for (int start = 0; start < active.size(); start += chunk)
-            {
-                final int from = start;
-                final int to = Math.min(active.size(), start + chunk);
-
-                futures.add(CompletableFuture.runAsync(() ->
-                {
-                    for (int k = from; k < to; k++)
-                    {
-                        TickEntry entry = active.get(k);
-
-                        try
-                        {
-                            StubEntity scratch = new StubEntity(null);
-
-                            scratch.copy(entry.entity);
-                            copyEquipment(entry.entity, scratch);
-                            entry.replay.keyframes.apply(entry.replayTicks, scratch);
-                            LookTrack.applyLiveLookAt(entry.replay, replayById, filmTick, scratch, null);
-                            entry.scratch = scratch;
-                        }
-                        catch (Exception e)
-                        {
-                            BBSLog.warnOnce("perf:pareval:" + e.getClass().getSimpleName(), "PERF", "PARALLEL_EVAL_FAIL", "replay", entry.replay.getId(), "err", e.getMessage());
-                        }
-                    }
-                }, BBSExecutors.cpu()));
-            }
-
-            CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
-        }
+        this.preEvaluateActiveReplays(active, replayById);
 
         Map<String, Integer> actors = this.getActors();
 
         for (TickEntry entry : active)
         {
-            Character replay = entry.replay;
-            IEntity entity = entry.entity;
-            int replayTicks = entry.replayTicks;
-
-            if (entry.scratch != null)
-            {
-                copyEvaluatedState(entry.scratch, entity);
-
-                if (DamageActionClip.hasHurtAt(replay, replayTicks))
-                {
-                    entity.setHurtTimer(Math.max(entity.getHurtTimer(), DamageActionClip.HURT_FLASH_TICKS));
-                }
-            }
-            else
-            {
-                this.applyReplay(replay, replayTicks, entity, replayById);
-            }
-
-            /* Snap previous pose on resume so interpolation never streaks from the frozen tick. */
-            if (entry.resumedFromSkip)
-            {
-                PerfPolicy.holdPose(entity);
-            }
-
-            ItemUseEffects.tick(replay, entity, replayTicks);
-
-            boolean clientActionsApplied = false;
-
-            if (actors != null)
-            {
-                Integer entityId = actors.get(replay.getId());
-
-                if (entityId != null)
-                {
-                    Entity anEntity = MinecraftClient.getInstance().world.getEntityById(entityId);
-
-                    if (anEntity instanceof ActorEntity actor)
-                    {
-                        float yaw = entity.getYaw();
-                        float pitch = entity.getPitch();
-
-                        actor.setYaw(yaw);
-                        actor.setHeadYaw(entity.getHeadYaw());
-                        actor.setBodyYaw(entity.getBodyYaw());
-                        actor.setPitch(pitch);
-
-                        double x = replay.keyframes.x.interpolate(replayTicks);
-                        double y = replay.keyframes.y.interpolate(replayTicks);
-                        double z = replay.keyframes.z.interpolate(replayTicks);
-
-                        actor.updateTrackedPositionAndAngles(x, y, z, yaw, pitch, 0);
-                        actor.setPosition(x, y, z);
-
-                        entity.setHurtTimer(Math.max(entity.getHurtTimer(), actor.hurtTime));
-                        replay.applyClientActions(replayTicks, new MCEntity(anEntity), this.film);
-                        clientActionsApplied = true;
-                    }
-                    else if (anEntity instanceof PlayerEntity player)
-                    {
-                        double x = replay.keyframes.x.interpolate(replayTicks);
-                        double y = replay.keyframes.y.interpolate(replayTicks);
-                        double z = replay.keyframes.z.interpolate(replayTicks);
-                        double prevX = replay.keyframes.x.interpolate(replayTicks - 1);
-                        double prevY = replay.keyframes.y.interpolate(replayTicks - 1);
-                        double prevZ = replay.keyframes.z.interpolate(replayTicks - 1);
-
-                        player.setVelocity(x - prevX, y - prevY, z - prevZ);
-                    }
-                }
-            }
-
-            if (!clientActionsApplied)
-            {
-                replay.applyClientActions(replayTicks, entity, this.film);
-            }
+            this.applyEvaluatedEntry(entry, replayById, actors);
         }
 
         BreakBlockActionClip.endClientBreakFrame(MinecraftClient.getInstance().world);
 
 
         ProjectEvents.TICK_AFTER.invoker().onFilmTick(this, ticks);
+    }
+
+
+    private void preEvaluateActiveReplays(List<TickEntry> active, Map<String, Character> replayById)
+    {
+        if (active.size() < PARALLEL_EVAL_THRESHOLD || BBSExecutors.cpuThreads() <= 1)
+        {
+            return;
+        }
+
+        int workers = Math.min(BBSExecutors.cpuThreads(), active.size());
+        int chunk = (active.size() + workers - 1) / workers;
+        List<CompletableFuture<Void>> futures = new ArrayList<>(workers);
+        int filmTick = this.getTick();
+
+        for (int start = 0; start < active.size(); start += chunk)
+        {
+            final int from = start;
+            final int to = Math.min(active.size(), start + chunk);
+
+            futures.add(CompletableFuture.runAsync(() ->
+            {
+                for (int k = from; k < to; k++)
+                {
+                    TickEntry entry = active.get(k);
+
+                    try
+                    {
+                        StubEntity scratch = new StubEntity(null);
+
+                        scratch.copy(entry.entity);
+                        copyEquipment(entry.entity, scratch);
+                        entry.replay.keyframes.apply(entry.replayTicks, scratch);
+                        LookTrack.applyLiveLookAt(entry.replay, replayById, filmTick, scratch, null);
+                        entry.scratch = scratch;
+                    }
+                    catch (Exception e)
+                    {
+                        BBSLog.warnOnce("perf:pareval:" + e.getClass().getSimpleName(), "PERF", "PARALLEL_EVAL_FAIL", "replay", entry.replay.getId(), "err", e.getMessage());
+                    }
+                }
+            }, BBSExecutors.cpu()));
+        }
+
+        CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
+    }
+
+
+    private void applyEvaluatedEntry(TickEntry entry, Map<String, Character> replayById, Map<String, Integer> actors)
+    {
+        Character replay = entry.replay;
+        IEntity entity = entry.entity;
+        int replayTicks = entry.replayTicks;
+
+        if (entry.scratch != null)
+        {
+            copyEvaluatedState(entry.scratch, entity);
+
+            if (DamageActionClip.hasHurtAt(replay, replayTicks))
+            {
+                entity.setHurtTimer(Math.max(entity.getHurtTimer(), DamageActionClip.HURT_FLASH_TICKS));
+            }
+        }
+        else
+        {
+            this.applyReplay(replay, replayTicks, entity, replayById);
+        }
+
+        /* Snap previous pose on resume so interpolation never streaks from the frozen tick. */
+        if (entry.resumedFromSkip)
+        {
+            PerfPolicy.holdPose(entity);
+        }
+
+        ItemUseEffects.tick(replay, entity, replayTicks);
+
+        boolean clientActionsApplied = false;
+
+        if (actors != null)
+        {
+            Integer entityId = actors.get(replay.getId());
+
+            if (entityId != null)
+            {
+                Entity anEntity = MinecraftClient.getInstance().world.getEntityById(entityId);
+
+                if (anEntity instanceof ActorEntity actor)
+                {
+                    float yaw = entity.getYaw();
+                    float pitch = entity.getPitch();
+
+                    actor.setYaw(yaw);
+                    actor.setHeadYaw(entity.getHeadYaw());
+                    actor.setBodyYaw(entity.getBodyYaw());
+                    actor.setPitch(pitch);
+
+                    double x = replay.keyframes.x.interpolate(replayTicks);
+                    double y = replay.keyframes.y.interpolate(replayTicks);
+                    double z = replay.keyframes.z.interpolate(replayTicks);
+
+                    actor.updateTrackedPositionAndAngles(x, y, z, yaw, pitch, 0);
+                    actor.setPosition(x, y, z);
+
+                    entity.setHurtTimer(Math.max(entity.getHurtTimer(), actor.hurtTime));
+                    replay.applyClientActions(replayTicks, new MCEntity(anEntity), this.film);
+                    clientActionsApplied = true;
+                }
+                else if (anEntity instanceof PlayerEntity player)
+                {
+                    double x = replay.keyframes.x.interpolate(replayTicks);
+                    double y = replay.keyframes.y.interpolate(replayTicks);
+                    double z = replay.keyframes.z.interpolate(replayTicks);
+                    double prevX = replay.keyframes.x.interpolate(replayTicks - 1);
+                    double prevY = replay.keyframes.y.interpolate(replayTicks - 1);
+                    double prevZ = replay.keyframes.z.interpolate(replayTicks - 1);
+
+                    player.setVelocity(x - prevX, y - prevY, z - prevZ);
+                }
+            }
+        }
+
+        if (!clientActionsApplied)
+        {
+            replay.applyClientActions(replayTicks, entity, this.film);
+        }
     }
 
     public void updateEndWorld()
