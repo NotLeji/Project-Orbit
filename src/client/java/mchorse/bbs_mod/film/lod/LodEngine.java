@@ -414,7 +414,7 @@ public class LodEngine
             return false;
         }
 
-        return state.slots[DualPreviewLayout.clampSlot(activeSlot)].culledForms.contains(form);
+        return state.slots[0].culledForms.contains(form);
     }
 
 

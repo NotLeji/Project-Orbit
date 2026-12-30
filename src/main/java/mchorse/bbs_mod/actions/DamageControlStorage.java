@@ -60,8 +60,9 @@ public final class DamageControlStorage
     {
         String namespace = dimensionId.getNamespace().replaceAll("[^a-zA-Z0-9._-]", "_");
         String path = dimensionId.getPath().replace('/', '_').replace('\\', '_').replaceAll("[^a-zA-Z0-9._-]", "_");
+        String hash = String.format("%08x", dimensionId.toString().hashCode());
 
-        return namespace + "__" + path + ".dat";
+        return namespace + "__" + path + "_" + hash + ".dat";
     }
 
 
@@ -122,6 +123,13 @@ public final class DamageControlStorage
 
         if (root == null)
         {
+            return entries;
+        }
+
+        if (root.contains(KEY_VERSION, NbtElement.INT_TYPE) && root.getInt(KEY_VERSION) != FORMAT_VERSION)
+        {
+            BBSLog.warn("ACTION", "DC_SNAPSHOT_VERSION_SKIP", "version", root.getInt(KEY_VERSION), "expected", FORMAT_VERSION);
+
             return entries;
         }
 
@@ -259,9 +267,16 @@ public final class DamageControlStorage
         {
             root = readCompressed(file);
         }
-        catch (IOException e)
+        catch (Exception e)
         {
             BBSLog.error("ACTION", "DC_CRASH_RECOVER_READ_FAIL", e, "file", file.getName());
+
+            try
+            {
+                Files.move(file.toPath(), new File(file.getPath() + ".corrupt").toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
+            catch (IOException ignored)
+            {}
 
             return 0;
         }
@@ -322,8 +337,11 @@ public final class DamageControlStorage
             }
         }
 
-        /* Delete only after the entire replay finishes so a crash mid-recovery stays idempotent. */
-        deleteQuietly(file);
+        /* Delete only when every entry restored cleanly so transient failures retry next boot. */
+        if (failed == 0)
+        {
+            deleteQuietly(file);
+        }
 
         BBSLog.info("ACTION", "DC_CRASH_RECOVER", "world", dimStr, "blocks", restored, "failed", failed, "file", file.getName());
 

@@ -1084,8 +1084,10 @@ public class EditorToolsTest
         tabs.openOrFocus("alpha", false);
         check(tabs.getTabCount() == 1 && "alpha".equals(openId[0]), "openOrFocus replaces empty initial tab");
 
+        openCalls.clear();
         tabs.openOrFocus("beta", true);
         check(tabs.getTabCount() == 2 && tabs.getCurrentTab() == 1 && "beta".equals(openId[0]), "openOrFocus newTab appends beta");
+        check(openCalls.size() == 1 && "beta".equals(openCalls.get(0)), "openOrFocus newTab opens beta directly without flashing null");
 
         /* Focusing existing tab must not duplicate it. */
         tabs.openOrFocus("alpha", true);

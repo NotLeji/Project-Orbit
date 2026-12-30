@@ -286,11 +286,13 @@ public class PlaceBlockActionClipTest
     private static void testDamageControlStorageFilename()
     {
         String overworld = DamageControlStorage.sanitizeDimensionFileName(Identifier.of("minecraft", "overworld"));
-        String custom = DamageControlStorage.sanitizeDimensionFileName(Identifier.of("orbit", "arena/floor_1"));
+        String nested = DamageControlStorage.sanitizeDimensionFileName(Identifier.of("orbit", "arena/floor_1"));
+        String underscored = DamageControlStorage.sanitizeDimensionFileName(Identifier.of("orbit", "arena_floor_1"));
 
-        check("minecraft__overworld.dat".equals(overworld), "Overworld filename sanitized cleanly");
-        check("orbit__arena_floor_1.dat".equals(custom), "Nested custom dimension path escaped safely");
-        check(!custom.contains("/") && !custom.contains("\\"), "Sanitized filename has no path separators");
+        check(overworld.startsWith("minecraft__overworld_") && overworld.endsWith(".dat"), "Overworld filename sanitized cleanly with hash suffix");
+        check(nested.startsWith("orbit__arena_floor_1_") && nested.endsWith(".dat"), "Nested custom dimension path escaped safely");
+        check(!nested.equals(underscored), "Distinct ids orbit:arena/floor_1 and orbit:arena_floor_1 do not collide");
+        check(!nested.contains("/") && !nested.contains("\\"), "Sanitized filename has no path separators");
     }
 
 
@@ -366,6 +368,11 @@ public class PlaceBlockActionClipTest
         check(decoded.get(0).blockEntityNbt() == null, "Entry 0 null blockEntity preserved");
         check(decoded.get(2).blockEntityNbt() != null, "Entry 2 blockEntity preserved");
         check("\"Stash\"".equals(decoded.get(2).blockEntityNbt().getString("CustomName")), "Entry 2 blockEntity CustomName preserved");
+
+        NbtCompound wrongVersion = encoded.copy();
+
+        wrongVersion.putInt("version", 999);
+        check(DamageControlStorage.decode(wrongVersion).isEmpty(), "Incompatible snapshot version returns empty list safely");
     }
 
 

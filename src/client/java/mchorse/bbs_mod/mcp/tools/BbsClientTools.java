@@ -161,7 +161,7 @@ public class BbsClientTools
             @Override
             public JsonObject openFilmsInUi(List<String> ids, String activeId, boolean replaceTabs)
             {
-                return McpDispatcher.runOnClient(() -> openFilmsInPanel(ids, activeId, replaceTabs));
+                return McpDispatcher.runOnClient(() -> openFilmsInPanel(ids, activeId, replaceTabs, "bbs_film open (ids)"));
             }
 
 
@@ -878,7 +878,13 @@ public class BbsClientTools
 
     public static JsonObject openFilmsInPanel(List<String> ids, String activeId, boolean replaceTabs)
     {
-        McpWorkspace.assertUserUiAllowed("bbs_ui open_dashboard (ids)", McpAgentManager.isUserControlAllowed());
+        return openFilmsInPanel(ids, activeId, replaceTabs, "bbs_ui open_dashboard (ids)");
+    }
+
+
+    public static JsonObject openFilmsInPanel(List<String> ids, String activeId, boolean replaceTabs, String authLabel)
+    {
+        McpWorkspace.assertUserUiAllowed(authLabel, McpAgentManager.isUserControlAllowed());
 
         List<String> unique = new ArrayList<>();
 
@@ -899,6 +905,11 @@ public class BbsClientTools
         if (unique.isEmpty())
         {
             throw new IllegalArgumentException("ids must contain at least one film ID");
+        }
+
+        if (activeId != null && !activeId.isBlank() && !unique.contains(activeId))
+        {
+            throw new IllegalArgumentException("activeId must be included in ids: " + activeId);
         }
 
         UIDashboard dashboard = BBSModClient.getDashboard();
@@ -1200,8 +1211,14 @@ public class BbsClientTools
     private static JsonObject switchTab(JsonObject args)
     {
         McpWorkspace.assertUserUiAllowed("bbs_ui tab_switch", McpAgentManager.isUserControlAllowed());
-        UIDashboard dashboard = BBSModClient.getDashboard();
-        UIProjectPanel panel = dashboard.getPanel(UIProjectPanel.class);
+        UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
+        UIProjectPanel panel = dashboard != null ? dashboard.getPanel(UIProjectPanel.class) : null;
+
+        if (panel == null || panel.tabs == null)
+        {
+            throw new IllegalArgumentException("No UIProjectPanel tabs are open yet");
+        }
+
         int idx = resolveTabIndex(panel, args);
 
         dashboard.setPanel(panel);
@@ -1215,8 +1232,14 @@ public class BbsClientTools
     private static JsonObject closeTab(JsonObject args)
     {
         McpWorkspace.assertUserUiAllowed("bbs_ui tab_close", McpAgentManager.isUserControlAllowed());
-        UIDashboard dashboard = BBSModClient.getDashboard();
-        UIProjectPanel panel = dashboard.getPanel(UIProjectPanel.class);
+        UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
+        UIProjectPanel panel = dashboard != null ? dashboard.getPanel(UIProjectPanel.class) : null;
+
+        if (panel == null || panel.tabs == null)
+        {
+            throw new IllegalArgumentException("No UIProjectPanel tabs are open yet");
+        }
+
         int idx = resolveTabIndex(panel, args);
 
         panel.tabs.closeTab(idx);
@@ -1229,22 +1252,9 @@ public class BbsClientTools
     private static JsonObject openDashboard(JsonObject args)
     {
         McpWorkspace.assertUserUiAllowed("bbs_ui open_dashboard", McpAgentManager.isUserControlAllowed());
-        UIDashboard dashboard = BBSModClient.getDashboard();
         String panelName = McpToolHelpers.optionalString(args, "panel", "").toLowerCase(Locale.ROOT);
 
-        switch (panelName)
-        {
-            case "film" -> dashboard.setPanel(dashboard.getPanel(UIProjectPanel.class));
-            case "morphing" -> dashboard.setPanel(dashboard.getPanel(UIMorphingPanel.class));
-            case "model", "model_blocks", "modelblocks" -> dashboard.setPanel(dashboard.getPanel(UIModelBlockPanel.class));
-            case "particles" -> dashboard.setPanel(dashboard.getPanel(UIParticleSchemePanel.class));
-            case "model_editor", "modeleditor" -> dashboard.setPanel(dashboard.getPanel(UIModelEditorPanel.class));
-            case "textures" -> dashboard.setPanel(dashboard.getPanel(UITextureManagerPanel.class));
-            case "audio" -> dashboard.setPanel(dashboard.getPanel(UIAudioEditorPanel.class));
-            case "" -> {}
-            default -> throw new IllegalArgumentException("Unknown dashboard panel: " + panelName);
-        }
-
+        /* Validate multi-tab film arguments before mutating the active dashboard panel. */
         if (args.has("ids") && !args.get("ids").isJsonNull() && ("film".equals(panelName) || panelName.isEmpty()))
         {
             if (!args.get("ids").isJsonArray())
@@ -1267,9 +1277,27 @@ public class BbsClientTools
             String activeId = McpToolHelpers.optionalString(args, "activeId", "");
             boolean replaceTabs = McpToolHelpers.optionalBool(args, "replaceTabs", false);
 
-            openFilmsInPanel(ids, activeId.isEmpty() ? null : activeId, replaceTabs);
+            openFilmsInPanel(ids, activeId.isEmpty() ? null : activeId, replaceTabs, "bbs_ui open_dashboard (ids)");
+
+            return getUiState();
         }
-        else if (McpToolHelpers.hasArg(args, "id") && ("film".equals(panelName) || panelName.isEmpty()))
+
+        UIDashboard dashboard = BBSModClient.getDashboard();
+
+        switch (panelName)
+        {
+            case "film" -> dashboard.setPanel(dashboard.getPanel(UIProjectPanel.class));
+            case "morphing" -> dashboard.setPanel(dashboard.getPanel(UIMorphingPanel.class));
+            case "model", "model_blocks", "modelblocks" -> dashboard.setPanel(dashboard.getPanel(UIModelBlockPanel.class));
+            case "particles" -> dashboard.setPanel(dashboard.getPanel(UIParticleSchemePanel.class));
+            case "model_editor", "modeleditor" -> dashboard.setPanel(dashboard.getPanel(UIModelEditorPanel.class));
+            case "textures" -> dashboard.setPanel(dashboard.getPanel(UITextureManagerPanel.class));
+            case "audio" -> dashboard.setPanel(dashboard.getPanel(UIAudioEditorPanel.class));
+            case "" -> {}
+            default -> throw new IllegalArgumentException("Unknown dashboard panel: " + panelName);
+        }
+
+        if (McpToolHelpers.hasArg(args, "id") && ("film".equals(panelName) || panelName.isEmpty()))
         {
             openFilmInPanel(args.get("id").getAsString(), McpToolHelpers.optionalBool(args, "newTab", false));
         }

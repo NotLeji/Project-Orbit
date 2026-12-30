@@ -60,6 +60,7 @@ import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import mchorse.bbs_mod.utils.BBSExecutors;
+import mchorse.bbs_mod.utils.BBSLog;
 import mchorse.bbs_mod.utils.Pair;
 import mchorse.bbs_mod.utils.interps.Lerps;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
@@ -86,6 +87,11 @@ import org.joml.Vector3f;
 
 public abstract class BaseProjectController
 {
+    private static final int PARALLEL_EVAL_THRESHOLD = 16;
+
+    private static final Matrix4f IDENTITY = new Matrix4f();
+    private static final Vector3f TEMP_VECTOR = new Vector3f();
+
     public final Project film;
 
     /** The film's entities keyed by their replay's stable id, in replay-list order. */
@@ -98,11 +104,6 @@ public abstract class BaseProjectController
     private final Map<String, LiveActorState> liveActorStates = new LinkedHashMap<>();
     private final Set<IEntity> skippedTickEntities = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<IEntity> skippedFrameEntities = Collections.newSetFromMap(new IdentityHashMap<>());
-
-    private static final int PARALLEL_EVAL_THRESHOLD = 16;
-
-    private static final Matrix4f IDENTITY = new Matrix4f();
-    private static final Vector3f TEMP_VECTOR = new Vector3f();
 
     /* Rendering helpers */
 
@@ -335,12 +336,21 @@ public abstract class BaseProjectController
                     for (int k = from; k < to; k++)
                     {
                         TickEntry entry = active.get(k);
-                        StubEntity scratch = new StubEntity(null);
 
-                        scratch.copy(entry.entity);
-                        entry.replay.keyframes.apply(entry.replayTicks, scratch);
-                        LookTrack.applyLiveLookAt(entry.replay, replayById, filmTick, scratch, null);
-                        entry.scratch = scratch;
+                        try
+                        {
+                            StubEntity scratch = new StubEntity(null);
+
+                            scratch.copy(entry.entity);
+                            copyEquipment(entry.entity, scratch);
+                            entry.replay.keyframes.apply(entry.replayTicks, scratch);
+                            LookTrack.applyLiveLookAt(entry.replay, replayById, filmTick, scratch, null);
+                            entry.scratch = scratch;
+                        }
+                        catch (Exception e)
+                        {
+                            BBSLog.warnOnce("perf:pareval:" + e.getClass().getSimpleName(), "PERF", "PARALLEL_EVAL_FAIL", "replay", entry.replay.getId(), "err", e.getMessage());
+                        }
                     }
                 }, BBSExecutors.cpu()));
             }
@@ -584,7 +594,12 @@ public abstract class BaseProjectController
         to.copy(from);
         to.setLeaningPitch(from.getLeaningPitch(1F));
         to.setRoll(from.getRoll());
+        copyEquipment(from, to);
+    }
 
+
+    private static void copyEquipment(IEntity from, IEntity to)
+    {
         for (EquipmentSlot slot : EquipmentSlot.values())
         {
             ItemStack stack = from.getEquipmentStack(slot);
@@ -1248,10 +1263,16 @@ public abstract class BaseProjectController
         float delta = this.getTransition(entity, context.tickCounter().getTickDelta(false));
         int index = this.film != null ? this.film.replays.getList().indexOf(replay) : -1;
 
-        /* Catch up FormProperties if LodEngine un-culled this entity after startRenderFrame ran. */
+        /* Catch up FormProperties and item-use state if LodEngine un-culled this entity after startRenderFrame ran. */
         if (this.skippedFrameEntities.remove(entity))
         {
             this.applyTracks(replay, entity.getForm(), baseTick + delta, delta);
+
+            LivingEntity user = ItemUsePose.livingOf(entity);
+            ItemUsePose.Use use = CharacterItemUse.compute(replay, baseTick + delta, true, user);
+            ItemUsePose.Use offUse = CharacterItemUse.compute(replay, baseTick + delta, false, user);
+
+            ThirdPersonItemUse.set(ThirdPersonItemUse.keyOf(entity), use, offUse);
         }
 
         SmearCharacterState.begin(replay, entity, baseTick, delta, index);

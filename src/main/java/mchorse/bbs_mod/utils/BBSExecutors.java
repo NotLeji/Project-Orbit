@@ -8,6 +8,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 /**
  * Centralized bounded daemon thread pools shared across BBS subsystems.
@@ -71,7 +72,17 @@ public final class BBSExecutors
      */
     public static Executor createSerialExecutor(Executor backing)
     {
-        return new SerialExecutor(backing);
+        return new SerialExecutor(() -> backing);
+    }
+
+
+    /**
+     * Supplier variant that resolves the current active pool on every submission, so lanes stay
+     * usable even after {@link #shutdown()} restarts pools cleanly.
+     */
+    public static Executor createSerialExecutor(Supplier<Executor> backingSupplier)
+    {
+        return new SerialExecutor(backingSupplier);
     }
 
 
@@ -119,15 +130,15 @@ public final class BBSExecutors
 
     private static final class SerialExecutor implements Executor
     {
-        private final Executor backing;
+        private final Supplier<Executor> backingSupplier;
         private final Queue<Runnable> tasks = new ArrayDeque<>();
 
         private Runnable active;
 
 
-        private SerialExecutor(Executor backing)
+        private SerialExecutor(Supplier<Executor> backingSupplier)
         {
-            this.backing = backing;
+            this.backingSupplier = backingSupplier;
         }
 
 
@@ -160,11 +171,18 @@ public final class BBSExecutors
 
         private synchronized void scheduleNext()
         {
-            this.active = this.tasks.poll();
-
-            if (this.active != null)
+            while ((this.active = this.tasks.poll()) != null)
             {
-                this.backing.execute(this.active);
+                try
+                {
+                    this.backingSupplier.get().execute(this.active);
+
+                    return;
+                }
+                catch (RuntimeException e)
+                {
+                    this.active = null;
+                }
             }
         }
     }

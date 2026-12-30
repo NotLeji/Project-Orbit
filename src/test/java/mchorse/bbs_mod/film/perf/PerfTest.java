@@ -843,6 +843,26 @@ public class PerfTest
 
         check(errors.get() == 0, "Isolated per-load MolangParsers produce zero concurrent errors");
         BBSExecutors.shutdown();
+
+        /* Supplier-backed SerialExecutor must keep working after BBSExecutors.shutdown(). */
+        java.util.concurrent.Executor serial = BBSExecutors.createSerialExecutor(BBSExecutors::io);
+        CountDownLatch afterShutdown = new CountDownLatch(1);
+
+        serial.execute(afterShutdown::countDown);
+
+        try
+        {
+            check(afterShutdown.await(5L, TimeUnit.SECONDS), "Supplier-backed SerialExecutor recovers after shutdown()");
+        }
+        catch (InterruptedException e)
+        {
+            Thread.currentThread().interrupt();
+            check(false, "Interrupted waiting for SerialExecutor after shutdown");
+        }
+        finally
+        {
+            BBSExecutors.shutdown();
+        }
     }
 
 

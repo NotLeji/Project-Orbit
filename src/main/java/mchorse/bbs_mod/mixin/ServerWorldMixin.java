@@ -48,6 +48,9 @@ public class ServerWorldMixin
     @Inject(method = "save(Lnet/minecraft/util/ProgressListener;ZZ)V", at = @At("HEAD"))
     public void onSave(ProgressListener progressListener, boolean flush, boolean savingDisabled, CallbackInfo info)
     {
-        BBSMod.getActions().flushDamage((ServerWorld) (Object) this);
+        if (!savingDisabled)
+        {
+            BBSMod.getActions().flushDamage((ServerWorld) (Object) this);
+        }
     }
 }

@@ -17,7 +17,7 @@ import java.util.function.Consumer;
  */
 public final class DataKeysCache
 {
-    private static final Executor WORKER = BBSExecutors.createSerialExecutor(BBSExecutors.io());
+    private static final Executor WORKER = BBSExecutors.createSerialExecutor(BBSExecutors::io);
 
     /* Read through on every hand-off, so configuring it after the first use still takes effect. */
     private static volatile Executor main = Runnable::run;

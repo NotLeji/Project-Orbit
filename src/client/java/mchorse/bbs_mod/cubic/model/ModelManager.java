@@ -46,6 +46,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.client.MinecraftClient;
+
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
@@ -77,6 +79,7 @@ public class ModelManager implements IWatchDogListener
     private final Set<String> pending = ConcurrentHashMap.newKeySet();
     private final AtomicInteger generation = new AtomicInteger();
     private final Map<String, Integer> keyGeneration = new ConcurrentHashMap<>();
+    private final Object lifecycleLock = new Object();
     private final ThreadLocal<MolangParser> activeLoadParser = new ThreadLocal<>();
     public final List<IModelLoader> loaders = new ArrayList<>();
     public final AssetProvider provider;
@@ -130,10 +133,13 @@ public class ModelManager implements IWatchDogListener
 
     public void shutdown()
     {
-        this.generation.incrementAndGet();
-        this.keyGeneration.clear();
-        this.pending.clear();
-        this.loader.shutdown();
+        synchronized (this.lifecycleLock)
+        {
+            this.generation.incrementAndGet();
+            this.keyGeneration.clear();
+            this.pending.clear();
+            this.loader.shutdown();
+        }
     }
 
     private void setupLoaders()
@@ -266,26 +272,42 @@ public class ModelManager implements IWatchDogListener
                 }
             }
 
-            if (!this.isCurrentGeneration(id, loadGen))
+            ModelInstance stale = null;
+
+            synchronized (this.lifecycleLock)
             {
-                if (model != null)
+                if (!this.isCurrentGeneration(id, loadGen))
                 {
-                    model.delete();
+                    stale = model;
+                }
+                else if (model == null)
+                {
+                    System.err.println("Model \"" + id + "\" wasn't loaded properly, or was loaded with no top level groups!");
+                }
+                else
+                {
+                    System.out.println("Model \"" + id + "\" was loaded!");
+
+                    model.setup();
+                    this.models.put(id, model);
+                }
+            }
+
+            if (stale != null)
+            {
+                ModelInstance toDelete = stale;
+                MinecraftClient client = MinecraftClient.getInstance();
+
+                if (client != null && !client.isOnThread())
+                {
+                    client.execute(toDelete::delete);
+                }
+                else
+                {
+                    toDelete.delete();
                 }
 
                 return null;
-            }
-
-            if (model == null)
-            {
-                System.err.println("Model \"" + id + "\" wasn't loaded properly, or was loaded with no top level groups!");
-            }
-            else
-            {
-                System.out.println("Model \"" + id + "\" was loaded!");
-
-                model.setup();
-                this.models.put(id, model);
             }
 
             return model;
@@ -621,13 +643,21 @@ public class ModelManager implements IWatchDogListener
 
     public void reload()
     {
-        this.generation.incrementAndGet();
-        this.keyGeneration.clear();
-        this.pending.clear();
-        this.loader.clear();
-        ModelSetupQueue.clear();
+        List<ModelInstance> oldModels;
 
-        for (ModelInstance model : this.models.values())
+        synchronized (this.lifecycleLock)
+        {
+            this.generation.incrementAndGet();
+            this.keyGeneration.clear();
+            this.pending.clear();
+            this.loader.clear();
+            ModelSetupQueue.clear();
+            oldModels = new ArrayList<>(this.models.values());
+            this.models.clear();
+            this.requested.clear();
+        }
+
+        for (ModelInstance model : oldModels)
         {
             if (model != null)
             {
@@ -635,8 +665,6 @@ public class ModelManager implements IWatchDogListener
             }
         }
 
-        this.models.clear();
-        this.requested.clear();
         ModelPhysicsRuntime.clearCache();
         PoseManager.INSTANCE.clear();
         ShapeKeysManager.INSTANCE.clear();

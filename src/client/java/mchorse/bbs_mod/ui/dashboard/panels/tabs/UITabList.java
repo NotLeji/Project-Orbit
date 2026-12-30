@@ -181,16 +181,35 @@ public class UITabList implements IUITabs, Iterable<DataTab>
 
         if (newTab)
         {
+            this.host.saveOpen();
+
+            if (this.current >= 0 && this.current < this.tabs.size())
+            {
+                String open = this.host.getOpenId();
+
+                if (open != null)
+                {
+                    this.tabs.get(this.current).dataId = open;
+                }
+            }
+
             int empty = this.findEmptyTab();
 
             if (empty >= 0)
             {
-                this.switchTab(empty);
+                this.current = empty;
+                this.tabs.get(empty).dataId = id;
             }
             else
             {
-                this.addTab();
+                this.tabs.add(new DataTab(id));
+                this.current = this.tabs.size() - 1;
             }
+
+            this.host.openTab(id);
+            this.sync();
+
+            return this.current;
         }
 
         this.pick(id);

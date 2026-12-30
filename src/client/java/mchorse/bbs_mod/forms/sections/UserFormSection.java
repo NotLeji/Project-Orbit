@@ -31,7 +31,7 @@ public class UserFormSection extends FormSection
      * once, off the render thread.
      */
     private final Set<UserFormCategory> dirty = new LinkedHashSet<>();
-    private final Executor writer = BBSExecutors.createSerialExecutor(BBSExecutors.io());
+    private final Executor writer = BBSExecutors.createSerialExecutor(BBSExecutors::io);
 
     public static File getUserCategoriesFile(int index)
     {

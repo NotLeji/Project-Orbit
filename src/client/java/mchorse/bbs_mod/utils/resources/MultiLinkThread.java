@@ -9,15 +9,15 @@ import mchorse.bbs_mod.utils.BBSLog;
 
 import java.io.IOException;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 public class MultiLinkThread
 {
     private static final Map<MultiLink, Object> inFlight = new ConcurrentHashMap<>();
-    private static final Set<MultiLink> pendingUploads = ConcurrentHashMap.newKeySet();
+    private static final Map<MultiLink, Object> pendingUploads = new ConcurrentHashMap<>();
     private static volatile int generation;
 
 
@@ -65,7 +65,9 @@ public class MultiLinkThread
 
         add(location, TextureProcessor::process, (link, pixels) ->
         {
-            pendingUploads.add(link);
+            Object uploadToken = new Object();
+
+            pendingUploads.put(link, uploadToken);
             TextureUploadQueue.add(taskGeneration, MultiLinkThread::getGeneration, () ->
             {
                 boolean uploaded = false;
@@ -90,12 +92,12 @@ public class MultiLinkThread
                         pixels.delete();
                     }
 
-                    pendingUploads.remove(link);
+                    pendingUploads.remove(link, uploadToken);
                 }
             }, () ->
             {
                 pixels.delete();
-                pendingUploads.remove(link);
+                pendingUploads.remove(link, uploadToken);
             });
         });
     }
@@ -117,44 +119,51 @@ public class MultiLinkThread
 
         final int taskGeneration = generation;
 
-        BBSExecutors.cpu().submit(() ->
+        try
         {
-            try
+            BBSExecutors.cpu().submit(() ->
             {
-                if (Thread.currentThread().isInterrupted() || taskGeneration != generation)
-                {
-                    return;
-                }
-
-                Pixels pixels = processor.apply(location);
-
-                if (pixels != null)
+                try
                 {
                     if (Thread.currentThread().isInterrupted() || taskGeneration != generation)
                     {
-                        pixels.delete();
-
                         return;
                     }
 
-                    uploader.accept(location, pixels);
+                    Pixels pixels = processor.apply(location);
+
+                    if (pixels != null)
+                    {
+                        if (Thread.currentThread().isInterrupted() || taskGeneration != generation)
+                        {
+                            pixels.delete();
+
+                            return;
+                        }
+
+                        uploader.accept(location, pixels);
+                    }
                 }
-            }
-            catch (Exception e)
-            {
-                BBSLog.warnOnce("multilink:" + location, "TEXTURE", "MULTILINK_FAIL", "link", location, "err", e.getMessage());
-            }
-            finally
-            {
-                inFlight.remove(location, token);
-            }
-        });
+                catch (Exception e)
+                {
+                    BBSLog.warnOnce("multilink:" + location, "TEXTURE", "MULTILINK_FAIL", "link", location, "err", e.getMessage());
+                }
+                finally
+                {
+                    inFlight.remove(location, token);
+                }
+            });
+        }
+        catch (RejectedExecutionException e)
+        {
+            inFlight.remove(location, token);
+        }
     }
 
 
     public static boolean isPending(MultiLink location)
     {
-        return location != null && (inFlight.containsKey(location) || pendingUploads.contains(location));
+        return location != null && (inFlight.containsKey(location) || pendingUploads.containsKey(location));
     }
 
 

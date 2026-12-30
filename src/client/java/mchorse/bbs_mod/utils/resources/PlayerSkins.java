@@ -83,6 +83,8 @@ public class PlayerSkins
 
     /** Nicknames a background fetch is running for, so a stalled network can't queue one per frame. */
     private static final Set<String> pending = ConcurrentHashMap.newKeySet();
+    private static final Object CACHE_LOCK = new Object();
+    private static volatile int skinGeneration;
 
     private static class Entry
     {
@@ -293,10 +295,12 @@ public class PlayerSkins
         BBSExecutors.io().execute(() ->
         {
             boolean loaded = false;
+            boolean callbackQueued = false;
 
             try
             {
-                loaded = fetch(link, nickname, url);
+                callbackQueued = fetch(link, nickname, url, callback);
+                loaded = callbackQueued;
             }
             catch (Exception e)
             {
@@ -307,7 +311,7 @@ public class PlayerSkins
                 pending.remove(nickname.toLowerCase());
             }
 
-            if (callback != null)
+            if (callback != null && !callbackQueued)
             {
                 boolean result = loaded;
 
@@ -316,7 +320,7 @@ public class PlayerSkins
         });
     }
 
-    private static boolean fetch(Link link, String nickname, String onlineUrl) throws Exception
+    private static boolean fetch(Link link, String nickname, String onlineUrl, Consumer<Boolean> callback) throws Exception
     {
         String url = onlineUrl == null ? skinUrlFromMojang(nickname) : onlineUrl;
 
@@ -350,9 +354,9 @@ public class PlayerSkins
         }
 
         final Pixels pixels = decoded;
-        final int uploadGen = MultiLinkThread.getGeneration();
+        final int uploadGen = skinGeneration;
 
-        TextureUploadQueue.add(uploadGen, MultiLinkThread::getGeneration, () ->
+        TextureUploadQueue.add(uploadGen, () -> skinGeneration, () ->
         {
             boolean uploaded = false;
 
@@ -373,8 +377,21 @@ public class PlayerSkins
                 {
                     pixels.delete();
                 }
+
+                if (callback != null)
+                {
+                    callback.accept(uploaded);
+                }
             }
-        }, pixels::delete);
+        }, () ->
+        {
+            pixels.delete();
+
+            if (callback != null)
+            {
+                callback.accept(false);
+            }
+        });
 
         return true;
     }
@@ -581,23 +598,26 @@ public class PlayerSkins
 
     private static void saveCache()
     {
-        try
+        synchronized (CACHE_LOCK)
         {
-            MapType data = new MapType();
-
-            for (Map.Entry<String, Entry> entry : cache.entrySet())
+            try
             {
-                MapType value = new MapType();
+                MapType data = new MapType();
 
-                value.putString("name", entry.getValue().name);
-                value.putLong("time", entry.getValue().time);
+                for (Map.Entry<String, Entry> entry : cache.entrySet())
+                {
+                    MapType value = new MapType();
 
-                data.put(entry.getKey(), value);
+                    value.putString("name", entry.getValue().name);
+                    value.putLong("time", entry.getValue().time);
+
+                    data.put(entry.getKey(), value);
+                }
+
+                DataToString.writeSilently(cacheFile, data, true);
             }
-
-            DataToString.writeSilently(cacheFile, data, true);
+            catch (Exception e)
+            {}
         }
-        catch (Exception e)
-        {}
     }
 }

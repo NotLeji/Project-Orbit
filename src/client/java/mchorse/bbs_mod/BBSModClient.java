@@ -1381,14 +1381,16 @@ public class BBSModClient implements ClientModInitializer
         ClientLifecycleEvents.CLIENT_STOPPING.register((e) ->
         {
             BBSResources.stopWatchdog();
-            MultiLinkThread.clear();
-            TextureUploadQueue.clear();
-            ModelSetupQueue.clear();
 
             if (models != null)
             {
                 models.shutdown();
             }
+
+            BBSExecutors.shutdown();
+            MultiLinkThread.clear();
+            TextureUploadQueue.clear();
+            ModelSetupQueue.clear();
 
             if (textures != null)
             {
@@ -1407,7 +1409,6 @@ public class BBSModClient implements ClientModInitializer
             DiscordRpcManager.getInstance().shutdown();
             McpDispatcher.setClientThreadCheck(null);
             McpDispatcher.setClientExecutor(null);
-            BBSExecutors.shutdown();
         });
         ProjectEvents.SHUTDOWN.register((controller) -> ColorGradeRenderer.clearTrail());
         ClientLifecycleEvents.CLIENT_STARTED.register((e) ->

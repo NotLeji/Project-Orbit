@@ -1,5 +1,7 @@
 package mchorse.bbs_mod.utils.profiler;
 
+import java.util.concurrent.atomic.AtomicLongArray;
+
 /**
  * Per-frame call counters for the film editor's hot paths.
  *
@@ -13,8 +15,6 @@ package mchorse.bbs_mod.utils.profiler;
  * ({@code BBSRendering.onWorldRenderBegin}); it snapshots the finished frame for the overlay
  * (so numbers don't flicker mid-frame) and zeroes the live row. Render thread only.</p>
  */
-import java.util.concurrent.atomic.AtomicLongArray;
-
 public class BBSProfiler
 {
     public enum Section
@@ -88,7 +88,7 @@ public class BBSProfiler
     }
 
     /** Master switch, mirrored from the settings row by the overlay owner. */
-    public static boolean enabled;
+    public static volatile boolean enabled;
 
     private static final AtomicLongArray LIVE = new AtomicLongArray(Section.VALUES.length);
     private static final long[] SNAPSHOT = new long[Section.VALUES.length];

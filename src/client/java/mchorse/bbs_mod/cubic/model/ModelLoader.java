@@ -6,6 +6,7 @@ import mchorse.bbs_mod.utils.BBSLog;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingDeque;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -84,7 +85,16 @@ public class ModelLoader
 
             if (this.activeWorkers.compareAndSet(running, running + 1))
             {
-                BBSExecutors.cpu().submit(this::drain);
+                try
+                {
+                    BBSExecutors.cpu().submit(this::drain);
+                }
+                catch (RejectedExecutionException e)
+                {
+                    this.activeWorkers.decrementAndGet();
+
+                    return;
+                }
             }
         }
     }

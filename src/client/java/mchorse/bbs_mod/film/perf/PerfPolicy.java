@@ -110,6 +110,13 @@ public final class PerfPolicy
                 return false;
             }
 
+            boolean checkProcessCpu = replay != null && !replay.processCpu.get();
+
+            if (!checkProcessCpu && !enabled())
+            {
+                return false;
+            }
+
             /* The live form is the clone the renderer draws and the one LodEngine culls, so the
              * identity lookup has to read it from the entity, not from the replay's template. */
             Form form = entity == null ? null : entity.getForm();
@@ -123,7 +130,7 @@ public final class PerfPolicy
                 || cameraLocked;
 
             /* Per-character Process CPU opt-out applies even when global perfEnabled is off. */
-            if (replay != null && !replay.processCpu.get())
+            if (checkProcessCpu)
             {
                 boolean hidden = isFormHiddenAtTick(replay, form, replayTicks);
                 boolean lodCulled = LodEngine.isCulledForCpu(controller, form);
@@ -261,12 +268,7 @@ public final class PerfPolicy
         ControllerState state = states.computeIfAbsent(controller, (key) -> new ControllerState());
         List<Character> replays = controller.film.replays.getList();
 
-        if (state.film == controller.film && state.replayCount == replays.size())
-        {
-            return state.anchoredTargetIds;
-        }
-
-        state.anchoredTargetIds.clear();
+        Set<String> ids = new HashSet<>();
 
         for (Character replay : replays)
         {
@@ -281,10 +283,12 @@ public final class PerfPolicy
 
             if (anchor != null && anchor.hasTarget() && anchor.replay != null && !anchor.replay.isEmpty())
             {
-                state.anchoredTargetIds.add(anchor.replay);
+                ids.add(anchor.replay);
             }
         }
 
+        state.anchoredTargetIds.clear();
+        state.anchoredTargetIds.addAll(ids);
         state.film = controller.film;
         state.replayCount = replays.size();
 

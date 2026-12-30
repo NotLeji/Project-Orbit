@@ -40,11 +40,11 @@ import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.Set;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -520,6 +520,7 @@ public class BbsCommonTools
             out.add("openedIds", openedArr);
             out.addProperty("activeId", targetActiveId);
             out.addProperty("opened", true);
+            out.addProperty("uiOpened", openUi);
             out.addProperty("duration", activeFilm.calculateDuration());
             out.addProperty("replays", activeFilm.replays.getList().size());
 
