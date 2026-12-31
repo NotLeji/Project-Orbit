@@ -357,6 +357,28 @@ public class FormThumbnailCache
     }
 
 
+    /**
+     * Checks whether a cached form thumbnail entry still matches the requested tile size,
+     * global cache generation, and form mutation version.
+     */
+    public static boolean isCacheStateValid(int cachedTexW, int cachedTexH, long cachedGlobalVersion, int cachedFormVersion, int texW, int texH, long globalVersion, int formVersion)
+    {
+        return cachedTexW == texW
+            && cachedTexH == texH
+            && cachedGlobalVersion == globalVersion
+            && cachedFormVersion == formVersion;
+    }
+
+
+    /**
+     * Checks whether an asynchronously resolved thumbnail still matches the form's current mutation version.
+     */
+    public static boolean isResolvedVersionCurrent(int resolvedFormVersion, int currentFormVersion)
+    {
+        return resolvedFormVersion == currentFormVersion;
+    }
+
+
     public static CacheStats inspectCacheDirectory(File dir)
     {
         if (dir == null || !dir.isDirectory())
@@ -438,11 +460,17 @@ public class FormThumbnailCache
         int texH = dims[1];
         boolean diskEnabled = BBSSettings.thumbnailDiskCache != null && BBSSettings.thumbnailDiskCache.get();
 
+        int formVersion = form.getMutationVersion();
         FormCacheState state = FORM_STATES.get(form);
 
-        if (state == null || state.texW != texW || state.texH != texH || state.globalVersion != clearedVersion)
+        if (state == null || !isCacheStateValid(state.texW, state.texH, state.globalVersion, state.formVersion, texW, texH, clearedVersion, formVersion))
         {
-            queueResolve(form, texW, texH, diskEnabled);
+            if (state != null && state.formVersion != formVersion)
+            {
+                FORM_STATES.remove(form);
+            }
+
+            queueResolve(form, texW, texH, formVersion, diskEnabled);
 
             return false;
         }
@@ -622,9 +650,9 @@ public class FormThumbnailCache
     }
 
 
-    private static void queueResolve(Form form, int texW, int texH, boolean diskEnabled)
+    private static void queueResolve(Form form, int texW, int texH, int formVersion, boolean diskEnabled)
     {
-        ResolveKey resolveKey = new ResolveKey(form, texW, texH);
+        ResolveKey resolveKey = new ResolveKey(form, texW, texH, formVersion);
 
         if (!PENDING_RESOLVES.add(resolveKey))
         {
@@ -678,7 +706,7 @@ public class FormThumbnailCache
 
                 if (epoch == DISK_EPOCH.get() && globalVersion == GLOBAL_VERSION.get())
                 {
-                    READY_RESOLVES.add(new ResolvedThumbnail(form, texW, texH, epoch, globalVersion, diskKey, links, decoded, diskMissing));
+                    READY_RESOLVES.add(new ResolvedThumbnail(form, texW, texH, epoch, globalVersion, formVersion, diskKey, links, decoded, diskMissing));
                     decoded = null;
                 }
             }
@@ -729,7 +757,12 @@ public class FormThumbnailCache
                     continue;
                 }
 
-                FORM_STATES.put(resolved.form, new FormCacheState(resolved.diskKey, resolved.texW, resolved.texH, resolved.globalVersion));
+                if (!isResolvedVersionCurrent(resolved.formVersion, resolved.form.getMutationVersion()))
+                {
+                    continue;
+                }
+
+                FORM_STATES.put(resolved.form, new FormCacheState(resolved.diskKey, resolved.texW, resolved.texH, resolved.globalVersion, resolved.formVersion));
                 LINK_INDEX.register(resolved.diskKey, resolved.links);
 
                 if (resolved.diskMissing)
@@ -1582,14 +1615,16 @@ public class FormThumbnailCache
         private final int texW;
         private final int texH;
         private final long globalVersion;
+        private final int formVersion;
 
 
-        public FormCacheState(String diskKey, int texW, int texH, long globalVersion)
+        public FormCacheState(String diskKey, int texW, int texH, long globalVersion, int formVersion)
         {
             this.diskKey = diskKey;
             this.texW = texW;
             this.texH = texH;
             this.globalVersion = globalVersion;
+            this.formVersion = formVersion;
         }
     }
 
@@ -1600,14 +1635,16 @@ public class FormThumbnailCache
         private final int identityHash;
         private final int texW;
         private final int texH;
+        private final int formVersion;
 
 
-        public ResolveKey(Form form, int texW, int texH)
+        public ResolveKey(Form form, int texW, int texH, int formVersion)
         {
             this.form = form;
             this.identityHash = System.identityHashCode(form);
             this.texW = texW;
             this.texH = texH;
+            this.formVersion = formVersion;
         }
 
 
@@ -1618,6 +1655,7 @@ public class FormThumbnailCache
 
             result = 31 * result + this.texW;
             result = 31 * result + this.texH;
+            result = 31 * result + this.formVersion;
 
             return result;
         }
@@ -1638,7 +1676,8 @@ public class FormThumbnailCache
 
             return this.form == other.form
                 && this.texW == other.texW
-                && this.texH == other.texH;
+                && this.texH == other.texH
+                && this.formVersion == other.formVersion;
         }
     }
 
@@ -1670,19 +1709,21 @@ public class FormThumbnailCache
         private final int texH;
         private final long epoch;
         private final long globalVersion;
+        private final int formVersion;
         private final String diskKey;
         private final Set<Link> links;
         private final Pixels pixels;
         private final boolean diskMissing;
 
 
-        public ResolvedThumbnail(Form form, int texW, int texH, long epoch, long globalVersion, String diskKey, Set<Link> links, Pixels pixels, boolean diskMissing)
+        public ResolvedThumbnail(Form form, int texW, int texH, long epoch, long globalVersion, int formVersion, String diskKey, Set<Link> links, Pixels pixels, boolean diskMissing)
         {
             this.form = form;
             this.texW = texW;
             this.texH = texH;
             this.epoch = epoch;
             this.globalVersion = globalVersion;
+            this.formVersion = formVersion;
             this.diskKey = diskKey;
             this.links = links;
             this.pixels = pixels;
