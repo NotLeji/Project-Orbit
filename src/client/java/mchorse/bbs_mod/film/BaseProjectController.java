@@ -104,6 +104,7 @@ public abstract class BaseProjectController
     private final Map<String, LiveActorState> liveActorStates = new LinkedHashMap<>();
     private final Set<IEntity> skippedTickEntities = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<IEntity> skippedFrameEntities = Collections.newSetFromMap(new IdentityHashMap<>());
+    private Map<String, Character> currentReplayById;
     private int currentRenderIndex = -1;
 
     /* Rendering helpers */
@@ -323,10 +324,18 @@ public abstract class BaseProjectController
         this.preEvaluateActiveReplays(active, replayById);
 
         Map<String, Integer> actors = this.getActors();
+        this.currentReplayById = replayById;
 
-        for (TickEntry entry : active)
+        try
         {
-            this.applyEvaluatedEntry(entry, replayById, actors);
+            for (TickEntry entry : active)
+            {
+                this.applyEvaluatedEntry(entry, actors);
+            }
+        }
+        finally
+        {
+            this.currentReplayById = null;
         }
 
         BreakBlockActionClip.endClientBreakFrame(MinecraftClient.getInstance().world);
@@ -381,7 +390,7 @@ public abstract class BaseProjectController
     }
 
 
-    private void applyEvaluatedEntry(TickEntry entry, Map<String, Character> replayById, Map<String, Integer> actors)
+    private void applyEvaluatedEntry(TickEntry entry, Map<String, Integer> actors)
     {
         Character replay = entry.replay;
         IEntity entity = entry.entity;
@@ -398,7 +407,7 @@ public abstract class BaseProjectController
         }
         else
         {
-            this.applyReplay(replay, replayTicks, entity, replayById);
+            this.applyReplay(replay, replayTicks, entity);
         }
 
         /* Snap previous pose on resume so interpolation never streaks from the frozen tick. */
@@ -578,17 +587,11 @@ public abstract class BaseProjectController
 
     protected void applyReplay(Character replay, int ticks, IEntity entity)
     {
-        this.applyReplay(replay, ticks, entity, null);
-    }
-
-
-    protected void applyReplay(Character replay, int ticks, IEntity entity, Map<String, Character> replayById)
-    {
         replay.keyframes.apply(ticks, entity);
 
-        if (replayById != null)
+        if (this.currentReplayById != null)
         {
-            LookTrack.applyLiveLookAt(replay, replayById, this.getTick(), entity, null);
+            LookTrack.applyLiveLookAt(replay, this.currentReplayById, this.getTick(), entity, null);
         }
         else
         {

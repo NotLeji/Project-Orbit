@@ -44,6 +44,21 @@ public class ProjectEditorController extends BaseProjectController
     private int lastTick;
     private boolean fractionalPreview;
 
+    /**
+     * Resolves preview interpolation so stopped timelines never leak raw world tickDelta
+     * into form tracks or entity lerping (even when Freeze when paused is turned off).
+     */
+    public static float resolvePreviewTransition(boolean controllingCurrent, boolean running, boolean playing, float runnerTransition, float rawTransition, float pausedTransition)
+    {
+        if (controllingCurrent)
+        {
+            return running ? runnerTransition : rawTransition;
+        }
+
+        return running && playing ? runnerTransition : pausedTransition;
+    }
+
+
     public ProjectEditorController(Project film, UIProjectController controller)
     {
         super(film);
@@ -95,7 +110,7 @@ public class ProjectEditorController extends BaseProjectController
         if (entity != this.controller.getControlled() || (this.controller.isRecording() && this.controller.getRecordingCountdown() <= 0 && groups != null))
         {
             replay.keyframes.apply(ticks, entity, entity == this.controller.getControlled() ? groups : null);
-            LookTrack.applyLiveLookAt(replay, this.replays(), this.getTick(), entity, entity == this.controller.getControlled() ? groups : null);
+            LookTrack.applyLiveLookAt(replay, this.replays(), ticks, entity, entity == this.controller.getControlled() ? groups : null);
             replay.applyClientActions(ticks, entity, this.film);
         }
 
@@ -104,10 +119,14 @@ public class ProjectEditorController extends BaseProjectController
             replay.keyframes.record(this.controller.panel.getCursor(), entity, groups);
         }
 
-        ticks = this.getTick() + (this.controller.panel.getRunner().isRunning() ? 1 : 0);
+        boolean running = this.controller.panel.getRunner().isRunning();
 
-        /* Special pausing logic */
-        if (!isPlaying && isActor)
+        ticks = this.getTick() + (running ? 1 : 0);
+
+        /* Special pausing logic: always snap prev* when the runner is stopped so
+         * CharacterKeyframes.apply's x(tick - 1) never renders at lerp(prev, cur, 0F),
+         * even when Freeze when paused is turned off. */
+        if (!running && isActor)
         {
             entity.setPrevX(entity.getX());
             entity.setPrevY(entity.getY());
@@ -117,22 +136,25 @@ public class ProjectEditorController extends BaseProjectController
             entity.setPrevBodyYaw(entity.getBodyYaw());
             entity.setPrevPitch(entity.getPitch());
 
-            /* Signed, not absolute: only a forward jump has intermediate ticks to replay. This loop is
-             * the only thing that grows an actor age while the film is paused, so it IS the simulation
-             * clock here - taking the absolute value made a backward scrub advance physics FORWARD by
-             * the distance scrubbed, and every scrub back lurched the chains. */
-            int diff = ticks - this.lastTick;
-
-            while (diff > 0)
+            if (!isPlaying)
             {
-                entity.update();
+                /* Signed, not absolute: only a forward jump has intermediate ticks to replay. This loop is
+                 * the only thing that grows an actor age while the film is paused, so it IS the simulation
+                 * clock here - taking the absolute value made a backward scrub advance physics FORWARD by
+                 * the distance scrubbed, and every scrub back lurched the chains. */
+                int diff = ticks - this.lastTick;
 
-                if (entity.getForm() != null)
+                while (diff > 0)
                 {
-                    entity.getForm().update(entity);
-                }
+                    entity.update();
 
-                diff -= 1;
+                    if (entity.getForm() != null)
+                    {
+                        entity.getForm().update(entity);
+                    }
+
+                    diff -= 1;
+                }
             }
         }
     }
@@ -140,14 +162,18 @@ public class ProjectEditorController extends BaseProjectController
     @Override
     protected float getTransition(IEntity entity, float transition)
     {
-        boolean current = this.isCurrent(entity) && this.controller.isControlling();
+        boolean controllingCurrent = this.isCurrent(entity) && this.controller.isControlling();
+        boolean running = this.controller.panel.isRunning();
+        boolean playing = this.controller.isPlaying();
 
-        if (current || this.controller.isPlaying())
-        {
-            return this.controller.panel.isRunning() ? this.controller.panel.getRunner().getTransition(transition) : transition;
-        }
-
-        return this.controller.panel.getRunner().getTransition(0F);
+        return resolvePreviewTransition(
+            controllingCurrent,
+            running,
+            playing,
+            this.controller.panel.getRunner().getTransition(transition),
+            transition,
+            this.controller.panel.getRunner().getTransition(0F)
+        );
     }
 
     @Override

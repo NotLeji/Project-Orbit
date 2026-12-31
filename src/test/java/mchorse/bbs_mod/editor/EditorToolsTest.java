@@ -52,6 +52,7 @@ import mchorse.bbs_mod.utils.pose.Transform;
 import mchorse.bbs_mod.ui.film.UIClips;
 import mchorse.bbs_mod.ui.film.controller.CharacterPlacementMath;
 import mchorse.bbs_mod.ui.film.controller.CharacterViewportMarquee;
+import mchorse.bbs_mod.ui.film.controller.ProjectEditorController;
 import mchorse.bbs_mod.ui.film.controller.UIProjectController;
 import mchorse.bbs_mod.ui.film.replays.CharacterActions;
 import mchorse.bbs_mod.ui.film.replays.CharacterFactory;
@@ -119,6 +120,7 @@ public class EditorToolsTest
         testAudioStaleOwnerEviction();
         testMotionPathExportHide();
         testBBSClipboardAndCrossFilmPaste();
+        testPreviewTransitionAlignment();
         mchorse.bbs_mod.camera.clips.ProceduralShakeClipTest.main(args);
         mchorse.bbs_mod.camera.clips.ScreenClipsTest.main(args);
 
@@ -1220,6 +1222,18 @@ public class EditorToolsTest
         check(!((ValueBoolean) pasted.get("xavin_follow_enabled")).get(), "Follow enabled flag is cleared when target is out of range");
 
         BBSClipboard.clear();
+    }
+
+
+    private static void testPreviewTransitionAlignment()
+    {
+        check(ProjectEditorController.resolvePreviewTransition(false, false, true, 0.75F, 0.6F, 0F) == 0F, "Stopped preview with Freeze when paused OFF stays at 0F instead of leaking raw tickDelta");
+        check(ProjectEditorController.resolvePreviewTransition(false, false, false, 0.75F, 0.6F, 0F) == 0F, "Stopped preview with Freeze when paused ON stays at 0F");
+        check(ProjectEditorController.resolvePreviewTransition(false, false, true, 0.4F, 0.8F, 0.25F) == 0.25F, "Stopped preview preserves paused fractional cursor");
+        check(ProjectEditorController.resolvePreviewTransition(false, true, true, 0.65F, 0.8F, 0F) == 0.65F, "Running playback uses runner transition");
+        check(ProjectEditorController.resolvePreviewTransition(false, true, false, 0.65F, 0.8F, 0F) == 0F, "Running timeline blocked by overlay stays frozen");
+        check(ProjectEditorController.resolvePreviewTransition(true, false, true, 0.65F, 0.42F, 0F) == 0.42F, "Controlled current actor keeps raw transition while stopped");
+        check(ProjectEditorController.resolvePreviewTransition(true, true, true, 0.65F, 0.42F, 0F) == 0.65F, "Controlled current actor uses runner transition while playing");
     }
 
 
