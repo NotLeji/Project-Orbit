@@ -8,6 +8,7 @@ import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
+import mchorse.bbs_mod.ui.forms.FormThumbnailCache;
 import mchorse.bbs_mod.ui.forms.UIFormList;
 import mchorse.bbs_mod.ui.forms.categories.UIFormCategory;
 import mchorse.bbs_mod.ui.utils.icons.Icon;
@@ -85,6 +86,7 @@ public class FormCategory implements IMapSerializable
         {
             this.forms.add(Math.max(0, Math.min(index, this.forms.size())), form);
             this.modCount += 1;
+            FormThumbnailCache.invalidate(form);
         }
     }
 
@@ -92,8 +94,11 @@ public class FormCategory implements IMapSerializable
     {
         if (form != null && CollectionUtils.inRange(this.forms, index))
         {
-            this.forms.set(index, form);
+            Form previous = this.forms.set(index, form);
+
             this.modCount += 1;
+            FormThumbnailCache.invalidate(previous);
+            FormThumbnailCache.invalidate(form);
         }
     }
 
@@ -126,11 +131,17 @@ public class FormCategory implements IMapSerializable
         if (this.forms.remove(form))
         {
             this.modCount += 1;
+            FormThumbnailCache.invalidate(form);
         }
     }
 
     public void clearForms()
     {
+        for (Form form : this.forms)
+        {
+            FormThumbnailCache.invalidate(form);
+        }
+
         this.forms.clear();
         this.modCount += 1;
     }

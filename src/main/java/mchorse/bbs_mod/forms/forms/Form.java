@@ -147,12 +147,20 @@ public abstract class Form extends ValueGroup implements IPhysicsForm, ISmearHol
      * behaviour), a missed one costs correctness — so bumping errs generous.
      */
     private int poseVersion;
+    private int mutationVersion;
 
     public int getPoseVersion()
     {
         this.syncOverlayTracks();
         return this.poseVersion;
     }
+
+
+    public int getMutationVersion()
+    {
+        return this.mutationVersion;
+    }
+
 
     public void bumpPoseVersion()
     {
@@ -163,6 +171,7 @@ public abstract class Form extends ValueGroup implements IPhysicsForm, ISmearHol
     public void postNotify(BaseValue value, int flag)
     {
         this.poseVersion += 1;
+        this.mutationVersion += 1;
 
         super.postNotify(value, flag);
     }
@@ -381,6 +390,7 @@ public abstract class Form extends ValueGroup implements IPhysicsForm, ISmearHol
     {
         this.syncOverlayTracks();
         super.copy(group);
+        this.mutationVersion += 1;
     }
 
     public Object getRenderer()
@@ -742,6 +752,8 @@ public abstract class Form extends ValueGroup implements IPhysicsForm, ISmearHol
                 this.additiveColor.set(false);
             }
         }
+
+        this.mutationVersion += 1;
     }
 
     @Override

@@ -25,7 +25,11 @@ import mchorse.bbs_mod.film.replays.PlacementBrush;
 import mchorse.bbs_mod.film.replays.Character;
 import mchorse.bbs_mod.film.replays.CharacterKeyframes;
 import mchorse.bbs_mod.film.replays.Characters;
+import mchorse.bbs_mod.forms.forms.BodyPart;
 import mchorse.bbs_mod.forms.forms.CensorForm;
+import mchorse.bbs_mod.forms.forms.ModelForm;
+import mchorse.bbs_mod.forms.states.AnimationState;
+import sun.misc.Unsafe;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.ClipsPanelSettings;
@@ -52,6 +56,7 @@ import mchorse.bbs_mod.utils.pose.Transform;
 import mchorse.bbs_mod.ui.film.UIClips;
 import mchorse.bbs_mod.ui.film.controller.CharacterPlacementMath;
 import mchorse.bbs_mod.ui.film.controller.CharacterViewportMarquee;
+import mchorse.bbs_mod.ui.film.controller.ProjectEditorController;
 import mchorse.bbs_mod.ui.film.controller.UIProjectController;
 import mchorse.bbs_mod.ui.film.replays.CharacterActions;
 import mchorse.bbs_mod.ui.film.replays.CharacterFactory;
@@ -81,6 +86,7 @@ import org.joml.Vector4f;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -88,6 +94,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
 
@@ -119,6 +126,8 @@ public class EditorToolsTest
         testAudioStaleOwnerEviction();
         testMotionPathExportHide();
         testBBSClipboardAndCrossFilmPaste();
+        testPreviewTransitionAlignment();
+        testFormThumbnailAutoInvalidation();
         mchorse.bbs_mod.camera.clips.ProceduralShakeClipTest.main(args);
         mchorse.bbs_mod.camera.clips.ScreenClipsTest.main(args);
 
@@ -1220,6 +1229,107 @@ public class EditorToolsTest
         check(!((ValueBoolean) pasted.get("xavin_follow_enabled")).get(), "Follow enabled flag is cleared when target is out of range");
 
         BBSClipboard.clear();
+    }
+
+
+    private static void testPreviewTransitionAlignment()
+    {
+        check(ProjectEditorController.resolvePreviewTransition(false, false, true, 0.75F, 0.6F, 0F) == 0F, "Stopped preview with Freeze when paused OFF stays at 0F instead of leaking raw tickDelta");
+        check(ProjectEditorController.resolvePreviewTransition(false, false, false, 0.75F, 0.6F, 0F) == 0F, "Stopped preview with Freeze when paused ON stays at 0F");
+        check(ProjectEditorController.resolvePreviewTransition(false, false, true, 0.4F, 0.8F, 0.25F) == 0.25F, "Stopped preview preserves paused fractional cursor");
+        check(ProjectEditorController.resolvePreviewTransition(false, true, true, 0.65F, 0.8F, 0F) == 0.65F, "Running playback uses runner transition");
+        check(ProjectEditorController.resolvePreviewTransition(false, true, false, 0.65F, 0.8F, 0F) == 0F, "Running timeline blocked by overlay stays frozen");
+        check(ProjectEditorController.resolvePreviewTransition(true, false, true, 0.65F, 0.42F, 0F) == 0.42F, "Controlled current actor keeps raw transition while stopped");
+        check(ProjectEditorController.resolvePreviewTransition(true, true, true, 0.65F, 0.42F, 0F) == 0.65F, "Controlled current actor uses runner transition while playing");
+    }
+
+
+    private static void testFormThumbnailAutoInvalidation() throws Exception
+    {
+        ModelForm form = new ModelForm();
+        int initial = form.getMutationVersion();
+
+        form.visible.set(false);
+        check(form.getMutationVersion() > initial, "Editing a Form property bumps mutationVersion");
+
+        int afterProp = form.getMutationVersion();
+        BodyPart part = allocateBodyPart("hat");
+
+        form.parts.addBodyPart(part);
+        check(form.getMutationVersion() > afterProp, "Adding a BodyPart bumps root Form mutationVersion");
+
+        int afterAdd = form.getMutationVersion();
+        ModelForm nested = new ModelForm();
+
+        part.setForm(nested);
+        check(form.getMutationVersion() > afterAdd, "Setting a BodyPart form bumps root Form mutationVersion");
+
+        int afterPartSet = form.getMutationVersion();
+
+        nested.uiScale.set(2F);
+        check(form.getMutationVersion() > afterPartSet, "Editing a nested BodyPart form bumps root Form mutationVersion");
+
+        int afterNestedEdit = form.getMutationVersion();
+
+        form.parts.moveBodyPart(part, 0);
+        check(form.getMutationVersion() > afterNestedEdit, "Moving a BodyPart bumps root Form mutationVersion");
+
+        int afterMove = form.getMutationVersion();
+
+        form.parts.removeBodyPart(part);
+        check(form.getMutationVersion() > afterMove, "Removing a BodyPart bumps root Form mutationVersion");
+
+        int beforeStates = form.getMutationVersion();
+        int poseBeforeStates = form.getPoseVersion();
+        AnimationState state = new AnimationState("idle");
+
+        form.playState(state);
+        form.applyStates(0F);
+        form.unapplyStates();
+        check(form.getPoseVersion() > poseBeforeStates, "applyStates/unapplyStates still bumps poseVersion");
+        check(form.getMutationVersion() == beforeStates, "applyStates/unapplyStates does NOT bump mutationVersion");
+
+        int beforeCopy = form.getMutationVersion();
+        ModelForm other = new ModelForm();
+
+        other.uiScale.set(3F);
+        form.copy(other);
+        check(form.getMutationVersion() > beforeCopy, "Form.copy bumps mutationVersion");
+
+        int beforeFromData = form.getMutationVersion();
+
+        form.fromData(new MapType());
+        check(form.getMutationVersion() > beforeFromData, "Form.fromData bumps mutationVersion");
+
+        check(FormThumbnailCache.isCacheStateValid(64, 64, 1L, 5, 64, 64, 1L, 5), "Matching thumbnail cache state is valid");
+        check(!FormThumbnailCache.isCacheStateValid(64, 64, 1L, 5, 64, 64, 1L, 6), "Mutated formVersion invalidates cached thumbnail state");
+        check(!FormThumbnailCache.isCacheStateValid(64, 64, 1L, 5, 128, 64, 1L, 5), "Changed texW invalidates cached thumbnail state");
+        check(!FormThumbnailCache.isCacheStateValid(64, 64, 1L, 5, 64, 64, 2L, 5), "Changed globalVersion invalidates cached thumbnail state");
+        check(FormThumbnailCache.isResolvedVersionCurrent(7, 7), "Current resolved version is accepted");
+        check(!FormThumbnailCache.isResolvedVersionCurrent(6, 7), "Stale async resolved version is rejected");
+    }
+
+
+    private static BodyPart allocateBodyPart(String id) throws Exception
+    {
+        Field unsafeField = Unsafe.class.getDeclaredField("theUnsafe");
+
+        unsafeField.setAccessible(true);
+
+        Unsafe unsafe = (Unsafe) unsafeField.get(null);
+        BodyPart part = (BodyPart) unsafe.allocateInstance(BodyPart.class);
+
+        Field idField = BaseValue.class.getDeclaredField("id");
+
+        idField.setAccessible(true);
+        idField.set(part, id);
+
+        Field childrenField = ValueGroup.class.getDeclaredField("children");
+
+        childrenField.setAccessible(true);
+        childrenField.set(part, new LinkedHashMap<>());
+
+        return part;
     }
 
 
