@@ -59,6 +59,18 @@ public class ProjectEditorController extends BaseProjectController
     }
 
 
+    private static void snapPreviousTransform(IEntity entity)
+    {
+        entity.setPrevX(entity.getX());
+        entity.setPrevY(entity.getY());
+        entity.setPrevZ(entity.getZ());
+        entity.setPrevYaw(entity.getYaw());
+        entity.setPrevHeadYaw(entity.getHeadYaw());
+        entity.setPrevBodyYaw(entity.getBodyYaw());
+        entity.setPrevPitch(entity.getPitch());
+    }
+
+
     public ProjectEditorController(Project film, UIProjectController controller)
     {
         super(film);
@@ -128,13 +140,7 @@ public class ProjectEditorController extends BaseProjectController
          * even when Freeze when paused is turned off. */
         if (!running && isActor)
         {
-            entity.setPrevX(entity.getX());
-            entity.setPrevY(entity.getY());
-            entity.setPrevZ(entity.getZ());
-            entity.setPrevYaw(entity.getYaw());
-            entity.setPrevHeadYaw(entity.getHeadYaw());
-            entity.setPrevBodyYaw(entity.getBodyYaw());
-            entity.setPrevPitch(entity.getPitch());
+            snapPreviousTransform(entity);
 
             if (!isPlaying)
             {
@@ -197,13 +203,7 @@ public class ProjectEditorController extends BaseProjectController
                     float tick = replay.getTick(this.getTick()) + this.getTransition(entity, transition);
 
                     replay.keyframes.apply(tick, entity);
-                    entity.setPrevX(entity.getX());
-                    entity.setPrevY(entity.getY());
-                    entity.setPrevZ(entity.getZ());
-                    entity.setPrevYaw(entity.getYaw());
-                    entity.setPrevHeadYaw(entity.getHeadYaw());
-                    entity.setPrevBodyYaw(entity.getBodyYaw());
-                    entity.setPrevPitch(entity.getPitch());
+                    snapPreviousTransform(entity);
                 }
             }
         }
@@ -335,13 +335,7 @@ public class ProjectEditorController extends BaseProjectController
 
                     if (!isPlaying)
                     {
-                        entity.setPrevX(entity.getX());
-                        entity.setPrevY(entity.getY());
-                        entity.setPrevZ(entity.getZ());
-                        entity.setPrevYaw(entity.getYaw());
-                        entity.setPrevHeadYaw(entity.getHeadYaw());
-                        entity.setPrevBodyYaw(entity.getBodyYaw());
-                        entity.setPrevPitch(entity.getPitch());
+                        snapPreviousTransform(entity);
                     }
                 }
             }

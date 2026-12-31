@@ -86,6 +86,7 @@ import org.joml.Vector4f;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -93,6 +94,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
 
@@ -1310,22 +1312,22 @@ public class EditorToolsTest
 
     private static BodyPart allocateBodyPart(String id) throws Exception
     {
-        java.lang.reflect.Field unsafeField = Unsafe.class.getDeclaredField("theUnsafe");
+        Field unsafeField = Unsafe.class.getDeclaredField("theUnsafe");
 
         unsafeField.setAccessible(true);
 
         Unsafe unsafe = (Unsafe) unsafeField.get(null);
         BodyPart part = (BodyPart) unsafe.allocateInstance(BodyPart.class);
 
-        java.lang.reflect.Field idField = BaseValue.class.getDeclaredField("id");
+        Field idField = BaseValue.class.getDeclaredField("id");
 
         idField.setAccessible(true);
         idField.set(part, id);
 
-        java.lang.reflect.Field childrenField = ValueGroup.class.getDeclaredField("children");
+        Field childrenField = ValueGroup.class.getDeclaredField("children");
 
         childrenField.setAccessible(true);
-        childrenField.set(part, new java.util.LinkedHashMap<>());
+        childrenField.set(part, new LinkedHashMap<>());
 
         return part;
     }
